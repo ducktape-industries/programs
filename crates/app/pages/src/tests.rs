@@ -444,6 +444,26 @@ fn a_home_page_is_edited_only_by_its_account() {
 }
 
 #[test]
+fn an_edit_under_the_title_leaves_a_places_titles_as_they_were() {
+    let host = MockHost::default();
+    shared_page(&host);
+    let titles = |host: &MockHost| {
+        let asked = Query::Titles {
+            place: Place::Shared,
+            list: PageRequest::first(10),
+        };
+        let Reply::Titles(titled) = ask(host, asked) else {
+            panic!()
+        };
+        titled
+    };
+    let before = titles(&host);
+    assert_eq!(before.items.len(), 1);
+    run(&host, ADA, 2, edit(vec![paragraph(1, None, "x")])).unwrap();
+    assert_eq!(titles(&host), before);
+}
+
+#[test]
 fn a_mention_moves_whole_and_an_edit_inside_it_takes_it_out() {
     let mention = Marked {
         start: 3,

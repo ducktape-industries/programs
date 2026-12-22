@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::prelude::*;
 
-use crate::read::{numbered, read_counts, status_page};
+use crate::read::{read_counts, status_page};
 use crate::{Listed, Row, Tasks, Word};
 
 pub(crate) const ORDER: [Word; 5] = [
@@ -47,11 +47,8 @@ impl Tasks {
             if folded.has(word) || listed {
                 continue;
             }
-            let host = cx.host();
-            let ask = move |after| status_page(host.clone(), word, after);
-            let pages = Listed::newest_first(
-                ask,
-                |row: &Row| row.id,
+            let pages = Listed::new(
+                move |reading, after| status_page(reading.host(), word, after),
                 move |view: &mut Tasks| view.section_pages(word),
                 cx,
             );
@@ -70,43 +67,11 @@ impl Tasks {
         self.reread_counts(cx);
     }
 
-    pub(crate) fn tasks_written(&mut self, tasks: Vec<u32>, cx: &mut Context<Self>) {
-        let host = cx.host();
-        cx.spawn(async move |view, cx| {
-            let read = numbered(host, tasks.clone()).await;
-            let _ = view.update(cx, |view, cx| view.tasks_landed(&tasks, read, cx));
-        })
-        .detach();
-    }
-
-    fn tasks_landed(
-        &mut self,
-        tasks: &[u32],
-        read: Result<Vec<Row>, Error>,
-        cx: &mut Context<Self>,
-    ) {
-        let rows = match read {
-            Ok(rows) => rows,
-            Err(refused) => return cx.log_refused("the tasks a block wrote", &refused),
-        };
-        for id in tasks.iter().copied() {
-            let row = rows.iter().find(|row| row.id == id);
-            for (word, pages) in &mut self.sections {
-                let here = row.filter(|row| row.status == *word).cloned();
-                pages.put(|held| held.id == id, here, cx);
-            }
-            if let Some(yours) = &mut self.yours {
-                let mine = row.filter(|row| row.awaits(self.account)).cloned();
-                yours.put(|held| held.id == id, mine, cx);
-            }
-        }
-    }
-
     pub(crate) fn reread_counts(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
             |view| &mut view.counts,
-            |_, cx| read_counts(cx.host()),
+            |_, reading| read_counts(reading.host()),
             Self::reread_counts,
         );
     }
@@ -119,8 +84,7 @@ impl Tasks {
 
     pub(crate) fn more_in(&mut self, word: Word, cx: &mut Context<Self>) {
         if let Some(pages) = self.section_pages(word) {
-            let held = pages.rows().len();
-            pages.show(held..held + 1, cx);
+            pages.more(cx);
         }
     }
 

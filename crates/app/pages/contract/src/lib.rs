@@ -4,23 +4,12 @@ pub mod discussed;
 mod examples;
 pub mod markdown;
 pub mod order;
-mod state;
 pub mod text;
-pub mod written;
 
 pub use ::program::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use state::{
-    AUTHORS, Authored, BLOCK_RUNS, BLOCKS, FEED, FROZEN, FROZEN_BLOCKS, LATEST, NOTES, OPEN_BLOCK,
-    PAGES, PLACED, REMOVED, RUNS, Removed, RunRow, SEEN, SHAPES, TITLE_WORDS, WORDS, WRITERS,
-    WRITTEN_THROUGH,
-};
-pub use store::{PageRequest, PageResponse};
+pub use store::{PageRequest, PageResponse, PageRows};
 pub use text::{Marked, Splice, Style};
-
-pub mod tables {
-    pub use crate::state::{BLOCKS, OPEN_BLOCK, PAGES, REMOVED};
-}
 
 pub const PROGRAM: &str = "ducktape-industries/pages";
 
@@ -239,6 +228,13 @@ pub struct Listed {
     pub title: String,
 }
 
+/// A page of a place by its number and title.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Titled {
+    pub page: PageId,
+    pub title: String,
+}
+
 /// A page a search found: its title, whether the title holds every word, and else its first block
 /// that does.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -376,17 +372,6 @@ pub struct KeptShape {
     pub shape: Option<Shape>,
 }
 
-/// One note of a thread, its text and marks as a block's (a mention is `<@N>`), and its block's time once notes kept it.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Note {
-    pub n: u64,
-    pub by: AccountNumber,
-    pub height: u64,
-    pub time: Option<u64>,
-    pub text: String,
-    pub marks: Vec<Marked>,
-}
-
 /// A page edited past an account's read cursor, with its title and the seq the cursor is at.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Unread {
@@ -469,15 +454,12 @@ pub enum Op {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Page(Option<crate::Page>))]
-    #[reads(state::PAGES, state::REMOVED)]
     #[tool_query(description = "One page: its place, parent, maker and the seq of its latest edit; null for none or for a removed page.", example = crate::examples::page)]
     Page { page: PageId } = 0,
     #[ask(Reply::Blocks(PageResponse<PageBlock>))]
-    #[reads(state::BLOCKS)]
     #[tool_query(description = "A page of one page's blocks in id order, each with its parent, position, kind, text, marks (mentions among them) and revision.", example = crate::examples::blocks)]
     Blocks { page: PageId, list: PageRequest } = 1,
     #[ask(Reply::Since(crate::Since))]
-    #[reads(state::FEED)]
     #[tool_query(description = "What landed on a page after seq, at most limit events (20 when null), oldest first; behind when the feed has let the next one go, so the page is read again.", example = crate::examples::since)]
     Since {
         page: PageId,
@@ -485,19 +467,15 @@ pub enum Query {
         limit: Option<u64>,
     } = 2,
     #[ask(Reply::Pages(PageResponse<Listed>))]
-    #[reads(state::PLACED, state::PAGES, state::BLOCKS, state::REMOVED)]
     #[tool_query(description = "A page of the pages of a place in id order, each with the page it is under and its title; a removed page is left out, so a page of answers may hold fewer than its limit and still go on.", example = crate::examples::placed)]
     Placed { place: Place, list: PageRequest } = 3,
     #[ask(Reply::Runs(PageResponse<crate::Run>))]
-    #[reads(state::LATEST, state::RUNS)]
     #[tool_query(description = "A page of one page's runs, the one edited last first: each is one author's edits over a set of blocks from one seq to another, with each block's shape hash before (new: the run made it) and after (open: still being edited, so read it from blocks; removed).", example = crate::examples::runs)]
     Runs { page: PageId, list: PageRequest } = 4,
     #[ask(Reply::Versions(PageResponse<crate::Version>))]
-    #[reads(state::FROZEN)]
     #[tool_query(description = "A page of one page's frozen versions, newest first: each with its number, the page seq it froze at, who froze it and its note.", example = crate::examples::versions)]
     Versions { page: PageId, list: PageRequest } = 5,
     #[ask(Reply::Frozen(PageResponse<crate::FrozenBlock>))]
-    #[reads(state::FROZEN_BLOCKS)]
     #[tool_query(description = "A page of version n's blocks in id order, each with its shape's hash (read the shapes with shapes).", example = crate::examples::frozen)]
     Frozen {
         page: PageId,
@@ -505,14 +483,12 @@ pub enum Query {
         list: PageRequest,
     } = 6,
     #[ask(Reply::Shapes(PageResponse<crate::KeptShape>))]
-    #[reads(state::SHAPES)]
     #[tool_query(description = "PageBlock shapes by hash, as runs and versions name them, a page of the hashes asked at a time: each block's parent, position, kind, text, marks and to-do state; null for a hash with none.", example = crate::examples::shapes)]
     Shapes {
         hashes: Vec<Hash>,
         list: PageRequest,
     } = 7,
     #[ask(Reply::Unseen(PageResponse<crate::Run>))]
-    #[reads(state::SEEN, state::LATEST, state::RUNS)]
     #[tool_query(description = "A page of the runs on a page edited past an account's read cursor, the one edited last first, open ones among them; what changed since it last read the page.", example = crate::examples::unseen)]
     Unseen {
         account: AccountNumber,
@@ -520,13 +496,6 @@ pub enum Query {
         list: PageRequest,
     } = 8,
     #[ask(Reply::Unread(PageResponse<crate::Unread>))]
-    #[reads(
-        state::PLACED,
-        state::PAGES,
-        state::SEEN,
-        state::BLOCKS,
-        state::REMOVED
-    )]
     #[tool_query(description = "The pages of a place edited past an account's read cursor (a page never read counts from 0), in id order, each with its title and the seq the cursor is at; a page of the place is read at a time, so a page of answers may hold fewer than its limit and still go on.", example = crate::examples::behind)]
     Behind {
         account: AccountNumber,
@@ -534,11 +503,9 @@ pub enum Query {
         list: PageRequest,
     } = 9,
     #[ask(Reply::Editing(PageResponse<crate::Editor>))]
-    #[reads(state::OPEN_BLOCK)]
     #[tool_query(description = "A page of the blocks of a page someone is editing now, in block order: each with the author whose open run of edits holds it, until another author edits the block, the author moves to other blocks, or the page is frozen.", example = crate::examples::editing)]
     Editing { page: PageId, list: PageRequest } = 12,
     #[ask(Reply::BlockRuns(PageResponse<crate::BlockRun>))]
-    #[reads(state::BLOCK_RUNS, state::RUNS)]
     #[tool_query(description = "A page of the runs that edited one block, the one opened last first: each with its author, the seq it opened at, the seq of its last edit to this block, whether it is open, and this block's shape hash before it (new: the run made it) and after it (open: still being edited, so read it from blocks; removed).", example = crate::examples::block_runs)]
     BlockRuns {
         page: PageId,
@@ -546,26 +513,21 @@ pub enum Query {
         list: PageRequest,
     } = 13,
     #[ask(Reply::Authors(PageResponse<crate::Author>))]
-    #[reads(state::AUTHORS)]
     #[tool_query(description = "A page of who edited each block of a page, in block order and by account within a block: each with the seq of that account's last edit to the block and the run it was in.", example = crate::examples::authors)]
     Authors { page: PageId, list: PageRequest } = 14,
     #[ask(Reply::Cursor(u64))]
-    #[reads(state::SEEN)]
     #[tool_query(description = "An account's read cursor on a page: the page seq it has read through, 0 when it never read the page.", example = crate::examples::cursor)]
     Cursor {
         account: AccountNumber,
         page: PageId,
     } = 15,
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
-    #[reads(state::PAGES, state::BLOCKS, state::REMOVED)]
     #[tool_query(description = "Labels of pages links, sorted and deduplicated, a page at a time: a page link [page], a block link [page, block], a block's comments link [page, block, comments] and a version link [page, v, n] each read as the page's title; null for a page that is missing or removed, or a path that names none. An omitted limit returns one reference; resume the same paths with next.", example = crate::examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews) = 18,
     #[ask(Reply::Discussable(Option<conversations_contract::Access>))]
-    #[reads(state::PAGES, state::REMOVED, state::NOTES)]
     #[tool_query(description = "For conversations: a page's access, or none where pages has no such page. For a page kept in a Personal Workspace only its keeper, conversations and the chain are answered; any other reader gets none.", example = crate::examples::discussable)]
     Discussable { kind: String, id: String } = 19,
     #[ask(Reply::MayPost(bool))]
-    #[reads(state::PAGES, state::REMOVED)]
     #[tool_query(description = "For conversations: whether a sender may post on a page whose conversation asks: on a page kept in a Personal Workspace, its keeper alone; on a Home page, whoever may edit it.", example = crate::examples::may_post)]
     MayPost {
         kind: String,
@@ -573,7 +535,6 @@ pub enum Query {
         sender: ::program::Principal,
     } = 20,
     #[ask(Reply::Label(Option<conversations_contract::Label>))]
-    #[reads(state::PAGES, state::REMOVED, state::BLOCKS)]
     #[tool_query(description = "What a page, or a block or version pages tells attribution about, is called and where it opens: a page <page> reads as its title and [page], a block <page>.<block> as its page's title and [page, block], a version <page>.v<n> as its page's title and [page, v, n]; null for a removed or missing page, and for a page kept in a Personal Workspace to any reader but its keeper and the chain; conversations is answered for the page itself, whose readers it checks, and not for a block or a version, which have no conversation.", example = crate::examples::label)]
     Label { kind: String, id: String } = 21,
     #[ask(Reply::Held(conversations_contract::Held))]
@@ -583,14 +544,12 @@ pub enum Query {
     #[tool_query(description = "For conversations: whether pages still holds a comment note by this message id from before conversations, so no new post takes it while the notes move.", example = crate::examples::holds)]
     Holds { message_id: String } = 23,
     #[ask(Reply::Hearing(Option<conversations_contract::Hearing>))]
-    #[reads(state::PAGES)]
     #[tool_query(description = "For conversations: who hears a page by default, its owner (whoever made it) at All; none where pages has no such page, and for a page kept in a Personal Workspace to any reader but its keeper, conversations and the chain.", example = crate::examples::hearing)]
     Hearing { kind: String, id: String } = 24,
     #[ask(Reply::Link(Option<conversations_contract::Linked>))]
     #[tool_query(description = "For conversations: the page a page link's tail, <page>, names.", example = crate::examples::link)]
     Link { tail: Vec<String> } = 25,
     #[ask(Reply::Label(Option<conversations_contract::Label>))]
-    #[reads(state::PAGES, state::REMOVED, state::BLOCKS)]
     #[tool_query(description = "For conversations: what a part of a page is called and pages' link to it: a block [block:<id>] reads as its first line and [page, block, comments]; none for a removed page or block, or another part, and for a page kept in a Personal Workspace to any reader but its keeper, conversations and the chain.", example = crate::examples::part_label)]
     PartLabel {
         kind: String,
@@ -598,13 +557,6 @@ pub enum Query {
         anchor: Vec<conversations_contract::Part>,
     } = 26,
     #[ask(Reply::Hits(PageResponse<crate::Hit>))]
-    #[reads(
-        state::TITLE_WORDS,
-        state::WORDS,
-        state::PAGES,
-        state::BLOCKS,
-        state::REMOVED
-    )]
     #[tool_query(description = "Find the pages of a place by words: the pages holding every whitespace-separated term of text, first those whose title holds them (each with in_title), then those with a block that holds them all (with the first such block), each part newest page first. Text is NFC and case folded and cut into words as chat's TextSearch cuts it: the last word may be the start of one, a letter of a script written without spaces is found inside words, and each term must stand in the text as typed. A text with no word is refused. A removed page is left out.", example = crate::examples::search)]
     Search {
         place: Place,
@@ -612,11 +564,9 @@ pub enum Query {
         list: PageRequest,
     } = 27,
     #[ask(Reply::Place(Option<conversations_contract::Address>))]
-    #[reads(state::PAGES, state::REMOVED, state::BLOCKS)]
     #[tool_query(description = "For conversations: the conversation place an object pages tells attribution about sits at: a page <page> and a version <page>.v<n> at the page's own conversation, a block <page>.<block> at the page's [block:<block>] part, where its comments are; null for a removed or missing page or block, and for a page kept in a Personal Workspace to any reader but its keeper, conversations and the chain.", example = crate::examples::place_of)]
     PlaceOf { kind: String, id: String } = 28,
     #[ask(Reply::Editing(PageResponse<crate::Editor>))]
-    #[reads(state::OPEN_BLOCK)]
     #[tool_query(description = "Of the blocks of a page given, the ones someone is editing now, in the order asked, each with the author whose open run of edits holds it, a page at a time. What a reader asks for the blocks a block wrote.", example = crate::examples::editing_of)]
     EditingOf {
         page: PageId,
@@ -624,7 +574,6 @@ pub enum Query {
         list: PageRequest,
     } = 31,
     #[ask(Reply::Pages(PageResponse<Listed>))]
-    #[reads(state::PAGES, state::BLOCKS, state::REMOVED)]
     #[tool_query(description = "The live pages of the numbers given that stand in a place, in the order asked, each with its title, a page at a time; one removed, in another place or missing is left out. What a reader holding placed asks for the pages a block wrote.", example = crate::examples::pages_of)]
     PagesOf {
         place: Place,
@@ -632,12 +581,14 @@ pub enum Query {
         list: PageRequest,
     } = 32,
     #[ask(Reply::Alone(bool))]
-    #[reads(state::PAGES, state::WRITERS, state::WRITTEN_THROUGH)]
     #[tool_query(description = "Whether a page, by the rest of its address, is one account's alone: that account made it and it alone has written it (its Home page, or a shared page no one else has edited; false while it has an edit a build keeping no writers made that IndexWriters has not read). What the program filling the hierarchy role asks before the page goes into that account's Personal Workspace; false for a page kept there already to any reader but its keeper, that program and the chain.", example = crate::examples::alone)]
     Alone {
         rest: String,
         account: AccountNumber,
     } = 33,
+    #[ask(Reply::Titles(PageRows<Titled>))]
+    #[tool_query(description = "A page of the pages of a place in id order, as Placed lists them, each by its number and title alone: an answer an edit to a page's blocks leaves as it was, so what a reader keeping a place's pages follows. A removed page is left out, so a page of answers may hold fewer than its limit and still go on.", example = crate::examples::titles)]
+    Titles { place: Place, list: PageRequest } = 34,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -669,6 +620,7 @@ pub enum Reply {
     Hits(PageResponse<Hit>) = 25,
     Place(Option<conversations_contract::Address>) = 26,
     Alone(bool) = 28,
+    Titles(PageRows<Titled>) = 29,
 }
 
 #[test]
@@ -758,7 +710,8 @@ fn query_variants_only_append() {
             "-",
             "EditingOf",
             "PagesOf",
-            "Alone"
+            "Alone",
+            "Titles"
         ]
     );
 }
@@ -796,7 +749,8 @@ fn reply_variants_only_append() {
             "Hits",
             "Place",
             "-",
-            "Alone"
+            "Alone",
+            "Titles"
         ]
     );
 }

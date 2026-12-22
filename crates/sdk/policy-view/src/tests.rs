@@ -5,23 +5,16 @@ use ownership::{Party, Policy, Scope, ScopeDefault, Writers};
 
 #[test]
 fn the_kinds_are_the_ones_the_programs_claim() {
-    let claimed = [
-        (chat::PROGRAM, chat::tables::CHANNELS.kind()),
-        (
-            conversations::PROGRAM,
-            conversations::tables::MESSAGE_IDS.kind(),
-        ),
-        (forge::PROGRAM, forge::tables::REVIEWS.kind()),
-        (forge::PROGRAM, forge::tables::AUTHORSHIP.kind()),
-        (forge::PROGRAM, forge::tables::CUSTODY.kind()),
-        (forge::PROGRAM, forge::tables::SETTINGS_CUSTODY.kind()),
-        (harness::PROGRAM, harness::tables::CONVERSATIONS.kind()),
-        (egress::PROGRAM, egress::tables::SERVICES.kind()),
-        (files::PROGRAM, files::tables::GUARDED.kind()),
+    let claimed: [(&str, &[&str]); 6] = [
+        (chat::PROGRAM, &chat::OWNED),
+        (conversations::PROGRAM, &conversations::OWNED),
+        (forge::PROGRAM, &forge::OWNED),
+        (harness::PROGRAM, &harness::OWNED),
+        (egress::PROGRAM, &egress::OWNED),
+        (files::PROGRAM, &files::OWNED),
     ];
-    let declared: BTreeSet<_> = claimed
-        .into_iter()
-        .map(|(program, kind)| (program, kind.expect("an owned table")))
+    let declared: BTreeSet<_> = (claimed.into_iter())
+        .flat_map(|(program, kinds)| kinds.iter().map(move |kind| (program, *kind)))
         .collect();
     let listed: BTreeSet<_> = KINDS.iter().map(|kind| (kind.program, kind.name)).collect();
     assert_eq!(listed, declared);

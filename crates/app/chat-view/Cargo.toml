@@ -24,6 +24,7 @@ chat-contract = { path = "../chat/contract" }
 conversations-contract = { path = "../conversations/contract", features = ["document"] }
 huddle-contract = { path = "../huddle/contract" }
 files-contract = { path = "../files/contract" }
+file-reads = { path = "../../lib/file-reads" }
 # the closed folders and where threads open, sealed in the account's personal Files folder for chat
 files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
 # a canvas link's card: where the canvas view keeps each frame's picture and their index
@@ -63,7 +64,6 @@ fence-view = { path = "../../sdk/fence-view" }
 toml.workspace = true
 borsh.workspace = true
 borsh-json = { path = "../../lib/borsh-json" }
-programs-contract = { path = "../../system/programs/contract" }
 
 [dev-dependencies]
 forge = { path = "../forge" }

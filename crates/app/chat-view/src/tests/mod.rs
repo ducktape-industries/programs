@@ -1,10 +1,10 @@
 //! The view against a fake host: every method it asks is answered here, and
 //! each test drives the frame the way a person would.
 use super::*;
-use crate::ChannelInfo;
 use chat::{Op, PostPolicy, Principal, Query, Reply};
 use conversations::MsgRow;
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use view::Loadable;
 use view::testing::TestAppContext;
@@ -12,9 +12,8 @@ use view::wire;
 use view::{Entity, StyleRefinement, Styled};
 
 use identity::Identity;
-use view::methods::Change;
 use view::methods::Query as Ask;
-use view::methods::{Changes, HostId, HostSession, HostVisible, Session, Submit};
+use view::methods::{HostId, HostSession, HostVisible, Session, Submit};
 
 mod agents;
 mod archived;
@@ -56,7 +55,19 @@ fn page<T>(items: Vec<T>) -> ::chat::PageResponse<T> {
     }
 }
 
+thread_local! {
+    static HEADS: RefCell<BTreeMap<String, u64>> = const { RefCell::new(BTreeMap::new()) };
+}
+
+fn head_of(resource: &conversations::Resource) -> Option<u64> {
+    HEADS.with_borrow(|heads| heads.get(&resource.id).copied())
+}
+
 fn channel(id: &str, name: &str, head_seq: u64) -> ChannelInfo {
+    HEADS.with_borrow_mut(|heads| match head_seq {
+        0 => heads.remove(id),
+        _ => heads.insert(id.to_owned(), head_seq),
+    });
     ChannelInfo {
         channel: ::chat::ChannelRow {
             id: id.into(),
@@ -66,9 +77,8 @@ fn channel(id: &str, name: &str, head_seq: u64) -> ChannelInfo {
             owner: Principal::Account(7),
             archived: false,
         },
-        head_seq: Some(head_seq),
-        seated: true,
         meta: Default::default(),
+        seated: true,
     }
 }
 
@@ -226,6 +236,12 @@ fn knowing(cx: &TestAppContext, roster: impl IntoIterator<Item = identity::Accou
                 .find(|account| account.number == number)
                 .cloned(),
         )),
+        identity::Query::Profile { number } => {
+            let account = roster.iter().find(|account| account.number == number);
+            Ok(identity::Reply::Profile(
+                account.map(identity::Account::profile),
+            ))
+        }
         identity::Query::Answers { .. } => Ok(identity::Reply::Answers(None)),
         identity::Query::Narrowed { .. } => Ok(none_narrowed()),
         identity::Query::Device { .. } => Ok(identity::Reply::Device(None)),
@@ -433,34 +449,6 @@ fn owned(
         .handle::<Submit<ownership::Ownership>>(|_| Ok(view::testing::applied(Vec::new())));
 }
 
-fn rooms_alone(
-    mut answer: impl FnMut(Asked) -> Result<Answer, view::host::Error> + 'static,
-) -> impl FnMut(Asked) -> Result<Answer, view::host::Error> + 'static {
-    move |query| match query {
-        Asked::Chat(Query::Rooms { .. }) => {
-            let mut rooms = rooms_of(answer(every_room())?);
-            rooms.retain(|room| !room.channel.archived);
-            Ok(Answer::Rooms(page(rooms)))
-        }
-        Asked::Chat(Query::Channel { channel_id }) => {
-            let mut rooms = rooms_of(answer(every_room())?).into_iter();
-            let room = rooms.find(|room| room.channel.id == channel_id);
-            Ok(Answer::Chat(Reply::Channel(room.map(|room| {
-                ::chat::ChannelInfo {
-                    channel: room.channel,
-                    meta: room.meta,
-                }
-            }))))
-        }
-        Asked::Chat(Query::RoomsOf { ids, .. }) => {
-            let mut rooms = rooms_of(answer(every_room())?);
-            rooms.retain(|room| ids.contains(&room.channel.id));
-            Ok(Answer::RoomsOf(rooms))
-        }
-        query => answer(query),
-    }
-}
-
 #[derive(Debug)]
 pub(crate) enum Asked {
     Chat(Query),
@@ -473,7 +461,6 @@ pub(crate) enum Answer {
     Chat(Reply),
     Talk(conversations::Reply),
     Rooms(chat::PageResponse<ChannelInfo>),
-    RoomsOf(Vec<ChannelInfo>),
     Channels(chat::PageResponse<ChannelInfo>),
 }
 
@@ -481,19 +468,27 @@ pub(crate) fn answer_both(
     host: &view::testing::FakeHost,
     answer: impl FnMut(Asked) -> Result<Answer, view::host::Error> + 'static,
 ) {
-    let answer = Rc::new(RefCell::new(rooms_alone(answer)));
+    let answer = Rc::new(RefCell::new(answer));
     let chat = answer.clone();
-    host.handle::<Ask<::chat::Chat>>(
-        move |query| match (chat.borrow_mut())(Asked::Chat(query))? {
+    host.handle::<Ask<::chat::Chat>>(move |query| {
+        if let Query::RoomsOf { ids, .. } = &query {
+            let mut rooms = rooms_of((chat.borrow_mut())(every_room())?);
+            rooms.retain(|room| ids.contains(&room.channel.id));
+            return Ok(Reply::RoomsOf(rooms.into_iter().map(as_chat).collect()));
+        }
+        if let Query::Channel { channel_id } = &query {
+            let rooms = rooms_of((chat.borrow_mut())(every_room())?);
+            let mut room = (rooms.into_iter()).filter(|room| room.channel.id == *channel_id);
+            return Ok(Reply::Channel(room.next().map(|room| as_chat(room).info)));
+        }
+        match (chat.borrow_mut())(Asked::Chat(query))? {
             Answer::Chat(reply) => Ok(reply),
             Answer::Rooms(rooms) => Ok(Reply::Rooms(rooms.map(as_chat))),
-            Answer::RoomsOf(rooms) => Ok(Reply::RoomsOf(rooms.into_iter().map(as_chat).collect())),
             Answer::Channels(rooms) => Ok(Reply::Channels(rooms.map(|room| as_chat(room).info))),
             Answer::Talk(reply) => panic!("chat asked, conversations answered {reply:?}"),
-        },
-    );
+        }
+    });
     host.handle::<Ask<::conversations::Conversations>>(move |query| {
-        listed_here(&query)?;
         if let conversations::Query::Switches { program } = &query {
             return Ok(switched(program));
         }
@@ -523,7 +518,7 @@ fn every_room() -> Asked {
     Asked::Chat(Query::Rooms {
         reader: None,
         page: chat::PageRequest::default(),
-        heads: true,
+        heads: false,
     })
 }
 
@@ -540,7 +535,7 @@ fn as_chat(room: ChannelInfo) -> chat::Room {
             channel: room.channel,
             meta: room.meta,
         },
-        head: room.head_seq,
+        head: None,
         seated: room.seated,
     }
 }
@@ -654,6 +649,20 @@ fn ambient(query: Asked) -> Answer {
         Asked::Talk(conversations::Query::Saved { .. }) => {
             Answer::Talk(conversations::Reply::Saved(page(Vec::new())))
         }
+        Asked::Talk(conversations::Query::SpokenAt { resources }) => {
+            let spoken = (resources.into_iter())
+                .filter(|resource| head_of(resource).is_some())
+                .map(|resource| (resource, 0));
+            Answer::Talk(conversations::Reply::SpokenAt(spoken.collect()))
+        }
+        Asked::Talk(conversations::Query::Heads { resources }) => {
+            let heads = (resources.into_iter())
+                .filter_map(|resource| head_of(&resource).map(|head| (resource, head)));
+            Answer::Talk(conversations::Reply::Heads(heads.collect()))
+        }
+        Asked::Chat(Query::MemberCounts { channel_ids }) => {
+            Answer::Chat(Reply::MemberCounts(vec![0; channel_ids.len()]))
+        }
         Asked::Talk(conversations::Query::SavedIn { .. }) => {
             Answer::Talk(conversations::Reply::SavedIn(page(Vec::new())))
         }
@@ -733,9 +742,7 @@ fn answer_threads(
                 let items: Vec<MsgRow> = replies.by_ref().take(page.limit() as usize).collect();
                 let more = replies.next().is_some();
                 let next = items.last().filter(|_| more);
-                let general = room_key("general");
-                let next =
-                    next.map(|row| conversations::replies_after(&general, root_seq, row.seq));
+                let next = next.map(|row| row.seq.to_be_bytes().to_vec());
                 Answer::Talk(conversations::Reply::Thread {
                     root: Some(message(root_seq)),
                     replies: ::chat::PageResponse {
@@ -759,47 +766,6 @@ fn answer_threads(
 fn cursor_seq(after: &[u8]) -> u64 {
     let tail: [u8; 8] = after[after.len() - 8..].try_into().expect("a chat cursor");
     u64::from_be_bytes(tail)
-}
-
-fn room_key(id: &str) -> String {
-    ::chat::room(id).key()
-}
-
-fn listed_here(query: &conversations::Query) -> Result<(), view::host::Error> {
-    let (after, bound) = match query {
-        conversations::Query::Roots { at, page, .. } => {
-            let Some(after) = page.after.as_deref() else {
-                return Ok(());
-            };
-            let seq = cursor_seq(after);
-            let bound = match at.thread() {
-                None => conversations::roots_below(&at.root_key(), u64::MAX - seq),
-                Some(root) => conversations::replies_after(&at.root_key(), root, seq),
-            };
-            (after, bound)
-        }
-        conversations::Query::Thread {
-            resource,
-            root_seq,
-            page,
-            ..
-        } => {
-            let Some(after) = page.after.as_deref() else {
-                return Ok(());
-            };
-            let seq = cursor_seq(after);
-            let bound = conversations::replies_after(&resource.key(), *root_seq, seq);
-            (after, bound)
-        }
-        _ => return Ok(()),
-    };
-    match after == bound.as_slice() {
-        true => Ok(()),
-        false => Err(view::host::Error::new(
-            ::program::code::STALE,
-            "the cursor belongs to another listing",
-        )),
-    }
 }
 
 fn session() -> Session {
@@ -881,23 +847,6 @@ fn opened_with(prepare: impl FnOnce(&mut TestAppContext)) -> (TestAppContext, En
         "a room's window draws the room alone"
     );
     (cx, view)
-}
-
-fn block(height: u64, keys: Vec<Vec<u8>>) -> Option<Change> {
-    Some(Change { height, keys })
-}
-
-fn meta_written(cx: &mut TestAppContext, room: &str) {
-    let key = chat::tables::CHANNEL_META.key(&room.to_owned());
-    (cx.host().stream::<Changes<::chat::Chat>>()).send(block(20, vec![key]));
-    cx.run_until_parked();
-}
-
-fn posted(channel: &str) -> Vec<Vec<u8>> {
-    vec![
-        conversations::tables::ROOTS.key(&(::chat::room(channel).key(), 0u64)),
-        conversations::tables::HEADS.key(&::chat::room(channel).key()),
-    ]
 }
 
 #[test]

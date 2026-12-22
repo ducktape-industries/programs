@@ -963,6 +963,9 @@ impl Network {
                 host.send_raw("program.changes", Some(&program), item.clone());
             }
         }
+        for host in hosts {
+            host.landed();
+        }
     }
 
     pub(crate) fn run(&self, origin: Origin, target: String, payload: Vec<u8>) -> methods::Receipt {

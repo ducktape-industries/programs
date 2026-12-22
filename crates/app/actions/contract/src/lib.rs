@@ -1,11 +1,9 @@
 //! The `actions` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
 mod examples;
-mod state;
 
 pub use ::program::{AccountNumber, BlobId, Principal, ProgramId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use state::{ASKS, BY_COMMIT, BY_EVENT, CHECKS, MET, NEEDS, OUTPUTS, QUEUED, RUNNERS, RUNS};
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/actions";
@@ -192,11 +190,9 @@ pub struct Offer {
 #[ask(Contract)]
 pub enum Query {
     #[ask(Reply::Check(Option<CheckRow>))]
-    #[reads(CHECKS)]
     #[tool_query(description = "One check: its job, attempt, state, claimant and reporter, the heights it queued, started and finished at, its summary and log; or null.", example = crate::examples::check)]
     Check { id: u64 },
     #[ask(Reply::Checks(PageResponse<CheckRow>))]
-    #[reads(CHECKS, BY_COMMIT)]
     #[tool_query(description = "A page of the checks run on commit of repo, every attempt of every workflow's jobs.", example = crate::examples::checks)]
     Checks {
         repo: String,
@@ -204,31 +200,24 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Queued(PageResponse<CheckRow>))]
-    #[reads(CHECKS, QUEUED)]
     #[tool_query(description = "A page of the checks queued for a runner to claim, oldest first: what an account runner reads to find work.", example = crate::examples::queued)]
     Queued { page: PageRequest },
     #[ask(Reply::Run(Option<RunRow>))]
-    #[reads(RUNS)]
     #[tool_query(description = "One run, a workflow file run for one event: its repository, commit, event, who started it, the chat room it notifies, and why it ran no job if it did not; or null.", example = crate::examples::run)]
     Run { id: u64 },
     #[ask(Reply::Runners(PageResponse<RunnerRow>))]
-    #[reads(RUNNERS)]
     #[tool_query(description = "A page of the registered runners, by account: each one's labels, and the program and deliver prefix a program runner is offered checks with.", example = crate::examples::runners)]
     Runners { page: PageRequest },
     #[ask(Reply::Asks(Option<Asks>))]
-    #[reads(ASKS)]
     #[tool_query(description = "What a check's job asks of the runner that takes it, its cpu, memory and scratch kept as the workflow writes them (the runner reads them); null for a job that states nothing.", example = crate::examples::asks)]
     Asks { check: u64 },
     #[ask(Reply::Needs(Vec<Need>))]
-    #[reads(NEEDS, MET)]
     #[tool_query(description = "The jobs a check needs, each with the passed check that met it once all of them have passed: whose outputs a runner places for it.", example = crate::examples::needs)]
     Needs { check: u64 },
     #[ask(Reply::Outputs(Option<OutputsRow>))]
-    #[reads(OUTPUTS)]
     #[tool_query(description = "The files a check produced and the account that said so, once its claimant recorded them; or null.", example = crate::examples::outputs_of)]
     Outputs { check: u64 },
     #[ask(Reply::Runs(PageResponse<RunRow>))]
-    #[reads(RUNS, BY_EVENT)]
     #[tool_query(description = "A page of a repository's runs of one event, oldest first: a branch's pushes (Push with its full ref), a change's Previews (Preview), the runs triggered by hand (Manual), or a dispatch's (Dispatch).", example = crate::examples::runs)]
     Runs {
         repo: String,

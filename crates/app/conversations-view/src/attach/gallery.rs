@@ -295,9 +295,10 @@ impl Conversation {
                 .shown_files
                 .get(&key)
                 .is_some_and(|shown| shown.chunks.is_some());
-            let failed = self.unread_files.get(&key).is_some_and(|(_, state)| {
-                matches!(state, Unread::Absent | Unread::Failed | Unread::Refused)
-            });
+            let failed = self
+                .unread_files
+                .get(&key)
+                .is_some_and(|(_, state)| matches!(state, Unread::Absent | Unread::Failed));
             ready || failed
         })
     }

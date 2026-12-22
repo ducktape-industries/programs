@@ -1,5 +1,5 @@
 //! Token use across the network over time, from harness's hourly sums: every agent's by agent or
-//! by model, or one agent's by conversation, the current hour read again as usage is recorded.
+//! by model, or one agent's by conversation, each following harness's answer while the tab shows.
 use crate::{Agents, Screen};
 use harness_contract::PageRequest;
 use serde::{Deserialize, Serialize};
@@ -114,61 +114,53 @@ pub(crate) fn window(now: u64, range: Range) -> (u64, u64) {
     (to - range.hours() * HOUR, to)
 }
 
-async fn load(
-    host: Host,
-    agent: Option<u64>,
-    (from, to): (u64, u64),
-    start: u64,
-    mut rows: Vec<Row>,
-) -> Result<Hours, Error> {
-    let mut after = None;
-    loop {
-        let page = PageRequest {
-            after,
-            limit: Some(PAGE),
-        };
-        let next = match agent {
-            None => {
-                let asked = harness_contract::ask::UsageHours {
-                    from: start,
-                    to,
-                    page,
-                };
-                let answer = host.query(asked).await?;
-                rows.extend(answer.items.into_iter().map(|row| Row {
-                    hour: row.hour,
-                    agent: row.agent,
-                    tokens: all(&row.summed.usage),
-                    usage: row.summed.usage,
-                    model: Some((row.model, row.provider)),
-                    conversation: None,
-                }));
-                answer.next
-            }
-            Some(agent) => {
-                let asked = harness_contract::ask::UsageThreadHours {
-                    agent,
-                    from: start,
-                    to,
-                    page,
-                };
-                let answer = host.query(asked).await?;
-                rows.extend(answer.items.into_iter().map(|row| Row {
-                    hour: row.hour,
-                    agent,
-                    tokens: all(&row.summed.usage),
-                    usage: row.summed.usage,
-                    model: None,
-                    conversation: Some(row.conversation),
-                }));
-                answer.next
-            }
-        };
-        match next {
-            None => break,
-            next => after = next,
-        }
-    }
+async fn hours(host: &Host, agent: Option<u64>, from: u64, to: u64) -> Result<Vec<Row>, Error> {
+    let page = |after| PageRequest {
+        after,
+        limit: Some(PAGE),
+    };
+    let Some(agent) = agent else {
+        let every = host
+            .query_all(|after| harness_contract::ask::UsageHours {
+                from,
+                to,
+                page: page(after),
+            })
+            .await?;
+        let rows = every.into_iter().map(|row| Row {
+            hour: row.hour,
+            agent: row.agent,
+            tokens: all(&row.summed.usage),
+            usage: row.summed.usage,
+            model: Some((row.model, row.provider)),
+            conversation: None,
+        });
+        return Ok(rows.collect());
+    };
+    let one = host
+        .query_all(|after| harness_contract::ask::UsageThreadHours {
+            agent,
+            from,
+            to,
+            page: page(after),
+        })
+        .await?;
+    let rows = one.into_iter().map(|row| Row {
+        hour: row.hour,
+        agent,
+        tokens: all(&row.summed.usage),
+        usage: row.summed.usage,
+        model: None,
+        conversation: Some(row.conversation),
+    });
+    Ok(rows.collect())
+}
+
+async fn load(host: Host, agent: Option<u64>, (from, to): (u64, u64)) -> Result<Hours, Error> {
+    let current = to - HOUR;
+    let over = hours(&host, agent, from, current);
+    let (mut rows, now) = futures::try_join!(over, hours(&host, agent, current, to))?;
+    rows.extend(now);
     Ok(Hours {
         agent,
         from,
@@ -179,35 +171,21 @@ async fn load(
 
 impl Agents {
     pub(crate) fn read_tokens(&mut self, cx: &mut Context<Self>) {
-        let now = self.now.get();
-        let unread = now == 0 || self.active_screen() != Screen::Stats;
+        let unread = self.now == 0 || self.active_screen() != Screen::Stats;
         if unread {
             return;
         }
-        let (agent, range) = (self.tokens.agent, self.tokens.range);
-        let (from, to) = window(now, range);
-        let current = to - HOUR;
-        let kept = self.tokens.data.ready().filter(|hours| {
-            let same = hours.agent == agent && hours.from == from;
-            same && hours.to == to
-        });
-        let (start, rows) = match kept {
-            Some(hours) => {
-                let older = hours.rows.iter().filter(|row| row.hour < current);
-                (current, older.cloned().collect())
-            }
-            None => (from, Vec::new()),
-        };
+        let (agent, span) = (self.tokens.agent, window(self.now, self.tokens.range));
         cx.reread(
             self,
             |view| &mut view.tokens.data,
-            move |_, cx| load(cx.host(), agent, (from, to), start, rows),
+            move |_, reading| load(reading.host(), agent, span),
             Self::read_tokens,
         );
     }
 
     pub(crate) fn tokens_ticked(&mut self, cx: &mut Context<Self>) {
-        let (_, to) = window(self.now.get(), self.tokens.range);
+        let (_, to) = window(self.now, self.tokens.range);
         let due = match &*self.tokens.data {
             Loadable::Idle => true,
             Loadable::Ready(hours) => hours.to != to,

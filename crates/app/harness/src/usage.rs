@@ -4,9 +4,7 @@ pub(crate) mod hours;
 pub(crate) mod stats;
 pub(crate) mod tools;
 use crate::{Body, Frame, PageRequest, Said, ThreadRow, Usage};
-pub(crate) use harness_contract::{
-    COMPLETE, RECORDS, UsageKey, UsageKind, UsagePage, UsageRecord, UsageTool,
-};
+pub(crate) use harness_contract::{UsageKind, UsagePage, UsageRecord, UsageTool};
 
 use scheduler_contract::Schedule as _;
 
@@ -16,6 +14,8 @@ use program::{Error, ExecCtx, QueryCtx};
 
 use store::{Item, Map};
 
+pub(crate) const RECORDS: Map<(u64, u64, u64, u64), UsageRecord> = Map::new("usage/");
+pub(crate) const COMPLETE: Item<bool> = Item::new("usage-complete");
 pub(crate) const ENDS: Map<(u64, String), u64> = Map::new("usage-end/");
 pub(crate) const STARTS: Map<(u64, String), u64> = Map::new("usage-start/");
 
@@ -288,6 +288,8 @@ fn model_outcome(ctx: &ExecCtx, row: &ThreadRow, kind: UsageKind) -> Result<(), 
     model_ended(ctx, row.id)?;
     save(ctx, row, &frame, kind, true)
 }
+
+type UsageKey = (u64, u64, u64, u64);
 pub(crate) const FRAME_KEYS: Map<(u64, u64), UsageKey> = Map::new("usage-frame/");
 pub(crate) const EVENTS: Item<u64> = Item::new("usage-events");
 

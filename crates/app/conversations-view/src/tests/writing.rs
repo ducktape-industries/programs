@@ -159,8 +159,7 @@ fn a_post_being_sent_shows_three_dots_until_its_row_settles() {
         registered.message_id = "message-1".into();
         registered.root_key = at.root_key();
         talk.rows.borrow_mut().push(registered);
-        cx.update(&view, |chat, _, cx| chat.refresh(cx));
-        cx.run_until_parked();
+        moved(&mut cx);
         assert!(cx.find("delivery-message-1-sending").is_none());
     }
 }
@@ -201,8 +200,7 @@ fn an_unconfirmed_post_settles_only_on_its_own_row(at: &Address) {
     registered.message_id = "message-1".into();
     registered.root_key = at.root_key();
     talk.rows.borrow_mut().push(registered);
-    cx.update(&view, |chat, _, cx| chat.refresh(cx));
-    cx.run_until_parked();
+    moved(&mut cx);
     assert!(cx.find("delivery-message-1-sending").is_none());
     assert!(cx.find("delivery-message-1-retry").is_none());
 }
@@ -363,7 +361,7 @@ fn expiry_uses_only_an_unheld_local_signature_and_confirmed_absence() {
                 }
                 Ok(identity::Reply::Account(Some(owner)))
             }
-            _ => unreachable!(),
+            query => in_the_roster(&[person(7, "eddy")], query),
         });
         cx.host()
             .handle::<Submit<conversations::Conversations>>(|_| {
@@ -427,7 +425,7 @@ fn an_id_refusal_belongs_to_the_files_that_asked_not_an_earlier_commit() {
 #[test]
 fn replacement_needs_its_own_file_object_even_when_the_path_exists() {
     use crate::composer::Upload;
-    use view::methods::{BlobGet, FilePick, Picked, Submitted};
+    use view::methods::{FilePick, Picked, Submitted};
     let (mut cx, view, talk) = opened();
     let target = Target::Post {
         channel: place(),
@@ -447,28 +445,26 @@ fn replacement_needs_its_own_file_object_even_when_the_path_exists() {
         })
     });
     cx.host().handle::<Ask<files::Files>>(|query| {
-        let files::Query::Stat { path, .. } = query else {
-            panic!("expected stat")
-        };
-        Ok(files::Reply::Stat {
-            snapshot: Some(files::BlobId::Sha256([5; 32])),
-            entry: Some(files::EntryInfo {
-                path,
-                node: files::Node::File {
-                    file: files::BlobId::Sha256([6; 32]),
-                    size: 3,
-                    exec: false,
-                },
+        Ok(match query {
+            files::Query::Stat { path, .. } => files::Reply::Stat {
+                snapshot: Some(files::BlobId::Sha256([5; 32])),
+                entry: Some(files::EntryInfo {
+                    path,
+                    node: files::Node::File {
+                        file: files::BlobId::Sha256([6; 32]),
+                        size: 3,
+                        exec: false,
+                    },
+                    meta: Default::default(),
+                }),
+            },
+            files::Query::Spans { .. } => files::Reply::Spans(Some(files::Spans {
+                size: 3,
                 meta: Default::default(),
-            }),
+                spans: Vec::new(),
+            })),
+            query => panic!("unexpected files query: {query:?}"),
         })
-    });
-    cx.host().handle::<BlobGet>(|_| {
-        Ok(Some(abi::encode(&files::FileObj {
-            size: 3,
-            chunks: vec![files::BlobId::Sha256([7; 32])],
-            meta: Default::default(),
-        })))
     });
     cx.update(&view, |chat, _, cx| {
         let draft = chat.drafts.get_mut(&key).unwrap();
@@ -488,7 +484,9 @@ fn replacement_needs_its_own_file_object_even_when_the_path_exists() {
     cx.run_until_parked();
     cx.simulate_click("delivery-first-attach");
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<BlobGet>().len(), 1);
+    let asked = cx.host().requests::<Ask<files::Files>>();
+    let compared = |query: &&files::Query| matches!(query, files::Query::Spans { .. });
+    assert_eq!(asked.iter().filter(compared).count(), 1);
     view.read(|chat| {
         let delivery = &chat.drafts[&key].waiting[0];
         assert_ne!(delivery.files[0].id, 1);

@@ -236,65 +236,51 @@ pub enum Rows {
 #[ask(Contract)]
 pub enum Query {
     #[ask(Reply::Record(Option<crate::Record>))]
-    #[reads(RECORDS)]
     #[tool_query(description = "The owner, policy and kind recorded for program's owned key; null for a key with no record.", example = crate::examples::record)]
     Record { program: ProgramId, key: Vec<u8> },
     #[ask(Reply::Policy(Option<crate::Policy>))]
-    #[reads(RECORDS, POLICIES)]
     #[tool_query(description = "The policy that governs program's key now: the one it links to, or, once it was switched, the policy the switches end at; null for a key with no record.", example = crate::examples::effective)]
     Effective { program: ProgramId, key: Vec<u8> },
     #[ask(Reply::Policy(Option<crate::Policy>))]
-    #[reads(POLICIES)]
     #[tool_query(description = "One policy by id: its owner, name, writers, and whether it is retired or switched; null for none.", example = crate::examples::policy)]
     Policy { id: PolicyId },
     #[ask(Reply::Policies(PageResponse<crate::Policy>))]
-    #[reads(OWNED, POLICIES)]
     #[tool_query(description = "A page of an owner's policies, in id order.", example = crate::examples::policies)]
     Policies { owner: Party, page: PageRequest },
     #[ask(Reply::Linked(PageResponse<crate::Linked>))]
-    #[reads(LINKED)]
     #[tool_query(description = "A page of the items linked to a policy, each by program and key.", example = crate::examples::linked)]
     Linked { policy: PolicyId, page: PageRequest },
     #[ask(Reply::Defaults(PageResponse<ScopeDefault>))]
-    #[reads(DEFAULTS)]
     #[tool_query(description = "A page of an owner's defaults: each a scope and the policy their new items there link to.", example = crate::examples::defaults)]
     Defaults { owner: Party, page: PageRequest },
     #[ask(Reply::Open(Option<PolicyId>))]
-    #[reads(OPEN)]
     #[tool_query(description = "An owner's built-in Open policy, which lets anyone write and never changes, made the first time one of their items is adopted open; null until then.", example = crate::examples::open)]
     Open { owner: Party },
     #[ask(Reply::OnlyMe(Option<PolicyId>))]
-    #[reads(ONLY_ME_POLICIES)]
     #[tool_query(description = "An owner's built-in Only me policy, which lets only the owner write and never changes: what their new items link to when no default of theirs applies, made the first time one needs it; null until then.", example = crate::examples::only_me)]
     OnlyMe { owner: Party },
     #[ask(Reply::Group(Option<crate::Group>))]
-    #[reads(GROUPS)]
     #[tool_query(description = "One group by id: its name and manager; null for none.", example = crate::examples::group)]
     Group { id: GroupId },
     #[ask(Reply::Members(PageResponse<AccountNumber>))]
-    #[reads(MEMBERS)]
     #[tool_query(description = "A page of a group's accounts, in number order.", example = crate::examples::members)]
     Members { group: GroupId, page: PageRequest },
     #[ask(Reply::InGroup(bool))]
-    #[reads(MEMBERS)]
     #[tool_query(description = "Whether a group lists an account.", example = crate::examples::in_group)]
     InGroup {
         group: GroupId,
         account: AccountNumber,
     },
     #[ask(Reply::Admits(bool))]
-    #[reads(POLICIES, MEMBERS)]
     #[tool_query(description = "Whether a policy lets an account write its items: the account is (or acts for) the owner of the policy its switches end at, or one of the writers it lists; false for no such policy.", example = crate::examples::admits)]
     Admits {
         policy: PolicyId,
         account: AccountNumber,
     },
     #[ask(Reply::Revision(Option<u64>))]
-    #[reads(POLICIES, POLICY_STAMPS, GROUP_STAMPS)]
     #[tool_query(description = "A policy's revision: the largest number ownership's one network-wide edit sequence stamped on it, on each policy its switches lead to, and on each group those name as owner or writer. Any edit of one of them raises it, so a program that kept the revision it acted at sees a change by one comparison. Null for no such policy.", example = crate::examples::revision)]
     Revision { policy: PolicyId },
     #[ask(Reply::Watching(Option<Vec<u8>>))]
-    #[reads(WATCHERS)]
     #[tool_query(description = "The bytes that open each message by which ownership tells program that a key of its was handed over, as the program's own Watch set them; null for a program that does not watch.", example = crate::examples::watching)]
     Watching { program: ProgramId },
 }
@@ -369,9 +355,6 @@ pub const MEMBERS: Set<(GroupId, AccountNumber)> = Set::new("member/");
 pub const POLICY_STAMPS: Map<PolicyId, u64> = Map::new("policy-stamp/");
 
 pub const GROUP_STAMPS: Map<GroupId, u64> = Map::new("group-stamp/");
-
-// the programs told when a key of theirs is handed over, each with the bytes its messages open with
-pub const WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("watcher/");
 
 /// The ownership program as its callers speak to it.
 pub struct Contract;

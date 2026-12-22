@@ -1,10 +1,10 @@
 //! The sessions of the opened task: each agent conversation bound to its seat (harness BoundHere)
 //! or linked to it by its harness link (StandingOf), how it stands, and what a working one's turn
-//! is doing (WorkingTurns); each read stands, so harness answers again as they move.
+//! is doing (WorkingTurns).
 use harness_contract::{ActivityState, Asking, BoundConversation, PageRequest, WorkingTurn};
+use view::Div;
 use view::design::Ladder;
 use view::prelude::*;
-use view::{Div, Live};
 use working_view::{Doing, Hold, Names, Turns};
 
 use crate::ui::caption;
@@ -12,8 +12,8 @@ use crate::{PAGE, Tasks};
 
 #[derive(Default)]
 pub(crate) struct Sessions {
-    here: Live<Vec<BoundConversation>>,
-    linked: Live<Vec<BoundConversation>>,
+    here: Reread<Vec<BoundConversation>>,
+    linked: Reread<Vec<BoundConversation>>,
     turns: Turns,
 }
 
@@ -108,28 +108,16 @@ fn turns(view: &mut Tasks) -> &mut Turns {
 }
 
 pub(crate) fn stand(view: &mut Tasks, task: u32, cx: &mut Context<Tasks>) {
-    cx.live_then(
-        view,
-        |view| &mut view.sessions.here,
-        here_ask(task),
-        |page| Some(page.items),
-        move |view, cx| read_here(view, task, cx),
-        follow_turns,
-    );
-    let host = cx.host();
-    cx.spawn(async move |view, cx| {
-        let linked = crate::read::linked_conversations(host, task).await;
-        let _ = view.update(cx, |view, cx| view.linked_landed(task, linked, cx));
-    })
-    .detach();
+    read_here(view, task, cx);
+    read_linked(view, task, cx);
 }
 
 fn read_here(view: &mut Tasks, task: u32, cx: &mut Context<Tasks>) {
     cx.reread_then(
         view,
-        |view| &mut *view.sessions.here,
-        move |_, cx| {
-            let read = cx.host().query(here_ask(task));
+        |view| &mut view.sessions.here,
+        move |_, reading| {
+            let read = reading.host().query(here_ask(task));
             async move { read.await.map(|page| page.items) }
         },
         move |view, cx| read_here(view, task, cx),
@@ -137,16 +125,21 @@ fn read_here(view: &mut Tasks, task: u32, cx: &mut Context<Tasks>) {
     );
 }
 
-fn read_linked(view: &mut Tasks, linked: Vec<u64>, cx: &mut Context<Tasks>) {
-    let again = linked.clone();
+fn read_linked(view: &mut Tasks, task: u32, cx: &mut Context<Tasks>) {
     cx.reread_then(
         view,
-        |view| &mut *view.sessions.linked,
-        move |_, cx| {
-            let read = cx.host().query(linked_ask(linked.clone()));
-            async move { read.await.map(|page| page.items) }
+        |view| &mut view.sessions.linked,
+        move |_, reading| {
+            let host = reading.host();
+            async move {
+                let linked = crate::read::linked_conversations(host.clone(), task).await?;
+                if linked.is_empty() {
+                    return Ok(Vec::new());
+                }
+                host.query(linked_ask(linked)).await.map(|page| page.items)
+            }
         },
-        move |view, cx| read_linked(view, again.clone(), cx),
+        move |view, cx| read_linked(view, task, cx),
         follow_turns,
     );
 }
@@ -164,31 +157,6 @@ fn doings(view: &Tasks) -> Vec<Doing> {
         .filter(|row| row.asking != Asking::Idle)
         .map(|row| doing(view.sessions.turns.of(row.conversation)))
         .collect()
-}
-
-impl Tasks {
-    fn linked_landed(&mut self, task: u32, read: Result<Vec<u64>, Error>, cx: &mut Context<Self>) {
-        let linked = match read {
-            Ok(linked) => linked,
-            Err(refused) => return cx.log_refused("the task's conversation links", &refused),
-        };
-        let elsewhere = self.opened != Some(task);
-        if elsewhere {
-            return;
-        }
-        if linked.is_empty() {
-            return;
-        }
-        let again = linked.clone();
-        cx.live_then(
-            self,
-            |view| &mut view.sessions.linked,
-            linked_ask(linked),
-            |page| Some(page.items),
-            move |view, cx| read_linked(view, again.clone(), cx),
-            follow_turns,
-        );
-    }
 }
 
 pub(crate) fn section(

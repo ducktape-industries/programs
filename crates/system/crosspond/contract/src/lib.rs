@@ -867,7 +867,7 @@ pub fn delegated_from(ctx: &program::ExecCtx, port: &str) -> Result<LinkId, prog
 }
 
 pub mod ask {
-    use crate::{Contract, LinkId, PROGRAM, Query, Reply};
+    use crate::{Contract, LinkId, Query, Reply};
 
     #[derive(Debug)]
     pub struct Link {
@@ -888,16 +888,6 @@ pub mod ask {
                 Reply::Link(row) => Some(row),
                 _ => None,
             }
-        }
-    }
-
-    impl ::program::Reads for Link {
-        fn touched_by(&self, program: &str, _: &[Vec<u8>]) -> bool {
-            program == PROGRAM
-        }
-
-        fn read_under(&self, program: &str) -> Option<Vec<Vec<u8>>> {
-            (program != PROGRAM).then(Vec::new)
         }
     }
 }

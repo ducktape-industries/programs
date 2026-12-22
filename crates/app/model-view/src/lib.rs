@@ -15,6 +15,7 @@ use view::methods::{Session, Submitted};
 use view::prelude::*;
 
 use accounts::{AccountsDraft, Press};
+use words::Told;
 
 pub(crate) const MENU: &str = "account-menu";
 
@@ -105,11 +106,11 @@ pub(crate) fn page(after: Option<Vec<u8>>) -> model_contract::PageRequest {
     }
 }
 
-pub(crate) fn registered(status: &model_contract::AccountStatus) -> model_contract::Registered {
+pub(crate) fn registered(told: &Told) -> model_contract::Registered {
     model_contract::Registered {
-        provider: status.account.provider.clone(),
-        name: status.account.name.clone(),
-        number: status.registration,
+        provider: told.account.provider.clone(),
+        name: told.account.name.clone(),
+        number: told.registration,
     }
 }
 
@@ -144,20 +145,6 @@ impl View for Models {
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
-        let status = model_contract::ask::Status { page: page(None) };
-        let limits = model_contract::ask::Limits { page: page(None) };
-        let order = model_contract::ask::Order {
-            provider: String::new(),
-        };
-        let owners = model_contract::ask::Owners;
-        cx.follow_reads::<model_contract::Contract>(
-            &[&status, &limits, &order, &owners],
-            |view, change, cx| match change {
-                Ok(_) => view.read_held(cx),
-                Err(refusal) => cx.log_refused("model's live heads", &refusal),
-            },
-        )
-        .detach();
         self.read_accounts(cx);
     }
 }
@@ -178,15 +165,12 @@ impl Models {
         cx.notify();
     }
 
-    pub(crate) fn held(&self) -> &[model_contract::AccountStatus] {
+    pub(crate) fn held(&self) -> &[Told] {
         let held = self.accounts.held.ready();
         held.map_or(&[][..], |held| held.accounts.as_slice())
     }
 
-    pub(crate) fn status(
-        &self,
-        account: &model_contract::Registered,
-    ) -> Option<&model_contract::AccountStatus> {
+    pub(crate) fn told(&self, account: &model_contract::Registered) -> Option<&Told> {
         self.held().iter().find(|held| registered(held) == *account)
     }
 
@@ -200,10 +184,10 @@ impl Models {
         at.and_then(|at| moves.get(at).copied()).unwrap_or_default()
     }
 
-    pub(crate) fn acts(&self, status: &model_contract::AccountStatus, touch: bool) -> Vec<Item> {
-        let [up, down] = self.moves_of(&registered(status));
+    pub(crate) fn acts(&self, told: &Told, touch: bool) -> Vec<Item> {
+        let [up, down] = self.moves_of(&registered(told));
         let mut acts = Vec::new();
-        let renames = touch && self.me == Some(status.account.owner);
+        let renames = touch && self.me == Some(told.account.owner);
         if renames {
             acts.push(("rename", "Rename…", Act::Rename, false));
         }
@@ -284,10 +268,10 @@ impl Models {
         account: model_contract::Registered,
         cx: &mut Context<Self>,
     ) {
-        let Some(status) = self.status(&account) else {
+        let Some(told) = self.told(&account) else {
             return;
         };
-        let name = TextField::new(status.label.clone().unwrap_or_default());
+        let name = TextField::new(told.label.clone().unwrap_or_default());
         self.renaming = Some(Renaming { account, name });
         cx.notify();
     }

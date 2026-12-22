@@ -1,5 +1,5 @@
 use super::*;
-use crate::state::{CALLS, CURRENT, FRAMES, HELD, PROVIDER_WINDOWS, TALLIES, THREADS};
+use crate::state::TALLIES;
 
 fn tally(chain: &MockChain, thread: u64) -> Tally {
     let Reply::Tally(tally) = chain.query(PROGRAM, &Query::Tally { thread }).unwrap() else {
@@ -424,63 +424,4 @@ fn frames_from_reads_a_span_from_a_seq_on_and_a_call_reads_alone() {
         row.input.is_empty(),
         "the turn's frame alone keeps the input"
     );
-}
-
-#[test]
-fn a_written_key_names_the_thread_or_agent_it_belongs_to() {
-    assert_eq!(written(&THREADS.key(&7u64)), Some(Written::Thread(7)));
-    assert_eq!(
-        written(&FRAMES.key(&(7u64, 3u64))),
-        Some(Written::Frame { thread: 7, seq: 3 })
-    );
-    let call = Written::Call {
-        thread: 7,
-        call: "toolu_l".into(),
-    };
-    assert_eq!(
-        written(&CALLS.key(&(7u64, "toolu_l".to_owned()))),
-        Some(call)
-    );
-    assert_eq!(written(&HELD.key(&(7u64, 0u64))), Some(Written::Held(7)));
-    assert_eq!(written(&TALLIES.key(&7u64)), Some(Written::Tally(7)));
-    assert_eq!(written(&CURRENT.key(&12u64)), Some(Written::Agent(12)));
-    assert_eq!(
-        written(&crate::state::LAST.key(&12u64)),
-        Some(Written::Heard(12))
-    );
-    let place = crate::state::PLACES.key(&(12u64, "chat/general".to_owned()));
-    assert_eq!(written(&place), Some(Written::Heard(12)));
-    let listed = (12u64, crate::state::newest_first(7));
-    assert_eq!(
-        written(&crate::state::BY_AGENT.key(&listed)),
-        Some(Written::Listed(12))
-    );
-    assert_eq!(
-        written(&crate::state::OPEN_BY_AGENT.key(&listed)),
-        Some(Written::Listed(12))
-    );
-    let bound = crate::state::BOUND.key(&(12u64, "chat/general".to_owned()));
-    assert_eq!(written(&bound), Some(Written::Bound(12)));
-    let record = crate::usage::RECORDS.key(&(12u64, 900u64, 7u64, 4u64));
-    assert_eq!(
-        written(&record),
-        Some(Written::Record {
-            agent: 12,
-            time: 900
-        })
-    );
-    let every = [
-        Written::Kept(7),
-        Written::Usage {
-            agent: 12,
-            facet: crate::UsageFacet::Whole,
-            hour: 3_600_000,
-        },
-    ];
-    for wrote in every {
-        assert_eq!(written(&wrote.key()), Some(wrote));
-    }
-    let window = PROVIDER_WINDOWS.key(&("anthropic".to_owned(), MODEL.to_owned()));
-    assert_eq!(written(&window), Some(Written::Route));
-    assert_eq!(written(b"count"), None);
 }

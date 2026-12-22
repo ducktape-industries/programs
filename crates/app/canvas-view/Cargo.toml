@@ -12,6 +12,7 @@ crate-type = ["cdylib"]
 abi.workspace = true
 view = { path = "../../sdk/view" }
 files-contract = { path = "../files/contract" }
+file-reads = { path = "../../lib/file-reads" }
 canvas-files = { path = "../../lib/canvas-files" }
 futures.workspace = true
 serde.workspace = true

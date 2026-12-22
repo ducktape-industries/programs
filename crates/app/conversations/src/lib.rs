@@ -38,6 +38,7 @@ mod retired;
 mod rules;
 mod saved;
 mod sealed;
+mod searched;
 mod seats;
 mod state;
 #[cfg(test)]
@@ -50,5 +51,8 @@ pub use description::describe;
 pub use gate::message_key;
 pub use mentions::names_an_account;
 pub use program::Conversations;
+pub use searched::tags;
+
+pub const OWNED: [&str; 1] = [<state::Authored as store::Kind>::KIND];
 
 pub type QuoteRow = ((String, u64), Option<MsgRow>);

@@ -84,7 +84,7 @@ fn missing(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let body = match &view.rows {
+    let body = match &*view.rows {
         Loadable::Failed(refusal) => crate::refused(refusal, cx, ladder, theme).into_any_element(),
         Loadable::Ready(_) | Loadable::Reloading(..) => design::empty_state(
             "members-no-account",

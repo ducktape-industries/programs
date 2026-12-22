@@ -85,7 +85,7 @@ fn acted(view: &Explorer, number: u64, cx: Cx, theme: &Theme, ladder: &Ladder) -
         Err(Some(refusal)) => return failed(&design::sentence(&refusal), cx, theme, ladder),
         Err(None) => return waiting("explorer-activity-loading", words::READING_ACTIVITY, theme),
     };
-    let (none, more) = (acted.rows.rows().is_empty(), acted.rows.goes_on());
+    let (none, more) = (acted.rows().is_empty(), acted.goes_on());
     if none {
         return quiet("explorer-no-activity", words::NO_ACTIVITY, theme);
     }
@@ -101,9 +101,9 @@ fn acted(view: &Explorer, number: u64, cx: Cx, theme: &Theme, ladder: &Ladder) -
         ))
     });
     div()
-        .children(acted.behind.then(|| newer(cx, theme)))
+        .children(acted.is_behind().then(|| newer(cx, theme)))
         .child(
-            frame_rows(list, &acted.rows, number, |frames| frames.iter().collect())
+            frame_rows(list, acted, number, |frames| frames.iter().collect())
                 .whole(view, cx, theme)
                 .build(cx),
         )

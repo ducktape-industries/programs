@@ -32,13 +32,11 @@ pub struct Inbox {
     #[serde(skip)]
     pub(crate) names: Loadable<Names>,
     #[serde(skip)]
-    pub(crate) stored: conversations_contract::view::Stored,
-    #[serde(skip)]
     pub(crate) rooms: BTreeMap<String, String>,
     #[serde(skip)]
     pub(crate) faces: Faces,
     #[serde(skip)]
-    pub(crate) saved: Loadable<Vec<SavedMessage>>,
+    pub(crate) saved: Reread<Vec<SavedMessage>>,
     #[serde(skip)]
     pub(crate) removed: Vec<SavedMessage>,
     #[serde(skip)]
@@ -74,19 +72,6 @@ impl View for Inbox {
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
         })
         .detach();
-        let saved: &[&dyn program::Reads] = &[
-            &conversations_contract::tables::SAVED,
-            &conversations_contract::tables::MESSAGES,
-            &conversations_contract::tables::REACTIONS,
-        ];
-        cx.follow_reads::<::conversations_contract::Contract>(
-            saved,
-            |desk, change, cx| match change {
-                Ok(change) => desk.saved_heard(change.as_ref(), cx),
-                Err(refusal) => cx.log_refused("conversations' live heads", &refusal),
-            },
-        )
-        .detach();
     }
 }
 
@@ -112,7 +97,7 @@ impl crate::Chat {
         let inbox = cx.new(|_| Inbox::default());
         inbox.update(cx, |inbox, cx| inbox.attach(window, cx));
         cx.observe(&inbox, |chat, _, cx| {
-            chat.read_beside(cx);
+            chat.settle_named(cx);
             cx.notify();
         })
         .detach();
@@ -133,7 +118,7 @@ impl crate::Chat {
             self.close_room();
         }
         self.inbox_open = true;
-        self.read_beside(cx);
+        self.settle_named(cx);
         cx.notify();
     }
 
@@ -142,12 +127,11 @@ impl crate::Chat {
             return;
         };
         let listed = self.channels.ready().into_iter().flatten();
-        let channels: Vec<&ChannelInfo> = listed.chain(self.beside.rooms()).collect();
+        let channels: Vec<&ChannelInfo> = listed.chain(self.named.rooms()).collect();
         let names = self.names.ready();
         let faces = self.faces.clone();
-        let stored = &self.stored;
         inbox.update(cx, |inbox, cx| {
-            inbox.take_from_chat(&channels, names, faces, stored, cx)
+            inbox.take_from_chat(&channels, names, faces, cx)
         });
     }
 }
@@ -162,7 +146,7 @@ impl Inbox {
         self.me = me;
         self.chain = chain;
         if reader_changed {
-            self.saved = Loadable::Idle;
+            self.saved = Reread::default();
             self.removed.clear();
             self.saved_menu = None;
             self.saved_refused = None;
@@ -193,21 +177,14 @@ impl Inbox {
         channels: &[&ChannelInfo],
         names: Option<&Names>,
         faces: Faces,
-        stored: &conversations_contract::view::Stored,
         cx: &mut Context<Self>,
     ) {
-        if self.stored != *stored {
-            self.stored = stored.clone();
-        }
-        let named =
-            |info: &ChannelInfo| self.rooms.get(&info.channel.id) == Some(&info.channel.name);
-        let rooms_moved =
-            self.rooms.len() != channels.len() || !channels.iter().copied().all(named);
-        if rooms_moved {
-            let by_id =
-                (channels.iter()).map(|info| (info.channel.id.clone(), info.channel.name.clone()));
-            self.rooms = by_id.collect();
-        }
+        let by_id = channels.iter().map(|info| &info.channel);
+        let rooms: BTreeMap<String, String> = by_id
+            .map(|channel| (channel.id.clone(), channel.name.clone()))
+            .collect();
+        let rooms_moved = self.rooms != rooms;
+        self.rooms = rooms;
         let names_moved = names.is_some_and(|names| self.names.ready() != Some(names));
         if let Some(names) = names.filter(|_| names_moved) {
             self.names = Loadable::Ready(names.clone());

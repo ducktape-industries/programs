@@ -4,12 +4,13 @@
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, invalid, not_found};
-use store::{PageRequest, PageResponse};
+use store::{Map, PageRequest, PageResponse};
 
 use crate::devices::signing;
 use crate::{AccountNumber, RecoveryKey, RecoverySeal, groups};
 
-use identity_contract::tables::{RECOVERY_KEYS as KEYS, RECOVERY_SEALS as SEALS};
+const KEYS: Map<(AccountNumber, Vec<u8>), RecoveryKey> = Map::new("recovery-key/");
+const SEALS: Map<(Vec<u8>, ProgramId, u64), RecoverySeal> = Map::new("recovery-seal/");
 
 pub(crate) fn publish(ctx: &ExecCtx, scheme: String, sealing_key: Vec<u8>) -> Result<(), Error> {
     if scheme.is_empty() || sealing_key.is_empty() {

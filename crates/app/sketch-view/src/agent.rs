@@ -217,7 +217,7 @@ impl Sketches {
                 e.question.fault = Some(why.clone());
                 self.say_elsewhere(place, &why);
             }
-            Asked::InDoubt => {}
+            Asked::InDoubt => self.look(place, cx),
         }
         self.let_go(place);
         cx.notify();

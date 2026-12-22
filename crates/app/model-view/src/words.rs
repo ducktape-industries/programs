@@ -1,9 +1,9 @@
-//! What a Models row says of one account, from model's AccountStatus and Limits, so both layouts
-//! say the same: its name, who added it, one short standing word with the limit its provider said
+//! What a Models row says of one account, worded as model's Status and Limits are read, so both
+//! layouts say the same and a call it answers draws nothing: its name, who added it, one short standing word with the limit its provider said
 //! was hit, every usage item model holds named as its provider named it, and when it was read.
 use std::collections::BTreeMap;
 
-use model_contract::{AccountStatus, Kind, Limit, Reading, SinceReading, State};
+use model_contract::{Account, AccountStatus, Kind, Limit, Reading, SinceReading, State};
 use view::design::Tone;
 use view::prelude::*;
 
@@ -18,6 +18,33 @@ const LAPSED: &str = "Its provider no longer takes this sign-in.";
 
 const UNTOLD: &str = "Its provider didn't say until when.";
 
+/// One account as its row says it, and nothing its Status tells beside.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Told {
+    pub account: Account,
+    pub registration: Option<u64>,
+    pub label: Option<String>,
+    pub standing: Standing,
+    pub bars: Vec<Bar>,
+    pub read_at: Option<String>,
+    pub unread: String,
+}
+
+impl Told {
+    pub(crate) fn of(status: AccountStatus, limit: Option<&Limit>) -> Told {
+        Told {
+            standing: standing(&status, limit),
+            bars: bars(&status),
+            read_at: read_at(&status),
+            unread: unread(&status),
+            account: status.account,
+            registration: status.registration,
+            label: status.label,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Standing {
     pub word: &'static str,
     pub tone: Tone,
@@ -33,16 +60,16 @@ pub(crate) struct Bar {
     pub note: String,
 }
 
-pub(crate) fn title(status: &AccountStatus) -> String {
-    match status.label.as_deref() {
+pub(crate) fn title(told: &Told) -> String {
+    match told.label.as_deref() {
         Some(label) if !label.is_empty() => label.to_owned(),
-        _ => status.account.name.clone(),
+        _ => told.account.name.clone(),
     }
 }
 
-pub(crate) fn key_name(status: &AccountStatus) -> Option<&str> {
-    let name = status.account.name.as_str();
-    (title(status) != name).then_some(name)
+pub(crate) fn key_name(told: &Told) -> Option<&str> {
+    let name = told.account.name.as_str();
+    (title(told) != name).then_some(name)
 }
 
 pub(crate) fn short(node: &[u8]) -> String {
@@ -76,12 +103,8 @@ pub(crate) fn provider(provider: &str, ways: &[model_contract::sign_in::Offered]
     )
 }
 
-pub(crate) fn added_by(
-    status: &AccountStatus,
-    me: Option<u64>,
-    names: &BTreeMap<u64, String>,
-) -> String {
-    let owner = status.account.owner;
+pub(crate) fn added_by(told: &Told, me: Option<u64>, names: &BTreeMap<u64, String>) -> String {
+    let owner = told.account.owner;
     match (me == Some(owner), names.get(&owner)) {
         (true, _) => "Added by you".to_owned(),
         (false, Some(name)) => format!("Added by {name}"),
@@ -129,7 +152,7 @@ fn turned_away(status: &AccountStatus) -> Option<String> {
     })
 }
 
-pub(crate) fn standing(status: &AccountStatus, limit: Option<&Limit>) -> Standing {
+fn standing(status: &AccountStatus, limit: Option<&Limit>) -> Standing {
     let reached = reached(limit);
     match (&status.account.state, status.restricted_until) {
         (State::Waiting, _) => said("Waiting", Tone::Quiet, Some(WAITING.to_owned())),
@@ -189,7 +212,7 @@ fn resets(reset: u64, now: u64) -> String {
     }
 }
 
-pub(crate) fn bars(status: &AccountStatus) -> Vec<Bar> {
+fn bars(status: &AccountStatus) -> Vec<Bar> {
     let periods = status.observations.periods.iter();
     periods
         .map(|seen| Bar {
@@ -202,7 +225,7 @@ pub(crate) fn bars(status: &AccountStatus) -> Vec<Bar> {
         .collect()
 }
 
-pub(crate) fn read_at(status: &AccountStatus) -> Option<String> {
+fn read_at(status: &AccountStatus) -> Option<String> {
     let periods = status.observations.periods.iter();
     let seen = periods.max_by_key(|seen| seen.at)?;
     let at = when(seen.at, status.as_of);
@@ -213,7 +236,7 @@ pub(crate) fn read_at(status: &AccountStatus) -> Option<String> {
     })
 }
 
-pub(crate) fn unread(status: &AccountStatus) -> String {
+fn unread(status: &AccountStatus) -> String {
     let now = status.as_of;
     let account = &status.account;
     match (

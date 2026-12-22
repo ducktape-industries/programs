@@ -38,8 +38,8 @@
 //! (`Host::for_recipient`). For each reader it asks the program which calls
 //! ring them ([`huddle_contract::Query::Ringing`]), which knocks wait at the doors of
 //! the calls they are in ([`huddle_contract::Query::Doors`]) and which calls let
-//! them in ([`huddle_contract::Query::LetIn`]) when it starts and when a block
-//! writes a call, a door or an ask of theirs; it reads no clock.
+//! them in ([`huddle_contract::Query::LetIn`]), and follows those answers; it reads
+//! no clock.
 //!
 //! What it posted for a reader it keeps under `rung/<signer>`: each tag
 //! with the chain second it was asked at. One asked again (a new second) is
@@ -71,10 +71,10 @@ pub struct HuddleNotices {
 #[derive(Default)]
 pub struct Reader {
     host: Host,
+    recipient: Option<u64>,
     session: Session,
-    run: u64,
     posted: Option<BTreeMap<String, u64>>,
-    asked: u64,
+    following: Option<Task<()>>,
 }
 
 impl Notifier for HuddleNotices {
@@ -109,26 +109,14 @@ impl Notifier for HuddleNotices {
             Err(refused) => log_refused(cx, "the recipients", &refused),
         })
         .detach();
-        let ringing = huddle_contract::ask::Ringing { account: 0 };
-        let doors = huddle_contract::ask::Doors { account: 0 };
-        let let_in = huddle_contract::ask::LetIn { account: 0 };
-        cx.follow_reads::<huddle_contract::Contract>(
-            &[&ringing, &doors, &let_in],
-            |notices, change, cx| match change {
-                Ok(change) => {
-                    for reader in notices.readers.values() {
-                        reader.update(cx, |reader, cx| {
-                            if reader.touched(change.as_ref()) {
-                                reader.ask(cx);
-                            }
-                        });
-                    }
-                }
-                Err(refusal) => log_refused(cx, "huddle's blocks", &refusal),
-            },
-        )
-        .detach();
         Self::default()
+    }
+}
+
+fn named(host: Host, recipient: Option<u64>) -> Host {
+    match recipient {
+        Some(account) => host.for_recipient(account),
+        None => host,
     }
 }
 
@@ -153,12 +141,11 @@ impl HuddleNotices {
             let reader = match self.readers.get(&seat) {
                 Some(reader) => reader.clone(),
                 None => {
-                    let host = match (self.fanned, session.account) {
-                        (true, Some(account)) => cx.host().for_recipient(account),
-                        _ => cx.host(),
-                    };
+                    let recipient = session.account.filter(|_| self.fanned);
+                    let host = named(cx.host(), recipient);
                     let reader = cx.new(|_| Reader {
                         host,
+                        recipient,
                         ..Reader::default()
                     });
                     self.readers.insert(seat, reader.clone());
@@ -177,9 +164,8 @@ impl Reader {
         }
         *self = Self {
             host: self.host.clone(),
+            recipient: self.recipient,
             session: next,
-            run: self.run + 1,
-            asked: self.asked,
             ..Self::default()
         };
         let reads = self.session.connected
@@ -189,56 +175,29 @@ impl Reader {
             return;
         }
         let kept = store::get::<BTreeMap<String, u64>>(&self.host, &rung_key(&self.session.signer));
-        let run = self.run;
-        cx.land(kept, move |reader, kept, cx| {
-            if reader.run != run {
-                return;
-            }
+        self.following = Some(cx.land(kept, |reader, kept, cx| {
             let kept = kept.unwrap_or_else(|refusal| {
                 log_refused(cx, "what was posted", &refusal);
                 None
             });
             reader.posted = Some(kept.unwrap_or_default());
-            reader.ask(cx);
-        })
-        .detach();
+            reader.follow(cx);
+        }));
     }
 
-    fn touched(&self, change: Option<&Change>) -> bool {
+    fn follow(&mut self, cx: &mut Context<Self>) {
         let Some(account) = self.session.account else {
-            return false;
-        };
-        let ringing = huddle_contract::ask::Ringing { account };
-        let doors = huddle_contract::ask::Doors { account };
-        let let_in = huddle_contract::ask::LetIn { account };
-        change.is_none_or(|change| {
-            change.touches::<huddle_contract::Contract, _>(&ringing)
-                || change.touches::<huddle_contract::Contract, _>(&doors)
-                || change.touches::<huddle_contract::Contract, _>(&let_in)
-        })
-    }
-
-    /// What stands for the reader now: the calls ringing them and the
-    /// calls that let them in, each with its caller's name, and the knocks
-    /// at their doors, each with the knocker's; once what was posted is
-    /// read.
-    fn ask(&mut self, cx: &mut Context<Self>) {
-        let (Some(account), Some(_)) = (self.session.account, &self.posted) else {
             return;
         };
-        self.asked += 1;
-        let (run, asked) = (self.run, self.asked);
-        let postings = postings(self.host.clone(), account, self.session.chain_id.clone());
-        cx.land(postings, move |reader, postings, cx| {
-            if (reader.run, reader.asked) != (run, asked) {
-                return;
-            }
-            match postings {
+        let (recipient, chain) = (self.recipient, self.session.chain_id.clone());
+        let following = cx.keep(
+            move |_, reading| postings(named(reading.host(), recipient), account, chain.clone()),
+            |reader, postings, cx| match postings {
                 Ok(postings) => reader.settle(postings),
                 Err(refusal) => log_refused(cx, "what stands", &refusal),
-            }
-        })
-        .detach();
+            },
+        );
+        self.following = Some(following);
     }
 
     fn settle(&mut self, postings: Postings) {

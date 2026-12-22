@@ -258,13 +258,6 @@ fn a_reader_who_votes_gets_each_rows_motions_and_the_door() {
         })]
     );
     assert!(cx.has_text("Vote counted: 1 of 2"));
-    let voices = cx
-        .host()
-        .requests::<Query<Valset>>()
-        .into_iter()
-        .filter(|query| matches!(query, valset::Query::Voices { .. }))
-        .count();
-    assert_eq!(voices, 2);
 }
 
 #[test]

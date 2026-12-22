@@ -164,11 +164,6 @@ impl View for Compute {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        cx.follow::<Changes<compute_contract::Contract>>((), |view, change, cx| match change {
-            Ok(_) => view.reread(cx),
-            Err(refusal) => cx.log_refused("compute's changes", &refusal),
-        })
-        .detach();
         self.reread(cx);
     }
 }

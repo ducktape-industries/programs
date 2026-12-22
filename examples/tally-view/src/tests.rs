@@ -8,13 +8,14 @@ fn seated(total: u64) -> TestAppContext {
         tally_contract::Query::Total => Ok(tally_contract::Reply::Total(total)),
         other => panic!("unexpected tally query: {other:?}"),
     });
+    cx.host().stand::<Tally>();
     cx.open::<Counter>();
     cx.run_until_parked();
     cx
 }
 
 #[test]
-fn add_one_sends_add_and_a_change_reads_the_total_again() {
+fn add_one_sends_add_and_the_total_that_moved_is_drawn() {
     let mut cx = seated(4);
     assert!(cx.has_text("Total: 4"), "{:?}", cx.texts());
     cx.host()
@@ -24,7 +25,7 @@ fn add_one_sends_add_and_a_change_reads_the_total_again() {
     assert_eq!(cx.host().requests::<Submit<Tally>>(), [Op::Add { by: 1 }]);
     cx.host()
         .handle::<Query<Tally>>(|_| Ok(tally_contract::Reply::Total(5)));
-    cx.host().stream::<Changes<Tally>>().send(None);
+    cx.host().stand::<Tally>().moved();
     cx.run_until_parked();
     assert!(cx.has_text("Total: 5"), "{:?}", cx.texts());
 }

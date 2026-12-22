@@ -1,10 +1,7 @@
 use super::{UsageKind, UsageRecord};
 use crate::Usage;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use program::Error;
-use store::{Item, Map};
 
-pub const HOURLY: u8 = 0;
 const EXACT_BELOW: u64 = 16;
 const SLOTS_PER_DOUBLING: u64 = 8;
 
@@ -358,6 +355,13 @@ pub struct UsageSum {
     pub to: u64,
 }
 
+/// The facets of one kind some hours hold usage under, and the last one named when more follow.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct UsageNames {
+    pub facets: Vec<UsageFacet>,
+    pub next: Option<UsageFacet>,
+}
+
 /// A page of sums, and whether every record saved before the sums began is in them.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct UsageStats {
@@ -411,26 +415,10 @@ impl UsageByAgent {
     }
 }
 
-type FacetName = (u64, String, String);
-type StatKey = (u64, (u8, u8), u64, FacetName);
+pub type FacetName = (u64, String, String);
 
-pub const STATS: Map<StatKey, UsageStat> = Map::new("usage-stat/");
-pub const FILL_DONE: Item<bool> = Item::new("usage-stats-done");
-
-fn cause_code(cause: UsageCause) -> u64 {
+pub fn cause_code(cause: UsageCause) -> u64 {
     cause as u64
-}
-
-fn cause_of(code: u64) -> Option<UsageCause> {
-    [
-        UsageCause::ModelFailure,
-        UsageCause::Retry,
-        UsageCause::ToolFailed,
-        UsageCause::ToolRefused,
-        UsageCause::RequestFailed,
-    ]
-    .into_iter()
-    .find(|cause| cause_code(*cause) == code)
 }
 
 pub fn named(facet: &UsageFacet) -> (UsageFacets, FacetName) {
@@ -457,46 +445,6 @@ pub fn named(facet: &UsageFacet) -> (UsageFacets, FacetName) {
             (*conversation, String::new(), String::new()),
         ),
     }
-}
-
-pub fn facet_of(family: u8, (id, first, second): FacetName) -> Result<UsageFacet, Error> {
-    let corrupt = || program::invalid("a usage stat row names no facet");
-    Ok(match family {
-        0 => UsageFacet::Whole,
-        1 => UsageFacet::Model {
-            model: first,
-            summary: id == 1,
-        },
-        2 => UsageFacet::Tool { name: first },
-        3 => UsageFacet::Egress {
-            service: first,
-            method: second,
-        },
-        4 => UsageFacet::Reason {
-            cause: cause_of(id).ok_or_else(corrupt)?,
-            reason: first,
-            place: second,
-        },
-        5 => UsageFacet::Conversation { conversation: id },
-        _ => return Err(corrupt()),
-    })
-}
-
-pub fn hour_key(agent: u64, facet: &UsageFacet, hour: u64) -> Vec<u8> {
-    let (family, name) = named(facet);
-    STATS.key(&(agent, (HOURLY, family.family()), hour, name))
-}
-
-pub(crate) fn hours_of(agent: u64) -> Vec<u8> {
-    STATS.key(&(agent, HOURLY))
-}
-
-pub fn hour_of(key: &[u8]) -> Option<(u64, UsageFacet, u64)> {
-    let (agent, (span, family), hour, name) = STATS.key_of(key).ok()?;
-    if span != HOURLY {
-        return None;
-    }
-    Some((agent, facet_of(family, name).ok()?, hour))
 }
 
 pub fn facets(record: &UsageRecord) -> Vec<UsageFacet> {

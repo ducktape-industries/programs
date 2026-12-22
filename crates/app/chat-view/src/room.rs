@@ -1,8 +1,8 @@
 //! The open room: opening it (on a message a link names), its roster, the thread beside it, and
 //! what the channel list says the reader has read. Its messages are conversations-view's.
-use crate::heard::Heard;
-use crate::listed::{self, ChannelInfo};
-use chat_contract::{PageRequest, Principal, ask};
+use crate::ChannelInfo;
+use chat_contract::{Principal, ask};
+use view::Standing;
 use view::prelude::*;
 
 use crate::queries;
@@ -63,16 +63,16 @@ impl Chat {
             self.reads.boundary = 0;
             self.reads.entering = self.reads.visible;
             self.details = None;
-            self.deliveries_revised += 1;
             self.room = Some(Room {
                 id: id.clone(),
-                notes: self.deliveries_revised,
+                _peer: self.follow_peer(&id, cx),
                 ..Room::default()
             });
             self.seals.opened = Some(id.clone());
-            self.read_seal(id.clone(), cx);
+            self.let_go_of_seals();
             self.read_place_title(&id, cx);
-            self.read_members(cx);
+            self.read_room(cx);
+            self.read_active(cx);
         }
         let reader = self.my_account();
         let room = self.room.get_or_insert_default();
@@ -126,56 +126,6 @@ impl Chat {
         cx.notify();
     }
 
-    /// What a block wrote to the open room: its roster, read again where the block seated or
-    /// unseated someone, its seal when a members-only room's seats moved, and the delivery lines
-    /// conversations-view asks for again while the room may be linked to another network.
-    /// The open room read whole.
-    pub(crate) fn read_room(&mut self, cx: &mut Context<Self>) {
-        self.refresh_room(Heard::Chat(None), cx);
-    }
-
-    fn refresh_room(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {
-        let touched = |read: &dyn program::Reads| heard.touches(read);
-        let Some(room) = &self.room else { return };
-        let id = room.id.clone();
-        let seats = chat_contract::view::members_written(heard.chat_keys(), &id);
-        let unheld = room.members.ready().is_none();
-        let members_whole = heard.chat_missed() || (!seats.is_empty() && unheld);
-        if members_whole {
-            self.read_members(cx);
-        } else {
-            for principal in seats.iter().cloned() {
-                self.read_member(principal, cx);
-            }
-        }
-        let seats_moved = members_whole || !seats.is_empty();
-        let members_only = self
-            .room_info()
-            .is_some_and(|info| info.channel.members_only());
-        let group_seats_moved = seats_moved && members_only && !chat_contract::is_direct(&id);
-        if group_seats_moved {
-            self.read_seal(id.clone(), cx);
-        }
-        let peer_moved = touched(&ask::Peer {
-            channel_id: id.clone(),
-        });
-        let deliveries_moved = touched(&ask::Deliveries {
-            channel_id: id,
-            message_ids: Vec::new(),
-        });
-        let Some(room) = self.room.as_mut() else {
-            return;
-        };
-        if peer_moved {
-            room.linked = None;
-        }
-        let notes_moved = (peer_moved || deliveries_moved) && room.linked != Some(false);
-        if notes_moved {
-            room.sent_on.written_again();
-            self.deliveries_moved(cx);
-        }
-    }
-
     pub(crate) fn deliveries_moved(&mut self, cx: &mut Context<Self>) {
         self.deliveries_revised += 1;
         let revised = self.deliveries_revised;
@@ -185,220 +135,77 @@ impl Chat {
         cx.notify();
     }
 
-    pub(crate) fn read_members(&mut self, cx: &mut Context<Self>) {
-        if self.room.is_none() {
+    pub(crate) fn read_room(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.room.as_ref().map(|room| room.id.clone()) else {
             return;
-        }
+        };
+        self.read_members(cx);
+        self.read_seal(id, cx);
+    }
+
+    pub(crate) fn read_members(&mut self, cx: &mut Context<Self>) {
+        let Some(room) = &self.room else { return };
+        let id = room.id.clone();
         cx.reread(
             self,
             |chat| &mut room_of(chat).members,
-            |chat, cx| queries::members(cx.host(), chat.room_id()),
+            move |_, reading| queries::members(reading.host(), id),
             Self::read_members,
         );
     }
 
-    fn read_member(&mut self, principal: chat_contract::Principal, cx: &mut Context<Self>) {
-        let Some(room) = &self.room else { return };
-        let id = room.id.clone();
-        let read = cx.host().query(ask::Member {
-            channel_id: id.clone(),
-            principal: principal.clone(),
-        });
-        cx.land(read, move |chat, read, cx| {
-            let Some(room) = chat.room.as_mut().filter(|room| room.id == id) else {
-                return;
-            };
-            let seat = match read {
-                Ok(seat) => seat,
-                Err(refusal) => return cx.log_refused("the members", &refusal),
-            };
-            let Some(members) = room.members.ready_mut() else {
-                return;
-            };
-            let at = members.iter().position(|row| row.principal == principal);
-            let moved = match (at, seat) {
-                (Some(at), Some(seat)) if members[at] == seat => false,
-                (Some(at), Some(seat)) => {
-                    members[at] = seat;
-                    true
-                }
-                (Some(at), None) => {
-                    members.remove(at);
-                    true
-                }
-                (None, Some(seat)) => {
-                    members.push(seat);
-                    true
-                }
-                (None, None) => false,
-            };
-            if moved {
-                cx.notify();
-            }
-        })
-        .detach();
+    pub(crate) fn read_channels(&mut self, cx: &mut Context<Self>) {
+        cx.reread_then(
+            self,
+            |chat| &mut chat.channels,
+            |chat, reading| queries::channels(reading.host(), chat.me()),
+            Self::read_channels,
+            Self::channels_landed,
+        );
     }
 
-    /// A chat block landed: the channel list and what the open room shows
-    /// are read again where the block wrote to what they read, as the
-    /// program declares it; `None`, a reopened node link, reads everything
-    /// again.
-    pub(crate) fn changed(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {
-        let roster_unsettled = self.roster.failed().is_some() || self.roster.refused().is_some();
-        if roster_unsettled {
-            self.read_roster(cx);
+    fn channels_landed(&mut self, cx: &mut Context<Self>) {
+        if let Some(refusal) = self.channels.refused().or(self.channels.failed()) {
+            cx.log_refused("the channel list", refusal);
         }
-        let reader = self.me();
-        (self.moved_channels).heard(heard, reader.as_ref(), &self.stored);
-        self.active_heard(heard);
-        self.reread_moved(cx);
-        // the reader's choices, and those of the accounts it manages, show in the details alone
-        let managed = self.managed_choices.ready().into_iter().flatten();
-        let managed: Vec<u64> = managed.map(|(account, _)| *account).collect();
-        if let Some(me) = self.my_account()
-            && self.details.is_some()
-            && std::iter::once(me)
-                .chain(managed.iter().copied())
-                .any(|account| crate::choices::choices_moved(heard, account))
-        {
-            self.load_choices(cx);
-        }
-        self.refresh_room(heard, cx);
-        let members_only = self
-            .room_info()
-            .is_some_and(|info| info.channel.members_only());
-        let resealed = self.room.as_ref().map(|room| room.id.clone()).filter(|id| {
-            let seals = chat_contract::dm_peers(id).is_some() || members_only;
-            seals && crate::sealing::seal_moved(heard, id, &self.stored)
-        });
-        if let Some(me) = self.my_account()
-            && crate::sealing::device_group_moved(heard, me, &self.stored)
-        {
-            self.keep_devices(false, cx);
-        }
-        if let Some(id) = resealed {
-            if crate::sealing::devices_moved(heard) {
-                self.seals.tried.remove(&id);
-            }
-            self.read_seal(id, cx);
-        }
-        if let Some(me) = self.my_account().filter(|_| self.listening_asked) {
-            match heard.talk_missed() {
-                true => self.load_listening(cx),
-                false => self.lists_written(me, heard.talk_keys(), cx),
-            }
-        }
-        let counted = ask::MemberCounts {
-            channel_ids: Vec::new(),
-        };
-        let recounted = heard.touches(&counted);
-        let browsing_recounted = self.browse.is_some() && recounted;
-        if browsing_recounted {
-            self.load_member_counts(cx);
-        }
-        let renamed = conversations_contract::ask::Renamed {
-            page: PageRequest::every(),
-        };
-        if heard.touches(&renamed) {
-            self.load_stored(cx);
-        }
-    }
-
-    pub(crate) fn load_stored(&mut self, cx: &mut Context<Self>) {
-        let read = queries::stored(cx.host());
-        cx.land(read, |chat, read, cx| match read {
-            Ok(stored) => {
-                if chat.stored != stored {
-                    chat.stored = stored;
-                    cx.notify();
-                }
-            }
-            Err(refusal) => cx.log_refused("the renamed programs", &refusal),
-        })
-        .detach();
-    }
-
-    /// Every room read again; the ones held stay shown meanwhile.
-    pub(crate) fn load_channels(&mut self, cx: &mut Context<Self>) {
-        if self.channels.failed().is_some() {
-            self.channels = Loadable::Idle;
-        }
-        self.moved_channels.every();
-        self.reread_moved(cx);
-    }
-
-    // the rooms that moved, one read at a time: what moves during a read is the next one's
-    fn reread_moved(&mut self, cx: &mut Context<Self>) {
-        let asks = self.session.connected && self.reading_channels.is_none();
-        if !asks {
-            return;
-        }
-        let held = self.channels.ready().map(Vec::as_slice);
-        let Some(asked) = self.moved_channels.take(held, &self.beside) else {
-            return;
-        };
-        let read = listed::read(cx.host(), self.me(), asked.clone());
-        self.reading_channels = Some(cx.land(read, move |chat, read, cx| {
-            chat.reading_channels = None;
-            match read {
-                Ok(read) => {
-                    chat.channels_landed(read, cx);
-                    chat.reread_moved(cx);
-                }
-                Err(refusal) => {
-                    chat.moved_channels.put_back(asked);
-                    cx.log_refused("the channel list", &refusal);
-                    if chat.channels.ready().is_none() {
-                        chat.channels = Loadable::Failed(refusal);
-                        chat.settle(Moved::CHANNELS, cx);
-                        cx.notify();
-                    }
-                }
-            }
-        }));
-    }
-
-    // the open room, and the ones the inbox names, where the list leaves them out
-    pub(crate) fn read_beside(&mut self, cx: &mut Context<Self>) {
-        let Some(list) = self.channels.ready() else {
-            return;
-        };
-        let open = (self.room.iter()).map(|room| room.id.clone());
-        let named = (self.inbox.iter())
-            .filter(|_| self.inbox_open)
-            .flat_map(|inbox| inbox.read(|inbox| inbox.saved_rooms()));
-        let rooms: Vec<String> = (open.chain(named))
-            .filter(|id| crate::place::is_room(id))
-            .collect();
-        let unread = self.beside.want(list, rooms);
-        if self.moved_channels.ask(unread) {
-            self.reread_moved(cx);
-        }
-    }
-
-    // The rooms a block posted in, at its height: what `#` offers first.
-    fn active_heard(&mut self, heard: Heard<'_>) {
-        let Heard::Talk(Some(change)) = heard else {
-            return;
-        };
-        let heads = conversations_contract::view::heads_written(&change.keys, &self.stored);
-        let rooms = (heads.iter()).filter_map(|room| chat_contract::room_of(&room.key()));
-        self.active.extend(rooms.map(|room| (room, change.height)));
-    }
-
-    pub(crate) fn channels_arrived(&mut self, read: listed::Read, cx: &mut Context<Self>) -> Moved {
-        let (mut rooms, first) = match self.channels.take() {
-            Loadable::Ready(rooms) | Loadable::Reloading(rooms, _) => (rooms, false),
-            _ => (Vec::new(), true),
-        };
-        let moved = listed::landed(&mut rooms, &mut self.beside, read) || first;
-        self.channels = Loadable::Ready(rooms);
-        if !moved {
-            return Moved::HEADS;
+        if self.reading_active.is_none() {
+            self.read_active(cx);
         }
         self.rooms_moved(cx);
         self.settle_filter(cx);
-        Moved::CHANNELS
+        self.rooms_moved(cx);
+        self.settle(Moved::CHANNELS, cx);
+    }
+
+    fn follow_peer(&self, id: &str, cx: &mut Context<Self>) -> Option<Standing> {
+        if !crate::place::is_room(id) {
+            return None;
+        }
+        let asked = ask::Peer {
+            channel_id: id.to_owned(),
+        };
+        let id = id.to_owned();
+        Some(cx.watch(asked, move |chat, peer, cx| match peer {
+            Ok(peer) => chat.peer_known(&id, peer.is_some(), cx),
+            Err(refusal) => cx.log_refused("the room's other network", &refusal),
+        }))
+    }
+
+    fn peer_known(&mut self, id: &str, linked: bool, cx: &mut Context<Self>) {
+        let room = self.room.as_mut().filter(|room| room.id == id);
+        let Some(room) = room.filter(|room| room.linked != linked) else {
+            return;
+        };
+        room.linked = linked;
+        if linked {
+            return self.deliveries_moved(cx);
+        }
+        room.notes = 0;
+        let waiting = std::mem::take(&mut room.sent_on).waiting();
+        for asked in waiting {
+            asked.answer(self, Vec::new(), cx);
+        }
+        cx.notify();
     }
 
     pub(crate) fn room_id(&self) -> String {
@@ -409,11 +216,8 @@ impl Chat {
     }
 
     pub(crate) fn info(&self, id: &str) -> Option<&ChannelInfo> {
-        self.channels
-            .ready()?
-            .iter()
-            .find(|info| info.channel.id == id)
-            .or_else(|| self.beside.get(id))
+        let mut listed = self.channels.ready().into_iter().flatten();
+        (listed.find(|info| info.channel.id == id)).or_else(|| self.named.get(id))
     }
 
     /// The window's title: the open room as its header names it, `#name`

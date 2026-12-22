@@ -14,5 +14,5 @@ mod table;
 
 pub use key::KeyCodec;
 pub use mentions::Mentions;
-pub use page::{Cursor, LISTED, Listing, PageRequest, PageResponse};
+pub use page::{Cursor, LISTED, Listing, Page, PageRequest, PageResponse, PageRows};
 pub use table::{Batch, Item, Kind, Map, Owned, Row, Set, Shrunk};

@@ -2,7 +2,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use super::{answer, block, followed, ref_key, reply, review_key};
+use super::{answer, opened, reply};
 use crate::api::Ask;
 use forge::{CommitInfo, PageResponse, Query, Reply, Revision};
 use view::testing::TestAppContext;
@@ -90,7 +90,7 @@ fn listed(cx: &TestAppContext) -> usize {
 
 #[test]
 fn a_long_log_reads_the_pages_its_list_shows() {
-    let (mut cx, heads) = followed("default");
+    let (mut cx, _) = opened("default");
     let bytes = serve_long_log(&cx);
     cx.simulate_click("forge-tab-commits");
     cx.run_until_parked();
@@ -108,33 +108,48 @@ fn a_long_log_reads_the_pages_its_list_shows() {
     cx.simulate_range("forge-log", 50..64);
     cx.simulate_range("forge-log", 60..74);
     let held = (pages(&cx).len(), bytes.get());
-    heads.forge.send(block(100, vec![ref_key()]));
+    let pushed_to = |query: &Query| match (query, long_log(query)) {
+        (
+            _,
+            Reply::Log {
+                height,
+                tip,
+                mut page,
+            },
+        ) => {
+            for commit in &mut page.items {
+                commit.message = [b"Pushed: ".to_vec(), commit.message.clone()].concat();
+            }
+            Reply::Log { height, tip, page }
+        }
+        (_, other) => other,
+    };
+    cx.host().handle::<Ask>(move |query| match browsed(&query) {
+        true => Ok(pushed_to(&query)),
+        false => Ok(answer(&query, "default")),
+    });
+    cx.host().stand::<forge::Forge>().moved();
     cx.run_until_parked();
-    let pushed = (pages(&cx), bytes.get(), listed(&cx));
-    eprintln!(
-        "AUDIT a ref moved under a log of {COMMITS} commits: {} program.query asks, {} reply bytes",
-        pushed.0.len() - held.0,
-        pushed.1 - held.1
-    );
-    heads.forge.send(block(101, vec![review_key()]));
-    cx.run_until_parked();
-    let reviewed = pages(&cx).len();
+    let pushed = (pages(&cx), listed(&cx));
 
     assert_eq!(opened.0, [0], "opening: the first page alone");
     assert_eq!(opened.2, 65, "64 commits and the row that reads on");
     assert_eq!(inside, 1, "rows inside the page held ask nothing");
     assert_eq!(scrolled.0, [0, 64], "the end of the page: the next page");
     assert_eq!(scrolled.1, 129);
-    assert!(cx.has_text("Commit 64"), "{:?}", cx.texts());
+    assert!(cx.has_text("Pushed: Commit 64"), "{:?}", cx.texts());
     assert_eq!(held.0, 2, "rows held ask nothing");
-    assert_eq!(pushed.0, [0, 64, 0, 64], "a push: the pages held, again");
-    assert_eq!(pushed.2, 129);
-    assert_eq!(reviewed, 4, "a review moves no history");
+    assert_eq!(
+        pushed.0,
+        [0, 64],
+        "a push moves the pages held where they stand"
+    );
+    assert_eq!(pushed.1, 129);
 }
 
 #[test]
 fn the_row_past_the_commits_held_reads_on() {
-    let (mut cx, _heads) = followed("default");
+    let (mut cx, _) = opened("default");
     serve_long_log(&cx);
     cx.simulate_click("forge-tab-commits");
     cx.run_until_parked();
@@ -153,7 +168,7 @@ fn the_row_past_the_commits_held_reads_on() {
 
 #[test]
 fn a_log_read_to_its_end_has_no_row_that_reads_on() {
-    let (mut cx, _heads) = followed("default");
+    let (mut cx, _) = opened("default");
     cx.simulate_click("forge-tab-commits");
     cx.run_until_parked();
     assert_eq!(listed(&cx), 2);
@@ -162,7 +177,7 @@ fn a_log_read_to_its_end_has_no_row_that_reads_on() {
 
 #[test]
 fn a_commit_past_the_first_page_is_read_by_itself_after_a_restore() {
-    let (mut cx, _heads) = followed("default");
+    let (mut cx, _) = opened("default");
     serve_long_log(&cx);
     cx.simulate_click("forge-tab-commits");
     cx.run_until_parked();

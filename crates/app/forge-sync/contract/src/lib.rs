@@ -1,14 +1,12 @@
 //! The `forge-sync` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
 mod examples;
-mod state;
 
 pub use ::program::AccountNumber;
 pub use abi::{BlobId, HashKind};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use crosspond_contract::{Carried, Delivery, LinkId};
 pub use forge_sync_protocol::{Code, Ref};
-pub use state::{MIRRORS, PACKS};
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/forge-sync";
@@ -157,15 +155,12 @@ pub enum Op {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Mirror(Option<Mirror>))]
-    #[reads(state::MIRRORS)]
     #[tool_query(description = "Mirror local: the repository it mirrors, over which link, and where its sync stands; null for none.", example = crate::examples::one_mirror)]
     Mirror { local: String } = 0,
     #[ask(Reply::Mirrors(PageResponse<Mirror>))]
-    #[reads(state::MIRRORS)]
     #[tool_query(description = "A page of this forge's mirrors, by local name.", example = crate::examples::mirrors)]
     Mirrors { page: PageRequest } = 1,
     #[ask(Reply::Pack(Option<Pack>))]
-    #[reads(state::PACKS)]
     #[tool_query(description = "Pack n a linked network asked of this forge, while it is that link's live pack of its repository: its link, repository, wants and haves, and whether a node has begun or built it, with its parts; null for none, or once its asker let it go, a newer pack replaced it or it could not be built.", example = crate::examples::pack)]
     Pack { n: u64 } = 2,
 }

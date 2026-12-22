@@ -508,3 +508,5 @@ fn a_held_file_reads_any_range_of_it_and_none_past_its_end() {
         .unwrap();
     assert!(read(0, 1).is_err(), "a released file reads nothing");
 }
+
+mod moved_table;

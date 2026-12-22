@@ -1,6 +1,6 @@
 //! Forge's notifier: what forge hands the host's notification centre, from
 //! the reviews forge says each reader is asked for (`Query::ReviewRequests`),
-//! asked again only when a forge block can have moved them.
+//! followed as that answer moves.
 // One notice, "<author> asks for your review", for a change that asks the reader's
 // review at its head. Its body is the change, `<repo> #<n>: <title>`; its tag
 // the change, `<repo>#<n>`; its link the change. No badge: the Changes tab's
@@ -45,12 +45,12 @@ pub struct ForgeNotices {
 #[derive(Default)]
 pub(crate) struct Reader {
     host: Host,
+    recipient: Option<u64>,
     session: Session,
     run: u64,
     announced: Option<Option<BTreeSet<String>>>,
     asked: Option<Vec<ChangeSummary>>,
-    reading: bool,
-    again: bool,
+    following: Option<Task<()>>,
     screen: Rc<BTreeSet<(String, u64)>>,
 }
 
@@ -96,30 +96,6 @@ impl Notifier for ForgeNotices {
             Err(refused) => log_refused(cx, "the item asks", &refused),
         })
         .detach();
-        let requests = forge_contract::ask::ReviewRequests {
-            principal: Principal::Account(0),
-            page: PageRequest::every(),
-        };
-        cx.follow_reads::<forge_contract::Contract>(
-            &[&requests],
-            |notices, change, cx| match change {
-                Ok(change) => {
-                    let change = change.as_ref();
-                    notices.each_reader(cx, |reader, cx| {
-                        let touched = reader.asked_query().is_some_and(|query| {
-                            change.is_none_or(|change| {
-                                change.touches::<forge_contract::Contract, _>(&query)
-                            })
-                        });
-                        if touched {
-                            reader.read(cx);
-                        }
-                    });
-                }
-                Err(refusal) => log_refused(cx, "forge's live heads", &refusal),
-            },
-        )
-        .detach();
         cx.follow::<HostScreen>((), |notices, routes, cx| match routes {
             Ok(routes) => {
                 notices.screen =
@@ -134,6 +110,13 @@ impl Notifier for ForgeNotices {
         })
         .detach();
         Self::default()
+    }
+}
+
+fn named(host: Host, recipient: Option<u64>) -> Host {
+    match recipient {
+        Some(account) => host.for_recipient(account),
+        None => host,
     }
 }
 
@@ -168,13 +151,12 @@ impl ForgeNotices {
             let reader = match self.readers.get(&seat) {
                 Some(reader) => reader.clone(),
                 None => {
-                    let host = match (self.fanned, session.account) {
-                        (true, Some(account)) => cx.host().for_recipient(account),
-                        _ => cx.host(),
-                    };
+                    let recipient = session.account.filter(|_| self.fanned);
+                    let host = named(cx.host(), recipient);
                     let screen = self.screen.clone();
                     let reader = cx.new(|_| Reader {
                         host,
+                        recipient,
                         screen,
                         ..Reader::default()
                     });
@@ -192,19 +174,13 @@ impl Reader {
         Principal::writer(self.session.account)
     }
 
-    fn asked_query(&self) -> Option<Query> {
-        Some(Query::ReviewRequests {
-            principal: self.me()?,
-            page: PageRequest::every(),
-        })
-    }
-
     fn session_changed(&mut self, next: Session, cx: &mut Context<Self>) {
         if !next.begins_after(&self.session) {
             return;
         }
         *self = Self {
             host: self.host.clone(),
+            recipient: self.recipient,
             session: next,
             run: self.run + 1,
             screen: std::mem::take(&mut self.screen),
@@ -227,51 +203,42 @@ impl Reader {
             reader.settle(cx);
         })
         .detach();
-        self.read(cx);
+        self.follow(cx);
     }
 
-    fn read(&mut self, cx: &mut Context<Self>) {
+    fn follow(&mut self, cx: &mut Context<Self>) {
         let Some(me) = self.me() else { return };
-        if std::mem::replace(&mut self.reading, true) {
-            self.again = true;
-            return;
-        }
-        let host = self.host.clone();
-        let asked = all_pages(move |after| {
-            let ask = host.ask::<Ask>(Query::ReviewRequests {
-                principal: me.clone(),
-                page: PageRequest {
-                    after,
-                    ..PageRequest::every()
-                },
-            });
-            async move {
-                match ask.await? {
-                    Reply::ReviewRequests { page, .. } => Ok((page.items, page.next)),
-                    _ => Err(malformed(
-                        "forge answered review requests with another reply".into(),
-                    )),
-                }
-            }
-        });
-        let run = self.run;
-        cx.land(asked, move |reader, asked, cx| {
-            if reader.run != run {
-                return;
-            }
-            reader.reading = false;
-            match asked {
+        let recipient = self.recipient;
+        let asked = cx.keep(
+            move |_, reading| {
+                let (host, me) = (named(reading.host(), recipient), me.clone());
+                all_pages(move |after| {
+                    let ask = host.ask::<Ask>(Query::ReviewRequests {
+                        principal: me.clone(),
+                        page: PageRequest {
+                            after,
+                            ..PageRequest::every()
+                        },
+                    });
+                    async move {
+                        match ask.await? {
+                            Reply::ReviewRequests { page, .. } => Ok((page.items, page.next)),
+                            _ => Err(malformed(
+                                "forge answered review requests with another reply".into(),
+                            )),
+                        }
+                    }
+                })
+            },
+            |reader: &mut Self, asked, cx| match asked {
                 Ok(asked) => {
                     reader.asked = Some(asked);
                     reader.settle(cx);
                 }
                 Err(refusal) => log_refused(cx, "the reviews the reader is asked for", &refusal),
-            }
-            if std::mem::take(&mut reader.again) {
-                reader.read(cx);
-            }
-        })
-        .detach();
+            },
+        );
+        self.following = Some(asked);
     }
 
     fn settle(&mut self, cx: &mut Context<Self>) {

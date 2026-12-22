@@ -11,7 +11,7 @@ use view::prelude::*;
 use crate::drafts::DraftKey;
 use forge_contract::{CommitInfo, LineComment, Query, Reply, ReviewDraft, Revision, Side, Verdict};
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Talk {
     pub(crate) repo: String,
     pub(crate) n: u64,
@@ -65,10 +65,8 @@ pub struct Forge {
     pub(crate) logs: BTreeMap<Query, Paged<CommitInfo, Forge>>,
     #[serde(skip)]
     pub(crate) names: Reread<conversations_contract::view::Names>,
-    // each account's picture by its card's blob (identity's), re-read on
-    // identity's heads, and the pictures read so far
     #[serde(skip)]
-    pub(crate) avatars: BTreeMap<u64, abi::BlobId>,
+    pub(crate) avatars: Reread<BTreeMap<u64, abi::BlobId>>,
     #[serde(skip)]
     pub(crate) pictures: Option<Entity<view::pictures::Pictures>>,
     #[serde(skip)]
@@ -78,8 +76,6 @@ pub struct Forge {
     pub(crate) messages: BTreeMap<Talk, Reread<Conversation>>,
     #[serde(skip)]
     pub(crate) pending: Vec<Pending>,
-    #[serde(skip)]
-    pub(crate) block: u64,
     #[serde(skip)]
     pub(crate) diff_scroll: UniformListScrollHandle,
     #[serde(skip)]
@@ -582,9 +578,6 @@ pub(crate) struct SettingsForm {
 #[derive(Clone, Debug)]
 pub(crate) struct Pending {
     pub id: u64,
-    /// the forge block heard last as the op was issued: a later one
-    /// carries it
-    pub issued: u64,
     /// the screen the row belongs to
     pub scope: String,
     pub label: String,
@@ -594,7 +587,6 @@ pub(crate) struct Pending {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Progress {
     Submitting,
-    Accepted,
     Refused(Answer),
 }
 

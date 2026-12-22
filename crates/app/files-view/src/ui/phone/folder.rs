@@ -3,7 +3,7 @@
 //! New design in the kit's look; nearest Expo screen
 //! `mobile/app/(tabs)/forge/[repo]/code/[...path].tsx` (a folder's rows).
 //! Reads the folder; writes the route and opens the page's writes.
-use files_contract::EntryInfo;
+use files_contract::EntryRow;
 use view::{Div, Stateful};
 
 use super::*;
@@ -46,7 +46,7 @@ pub(super) fn folder(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     page.child(scroller).into_any_element()
 }
 
-fn entries(entries: &[EntryInfo], writable: bool, sealed: bool, cx: Cx, k: &Kit) -> AnyElement {
+fn entries(entries: &[EntryRow], writable: bool, sealed: bool, cx: Cx, k: &Kit) -> AnyElement {
     if entries.is_empty() {
         let detail = words::empty_folder(writable);
         return design::empty_state(
@@ -72,7 +72,7 @@ fn entries(entries: &[EntryInfo], writable: bool, sealed: bool, cx: Cx, k: &Kit)
         .into_any_element()
 }
 
-fn entry_row(id: ElementId, entry: &EntryInfo, sealed: bool, cx: Cx, k: &Kit) -> Stateful<Div> {
+fn entry_row(id: ElementId, entry: &EntryRow, sealed: bool, cx: Cx, k: &Kit) -> Stateful<Div> {
     let route = Route::of(entry);
     let open =
         cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.open(route.clone(), cx));

@@ -7,14 +7,13 @@ mod render;
 mod tests;
 mod words;
 
-use std::collections::{BTreeMap, BTreeSet};
-
 use harness_contract::AskableAgent;
 use quickchat_ask::{Asked, Asking};
 use quickchat_contract::QuickchatRow;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use view::Paged;
-use view::methods::{Change, HostRoute, HostShowing, HostTitle};
+use view::methods::{HostRoute, HostShowing, HostTitle};
 use view::prelude::*;
 
 pub use lists::QuickchatLists;
@@ -65,10 +64,6 @@ pub struct Quickchats {
     account: Option<u64>,
     #[serde(skip)]
     listed: Option<Paged<QuickchatRow, Quickchats>>,
-    #[serde(skip)]
-    due: BTreeSet<u64>,
-    #[serde(skip)]
-    refreshing: Option<Task<()>>,
     #[serde(skip)]
     agents: Agents,
     #[serde(skip)]
@@ -139,28 +134,12 @@ impl View for Quickchats {
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
-        cx.follow_reads::<quickchat_contract::Contract>(
-            &[&mine()],
-            |view, change, cx| match change {
-                Ok(change) => view.heard(change, cx),
-                Err(refused) => cx.log_refused("quickchat's changes", &refused),
-            },
-        )
-        .detach();
         self.reread(cx);
         self.read_list(cx);
     }
 }
 
 export_view!(Quickchats);
-
-/// The query whose tables hold every row this view and its notifier show.
-pub(crate) fn mine() -> quickchat_contract::ask::Mine {
-    quickchat_contract::ask::Mine {
-        account: 0,
-        page: quickchat_contract::PageRequest::every(),
-    }
-}
 
 impl Quickchats {
     fn reread(&mut self, cx: &mut Context<Self>) {
@@ -184,15 +163,12 @@ impl Quickchats {
     }
 
     fn read_list(&mut self, cx: &mut Context<Self>) {
-        self.due.clear();
-        self.refreshing = None;
         let Some(account) = self.account else {
             self.listed = None;
             return;
         };
-        let host = cx.host();
-        let page = move |after| {
-            let host = host.clone();
+        let page = move |reading: &Reading, after| {
+            let host = reading.host();
             async move {
                 let page = quickchat_contract::PageRequest { after, limit: None };
                 let mine = host
@@ -201,10 +177,7 @@ impl Quickchats {
                 Ok((mine.items, mine.next))
             }
         };
-        let by_number = |row: &QuickchatRow| row.id;
-        let listed =
-            Paged::newest_first(page, by_number, |view: &mut Self| view.listed.as_mut(), cx);
-        self.listed = Some(listed);
+        self.listed = Some(Paged::new(page, |view: &mut Self| view.listed.as_mut(), cx));
     }
 
     fn read_agents(&mut self, cx: &mut Context<Self>) {
@@ -248,63 +221,6 @@ impl Quickchats {
             };
             cx.notify();
         }));
-    }
-
-    fn heard(&mut self, change: Option<Change>, cx: &mut Context<Self>) {
-        self.look(cx);
-        let Some(change) = change else {
-            if let Some(listed) = &mut self.listed {
-                listed.reread(cx);
-            }
-            return self.reread(cx);
-        };
-        let written = quickchat_contract::view::written(&change.keys, self.account);
-        if self
-            .opened
-            .is_some_and(|opened| written.rows.contains(&opened))
-        {
-            self.reread(cx);
-        }
-        let held: BTreeSet<u64> = (self.listed.iter())
-            .flat_map(|listed| listed.rows().iter().map(|row| row.id))
-            .collect();
-        self.due.extend(written.listed);
-        self.due.extend(written.rows.intersection(&held));
-        self.refresh(cx);
-    }
-
-    fn refresh(&mut self, cx: &mut Context<Self>) {
-        let idle = self.refreshing.is_none() & !self.due.is_empty();
-        if !idle {
-            return;
-        }
-        let due = std::mem::take(&mut self.due);
-        let host = cx.host();
-        let read = async move {
-            let mut rows = Vec::new();
-            for quickchat in due {
-                let row = host
-                    .query(quickchat_contract::ask::Quickchat { quickchat })
-                    .await;
-                rows.push((quickchat, row));
-            }
-            Ok::<_, Error>(rows)
-        };
-        self.refreshing = Some(cx.land(read, |view, read, cx| view.refreshed(read, cx)));
-    }
-
-    fn refreshed(&mut self, read: Result<Refreshed, Error>, cx: &mut Context<Self>) {
-        self.refreshing = None;
-        for (quickchat, row) in read.unwrap_or_default() {
-            match (row, self.listed.as_mut()) {
-                (Ok(row), Some(listed)) => {
-                    listed.put(|held| held.id == quickchat, row, cx);
-                }
-                (Ok(_), None) => {}
-                (Err(refused), _) => cx.log_refused("a quickchat's row", &refused),
-            }
-        }
-        self.refresh(cx);
     }
 
     fn open(&mut self, quickchat: Option<u64>, cx: &mut Context<Self>) {
@@ -417,7 +333,8 @@ impl Quickchats {
             Asked::Refused(why) if elsewhere => {
                 self.failed = Some(words::not_asked(text, &why));
             }
-            Asked::Refused(_) | Asked::InDoubt => {}
+            Asked::Refused(_) => {}
+            Asked::InDoubt => self.look(cx),
         }
         cx.notify();
     }
@@ -521,8 +438,6 @@ impl Quickchats {
         words::agent(agent, None)
     }
 }
-
-type Refreshed = Vec<(u64, Result<Option<QuickchatRow>, Error>)>;
 
 async fn read_quickchat(host: Host, opened: Option<u64>) -> Result<Option<Shown>, Error> {
     let Some(quickchat) = opened else {

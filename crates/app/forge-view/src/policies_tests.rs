@@ -5,15 +5,15 @@ use super::*;
 use ownership::{Op as Owned, Writers};
 
 fn custody() -> Vec<u8> {
-    forge::tables::CUSTODY.key(&"project".to_owned())
+    forge::owned_repo_key("project")
 }
 
 fn settings_row_key() -> Vec<u8> {
-    forge::tables::SETTINGS_CUSTODY.key(&"project".to_owned())
+    forge::owned_settings_key("project")
 }
 
 fn authorship() -> Vec<u8> {
-    forge::tables::AUTHORSHIP.key(&("project".to_owned(), 1u64))
+    forge::owned_change_key("project", 1)
 }
 
 fn account(number: u64) -> ownership::Party {

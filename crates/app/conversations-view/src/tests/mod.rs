@@ -19,6 +19,7 @@ mod cards;
 mod debug;
 mod faces;
 mod fences;
+mod follows;
 mod frame;
 mod gates;
 mod hearing;
@@ -91,6 +92,7 @@ struct Talk {
     switches: Rc<RefCell<Vec<(conversations::Switch, bool)>>>,
     crossed: Rc<RefCell<Vec<u64>>>,
     reacted: Rc<RefCell<Vec<conversations::ReactedBy>>>,
+    saved: Rc<RefCell<Vec<u64>>>,
 }
 
 fn whole_rows(answered: &conversations::Reply) -> Vec<u64> {
@@ -118,6 +120,7 @@ impl Talk {
             switches: Rc::default(),
             crossed: Rc::default(),
             reacted: Rc::default(),
+            saved: Rc::default(),
         }
     }
 
@@ -184,7 +187,23 @@ impl Talk {
                     .find(|row| row.message_id == message_id)
                     .cloned(),
             ),
-            Query::Roots { .. } => Reply::Roots(page(self.roots())),
+            Query::RootsBetween {
+                from,
+                before,
+                limit,
+                ..
+            } => {
+                let asked = |seq: u64| seq >= from && before.is_none_or(|before| seq < before);
+                let mut rows = self.roots();
+                rows.retain(|row| asked(row.seq));
+                rows.sort_by_key(|row| std::cmp::Reverse(row.seq));
+                let more = rows.len() as u64 > limit;
+                rows.truncate(limit as usize);
+                Reply::Roots(::chat::PageResponse {
+                    next: more.then(Vec::new),
+                    ..page(rows)
+                })
+            }
             Query::MessagesAroundAt { .. } => Reply::Messages(self.roots()),
             Query::Thread { root_seq, .. } => Reply::Thread {
                 root: self.roots().into_iter().find(|row| row.seq == root_seq),
@@ -236,7 +255,7 @@ impl Talk {
             Query::InTimelineAt { .. } => Reply::InTimeline(Vec::new()),
             Query::Attached { .. } => Reply::Attached(None),
             Query::Saved { .. } => Reply::Saved(page(Vec::new())),
-            Query::SavedIn { .. } => Reply::SavedIn(page(Vec::new())),
+            Query::SavedIn { .. } => Reply::SavedIn(page(self.saved.borrow().clone())),
             Query::Busy { .. } => Reply::Busy(self.busy.clone()),
             Query::ThreadLinks { at, .. } => Reply::ThreadLinks(page(self.thread_links(&at))),
             Query::Switches { .. } => Reply::Switches(self.switches.borrow().clone()),
@@ -333,10 +352,18 @@ fn empty<T>() -> harness::PageResponse<T> {
 }
 
 fn roster(cx: &mut TestAppContext, accounts: Vec<identity::Account>) {
-    cx.host().handle::<Ask<Identity>>(move |query| match query {
+    cx.host()
+        .handle::<Ask<Identity>>(move |query| in_the_roster(&accounts, query));
+}
+
+fn in_the_roster(
+    accounts: &[identity::Account],
+    query: identity::Query,
+) -> Result<identity::Reply, view::host::Error> {
+    match query {
         identity::Query::List { .. } => Ok(identity::Reply::Accounts(identity::PageResponse {
             height: 1,
-            items: accounts.clone(),
+            items: accounts.to_vec(),
             next: None,
         })),
         identity::Query::Narrowed { .. } => Ok(identity::Reply::Narrowed(identity::PageResponse {
@@ -349,7 +376,7 @@ fn roster(cx: &mut TestAppContext, accounts: Vec<identity::Account>) {
             "this network keeps no device generations",
         )),
         query => panic!("unexpected identity query: {query:?}"),
-    });
+    }
 }
 
 fn person(number: u64, name: &str) -> identity::Account {
@@ -369,6 +396,11 @@ fn person(number: u64, name: &str) -> identity::Account {
         },
         control: identity::Control::User { keys },
     }
+}
+
+fn moved(cx: &mut TestAppContext) {
+    cx.host().stand::<::conversations::Conversations>().moved();
+    cx.run_until_parked();
 }
 
 fn configure(cx: &mut TestAppContext, talk: &Talk) {

@@ -169,7 +169,7 @@ pub(crate) async fn writers(host: Host, repo: String) -> Result<Option<Ownership
     let policy = host
         .query(ownership_contract::ask::Effective {
             program: forge_contract::PROGRAM.to_owned(),
-            key: forge_contract::tables::CUSTODY.key(&repo),
+            key: forge_contract::owned_repo_key(&repo),
         })
         .await?;
     let by_policy = policy.map(|policy| policy_view::link::list(&policy.write));

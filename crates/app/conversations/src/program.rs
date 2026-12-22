@@ -8,7 +8,8 @@ use crate::listen::{
 };
 use crate::ops::{delete, edit, post, react};
 use crate::queries::{
-    around, attention, by_id, quotes, reactors, roots, seen_by, tagged, text_search, thread,
+    around, attention, by_id, quotes, reactors, roots, roots_between, seen_by, tagged, text_search,
+    thread,
 };
 use crate::reader::Reader;
 use crate::{Address, Op, Query, Reply, Resource};
@@ -347,6 +348,23 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
                 Some(root_seq) => (thread(ctx, root_key, root_seq, &page)?, viewer),
             }
         }
+        Query::RootsBetween {
+            at,
+            viewer,
+            from,
+            before,
+            limit,
+        } => {
+            let (root_key, anchor) = place(&at)?;
+            reader.room(ctx, &root_key)?;
+            if anchor.is_some() {
+                return Err(invalid(
+                    "RootsBetween reads a timeline; Thread reads the replies under a message",
+                ));
+            }
+            let rows = roots_between(ctx, root_key, (from, before), limit)?;
+            (Reply::Roots(rows), viewer)
+        }
         Query::MessagesAround {
             resource,
             seq,
@@ -646,6 +664,19 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
                 }
             }
             (Reply::Heads(heads), vec![])
+        }
+        Query::SpokenAt { resources } => {
+            let mut spoken = Vec::new();
+            for resource in resources {
+                let root_key = key(&resource)?;
+                let Some(head) = crate::state::HEADS.get(ctx, &root_key)? else {
+                    continue;
+                };
+                if let Some(row) = crate::state::stored(ctx, &(root_key, head))? {
+                    spoken.push((resource, row.time));
+                }
+            }
+            (Reply::SpokenAt(spoken), vec![])
         }
         Query::Newest { resources } => {
             let me = reader.account(ctx)?;

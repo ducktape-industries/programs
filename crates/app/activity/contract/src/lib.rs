@@ -1,12 +1,10 @@
 //! The `activity` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
 mod examples;
-mod rules;
 pub mod view;
 
 use ::program::{AccountNumber, ProgramId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use rules::{ACTED, USED};
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/activity";
@@ -61,14 +59,12 @@ pub struct Used {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Frames(PageResponse<Frame>))]
-    #[reads(rules::ACTED)]
     #[tool_query(description = "The frames an account acted in, newest first: height, position, time, signer, target program and whether it applied.", example = examples::acted)]
     Acted {
         account: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::Used(PageResponse<Used>))]
-    #[reads(rules::USED)]
     #[tool_query(description = "How many frames each account sent each program, a page at a time.", example = examples::used)]
     Used { page: PageRequest } = 2,
     #[ask(Reply::Frames(PageResponse<Frame>))]

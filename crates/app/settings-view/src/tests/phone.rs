@@ -22,15 +22,6 @@ fn agents() -> TestAppContext {
     cx
 }
 
-fn identity_moves(cx: &mut TestAppContext, height: u64) {
-    let heads = cx.host().stream::<Changes<Identity>>();
-    heads.send(Some(Change {
-        height,
-        keys: vec![identity::tables::ACCOUNTS.key(&3u64)],
-    }));
-    cx.run_until_parked();
-}
-
 fn focused(cx: &TestAppContext) -> Option<String> {
     cx.focused().and_then(wire::Node::key).map(str::to_owned)
 }
@@ -398,7 +389,7 @@ fn a_refused_suspend_says_why_under_the_actions() {
 fn a_suspended_agent_resumes_and_a_revoked_one_leaves_the_list() {
     let mut cx = agents();
     scout_is(&cx, identity::Life::Suspended { keys: Vec::new() });
-    identity_moves(&mut cx, 43);
+    identity_moves(&mut cx);
     cx.simulate_click("settings/agents/12");
     assert!(cx.find("settings/agents/12/suspend").is_none());
     cx.host()
@@ -408,7 +399,7 @@ fn a_suspended_agent_resumes_and_a_revoked_one_leaves_the_list() {
     assert_eq!(sent(&cx), [identity::Op::Resume { account: 12 }]);
 
     scout_is(&cx, identity::Life::Revoked);
-    identity_moves(&mut cx, 44);
+    identity_moves(&mut cx);
     assert!(!cx.has_text("account 12 · revoked"), "{:?}", cx.texts());
     for action in ["rename/open", "answers/open", "resume", "revoke"] {
         assert!(
@@ -596,10 +587,10 @@ fn back_goes_with_the_sheet_a_failed_read_took() {
     assert!(cx.back_handler().is_some());
     cx.host()
         .refuse::<Query<Identity>>("unavailable", "Account query refused.");
-    identity_moves(&mut cx, 50);
+    identity_moves(&mut cx);
     assert!(cx.back_handler().is_some(), "a refused read again keeps it");
     let session = Session {
-        signer: "abcd".into(),
+        signer: "cdef".into(),
         account: Some(7),
         ..Session::default()
     };

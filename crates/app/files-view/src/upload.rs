@@ -1,7 +1,7 @@
 //! An upload: files picked on the device (`file.pick`), each put as `chunk`
 //! blobs the host reads from it (`op.put`), then one commit into a folder by
 //! their names. A file no path takes is left out and says why on its row.
-use files_contract::{Change, Content, EntryInfo, Node};
+use files_contract::{Change, Content, EntryRow, NodeRow};
 use view::methods::{BlobBody, FilePick, FileRelease, NewBlob, Pick, Picked};
 use view::prelude::*;
 
@@ -43,7 +43,7 @@ impl Upload {
     }
 }
 
-pub(crate) fn uploads(folder: &str, picked: Vec<Picked>, listed: &[EntryInfo]) -> Vec<Upload> {
+pub(crate) fn uploads(folder: &str, picked: Vec<Picked>, listed: &[EntryRow]) -> Vec<Upload> {
     let mut named: Vec<String> = Vec::new();
     picked
         .into_iter()
@@ -54,7 +54,9 @@ pub(crate) fn uploads(folder: &str, picked: Vec<Picked>, listed: &[EntryInfo]) -
                 .ok()
                 .and_then(|path| listed.iter().find(|entry| entry.path == *path));
             let path = path.and_then(|path| match there.map(|entry| &entry.node) {
-                Some(node @ (Node::Dir { .. } | Node::Symlink { .. })) => Err(words::held_by(node)),
+                Some(node @ (NodeRow::Dir { .. } | NodeRow::Symlink { .. })) => {
+                    Err(words::held_by(node))
+                }
                 _ if named.contains(&path) => Err(words::PICKED_TWICE.into()),
                 _ => Ok(path),
             });
@@ -149,7 +151,7 @@ impl Files {
             cx.notify();
             return;
         };
-        let base = listed.snapshot;
+        let base = listed.base;
         let uploads = uploads(&folder, picked, &listed.entries);
         self.open_upload(Write::Upload { folder }, base, uploads, cx);
     }

@@ -196,22 +196,6 @@ impl View for Requests {
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
-        let waiting = approvals_contract::ask::Waiting {
-            signer: 0,
-            page: approvals_contract::PageRequest::every(),
-        };
-        let history = approvals_contract::ask::History {
-            signer: 0,
-            page: approvals_contract::PageRequest::every(),
-        };
-        cx.follow_reads::<approvals_contract::Contract>(
-            &[&waiting, &history],
-            |view, change, cx| match change {
-                Ok(_) => view.changed(cx),
-                Err(refused) => cx.log_refused("approvals' changes", &refused),
-            },
-        )
-        .detach();
         self.reread(cx);
         self.name_place(cx);
     }
@@ -220,15 +204,18 @@ impl View for Requests {
 export_view!(Requests);
 
 impl Requests {
-    fn source(&self, cx: &Context<Self>) -> Source {
-        Source::new(cx.host(), self.held.clone())
+    fn source(&self, reading: &Reading) -> Source {
+        Source::new(reading, self.held.clone())
     }
 
     fn reread(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
             |view| &mut view.request,
-            |view, cx| view.source(cx).shown(view.screen.request(), view.reader),
+            |view, reading| {
+                view.source(reading)
+                    .shown(view.screen.request(), view.reader)
+            },
             Self::reread,
         );
     }
@@ -240,7 +227,7 @@ impl Requests {
         cx.reread_then(
             self,
             |view| &mut view.waiting,
-            |view, cx| view.source(cx).waiting(reader),
+            |view, reading| view.source(reading).waiting(reader),
             Self::read_waiting,
             Self::waited,
         );
@@ -262,7 +249,7 @@ impl Requests {
         }
     }
 
-    pub(crate) fn changed(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn read_again(&mut self, cx: &mut Context<Self>) {
         self.reread(cx);
         self.read_waiting(cx);
         if let Some(history) = &mut self.history {
@@ -283,7 +270,7 @@ impl Requests {
         self.ticked.clear();
         self.stopped.clear();
         self.batch = None;
-        self.history = reader.map(|reader| History::read(reader, self.source(cx), cx));
+        self.history = reader.map(|reader| History::read(reader, self.held.clone(), cx));
         self.heads = reader.map(|_| {
             cx.follow::<ChainHeads>((), |view, head, cx| match head {
                 Ok(head) => view.ticks(head.time, cx),
@@ -447,7 +434,6 @@ impl Requests {
             Err(refused) => Some(Stop::refused(&refused)),
         };
         self.stopped.extend(stop.map(|stop| (n, stop)));
-        self.changed(cx);
         cx.notify();
     }
 }

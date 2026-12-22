@@ -164,27 +164,12 @@ impl Town {
             .flatten()
             .and_then(|key| painted.iter().find(|r| &r.key == key))
             .copied();
-        let menu = selected
-            .map(|r| {
-                r.actions
-                    .iter()
-                    .filter(|(_, action)| {
-                        action
-                            .link(&self.runtime.session.chain_id, self.runtime.session.account)
-                            .is_some()
-                    })
-                    .cloned()
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
+        let menu = selected.map(|r| self.actions(r)).unwrap_or_default();
         let menu_key = selected.map(|r| r.key.clone());
         // Owner-authored text only; this is never presented as a live reply.
         let text = selected.map(|r| {
             let Key::Agent(account) = &r.key;
-            self.runtime
-                .resident_metadata
-                .metadata(*account)
-                .and_then(|m| m.greeting.clone())
+            self.greeting(*account)
                 .unwrap_or_else(|| format!("Open your conversation with {}.", r.name))
         });
         let bridge = &mut self.runtime.phaser;
@@ -378,11 +363,9 @@ impl Town {
     ) -> AnyElement {
         if self.runtime.touch != window.touch() {
             self.runtime.touch = window.touch();
-            self.watch_village(cx);
-            self.watch_residents(cx);
         }
         self.frames(window, cx);
-        self.refresh_proximity();
+        self.refresh_proximity(cx);
         let scene = self.phaser_scene();
         if self.runtime.phaser.ready
             && let Some(socket) = self.runtime.phaser.socket
@@ -429,13 +412,13 @@ impl Town {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::tests::{player, prepare_host, reset, session};
     use std::time::Duration;
     use view::testing::TestAppContext;
 
-    fn joined(level: u32) -> (TestAppContext, Entity<Town>) {
+    pub(crate) fn joined(level: u32) -> (TestAppContext, Entity<Town>) {
         let mut cx = TestAppContext::new();
         prepare_host(&cx.host());
         cx.host().handle::<HostMethods>(move |_| {
@@ -498,27 +481,6 @@ mod tests {
     }
 
     #[test]
-    fn shown_again_the_directory_reads_nothing_and_follows_what_it_followed() {
-        let (mut cx, _town) = joined(26);
-        let read = |cx: &TestAppContext| {
-            let host = cx.host();
-            (
-                host.requests::<Query<identity::Identity>>().len(),
-                host.requests::<Query<harness::Harness>>().len(),
-                host.requests::<Query<compute::Compute>>().len(),
-                host.requests::<view::methods::Changes<files::Files>>()
-                    .len(),
-            )
-        };
-        let shown = read(&cx);
-        for visible in [false, true] {
-            cx.host().stream::<HostVisible>().send(visible);
-            cx.run_until_parked();
-        }
-        assert_eq!(read(&cx), shown);
-    }
-
-    #[test]
     fn page_choice_opens_own_conversation_only_while_current() {
         let (mut cx, town) = joined(26);
         crate::tests::residents_at(&mut cx, &town, &[(17, 960, 700)]);
@@ -575,7 +537,6 @@ mod tests {
             assert!(scene.ready && scene.touch);
             assert!(scene.dialogue.is_some());
         });
-        assert!(!cx.host().requests::<Query<identity::Identity>>().is_empty());
         let scope = town.read(Town::phaser_scope);
         let action = town.read(|town| format!("{}:0", town.runtime.phaser.menu_generation));
         page(

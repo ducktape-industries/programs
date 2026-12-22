@@ -11,3 +11,4 @@ describe = { path = "../../sdk/describe" }
 # who writes the profile: the members of the owners group, as ownership lists them
 ownership-contract = { path = "../../system/ownership/contract" }
 program = { path = "../../sdk/program" }
+store = { path = "../../sdk/store" }

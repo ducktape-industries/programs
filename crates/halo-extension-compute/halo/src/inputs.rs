@@ -48,15 +48,22 @@ async fn stat(
         path: path.into(),
         at,
     };
-    let asked = QueryAsk {
-        program: files_contract::PROGRAM.into(),
-        query: abi::encode(&query),
-    };
-    let answer = (ctx.call_raw(QUERY, abi::encode(&asked)).await).map_err(|error| error.message)?;
-    match abi::decode(&answer).map_err(|fault| fault.sentence)? {
+    match asked_files(ctx, &query).await? {
         files_contract::Reply::Stat { entry, .. } => Ok(entry.map(|entry| entry.node)),
         _ => Err("files answered a Stat with another reply".into()),
     }
+}
+
+async fn asked_files(
+    ctx: &Ctx,
+    query: &files_contract::Query,
+) -> Result<files_contract::Reply, String> {
+    let asked = QueryAsk {
+        program: files_contract::PROGRAM.into(),
+        query: abi::encode(query),
+    };
+    let answer = (ctx.call_raw(QUERY, abi::encode(&asked)).await).map_err(|error| error.message)?;
+    abi::decode(&answer).map_err(|fault| fault.sentence)
 }
 
 async fn chunks_of(
@@ -70,12 +77,20 @@ async fn chunks_of(
     let files_contract::Node::File { file, .. } = node else {
         return Err(format!("{path} in files is not a file"));
     };
-    let blob = ctx
-        .blob_get(file)
-        .ok_or_else(|| format!("this node holds no file object for {path}"))?;
-    let object: files_contract::FileObj =
-        abi::decode(&blob.body).map_err(|fault| fault.sentence)?;
-    Ok(Some(object.chunks))
+    let query = files_contract::Query::Spans {
+        file,
+        offset: 0,
+        len: u64::MAX,
+    };
+    match asked_files(ctx, &query).await? {
+        files_contract::Reply::Spans(Some(held)) => {
+            Ok(Some(held.spans.iter().map(|span| span.blob).collect()))
+        }
+        files_contract::Reply::Spans(None) => {
+            Err(format!("the network holds no file object for {path}"))
+        }
+        _ => Err("files answered Spans with another reply".into()),
+    }
 }
 
 fn listed(chunks: Vec<BlobId>) -> Value {

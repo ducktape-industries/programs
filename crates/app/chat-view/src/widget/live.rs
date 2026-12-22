@@ -8,7 +8,7 @@ use std::rc::Rc;
 use abi::BlobId;
 use borsh_json::Interface;
 use serde_json::Value;
-use view::methods::{Call, NamedChanges, NamedQuery};
+use view::methods::{Call, NamedQuery};
 use view::prelude::*;
 use view::schema::Unread;
 use view::{Host, Task};
@@ -23,7 +23,6 @@ use crate::{Chat, words};
 #[derive(Default)]
 pub(crate) struct Widgets {
     pub(crate) files: BTreeMap<String, Live>,
-    following: BTreeMap<String, Task<()>>,
     // the rooms whose pinned card the reader folded
     pub(crate) folded: BTreeSet<String>,
     // the desktop's side pane is open
@@ -33,8 +32,7 @@ pub(crate) struct Widgets {
     // the sections the reader folded or opened against the file's `fold`,
     // by file and value
     pub(crate) flipped: BTreeSet<(String, String)>,
-    // the room the widgets were read for: `{room}` reads anew in another
-    room: Option<String>,
+    read_for: (Option<u64>, Option<String>),
     // the block time the minute last turned at, which a shown `|ago` was
     // drawn against
     ticked: Option<u64>,
@@ -55,17 +53,15 @@ impl Widgets {
 // The file object last read and what it parsed to.
 type File = (BlobId, Result<Rc<Widget>, String>);
 
-#[derive(Default)]
 pub(crate) struct Live {
     pub(crate) shown: Shown,
+    _following: Task<()>,
+}
+
+#[derive(Default)]
+struct Kept {
     file: Option<File>,
-    // the read in flight: a newer one in its place drops it
-    reading: Option<Task<()>>,
-    // the read in flight asks the source again
-    asking: bool,
-    // the program whose blocks ask again: the source once its schema
-    // reads, else programs, whose block may deploy it
-    follows: Option<String>,
+    text: Option<(BlobId, Result<String, String>)>,
 }
 
 impl Live {
@@ -118,14 +114,6 @@ impl Shown {
             Shown::Loading | Shown::Failed { .. } => words::WIDGET,
         }
     }
-}
-
-// What a read brings: the file as it now is, what to show unless it shows
-// what it showed, and whose blocks to ask again on.
-struct Landed {
-    file: Option<File>,
-    shown: Option<Shown>,
-    follows: Option<String>,
 }
 
 impl Chat {
@@ -196,13 +184,11 @@ impl Chat {
         cx.notify();
     }
 
-    // The widgets the open room's meta names read, those it no longer
-    // names dropped, and the programs they read followed: settled each
-    // frame, since the room and its meta arrive by many paths.
     pub(crate) fn settle_widgets(&mut self, cx: &mut Context<Self>) {
         let room = self.room.as_ref().map(|room| room.id.clone());
-        if self.widgets.room != room {
-            self.widgets.room = room;
+        let read_for = (self.my_account(), room);
+        if self.widgets.read_for != read_for {
+            self.widgets.read_for = read_for;
             self.widgets.files.clear();
         }
         let named: BTreeSet<String> = Slot::ALL
@@ -210,212 +196,109 @@ impl Chat {
             .filter_map(|slot| self.widget_path(slot).map(str::to_owned))
             .collect();
         self.widgets.files.retain(|path, _| named.contains(path));
-        for path in &named {
-            if !self.widgets.files.contains_key(path) {
-                self.widgets.files.insert(path.clone(), Live::default());
-                self.refresh_widget(path, true, cx);
-            }
-        }
-        let mut programs: BTreeSet<String> = self
-            .widgets
-            .files
-            .values()
-            .filter_map(|live| live.follows.clone())
-            .collect();
-        if !named.is_empty() {
-            programs.insert(files_contract::PROGRAM.to_owned());
-        }
-        self.widgets
-            .following
-            .retain(|program, _| programs.contains(program));
-        for program in programs {
-            if self.widgets.following.contains_key(&program) {
-                continue;
-            }
-            let each = program.clone();
-            let follow =
-                cx.follow::<NamedChanges>(program.clone(), move |chat, change, cx| match change {
-                    Ok(_) => chat.widgets_moved(&each, cx),
-                    Err(refusal) => cx.log_refused(&words::widget_heads(&each), &refusal),
-                });
-            self.widgets.following.insert(program, follow);
-        }
-    }
-
-    // A block of `program`: the widgets that read it ask again, and on a
-    // block of files every widget looks whether its file moved. A widget
-    // whose read failed asks again on any block it hears, and one reading a
-    // file beside its source on every block of files.
-    fn widgets_moved(&mut self, program: &str, cx: &mut Context<Self>) {
-        let moved: Vec<(String, bool)> = self
-            .widgets
-            .files
-            .iter()
-            .map(|(path, live)| {
-                let failed = matches!(live.shown, Shown::Failed { .. });
-                let reads = live.follows.as_deref() == Some(program);
-                let texts = matches!(&live.shown, Shown::Ready { text: Some(_), .. });
-                let texts = texts && program == files_contract::PROGRAM;
-                (path.clone(), failed || reads || texts)
-            })
-            .collect();
-        for (path, reads) in moved {
-            if reads || program == files_contract::PROGRAM {
-                self.refresh_widget(&path, reads, cx);
+        for path in named {
+            if !self.widgets.files.contains_key(&path) {
+                self.follow_widget(path, cx);
             }
         }
     }
 
-    fn refresh_widget(&mut self, path: &str, ask: bool, cx: &mut Context<Self>) {
-        let me = self.my_account();
-        let Some(live) = self.widgets.files.get_mut(path) else {
-            return;
-        };
-        live.asking |= ask;
-        let (ask, known, host, path) = (live.asking, live.file.clone(), cx.host(), path.to_owned());
-        let text = match &live.shown {
-            Shown::Ready { text, .. } => text.clone(),
-            _ => None,
-        };
-        let reader = Reader {
+    fn follow_widget(&mut self, path: String, cx: &mut Context<Self>) {
+        let (me, room) = self.widgets.read_for.clone();
+        let reader = Rc::new(Reader {
             me,
-            room: self.widgets.room.clone(),
-            text,
-        };
-        let task = cx.spawn(async move |this, cx| {
-            let landed = read(&host, &path, known, ask, &reader).await;
-            let _ = this.update(cx, |chat, cx| chat.widget_landed(&path, landed, cx));
+            room,
+            kept: RefCell::default(),
         });
-        live.reading = Some(task);
-    }
-
-    fn widget_landed(&mut self, path: &str, landed: Landed, cx: &mut Context<Self>) {
-        let Some(live) = self.widgets.files.get_mut(path) else {
-            return;
+        let (asked, landing) = (path.clone(), path.clone());
+        let following = cx.keep(
+            move |_, reading| {
+                let (host, path, reader) = (reading.host(), asked.clone(), reader.clone());
+                async move { Ok(read(&host, &path, &reader).await) }
+            },
+            move |chat, shown, cx| {
+                let live = chat.widgets.files.get_mut(&landing);
+                if let (Some(live), Ok(shown)) = (live, shown) {
+                    live.shown = shown;
+                    cx.notify();
+                }
+            },
+        );
+        let live = Live {
+            shown: Shown::Loading,
+            _following: following,
         };
-        live.asking = false;
-        live.file = landed.file;
-        if let Some(shown) = landed.shown
-            && live.shown != shown
-        {
-            live.shown = shown;
-            cx.notify();
-        }
-        if landed.follows.is_some() && live.follows != landed.follows {
-            live.follows = landed.follows;
-            self.settle_widgets(cx);
-            cx.notify();
-        }
+        self.widgets.files.insert(path, live);
     }
 }
 
-// Who reads a widget, and where: the reader's number, the open room, and
-// the text last read beside the source, kept while its file stays.
 struct Reader {
     me: Option<u64>,
     room: Option<String>,
-    text: Option<Text>,
+    kept: RefCell<Kept>,
 }
 
-// The widget at `path` as it is now: its file looked at, read again when
-// it moved, and its source asked when `ask` says or the file moved.
-async fn read(host: &Host, path: &str, known: Option<File>, ask: bool, reader: &Reader) -> Landed {
-    let failed = |file: Option<File>, title: Option<String>, why: String| Landed {
-        file,
-        shown: Some(Shown::Failed { title, why }),
-        follows: None,
+async fn read(host: &Host, path: &str, reader: &Reader) -> Shown {
+    let failed = |title: Option<String>, why: String| Shown::Failed { title, why };
+    let object = match object_at(host, path).await {
+        Ok(Some(object)) => object,
+        Ok(None) => return failed(None, words::widget_not_a_file(path)),
+        Err(why) => return failed(None, why),
     };
-    let stat = files_contract::ask::Stat {
-        path: path.to_owned(),
-        at: None,
-    };
-    let object = match host.query(stat).await {
-        Ok((_, Some(entry))) => match entry.node {
-            files_contract::Node::File { file, .. } => file,
-            _ => return failed(None, None, words::widget_not_a_file(path)),
-        },
-        Ok((_, None)) => return failed(None, None, words::widget_not_a_file(path)),
-        Err(refusal) => return failed(None, None, design::sentence(&refusal)),
-    };
-    let file = match known {
-        Some((id, widget)) if id == object => {
-            if !ask {
-                return Landed {
-                    file: Some((id, widget)),
-                    shown: None,
-                    follows: None,
-                };
-            }
-            (id, widget)
-        }
-        _ => {
+    let kept = reader.kept.borrow().file.clone();
+    let parsed = match kept.filter(|(known, _)| *known == object) {
+        Some((_, parsed)) => parsed,
+        None => {
             let text = contents(host, &object).await;
-            (object, text.and_then(|text| parse(&text)).map(Rc::new))
+            let parsed = text.and_then(|text| parse(&text)).map(Rc::new);
+            reader.kept.borrow_mut().file = Some((object, parsed.clone()));
+            parsed
         }
     };
-    let widget = match &file.1 {
-        Ok(widget) => widget.clone(),
-        Err(why) => {
-            let why = words::widget_unreadable(why);
-            return failed(Some(file), None, why);
-        }
+    let widget = match parsed {
+        Ok(widget) => widget,
+        Err(why) => return failed(None, words::widget_unreadable(&why)),
     };
+    let title = Some(widget.title.clone());
     let program = &widget.source.program;
-    let (shown, follows) = match interface(host, program).await {
-        Ok(interface) => {
-            let asked = match check(&widget, &interface) {
-                Ok(()) => source(host, &interface, &widget, reader).await,
-                Err(why) => Err(words::widget_misfit(program, &why)),
-            };
-            let shown = match asked {
-                Ok((reply, rows)) => {
-                    let text = match &widget.source.text {
-                        Some(source) => beside(host, source, &rows, reader).await,
-                        None => None,
-                    };
-                    Shown::Ready {
-                        widget: widget.clone(),
-                        reply,
-                        rows,
-                        text,
-                    }
-                }
-                Err(why) => Shown::Failed {
-                    title: Some(widget.title.clone()),
-                    why,
-                },
-            };
-            (shown, program.clone())
-        }
-        Err(why) => {
-            let title = Some(widget.title.clone());
-            (
-                Shown::Failed { title, why },
-                programs_contract::PROGRAM.to_owned(),
-            )
-        }
+    let interface = match interface(host, program).await {
+        Ok(interface) => interface,
+        Err(why) => return failed(title, why),
     };
-    Landed {
-        file: Some(file),
-        shown: Some(shown),
-        follows: Some(follows),
+    if let Err(why) = check(&widget, &interface) {
+        return failed(title, words::widget_misfit(program, &why));
+    }
+    let (reply, rows) = match source(host, &interface, &widget, reader).await {
+        Ok(answered) => answered,
+        Err(why) => return failed(title, why),
+    };
+    let text = match &widget.source.text {
+        Some(source) => beside(host, source, &rows, reader).await,
+        None => None,
+    };
+    Shown::Ready {
+        widget: widget.clone(),
+        reply,
+        rows,
+        text,
     }
 }
 
-// The text of the file `object` is: the object, then its chunks, read by blob id.
-async fn contents(host: &Host, object: &BlobId) -> Result<String, String> {
-    let bytes = file_bytes(host, object).await?;
-    String::from_utf8(bytes).map_err(|_| words::WIDGET_NOT_TEXT.into())
+async fn object_at(host: &Host, path: &str) -> Result<Option<BlobId>, String> {
+    let paths = vec![path.to_owned()];
+    let entries = host.query(files_contract::ask::Entries { paths }).await;
+    let entries = entries.map_err(|refusal| design::sentence(&refusal))?;
+    let node = entries.into_iter().flatten().next().map(|entry| entry.node);
+    Ok(match node {
+        Some(files_contract::NodeRow::File { file, .. }) => Some(file),
+        _ => None,
+    })
 }
 
-pub(crate) async fn file_bytes(host: &Host, object: &BlobId) -> Result<Vec<u8>, String> {
-    let read = view::pictures::read_blob(host, object).await;
-    let read = read.map_err(|refusal| design::sentence(&refusal))?;
-    let file: files_contract::FileObj = abi::decode(&read).map_err(|refusal| refusal.sentence)?;
-    let pieces = (file.pieces(0, file.size)).map_err(|_| words::NOT_THERE.to_owned())?;
-    let pieces = (pieces.into_iter()).map(|piece| (piece.chunk, piece.within, piece.take));
-    let bytes = view::pictures::read_pieces(host, pieces).await;
-    bytes.map_err(|refusal| design::sentence(&refusal))
+async fn contents(host: &Host, object: &BlobId) -> Result<String, String> {
+    let bytes = file_reads::bytes(host, object).await;
+    let bytes = bytes.map_err(|refusal| design::sentence(&refusal))?;
+    String::from_utf8(bytes).map_err(|_| words::WIDGET_NOT_TEXT.into())
 }
 
 // The file `source` names for the first row, read again only once its
@@ -445,25 +328,21 @@ async fn beside(host: &Host, source: &TextSource, rows: &[Value], reader: &Reade
         object,
         text,
     };
-    let stat = files_contract::ask::Stat {
-        path: path.clone(),
-        at: None,
+    let object = match object_at(host, &path).await {
+        Ok(Some(object)) => object,
+        Ok(None) => return Some(read(None, Err(words::widget_no_text(&path)))),
+        Err(why) => return Some(read(None, Err(why))),
     };
-    let object = match host.query(stat).await {
-        Ok((_, Some(entry))) => match entry.node {
-            files_contract::Node::File { file, .. } => file,
-            _ => return Some(read(None, Err(words::widget_no_text(&path)))),
-        },
-        Ok((_, None)) => return Some(read(None, Err(words::widget_no_text(&path)))),
-        Err(refusal) => return Some(read(None, Err(design::sentence(&refusal)))),
+    let kept = reader.kept.borrow().text.clone();
+    let text = match kept.filter(|(known, _)| *known == object) {
+        Some((_, text)) => text,
+        None => {
+            let text = contents(host, &object).await;
+            reader.kept.borrow_mut().text = Some((object, text.clone()));
+            text
+        }
     };
-    if let Some(known) = &reader.text
-        && known.path == path
-        && known.object == Some(object)
-    {
-        return Some(known.clone());
-    }
-    Some(read(Some(object), contents(host, &object).await))
+    Some(read(Some(object), text))
 }
 
 // The source's reply and the rows it lists: every page of them when the

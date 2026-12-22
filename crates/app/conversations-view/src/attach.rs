@@ -3,6 +3,8 @@
 //! object chat holds for each, else by its path and snapshot: each one's chunks to save, its picture.
 pub(crate) mod gallery;
 
+use std::collections::BTreeMap;
+
 pub(crate) use view::pictures::Picture;
 
 use conversations_contract::Block;
@@ -31,7 +33,15 @@ const COMMENT_MOST: u64 = u16::MAX as u64;
 
 pub(crate) type FileKey = (String, [u8; 32]);
 
-type Filing = (u64, String, String, files_contract::FileObj);
+type Filing = (u64, String, String, Selected);
+
+/// What a commit puts at an attachment's path.
+#[derive(Clone, Debug)]
+struct Selected {
+    size: u64,
+    chunks: Vec<BlobId>,
+    meta: BTreeMap<String, String>,
+}
 
 fn held(
     channel: &str,
@@ -47,7 +57,7 @@ fn held(
             };
             let chunks = chunks.iter().copied().map(BlobId::Sha256).collect();
             let path = attachments::path(channel, message, &file.name);
-            let change = files_contract::FileObj {
+            let change = Selected {
                 meta: attachments::meta(channel, message, uploader, file),
                 size: file.size,
                 chunks,
@@ -63,9 +73,6 @@ pub(crate) enum Unread {
     Absent,
     Failed,
     Reading,
-    ReadingAgain,
-    Retrying,
-    Refused,
 }
 
 // What a tile of a message's gallery shows.
@@ -79,16 +86,12 @@ pub(crate) enum Tile<'a> {
     NoPicture,
 }
 
-#[derive(Default)]
-pub(crate) struct FileChanges {
-    seen: Option<BlobId>,
-    diff: Option<view::Task<()>>,
-    again: bool,
-}
-
-enum Found {
-    Shown(Shown),
-    Absent(Option<BlobId>),
+/// The object an attachment is kept as, and the blobs its bytes are in.
+#[derive(Clone, Debug, PartialEq)]
+struct Located {
+    file: BlobId,
+    size: u64,
+    blobs: Vec<BlobId>,
 }
 
 pub(crate) struct Opening {
@@ -459,7 +462,7 @@ impl Conversation {
         target: &Target,
         id: u64,
         path: String,
-        selected: files_contract::FileObj,
+        selected: Selected,
         said: String,
         cx: &mut Context<Self>,
     ) {
@@ -480,7 +483,7 @@ impl Conversation {
         let on = target.clone();
         cx.spawn(async move |this, cx| {
             let host = cx.host();
-            let mut moved = host.changes(files_contract::PROGRAM, &[&files_contract::tables::HEAD]);
+            let mut moved = host.subscribe::<Changes<files_contract::Contract>>(());
             let landed = async {
                 let answer = ask.await;
                 let until = match &answer {
@@ -619,7 +622,6 @@ impl Conversation {
     pub(crate) fn settle_files(&mut self, cx: &mut Context<Self>) {
         let Some(room) = &self.room else {
             self.drop_unread_files(|_| false);
-            self.follow_unread(cx);
             return;
         };
         let Some(shows) = self.shows else {
@@ -650,14 +652,11 @@ impl Conversation {
             }
         }
         self.drop_unread_files(|key| held.contains(key));
-        let expanded = !unread.is_empty() && self.file_changes.diff.is_some();
         for file in unread {
             self.read_file(file, cx);
         }
-        if expanded {
-            self.diff_unread(cx);
-        }
-        self.follow_unread(cx);
+        let unread = &self.unread_files;
+        self.file_follows.retain(|key, _| unread.contains_key(key));
     }
 
     pub(crate) fn shown_picture(&self, file: &Attachment) -> Option<Picture> {
@@ -680,19 +679,26 @@ impl Conversation {
         let unread = self.unread_files.get(&key).map(|(_, unread)| *unread);
         match (unread, shown) {
             (Some(Unread::Absent), _) => Tile::Missing,
-            (Some(Unread::Failed | Unread::Refused), _) => Tile::Failed,
-            (Some(Unread::Reading | Unread::ReadingAgain | Unread::Retrying), _) => Tile::Opening,
+            (Some(Unread::Failed), _) => Tile::Failed,
+            (Some(Unread::Reading), _) => Tile::Opening,
             (None, None) => Tile::Opening,
             (None, Some(_)) => Tile::NoPicture,
         }
     }
 
     pub(crate) fn forget_files(&mut self) {
+        self.file_follows.clear();
         self.file_reads.clear();
         self.unread_files.clear();
         self.shown_files.clear();
-        self.files_moved = None;
-        self.file_changes = FileChanges::default();
+    }
+
+    pub(crate) fn retry_files(&mut self) {
+        let failed: Vec<FileKey> = (self.unread_files.iter())
+            .filter(|(_, (_, unread))| *unread == Unread::Failed)
+            .map(|(key, _)| key.clone())
+            .collect();
+        self.drop_unread_files(|key| !failed.contains(key));
     }
 
     fn drop_unread_files(&mut self, keep: impl Fn(&FileKey) -> bool) {
@@ -701,217 +707,75 @@ impl Conversation {
             .cloned()
             .collect();
         for key in dropped {
+            self.file_follows.remove(&key);
             self.file_reads.remove(&key);
             self.unread_files.remove(&key);
             self.shown_files.remove(&key);
-        }
-        if self.unread_files.is_empty() {
-            self.file_changes = FileChanges::default();
         }
     }
 
     fn read_file(&mut self, file: Attachment, cx: &mut Context<Self>) {
         let key = (file.path.clone(), file.snapshot);
+        let (once, sought) = (cx.host(), file.clone());
+        self.unread_files
+            .insert(key.clone(), (file, Unread::Reading));
+        let at = key.clone();
+        let follow = cx.keep(
+            move |_, reading| locate(reading.host(), once.clone(), sought.clone()),
+            move |chat, located, cx| chat.file_located(at.clone(), located, cx),
+        );
+        self.file_follows.insert(key, follow);
+    }
+
+    fn file_located(
+        &mut self,
+        key: FileKey,
+        located: Result<Option<Located>, Error>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(shows) = self.shows else {
             return;
         };
-        self.unread_files
-            .insert(key.clone(), (file.clone(), Unread::Reading));
-        let host = cx.host();
-        let reading = key.clone();
-        let task = cx.spawn(async move |this, cx| {
-            let found = read_attachment(host, &file, shows, |chunks| {
-                let _ = this.update(cx, |chat, cx| {
-                    chat.shown_files.entry(key.clone()).or_default().chunks = Some(chunks);
-                    cx.notify();
-                });
-            })
-            .await;
-            let _ = this.update(cx, |chat, cx| {
-                chat.file_reads.remove(&key);
-                if let Some((file, was)) = chat.unread_files.remove(&key) {
-                    chat.file_landed(key, file, was, found, cx);
+        let Some((file, unread)) = self.unread_files.get_mut(&key) else {
+            return;
+        };
+        let was = *unread;
+        *unread = match &located {
+            Ok(Some(_)) => Unread::Reading,
+            Ok(None) => Unread::Absent,
+            Err(_) => Unread::Failed,
+        };
+        if *unread != was {
+            cx.notify();
+        }
+        let Ok(Some(located)) = located else {
+            self.file_reads.remove(&key);
+            return;
+        };
+        let is_a_picture = of_type(&file.content_type, &file.name, shows) == Preview::Picture;
+        let read = read_attachment(cx.host(), file.clone(), located.clone(), shows);
+        if is_a_picture {
+            let shown = self.shown_files.entry(key.clone()).or_default();
+            shown.chunks = Some(chunks(&located.blobs));
+            cx.notify();
+        }
+        let at = key.clone();
+        let read = cx.land(read, move |chat, read, cx| {
+            cx.notify();
+            chat.file_reads.remove(&at);
+            match read {
+                Ok(shown) => {
+                    chat.unread_files.remove(&at);
+                    chat.shown_files.insert(at, shown);
                 }
-            });
+                Err(_) => {
+                    if let Some((_, unread)) = chat.unread_files.get_mut(&at) {
+                        *unread = Unread::Failed;
+                    }
+                }
+            }
         });
-        self.file_reads.insert(reading, task);
-    }
-
-    fn file_landed(
-        &mut self,
-        key: FileKey,
-        file: Attachment,
-        was: Unread,
-        found: Result<Found, Error>,
-        cx: &mut Context<Self>,
-    ) {
-        let now = match found {
-            Ok(Found::Shown(shown)) => {
-                self.shown_files.insert(key.clone(), shown);
-                None
-            }
-            Ok(Found::Absent(at)) => {
-                self.file_changes.seen = self.file_changes.seen.or(at);
-                Some(Unread::Absent)
-            }
-            Err(_) => Some(match was {
-                Unread::Retrying => Unread::Refused,
-                _ => Unread::Failed,
-            }),
-        };
-        match (now, was) {
-            (Some(_), Unread::ReadingAgain) => self.read_file(file, cx),
-            (Some(now), _) => {
-                self.unread_files.insert(key, (file, now));
-            }
-            (None, _) => {}
-        }
-        self.follow_unread(cx);
-        cx.notify();
-    }
-
-    fn follow_unread(&mut self, cx: &mut Context<Self>) {
-        if self.unread_files.is_empty() {
-            self.files_moved = None;
-            self.file_changes = FileChanges::default();
-            return;
-        }
-        if self.files_moved.is_some() {
-            return;
-        }
-        let commits: &[&dyn program::Reads] = &[&files_contract::tables::HEAD];
-        let follow =
-            cx.follow_reads::<files_contract::Contract>(commits, |chat, change, cx| match change {
-                Ok(Some(_)) => chat.files_block(cx),
-                Ok(None) => chat.files_reopened(cx),
-                Err(refusal) => cx.log_refused(words::FILES_MOVED, &refusal),
-            });
-        self.files_moved = Some(follow);
-    }
-
-    fn files_block(&mut self, cx: &mut Context<Self>) {
-        let failed: Vec<Attachment> = self
-            .unread_files
-            .values()
-            .filter(|(_, unread)| *unread == Unread::Failed)
-            .map(|(file, _)| file.clone())
-            .collect();
-        if !failed.is_empty() {
-            cx.notify();
-        }
-        for file in failed {
-            let key = (file.path.clone(), file.snapshot);
-            self.read_file(file, cx);
-            if let Some((_, unread)) = self.unread_files.get_mut(&key) {
-                *unread = Unread::Retrying;
-            }
-        }
-        if self.file_changes.seen.is_none() {
-            return self.read_again(false, cx);
-        }
-        match self.file_changes.diff {
-            Some(_) => self.file_changes.again = true,
-            None => self.diff_unread(cx),
-        }
-    }
-
-    fn files_reopened(&mut self, cx: &mut Context<Self>) {
-        self.file_changes = FileChanges::default();
-        self.read_again(true, cx);
-    }
-
-    fn read_again(&mut self, refused_too: bool, cx: &mut Context<Self>) {
-        let again: Vec<Attachment> = self
-            .unread_files
-            .values_mut()
-            .filter_map(|(file, unread)| match *unread {
-                Unread::Reading | Unread::ReadingAgain => {
-                    *unread = Unread::ReadingAgain;
-                    None
-                }
-                Unread::Retrying if refused_too => {
-                    *unread = Unread::ReadingAgain;
-                    None
-                }
-                Unread::Absent => Some(file.clone()),
-                Unread::Failed | Unread::Refused if refused_too => Some(file.clone()),
-                Unread::Retrying | Unread::Failed | Unread::Refused => None,
-            })
-            .collect();
-        if !again.is_empty() {
-            cx.notify();
-        }
-        for file in again {
-            self.read_file(file, cx);
-        }
-    }
-
-    fn diff_unread(&mut self, cx: &mut Context<Self>) {
-        let Some(from) = self.file_changes.seen else {
-            return;
-        };
-        let waiting: Vec<&str> = self
-            .unread_files
-            .iter()
-            .filter(|(_, (_, unread))| !matches!(unread, Unread::Failed | Unread::Refused))
-            .map(|((path, _), _)| path.as_str())
-            .collect();
-        if waiting.is_empty() {
-            return;
-        }
-        let prefix = folder_of(&waiting);
-        self.file_changes.again = false;
-        let host = cx.host();
-        self.file_changes.diff = Some(cx.spawn(async move |this, cx| {
-            let touched = async {
-                let Some(head) = host.query(files_contract::ask::Head).await? else {
-                    return Ok((from, Vec::new()));
-                };
-                let diff = files_contract::ask::Diff {
-                    from,
-                    to: head.id,
-                    prefix,
-                };
-                let written = host.query(diff).await?;
-                let paths = written.into_iter().map(|entry| entry.path).collect();
-                Ok::<_, Error>((head.id, paths))
-            }
-            .await;
-            let _ = this.update(cx, |chat, cx| chat.diffed(touched, cx));
-        }));
-    }
-
-    fn diffed(&mut self, touched: Result<(BlobId, Vec<String>), Error>, cx: &mut Context<Self>) {
-        self.file_changes.diff = None;
-        match touched {
-            Ok((head, paths)) => {
-                self.file_changes.seen = Some(head);
-                let mut again = Vec::new();
-                for ((path, _), (file, unread)) in self.unread_files.iter_mut() {
-                    if !paths.contains(path) {
-                        continue;
-                    }
-                    match *unread {
-                        Unread::Reading => *unread = Unread::ReadingAgain,
-                        Unread::Absent => again.push(file.clone()),
-                        Unread::ReadingAgain
-                        | Unread::Failed
-                        | Unread::Retrying
-                        | Unread::Refused => {}
-                    }
-                }
-                if !again.is_empty() {
-                    cx.notify();
-                }
-                for file in again {
-                    self.read_file(file, cx);
-                }
-            }
-            Err(refusal) => cx.log_refused(words::FILES_MOVED, &refusal),
-        }
-        if self.file_changes.again {
-            self.diff_unread(cx);
-        }
+        self.file_reads.insert(key, read);
     }
 
     pub(crate) fn save_file(&mut self, file: &Attachment, cx: &mut Context<Self>) {
@@ -1112,11 +976,7 @@ impl Conversation {
     }
 }
 
-async fn held_at(
-    host: &Host,
-    path: &str,
-    selected: &files_contract::FileObj,
-) -> Result<Option<[u8; 32]>, String> {
+async fn held_at(host: &Host, path: &str, selected: &Selected) -> Result<Option<[u8; 32]>, String> {
     let stat = files_contract::ask::Stat {
         path: path.to_owned(),
         at: None,
@@ -1125,146 +985,134 @@ async fn held_at(
     let (snapshot, entry) = answer.map_err(|refusal| design::sentence(&refusal))?;
     match (snapshot, entry.map(|entry| entry.node)) {
         (Some(BlobId::Sha256(snapshot)), Some(files_contract::Node::File { file, .. })) => {
-            let stored = file_object(host, &file)
+            let stored = file_reads::whole(host, &file)
                 .await
                 .map_err(|error| design::sentence(&error))?;
-            Ok((stored == *selected).then_some(snapshot))
+            let same = stored.size == selected.size
+                && stored.meta == selected.meta
+                && file_reads::blobs(&stored) == selected.chunks;
+            Ok(same.then_some(snapshot))
         }
         _ => Ok(None),
     }
 }
 
-fn folder_of(paths: &[&str]) -> String {
-    let mut folder: &str = paths.first().copied().unwrap_or_default();
-    for path in paths {
-        let shared = folder
-            .bytes()
-            .zip(path.bytes())
-            .take_while(|(one, other)| one == other)
-            .count();
-        let cut = folder.as_bytes()[..shared]
-            .iter()
-            .rposition(|byte| *byte == b'/');
-        folder = &folder[..cut.map_or(0, |at| at + 1)];
+async fn locate(standing: Host, once: Host, file: Attachment) -> Result<Option<Located>, Error> {
+    let key = format!("attachment/{}/{}", abi::hex(&file.snapshot), file.path);
+    let kept = view::store::get::<BlobId>(&once, &key).await.ok().flatten();
+    let (id, reusable) = match kept {
+        Some(id) => (Some(id), false),
+        None => {
+            let attached = conversations_contract::ask::Attached {
+                path: file.path.clone(),
+                snapshot: file.snapshot,
+            };
+            match standing.query(attached).await? {
+                Some(id) => (Some(id), true),
+                None => match at_its_snapshot(&once, &file).await {
+                    Err(refusal) if refusal.code == program::code::NOT_FOUND => {
+                        (at_the_head(&standing, &file).await?, false)
+                    }
+                    answer => (answer?, true),
+                },
+            }
+        }
+    };
+    let Some(id) = id else {
+        return Ok(None);
+    };
+    let held = file_reads::whole(&standing, &id).await?;
+    let sealed = held.meta.contains_key(files_contract::sealed::WRAP);
+    let keep = reusable && !sealed;
+    if keep {
+        view::store::set(&once, &key, Some(&id));
     }
-    folder.to_owned()
+    Ok(Some(Located {
+        file: id,
+        size: held.size,
+        blobs: file_reads::blobs(&held),
+    }))
 }
 
 async fn read_attachment(
     host: Host,
-    file: &Attachment,
+    file: Attachment,
+    located: Located,
     shows: Shows,
-    mut metadata: impl FnMut(Vec<[u8; 32]>),
-) -> Result<Found, Error> {
-    let key = format!("attachment/{}/{}", abi::hex(&file.snapshot), file.path);
-    let object = match view::store::get::<BlobId>(&host, &key).await {
-        Ok(Some(id)) => file_object(&host, &id).await?,
-        _ => {
-            let recorded = Some(BlobId::Sha256(file.snapshot));
-            let asked = conversations_contract::ask::Attached {
-                path: file.path.clone(),
-                snapshot: file.snapshot,
-            };
-            let (at, id) = match host.query(asked).await? {
-                Some(id) => (recorded, Some(id)),
-                None => named_at(&host, file).await?,
-            };
-            let Some(id) = id else {
-                return Ok(Found::Absent(at));
-            };
-            let object = file_object(&host, &id).await?;
-            let reusable =
-                at == recorded && !object.meta.contains_key(files_contract::sealed::WRAP);
-            if reusable {
-                view::store::set(&host, &key, Some(&id));
-            }
-            object
-        }
-    };
-    let chunks: Vec<_> = object
-        .chunks
-        .iter()
-        .filter_map(|chunk| match chunk {
-            BlobId::Sha256(digest) => Some(*digest),
-            BlobId::Sha1(_) => None,
-        })
-        .collect();
-    let preview = view::file_preview::of_type(&file.content_type, &file.name, shows);
-    let drawn = preview == Preview::Picture;
-    if drawn {
-        metadata(chunks.clone());
-    }
-    let picture = match drawn {
-        true => view::pictures::picture_in_chunks(&host, &object.chunks, shows).await?,
-        false => None,
+) -> Result<Shown, Error> {
+    let Located {
+        file: id,
+        size,
+        blobs,
+    } = located;
+    let preview = of_type(&file.content_type, &file.name, shows);
+    let picture = match preview {
+        Preview::Picture => view::pictures::picture_in_chunks(&host, &blobs, shows).await?,
+        _ => None,
     };
     let snippet = matches!(preview, Preview::Text | Preview::Spec | Preview::Schema);
-    let text = match (snippet, object.chunks.first()) {
+    let text = match (snippet, blobs.first()) {
         (true, Some(first)) => crate::snippets::text(&blob(&host, first).await?),
         _ => None,
     };
     let zipped = file.name.to_ascii_lowercase().ends_with(".zip");
     let site = match zipped {
-        true => holds_a_site(&host, &object).await.unwrap_or(false),
+        true => holds_a_site(&host, &id, size).await.unwrap_or(false),
         false => false,
     };
-    Ok(Found::Shown(Shown {
-        chunks: Some(chunks),
+    Ok(Shown {
+        chunks: Some(chunks(&blobs)),
         picture,
         site,
         text,
-    }))
+    })
 }
 
-async fn file_object(host: &Host, id: &BlobId) -> Result<files_contract::FileObj, Error> {
-    abi::decode(&blob(host, id).await?).map_err(|refusal| view::host::malformed(refusal.sentence))
+fn chunks(blobs: &[BlobId]) -> Vec<[u8; 32]> {
+    (blobs.iter())
+        .filter_map(|chunk| match chunk {
+            BlobId::Sha256(digest) => Some(*digest),
+            BlobId::Sha1(_) => None,
+        })
+        .collect()
 }
 
-async fn named_at(
-    host: &Host,
-    file: &Attachment,
-) -> Result<(Option<BlobId>, Option<BlobId>), Error> {
-    let stat = |at| files_contract::ask::Stat {
+async fn at_its_snapshot(host: &Host, file: &Attachment) -> Result<Option<BlobId>, Error> {
+    let stat = files_contract::ask::Stat {
         path: file.path.clone(),
-        at,
+        at: Some(BlobId::Sha256(file.snapshot)),
     };
-    let recorded = Some(BlobId::Sha256(file.snapshot));
-    let (at, entry) = match host.query(stat(recorded)).await {
-        Err(refusal) if refusal.code == program::code::NOT_FOUND => host.query(stat(None)).await?,
-        answer => answer?,
-    };
-    let object = match entry.map(|entry| entry.node) {
+    let (_, entry) = host.query(stat).await?;
+    Ok(match entry.map(|entry| entry.node) {
         Some(files_contract::Node::File { file, .. }) => Some(file),
         _ => None,
-    };
-    Ok((at, object))
+    })
 }
 
-async fn range(
-    host: &Host,
-    object: &files_contract::FileObj,
-    offset: u64,
-    len: u64,
-) -> Result<Vec<u8>, Error> {
-    let pieces = (object.pieces(offset, len))
-        .map_err(|index| view::host::malformed(format!("the file lacks chunk {index}")))?;
-    let pieces = (pieces.into_iter()).map(|piece| (piece.chunk, piece.within, piece.take));
-    view::pictures::read_pieces(host, pieces).await
+async fn at_the_head(host: &Host, file: &Attachment) -> Result<Option<BlobId>, Error> {
+    let paths = vec![file.path.clone()];
+    let entries = host.query(files_contract::ask::Entries { paths }).await?;
+    Ok(
+        match entries.into_iter().flatten().next().map(|entry| entry.node) {
+            Some(files_contract::NodeRow::File { file, .. }) => Some(file),
+            _ => None,
+        },
+    )
 }
 
-async fn holds_a_site(host: &Host, object: &files_contract::FileObj) -> Result<bool, Error> {
-    let Some(last) = object.size.checked_sub(END_RECORD_BYTES) else {
+async fn holds_a_site(host: &Host, file: &BlobId, size: u64) -> Result<bool, Error> {
+    let Some(last) = size.checked_sub(END_RECORD_BYTES) else {
         return Ok(false);
     };
-    let mut tail = range(host, object, last, END_RECORD_BYTES).await?;
+    let mut tail = file_reads::range(host, file, last, END_RECORD_BYTES).await?;
     if end_record(&tail).is_none() {
-        let from = object.size.saturating_sub(END_RECORD_BYTES + COMMENT_MOST);
-        tail = range(host, object, from, object.size - from).await?;
+        let from = size.saturating_sub(END_RECORD_BYTES + COMMENT_MOST);
+        tail = file_reads::range(host, file, from, size - from).await?;
     }
-    let Some((offset, size)) = end_record(&tail).and_then(directory) else {
+    let Some((offset, len)) = end_record(&tail).and_then(directory) else {
         return Ok(false);
     };
-    let entries = range(host, object, offset, size).await?;
+    let entries = file_reads::range(host, file, offset, len).await?;
     Ok(names_an_index_page(&entries))
 }
 

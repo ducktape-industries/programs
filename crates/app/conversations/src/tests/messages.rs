@@ -1,6 +1,5 @@
 //! Messages: posting, threads, editing, deleting, and the reads over them.
 use super::*;
-use crate::{replies_after, roots_below};
 
 #[test]
 fn posts_land_as_roots_newest_first_and_page_older() {
@@ -24,33 +23,36 @@ fn posts_land_as_roots_newest_first_and_page_older() {
     let newest = roots(None);
     assert_eq!(seqs(&newest.items), [5, 4]);
     assert_eq!(seqs(&roots(newest.next).items), [3, 2]);
-    assert_eq!(
-        seqs(&roots(Some(roots_below(&key("general"), 2))).items),
-        [1]
-    );
     assert_eq!(chat.message(5).author, BO);
 }
 
 #[test]
-fn a_thread_read_past_its_newest_reply_answers_only_the_replies_since() {
+fn a_range_of_a_timeline_is_read_by_message_numbers_newest_first() {
     let mut chat = Talk::with_room(Posting::Anyone);
-    chat.post(&ADA, "m1", "question", None);
-    chat.post(&BO, "m2", "answer", Some(1));
-    chat.post(&CY, "m3", "another", Some(1));
-    chat.post(&BO, "m4", "a root", None);
-    chat.post(&ADA, "m5", "and more", Some(1));
-    let Reply::Thread { replies, .. } = chat.ask(Query::Thread {
-        resource: room("general"),
-        root_seq: 1,
-        viewer: vec![],
-        page: PageRequest {
-            after: Some(replies_after(&key("general"), 1, 3)),
-            limit: None,
-        },
-    }) else {
-        panic!("a thread answers a thread");
+    for n in 1..=4 {
+        chat.post(&BO, &format!("m{n}"), &format!("note {n}"), None);
+    }
+    chat.post(&BO, "m5", "a reply", Some(2));
+    chat.post(&BO, "m6", "note 6", None);
+    let between = |from, before, limit| {
+        let Reply::Roots(page) = chat.ask(Query::RootsBetween {
+            at: Address::of(room("general")),
+            viewer: vec![],
+            from,
+            before,
+            limit,
+        }) else {
+            panic!("a range of roots answers roots");
+        };
+        (seqs(&page.items), page.next.is_some())
     };
-    assert_eq!(seqs(&replies.items), [5]);
+    assert_eq!(between(0, None, 9), (vec![6, 4, 3, 2, 1], false));
+    assert_eq!(between(3, None, 9), (vec![6, 4, 3], false));
+    assert_eq!(between(3, None, 2), (vec![6, 4], true));
+    assert_eq!(between(0, Some(3), 9), (vec![2, 1], false));
+    assert_eq!(between(2, Some(4), 9), (vec![3, 2], false));
+    assert_eq!(between(7, None, 9), (vec![], false));
+    assert_eq!(between(0, Some(1), 9), (vec![], false));
 }
 
 #[test]

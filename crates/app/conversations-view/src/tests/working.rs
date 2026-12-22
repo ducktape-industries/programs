@@ -179,21 +179,9 @@ fn a_turn_moving_while_an_agent_thinks_lowers_only_its_mark() {
     cx.run_until_parked();
     cx.memo_checks(false);
     let node = cx.host().stand::<harness::Harness>();
-    let changes = cx
-        .host()
-        .stream::<view::methods::Changes<harness::Harness>>();
-    let turns_read = harness::ask::WorkingTurns {
-        conversations: vec![41],
-    };
-    let moved =
-        program::Reads::read_under(&turns_read, harness::PROGRAM).expect("it names its rows");
     for tools in 2..5 {
         turns.borrow_mut()[0].tools = tools;
         node.moved();
-        changes.send(Some(view::methods::Change {
-            height: tools,
-            keys: moved.clone(),
-        }));
         cx.run_until_parked();
         let shown = format!("reading code · tool {tools}");
         assert!(cx.has_text(&shown), "texts={:?}", cx.texts());
@@ -222,12 +210,8 @@ fn a_tool_the_mark_does_not_say_draws_nothing_and_stands_once_it_does() {
             });
     });
     let node = cx.host().stand::<harness::Harness>();
-    let changes = cx
-        .host()
-        .stream::<view::methods::Changes<harness::Harness>>();
     let block = |cx: &mut TestAppContext| {
         node.moved();
-        changes.send(None);
         cx.run_until_parked();
     };
     let drawn = cx.renders();

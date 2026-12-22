@@ -36,7 +36,7 @@ pub struct Settings {
     pub(crate) holdings: Reread<policy_view::Holdings>,
     pub(crate) policy_sheet: Option<PolicySheet>,
     pub(crate) policy_form: PolicyForm,
-    pub(crate) policy_items: Loadable<usize>,
+    pub(crate) policy_items: Reread<usize>,
     pub(crate) policy_write: Form,
     pub(crate) change_photo: Form,
     pub(crate) remove_photo: Form,

@@ -1,20 +1,11 @@
 //! Who reads: the session the host hands over (the seated key and the
 //! account it holds), and what that lets them do in the open room.
 use chat_contract::Principal;
-use conversations_contract::view::Names;
 use view::methods::KeyState;
 use view::prelude::*;
 
-use crate::Conversation;
-use crate::queries::{KEPT_ROSTER, accounts, ownerships};
-
-/// The network and the reader this view has asked for since it opened: each is asked for whole
-/// once, and from then on what moved is the feeds' to say.
-#[derive(Default)]
-pub(crate) struct Begun {
-    network: Option<String>,
-    reader: Option<(String, Option<u64>)>,
-}
+use crate::queries::{self, KEPT_ROSTER};
+use crate::{Conversation, Pane};
 
 /// Why the reader may not write in the open room.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,65 +50,54 @@ impl Conversation {
         let prev = std::mem::replace(&mut self.session, next);
         self.previews.forget_refused();
         let network_changed = self.session.chain_id != prev.chain_id;
-        let reader_changed = network_changed
-            || self.session.signer != prev.signer
-            || self.session.account != prev.account;
+        let reader_replaced = network_changed
+            || (&self.session.signer, self.session.account) != (&prev.signer, prev.account);
         if network_changed {
-            self.begun.network = None;
             self.roster = Reread::default();
+            self.ownerships = Reread::default();
+            self.titles = Default::default();
             self.fences = Default::default();
         }
-        if reader_changed {
-            self.begun.reader = None;
-            self.reader_replaced(cx);
+        if reader_replaced {
+            self.reads.reset();
+            self.origins = Default::default();
+            self.quotes = Default::default();
+            self.unfollow_room();
+            self.forget_files();
+            self.previews = Default::default();
+            self.left.clear();
+            for draft in self.drafts.values_mut() {
+                draft.quote_preview = None;
+            }
+            let account = self.session.account;
+            if let Some(room) = &mut self.room {
+                room.reader = account;
+                room.closed.clear();
+            }
+            self.typing = Default::default();
+            self.keep_settled(cx);
+            self.reader_changed(cx);
         }
-        let begins = self.begin_reads(cx);
-        if begins {
-            self.follow_room(cx);
-            self.refresh(cx);
+        self.begin_reads(cx);
+        let joined = !prev.connected && self.session.connected;
+        if joined {
+            self.retry_refused(cx);
         }
     }
 
-    fn reader_replaced(&mut self, cx: &mut Context<Self>) {
-        self.reads.reset();
-        self.origins.facts = Default::default();
-        self.quotes.clear();
-        self.forget_files();
-        self.previews = Default::default();
-        self.left.clear();
-        for draft in self.drafts.values_mut() {
-            draft.quote_preview = None;
-        }
-        let account = self.session.account;
-        if let Some(room) = &mut self.room {
-            room.reader = account;
-            room.closed.clear();
-        }
-        self.typing = Default::default();
-        self.keep_settled(cx);
-        self.reader_changed(cx);
-    }
-
-    /// Asks for what this view has not asked for yet of the session's network and reader, once
-    /// connected; whether it began for another reader.
-    pub(crate) fn begin_reads(&mut self, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn begin_reads(&mut self, cx: &mut Context<Self>) {
         if !self.session.connected {
-            return false;
+            return;
         }
-        let network = Some(self.session.chain_id.clone());
-        if self.begun.network != network {
-            self.begun.network = network;
+        if self.roster.rests() {
             self.load_names(cx);
-            self.load_emojis(cx);
-            self.load_stored(cx);
+            self.follow_emojis(cx);
+            self.follow_stored(cx);
         }
-        let reader = Some((self.session.signer.clone(), self.session.account));
-        let begins = self.begun.reader != reader;
-        if begins {
-            self.begun.reader = reader;
+        if self.session.begins_after(&self.began) {
+            self.began = self.session.clone();
             self.load_kept(cx);
         }
-        begins
     }
 
     pub(crate) fn visibility_changed(&mut self, visible: bool, cx: &mut Context<Self>) {
@@ -134,12 +114,30 @@ impl Conversation {
         cx.notify();
     }
 
-    pub(crate) fn load_names(&mut self, cx: &mut Context<Self>) {
-        self.read_roster(cx);
-        self.read_narrowed(cx);
+    fn retry_refused(&mut self, cx: &mut Context<Self>) {
+        let refused = |pane: &Pane| match (&self.room, pane.root()) {
+            (Some(room), None) => room.messages.failed().is_some(),
+            (Some(room), Some(root)) => {
+                (room.threads.get(&root)).is_some_and(|thread| thread.replies.failed().is_some())
+            }
+            (None, _) => false,
+        };
+        let refused: Vec<Pane> = self.panes().into_iter().filter(refused).collect();
+        for pane in refused {
+            self.retry_read(pane, cx);
+        }
+        self.retry_files();
+        self.check_deliveries(cx);
     }
 
-    // The names as this device last held them, until the roster lands.
+    pub(crate) fn load_names(&mut self, cx: &mut Context<Self>) {
+        if self.names.failed().is_some() {
+            self.names = Loadable::Idle;
+        }
+        self.read_roster(cx);
+        self.read_ownerships(cx);
+    }
+
     pub(crate) fn seed_names(&mut self, cx: &mut Context<Self>) {
         if self.names.ready().is_some() {
             return;
@@ -150,114 +148,72 @@ impl Conversation {
                 return;
             };
             if chat.names.ready().is_none() {
-                chat.names = Loadable::Ready(Names::from_accounts(accounts));
+                chat.names =
+                    Loadable::Ready(conversations_contract::view::Names::from_accounts(accounts));
                 cx.notify();
             }
         })
         .detach();
     }
 
-    /// Identity's block: the accounts it wrote are read alone, each put in its place.
-    pub(crate) fn identity_moved(&mut self, change: Option<&Change>, cx: &mut Context<Self>) {
-        let Some(change) = change else {
-            return self.load_names(cx);
-        };
-        for number in identity_contract::written::accounts(&change.keys) {
-            let read = cx.host().query(identity_contract::ask::Get { number });
-            cx.land(read, move |chat, read, cx| match read {
-                Ok(account) => chat.account_landed(number, account, cx),
-                Err(refusal) => cx.log_refused("an account", &refusal),
-            })
-            .detach();
-        }
-        for account in identity_contract::written::answers(&change.keys) {
-            let read = cx.host().query(identity_contract::ask::Answers { account });
-            cx.land(read, move |chat, read, cx| match read {
-                Ok(answers) => chat.answers_landed(account, answers, cx),
-                Err(refusal) => cx.log_refused("whom an agent answers", &refusal),
-            })
-            .detach();
-        }
-    }
-
-    fn account_landed(
-        &mut self,
-        number: u64,
-        account: Option<identity_contract::Account>,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(roster) = self.roster.ready_mut() else {
-            return self.read_roster(cx);
-        };
-        if !roster.put(number, account) {
-            return;
-        }
-        if roster.unnamed().is_empty() {
-            self.roster_landed(cx);
-        } else {
-            self.read_roster(cx);
-        }
-    }
-
-    fn answers_landed(
-        &mut self,
-        account: u64,
-        answers: Option<identity_contract::Ownership>,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(ownerships) = self.ownerships.ready_mut() else {
-            return self.read_narrowed(cx);
-        };
-        match answers {
-            None | Some(identity_contract::Ownership::Anyone) => ownerships.remove(&account),
-            Some(ownership) => ownerships.insert(account, ownership),
-        };
-        cx.notify();
-    }
-
     fn read_roster(&mut self, cx: &mut Context<Self>) {
         cx.reread_then(
             self,
             |chat| &mut chat.roster,
-            |chat, cx| accounts(cx.host(), chat.roster.ready().cloned()),
+            |_, reading| queries::roster(reading.host()),
             Self::read_roster,
             Self::roster_landed,
         );
     }
 
-    // Whom each agent of the roster answers, read again with what is on screen kept.
-    fn read_narrowed(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
-            self,
-            |chat| &mut chat.ownerships,
-            |_, cx| ownerships(cx.host()),
-            Self::read_narrowed,
-        );
-    }
-
     fn roster_landed(&mut self, cx: &mut Context<Self>) {
-        if let Some(refusal) = self.roster.refused().or(self.roster.failed()) {
-            cx.log_refused("the names", refusal);
-        }
-        let Some(roster) = self.roster.ready() else {
-            let refused = self.roster.failed().cloned();
-            if let (Some(refusal), None) = (refused, self.names.ready()) {
+        let refused = self.roster.refused().or(self.roster.failed()).cloned();
+        if let Some(refusal) = refused {
+            cx.log_refused("the names", &refusal);
+            if self.names.ready().is_none() {
                 self.names = Loadable::Failed(refusal);
                 cx.notify();
             }
+        }
+        let Some(roster) = self.roster.ready() else {
             return;
         };
-        let (names, avatars) = (roster.names(), roster.avatars());
+        let avatars: std::collections::BTreeMap<u64, abi::BlobId> = (roster.accounts.iter())
+            .filter_map(|account| Some((account.number, account.card.avatar?)))
+            .collect();
         if *self.faces.avatars != avatars {
             self.faces.avatars = std::rc::Rc::new(avatars);
             cx.notify();
         }
-        if self.names.ready() != Some(&names) {
-            view::store::set(&cx.host(), KEPT_ROSTER, Some(&roster.rows().to_vec()));
-            self.names = Loadable::Ready(names);
+        if self.names.ready() != Some(&roster.names) {
+            view::store::set(&cx.host(), KEPT_ROSTER, Some(&roster.accounts));
+            self.names = Loadable::Ready(roster.names.clone());
             cx.notify();
-            self.names_moved(cx);
         }
+    }
+
+    fn read_ownerships(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |chat| &mut chat.ownerships,
+            |_, reading| queries::ownerships(reading.host()),
+            Self::read_ownerships,
+        );
+    }
+
+    pub(crate) fn follow_stored(&mut self, cx: &mut Context<Self>) {
+        let read = cx.keep(
+            |_, reading| queries::stored(reading.host()),
+            |chat, read, cx| match read {
+                Ok(stored) if chat.stored != stored => {
+                    chat.stored = stored;
+                    cx.notify();
+                }
+                Ok(_) => {}
+                Err(refusal) => cx.log_refused("the renamed programs", &refusal),
+            },
+        );
+        self.stored_followed = Some(read);
     }
 
     /// The reader's account number, as the host resolved it.

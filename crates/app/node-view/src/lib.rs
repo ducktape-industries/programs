@@ -1,8 +1,6 @@
 //! Nodes: the connected network, its members and the validators' vote, laid out as Compute is.
-use programs_contract::Contract as Programs;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use valset_contract::Contract as Valset;
 use view::methods;
 use view::prelude::*;
 
@@ -109,14 +107,6 @@ impl View for Nodes {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        cx.follow::<Changes<Valset>>((), |view, head, cx| match head {
-            Ok(_) => {
-                view.read(cx);
-                view.read_voices(cx);
-            }
-            Err(refusal) => cx.log_refused("valset's live heads", &refusal),
-        })
-        .detach();
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => view.session_changed(session, cx),
             Err(refusal) => cx.log_refused("the session", &refusal),
@@ -125,11 +115,6 @@ impl View for Nodes {
         cx.follow::<methods::HostRoute>((), |view, route, cx| match route {
             Ok(route) => view.route_to(&route, cx),
             Err(refusal) => cx.log_refused("the route", &refusal),
-        })
-        .detach();
-        cx.follow::<Changes<Programs>>((), |view, head, cx| match head {
-            Ok(_) => view.read_programs(cx),
-            Err(refusal) => cx.log_refused("the programs role's live heads", &refusal),
         })
         .detach();
         self.watch_heads(cx);

@@ -1,13 +1,11 @@
 //! The `approvals` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
 mod examples;
-mod state;
 
 use ::abi::bulk;
 pub use ::program::preview::{LinkAction, LinkOp, LinkStatus, Preview, Tone};
 pub use ::program::{AccountNumber, ProgramId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use state::{ANSWERED, APPROVALS, ASKED, MOVED, WAITING};
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/approvals";
@@ -185,51 +183,42 @@ pub enum Op {
 #[ask(Contract)]
 pub enum Query {
     #[ask(Reply::Approval(Option<Approval>))]
-    #[reads(state::APPROVALS)]
     #[tool_query(description = "One request: its asker, target op or ops, why, signers, state and every answer; null for none.", example = crate::examples::approval)]
     Approval { n: u64 },
     #[ask(Reply::Approvals(PageResponse<Approval>))]
-    #[reads(state::WAITING, state::APPROVALS)]
     #[tool_query(description = "A page of the open requests a signer has not answered, oldest first.", example = crate::examples::waiting)]
     Waiting {
         signer: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::Approvals(PageResponse<Approval>))]
-    #[reads(state::ASKED, state::APPROVALS)]
     #[tool_query(description = "A page of the requests an account asked, oldest first, whatever their state.", example = crate::examples::asked)]
     Asked {
         by: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
-    #[reads(state::APPROVALS)]
     #[tool_query(description = "Plain-text labels of request links (each path [n]), a page at a time; null for a path that names no request. An omitted limit returns one reference; resume the same paths with next.", example = crate::examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
     #[ask(Reply::LinkPreview(Option<Preview>))]
-    #[reads(state::APPROVALS)]
     #[tool_query(description = "A preview of the link to request [n]: its why as title, who asked it and how it stands as caption, and its op as the body a reader describes by the target program's schema, or for several ops how many and of which programs; null for none.", example = crate::examples::link_preview)]
     LinkPreview { path: Vec<String>, lines: u64 },
     #[ask(Reply::LinkActions(Vec<LinkAction>))]
-    #[reads(state::APPROVALS)]
     #[tool_query(description = "What reader may do from the link to request [n] now: for a signer who has not answered an open request, Approve (its op sent to its program, then ran here; several ops and that ran as one op of $bulk, kept all or none) and Decline, or for a choice Approve and Decline each sending one of its program's two ops; Withdraw for its asker while open; none otherwise.", example = crate::examples::link_actions)]
     LinkActions {
         path: Vec<String>,
         reader: AccountNumber,
     },
     #[ask(Reply::LinkStatus(Option<LinkStatus>))]
-    #[reads(state::APPROVALS)]
     #[tool_query(description = "How the request a link names [n] stands once answered: Approved (good) or Declined (danger), Answered (quiet) for a vote every signer answered, Withdrawn (quiet); null while it is open or for none.", example = crate::examples::link_status)]
     LinkStatus { path: Vec<String> },
     #[ask(Reply::History(PageResponse<AnsweredRequest>))]
-    #[reads(state::ANSWERED, state::APPROVALS)]
     #[tool_query(description = "A page of the answers an account gave, newest first by the block of the answer and then by the greater request number: each with its request's number, asker and why, and the block and kind of that account's own answer. It says what the account recorded, whatever became of the request since; approval reads the request itself, with its op, state and every answer.", example = crate::examples::history)]
     History {
         signer: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::LinkStandings(::store::standings::Standings))]
-    #[reads(state::APPROVALS, state::WAITING, state::MOVED)]
     #[tool_query(description = "How the requests links name (each path [n]) stand now, a page at a time: waiting on the signers still to answer, or over in LinkStatus's word, and the time (ms) it was asked, last answered or withdrawn, whichever came last; null for a path that names none, or a request that has not moved since approvals keeps that time.", example = crate::examples::link_standings)]
     LinkStandings(::store::standings::LinkStandings),
 }

@@ -87,8 +87,10 @@ impl Program for FilesAtSnapshots {
     }
 
     fn query(ctx: &QueryCtx, query: files::Query) -> Result<files::Reply, ::program::Error> {
-        let files::Query::Stat { path, at } = query else {
-            return Err(::program::invalid("the files stand-in answers Stat alone"));
+        let (path, at) = match query {
+            files::Query::Stat { path, at } => (path, at),
+            files::Query::Spans { file, .. } => return Ok(spans(ctx, file)),
+            _ => return Err(::program::invalid("the files stand-in was not asked this")),
         };
         let Some(file) = ctx.get(abi::encode(&(path.clone(), at))) else {
             return Err(::program::not_found(format!(
@@ -112,6 +114,19 @@ impl Program for FilesAtSnapshots {
     }
 }
 
+fn spans(ctx: &QueryCtx, file: BlobId) -> files::Reply {
+    let chunk = ctx.get(abi::encode(&file)).map(|chunk| files::Spans {
+        size: 2,
+        meta: BTreeMap::new(),
+        spans: vec![files::Span {
+            blob: abi::decode(&chunk).unwrap(),
+            from: 0,
+            len: 2,
+        }],
+    });
+    files::Reply::Spans(chunk)
+}
+
 fn with_files() -> (Talk, MockHost) {
     let chat = Talk::with_room(Posting::Anyone);
     let named = MockHost::default();
@@ -127,19 +142,13 @@ fn filed(chat: &Talk, named: &MockHost, path: &str, bytes: &[u8]) -> (BlobId, Bl
     let chunk = files
         .blob_put_on(HashKind::Sha256, "chunk", bytes.to_vec(), chunk_line)
         .unwrap();
-    let object = files::FileObj {
-        size: bytes.len() as u64,
-        chunks: vec![chunk],
-        meta: BTreeMap::new(),
-    };
     let object = files
-        .blob_put_on(HashKind::Sha256, "file", abi::encode(&object), on)
+        .blob_put_on(HashKind::Sha256, "file", abi::encode(&chunk), on)
         .unwrap();
     let at = Some(BlobId::Sha256(SNAPSHOT));
-    named
-        .borrow_mut()
-        .state
-        .insert(abi::encode(&(path.to_owned(), at)), abi::encode(&object));
+    let state = &mut named.borrow_mut().state;
+    state.insert(abi::encode(&(path.to_owned(), at)), abi::encode(&object));
+    state.insert(abi::encode(&object), abi::encode(&chunk));
     (object, chunk)
 }
 

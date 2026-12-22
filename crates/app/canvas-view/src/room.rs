@@ -7,10 +7,9 @@ use files_contract::BlobId;
 use crate::document::{Document, DocumentDiff, Frame};
 use crate::protocol::{Inbound, Outbound, Verdict};
 
-/// What files hold at the room's path: the snapshot read at, the file's object, its document.
+/// What files hold at the room's path: the file's object and its document.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Found {
-    pub base: Option<BlobId>,
     pub object: Option<BlobId>,
     pub document: Document,
 }
@@ -22,6 +21,8 @@ pub enum Written {
     Pending { until: u64 },
     /// Predicted refused.
     Refused,
+    /// The file had moved before it: nothing was sent.
+    Overtaken,
     /// Never pooled, and why: nothing of it lands.
     Unsent(String),
 }
@@ -73,8 +74,6 @@ pub enum Input {
     Read(Result<Found, Unread>),
     /// The node's answer to a write.
     Written { write: u64, written: Written },
-    /// Files changed somewhere.
-    FilesChanged,
     /// The chain reached a height.
     Head { height: u64 },
     /// The session changed, its node is reached again, or the person asked: what was not sent or
@@ -95,11 +94,11 @@ pub enum Command {
     Refuse(u32, Unshown),
     /// Read the room's file.
     Read,
-    /// Write the document as the room's file, over the snapshot `base`.
+    /// Write the document as the room's file, over the file `over`.
     Write {
         write: u64,
         document: Document,
-        base: Option<BlobId>,
+        over: Option<BlobId>,
     },
 }
 
@@ -234,7 +233,6 @@ impl Room {
                 }
             }
             Input::Written { write, written } => self.written(write, written, &mut commands),
-            Input::FilesChanged => self.read(&mut commands),
             Input::Head { height } => self.headed(height, &mut commands),
             Input::Again => self.again(&mut commands),
         }
@@ -341,10 +339,8 @@ impl Room {
             Some(_) => Holding::Canvas,
             None => Holding::NoCanvas(Unshown::NoFile),
         };
-        if let Some(known) = self.known.as_mut()
-            && known.object == found.object
-        {
-            known.base = found.base;
+        let held = (self.known.as_ref()).is_some_and(|known| known.object == found.object);
+        if held {
             self.hold(holding, false, commands);
             return self.settle(commands);
         }
@@ -470,7 +466,7 @@ impl Room {
             commands.push(Command::Write {
                 write: self.writes,
                 document,
-                base: known.base.as_ref().cloned(),
+                over: known.object,
             });
             self.writing = Some(Writing {
                 write: self.writes,
@@ -490,9 +486,10 @@ impl Room {
         if !ours {
             return;
         }
+        writing.overtaken |= written == Written::Overtaken;
         writing.flight = match written {
             Written::Pending { until } => Flight::Pending { until },
-            Written::Refused => Flight::Refused,
+            Written::Refused | Written::Overtaken => Flight::Refused,
             Written::Unsent(why) => {
                 writing.flight = Flight::Unsent(why);
                 return;

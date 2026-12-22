@@ -68,8 +68,11 @@ pub(crate) struct Source {
 }
 
 impl Source {
-    pub(crate) fn new(host: Host, held: Rc<RefCell<Held>>) -> Source {
-        Source { host, held }
+    pub(crate) fn new(reading: &Reading, held: Rc<RefCell<Held>>) -> Source {
+        Source {
+            host: reading.host(),
+            held,
+        }
     }
 
     pub(crate) async fn person(&self, number: u64) -> Person {

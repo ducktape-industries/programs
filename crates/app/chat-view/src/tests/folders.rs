@@ -54,6 +54,7 @@ fn workspace_named(cx: &TestAppContext, first: &'static str) {
             hierarchy::Query::Folder { folder: 2 } => {
                 Ok(hierarchy::Reply::Folder(Some(folder(2, "engineering", 0))))
             }
+            hierarchy::Query::Level { .. } => Ok(hierarchy::Reply::Level(page(Vec::new()))),
             _ => panic!("unexpected hierarchy question"),
         });
 }
@@ -174,11 +175,15 @@ fn mixed(cx: &TestAppContext, general: Parent, position: u8) {
                 let items = match request.after.as_deref() {
                     None => rows.drain(..2).collect(),
                     Some([1]) => rows.into_iter().skip(2).collect(),
-                    _ => panic!("read beyond the listed top rooms"),
+                    _ => Vec::new(),
                 };
-                let cursor = if request.after.is_none() { 1 } else { 2 };
+                let next = match request.after.as_deref() {
+                    None => Some(vec![1]),
+                    Some([1]) => Some(vec![2]),
+                    _ => None,
+                };
                 Reply::Level(hierarchy::PageResponse {
-                    next: Some(vec![cursor]),
+                    next,
                     ..page(items)
                 })
             }
@@ -204,7 +209,6 @@ fn a_same_parent_move_changes_only_order_even_beyond_a_filtered_first_page() {
         let _ = cx.host().stand::<Hierarchy>();
         mixed(cx, Parent::Top, 8);
     });
-    let changes = cx.host().stream::<Changes<Hierarchy>>();
     let node = cx.host().stand::<Hierarchy>();
     assert!(node.standing() > 0);
     assert_eq!(
@@ -219,7 +223,6 @@ fn a_same_parent_move_changes_only_order_even_beyond_a_filtered_first_page() {
     );
     mixed(&cx, Parent::Top, 6);
     node.moved();
-    changes.send(block(2, vec![b"e/chat/general".to_vec()]));
     cx.run_until_parked();
     assert_eq!(
         lined(&pane),
@@ -233,7 +236,6 @@ fn a_same_parent_move_changes_only_order_even_beyond_a_filtered_first_page() {
     );
     mixed(&cx, Parent::Top, 0);
     node.moved();
-    changes.send(block(3, vec![b"e/chat/general".to_vec()]));
     cx.run_until_parked();
     assert_eq!(
         lined(&pane),
@@ -253,15 +255,15 @@ fn a_same_parent_move_changes_only_order_even_beyond_a_filtered_first_page() {
 }
 
 #[test]
-fn a_reopened_link_without_standings_replaces_the_projection_not_the_membership() {
+fn a_room_filed_elsewhere_moves_in_the_list_and_stays_in_it_once_nothing_files_it() {
     let (mut cx, pane) = desk_with(&[], |cx| mixed(cx, Parent::Folder(1), 0));
-    let changes = cx.host().stream::<Changes<Hierarchy>>();
+    let node = cx.host().stand::<Hierarchy>();
     assert_eq!(
         &lined(&pane)[..4],
         ["folder tf", "1:general", "1:infra", "1:lets-go"]
     );
     mixed(&cx, Parent::Top, 0);
-    changes.send(None);
+    node.moved();
     cx.run_until_parked();
     assert_eq!(
         lined(&pane),
@@ -276,7 +278,7 @@ fn a_reopened_link_without_standings_replaces_the_projection_not_the_membership(
         ]
     );
     workspace(&cx);
-    changes.send(None);
+    node.moved();
     cx.run_until_parked();
     let lines = lined(&pane);
     assert_eq!(&lines[..2], ["folder engineering", "1:ci"]);
@@ -467,27 +469,13 @@ fn a_first_pass_that_fails_still_watches_the_settings_folder() {
 
 #[test]
 fn a_message_in_a_listed_room_draws_nothing_until_its_notice_marks_the_room() {
-    let (mut cx, pane) = desk(&[]);
-    let mut listed = rooms();
-    for room in listed.iter_mut().filter(|room| room.channel.id == "infra") {
-        room.head_seq = Some(5);
-    }
-    answer_both(&cx.host(), move |query| {
-        Ok(match query {
-            Asked::Chat(Query::Rooms { .. }) => Answer::Rooms(page(listed.clone())),
-            query => chat_reply(query),
-        })
-    });
+    let (mut cx, _pane) = desk(&[]);
     let mark = "chat-sidebar-channel-infra-unread";
     assert!(cx.find("chat-sidebar-channel-infra").is_some());
     assert!(cx.find(mark).is_none());
     let drawn = cx.renders();
-    cx.host()
-        .stream::<Changes<::conversations::Conversations>>()
-        .send(block(9, posted("infra")));
+    (cx.host().stand::<::conversations::Conversations>()).moved();
     cx.run_until_parked();
-    let head = pane.read(|chat| chat.info("infra").and_then(|info| info.head_seq));
-    assert_eq!(head, Some(5), "the new message is held");
     assert_eq!(cx.renders(), drawn, "nothing shown moved");
     infra_unread(&mut cx);
     assert!(cx.find(mark).is_some(), "its notice marks the room");

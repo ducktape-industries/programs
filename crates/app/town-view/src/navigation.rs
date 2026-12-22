@@ -24,23 +24,28 @@ impl Talk {
             Self::Place(place) => {
                 // Only an existing chat place, not a URL, file, arbitrary op,
                 // or another program's route. Room names are escaped by mint.
-                let tail = place.strip_prefix("chat/")?;
-                let parts: Vec<_> = tail.split('/').collect();
-                if parts.is_empty() || parts.len() > 2 || parts.iter().any(|p| p.is_empty()) {
+                let (room, root) = match harness_contract::Place::of_key(place)? {
+                    harness_contract::Place::Channel { channel } => (channel, None),
+                    harness_contract::Place::Thread { channel, root } => (channel, Some(root)),
+                    harness_contract::Place::Resource { .. }
+                    | harness_contract::Place::Part { .. } => return None,
+                };
+                let unnamed = room.is_empty() || room.contains('/') || root == Some(0);
+                if unnamed {
                     return None;
                 }
-                if parts.len() == 2 && parts[1].parse::<u64>().ok().filter(|n| *n > 0).is_none() {
+                let of_others = chat_contract::dm_peers(&room).is_some_and(|(a, b)| {
+                    (me != a && me != b)
+                        || chat_contract::dm_channel_id(a, b) != room
+                        || a.min(b) == 0
+                });
+                if of_others {
                     return None;
                 }
-                // Never route to a different pair's DM even if a public
-                // conversation descriptor happens to disclose its place.
-                if let Some(pair) = parts[0].strip_prefix("dm-") {
-                    let (a, b) = pair.split_once('-')?;
-                    let (a, b) = (a.parse::<u64>().ok()?, b.parse::<u64>().ok()?);
-                    if a == 0 || a >= b || (me != a && me != b) {
-                        return None;
-                    }
-                }
+                let root = root.map(|root| root.to_string());
+                let parts: Vec<&str> = std::iter::once(room.as_str())
+                    .chain(root.as_deref())
+                    .collect();
                 ducklink::mint(chain, chat_contract::PROGRAM, &parts)
             }
         }

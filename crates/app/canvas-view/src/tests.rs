@@ -3,36 +3,65 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use files::{BlobId, EntryInfo, Node, PageResponse, Reply};
+use files::{BlobId, EntryRow, NodeRow, PageRows, Reply, Span, Spans};
 use serde_json::{Value, json};
-use view::methods::{BlobGet, Change as Changed, Framing};
+use view::methods::{BlobGet, Framing};
 use view::testing::{StreamSender, TestAppContext};
 use view::wire::{self, Event, WebCommand};
 
 use super::*;
 
-const SNAPSHOT: BlobId = BlobId::Sha256([5; 32]);
-
 const OBJECT: BlobId = BlobId::Sha256([6; 32]);
 
 const CHUNK: BlobId = BlobId::Sha256([7; 32]);
 
-fn holds(cx: &mut TestAppContext, text: &'static str) {
-    let object = abi::encode(&files::FileObj {
-        size: text.len() as u64,
-        chunks: vec![CHUNK],
+fn stored(path: String, text: &str) -> EntryRow {
+    EntryRow {
+        path,
+        node: NodeRow::File {
+            file: OBJECT,
+            size: text.len() as u64,
+            exec: false,
+        },
         meta: Default::default(),
-    });
-    let held = [
-        (view::pictures::blob_get_id(&OBJECT), object),
-        (
-            view::pictures::blob_get_id(&CHUNK),
-            text.as_bytes().to_vec(),
-        ),
-    ];
+    }
+}
+
+fn answered(query: files::Query, at: &str, text: Option<&str>) -> Reply {
+    match query {
+        files::Query::WithExtension { .. } => listing(&[], None),
+        files::Query::Entries { paths } => {
+            let stands = |path: String| Some(stored(path, text?));
+            let entries = paths.into_iter();
+            Reply::Entries(
+                entries
+                    .map(|path| (path == at).then(|| stands(path))?)
+                    .collect(),
+            )
+        }
+        files::Query::Spans { file: OBJECT, .. } => {
+            let size = text.unwrap().len() as u64;
+            Reply::Spans(Some(Spans {
+                size,
+                meta: Default::default(),
+                spans: vec![Span {
+                    blob: CHUNK,
+                    from: 0,
+                    len: size,
+                }],
+            }))
+        }
+        other => panic!("unexpected query: {other:?}"),
+    }
+}
+
+fn holds(cx: &mut TestAppContext, room: &str, text: Option<&'static str>) {
+    let at = path_of(room);
+    cx.host()
+        .handle::<Query<files::Files>>(move |query| Ok(answered(query, &at, text)));
     cx.host().handle::<BlobGet>(move |id| {
-        let found = held.iter().find(|(named, _)| *named == id);
-        Ok(found.map(|(_, bytes)| bytes.clone()))
+        let chunk = id == view::pictures::blob_get_id(&CHUNK);
+        Ok(text.filter(|_| chunk).map(|text| text.as_bytes().to_vec()))
     });
 }
 
@@ -46,6 +75,8 @@ const OLDER: &str = "/home/eddy/a.grida";
 
 const OLDEST: &str = "/shared/design/b.grida";
 
+const NEWCOMER: &str = "/shared/design/c.grida";
+
 const FIRST: PageRequest = PageRequest {
     after: None,
     limit: None,
@@ -53,24 +84,9 @@ const FIRST: PageRequest = PageRequest {
 
 fn listing(paths: &[&str], next: Option<Vec<u8>>) -> Reply {
     let items = (paths.iter())
-        .map(|path| EntryInfo {
-            path: (*path).to_owned(),
-            node: Node::File {
-                file: BlobId::Sha256([6; 32]),
-                size: 2048,
-                exec: false,
-            },
-            meta: Default::default(),
-        })
+        .map(|path| stored((*path).to_owned(), "{}"))
         .collect();
-    Reply::Listing {
-        snapshot: Some(SNAPSHOT),
-        entries: PageResponse {
-            height: 1,
-            items,
-            next,
-        },
-    }
+    Reply::Rows(PageRows { items, next })
 }
 
 fn handler(cx: &TestAppContext, key: &str) -> u32 {
@@ -112,7 +128,9 @@ fn settle_at(cx: &mut TestAppContext, key: &str, event: SocketEvent) -> Vec<WebC
     let mut seen = commands(cx, key);
     while report.busy || report.requests > 0 {
         report = cx.tick(Vec::new());
-        seen.extend(commands(cx, key));
+        if report.rendered {
+            seen.extend(commands(cx, key));
+        }
     }
     seen
 }
@@ -136,29 +154,7 @@ fn edit(cx: &mut TestAppContext, routes: &StreamSender<HostRoute>, path: &str) {
 
 fn opened(file: Option<&'static str>) -> TestAppContext {
     let mut cx = TestAppContext::new();
-    cx.host()
-        .handle::<Query<files::Files>>(move |query| match query {
-            files::Query::FindByExtension { .. } => Ok(listing(&[], None)),
-            files::Query::Stat { path, at: None } if path == path_of(ROOM) => {
-                let entry = file.map(|text| EntryInfo {
-                    path,
-                    node: Node::File {
-                        file: BlobId::Sha256([6; 32]),
-                        size: text.len() as u64,
-                        exec: false,
-                    },
-                    meta: Default::default(),
-                });
-                Ok(Reply::Stat {
-                    snapshot: Some(SNAPSHOT),
-                    entry,
-                })
-            }
-            other => panic!("unexpected query: {other:?}"),
-        });
-    if let Some(text) = file {
-        holds(&mut cx, text);
-    }
+    holds(&mut cx, ROOM, file);
     let routes = cx.host().stream::<HostRoute>();
     cx.open::<Canvas>();
     cx.run_until_parked();
@@ -179,7 +175,7 @@ fn shelved(
     let mut cx = TestAppContext::new();
     cx.host()
         .handle::<Query<files::Files>>(move |query| match query {
-            files::Query::FindByExtension { extension, page } => {
+            files::Query::WithExtension { extension, page } => {
                 assert_eq!(extension, EXTENSION);
                 seen.borrow_mut().push(page.clone());
                 answer(&page)
@@ -252,47 +248,45 @@ fn a_row_opens_its_canvas_and_the_bar_goes_back_to_the_list() {
 }
 
 #[test]
-fn a_change_in_files_asks_the_list_again_only_while_it_shows() {
-    let (mut cx, asked, routes) = shelved(two_pages);
-    let changes = cx.host().stream::<Changes<files::Files>>();
-    let changed = || {
-        Some(Changed {
-            height: 4,
-            keys: vec![files::tables::HEAD.key()],
-        })
-    };
-    changes.send(changed());
+fn a_canvas_made_elsewhere_joins_the_list_and_an_opened_one_follows_none() {
+    let made = Rc::new(Cell::new(false));
+    let now = made.clone();
+    let (mut cx, asked, routes) = shelved(move |page| match (&page.after, now.get()) {
+        (None, true) => Ok(listing(&[OLDEST, PLAN, OLDER], None)),
+        _ => two_pages(page),
+    });
+    made.set(true);
+    cx.host().stand::<files::Files>().moved();
     cx.run_until_parked();
-    assert_eq!(asked.borrow().len(), 2);
+    assert!(shown_before(&cx, OLDEST, PLAN));
     routes.send(PLAN.to_owned());
     cx.run_until_parked();
-    changes.send(changed());
+    let before = asked.borrow().len();
+    cx.host().stand::<files::Files>().moved();
     cx.run_until_parked();
-    assert_eq!(asked.borrow().len(), 2, "an opened canvas asks for no list");
+    assert_eq!(
+        asked.borrow().len(),
+        before,
+        "an opened canvas follows no list"
+    );
 }
 
 #[test]
 fn a_change_in_files_keeps_the_pages_more_loaded() {
-    let (mut cx, asked, _routes) = shelved(two_pages);
+    let made = Rc::new(Cell::new(false));
+    let now = made.clone();
+    let (mut cx, _asked, _routes) = shelved(move |page| match (&page.after, now.get()) {
+        (Some(_), true) => Ok(listing(&[OLDEST, NEWCOMER], None)),
+        _ => two_pages(page),
+    });
     cx.simulate_click("canvas/more");
     cx.run_until_parked();
-    let changes = cx.host().stream::<Changes<files::Files>>();
-    changes.send(Some(Changed {
-        height: 4,
-        keys: vec![files::tables::HEAD.key()],
-    }));
+    made.set(true);
+    cx.host().stand::<files::Files>().moved();
     cx.run_until_parked();
-    let older = PageRequest {
-        after: Some(b"older".to_vec()),
-        limit: None,
-    };
-    assert_eq!(
-        *asked.borrow(),
-        [FIRST, older.clone(), FIRST, older],
-        "the change reads again both pages shown"
-    );
     assert!(shown_before(&cx, PLAN, OLDER));
     assert!(shown_before(&cx, OLDER, OLDEST));
+    assert!(shown_before(&cx, OLDEST, NEWCOMER));
 }
 
 #[test]
@@ -307,28 +301,7 @@ const FRAMED: &str = r#"{"clock":1,"nodes":{"__doc_meta__":{"links":{"s":["f1"]}
 
 fn in_a_page(route: &str) -> (TestAppContext, StreamSender<FramingGiven>) {
     let mut cx = TestAppContext::new();
-    cx.host()
-        .handle::<Query<files::Files>>(move |query| match query {
-            files::Query::FindByExtension { .. } => Ok(listing(&[], None)),
-            files::Query::Stat { path, at: None } if path == path_of("plan") => {
-                let node = Node::File {
-                    file: BlobId::Sha256([6; 32]),
-                    size: FRAMED.len() as u64,
-                    exec: false,
-                };
-                let entry = EntryInfo {
-                    path,
-                    node,
-                    meta: Default::default(),
-                };
-                Ok(Reply::Stat {
-                    snapshot: Some(SNAPSHOT),
-                    entry: Some(entry),
-                })
-            }
-            other => panic!("unexpected query: {other:?}"),
-        });
-    holds(&mut cx, FRAMED);
+    holds(&mut cx, "plan", Some(FRAMED));
     let routes = cx.host().stream::<HostRoute>();
     let framed = cx.host().stream::<FramingGiven>();
     cx.open::<Canvas>();
@@ -513,15 +486,7 @@ fn a_closed_socket_forgets_its_room_and_a_stray_message_closes_its_socket() {
 #[test]
 fn the_page_reaches_a_canvas_outside_the_folder_only_while_it_is_the_one_opened() {
     let mut cx = TestAppContext::new();
-    cx.host()
-        .handle::<Query<files::Files>>(move |query| match query {
-            files::Query::FindByExtension { .. } => Ok(listing(&[], None)),
-            files::Query::Stat { at: None, .. } => Ok(Reply::Stat {
-                snapshot: Some(SNAPSHOT),
-                entry: None,
-            }),
-            other => panic!("unexpected query: {other:?}"),
-        });
+    holds(&mut cx, ROOM, None);
     let routes = cx.host().stream::<HostRoute>();
     cx.open::<Canvas>();
     cx.run_until_parked();
@@ -543,32 +508,7 @@ fn the_page_reaches_a_canvas_outside_the_folder_only_while_it_is_the_one_opened(
 fn a_page_of_the_room_routed_to_never_speaks_for_the_room_before() {
     let file = r#"{"clock":3,"nodes":{"a":{"type":"rect"}},"scenes":["s"]}"#;
     let mut cx = TestAppContext::new();
-    cx.host()
-        .handle::<Query<files::Files>>(move |query| match query {
-            files::Query::FindByExtension { .. } => Ok(listing(&[], None)),
-            files::Query::Stat { path, at: None } if path == path_of(ROOM) => {
-                let node = Node::File {
-                    file: BlobId::Sha256([6; 32]),
-                    size: file.len() as u64,
-                    exec: false,
-                };
-                let entry = EntryInfo {
-                    path,
-                    node,
-                    meta: Default::default(),
-                };
-                Ok(Reply::Stat {
-                    snapshot: Some(SNAPSHOT),
-                    entry: Some(entry),
-                })
-            }
-            files::Query::Stat { at: None, .. } => Ok(Reply::Stat {
-                snapshot: Some(SNAPSHOT),
-                entry: None,
-            }),
-            other => panic!("unexpected query: {other:?}"),
-        });
-    holds(&mut cx, file);
+    holds(&mut cx, ROOM, Some(file));
     let routes = cx.host().stream::<HostRoute>();
     cx.open::<Canvas>();
     cx.run_until_parked();
@@ -591,15 +531,7 @@ fn a_page_of_the_room_routed_to_never_speaks_for_the_room_before() {
 fn a_canvas_is_a_place_of_the_windows_history_and_the_shelf_is_returned_to() {
     use view::methods::{HostNavigate, HostReturn, Navigation};
     let mut cx = TestAppContext::new();
-    cx.host()
-        .handle::<Query<files::Files>>(move |query| match query {
-            files::Query::FindByExtension { .. } => Ok(listing(&[], None)),
-            files::Query::Stat { at: None, .. } => Ok(Reply::Stat {
-                snapshot: Some(SNAPSHOT),
-                entry: None,
-            }),
-            other => panic!("unexpected query: {other:?}"),
-        });
+    holds(&mut cx, ROOM, None);
     let routes = cx.host().stream::<HostRoute>();
     cx.open::<Canvas>();
     cx.run_until_parked();
@@ -621,11 +553,8 @@ fn a_canvas_link_to_a_file_that_is_not_there_says_so_in_the_look_of_the_app() {
     let mut cx = TestAppContext::new();
     cx.host()
         .handle::<Query<files::Files>>(move |query| match query {
-            files::Query::FindByExtension { .. } => Ok(listing(&[], None)),
-            files::Query::Stat { at: None, .. } => Ok(Reply::Stat {
-                snapshot: Some(SNAPSHOT),
-                entry: None,
-            }),
+            files::Query::WithExtension { .. } => Ok(listing(&[], None)),
+            files::Query::Entries { .. } => Ok(Reply::Entries(vec![None])),
             other => panic!("unexpected query: {other:?}"),
         });
     let routes = cx.host().stream::<HostRoute>();
@@ -658,8 +587,8 @@ fn plan_read_by(read: impl Fn() -> Result<Reply, Error> + 'static) -> TestAppCon
     let mut cx = TestAppContext::new();
     cx.host()
         .handle::<Query<files::Files>>(move |query| match query {
-            files::Query::FindByExtension { .. } => Ok(listing(&[], None)),
-            files::Query::Stat { at: None, .. } => read(),
+            files::Query::WithExtension { .. } => Ok(listing(&[], None)),
+            files::Query::Entries { .. } => read(),
             other => panic!("unexpected query: {other:?}"),
         });
     let routes = cx.host().stream::<HostRoute>();
@@ -690,10 +619,10 @@ fn a_canvas_never_read_says_so_once_in_its_pane_and_a_press_there_reads_it_again
         told.iter().filter(said).count()
     };
     assert_eq!(unread(&view_plan(&mut cx)), 1);
-    assert_eq!(reads.get(), 1);
+    let before = reads.get();
     let asks = SocketEvent::Text(r#"{"type":"again"}"#.into());
     let told = sent(&settle_at(&mut cx, "grida-viewer-plan", asks));
-    assert_eq!(reads.get(), 2);
+    assert!(reads.get() > before);
     assert_eq!(unread(&told), 1, "a press that finds no node is answered");
     assert!(
         cx.find("canvas/kept-refused").is_none(),
@@ -707,19 +636,12 @@ fn a_canvas_read_before_says_under_it_that_the_next_read_failed() {
     let failing = fails.clone();
     let mut cx = plan_read_by(move || match failing.get() {
         true => Err(view::host::malformed("no node answers".to_owned())),
-        false => Ok(Reply::Stat {
-            snapshot: Some(SNAPSHOT),
-            entry: None,
-        }),
+        false => Ok(Reply::Entries(vec![None])),
     });
     view_plan(&mut cx);
     assert!(cx.find("canvas/kept-refused").is_none());
     fails.set(true);
-    let changes = cx.host().stream::<Changes<files::Files>>();
-    changes.send(Some(Changed {
-        height: 4,
-        keys: vec![files::tables::HEAD.key()],
-    }));
+    cx.host().stand::<files::Files>().moved();
     cx.run_until_parked();
     assert!(
         cx.find("canvas/kept-refused").is_some(),
@@ -757,11 +679,7 @@ fn a_block_that_leaves_the_file_as_it_is_draws_nothing() {
             height,
             ..view::methods::Head::default()
         });
-        let changes = cx.host().stream::<Changes<files::Files>>();
-        changes.send(Some(Changed {
-            height,
-            keys: Vec::new(),
-        }));
+        cx.host().stand::<files::Files>().moved();
         cx.run_until_parked();
     }
     assert_eq!(cx.renders(), renders);

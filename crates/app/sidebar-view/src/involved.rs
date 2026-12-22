@@ -1,31 +1,27 @@
 //! The places the reader is involved in that hold something past where this device read them: each
 //! place the centre keeps a read position of (`host.read_places`), asked of conversations' `Unread`
-//! as its position or its head moves, and filed under the item its label names.
-use std::collections::{BTreeMap, BTreeSet};
+//! a page of places at a time, and filed under the item its label names.
+use std::collections::BTreeMap;
 
-use conversations_contract::{Address, ReadPosition, Resource};
+use conversations_contract::{Address, ReadPosition};
+use futures::future::try_join_all;
 use view::Task;
-use view::methods::{Change, ReadPlaces, WatchReadPlaces, refusal};
+use view::methods::{ReadPlaces, WatchReadPlaces, refusal};
 use view::prelude::*;
 
 use crate::Sidebar;
 use crate::model::Lit;
 
-/// Each rail program's read positions followed, the places whose answer is due, and those lit.
+/// Each rail program's read positions followed, in the order they were first told: a page asked
+/// again holds the places it held, so one position moving asks one page again. And those lit.
 #[derive(Default)]
 pub(crate) struct Involved {
     following: BTreeMap<String, Task<()>>,
-    positions: BTreeMap<String, ReadPosition>,
-    moved: BTreeSet<String>,
-    asking: Option<Task<()>>,
-    lit: BTreeMap<String, Lit>,
-    stored: Option<conversations_contract::view::Stored>,
+    positions: Vec<(String, ReadPosition)>,
+    lit: Reread<Vec<Lit>>,
 }
 
-pub(crate) struct Landed {
-    stored: conversations_contract::view::Stored,
-    answers: Vec<(String, Option<Lit>)>,
-}
+const PLACES_A_PAGE: usize = 20;
 
 impl Sidebar {
     pub(crate) fn follow_read_places(&mut self, cx: &mut Context<Self>) {
@@ -51,109 +47,61 @@ impl Sidebar {
                 timeline: place.read_to,
                 threads: place.threads.into_iter().collect(),
             };
-            self.involved.moved.insert(place.conversation.clone());
-            self.involved.positions.insert(place.conversation, position);
-        }
-        self.ask_involved(cx);
-    }
-
-    pub(crate) fn conversations_wrote(&self, change: Option<&Change>, at: &Resource) -> bool {
-        match (change, &self.involved.stored) {
-            (Some(change), Some(stored)) => {
-                conversations_contract::view::heads_written(&change.keys, stored).contains(at)
+            let positions = &mut self.involved.positions;
+            match (positions.iter_mut()).find(|(held, _)| *held == place.conversation) {
+                Some((_, held)) => *held = position,
+                None => positions.push((place.conversation, position)),
             }
-            _ => true,
         }
+        self.read_involved(cx);
     }
 
-    pub(crate) fn conversations_moved(&mut self, change: Option<Change>, cx: &mut Context<Self>) {
-        let involved = &mut self.involved;
-        let heads_moved = match (&change, &involved.stored) {
-            (Some(change), Some(stored)) => Some(conversations_contract::view::heads_written(
-                &change.keys,
-                stored,
-            )),
-            _ => None,
-        };
-        let moved = (involved.positions.keys()).filter(|conversation| match &heads_moved {
-            None => true,
-            Some(resources) => resource_of(conversation).is_some_and(|at| resources.contains(&at)),
-        });
-        involved.moved.extend(moved.cloned().collect::<Vec<_>>());
-        self.ask_involved(cx);
+    fn read_involved(&mut self, cx: &mut Context<Self>) {
+        cx.reread_then(
+            self,
+            |view| &mut view.involved.lit,
+            |view, reading| lit_of(reading.host(), view.asked_places()),
+            Self::read_involved,
+            Self::involved_landed,
+        );
     }
 
-    fn ask_involved(&mut self, cx: &mut Context<Self>) {
-        let idle = self.involved.asking.is_none();
-        let due = !self.involved.moved.is_empty();
-        if !(idle & due) {
-            return;
-        }
-        let moved = std::mem::take(&mut self.involved.moved);
-        let asked: Vec<(String, Address, ReadPosition)> = (moved.into_iter())
-            .filter_map(|conversation| {
-                let at = address_of(&conversation)?;
-                let position = self.involved.positions.get(&conversation)?.clone();
-                Some((conversation, at, position))
+    fn asked_places(&self) -> Vec<(Address, ReadPosition)> {
+        (self.involved.positions.iter())
+            .filter_map(|(conversation, position)| {
+                Some((address_of(conversation)?, position.clone()))
             })
-            .collect();
-        let stored = self.involved.stored.clone();
-        let host = cx.host();
-        let asking = async move { lit_of(&host, stored, asked).await };
-        let asking = cx.land(asking, |view, landed, cx| view.involved_landed(landed, cx));
-        self.involved.asking = Some(asking);
+            .collect()
     }
 
-    fn involved_landed(&mut self, landed: Result<Landed, Error>, cx: &mut Context<Self>) {
-        self.involved.asking = None;
-        match landed {
-            Ok(landed) => {
-                self.involved.stored = Some(landed.stored);
-                for (conversation, lit) in landed.answers {
-                    match lit {
-                        Some(lit) => self.involved.lit.insert(conversation, lit),
-                        None => self.involved.lit.remove(&conversation),
-                    };
-                }
-                let lit = self.involved.lit.values().cloned().collect();
-                self.rows.heard_involved(lit);
-                self.settle_items(cx);
-                self.settle(cx);
-                self.walk_pressed(cx);
-            }
-            Err(refused) => {
-                let asked = "which places the reader is involved in hold something unread";
-                cx.log_refused(asked, &refused);
-            }
+    fn involved_landed(&mut self, cx: &mut Context<Self>) {
+        let lit = &self.involved.lit;
+        if let Some(refused) = lit.failed().or(lit.refused()) {
+            let asked = "which places the reader is involved in hold something unread";
+            return cx.log_refused(asked, refused);
         }
-        self.ask_involved(cx);
+        let lit = lit.ready().cloned().unwrap_or_default();
+        self.rows.heard_involved(lit);
+        self.settle_items(cx);
+        self.settle(cx);
+        self.walk_pressed(cx);
     }
 }
 
-async fn lit_of(
-    host: &Host,
-    stored: Option<conversations_contract::view::Stored>,
-    asked: Vec<(String, Address, ReadPosition)>,
-) -> Result<Landed, Error> {
-    let stored = match stored {
-        Some(stored) => stored,
-        None => stored_names(host).await?,
+async fn lit_of(host: Host, places: Vec<(Address, ReadPosition)>) -> Result<Vec<Lit>, Error> {
+    let pages = places.chunks(PLACES_A_PAGE).map(|page| unread(&host, page));
+    let unread = try_join_all(pages).await?.into_iter().flatten();
+    let lit = try_join_all(unread.map(|at| filed(&host, at))).await?;
+    Ok(lit.into_iter().flatten().collect())
+}
+
+async fn unread(host: &Host, places: &[(Address, ReadPosition)]) -> Result<Vec<Address>, Error> {
+    let asked = conversations_contract::ask::Unread {
+        places: places.to_vec(),
     };
-    let places = (asked.iter())
-        .map(|(_, at, position)| (at.clone(), position.clone()))
-        .collect();
-    let unread = host
-        .query(conversations_contract::ask::Unread { places })
-        .await?;
-    let mut answers = Vec::new();
-    for ((conversation, at, _), unread) in asked.into_iter().zip(unread) {
-        let lit = match unread {
-            true => filed(host, at).await?,
-            false => None,
-        };
-        answers.push((conversation, lit));
-    }
-    Ok(Landed { stored, answers })
+    let unread = host.query(asked).await?;
+    let unread = places.iter().zip(unread).filter(|(_, unread)| *unread);
+    Ok(unread.map(|((at, _), _)| at.clone()).collect())
 }
 
 async fn filed(host: &Host, at: Address) -> Result<Option<Lit>, Error> {
@@ -168,23 +116,7 @@ async fn filed(host: &Host, at: Address) -> Result<Option<Lit>, Error> {
     }))
 }
 
-async fn stored_names(host: &Host) -> Result<conversations_contract::view::Stored, Error> {
-    let names = host
-        .query_all(|after| conversations_contract::ask::Renamed {
-            page: conversations_contract::PageRequest {
-                after,
-                ..conversations_contract::PageRequest::every()
-            },
-        })
-        .await?;
-    Ok(conversations_contract::view::Stored::of(names))
-}
-
 fn address_of(conversation: &str) -> Option<Address> {
     let path: Vec<&str> = conversation.split('/').collect();
     conversations_contract::link::of(&path).map(|(at, _)| at)
-}
-
-fn resource_of(conversation: &str) -> Option<Resource> {
-    address_of(conversation).map(|at| at.resource)
 }

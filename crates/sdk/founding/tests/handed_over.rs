@@ -92,11 +92,7 @@ fn a_room_handed_over_is_its_new_owners_to_change() {
             post_policy: chat::PostPolicy::Open,
         },
     );
-    hand_to_bo(
-        &chain,
-        chat::PROGRAM,
-        chat::tables::CHANNELS.key(&general()),
-    );
+    hand_to_bo(&chain, chat::PROGRAM, chat::owned_key(&general()));
     let changes = [
         chat::Op::RenameChannel {
             channel_id: general(),
@@ -127,8 +123,8 @@ fn a_repository_handed_over_is_its_new_owners_to_change() {
     chain.submit(signed(ADA), forge::PROGRAM, &create).unwrap();
     assert_eq!(repositories_of(&chain, 1), [notes()]);
     for key in [
-        forge::tables::CUSTODY.key(&notes()),
-        forge::tables::SETTINGS_CUSTODY.key(&notes()),
+        forge::owned_repo_key(&notes()),
+        forge::owned_settings_key(&notes()),
     ] {
         hand_to_bo(&chain, forge::PROGRAM, key);
     }

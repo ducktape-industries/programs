@@ -17,24 +17,14 @@ fn answer(cx: &TestAppContext, rooms: Vec<ChannelInfo>, newest: Vec<(u64, u64)>)
     answer_both(&cx.host(), move |query| {
         Ok(match query {
             Asked::Chat(Query::Rooms { .. }) => Answer::Rooms(page(rooms.clone())),
-            Asked::Talk(conversations::Query::MessagesAroundAt {
-                at:
-                    conversations::Address {
-                        resource: conversations::Resource { id: channel_id, .. },
-                        ..
-                    },
-                seq,
-                ..
-            }) => {
-                let time = newest
-                    .iter()
-                    .find(|(peer, _)| dm_id(*peer) == channel_id)
-                    .map_or(0, |(_, time)| *time);
-                Answer::Talk(conversations::Reply::Messages(vec![MsgRow {
-                    root_key: ::chat::room(&channel_id).key(),
-                    time,
-                    ..row(seq, 8, "said")
-                }]))
+            Asked::Talk(conversations::Query::SpokenAt { resources }) => {
+                let said = |room: &conversations::Resource| {
+                    let of = |(peer, _): &&(u64, u64)| dm_id(*peer) == room.id;
+                    newest.iter().find(of).map(|(_, time)| *time)
+                };
+                let spoken =
+                    (resources.into_iter()).filter_map(|room| said(&room).map(|time| (room, time)));
+                Answer::Talk(conversations::Reply::SpokenAt(spoken.collect()))
             }
             query => chat_reply(query),
         })
@@ -62,14 +52,6 @@ fn three_dms() -> Vec<ChannelInfo> {
         dm(10, 0, 500),
         dm(11, 4, 50),
     ]
-}
-
-fn asked_heads(cx: &TestAppContext) -> usize {
-    cx.host()
-        .requests::<Ask<::conversations::Conversations>>()
-        .iter()
-        .filter(|query| matches!(query, conversations::Query::MessagesAroundAt { .. }))
-        .count()
 }
 
 fn search(cx: &mut TestAppContext, view: &Entity<Chat>, text: &str) {
@@ -116,20 +98,13 @@ fn direct_messages_go_newest_first() {
 #[test]
 fn a_new_message_moves_its_room_to_the_top() {
     let (mut cx, view) = desk(three_dms(), vec![(8, 300), (11, 900)]);
-    let changes_talk = cx
-        .host()
-        .stream::<Changes<::conversations::Conversations>>();
-    let read = asked_heads(&cx);
-    assert_eq!(read, 2, "the two rooms with a message");
-    changes_talk.send(block(5, posted("general")));
+    let drawn = cx.renders();
+    cx.host().stand::<::conversations::Conversations>().moved();
     cx.run_until_parked();
-    assert_eq!(asked_heads(&cx), read, "no direct room's head moved");
-    let mut rooms = three_dms();
-    rooms[1].head_seq = Some(3);
-    answer(&cx, rooms, vec![(8, 1_000), (11, 900)]);
-    changes_talk.send(block(6, posted(&dm_id(8))));
+    assert_eq!(cx.renders(), drawn, "nothing was said in a direct room");
+    answer(&cx, three_dms(), vec![(8, 1_000), (11, 900)]);
+    cx.host().stand::<::conversations::Conversations>().moved();
     cx.run_until_parked();
-    assert_eq!(asked_heads(&cx), read + 1, "the agent's room alone");
     assert_eq!(
         listed(&view),
         ["general".to_owned(), dm_id(8), dm_id(11), dm_id(10)]
@@ -243,16 +218,9 @@ fn a_phone_lists_the_direct_rooms_the_reader_holds_and_no_people() {
 fn a_phone_lists_direct_messages_newest_first_and_a_new_message_moves_its_room_up() {
     let (mut cx, view) = hand(three_dms(), vec![(8, 300), (11, 900)]);
     assert_eq!(drawn_dms(&cx), rows([11, 10, 8]));
-    let changes_talk = cx
-        .host()
-        .stream::<Changes<::conversations::Conversations>>();
-    let read = asked_heads(&cx);
-    let mut rooms = three_dms();
-    rooms[1].head_seq = Some(3);
-    answer(&cx, rooms, vec![(8, 1_000), (11, 900)]);
-    changes_talk.send(block(6, posted(&dm_id(8))));
+    answer(&cx, three_dms(), vec![(8, 1_000), (11, 900)]);
+    cx.host().stand::<::conversations::Conversations>().moved();
     cx.run_until_parked();
-    assert_eq!(asked_heads(&cx), read + 1, "the agent's room alone");
     assert_eq!(drawn_dms(&cx), rows([8, 11, 10]));
     assert_eq!(
         listed(&view),

@@ -97,26 +97,6 @@ impl View for Secrets {
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
-        let refs = secrets_contract::ask::Refs {
-            owner: 0,
-            page: secrets_contract::PageRequest::every(),
-        };
-        let holder = secrets_contract::ask::Holder {
-            owner: 0,
-            name: String::new(),
-        };
-        let asks = secrets_contract::ask::Asks {
-            owner: 0,
-            page: secrets_contract::PageRequest::every(),
-        };
-        cx.follow_reads::<secrets_contract::Contract>(
-            &[&refs, &holder, &asks],
-            |view, change, cx| match change {
-                Ok(_) => view.reread(cx),
-                Err(refused) => cx.log_refused("secrets' changes", &refused),
-            },
-        )
-        .detach();
         self.reread(cx);
     }
 }

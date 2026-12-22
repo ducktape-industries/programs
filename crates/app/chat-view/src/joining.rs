@@ -57,7 +57,7 @@ impl Chat {
 
     pub(crate) fn begin_browse(&mut self, cx: &mut Context<Self>) {
         self.browse.get_or_insert_default();
-        self.load_member_counts(cx);
+        self.settle_member_counts(cx);
     }
 
     pub(crate) fn browsed(&self) -> Vec<Browsed<'_>> {
@@ -71,32 +71,39 @@ impl Chat {
             .map(|info| Browsed {
                 info,
                 joined: self.sits_in(&info.channel.id),
-                count: browse.counts.get(&info.channel.id).copied(),
+                count: (browse.counts.ready())
+                    .and_then(|counts| counts.get(&info.channel.id).copied()),
             })
             .collect();
         rows.sort_by_cached_key(|row| row.info.channel.name.to_lowercase());
         rows
     }
 
-    pub(crate) fn load_member_counts(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn settle_member_counts(&mut self, cx: &mut Context<Self>) {
+        if self.browse.is_none() {
+            return;
+        }
         let ids: Vec<String> = (self.channels.ready().into_iter().flatten())
             .filter(|info| browsable(info))
             .map(|info| info.channel.id.clone())
             .collect();
-        let unasked = self.browse.is_none() || ids.is_empty();
-        if unasked {
+        if ids.is_empty() {
             return;
         }
-        let read = crate::queries::member_counts(cx.host(), ids.clone());
-        cx.land(read, move |chat, read, cx| match read {
-            Ok(counts) => {
-                if let Some(browse) = &mut chat.browse {
-                    browse.counts = ids.into_iter().zip(counts).collect();
-                    cx.notify();
+        let asked = chat_contract::ask::MemberCounts {
+            channel_ids: ids.clone(),
+        };
+        cx.stand(
+            self,
+            |chat| &mut chat.browse.get_or_insert_default().counts,
+            asked,
+            move |counts| ids.iter().cloned().zip(counts).collect(),
+            |chat, cx| {
+                let counts = chat.browse.as_ref().map(|browse| &browse.counts);
+                if let Some(refusal) = counts.and_then(|counts| counts.failed()) {
+                    cx.log_refused("how many joined each channel", refusal);
                 }
-            }
-            Err(refusal) => cx.log_refused("how many joined each channel", &refusal),
-        })
-        .detach();
+            },
+        );
     }
 }

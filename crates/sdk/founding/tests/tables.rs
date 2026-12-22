@@ -1,5 +1,6 @@
 //! Each table a program keeps is in its interface, so schema-diff sees a row type that drops a
-//! variant. The programs on `NOT_YET_DECLARING_TABLES` keep tables their interface doesn't name yet.
+//! variant, and is named by the program's own crates alone, so the program may move it. The programs
+//! on `NOT_YET_DECLARING_TABLES` keep tables their interface doesn't name yet.
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -25,6 +26,15 @@ const NOT_YET_DECLARING_TABLES: [&str; 18] = [
     "speech",
     "valset",
     "wake",
+];
+
+const READ_AS_STORED: [(&str, &str); 6] = [
+    ("halo", "HEARS"),
+    ("halo", "NODES"),
+    ("halo", "PLACED_FOR"),
+    ("halo", "TERMS"),
+    ("identity", "DEVICES"),
+    ("identity", "OF_KEY"),
 ];
 
 fn programs() -> Vec<&'static str> {
@@ -151,4 +161,88 @@ fn a_program_on_the_not_yet_list_keeps_tables_and_declares_none() {
             "{program} declares its tables: take it off NOT_YET_DECLARING_TABLES"
         );
     }
+}
+
+fn named(files: &[PathBuf]) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    for file in files {
+        let text = fs::read_to_string(file).unwrap();
+        for declared in text.split("pub const ").skip(1) {
+            let Some((declared, _)) = declared.split_once(';') else {
+                continue;
+            };
+            let table = declared.contains("::new(\"");
+            if let Some((name, _)) = declared.split_once(':').filter(|_| table) {
+                names.insert(name.to_owned());
+            }
+        }
+    }
+    names
+}
+
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|letter: char| !letter.is_alphanumeric() && letter != '_')
+}
+
+fn taken<'a>(text: &'a str, of: &str) -> Vec<&'a str> {
+    let path = format!("{of}::");
+    let mut items = Vec::new();
+    for (at, _) in text.match_indices(&path) {
+        let within = text[..at].ends_with(|letter: char| letter.is_alphanumeric() || letter == '_');
+        if within {
+            continue;
+        }
+        let rest = &text[at + path.len()..];
+        let rest = rest.strip_prefix("tables::").unwrap_or(rest);
+        match rest.strip_prefix('{') {
+            Some(group) => items.extend(words(group.split(';').next().unwrap_or_default())),
+            None => items.extend(words(rest).next()),
+        }
+    }
+    items
+}
+
+#[test]
+fn a_programs_tables_are_named_by_its_own_crates_alone() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut readers = Vec::new();
+    for group in fs::read_dir(&crates).unwrap() {
+        let group = group.unwrap().path();
+        if !group.ends_with("vendor") {
+            sources(&group, &mut readers);
+        }
+    }
+    let texts: Vec<(PathBuf, String)> = (readers.into_iter())
+        .map(|file| (file.clone(), fs::read_to_string(file).unwrap()))
+        .collect();
+    let mut found = BTreeSet::new();
+    for program in programs() {
+        let node_half = crates.join(format!("halo-extension-{program}"));
+        let homes: Vec<PathBuf> = ([folder(program), node_half].into_iter())
+            .filter(|home| home.is_dir())
+            .collect();
+        let mut own = Vec::new();
+        for home in &homes {
+            sources(home, &mut own);
+        }
+        let mut tables = named(&own);
+        tables.insert("tables".to_owned());
+        tables.retain(|table| !READ_AS_STORED.contains(&(program, table)));
+        let name = program.replace('-', "_");
+        for of in [format!("{name}_contract"), name] {
+            let elsewhere =
+                |(file, _): &&(PathBuf, String)| !homes.iter().any(|home| file.starts_with(home));
+            for (file, text) in texts.iter().filter(elsewhere) {
+                let takes = taken(text, &of)
+                    .into_iter()
+                    .filter(|item| tables.contains(*item));
+                let at = file.strip_prefix(&crates).unwrap().display();
+                found.extend(takes.map(|item| format!("{at}: {of}::{item}")));
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "ask the program instead of naming where it keeps its rows (docs/roles.md, \"Rows read as they are stored\"): {found:#?}"
+    );
 }

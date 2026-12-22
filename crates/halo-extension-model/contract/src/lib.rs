@@ -5,12 +5,11 @@ mod asks;
 mod evidence;
 mod examples;
 pub mod login;
-mod readings;
 pub mod sign_in;
 mod status;
 pub mod usage;
 
-use ::program::{Error, ProgramId, QueryCtx};
+use ::program::ProgramId;
 use abi::BlobId;
 pub use abi::role::halo::http::{Head, Response};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -18,9 +17,7 @@ pub use evidence::*;
 pub use halo_queue::{
     Answer, CUT, Call, Delivery, End, Event, NODE_LOST, OpenCall, Queued, REJOINED, Row, WITHDRAWN,
 };
-pub use readings::{CHECKS, Check, EVIDENCE};
-pub use status::{AccountStatus, Generation, LABELS, NUMBER};
-use store::{Item, Map, Set};
+pub use status::AccountStatus;
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/model";
@@ -314,15 +311,12 @@ pub enum Availability {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Query {
-    #[reads(ACCOUNTS, VERIFIED, WINDOWS, USAGE, LIMITS)]
     #[ask(Reply::Accounts(PageResponse<crate::Held>))]
     #[tool_query(description = "Every account, by provider and name: its node, base, kind, the account that added it, whether it waits for its node, is ready, lapsed or failed, and the time in unix milliseconds it is limited until; a page at a time.", example = crate::asks::accounts)]
     Accounts { page: PageRequest },
-    #[reads(ACCOUNTS, ON_NODE, VERIFIED, WINDOWS, USAGE, LIMITS)]
     #[ask(Reply::Node(PageResponse<crate::Held>))]
     #[tool_query(description = "The accounts one node holds, as Accounts says them, a page at a time.", example = crate::asks::node)]
     Node { node: Vec<u8>, page: PageRequest },
-    #[reads(ACCOUNTS, WAITING, SEALED)]
     #[ask(Reply::Sealed(PageResponse<Sealed>))]
     #[tool_query(description = "The accounts added to a node that it has not taken yet, each sealed to its key, a page at a time: what its placement opens.", example = crate::asks::sealed)]
     Sealed { node: Vec<u8>, page: PageRequest },
@@ -341,7 +335,6 @@ pub enum Query {
     #[ask(Reply::Call(Option<Row>))]
     #[tool_query(description = "A call asked with an expiry and still open, with its expiry entry; null once it ended or when it was asked without one. Calls answers every call named to a node.", example = crate::asks::call)]
     Call { id: u64 },
-    #[reads(ACCOUNTS, USAGE, COUNTS)]
     #[ask(Reply::Usage(PageResponse<crate::AccountUse>))]
     #[tool_query(description = "Every account's usage as its provider last answered its node, or why the node could not read it, with when it read (0 for never), and the original cumulative counters by name (historically 2xx answers, now confirmed successful uses, and provider limits); a page at a time.", example = crate::asks::usage)]
     Usage { page: PageRequest },
@@ -354,11 +347,9 @@ pub enum Query {
     #[ask(Reply::Opener(Option<[u8; 32]>))]
     #[tool_query(description = "The opener key model's params name, set by the validators' vote: a picture meant for model is sealed to it, and only the nodes model is placed on hold its secret; null while the params name none.", example = crate::asks::opener)]
     Opener,
-    #[reads(ACCOUNTS, ORDER)]
     #[ask(Reply::Order(Vec<String>))]
     #[tool_query(description = "A provider's account names in the order model asks them: the order Order sets, each added at its end, then any it does not list, by name; at most the one page a call's pick reads.", example = crate::asks::order)]
     Order { provider: String },
-    #[reads(OWNERS)]
     #[ask(Reply::Owners(Option<u64>))]
     #[tool_query(description = "The ownership group SetOwners named, whose members alone order model's accounts; null while none is named.", example = crate::asks::owners)]
     Owners,
@@ -368,13 +359,9 @@ pub enum Query {
     #[ask(Reply::Queued(PageResponse<halo_queue::Queued>))]
     #[tool_query(description = "The calls waiting in the queue, named to no node yet, oldest first, a page at a time: each call's id, its requester, its ask and delivery, and the height it began to wait at.", example = crate::asks::queued)]
     Queued { page: PageRequest },
-    #[reads(
-        ACCOUNTS, NUMBER, LABELS, VERIFIED, WINDOWS, USAGE, LIMITS, COUNTS, CHECKS, EVIDENCE
-    )]
     #[ask(Reply::Status(PageResponse<crate::AccountStatus>))]
     #[tool_query(description = "Shared account facts as of the query. Each row is one registration, not a promise to select it. Read Order for configured order. Named quota periods retain individual dates, extra provider fields are the last supplementary set. An inherited full-until has no matching old period left. Times are Unix milliseconds, zero reset and the maximum restriction mean unknown; usage is in millionths. Reading issues no provider requests.", example = crate::asks::status)]
     Status { page: PageRequest },
-    #[reads(ACCOUNTS, LIMITS, REASONS)]
     #[ask(Reply::Limits(PageResponse<crate::LimitReason>))]
     #[tool_query(description = "Each account's limit as its provider stated it when it refused a call: until when the account is refused (unix milliseconds; null when it is not refused now) and which limit the provider said was hit (item: the window's name as its usage names it, null when the provider named none) with the provider's words; a page at a time.", example = crate::asks::limits)]
     Limits { page: PageRequest },
@@ -431,105 +418,6 @@ pub enum Reply {
     Ways(PageResponse<crate::sign_in::Offered>),
     SignIn(Option<crate::sign_in::Opening>),
     DeliveringCalls(PageResponse<halo_queue::OpenCall>),
-}
-
-pub type Key = (String, String);
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Kept {
-    pub node: Vec<u8>,
-    pub base: String,
-    pub kind: Kind,
-    pub owner: u64,
-    pub state: State,
-}
-
-impl Kept {
-    pub fn owner(&self) -> u64 {
-        self.owner
-    }
-
-    pub fn kind(&self) -> Kind {
-        self.kind
-    }
-
-    pub fn state(&self) -> &State {
-        &self.state
-    }
-}
-
-pub const ACCOUNTS: Map<Key, Kept> = Map::new("held/");
-
-pub const VERIFIED: Set<Key> = Set::new("verified/");
-
-pub const ON_NODE: Set<(Vec<u8>, Key)> = Set::new("on/");
-
-pub const SEALED: Map<Key, Vec<u8>> = Map::new("sealed/");
-
-pub const WAITING: Set<(Vec<u8>, Key)> = Set::new("waiting/");
-
-pub const LIMITS: Map<Key, u64> = Map::new("limited/");
-
-pub const REASONS: Map<Key, Limit> = Map::new("limit-reason/");
-
-pub const WINDOWS: Map<Key, Window> = Map::new("window/");
-
-pub const USAGE: Map<Key, LastRead> = Map::new("usage/");
-
-pub const COUNTS: Map<Key, Counts> = Map::new("counts/");
-
-pub const ORDER: Map<String, Vec<String>> = Map::new("order/");
-
-pub const OWNERS: Item<u64> = Item::new("owners");
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct LastRead {
-    pub reading: Reading,
-    pub at: u64,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Window {
-    pub reported: u64,
-    pub full_until: Option<u64>,
-    pub answered_at: Option<u64>,
-}
-
-impl Window {
-    pub fn of(ctx: &QueryCtx, key: &Key) -> Result<Self, Error> {
-        if let Some(window) = WINDOWS.get(ctx, key)? {
-            return Ok(window);
-        }
-        let mut window = Self::default();
-        if let Some(last) = USAGE.get(ctx, key)? {
-            window.read(&last, 0, ctx.env().time);
-        }
-        Ok(window)
-    }
-
-    pub fn read(&mut self, last: &LastRead, height: u64, now: u64) {
-        self.reported = height;
-        if self.answered_at.is_some_and(|at| at >= last.at) {
-            return;
-        }
-        let Reading::Windows(windows) = &last.reading else {
-            return;
-        };
-        if windows.iter().any(usage::account_wide) {
-            self.full_until = usage::full_until(windows, now);
-            self.answered_at = None;
-        }
-    }
-
-    pub fn limit(&self, ctx: &QueryCtx, key: &Key) -> Result<Option<u64>, Error> {
-        Ok(self.full_until.max(LIMITS.get(ctx, key)?))
-    }
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Counts {
-    pub answered: u64,
-    pub limited: u64,
 }
 
 pub struct Contract;

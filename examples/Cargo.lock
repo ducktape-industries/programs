@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "abi"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=bfc2babe3d471b566d752df4e2fb11e94079c713#bfc2babe3d471b566d752df4e2fb11e94079c713"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=007fd2fd4fd827044186bfd644cc3774b405c3c5#007fd2fd4fd827044186bfd644cc3774b405c3c5"
 dependencies = [
  "borsh",
  "sha2",
@@ -59,7 +59,7 @@ checksum = "a1d084b0137aaa901caf9f1e8b21daa6aa24d41cd806e111335541eff9683bd6"
 [[package]]
 name = "blob"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=bfc2babe3d471b566d752df4e2fb11e94079c713#bfc2babe3d471b566d752df4e2fb11e94079c713"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=007fd2fd4fd827044186bfd644cc3774b405c3c5#007fd2fd4fd827044186bfd644cc3774b405c3c5"
 dependencies = [
  "abi",
  "borsh",
@@ -111,6 +111,7 @@ dependencies = [
  "egress-contract",
  "program",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -257,10 +258,8 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
- "ducklink",
  "ownership-contract",
  "program",
- "sha2",
  "store",
 ]
 
@@ -763,6 +762,7 @@ dependencies = [
  "borsh",
  "error",
  "program-derive",
+ "serde",
  "sha2",
 ]
 
@@ -1125,6 +1125,7 @@ dependencies = [
  "borsh-json",
  "describe",
  "program",
+ "store",
  "tally-contract",
 ]
 
@@ -1134,7 +1135,6 @@ version = "0.1.0"
 dependencies = [
  "borsh",
  "program",
- "store",
 ]
 
 [[package]]

@@ -1,7 +1,9 @@
 # store
 
 optional typed storage over `program`'s contexts: the `Map`/`Set`/`Item` descriptors
-with `KeyCodec`, and `PageRequest`/`PageResponse`. `labels` is the link_previews contract every
+with `KeyCodec`, and `PageRequest`/`PageResponse`
+(`PageRows` for a listing readers follow: it says no height, so it reads the same until a row moves).
+`labels` is the link_previews contract every
 program answers for its own duck:// paths: `LinkPreviews { paths, page }` asked, `Labels` (a page
 of `(path, label)`) answered, `answer(ctx, ask, label)` the one handler, which answers a blank
 label as none so a reader keeps the link's address. `standings` is the link_standings contract a program

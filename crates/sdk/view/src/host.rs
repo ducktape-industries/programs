@@ -1,4 +1,6 @@
 //! Driver-owned host requests and cancellable streams.
+use crate::asks::{Asks, QUERY};
+use futures::future::Either;
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::future::Future;
@@ -51,14 +53,13 @@ pub type Page<T> = (Vec<T>, Option<Vec<u8>>);
 pub async fn all_pages<T, F: Future<Output = Result<Page<T>, Error>>>(
     ask: impl FnMut(Option<Vec<u8>>) -> F,
 ) -> Result<Vec<T>, Error> {
-    let (Landed::Next((rows, _)) | Landed::Again((rows, _), _)) =
-        walk(ask, usize::MAX, None).await?;
+    let (Landed::Next((rows, _)) | Landed::Again((rows, _))) = walk(ask, usize::MAX, None).await?;
     Ok(rows)
 }
 
 pub(crate) enum Landed<T> {
     Next(Page<T>),
-    Again(Page<T>, usize),
+    Again(Page<T>),
 }
 
 pub(crate) async fn walk<T, F: Future<Output = Result<Page<T>, Error>>>(
@@ -80,7 +81,7 @@ pub(crate) async fn walk<T, F: Future<Output = Result<Page<T>, Error>>>(
                 rows.extend(more);
                 read += 1;
                 if read >= pages || next.is_none() {
-                    return Ok(Landed::Again((rows, next), read));
+                    return Ok(Landed::Again((rows, next)));
                 }
                 after = next;
             }
@@ -108,7 +109,7 @@ struct Registry {
     schemas: crate::schema::Schemas,
     asked_hosted: bool,
     unknown: std::collections::BTreeSet<String>,
-    stands_no_question: Option<Error>,
+    stands_no_question: bool,
 }
 
 impl Registry {
@@ -125,20 +126,36 @@ impl Registry {
 }
 
 /// The request channel owned by one driver; clones share only that driver. One handed out by
-/// [`Host::for_recipient`] asks everything in that recipient's name.
+/// [`Host::for_recipient`] asks everything in that recipient's name, and one a read is handed
+/// ([`Reading::host`](crate::Reading::host)) keeps every program query asked on it standing.
 #[derive(Clone, Default)]
-pub struct Host(Rc<RefCell<Registry>>, Option<u64>);
+pub struct Host(Rc<RefCell<Registry>>, Option<u64>, Option<Asks>);
 
 impl Host {
     /// This host, asking every request in the name of `account`, one of the recipients
     /// `recipient.list` names (`recipient.call`): its queries signed by that account's reader key,
     /// its store, notices and badge that account's.
     pub fn for_recipient(&self, account: u64) -> Host {
-        Host(self.0.clone(), Some(account))
+        Host(self.0.clone(), Some(account), self.2.clone())
     }
     /// The recipient this host asks in the name of, if any ([`Host::for_recipient`]).
     pub fn recipient(&self) -> Option<u64> {
         self.1
+    }
+    pub(crate) fn answer(
+        &self,
+        payload: Vec<u8>,
+    ) -> impl Future<Output = Result<Vec<u8>, Error>> + 'static + use<> {
+        match &self.2 {
+            Some(asks) => Either::Left(asks.answer(self, payload)),
+            None => Either::Right(self.request(QUERY, &payload)),
+        }
+    }
+    pub(crate) fn standing(&self, asks: Asks) -> Host {
+        Host(self.0.clone(), self.1, Some(asks))
+    }
+    pub(crate) fn standing_nothing(&self) -> Host {
+        Host(self.0.clone(), self.1, None)
     }
     pub(crate) fn schemas(&self) -> crate::schema::Schemas {
         self.0.borrow().schemas.clone()
@@ -203,9 +220,17 @@ impl Host {
         &self,
         request: D::Request,
     ) -> impl Future<Output = Result<D::Reply, Error>> + 'static + use<D> {
-        let response = self.request(D::KIND, &D::encode_request(&request));
-        self.remember(response.id, &request);
-        async move { D::decode_reply(&response.await?).map_err(malformed) }
+        let payload = D::encode_request(&request);
+        let standing = self.2.as_ref().filter(|_| D::KIND == QUERY);
+        let answer = match standing {
+            Some(asks) => Either::Left(asks.answer(self, payload)),
+            None => {
+                let response = self.request(D::KIND, &payload);
+                self.remember(response.id, &request);
+                Either::Right(response)
+            }
+        };
+        async move { D::decode_reply(&answer.await?).map_err(malformed) }
     }
     /// One question to a program, typed alone ([`program::Ask`]): the
     /// program's `program.query`, with the same bytes, answered with the
@@ -235,16 +260,16 @@ impl Host {
     /// and the same cost: every page is a round trip and a tick of its
     /// own. For a listing that is whole by nature; a history is a
     /// [`Paged`](crate::Paged).
-    pub fn query_all<A, R>(
+    pub fn query_all<A>(
         &self,
         mut ask: impl FnMut(Option<Vec<u8>>) -> A,
-    ) -> impl Future<Output = Result<Vec<R>, Error>>
+    ) -> impl Future<Output = Result<Vec<<A::Reply as ::store::Page>::Row>, Error>>
     where
-        A: program::Ask<Reply = ::store::PageResponse<R>> + 'static,
+        A: program::Ask<Reply: ::store::Page> + 'static,
     {
         all_pages(move |after| {
             let reply = self.query(ask(after));
-            async move { reply.await.map(|page| (page.items, page.next)) }
+            async move { reply.await.map(::store::Page::into_parts) }
         })
     }
     /// A subscription: an item per answer until the stream is dropped.
@@ -487,12 +512,12 @@ impl Subscription {
 }
 
 impl Host {
-    pub(crate) fn stands_no_question(&self) -> Option<Error> {
-        self.0.borrow().stands_no_question.clone()
+    pub(crate) fn stands_no_question(&self) -> bool {
+        self.0.borrow().stands_no_question
     }
 
-    pub(crate) fn stood_no_question(&self, refusal: Error) {
-        self.0.borrow_mut().stands_no_question = Some(refusal);
+    pub(crate) fn stood_no_question(&self) {
+        self.0.borrow_mut().stands_no_question = true;
     }
 
     pub fn drain_outbox(&self) -> Vec<Request> {
@@ -571,149 +596,18 @@ mod ask_tests {
         }
     }
 
-    /// The program the shop asks what is owed: a question of the shop's
-    /// is answered partly from its tables.
-    pub struct Ledger;
-    impl program::Program for Ledger {
-        const NAME: &'static str = "ledger";
-        type Op = ();
-        type Query = ();
-        type Reply = ();
-
-        fn execute(_: &program::ExecCtx, _: Self::Op) -> Result<(), program::Error> {
-            unreachable!()
-        }
-
-        fn query(_: &program::QueryCtx, _: Self::Query) -> Result<Self::Reply, program::Error> {
-            unreachable!()
-        }
-    }
-
-    struct Table(&'static str);
-    impl ::program::Reads for Table {
-        fn read_under(&self, _: &str) -> Option<Vec<Vec<u8>>> {
-            Some(vec![self.0.as_bytes().to_vec()])
-        }
-        fn touched_by(&self, _: &str, keys: &[Vec<u8>]) -> bool {
-            keys.iter().any(|key| self.owns(key))
-        }
-    }
-    impl Table {
-        fn owns(&self, key: &[u8]) -> bool {
-            key.starts_with(self.0.as_bytes())
-        }
-    }
-    const PRICES: Table = Table("price/");
-    const STOCK: Table = Table("stock/");
-    const BALANCES: Table = Table("balance/");
-
     #[derive(Clone, Debug, BorshSerialize, BorshDeserialize, ::program::Ask)]
     #[ask(Shop)]
     pub enum Asked {
         #[ask(Said::Price(u64))]
-        #[reads(PRICES)]
         Price { item: String },
         #[ask(Said::Stock { count: u32, at: u64 })]
-        #[reads(STOCK, PRICES)]
         Stock(String),
         #[ask(Said::Open(bool))]
         Open,
-        /// The stock less what the ledger says is owed.
-        #[ask(Said::Free(u32))]
-        #[reads(STOCK)]
-        #[reads(Ledger: BALANCES)]
-        Free(String),
         /// Every item's number, a page at a time.
         #[ask(Said::Items(::store::PageResponse<u8>))]
         Items { after: Option<Vec<u8>> },
-        /// What the shelf an item sits on is called, as the program keeping that shelf names it.
-        #[ask(Said::Shelf(String))]
-        #[reads(STOCK)]
-        #[reads_every_block_of(kept.by)]
-        Shelf { item: String, kept: Kept },
-        /// What a hook of the program it names calls an item, its fields named as `touched_by`'s own.
-        #[ask(Said::Called(String))]
-        #[reads(STOCK)]
-        #[reads_every_block_of(program)]
-        Called { program: String, keys: Vec<u8> },
-    }
-
-    /// The program keeping a shelf, by its name.
-    #[derive(Clone, Debug, BorshSerialize, BorshDeserialize)]
-    pub struct Kept {
-        pub by: String,
-    }
-
-    #[test]
-    fn a_question_a_program_its_field_names_answers_is_touched_by_every_block_of_that_program() {
-        let kept = || Kept {
-            by: "ledger".into(),
-        };
-        let shelf = || ask::Shelf {
-            item: "tea".into(),
-            kept: kept(),
-        };
-        let anything = crate::methods::Change {
-            height: 6,
-            keys: vec![b"anything".to_vec()],
-        };
-        assert!(anything.touches::<Ledger, _>(&shelf()));
-        assert!(!anything.touches::<Shop, _>(&shelf()));
-        let stocked = crate::methods::Change {
-            height: 7,
-            keys: vec![b"stock/tea".to_vec()],
-        };
-        assert!(stocked.touches::<Shop, _>(&shelf()));
-        let asked = Asked::Shelf {
-            item: "tea".into(),
-            kept: kept(),
-        };
-        assert!(anything.touches::<Ledger, _>(&asked));
-        assert!(!anything.touches::<Shop, _>(&asked));
-        let called = || ask::Called {
-            program: "ledger".into(),
-            keys: Vec::new(),
-        };
-        assert!(anything.touches::<Ledger, _>(&called()));
-        assert!(!anything.touches::<Shop, _>(&called()));
-        assert!(stocked.touches::<Shop, _>(&called()));
-        let called_as_asked = Asked::Called {
-            program: "ledger".into(),
-            keys: Vec::new(),
-        };
-        assert!(!anything.touches::<Shop, _>(&called_as_asked));
-        assert!(stocked.touches::<Shop, _>(&called_as_asked));
-    }
-
-    #[test]
-    fn a_change_touches_the_questions_that_read_what_it_wrote() {
-        let change = crate::methods::Change {
-            height: 3,
-            keys: vec![b"stock/tea".to_vec()],
-        };
-        assert!(!change.touches::<Shop, _>(&ask::Price { item: "tea".into() }));
-        assert!(change.touches::<Shop, _>(&ask::Stock("tea".into())));
-        assert!(change.touches::<Shop, _>(&ask::Open));
-        assert!(change.touches::<Shop, _>(&Asked::Stock("tea".into())));
-        assert!(!change.touches::<Shop, _>(&Asked::Price { item: "tea".into() }));
-        assert!(change.touches::<Shop, _>(&ask::Free("tea".into())));
-        assert!(!change.touches::<Ledger, _>(&Asked::Stock("tea".into())));
-        assert!(!change.touches::<Ledger, _>(&ask::Free("tea".into())));
-        let elsewhere = crate::methods::Change {
-            height: 4,
-            keys: vec![b"shelf/1".to_vec()],
-        };
-        assert!(!elsewhere.touches::<Shop, _>(&ask::Stock("tea".into())));
-        assert!(elsewhere.touches::<Shop, _>(&Asked::Open));
-        let owed = crate::methods::Change {
-            height: 5,
-            keys: vec![b"balance/tea".to_vec()],
-        };
-        assert!(owed.touches::<Ledger, _>(&ask::Free("tea".into())));
-        assert!(owed.touches::<Ledger, _>(&Asked::Free("tea".into())));
-        assert!(!owed.touches::<Shop, _>(&ask::Free("tea".into())));
-        assert!(!owed.touches::<Ledger, _>(&ask::Stock("tea".into())));
-        assert!(owed.touches::<Ledger, _>(&ask::Open));
     }
 
     #[derive(Clone, Debug, BorshSerialize, BorshDeserialize)]
@@ -721,10 +615,7 @@ mod ask_tests {
         Price(u64),
         Stock { count: u32, at: u64 },
         Open(bool),
-        Free(u32),
         Items(::store::PageResponse<u8>),
-        Shelf(String),
-        Called(String),
     }
 
     fn items(

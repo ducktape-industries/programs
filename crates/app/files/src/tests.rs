@@ -1,5 +1,6 @@
 //! The program natively over `MockHost`: commits, reads at the head and pruned answers at
 //! older snapshots, chunked files, paging and diffs.
+use crate::objects::{FileObj, spans_of};
 use identity_contract::mock::HostIdentity as _;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -392,6 +393,41 @@ fn a_base_is_stale_only_for_the_paths_that_changed_since() {
         changes: vec![put(&host, "/shared/z", "")],
     };
     assert_eq!(refused(&host, ada(), unknown).code, code::NOT_FOUND);
+}
+
+fn last_change(host: &MockHost, path: &str) -> Option<BlobId> {
+    match ask(host, Query::LastChange { path: path.into() }).unwrap() {
+        Reply::LastChange(row) => row.map(|row| row.id),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_path_names_the_commit_it_stands_as_it_does_since_and_a_commit_may_name_that_as_its_base() {
+    let host = host();
+    assert_eq!(last_change(&host, "/shared/x"), None, "nothing is there");
+    let first = commit(&host, ada(), None, vec![put(&host, "/shared/x", "1")]).unwrap();
+    let second = commit(&host, bo(), None, vec![put(&host, "/shared/d/y", "2")]).unwrap();
+    assert_eq!(
+        last_change(&host, "/shared/x"),
+        Some(first),
+        "another path changed since"
+    );
+    assert_eq!(last_change(&host, "/shared/d"), Some(second), "below it");
+    assert_eq!(last_change(&host, "/shared"), Some(second));
+    assert_eq!(last_change(&host, "/"), Some(second));
+    assert_eq!(
+        last_change(&host, "/shared/none"),
+        Some(first),
+        "no recorded commit changed it"
+    );
+    let third = commit(&host, bo(), Some(first), vec![put(&host, "/shared/x", "3")]).unwrap();
+    assert_eq!(last_change(&host, "/shared/x"), Some(third));
+    let removed = Change::Remove {
+        path: "/shared/d".into(),
+    };
+    let fourth = commit(&host, ada(), Some(second), vec![removed]).unwrap();
+    assert_eq!(last_change(&host, "/shared/d/y"), Some(fourth), "above it");
 }
 
 fn changed_since(host: &MockHost, path: &str, snapshot: BlobId) -> Result<Option<BlobId>, Error> {
@@ -1190,6 +1226,97 @@ fn a_rare_pattern_over_more_bytes_than_a_page_reads_answers_partial_pages_that_r
 }
 
 #[test]
+fn entries_at_paths_name_no_snapshot_and_spans_hold_a_file_s_bytes() {
+    let host = host();
+    let write = |path: &str, text: &str| {
+        let change = put(&host, path, text);
+        commit(&host, ada(), None, vec![change]).unwrap();
+    };
+    write("/shared/a.txt", "hello");
+    let asked = Query::Entries {
+        paths: vec!["/shared/a.txt".into(), "/shared/none.txt".into()],
+    };
+    let before = ask(&host, asked.clone()).unwrap();
+    let Reply::Entries(entries) = &before else {
+        panic!()
+    };
+    let [Some(entry), None] = entries.as_slice() else {
+        panic!("{entries:?}")
+    };
+    let crate::NodeRow::File { file, .. } = entry.node else {
+        panic!("{entry:?}")
+    };
+    write("/shared/elsewhere.txt", "another path");
+    assert_eq!(ask(&host, asked).unwrap(), before, "another path's commit");
+    let spans = |file| Query::Spans {
+        file,
+        offset: 1,
+        len: 100,
+    };
+    let Reply::Spans(Some(held)) = ask(&host, spans(file)).unwrap() else {
+        panic!()
+    };
+    assert_eq!(held.size, 5);
+    let bytes: Vec<u8> = (held.spans.iter())
+        .flat_map(|span| {
+            let body = host.borrow().blobs[&span.blob].body.clone();
+            body[span.from as usize..(span.from + span.len) as usize].to_vec()
+        })
+        .collect();
+    assert_eq!(bytes, b"ello");
+    let unheld = ask(&host, spans(BlobId::Sha256([9; 32]))).unwrap();
+    assert_eq!(unheld, Reply::Spans(None));
+}
+
+#[test]
+fn a_folder_and_an_extension_answer_the_same_until_what_they_hold_moves() {
+    let host = host();
+    let write = |path: &str, text: &str| {
+        let change = put(&host, path, text);
+        commit(&host, ada(), head(&host), vec![change]).unwrap();
+    };
+    for path in ["/shared/a/deep.txt", "/shared/b.txt", "/shared/c.grida"] {
+        write(path, "first");
+    }
+    let folder = |after| Query::Folder {
+        path: "/shared".into(),
+        page: PageRequest {
+            after,
+            limit: Some(2),
+        },
+    };
+    let boards = Query::WithExtension {
+        extension: "grida".into(),
+        page: PageRequest::every(),
+    };
+    let rows = |query: &Query| match ask(&host, query.clone()).unwrap() {
+        Reply::Rows(page) => (page.items, page.next),
+        other => panic!("{other:?}"),
+    };
+    let first = rows(&folder(None));
+    let (items, Some(next)) = &first else {
+        panic!("{first:?}")
+    };
+    assert_eq!(items[0].node, crate::NodeRow::Dir { entries: 1 });
+    let second = folder(Some(next.clone()));
+    let (rest, found) = (rows(&second), rows(&boards));
+    assert_eq!(rest.0[0].path, "/shared/c.grida");
+    write("/shared/a/deep.txt", "deeper");
+    write("/home/ada/elsewhere.txt", "another folder");
+    assert_eq!(
+        rows(&folder(None)),
+        first,
+        "what a folder in it holds moved"
+    );
+    assert_eq!(rows(&second), rest, "a page goes on over a commit");
+    assert_eq!(rows(&boards), found);
+    write("/shared/c.grida", "second");
+    assert_eq!(rows(&folder(None)), first, "the page before it stands");
+    assert_ne!(rows(&second), rest);
+    assert_ne!(rows(&boards), found);
+}
+
+#[test]
 fn a_range_is_the_pieces_of_the_chunks_it_crosses() {
     let chunk = |n: u8| BlobId::Sha256([n; 32]);
     let file = FileObj {
@@ -1197,13 +1324,13 @@ fn a_range_is_the_pieces_of_the_chunks_it_crosses() {
         chunks: vec![chunk(1), chunk(2), chunk(3)],
         meta: BTreeMap::new(),
     };
-    let piece = |n: u8, within: u64, take: u64| Piece {
-        chunk: chunk(n),
-        within,
-        take,
+    let piece = |n: u8, from: u64, len: u64| Span {
+        blob: chunk(n),
+        from,
+        len,
     };
     assert_eq!(
-        file.pieces(CHUNK_SIZE - 4, CHUNK_SIZE + 8),
+        spans_of(&file, CHUNK_SIZE - 4, CHUNK_SIZE + 8),
         Ok(vec![
             piece(1, CHUNK_SIZE - 4, 4),
             piece(2, 0, CHUNK_SIZE),
@@ -1211,17 +1338,17 @@ fn a_range_is_the_pieces_of_the_chunks_it_crosses() {
         ])
     );
     assert_eq!(
-        file.pieces(2 * CHUNK_SIZE + 5, 100),
+        spans_of(&file, 2 * CHUNK_SIZE + 5, 100),
         Ok(vec![piece(3, 5, 5)]),
         "a range past the end stops at it"
     );
-    assert_eq!(file.pieces(file.size, 8), Ok(Vec::new()));
+    assert_eq!(spans_of(&file, file.size, 8), Ok(Vec::new()));
     let short = FileObj {
         chunks: vec![chunk(1)],
         ..file
     };
     assert_eq!(
-        short.pieces(CHUNK_SIZE, 1),
+        spans_of(&short, CHUNK_SIZE, 1),
         Err(1),
         "a file lacking the chunk a range needs"
     );

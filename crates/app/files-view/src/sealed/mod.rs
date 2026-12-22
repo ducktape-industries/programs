@@ -8,12 +8,12 @@ pub(crate) use access::{Personal, Protection, Ready};
 use std::collections::BTreeMap;
 use std::ops::Deref;
 
-use files_contract::{BlobId, Change, Content, FileObj, Layout, Node, Op, SealedState};
+use files_contract::{BlobId, Change, Content, Layout, NodeRow, Op, SealedState};
 use files_sealed::crypt::{SEGMENT, Secret};
 use files_sealed::{Opened, crypt_secret, fault, folder_of, nonce, readers};
 use mls_view::mls_keys::{Ending, Keys};
 use mls_view::{Plan, Target, mine_live, plan, targets_of};
-use view::methods::{BlobBody, BlobGet, FileRead, HostRandom, NewBlob, PutBlobs, ReadFile};
+use view::methods::{BlobBody, FileRead, HostRandom, NewBlob, PutBlobs, ReadFile};
 use view::prelude::*;
 
 pub(crate) use files_sealed::{NAME, Named, crypt, index, inside, over, state};
@@ -291,7 +291,7 @@ impl Writing<'_> {
         let at = self.path(below)?;
         let id = self.id(to)?;
         match &named.entry.node {
-            Node::Dir { .. } => {
+            NodeRow::Dir { .. } => {
                 let (from, beside) = named
                     .entry
                     .path
@@ -312,9 +312,9 @@ impl Writing<'_> {
                     self.dir_name(host, &at, &id, to).await?,
                 ])
             }
-            Node::File { file, size, .. } => {
+            NodeRow::File { file, size, .. } => {
                 let dek = self.dek(host, named).await?;
-                let chunks = chunks_of(host, file).await?;
+                let chunks = file_reads::blobs(&file_reads::whole(host, file).await?);
                 Ok(vec![
                     Change::Remove {
                         path: named.entry.path.clone(),
@@ -330,7 +330,7 @@ impl Writing<'_> {
                     },
                 ])
             }
-            Node::Symlink { .. } => Err(fault("a sealed folder holds no symlinks")),
+            NodeRow::Symlink { .. } => Err(fault("a sealed folder holds no symlinks")),
         }
     }
 
@@ -343,16 +343,6 @@ impl Writing<'_> {
             changes,
         }
     }
-}
-
-async fn chunks_of(host: &Host, file: &BlobId) -> Result<Vec<BlobId>, Error> {
-    let body = host
-        .ask::<BlobGet>(view::pictures::blob_get_id(file))
-        .await?;
-    let body = body.ok_or_else(|| fault("the network holds no such file"))?;
-    let object: FileObj =
-        borsh::from_slice(&body).map_err(|_| fault("a file object does not decode"))?;
-    Ok(object.chunks)
 }
 
 pub(crate) enum Source {

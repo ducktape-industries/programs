@@ -319,21 +319,14 @@ mod tests {
 
     #[test]
     fn the_tree_read_names_each_page_s_workspace_parent_and_order_and_whether_pages_sit_under_it() {
-        let listed = |id| pages::Listed {
-            page: pages::Page {
-                id,
-                place: pages::Place::Shared,
-                parent: None,
-                by: 15,
-                made: 1,
-                seq: 0,
-            },
+        let titled = |page| pages::Titled {
+            page,
             title: String::new(),
         };
         let parents = std::collections::BTreeMap::from([(2, 1), (3, 2), (5, 99), (6, 1)]);
-        let listed: Vec<_> = [1, 2, 3, 4, 5, 6].into_iter().map(listed).collect();
+        let titled: Vec<_> = [1, 2, 3, 4, 5, 6].into_iter().map(titled).collect();
         let read = in_reading_order(
-            &listed,
+            &titled,
             |page| parents.get(&page).copied(),
             |page| (page == 1).then(|| vec![6, 2]),
         );

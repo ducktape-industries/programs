@@ -11,6 +11,14 @@ guard (its `AdoptOwners`), each on the policy matching what the access program e
 for it today; and `Offer`, `Withdraw` and `Take`, by which a program hands the records of its
 keys to another as it hands their rows
 
+## An item's key
+
+Ownership knows an item by its program and the key its row was claimed at, and everyone who asks who
+may write that item names the two. So the key is the program's contract, whatever table the row is
+kept in: the program answers it from a function of its contract (chat `owned_key`, forge
+`owned_repo_key`, files `guard_key`), a test of the program holds its bytes, and no reader builds one
+from a table. A program that moves such a row keeps its records under the key they have.
+
 ## Handing an item over
 
 An item links to a policy of its owner's. `Transfer { program, key, to }` changes the owner, so it

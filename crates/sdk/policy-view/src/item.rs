@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 use ownership_contract::{Contract as Ownership, Party, Policy, PolicyId, Record, Writers};
 use view::design::{Kind as ButtonKind, Ladder, SHEET_INSET};
 use view::host::Error;
-use view::methods::Change;
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -156,80 +155,9 @@ pub fn reread<V: 'static>(view: &mut V, lens: Lens<V>, cx: &mut Context<V>) {
     cx.reread(
         view,
         move |view| &mut lens(view).standing,
-        move |_, cx| standing(cx.host(), item, reader),
+        |_, reading| standing(reading.host(), item, reader),
         move |view, cx| reread(view, lens, cx),
     );
-}
-
-// Ownership wrote: the held item is read again where the block touched its record or policy, and
-// the owner's policies where the Relink sheet shows them.
-/// Follows what an item's policy and its page are read from; `each` hands the change to [`moved`].
-pub fn follow<V: 'static>(
-    cx: &mut Context<V>,
-    each: impl FnMut(&mut V, Result<Option<Change>, Error>, &mut Context<V>) + 'static,
-) -> Task<()> {
-    let record = ownership_contract::ask::Record {
-        program: "".into(),
-        key: Vec::new(),
-    };
-    let effective = ownership_contract::ask::Effective {
-        program: "".into(),
-        key: Vec::new(),
-    };
-    let policy = ownership_contract::ask::Policy {
-        id: Default::default(),
-    };
-    let policies = ownership_contract::ask::Policies {
-        owner: Party::Vote,
-        page: ownership_contract::PageRequest::every(),
-    };
-    let linked = ownership_contract::ask::Linked {
-        policy: Default::default(),
-        page: ownership_contract::PageRequest::every(),
-    };
-    cx.follow_reads::<Ownership>(&[&record, &effective, &policy, &policies, &linked], each)
-}
-
-pub fn moved<V: 'static>(
-    view: &mut V,
-    lens: Lens<V>,
-    change: Option<&Change>,
-    cx: &mut Context<V>,
-) {
-    let editing = lens(view);
-    let Some(item) = editing.item.clone() else {
-        return;
-    };
-    let relinking = editing.sheet == Some(Sheet::Relink);
-    let owner = editing
-        .standing
-        .ready()
-        .and_then(|standing| standing.record.as_ref())
-        .map(|record| record.owner.clone());
-    let touched = |query: ownership_contract::Query| {
-        change.is_none_or(|change| change.touches::<Ownership, _>(&query))
-    };
-    let record = ownership_contract::Query::Record {
-        program: item.program.clone(),
-        key: item.key.clone(),
-    };
-    let effective = ownership_contract::Query::Effective {
-        program: item.program,
-        key: item.key,
-    };
-    if touched(record) || touched(effective) {
-        reread(view, lens, cx);
-    }
-    if let Some(owner) = owner.filter(|_| relinking) {
-        let policies = ownership_contract::Query::Policies {
-            owner,
-            page: ownership_contract::PageRequest::every(),
-        };
-        if touched(policies) {
-            read_holdings(view, lens, cx);
-        }
-    }
-    page::moved(view, move |view: &mut V| &mut lens(view).page, change, cx);
 }
 
 // What ownership says of `item`, for `reader`.
@@ -426,7 +354,7 @@ fn read_holdings<V: 'static>(view: &mut V, lens: Lens<V>, cx: &mut Context<V>) {
     cx.reread(
         view,
         move |view| &mut lens(view).holdings,
-        move |_, cx| holdings(cx.host(), owner),
+        |_, reading| holdings(reading.host(), owner),
         move |view, cx| read_holdings(view, lens, cx),
     );
 }
@@ -507,7 +435,6 @@ fn send<V: 'static>(view: &mut V, lens: Lens<V>, op: ownership_contract::Op, cx:
             editing.found = None;
         }
         editing.problem = problem;
-        reread(view, lens, cx);
         cx.notify();
     })
     .detach();

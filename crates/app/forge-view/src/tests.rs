@@ -10,11 +10,10 @@ use crate::state::{ChangeTab, Filter, RepoTab};
 use forge::{ChangeFilter, ChangeState, Op, PageRequest, PageResponse, Query, Reply};
 use view::methods::{HostId, HostSession, Session};
 use view::methods::{Query as ProgramQuery, Submit};
-use view::testing::{StreamSender, TestAppContext};
+use view::testing::TestAppContext;
 use view::{Entity, Theme, wire};
 
 use identity::{Identity, Ownership, Party};
-use view::methods::{Change, Changes};
 
 #[path = "../../forge/fixtures/loader.rs"]
 mod loader;
@@ -520,7 +519,7 @@ pub(crate) fn configure(cx: &mut TestAppContext, mode: &'static str) {
 }
 
 fn project_writers(key: &[u8]) -> Option<ownership::Policy> {
-    let project = forge::tables::CUSTODY.key(&"project".to_owned());
+    let project = forge::owned_repo_key("project");
     (key == project.as_slice()).then(|| ownership::Policy {
         id: 2,
         owner: ownership::Party::Account(1),
@@ -565,111 +564,33 @@ pub(crate) fn booted_as(mode: &'static str, account: u64) -> (TestAppContext, En
     (cx, view)
 }
 
-fn block(height: u64, keys: Vec<Vec<u8>>) -> Option<Change> {
-    Some(Change { height, keys })
-}
-
-fn ref_key() -> Vec<u8> {
-    forge::tables::REFS.key(&("project".to_owned(), b"refs/heads/main".to_vec()))
-}
-
-fn review_key() -> Vec<u8> {
-    forge::tables::REVIEWS.key(&("project".to_owned(), 1u64, 1u64))
-}
-
-fn root_key(channel: &str) -> Vec<u8> {
-    conversations::tables::ROOTS.key(&(channel.to_owned(), 0u64))
-}
-
-fn member_key(channel: &str) -> Vec<u8> {
-    chat::tables::MEMBERS.key(&(channel.to_owned(), forge::Principal::Account(2)))
-}
-
-fn account_key() -> Vec<u8> {
-    let accounts = identity::ask::List {
-        page: PageRequest::every(),
-    };
-    program::Reads::read_under(&accounts, identity::PROGRAM)
-        .expect("a declared table")
-        .concat()
-}
-
-fn answered_key(channel: &str) -> Vec<u8> {
-    conversations::tables::ANSWERED.key(&(channel.to_owned(), forge::Principal::Account(2), 0u64))
-}
-
-fn real_review_keys() -> Vec<Vec<u8>> {
-    let (repo, n, id) = ("project".to_owned(), 1u64, 1u64);
-    vec![
-        review_key(),
-        forge::tables::AUTHORED.key(&(repo.clone(), n, forge::Principal::Account(2), id)),
-        forge::tables::CHANGES.key(&(repo.clone(), n)),
-        forge::tables::REPOS.key(&repo),
-        forge::tables::ACTIVITY.key(&(u64::MAX - 100, repo)),
-        forge::tables::WRITES.key(),
-    ]
-}
-
-fn posted_line_keys(channel: &str) -> Vec<Vec<u8>> {
-    vec![
-        conversations::tables::MESSAGES.key(&(channel.to_owned(), 1u64)),
-        root_key(channel),
-        conversations::tables::MESSAGE_IDS.key(&format!("{channel}:review:1")),
-        conversations::tables::HEADS.key(&channel.to_owned()),
-    ]
-}
-
-struct Heads {
-    forge: StreamSender<Changes<forge::Forge>>,
-    chat: StreamSender<Changes<::conversations::Conversations>>,
-    identity: StreamSender<Changes<Identity>>,
-}
-
-fn followed(mode: &'static str) -> (TestAppContext, Heads) {
+fn project_open(mode: &'static str) -> TestAppContext {
     let mut cx = TestAppContext::new();
     configure(&mut cx, mode);
-    let heads = Heads {
-        forge: cx.host().stream(),
-        chat: cx.host().stream(),
-        identity: cx.host().stream(),
-    };
     let props = cx.host().stream::<HostSession>();
     cx.open::<Forge>();
     props.send(seat(b"reviewer", Some(2)));
     cx.run_until_parked();
     cx.simulate_click("forge-repo-project-open");
     cx.run_until_parked();
-    (cx, heads)
+    cx
 }
 
 #[test]
-fn a_block_whose_rereads_land_the_same_replies_draws_nothing() {
-    let (mut cx, heads) = followed("default");
-    let renders = cx.renders();
-    let asked = cx.host().requests::<Ask>().len();
-    heads.forge.send(block(100, vec![ref_key()]));
+fn a_block_that_left_every_answer_as_it_was_asks_and_draws_nothing() {
+    let mut cx = project_open("default");
+    let (renders, asked) = (cx.renders(), cx.host().requests::<Ask>().len());
+    cx.host().stand::<forge::Forge>().moved();
+    cx.host().stand::<::conversations::Conversations>().moved();
+    cx.host().stand::<Identity>().moved();
     cx.run_until_parked();
-    assert!(
-        cx.host().requests::<Ask>().len() > asked,
-        "the refs re-read"
-    );
-    let asked = cx.host().requests::<Ask>().len();
-    heads.chat.send(block(101, vec![root_key("general")]));
-    heads.identity.send(block(102, vec![account_key()]));
-    cx.run_until_parked();
-    assert_eq!(
-        cx.host().requests::<Ask>().len(),
-        asked,
-        "no forge read moved"
-    );
-    assert_eq!(cx.renders(), renders, "nothing drew");
+    assert_eq!(cx.host().requests::<Ask>().len(), asked);
+    assert_eq!(cx.renders(), renders);
 }
 
-// A refusal on screen stays, saying why and drawing nothing, through a block that wrote nothing
-// it reads; the block that moves a ref it reads asks it again, and an answer replaces it.
 #[test]
-fn a_refused_read_is_asked_again_when_a_block_writes_what_it_reads() {
-    let (mut cx, heads) = followed("default");
+fn a_refused_read_is_answered_once_what_it_reads_moves() {
+    let mut cx = project_open("default");
     cx.host().handle::<Ask>(|query| match query {
         Query::Log { .. } => Err(refusal("refused-not-found")),
         query => Ok(answer(&query, "default")),
@@ -678,33 +599,22 @@ fn a_refused_read_is_asked_again_when_a_block_writes_what_it_reads() {
     cx.run_until_parked();
     let sentence = refusal("refused-not-found").message;
     assert!(cx.has_text(&sentence), "{:?}", cx.texts());
-    let logs = |cx: &TestAppContext| {
-        let asked = cx.host().requests::<Ask>();
-        asked
-            .iter()
-            .filter(|query| matches!(query, Query::Log { .. }))
-            .count()
-    };
-    let (renders, asked) = (cx.renders(), logs(&cx));
-    cx.host()
-        .handle::<Ask>(|query| Ok(answer(&query, "default")));
-    heads.forge.send(block(100, vec![review_key()]));
+    let renders = cx.renders();
+    cx.host().stand::<forge::Forge>().moved();
     cx.run_until_parked();
-    assert_eq!(logs(&cx), asked, "a review moves nothing the log reads");
     assert!(cx.has_text(&sentence));
     assert_eq!(cx.renders(), renders, "a refusal that holds drew nothing");
-    heads.forge.send(block(101, vec![ref_key()]));
+    cx.host()
+        .handle::<Ask>(|query| Ok(answer(&query, "default")));
+    cx.host().stand::<forge::Forge>().moved();
     cx.run_until_parked();
     assert!(!cx.has_text(&sentence), "{:?}", cx.texts());
     assert!(cx.has_text("Feature"), "{:?}", cx.texts());
 }
 
-// A change's conversation refused (the node was away) stays, drawing nothing, through a chat
-// block that wrote nothing it reads; a block that posts in it asks it again, and the rows
-// replace the refusal.
 #[test]
-fn a_refused_conversation_is_asked_again_when_a_block_posts_in_it() {
-    let (mut cx, heads) = followed("default");
+fn a_refused_conversation_is_answered_once_it_moves() {
+    let mut cx = project_open("default");
     cx.host()
         .handle::<ProgramQuery<::conversations::Conversations>>(|query| match query {
             conversations::Query::Roots { .. } => Err(view::host::Error::new(
@@ -722,16 +632,15 @@ fn a_refused_conversation_is_asked_again_when_a_block_posts_in_it() {
         "{:?}",
         cx.texts()
     );
+    let conversations = cx.host().stand::<::conversations::Conversations>();
     let renders = cx.renders();
-    cx.host()
-        .handle::<ProgramQuery<::conversations::Conversations>>(|query| Ok(chat_answer(query)));
-    heads
-        .chat
-        .send(block(100, vec![member_key(&change_root(1))]));
+    conversations.moved();
     cx.run_until_parked();
     assert!(cx.find("forge-conversation-refused").is_some());
     assert_eq!(cx.renders(), renders, "a refusal that holds drew nothing");
-    heads.chat.send(block(101, vec![root_key(&change_root(1))]));
+    cx.host()
+        .handle::<ProgramQuery<::conversations::Conversations>>(|query| Ok(chat_answer(query)));
+    conversations.moved();
     cx.run_until_parked();
     assert!(
         cx.find("forge-conversation-refused").is_none(),
@@ -780,63 +689,17 @@ fn a_reader_change_shows_the_conversation_being_read_until_the_names_land() {
         viewer: Vec::new(),
         page: chat::PageRequest::default(),
     });
+    let mut standing = vec![1];
+    standing.extend(ProgramQuery::<::conversations::Conversations>::encode_reply(&rows));
     cx.tick(vec![wire::Event::Response {
         id,
-        result: Ok(ProgramQuery::<::conversations::Conversations>::encode_reply(&rows)),
-        done: true,
+        result: Ok(standing),
+        done: false,
     }]);
     cx.run_until_parked();
     view.read(|forge| assert!(forge.names.is_loading(), "{:?}", forge.names));
     assert!(cx.has_text("Reading the conversation"), "{:?}", cx.texts());
     assert!(!cx.has_text("Reading it now"), "{:?}", cx.texts());
-}
-
-#[test]
-fn a_block_leaves_a_read_still_out_to_land() {
-    let (mut cx, heads) = followed("default");
-    cx.simulate_click("forge-tab-changes");
-    cx.run_until_parked();
-    let blocks = |cx: &mut TestAppContext| {
-        for height in 100..103 {
-            heads
-                .chat
-                .send(block(height, vec![root_key(&change_root(1))]));
-            cx.run_until_parked();
-        }
-    };
-    cx.host()
-        .never::<ProgramQuery<::conversations::Conversations>>();
-    cx.simulate_click("forge-change-1");
-    cx.run_until_parked();
-    let conversations = |cx: &TestAppContext| {
-        let asked = cx
-            .host()
-            .requests::<ProgramQuery<::conversations::Conversations>>();
-        asked
-            .iter()
-            .filter(|query| matches!(query, conversations::Query::Roots { .. }))
-            .count()
-    };
-    assert_eq!(conversations(&cx), 1);
-    blocks(&mut cx);
-    assert_eq!(
-        conversations(&cx),
-        1,
-        "the conversation was not asked again"
-    );
-    cx.host().never::<Ask>();
-    cx.simulate_click("forge-change-tab-files");
-    cx.run_until_parked();
-    let diffs = |cx: &TestAppContext| {
-        let asked = cx.host().requests::<Ask>();
-        asked
-            .iter()
-            .filter(|query| matches!(query, Query::Diff { .. }))
-            .count()
-    };
-    assert_eq!(diffs(&cx), 1);
-    blocks(&mut cx);
-    assert_eq!(diffs(&cx), 1, "the diff was not asked again");
 }
 
 pub(crate) fn opened(mode: &'static str) -> (TestAppContext, Entity<Forge>) {
@@ -1068,7 +931,11 @@ fn a_refused_read_keeps_its_reason_and_offers_one_retry() {
     let asked = lists(&cx);
     cx.simulate_click("forge-repos-list-retry");
     cx.run_until_parked();
-    assert_eq!(lists(&cx), asked + 1, "Retry asks the list again");
+    assert_eq!(
+        lists(&cx),
+        asked + 2,
+        "Retry asks the list again, and once more as forge's blocks are followed"
+    );
     assert!(cx.has_text(sentence), "and the reason stays while it holds");
 }
 
@@ -3006,187 +2873,6 @@ fn a_ref_without_compare_is_a_grid_row_of_one_cell() {
     view.read(|forge| assert_eq!(forge.head_name(), b"refs/tags/v1".to_vec()));
 }
 
-fn kind(query: &Query) -> String {
-    let text = format!("{query:?}");
-    text.split([' ', '(', '{']).next().unwrap_or("?").to_owned()
-}
-
-struct Costed {
-    cx: TestAppContext,
-    heads: Heads,
-    reply_bytes: std::rc::Rc<std::cell::RefCell<usize>>,
-}
-
-fn costed() -> Costed {
-    let (cx, heads) = followed("default");
-    let reply_bytes = std::rc::Rc::new(std::cell::RefCell::new(0usize));
-    let counted = reply_bytes.clone();
-    cx.host().handle::<Ask>(move |query| {
-        let reply = answer(&query, "default");
-        *counted.borrow_mut() += borsh::to_vec(&reply).unwrap().len();
-        Ok(reply)
-    });
-    Costed {
-        cx,
-        heads,
-        reply_bytes,
-    }
-}
-
-fn costs(
-    costed: &mut Costed,
-    label: &str,
-    send: impl FnOnce(&Costed),
-) -> std::collections::BTreeMap<String, usize> {
-    let before = costed.cx.host().requests::<Ask>().len();
-    let bytes_before = *costed.reply_bytes.borrow();
-    send(costed);
-    costed.cx.run_until_parked();
-    let asked = costed.cx.host().requests::<Ask>();
-    let mut by_kind = std::collections::BTreeMap::new();
-    for query in &asked[before..] {
-        *by_kind.entry(kind(query)).or_insert(0) += 1;
-    }
-    eprintln!(
-        "AUDIT {label}: {} program.query asks, {} reply bytes, by kind {by_kind:?}",
-        asked.len() - before,
-        *costed.reply_bytes.borrow() - bytes_before
-    );
-    by_kind
-}
-
-#[test]
-fn a_block_costs_the_reads_of_the_tables_it_wrote_to() {
-    let mut costed = costed();
-    let review = costs(&mut costed, "Readme tab, a review record written", |c| {
-        c.heads.forge.send(block(100, vec![review_key()]))
-    });
-    assert_eq!(
-        review.keys().collect::<Vec<_>>(),
-        ["ReviewRequests"],
-        "the badge's read follows a review: {review:?}"
-    );
-    let real_review = costs(&mut costed, "Readme tab, a real review block", |c| {
-        c.heads.forge.send(block(100, real_review_keys()))
-    });
-    assert_eq!(
-        real_review.keys().collect::<Vec<_>>(),
-        ["Changes", "Repo", "RepoCards", "ReviewRequests"],
-        "{real_review:?}"
-    );
-    let pushed = costs(&mut costed, "Readme tab, a ref moved", |c| {
-        c.heads.forge.send(block(101, vec![ref_key()]))
-    });
-    assert_eq!(
-        pushed.keys().collect::<Vec<_>>(),
-        ["Blob", "Refs", "RepoCards", "ReviewRequests", "Tree"],
-        "{pushed:?}"
-    );
-    let repo = forge::tables::REPOS.key(&"project".to_owned());
-    let configured = costs(&mut costed, "Readme tab, the repo record written", |c| {
-        c.heads.forge.send(block(102, vec![repo]))
-    });
-    assert_eq!(
-        configured.keys().collect::<Vec<_>>(),
-        ["Repo", "RepoCards", "ReviewRequests"],
-        "{configured:?}"
-    );
-    let chat = costs(&mut costed, "Readme tab, one Changes<chat> item", |c| {
-        c.heads.chat.send(block(103, vec![root_key("general")]))
-    });
-    assert!(chat.is_empty(), "{chat:?}");
-    let names = costed.cx.host().requests::<ProgramQuery<Identity>>().len();
-    let identity = costs(&mut costed, "Readme tab, one Changes<identity> item", |c| {
-        c.heads.identity.send(block(104, vec![account_key()]))
-    });
-    assert!(identity.is_empty(), "{identity:?}");
-    assert!(
-        costed.cx.host().requests::<ProgramQuery<Identity>>().len() > names,
-        "the names re-read"
-    );
-    let all = costs(&mut costed, "Readme tab, a reopened link (None)", |c| {
-        c.heads.forge.send(None)
-    });
-    assert_eq!(
-        all.keys().collect::<Vec<_>>(),
-        [
-            "Archived",
-            "Blob",
-            "Changes",
-            "Refs",
-            "Repo",
-            "RepoCards",
-            "ReviewRequests",
-            "Tree"
-        ],
-        "{all:?}"
-    );
-    assert_eq!(all.values().sum::<usize>(), 10);
-    let archived = forge::tables::ARCHIVED.key(&"project".to_owned());
-    let archiving = costs(&mut costed, "Readme tab, the repo archived", |c| {
-        c.heads.forge.send(block(105, vec![archived]))
-    });
-    assert_eq!(
-        archiving.keys().collect::<Vec<_>>(),
-        ["Archived"],
-        "the badge's read follows an archive: {archiving:?}"
-    );
-    costed.cx.simulate_click("forge-tab-changes");
-    costed.cx.run_until_parked();
-    costed.cx.simulate_click("forge-filter-judgment");
-    costed.cx.run_until_parked();
-    let judged = costs(
-        &mut costed,
-        "Judgment filter, a real review block, the forge item",
-        |c| c.heads.forge.send(block(106, real_review_keys())),
-    );
-    assert_eq!(
-        judged.keys().collect::<Vec<_>>(),
-        ["Changes", "Repo", "RepoCards", "ReviewRequests"],
-        "{judged:?}"
-    );
-    let posted = costs(
-        &mut costed,
-        "Judgment filter, a real review block, the chat item",
-        |c| {
-            c.heads
-                .chat
-                .send(block(106, posted_line_keys(&change_root(1))))
-        },
-    );
-    assert!(
-        posted.is_empty(),
-        "a line forge posted asks nothing: {posted:?}"
-    );
-}
-
-#[test]
-fn a_chat_block_never_re_reads_the_review_requests() {
-    let (mut cx, heads) = followed("judgment");
-    cx.simulate_click("forge-tab-changes");
-    cx.run_until_parked();
-    cx.simulate_click("forge-filter-judgment");
-    cx.run_until_parked();
-    let requests = |cx: &TestAppContext| {
-        cx.host()
-            .requests::<Ask>()
-            .iter()
-            .filter(|query| matches!(query, Query::ReviewRequests { .. }))
-            .count()
-    };
-    let asked = requests(&cx);
-    assert!(asked > 0, "the filter asked");
-    heads
-        .chat
-        .send(block(100, vec![member_key(&change_root(1))]));
-    cx.run_until_parked();
-    heads
-        .chat
-        .send(block(101, vec![answered_key(&change_root(1))]));
-    cx.run_until_parked();
-    assert_eq!(requests(&cx), asked, "a thread answered is chat's to tell");
-}
-
 #[test]
 fn the_window_is_named_for_the_screen() {
     use view::methods::HostTitle;
@@ -3407,35 +3093,6 @@ fn the_refs_tab_reads_every_branch_standing_in_one_ask() {
     let compares = count(|query| matches!(query, Query::Compares { .. }));
     let compare = count(|query| matches!(query, Query::Compare { .. }));
     assert_eq!((compares, compare), (1, 0));
-}
-
-// A refused read stays refused, saying why, until what it reads moves: blocks that wrote none of
-// its tables do not ask it again, and a ref moved does.
-#[test]
-fn a_refused_read_is_asked_again_only_when_what_it_reads_moves() {
-    let (mut cx, heads) = followed("default");
-    cx.host().handle::<Ask>(|query| match query {
-        Query::Compares { .. } => Err(refusal("refused-capacity")),
-        query => Ok(answer(&query, "default")),
-    });
-    cx.simulate_click("forge-tab-refs");
-    cx.run_until_parked();
-    let compares = |cx: &TestAppContext| {
-        cx.host()
-            .requests::<Ask>()
-            .iter()
-            .filter(|query| matches!(query, Query::Compares { .. }))
-            .count()
-    };
-    assert_eq!(compares(&cx), 1);
-    heads.forge.send(block(100, vec![review_key()]));
-    cx.run_until_parked();
-    heads.chat.send(block(101, vec![root_key("general")]));
-    cx.run_until_parked();
-    assert_eq!(compares(&cx), 1, "blocks that moved no ref");
-    heads.forge.send(block(102, vec![ref_key()]));
-    cx.run_until_parked();
-    assert_eq!(compares(&cx), 2, "a ref moved");
 }
 
 #[test]

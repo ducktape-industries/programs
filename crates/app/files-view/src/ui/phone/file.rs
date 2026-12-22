@@ -1,7 +1,7 @@
 //! A file's screen: its name over its path, Save and its writes behind the title row's control,
 //! what it is and how big, then its picture, a markdown file, a `.spec.json` screen or a `.schema` record drawn, its text, where a link points,
 //! or that it is neither; nearest Expo screen `mobile/app/(tabs)/forge/[repo]/code/[...path].tsx`.
-use files_contract::Node;
+use files_contract::NodeRow;
 use view::design::space;
 
 use super::*;
@@ -68,7 +68,7 @@ fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
         screen,
         schema,
     ) {
-        (Node::Symlink { target }, ..) => design::section(&k.theme)
+        (NodeRow::Symlink { target }, ..) => design::section(&k.theme)
             .child(key_value(words::TARGET, data(target.clone(), k), k))
             .into_any_element(),
         (_, _, _, Some(link), ..) => artifact("files-html", link)

@@ -1,9 +1,6 @@
 //! Inbox's saved list: the messages the reader saved, newest saved first, each opening in its room,
 //! and one taken back out shows Undo in its place while the tab stays open.
-use std::collections::BTreeSet;
-
-use conversations_contract::{MsgRow, Resource, SavedMessage};
-use view::methods::Change;
+use conversations_contract::SavedMessage;
 use view::prelude::*;
 
 use crate::inbox::Inbox;
@@ -79,167 +76,32 @@ pub(crate) fn attached(blocks: &[conversations_contract::Block]) -> Option<Strin
     })
 }
 
-type Quoted = chat_contract::PageResponse<((Resource, u64), Option<MsgRow>)>;
-
 impl Inbox {
     pub(crate) fn read_saved(&mut self, cx: &mut Context<Self>) {
-        if self.me.is_none() {
-            return;
-        }
-        self.read_saved_once(cx);
-    }
-
-    pub(crate) fn saved_heard(&mut self, change: Option<&Change>, cx: &mut Context<Self>) {
-        let Some(me) = self.me else { return };
-        let Some(change) = change else {
-            return self.read_saved_once(cx);
-        };
-        let saves = conversations_contract::view::saves_written(&change.keys, me, &self.stored);
-        let held: BTreeSet<(String, u64)> = (self.saved.ready().into_iter().flatten())
-            .map(|saved| (saved.message.root_key.clone(), saved.message.seq))
-            .collect();
-        let rows: Vec<(String, u64)> =
-            conversations_contract::view::rows_written(&change.keys, &self.stored)
-                .intersection(&held)
-                .cloned()
-                .collect();
-        let unheld = self.saved.ready().is_none();
-        let block_wrote_saves = !saves.is_empty() || !rows.is_empty();
-        let wrote_before_the_list_landed = unheld && block_wrote_saves;
-        if wrote_before_the_list_landed {
-            return self.read_saved_once(cx);
-        }
-        if !saves.is_empty() {
-            let page = chat_contract::PageRequest::first(saves.len() as u64);
-            let read = cx
-                .host()
-                .query(conversations_contract::ask::Saved { account: me, page });
-            cx.land(read, move |desk, read, cx| {
-                desk.saves_landed(saves, read, cx)
-            })
-            .detach();
-        }
-        let sources: Vec<(Resource, u64)> = (rows.iter())
-            .filter_map(|(root_key, seq)| Some((Resource::of_key(root_key)?, *seq)))
-            .collect();
-        if !sources.is_empty() {
-            let page = chat_contract::PageRequest::first(sources.len() as u64);
-            let read = cx
-                .host()
-                .query(conversations_contract::ask::Quotes { sources, page });
-            cx.land(read, |desk, read, cx| desk.rows_landed(read, cx))
-                .detach();
-        }
-    }
-
-    fn saves_landed(
-        &mut self,
-        saves: Vec<(u64, Resource, u64)>,
-        read: Result<chat_contract::PageResponse<SavedMessage>, Error>,
-        cx: &mut Context<Self>,
-    ) {
-        let newest = match read {
-            Ok(page) => page.items,
-            Err(refusal) => return cx.log_refused("the messages the reader saved", &refusal),
-        };
-        let Some(held) = self.saved.ready_mut() else {
-            return;
-        };
-        let mut moved = false;
-        for (at, resource, seq) in saves {
-            let root_key = resource.key();
-            let same = |saved: &SavedMessage| {
-                saved.saved_at == at
-                    && saved.message.root_key == root_key
-                    && saved.message.seq == seq
-            };
-            let fresh = newest.iter().find(|saved| same(saved) && in_a_room(saved));
-            match (held.iter().position(same), fresh) {
-                (Some(at), Some(fresh)) if held[at] == *fresh => {}
-                (Some(at), Some(fresh)) => {
-                    held[at] = fresh.clone();
-                    moved = true;
-                }
-                (Some(at), None) => {
-                    held.remove(at);
-                    moved = true;
-                }
-                (None, Some(fresh)) => {
-                    held.push(fresh.clone());
-                    held.sort_by_key(|saved| std::cmp::Reverse(saved.saved_at));
-                    moved = true;
-                }
-                (None, None) => {}
-            }
-        }
-        self.saved_moved(moved, cx);
-    }
-
-    fn rows_landed(&mut self, read: Result<Quoted, Error>, cx: &mut Context<Self>) {
-        let rows = match read {
-            Ok(page) => page.items,
-            Err(refusal) => return cx.log_refused("the messages the reader saved", &refusal),
-        };
-        let Some(held) = self.saved.ready_mut() else {
-            return;
-        };
-        let mut moved = false;
-        for ((resource, seq), row) in rows {
-            let root_key = resource.key();
-            let at = (held.iter())
-                .position(|saved| saved.message.root_key == root_key && saved.message.seq == seq);
-            match (at, row) {
-                (Some(at), Some(row)) if held[at].message != row => {
-                    held[at].message = row;
-                    moved = true;
-                }
-                (Some(at), None) => {
-                    held.remove(at);
-                    moved = true;
-                }
-                _ => {}
-            }
-        }
-        self.saved_moved(moved, cx);
-    }
-
-    fn saved_moved(&mut self, moved: bool, cx: &mut Context<Self>) {
-        if !moved {
-            return;
-        }
-        let last = self.saved_shown().len().saturating_sub(1);
-        self.saved_cursor = self.saved_cursor.min(last);
-        cx.notify();
-    }
-
-    pub(crate) fn read_saved_once(&mut self, cx: &mut Context<Self>) {
         let Some(account) = self.me else {
             return;
         };
-        let host = cx.host();
-        let read = async move { host.query_all(|after| saved_page(account, after)).await };
-        cx.land(read, Self::saved_landed).detach();
+        cx.reread_then(
+            self,
+            |inbox| &mut inbox.saved,
+            move |_, reading| {
+                let host = reading.host();
+                async move {
+                    let saved = host.query_all(|after| saved_page(account, after)).await?;
+                    Ok(saved.into_iter().filter(in_a_room).collect())
+                }
+            },
+            Self::read_saved,
+            Self::saved_landed,
+        );
     }
 
-    fn saved_landed(&mut self, saved: Result<Vec<SavedMessage>, Error>, cx: &mut Context<Self>) {
-        let landed = match saved {
-            Ok(saved) => Loadable::Ready(saved.into_iter().filter(in_a_room).collect()),
-            Err(refusal) => {
-                cx.log_refused("the messages the reader saved", &refusal);
-                if self.saved.ready().is_some() {
-                    return;
-                }
-                Loadable::Failed(refusal)
-            }
-        };
-        let same = landed.ready().is_some() && self.saved.ready() == landed.ready();
-        self.saved = landed;
-        if same {
-            return;
+    fn saved_landed(&mut self, cx: &mut Context<Self>) {
+        if let Some(refusal) = self.saved.failed().or(self.saved.refused()) {
+            cx.log_refused("the messages the reader saved", refusal);
         }
         let last = self.saved_shown().len().saturating_sub(1);
         self.saved_cursor = self.saved_cursor.min(last);
-        cx.notify();
     }
 
     pub(crate) fn saved_rooms(&self) -> Vec<String> {

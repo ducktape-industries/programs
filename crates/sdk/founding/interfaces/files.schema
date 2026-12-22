@@ -438,6 +438,29 @@
       }
     ],
     [
+      "EntryRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "node",
+                "NodeRow"
+              ],
+              [
+                "meta",
+                "BTreeMap<String, String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Envelope",
       {
         "struct": {
@@ -765,6 +788,84 @@
               "Node__Symlink"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "NodeRow",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "File",
+              "NodeRow__File"
+            ],
+            [
+              1,
+              "Dir",
+              "NodeRow__Dir"
+            ],
+            [
+              2,
+              "Symlink",
+              "NodeRow__Symlink"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "NodeRow__Dir",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "entries",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NodeRow__File",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "file",
+                "BlobId"
+              ],
+              [
+                "size",
+                "u64"
+              ],
+              [
+                "exec",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NodeRow__Symlink",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "target",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1436,6 +1537,26 @@
       }
     ],
     [
+      "Option<EntryRow>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "EntryRow"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Grant>",
       {
         "enum": {
@@ -1590,6 +1711,26 @@
               1,
               "Some",
               "SnapshotRow"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Spans>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Spans"
             ]
           ]
         }
@@ -1944,6 +2085,25 @@
               [
                 "items",
                 "Vec<SnapshotRow>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<EntryRow>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<EntryRow>"
               ],
               [
                 "next",
@@ -2410,6 +2570,31 @@
               35,
               "FileLimit",
               "Query__FileLimit"
+            ],
+            [
+              36,
+              "Entries",
+              "Query__Entries"
+            ],
+            [
+              37,
+              "Spans",
+              "Query__Spans"
+            ],
+            [
+              38,
+              "Folder",
+              "Query__Folder"
+            ],
+            [
+              39,
+              "WithExtension",
+              "Query__WithExtension"
+            ],
+            [
+              40,
+              "LastChange",
+              "Query__LastChange"
             ]
           ]
         }
@@ -2481,6 +2666,21 @@
       }
     ],
     [
+      "Query__Entries",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "paths",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__FileLimit",
       {
         "struct": {
@@ -2519,6 +2719,25 @@
             "named_fields": [
               [
                 "extension",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Folder",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
                 "String"
               ],
               [
@@ -2788,6 +3007,21 @@
       }
     ],
     [
+      "Query__LastChange",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__LinkPreview",
       {
         "struct": {
@@ -3043,6 +3277,29 @@
       }
     ],
     [
+      "Query__Spans",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "file",
+                "BlobId"
+              ],
+              [
+                "offset",
+                "u64"
+              ],
+              [
+                "len",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Stat",
       {
         "struct": {
@@ -3066,6 +3323,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__WithExtension",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "extension",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -3243,6 +3519,26 @@
               31,
               "FileLimit",
               "Reply__FileLimit"
+            ],
+            [
+              32,
+              "Entries",
+              "Reply__Entries"
+            ],
+            [
+              33,
+              "Spans",
+              "Reply__Spans"
+            ],
+            [
+              34,
+              "Rows",
+              "Reply__Rows"
+            ],
+            [
+              35,
+              "LastChange",
+              "Reply__LastChange"
             ]
           ]
         }
@@ -3303,6 +3599,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<DiffEntry>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Entries",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Option<EntryRow>>"
             ]
           }
         }
@@ -3443,6 +3751,18 @@
       }
     ],
     [
+      "Reply__LastChange",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<SnapshotRow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__LinkPreview",
       {
         "struct": {
@@ -3577,6 +3897,18 @@
       }
     ],
     [
+      "Reply__Rows",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<EntryRow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Sealed",
       {
         "struct": {
@@ -3595,6 +3927,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<SnapshotRow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Spans",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Spans>"
             ]
           }
         }
@@ -3857,6 +4201,52 @@
       }
     ],
     [
+      "Span",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blob",
+                "BlobId"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "len",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Spans",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "size",
+                "u64"
+              ],
+              [
+                "meta",
+                "BTreeMap<String, String>"
+              ],
+              [
+                "spans",
+                "Vec<Span>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "State",
       {
         "struct": {
@@ -3984,6 +4374,19 @@
       }
     ],
     [
+      "Vec<EntryRow>",
+      {
+        "sequence": {
+          "elements": "EntryRow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Grant>",
       {
         "sequence": {
@@ -4027,6 +4430,19 @@
       {
         "sequence": {
           "elements": "Matched",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<EntryRow>>",
+      {
+        "sequence": {
+          "elements": "Option<EntryRow>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -4105,6 +4521,19 @@
       {
         "sequence": {
           "elements": "SnapshotRow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Span>",
+      {
+        "sequence": {
+          "elements": "Span",
           "length_range": {
             "end": 4294967295,
             "start": 0

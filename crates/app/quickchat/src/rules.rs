@@ -2,16 +2,18 @@
 //! for both its peers and binds its agent, asking also titles it with its first message's first
 //! line and posts that message as the opener; naming it is its two peers', the opener's final.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized, wrong_state};
-pub(crate) use quickchat_contract::newest_first;
 
 use crate::discussed::{bind, follow, post_as, shown};
 use identity_contract::ReadingAccount as _;
 
 use crate::state::{MINE, NEXT, QUICKCHATS};
-
 use crate::{
     AccountNumber, PageRequest, PageResponse, QuickchatId, QuickchatRow, Stamp, Title, Titler,
 };
+
+pub(crate) fn newest_first(quickchat: QuickchatId) -> QuickchatId {
+    QuickchatId::MAX - quickchat
+}
 
 fn stored(ctx: &QueryCtx, id: QuickchatId) -> Result<QuickchatRow, Error> {
     QUICKCHATS

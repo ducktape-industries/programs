@@ -92,8 +92,7 @@ fn a_long_framed_thread_overflows_the_box_the_layout_gives_and_a_new_comment_mea
     );
     in_the_box_the_layout_gives(&cx);
     (talk.rows.borrow_mut()).push(row(81, 8, "a comment added below"));
-    cx.update(&view, |chat, _, cx| chat.refresh(cx));
-    cx.run_until_parked();
+    moved(&mut cx);
     assert!(cx.has_text("a comment added below"));
     in_the_box_the_layout_gives(&cx);
 }
@@ -136,16 +135,24 @@ fn a_framed_block_threads_replies_draw_as_rows_in_its_flow_and_read() {
 fn only_the_comments_on_screen_read_their_replies() {
     let talk = Talk::new();
     (talk.rows.borrow_mut()).extend((4..=80).map(|seq| row(seq, 7, &format!("comment {seq}"))));
-    talk.replies.borrow_mut().extend([
-        reply(81, 2, 8, "a reply far above"),
-        reply(82, 79, 8, "a reply on screen"),
-    ]);
-    let (mut cx, view, _) = open_on(talk, |_| {});
+    let (mut cx, view, talk) = open_on(talk, |_| {});
     cx.simulate_resize(800., 440.);
     framed(&mut cx);
     cx.update(&view, |_, _, cx| cx.notify());
     cx.run_until_parked();
-    cx.simulate_range("chat-message-list", 74..80);
+    let held: Vec<u64> = view.read(|chat| {
+        let rows = chat.room.iter().flat_map(|room| room.messages.ready());
+        rows.flat_map(|rows| rows.iter().map(|row| row.seq))
+            .collect()
+    });
+    let shown = held.len() - 6..held.len();
+    let (above, on_screen) = (held[0], held[shown.start + 4]);
+    talk.replies.borrow_mut().extend([
+        reply(81, above, 8, "a reply far above"),
+        reply(82, on_screen, 8, "a reply on screen"),
+    ]);
+    moved(&mut cx);
+    cx.simulate_range("chat-message-list", shown);
     cx.run_until_parked();
     let read: Vec<u64> = view.read(|chat| {
         (chat.room.iter())
@@ -154,7 +161,7 @@ fn only_the_comments_on_screen_read_their_replies() {
     });
     assert_eq!(
         read,
-        vec![79],
+        vec![on_screen],
         "a comment far above the screen reads no replies"
     );
 }

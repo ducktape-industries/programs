@@ -7,6 +7,7 @@ mod rules;
 mod tests;
 pub mod told;
 
+use ::program::AccountNumber;
 use abi::role::halo::http;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use program::Speech;
@@ -48,6 +49,14 @@ pub const FIRST_SETUP: &str = include_str!("first_setup.json");
 pub const AGENT: &str = "{agent}";
 
 pub const RESPONSE_EVENTS: &[&str] = &["response.output_item.done"];
+
+/// `init`'s params: the service's name, the keys' owner, and a setup of the network's own, or empty for `FIRST_SETUP`.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Config {
+    pub service: String,
+    pub owner: AccountNumber,
+    pub setup: String,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Created {

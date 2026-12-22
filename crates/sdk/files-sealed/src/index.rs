@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use error::Error;
-use files_contract::{BlobId, Node};
+use files_contract::{BlobId, NodeRow};
 use mls_view::mls_keys::Keys;
 
 use crate::{FilesHost, Held, Named, Opened, SEGMENT, fault};
@@ -89,16 +89,15 @@ fn text_of(bytes: &[u8], whole: bool) -> bool {
 async fn read_text<H: FilesHost>(
     host: &H,
     opened: &Opened<'_, H>,
-    at: Option<BlobId>,
     named: &Named,
 ) -> Result<Option<String>, Error> {
-    let (first, whole) = opened.read(host, at, named, SEGMENT).await?;
+    let (first, whole) = opened.read(host, named, SEGMENT).await?;
     if !text_of(&first, whole) {
         return Ok(None);
     }
     let bytes = match whole {
         true => first,
-        false => opened.read(host, at, named, u64::MAX).await?.0,
+        false => opened.read(host, named, u64::MAX).await?.0,
     };
     Ok(String::from_utf8(bytes).ok())
 }
@@ -113,14 +112,13 @@ impl Index {
         let mut changed = false;
         let mut dirs = vec![Vec::<String>::new()];
         while let Some(below) = dirs.pop() {
-            let (at, listed) = opened.list(host, &below).await?;
-            for named in listed {
+            for named in opened.list(host, &below).await? {
                 let mut names = below.clone();
                 names.push(named.name.clone());
                 let (dir, file) = match &named.entry.node {
-                    Node::Dir { .. } => (true, None),
-                    Node::File { file, .. } => (false, Some(*file)),
-                    Node::Symlink { .. } => continue,
+                    NodeRow::Dir { .. } => (true, None),
+                    NodeRow::File { file, .. } => (false, Some(*file)),
+                    NodeRow::Symlink { .. } => continue,
                 };
                 let was = kept.remove(&named.entry.path);
                 let text = match was {
@@ -129,7 +127,7 @@ impl Index {
                         changed = true;
                         match dir {
                             true => None,
-                            false => read_text(host, opened, at, &named).await?,
+                            false => read_text(host, opened, &named).await?,
                         }
                     }
                 };

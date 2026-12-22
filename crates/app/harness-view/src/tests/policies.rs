@@ -18,7 +18,7 @@ fn a_policy(id: u64, owner: u64, name: &str, write: Writers) -> ownership::Polic
 }
 
 fn scouts() -> Vec<u8> {
-    harness::tables::CONVERSATIONS.key(&SCOUT)
+    harness::owned_key(SCOUT)
 }
 
 fn owned(cx: &TestAppContext, records: Vec<Held>, policies: Vec<ownership::Policy>) {

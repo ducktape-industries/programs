@@ -40,7 +40,7 @@ pub(crate) fn answerers(
     let height = ctx.env().height;
     let next = rows.last().filter(|_| more).map(|(key, _)| {
         abi::encode(&store::Cursor {
-            height,
+            pin: 0,
             scope: scope.clone(),
             after: ANSWERED.key(key),
         })

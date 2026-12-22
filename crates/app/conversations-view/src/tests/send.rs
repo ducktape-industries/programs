@@ -181,14 +181,11 @@ fn a_block_that_moves_nothing_shown_redraws_nothing() {
         hears: false,
     });
     cx.run_until_parked();
-    for round in 0..3 {
+    for _ in 0..3 {
         let before = cx.renders();
-        cx.host()
-            .stream::<view::methods::Changes<conversations::Conversations>>()
-            .send(Some(view::methods::Change {
-                height: 10 + round,
-                keys: vec![conversations::tables::MESSAGES.key(&general.root_key())],
-            }));
+        moved(&mut cx);
+        cx.host().stand::<harness::Harness>().moved();
+        cx.host().stand::<Identity>().moved();
         cx.run_until_parked();
         assert_eq!(
             cx.renders(),
@@ -206,7 +203,7 @@ fn answers_that_come_back_the_same_redraw_nothing() {
     for row in talk.rows.borrow_mut().iter_mut() {
         row.root_key = general.root_key();
     }
-    let (mut cx, _view, _talk) = open_on(talk, |_| {});
+    let (mut cx, _view, _talk) = open_on(talk, |cx| cx.host().stands_none());
     let route = conversations::link::path(&general, None).join("/");
     cx.host().stream::<HostRoute>().send(route);
     cx.host().stream::<FramingGiven>().send(Framing {
@@ -237,7 +234,7 @@ fn answers_that_come_back_the_same_redraw_nothing() {
         let again = asked(&cx);
         assert!(
             before.iter().zip(&again).all(|(old, new)| new > old),
-            "a reopened link asks all four again: {before:?} then {again:?}"
+            "a host that stands no question asks all four again: {before:?} then {again:?}"
         );
         assert_eq!(
             cx.renders(),
@@ -279,7 +276,6 @@ fn a_new_message_builds_itself_and_the_row_that_gave_it_the_keyboards_place() {
 
 #[test]
 fn a_message_written_to_the_open_room_is_drawn() {
-    use conversations::tables::{HEADS, MESSAGES, ROOTS};
     let mut general = at();
     general.anchor.clear();
     let place = general.root_key();
@@ -298,16 +294,7 @@ fn a_message_written_to_the_open_room_is_drawn() {
             root_key: place.clone(),
             ..row(seq, 8, &said)
         });
-        cx.host()
-            .stream::<view::methods::Changes<conversations::Conversations>>()
-            .send(Some(view::methods::Change {
-                height: 10 + seq,
-                keys: vec![
-                    MESSAGES.key(&(place.clone(), seq)),
-                    ROOTS.key(&(place.clone(), seq)),
-                    HEADS.key(&general.resource.key()),
-                ],
-            }));
+        (cx.host().stand::<conversations::Conversations>()).moved();
         cx.run_until_parked();
         assert!(cx.has_text(&said), "{:?}", cx.texts());
     }
@@ -315,29 +302,35 @@ fn a_message_written_to_the_open_room_is_drawn() {
 
 #[test]
 fn a_head_that_moves_nothing_shown_draws_nothing() {
-    use conversations::tables::HEADS;
     let mut general = at();
     general.anchor.clear();
-    let talk = Talk::new();
+    let head = Rc::new(std::cell::Cell::new(3));
+    let (talk, newest) = (Talk::new(), head.clone());
     for row in talk.rows.borrow_mut().iter_mut() {
         row.root_key = general.root_key();
     }
-    let (mut cx, _view, talk) = open_on(talk, |_| {});
+    let answering = talk.clone();
+    let (mut cx, _view, _talk) = open_on(talk, move |cx| {
+        cx.host()
+            .handle::<Ask<conversations::Conversations>>(move |query| {
+                Ok(match query {
+                    conversations::Query::Heads { resources } => conversations::Reply::Heads(
+                        (resources.into_iter())
+                            .map(|resource| (resource, newest.get()))
+                            .collect(),
+                    ),
+                    query => answering.answer(query),
+                })
+            });
+    });
     let route = conversations::link::path(&general, None).join("/");
     cx.host().stream::<HostRoute>().send(route);
     cx.run_until_parked();
+    let node = cx.host().stand::<conversations::Conversations>();
     let drawn = cx.renders();
     for seq in 4..7u64 {
-        talk.rows.borrow_mut().push(MsgRow {
-            root_key: general.root_key(),
-            ..row(seq, 8, "a reply")
-        });
-        cx.host()
-            .stream::<view::methods::Changes<conversations::Conversations>>()
-            .send(Some(view::methods::Change {
-                height: 10 + seq,
-                keys: vec![HEADS.key(&general.resource.key())],
-            }));
+        head.set(seq);
+        node.moved();
         cx.run_until_parked();
         assert_eq!(cx.renders(), drawn, "the head is drawn nowhere");
     }
@@ -345,7 +338,6 @@ fn a_head_that_moves_nothing_shown_draws_nothing() {
 
 #[test]
 fn nobody_afar_to_name_draws_nothing_and_somebody_is_offered() {
-    use conversations::tables::HEADS;
     let mut general = at();
     general.anchor.clear();
     let afar = chat::FOREIGN | 1;
@@ -369,36 +361,25 @@ fn nobody_afar_to_name_draws_nothing_and_somebody_is_offered() {
     let route = conversations::link::path(&general, None).join("/");
     cx.host().stream::<HostRoute>().send(route);
     cx.run_until_parked();
-    let asked = |cx: &TestAppContext| {
-        (cx.host()
-            .requests::<Ask<conversations::Conversations>>()
-            .iter())
-        .filter(|query| matches!(query, conversations::Query::Nameable { .. }))
-        .count()
-    };
     let mut chief = person(afar, "chief");
     chief.control = identity::Control::Foreign {
         link: 1,
         account: 17,
     };
     let roster = [person(7, "eddy"), person(8, "ada"), chief];
-    cx.update(&view, |chat, _, _| {
+    cx.update(&view, |chat, _, cx| {
         chat.names = Loadable::Ready(conversations::view::Names::from_accounts(roster));
+        cx.notify();
     });
-    let hear = |cx: &mut TestAppContext, keys: Vec<Vec<u8>>| {
-        let (before, drawn) = (asked(cx), cx.renders());
-        cx.host()
-            .stream::<view::methods::Changes<conversations::Conversations>>()
-            .send(Some(view::methods::Change { height: 10, keys }));
+    cx.run_until_parked();
+    let node = cx.host().stand::<conversations::Conversations>();
+    let hear = |cx: &mut TestAppContext| {
+        let drawn = cx.renders();
+        node.moved();
         cx.run_until_parked();
-        assert!(asked(cx) > before, "who may be named is asked");
         cx.renders() - drawn
     };
-    let a_block = vec![HEADS.key(&general.resource.key())];
-    assert_eq!(hear(&mut cx, a_block.clone()), 0, "nobody is offered");
+    assert_eq!(hear(&mut cx), 0, "nobody is offered");
     seated.borrow_mut().push(afar);
-    cx.update(&view, |chat, _, _| {
-        crate::room::room_of(chat).afar = Loadable::Idle
-    });
-    assert_eq!(hear(&mut cx, a_block), 1, "somebody is offered");
+    assert_eq!(hear(&mut cx), 1, "somebody is offered");
 }

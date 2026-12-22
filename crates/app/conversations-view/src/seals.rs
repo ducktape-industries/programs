@@ -8,7 +8,6 @@ use view::prelude::*;
 use crate::Conversation;
 use crate::composer::{Target, Upload};
 use crate::delivery::{Attempt, Stage};
-use crate::heard::Heard;
 use crate::words;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,57 +43,62 @@ impl Conversation {
         (self.room.as_ref()).is_some_and(|room| self.unsealed(&room.id))
     }
 
-    pub(crate) fn reread_seal(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {
-        let place = self.room_id();
-        let (group, sealing) = asks(&place);
-        let moved = heard.touches(&group) || heard.touches(&sealing);
-        if moved & self.room.is_some() {
-            self.read_seal(&place, cx);
+    pub(crate) fn follow_seal(&mut self, place: &str, cx: &mut Context<Self>) {
+        let is_followed = (self.room.as_ref()).is_none_or(|room| room.seal_followed.is_some());
+        if is_followed {
+            return;
+        }
+        self.forget_seals();
+        let resource = crate::place::resource(place);
+        let key = resource.key();
+        self.asking_seal(&key);
+        let following = cx.keep(
+            move |_, reading| seal_of(reading.host(), resource.clone()),
+            move |chat, read, cx| chat.seal_landed(&key, read, cx),
+        );
+        if let Some(room) = &mut self.room {
+            room.seal_followed = Some(following);
         }
     }
 
-    pub(crate) fn read_seal(&mut self, place: &str, cx: &mut Context<Self>) {
+    fn read_seal(&mut self, place: &str, cx: &mut Context<Self>) {
         let resource = crate::place::resource(place);
         let key = resource.key();
-        self.seals.asked += 1;
-        let number = self.seals.asked;
-        self.seals.out.insert(key.clone(), number);
-        let (group, sealing) = asks(place);
-        let host = cx.host();
-        let read = async move {
-            let grouped = host.query(group).await?.is_some();
-            let sealed_rooms = host.query(sealing).await?;
-            let sealed_to_peers = (sealed_rooms.iter()).any(|(room, _)| *room == resource);
-            Ok::<Seal, Error>(match grouped || sealed_to_peers {
-                true => Seal::Sealed,
-                false => Seal::Open,
-            })
-        };
-        cx.land(read, move |chat, read, cx| {
+        let number = self.asking_seal(&key);
+        cx.land(seal_of(cx.host(), resource), move |chat, read, cx| {
             let is_the_newest = chat.seals.out.get(&key) == Some(&number);
-            if !is_the_newest {
-                return;
+            if is_the_newest {
+                chat.seal_landed(&key, read, cx);
             }
-            chat.seals.out.remove(&key);
-            let held = chat.seals.known.get(&key).copied();
-            match read {
-                Ok(seal) => {
-                    chat.seals.known.insert(key.clone(), seal);
-                }
-                Err(refusal) => cx.log_refused("whether the conversation is sealed", &refusal),
-            }
-            let still_held = held.is_some() & (chat.seals.known.get(&key).copied() == held);
-            if still_held {
-                return;
-            }
-            chat.seal_read(&key, cx);
-            chat.forget_seals();
-            cx.notify();
         })
         .detach();
     }
 
-    pub(crate) fn forget_seals(&mut self) {
+    fn asking_seal(&mut self, resource: &str) -> u64 {
+        self.seals.asked += 1;
+        (self.seals.out).insert(resource.to_owned(), self.seals.asked);
+        self.seals.asked
+    }
+
+    fn seal_landed(&mut self, resource: &str, read: Result<Seal, Error>, cx: &mut Context<Self>) {
+        self.seals.out.remove(resource);
+        let held = self.seals.known.get(resource).copied();
+        match read {
+            Ok(seal) => {
+                self.seals.known.insert(resource.to_owned(), seal);
+            }
+            Err(refusal) => cx.log_refused("whether the conversation is sealed", &refusal),
+        }
+        let still_held = held.is_some() & (self.seals.known.get(resource).copied() == held);
+        if still_held {
+            return;
+        }
+        self.seal_read(resource, cx);
+        self.forget_seals();
+        cx.notify();
+    }
+
+    fn forget_seals(&mut self) {
         let open = crate::place::resource(&self.room_id()).key();
         let stands = |place: &String, seal: &mut Seal| (*place == open) | (*seal == Seal::Sealed);
         self.seals.known.retain(stands);
@@ -210,18 +214,18 @@ impl Conversation {
     }
 }
 
-fn asks(
-    place: &str,
-) -> (
-    conversations_contract::ask::Group,
-    conversations_contract::ask::Sealing,
-) {
-    let resource = crate::place::resource(place);
+async fn seal_of(host: Host, resource: conversations_contract::Resource) -> Result<Seal, Error> {
     let group = conversations_contract::ask::Group {
         resource: resource.clone(),
     };
     let sealing = conversations_contract::ask::Sealing {
-        resources: vec![resource],
+        resources: vec![resource.clone()],
     };
-    (group, sealing)
+    let grouped = host.query(group).await?.is_some();
+    let sealed_rooms = host.query(sealing).await?;
+    let sealed_to_peers = (sealed_rooms.iter()).any(|(room, _)| *room == resource);
+    Ok(match grouped || sealed_to_peers {
+        true => Seal::Sealed,
+        false => Seal::Open,
+    })
 }

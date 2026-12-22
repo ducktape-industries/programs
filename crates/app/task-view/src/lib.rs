@@ -1,6 +1,6 @@
 //! Tasks: a section per status, each newest first and its rows items over bars on one time axis,
 //! and the task picked: its head with its brief, NOW and every link under its kind, each read in
-//! place, over its conversation, where its steps stand as rows, read again whenever task writes.
+//! place, over its conversation, where its steps stand as rows.
 mod detail;
 mod event;
 mod notifier;
@@ -20,20 +20,19 @@ mod words;
 
 use std::collections::{BTreeSet, HashMap};
 
-use ::task_contract::tables::{BRIEFS, COUNTS, LINK_KINDS, LINKS, PARTICIPANTS, STEPS, TASKS};
 use conversations_contract::frame::{
     LANDED, Landed, ROWS, Rows, RowsAsk, THREAD_OPEN, ThreadOpened,
 };
 use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::methods::{
-    ChainHeads, Change, FrameAnswer, FrameAnswering, HostRoute, HostSession, HostShowing,
-    HostTitle, LinkWindow, Session,
+    ChainHeads, FrameAnswer, FrameAnswering, HostRoute, HostSession, HostShowing, HostTitle,
+    LinkWindow, Session,
 };
 use view::prelude::*;
 
 pub use crate::notifier::TaskTitles;
-use crate::read::{Written, links_of, links_page, people_page, read_brief, read_head, steps_page};
+use crate::read::{links_page, people_page, read_brief, read_head, steps_page};
 pub use crate::river::Period;
 view::export_notifier!(TaskTitles);
 use crate::sections::Folded;
@@ -77,6 +76,8 @@ pub struct Tasks {
     pub(crate) sessions: sessions::Sessions,
     #[serde(skip)]
     pub(crate) rows_rev: u64,
+    #[serde(skip)]
+    rows_told: Option<u32>,
     #[serde(skip)]
     pub(crate) talk: crate::rows::Held,
     #[serde(skip)]
@@ -191,9 +192,8 @@ impl<T> Held<T> {
 }
 
 impl<T: Clone + PartialEq + 'static> Listed<T> {
-    fn newest_first<F, K: Ord>(
-        ask: impl Fn(Option<Vec<u8>>) -> F + 'static,
-        key: impl Fn(&T) -> K + 'static,
+    fn new<F>(
+        ask: impl Fn(&Reading, Option<Vec<u8>>) -> F + 'static,
         at: impl Fn(&mut Tasks) -> Option<&mut Paged<T, Tasks>> + 'static,
         cx: &mut Context<Tasks>,
     ) -> Listed<T>
@@ -201,12 +201,8 @@ impl<T: Clone + PartialEq + 'static> Listed<T> {
         F: Future<Output = Result<(Vec<T>, Option<Vec<u8>>), Error>> + 'static,
     {
         Listed {
-            pages: Paged::newest_first(ask, key, at, cx),
+            pages: Paged::new(ask, at, cx),
         }
-    }
-
-    fn put(&mut self, held: impl Fn(&T) -> bool, row: Option<T>, cx: &mut Context<Tasks>) -> bool {
-        self.pages.put(held, row, cx)
     }
 
     pub(crate) fn pages_mut(&mut self) -> &mut Paged<T, Tasks> {
@@ -224,8 +220,7 @@ impl<T: Clone + PartialEq + 'static> Listed<T> {
     }
 
     fn more(&mut self, cx: &mut Context<Tasks>) {
-        let held = self.pages.rows().len();
-        self.pages.show(held..held + 1, cx);
+        self.pages.more(cx);
     }
 
     fn reread(&mut self, cx: &mut Context<Tasks>) {
@@ -305,22 +300,6 @@ impl View for Tasks {
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
-        cx.follow_reads::<::task_contract::Contract>(
-            &[
-                &TASKS,
-                &COUNTS,
-                &BRIEFS,
-                &LINKS,
-                &LINK_KINDS,
-                &STEPS,
-                &PARTICIPANTS,
-            ],
-            |view, change, cx| match change {
-                Ok(change) => view.task_moved(change, cx),
-                Err(refused) => cx.log_refused("task's changes", &refused),
-            },
-        )
-        .detach();
         cx.follow::<ChainHeads>((), |view, head, cx| match head {
             Ok(head) => view.ticked(head.time, cx),
             Err(refused) => cx.log_refused("the chain's heads", &refused),
@@ -355,94 +334,35 @@ impl Tasks {
         cx.notify();
     }
 
-    fn task_moved(&mut self, change: Option<Change>, cx: &mut Context<Self>) {
-        let Some(change) = change else {
-            return self.reread(cx);
-        };
-        let written = Written::of(&change.keys);
-        if !written.tasks.is_empty() {
-            self.tasks_written(written.tasks.iter().copied().collect(), cx);
-        }
-        if written.counts {
-            self.reread_counts(cx);
-        }
-        let Some(task) = self.opened else {
-            return;
-        };
-        if written.tasks.contains(&task) {
-            self.reread_head(cx);
-        }
-        if written.briefs.contains(&task) {
-            self.reread_brief(cx);
-        }
-        let links: Vec<String> = (written.links.iter())
-            .filter(|(at, _)| *at == task)
-            .map(|(_, link)| link.clone())
-            .collect();
-        if !links.is_empty() {
-            self.links_written(task, links, cx);
-        }
-        if let Some(people) = &mut self.people {
-            let joined = written.people.iter().filter(|(at, _)| *at == task);
-            for account in joined.map(|(_, account)| *account) {
-                people.put(|held| *held == account, Some(account), cx);
-            }
-        }
-        if written.steps.contains(&task) {
-            self.rows_rev += 1;
-            cx.notify();
-        }
-    }
-
-    fn links_written(&mut self, task: u32, links: Vec<String>, cx: &mut Context<Self>) {
-        let host = cx.host();
-        cx.spawn(async move |view, cx| {
-            let read = links_of(host, task, links.clone()).await;
-            let _ = view.update(cx, |view, cx| view.links_landed(task, &links, read, cx));
-        })
-        .detach();
-    }
-
-    fn links_landed(
-        &mut self,
-        task: u32,
-        links: &[String],
-        read: Result<Vec<(String, Option<String>)>, Error>,
-        cx: &mut Context<Self>,
-    ) {
-        let found = match read {
-            Ok(found) => found,
-            Err(refused) => return cx.log_refused("the links a block wrote", &refused),
-        };
-        let still_open = self.opened == Some(task);
-        let Some(held) = self.links.as_mut().filter(|_| still_open) else {
-            return;
-        };
-        for link in links {
-            let row = found.iter().find(|(at, _)| at == link).cloned();
-            held.put(|(at, _)| at == link, row, cx);
-        }
-    }
-
     pub(crate) fn reread_task(&mut self, cx: &mut Context<Self>) {
         self.reread_head(cx);
         self.reread_brief(cx);
     }
 
     fn reread_head(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
+        cx.reread_then(
             self,
             |view| &mut view.task,
-            |view, cx| read_head(cx.host(), view.opened),
+            |view, reading| read_head(reading.host(), view.opened),
             Self::reread_head,
+            Self::steps_counted,
         );
+    }
+
+    fn steps_counted(&mut self, _: &mut Context<Self>) {
+        let steps = self.opened_task().map(|task| task.steps);
+        let told = std::mem::replace(&mut self.rows_told, steps);
+        let moved = told.is_some() && told != steps;
+        if moved {
+            self.rows_rev += 1;
+        }
     }
 
     fn reread_brief(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
             |view| &mut view.brief,
-            |view, cx| read_brief(cx.host(), view.opened),
+            |view, reading| read_brief(reading.host(), view.opened),
             Self::reread_brief,
         );
     }
@@ -458,17 +378,13 @@ impl Tasks {
         let Some(task) = self.opened else {
             return;
         };
-        let host = cx.host();
-        self.links = Some(Listed::newest_first(
-            move |after| links_page(host.clone(), task, after),
-            |link: &(String, Option<String>)| std::cmp::Reverse(link.0.clone()),
+        self.links = Some(Listed::new(
+            move |reading, after| links_page(reading.host(), task, after),
             |view: &mut Tasks| view.links.as_mut().map(Listed::pages_mut),
             cx,
         ));
-        let host = cx.host();
-        self.people = Some(Listed::newest_first(
-            move |after| people_page(host.clone(), task, after),
-            |account: &u64| std::cmp::Reverse(*account),
+        self.people = Some(Listed::new(
+            move |reading, after| people_page(reading.host(), task, after),
             |view: &mut Tasks| view.people.as_mut().map(Listed::pages_mut),
             cx,
         ));
@@ -489,6 +405,7 @@ impl Tasks {
             self.renaming = (self.renaming.take()).filter(|renaming| Some(renaming.task) == task);
             self.landing = None;
             self.rows_rev += 1;
+            self.rows_told = None;
             *self.task = Loadable::Idle;
             *self.brief = Loadable::Idle;
             self.reread_task(cx);

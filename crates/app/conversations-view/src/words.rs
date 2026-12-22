@@ -309,7 +309,6 @@ pub(crate) const FILE_FAILED: &str = "Couldn’t read the file";
 pub(crate) const FILE_MISSING: &str = "Missing from files";
 pub(crate) const NOT_LANDED: &str =
     "No block took the upload in time: remove it and attach it again";
-pub(crate) const FILES_MOVED: &str = "files blocks, for the pictures not there yet";
 
 pub(crate) fn uploading((sent, all): (u64, u64)) -> String {
     let percent = match all {

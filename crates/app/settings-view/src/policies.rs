@@ -1,8 +1,7 @@
 //! What the Policies pane's presses do: its reads (the reader's policies, and the items on one
 //! policy for its Remove and Move sheets), its sheets, and each op it sends the ownership program.
 //! A refusal lands on the sheet it came from.
-use ownership_contract::{Contract as Ownership, Party, Scope, Writers};
-use view::methods::Change;
+use ownership_contract::{Party, Scope, Writers};
 use view::prelude::*;
 
 use crate::queries::{self, Found};
@@ -16,52 +15,21 @@ impl Settings {
 
     pub(crate) fn refresh_policies(&mut self, cx: &mut Context<Self>) {
         let Some(owner) = self.owner() else {
-            *self.holdings = Loadable::Idle;
+            self.holdings = Reread::default();
             return;
         };
         cx.reread(
             self,
             |view| &mut view.holdings,
-            move |_, cx| policy_view::holdings(cx.host(), owner),
+            |_, reading| policy_view::holdings(reading.host(), owner),
             Self::refresh_policies,
         );
     }
 
     pub(crate) fn policies_reseated(&mut self, cx: &mut Context<Self>) {
-        *self.holdings = Loadable::Idle;
+        self.holdings = Reread::default();
         self.policy_sheet = None;
         if self.section == Section::Policies {
-            self.refresh_policies(cx);
-        }
-    }
-
-    pub(crate) fn ownership_moved(&mut self, change: Option<Change>, cx: &mut Context<Self>) {
-        if self.shown() != Section::Policies {
-            return;
-        }
-        let Some(owner) = self.owner() else {
-            return;
-        };
-        let touched = match change {
-            None => true,
-            Some(change) => [
-                ownership_contract::Query::Policies {
-                    owner: owner.clone(),
-                    page: ownership_contract::PageRequest::every(),
-                },
-                ownership_contract::Query::Defaults {
-                    owner: owner.clone(),
-                    page: ownership_contract::PageRequest::every(),
-                },
-                ownership_contract::Query::Open {
-                    owner: owner.clone(),
-                },
-                ownership_contract::Query::OnlyMe { owner },
-            ]
-            .iter()
-            .any(|query| change.touches::<Ownership, _>(query)),
-        };
-        if touched {
             self.refresh_policies(cx);
         }
     }
@@ -73,14 +41,22 @@ impl Settings {
         match &sheet {
             PolicySheet::Edit(id) => self.policy_form = self.form_for(*id),
             PolicySheet::Remove(id) | PolicySheet::Move(id) => {
-                let work = policy_view::items(cx.host(), *id);
-                self.policy_items = Loadable::Idle;
-                cx.load(self, work, |view| &mut view.policy_items);
+                self.policy_items = Reread::default();
+                self.read_policy_items(*id, cx);
             }
             PolicySheet::Actions(_) | PolicySheet::Default(_) => {}
         }
         self.policy_sheet = Some(sheet);
         cx.notify();
+    }
+
+    fn read_policy_items(&mut self, policy: u64, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |view| &mut view.policy_items,
+            |_, reading| policy_view::items(reading.host(), policy),
+            move |view, cx| view.read_policy_items(policy, cx),
+        );
     }
 
     fn form_for(&self, id: Option<u64>) -> PolicyForm {
@@ -119,7 +95,7 @@ impl Settings {
         if !self.policy_write.busy {
             self.policy_write = Form::default();
         }
-        self.policy_items = Loadable::Idle;
+        self.policy_items = Reread::default();
         cx.notify();
     }
 
@@ -256,7 +232,7 @@ impl Settings {
         pending.problem = None;
         cx.notify();
         let from = self.policy_sheet.clone();
-        let ask = cx.host().ask::<Submit<Ownership>>(op);
+        let ask = cx.host().ask::<Submit<ownership_contract::Contract>>(op);
         cx.land(ask, move |view, result, cx| {
             let problem = design::failure(&result);
             let landed = problem.is_none();

@@ -11,6 +11,8 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use identity_contract::AccountNumber;
 pub use store::{PageRequest, PageResponse};
 
+pub const OWNED: [&str; 1] = [<state::Service as store::Kind>::KIND];
+
 pub const CATALOG_BASE: &str = "catalog:";
 pub const HTTP: &str = "http";
 pub const RELAY: &str = "relay";
@@ -240,40 +242,24 @@ pub enum Query {
     #[tool_query(description = "One open request, or null once it is over. expiry names the scheduled run that would end it, or the largest number when its caller named no wait.", example = crate::tools::request)]
     Request { id: u64 } = 2,
     #[ask(Reply::Service(Option<RegisteredService>))]
-    #[reads(state::SERVICES)]
     #[tool_query(description = "One registered service: its owner (the party ownership records as its row's owner, which a Transfer moves; for a row ownership never recorded, the account that registered it), the nodes assigned to it and the block it was registered, or null.", example = crate::tools::service)]
     Service { name: String } = 4,
     #[ask(Reply::Services(PageResponse<RegisteredService>))]
-    #[reads(state::SERVICES)]
     #[tool_query(description = "Every registered service, a page at a time.", example = crate::tools::services)]
     Services { page: PageRequest },
     #[ask(Reply::Sender(Option<AccountNumber>))]
     #[tool_query(description = "The account an open request was sent as, or null.", example = crate::tools::sender)]
     Sender { id: u64 },
     #[ask(Reply::Endpoint(Option<Endpoint>))]
-    #[reads(state::ENDPOINTS)]
     #[tool_query(description = "A service's endpoint: the code id it names, the grants a node's egress placement needs to answer it and the base its requests go under, or null for none, which no node answers (http alone needs none).", example = crate::tools::endpoint)]
     Endpoint { service: String },
     #[ask(Reply::Coded(PageResponse<String>))]
-    #[reads(state::CODED)]
     #[tool_query(description = "The services whose endpoint is the code a blob id names, a page at a time.", example = crate::tools::coded)]
     Coded { code: BlobId, page: PageRequest },
     #[ask(Reply::ServingPage(PageResponse<Vec<u8>>))]
-    #[reads(
-        state::SERVERS,
-        state::SERVICES,
-        state::RESERVED_NODES,
-        state::ENDPOINTS
-    )]
     #[tool_query(description = "The nodes that may answer a service now, by key, a page at a time: each runs egress on halo with every grant the service's endpoint needs, and is admitted by its Servers or named by its Assign list (the vote's for http, relay and crosspond). Read from halo as it is asked, so it is always where egress runs now. A page may hold fewer keys than its limit and still have next.", example = crate::tools::serving_page)]
     ServingPage { service: String, page: PageRequest },
     #[ask(Reply::Servers(Option<Servers>))]
-    #[reads(
-        state::SERVERS,
-        state::SERVICES,
-        state::RESERVED_NODES,
-        state::ENDPOINTS
-    )]
     #[tool_query(description = "Who may serve a service: nobody, anyone, or the keys whose identity account an ownership policy admits; null for a service still on its Assign key list (Service's nodes). A service with neither answers anyone while it has an endpoint (any node that runs egress with the grants it needs) and nobody while it has none, as http, relay and crosspond do until the vote sets them. Refused for a name not registered, but for http, relay and crosspond.", example = crate::tools::servers)]
     Servers { service: String },
     #[ask(Reply::Injects(Vec<Inject>))]
@@ -306,8 +292,6 @@ impl program::Interface for Contract {
     type Query = Query;
     type Reply = Reply;
 }
-
-pub mod tables {}
 
 #[test]
 fn op_variants_follow_the_roles_order() {

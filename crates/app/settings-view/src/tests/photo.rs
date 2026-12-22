@@ -38,16 +38,11 @@ fn active() -> identity::Life {
     identity::Life::Active { keys: Vec::new() }
 }
 
-fn card(cx: &mut TestAppContext, props: &StreamSender<HostSession>, avatar: Option<abi::BlobId>) {
-    cards(cx, props, avatar, scout());
+fn card(cx: &mut TestAppContext, avatar: Option<abi::BlobId>) {
+    cards(cx, avatar, scout());
 }
 
-fn cards(
-    cx: &mut TestAppContext,
-    props: &StreamSender<HostSession>,
-    avatar: Option<abi::BlobId>,
-    agent: identity::Account,
-) {
+fn cards(cx: &mut TestAppContext, avatar: Option<abi::BlobId>, agent: identity::Account) {
     cx.host().handle::<Query<Identity>>(move |q| {
         Ok(match q {
             identity::Query::Get { number: 7 } => {
@@ -74,13 +69,7 @@ fn cards(
             q => panic!("unexpected query: {q:?}"),
         })
     });
-    props.send(Session {
-        signer: "abcd".into(),
-        account: Some(7),
-        endpoint: "http://127.0.0.1:19001".into(),
-        ..Session::default()
-    });
-    cx.run_until_parked();
+    identity_moves(cx);
 }
 
 fn picks(cx: &mut TestAppContext, bytes: Vec<u8>, press: &str) {
@@ -131,8 +120,8 @@ fn sets(cx: &TestAppContext, set: identity::Op) {
 
 #[test]
 fn a_picked_picture_is_cut_and_saved_as_the_avatar_with_the_bio_kept() {
-    let (mut cx, props) = seated("ready", false);
-    card(&mut cx, &props, None);
+    let mut cx = fixture("ready", false);
+    card(&mut cx, None);
     assert!(cx.find("settings/photo/remove").is_none(), "no picture yet");
     picks(&mut cx, png(600, 400), "settings/photo/change");
     assert!(cx.find("settings/photo").is_some(), "the crop sheet opens");
@@ -166,9 +155,9 @@ fn a_picked_picture_is_cut_and_saved_as_the_avatar_with_the_bio_kept() {
 
 #[test]
 fn remove_photo_takes_the_picture_off_and_keeps_the_bio() {
-    let (mut cx, props) = seated("ready", false);
+    let mut cx = fixture("ready", false);
     cx.host().handle::<BlobGet>(|_| Ok(Some(png(8, 8))));
-    card(&mut cx, &props, held());
+    card(&mut cx, held());
     let read = format!("sha256:{}", "09".repeat(32));
     assert_eq!(cx.host().requests::<BlobGet>(), [read], "the picture, once");
     let set = identity::Op::SetProfile {
@@ -184,8 +173,8 @@ fn remove_photo_takes_the_picture_off_and_keeps_the_bio() {
 
 #[test]
 fn a_manager_saves_an_agents_picture_with_the_agents_bio_kept() {
-    let (mut cx, props) = seated("ready", false);
-    cards(&mut cx, &props, None, scouting(None, active()));
+    let mut cx = fixture("ready", false);
+    cards(&mut cx, None, scouting(None, active()));
     cx.simulate_click("settings/nav/agents");
     assert!(cx.find("settings/agents/12/photo/remove").is_none());
     picks(&mut cx, png(300, 300), "settings/agents/12/photo/change");
@@ -205,9 +194,9 @@ fn a_manager_saves_an_agents_picture_with_the_agents_bio_kept() {
 
 #[test]
 fn an_agents_refused_removal_says_why_beside_the_agent_alone() {
-    let (mut cx, props) = seated("ready", false);
+    let mut cx = fixture("ready", false);
     cx.host().handle::<BlobGet>(|_| Ok(Some(png(8, 8))));
-    cards(&mut cx, &props, held(), scouting(held(), active()));
+    cards(&mut cx, held(), scouting(held(), active()));
     cx.host()
         .refuse::<Submit<Identity>>("unauthorized", "account 7 does not manage account 12");
     cx.simulate_click("settings/nav/agents");
@@ -223,14 +212,9 @@ fn an_agents_refused_removal_says_why_beside_the_agent_alone() {
 
 #[test]
 fn a_revoked_agent_is_not_listed_and_offers_no_photo() {
-    let (mut cx, props) = seated("ready", false);
+    let mut cx = fixture("ready", false);
     cx.host().handle::<BlobGet>(|_| Ok(Some(png(8, 8))));
-    cards(
-        &mut cx,
-        &props,
-        None,
-        scouting(held(), identity::Life::Revoked),
-    );
+    cards(&mut cx, None, scouting(held(), identity::Life::Revoked));
     cx.simulate_click("settings/nav/agents");
     assert!(cx.find("settings/agents/12/label").is_none());
     for press in ["change", "remove"] {
@@ -241,9 +225,9 @@ fn a_revoked_agent_is_not_listed_and_offers_no_photo() {
 
 #[test]
 fn on_a_phone_an_agents_sheet_changes_and_removes_its_picture() {
-    let (mut cx, props) = seated("ready", false);
+    let mut cx = fixture("ready", false);
     cx.host().handle::<BlobGet>(|_| Ok(Some(png(8, 8))));
-    cards(&mut cx, &props, None, scouting(held(), active()));
+    cards(&mut cx, None, scouting(held(), active()));
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);
     cx.simulate_click("settings/strip/agents");
@@ -280,8 +264,8 @@ fn on_a_phone_an_agents_sheet_changes_and_removes_its_picture() {
 
 #[test]
 fn a_file_that_is_no_picture_opens_nothing_and_says_so() {
-    let (mut cx, props) = seated("ready", false);
-    card(&mut cx, &props, None);
+    let mut cx = fixture("ready", false);
+    card(&mut cx, None);
     picks(&mut cx, b"not a picture".to_vec(), "settings/photo/change");
     assert!(cx.find("settings/photo").is_none());
     assert!(cx.has_text("That file isn’t a picture this app can open."));
@@ -289,8 +273,8 @@ fn a_file_that_is_no_picture_opens_nothing_and_says_so() {
 
 #[test]
 fn cancel_closes_the_sheet_and_puts_nothing() {
-    let (mut cx, props) = seated("ready", false);
-    card(&mut cx, &props, None);
+    let mut cx = fixture("ready", false);
+    card(&mut cx, None);
     picks(&mut cx, png(200, 200), "settings/photo/change");
     assert!(
         cx.find("settings/photo/zoom").is_none(),

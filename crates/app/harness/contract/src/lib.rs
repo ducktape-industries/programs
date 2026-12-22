@@ -6,20 +6,16 @@ mod context_shares;
 pub mod conversation_link;
 pub mod envelope;
 mod examples;
-mod external;
 mod let_go;
 mod meter;
-mod model_change;
 mod network_context;
 pub mod notice;
 mod owed;
-mod payloads;
 mod post_facts;
 mod public_activity;
 mod reading;
 mod replies;
 mod rooms;
-mod rows;
 mod sessions;
 mod state;
 mod tools;
@@ -29,49 +25,34 @@ mod wire;
 pub use ::program::{BlobId, Principal};
 pub use body::Body;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use channels::{BY_CHANNEL, BoundConversation, INHERITED, InChannel, OPEN_AT, ThreadPlace};
+pub use channels::{BoundConversation, InChannel, ThreadPlace};
 pub use config::{Config, Malformed, Pin, ServerTool, Settings, Thinking};
 pub use context_shares::{ContextKind, ContextReport, ContextShare, FrameShare, ToolShare};
 pub use conversation_link::{conversation_of, conversation_path};
 pub use envelope::{Closed, Envelope, HeardInput, HeardWhy, Named, Spot, Via};
-pub use external::{EXTERNAL, EXTERNAL_AGENTS};
 pub use identity_contract::{AccountNumber, Standing};
 pub use let_go::Waited;
-pub use meter::{HOURS, MeterRow};
-pub use model_change::CHANGES;
+pub use meter::MeterRow;
 pub use model_contract::Event;
 pub use network_context::ContextPiece;
 pub use notice::{CallSaid, HarnessNotice, MissingEntry, PromptHunk, RoomRules, UnansweredCall};
 pub use notifications_contract::Change;
 pub use op::Op;
 pub use owed::Owed;
-pub use payloads::Payloads;
 pub use post_facts::{PostDetails, PostFacts, PostTurn};
 pub use public_activity::{
-    Activity, ActivityState, ActivityTool, Mark, PartsWritten, PostedWork, TurnSoFar, Working,
-    WorkingTurn, marked_row, marks_in_parts_written,
+    Activity, ActivityState, ActivityTool, Mark, PostedWork, Working, WorkingTurn,
 };
 pub use reading::{quoted, unescaped, unescaped as result_text};
 pub use replies::{PartialDelta, Piece, PieceAt, grown_partial, text, text_mut};
 pub use rooms::{address_of, of, thread_at};
-pub use rows::Rows;
-pub use state::{
-    ACTIVITY_CALLS, ACTIVITY_ORIGINS, ACTIVITY_PARTS, ACTIVITY_PLACES, ACTIVITY_POSTS,
-    ACTIVITY_TURNS, ALSO, ANSWERED, ARMED, BOOKED, BOOKINGS, BOUND, BY_AGENT, Binding,
-    CALL_POSITIONS, CALLS, CARRIED, CONVERSATIONS, CURRENT, Conversations, EXTENSIONS,
-    FINAL_ERRORS, FLIGHTS, FRAMES, Flight, GATEWAYS, HELD, HELD_PARTS, HELD_ROOMS,
-    INHERITED_THROUGH, LAST, LAST_TURNS, MODEL_ASKS, MODEL_KEPT, ModelAsk, NOT_OVER, OPEN_BY_AGENT,
-    OWNERS, PARTIALS, PIECES, PLACES, POST_ORIGINS, POST_PLACES, POST_THINKING, POST_TURNS,
-    PROVIDER_MODELS, PROVIDER_WINDOWS, REPLIES, RETRIES, ROUTES, Retry, SEALED_ANSWERS, STREAMING,
-    TALLIES, THREADS, TOPICS, WAITING, WAITS, WITHHELD, Written, written,
-};
-pub use store::{PageRequest, PageResponse};
+pub use state::{CONVERSATIONS, Conversations};
+pub use store::{PageRequest, PageResponse, PageRows};
 pub use tools::UntilArgs;
 pub use usage::{
-    AgentUsageStat, BY_MODEL, BY_THREAD, COMPLETE, FILL_DONE, HOURLY, PROVIDERS, RECORDS, REQUESTS,
-    STATS, Summed, ThreadHour, Timing, UsageByAgent, UsageCause, UsageEgress, UsageFacet,
-    UsageFacets, UsageHour, UsageKey, UsageKind, UsagePage, UsageRecord, UsageStat, UsageStatRow,
-    UsageStats, UsageSum, UsageTool, facet_of, facets, hour_key, hour_of, named,
+    AgentUsageStat, FacetName, Summed, ThreadHour, Timing, UsageByAgent, UsageCause, UsageEgress,
+    UsageFacet, UsageFacets, UsageHour, UsageKind, UsageNames, UsagePage, UsageRecord, UsageStat,
+    UsageStatRow, UsageStats, UsageSum, UsageTool, cause_code, facets, named,
 };
 pub use wire::{
     CALL_CLOSED_EARLY, CALL_MAY_RUN, SYSTEM_CHANGED, SYSTEM_RESTORED, harness_model, heard_words,
@@ -79,11 +60,11 @@ pub use wire::{
     summary_words,
 };
 
-pub mod tables {
-    pub use crate::state::CONVERSATIONS;
-}
-
 pub const PROGRAM: &str = "ducktape-industries/harness";
+
+pub fn owned_key(agent: AccountNumber) -> Vec<u8> {
+    state::CONVERSATIONS.key(&agent)
+}
 
 #[allow(deprecated)]
 pub mod op {
@@ -1250,6 +1231,15 @@ pub struct Session {
     pub window: Window,
 }
 
+/// What an agent's conversations are doing now, as numbers.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Conversing {
+    pub open: u64,
+    pub asking: Vec<u64>,
+    pub newest: Option<u64>,
+    pub last_time: Option<u64>,
+}
+
 /// Which conversations `SessionRows` answers.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum SessionsOf {
@@ -1518,61 +1508,49 @@ pub enum Query {
     #[tool_query(description = "What harness resolves for an agent: its manager, standing, config path, the config and its model or what is wrong with them, and its current conversation. The config holds the keys harness routes on; Settings answers every key the configuration file sets.", example = examples::agent)]
     Agent { agent: AccountNumber },
     #[ask(Reply::Thread(Option<ThreadRow>))]
-    #[reads(state::THREADS)]
     #[tool_query(description = "One conversation's row: its agent, manager, place, whether it's asking or idle, and its frame count.", example = examples::thread)]
     Thread { thread: u64 },
     #[ask(Reply::Threads(PageResponse<ThreadRow>))]
-    #[reads(state::BY_AGENT, state::THREADS)]
     #[tool_query(description = "An agent's conversations, newest first.", example = examples::threads)]
     Threads {
         agent: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::Frames(PageResponse<Frame>))]
-    #[reads(state::FRAMES)]
     #[tool_query(description = "A conversation's frames in order: posts heard, turns with what the model said and its tool calls, results, notices.", example = examples::frames)]
     Frames { thread: u64, page: PageRequest },
     #[ask(Reply::Held(Vec<Body>))]
-    #[reads(state::HELD)]
     #[tool_query(description = "The inputs a conversation holds behind its running loop.", example = examples::held)]
     Held { thread: u64 },
     #[ask(Reply::Calls(PageResponse<CallRow>))]
-    #[reads(state::CALLS)]
     #[tool_query(description = "A conversation's tool calls with their state.", example = examples::calls)]
     Calls { thread: u64, page: PageRequest },
     #[ask(Reply::Tools(Vec<ToolInfo>))]
     #[tool_query(description = "Every tool harness offers its models: name, description, input schema and whether it writes.", example = examples::tools)]
     Tools,
     #[ask(Reply::Thread(Option<ThreadRow>))]
-    #[reads(state::PLACES, state::THREADS)]
     #[tool_query(description = "The conversation an agent's input from a place (chat/<channel> or chat/<channel>/<root>) last reached.", example = examples::thread_at)]
     ThreadAt { agent: AccountNumber, place: String },
     #[ask(Reply::Withheld(Vec<WithheldFrame>))]
-    #[reads(state::WITHHELD, state::FRAMES)]
     #[tool_query(description = "The inputs left out of a conversation's model view because the request was too long, by frame.", example = examples::withheld)]
     Withheld { thread: u64 } = 10,
     #[ask(Reply::Partial(Option<Partial>))]
-    #[reads(state::PARTIALS, state::PIECES)]
     #[tool_query(description = "The reply a model is streaming into a conversation now, or null.", example = examples::partial)]
     Partial { thread: u64 },
     /// the line the thread's agent last set with `thread_topic`, if it set one
     #[ask(Reply::Topic(Option<String>))]
-    #[reads(state::TOPICS)]
     #[tool_query(description = "The line a conversation's agent last set with thread_topic, or null.", example = examples::topic)]
     Topic { thread: u64 },
     #[ask(Reply::Threads(PageResponse<ThreadRow>))]
-    #[reads(state::BOUND, state::THREADS)]
     #[tool_query(description = "An agent's conversations bound to a place.", example = examples::bound)]
     Bound {
         agent: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::Tally(Tally))]
-    #[reads(state::TALLIES, state::FRAMES)]
     #[tool_query(description = "A conversation's token and cost tally so far.", example = examples::tally)]
     Tally { thread: u64 },
     #[ask(Reply::Frames(PageResponse<Frame>))]
-    #[reads(state::FRAMES)]
     #[tool_query(description = "A conversation's frames from seq from on.", example = examples::frames_from)]
     FramesFrom {
         thread: u64,
@@ -1580,61 +1558,42 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Call(Option<CallRow>))]
-    #[reads(state::CALLS)]
     #[tool_query(description = "One tool call of a conversation, by its id, or null.", example = examples::call)]
     Call { thread: u64, call: String },
     #[ask(Reply::Bookings(PageResponse<Booking>))]
-    #[reads(state::BOOKED, state::BOOKINGS)]
     #[tool_query(description = "The runs an agent booked.", example = examples::bookings)]
     Bookings {
         agent: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::Booking(Option<Booking>))]
-    #[reads(state::BOOKINGS)]
     #[tool_query(description = "One booked run by entry, and what it did once it ran, or null.", example = examples::booking)]
     Booking { entry: u64 },
     #[ask(Reply::Waits(PageResponse<WaitRow>))]
-    #[reads(state::WAITING, state::WAITS, state::ARMED)]
     #[tool_query(description = "An agent's waits, open and ended.", example = examples::waits)]
     Waits {
         agent: AccountNumber,
         page: PageRequest,
     } = 22,
     #[ask(Reply::Wait(Option<WaitRow>))]
-    #[reads(state::WAITS, state::ARMED)]
     #[tool_query(description = "One wait by id and how it ended, or null.", example = examples::wait)]
     Wait { wait: u64 } = 23,
     #[ask(Reply::Waits(PageResponse<WaitRow>))]
-    #[reads(state::ARMED, state::WAITS)]
     #[tool_query(description = "The waits armed on one conversation.", example = examples::armed)]
     Armed { thread: u64, page: PageRequest },
     #[ask(Reply::Agent(Option<AgentSetup>))]
     #[tool_query(description = "Agent, with the system prompt left out: what a list of agents needs of each.", example = examples::card)]
     Card { agent: AccountNumber },
     #[ask(Reply::Route(Option<Route>))]
-    #[reads(state::ROUTES)]
     #[tool_query(description = "The service and account a conversation's model calls go to, or null.", example = examples::route)]
     Route { thread: u64 } = 27,
     #[ask(Reply::Routes(PageResponse<Routed>))]
-    #[reads(state::ROUTES)]
     #[tool_query(description = "Every conversation's route.", example = examples::routes)]
     Routes { page: PageRequest },
     #[ask(Reply::Answerers(PageResponse<Answerer>))]
-    #[reads(state::ANSWERED)]
     #[tool_query(description = "Which service and account answered each turn and summary of a conversation, newest first, and whether it moved there.", example = examples::answerers)]
     Answerers { thread: u64, page: PageRequest },
     #[ask(Reply::Wakes(Vec<Wake>))]
-    #[reads(
-        state::THREADS,
-        state::FLIGHTS,
-        state::MODEL_ASKS,
-        state::RETRIES,
-        state::ARMED,
-        state::STREAMING,
-        state::BOOKED,
-        state::BOOKINGS
-    )]
     #[tool_query(description = "What will wake a conversation again (an unseen input harness will ask the model with, not a result of a turn that ended on a wait, a turn, open calls, a call in flight, a retry, a settle window, a wait, a stream, a booking, an agent it handed the turn to by a tag, whose answer hands it back); none means nothing will.", example = examples::wakes)]
     Wakes { thread: u64 },
     #[ask(Reply::AgentTools(AgentTools))]
@@ -1644,14 +1603,12 @@ pub enum Query {
     #[tool_query(description = "Every agent harness runs, as a list of agents draws each: its setup without the system prompt, how many conversations it has open and closed, when one last moved, its newest and each open one asking with their topics, and how many accounts model holds ready for its provider.", example = examples::cards)]
     Cards { page: PageRequest },
     #[ask(Reply::FinalErrors(PageResponse<FinalError>))]
-    #[reads(state::FINAL_ERRORS)]
     #[tool_query(description = "An agent's conversations whose model asks go unanswered: each input that ends in a final error, and each busy retry once its backoff reaches egress's wait for one request, with its newest error, that error's notice frame, the block the run of them began, and how many came in a row; a conversation leaves the list at its next answered turn or once it is closed.", example = examples::final_errors)]
     FinalErrors {
         agent: AccountNumber,
         page: PageRequest,
     } = 35,
     #[ask(Reply::Conversations(PageResponse<Conversation>))]
-    #[reads(state::BY_AGENT, state::THREADS, state::TOPICS, state::TALLIES)]
     #[tool_query(description = "An agent's conversations, newest first, each with its topic and its token and cost tally as harness keeps it, in one read; a conversation not tallied yet answers null, and AdoptTallies tallies those.", example = examples::conversations)]
     Conversations {
         agent: AccountNumber,
@@ -1661,26 +1618,15 @@ pub enum Query {
     #[tool_query(description = "Card, as one conversation runs it: its agent's setup without the system prompt, with the model, max_tokens, thinking, compact_at, provider and service the conversation keeps from when it started laid over the agent's front matter, and that model's route and window; null for no such conversation.", example = examples::thread_card)]
     ThreadCard { thread: u64 } = 42,
     #[ask(Reply::ConversationModels(PageResponse<ConversationModel>))]
-    #[reads(state::BY_AGENT, state::MODEL_KEPT, state::PROVIDER_WINDOWS)]
     #[tool_query(description = "An agent's conversations, newest first, each with the model settings it keeps from when it started (model, max_tokens, thinking, compact_at, provider, service) and the window harness learned for that model; kept is null for one that keeps none yet, which runs on its agent's front matter.", example = examples::conversation_models)]
     ConversationModels {
         agent: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::LastTurn(Option<u64>))]
-    #[reads(state::LAST_TURNS)]
     #[tool_query(description = "The block of a conversation's newest turn, its model's own output: a heard post, a tool result, a notice or a summary never moves it; null for one with no turn since harness began keeping it.", example = examples::last_turn)]
     LastTurn { thread: u64 },
     #[ask(Reply::Sessions(PageResponse<Session>))]
-    #[reads(
-        state::BY_AGENT,
-        state::OPEN_BY_AGENT,
-        state::THREADS,
-        state::TOPICS,
-        state::TALLIES,
-        state::MODEL_KEPT,
-        state::PROVIDER_WINDOWS
-    )]
     #[tool_query(description = "An agent's conversations of one status, newest first, each with its topic, its tally, the model it keeps and that model's window: live (the default: running, stuck or idle), running (asking, no input held), stuck (asking with input held), idle (open and not asking), closed or all. Every page holds only conversations of that status, 20 unless the page names a limit; live, running, stuck and idle read only the open ones, so no closed history fills their pages.", example = examples::sessions)]
     Sessions {
         agent: AccountNumber,
@@ -1688,27 +1634,11 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::ModelChange(Option<ModelChange>))]
-    #[reads(model_change::CHANGES)]
     #[tool_query(
         description = "The latest in-place model change request and its pending, prepared, applied or failed outcome."
     )]
     ModelChange { thread: u64 },
     #[ask(Reply::Activity(PageResponse<Activity>))]
-    #[reads(
-        state::ACTIVITY_PLACES,
-        state::ACTIVITY_ORIGINS,
-        state::BOUND,
-        state::THREADS,
-        state::RETRIES,
-        state::FINAL_ERRORS,
-        state::ARMED,
-        state::PARTIALS,
-        state::PIECES,
-        state::CALLS,
-        state::ACTIVITY_CALLS,
-        state::CALL_POSITIONS,
-        state::POST_PLACES
-    )]
     #[tool_query(description = "Public activity of conversations in a chat channel: preparation, outgoing public answer, tool outcomes and actual waits, without model reasoning, tool inputs or results. Page and tool_limit bound the returned slice; continuations retrieve more.", example = examples::activity)]
     Activity {
         channel: String,
@@ -1716,28 +1646,12 @@ pub enum Query {
         tool_limit: Option<u64>,
     },
     #[ask(Reply::ActivityTools(PageResponse<ActivityTool>))]
-    #[reads(state::CALLS, state::ACTIVITY_CALLS, state::THREADS)]
     #[tool_query(description = "A page of public tool identities and outcomes for one conversation's current activity, without tool inputs or results; follow its continuation for more.", example = examples::activity_tools)]
     ActivityTools {
         conversation: u64,
         page: PageRequest,
     },
     #[ask(Reply::Activity(PageResponse<Activity>))]
-    #[reads(
-        state::ACTIVITY_PLACES,
-        state::ACTIVITY_ORIGINS,
-        state::BOUND,
-        state::THREADS,
-        state::RETRIES,
-        state::FINAL_ERRORS,
-        state::ARMED,
-        state::PARTIALS,
-        state::PIECES,
-        state::CALLS,
-        state::ACTIVITY_CALLS,
-        state::CALL_POSITIONS,
-        state::POST_PLACES
-    )]
     #[tool_query(description = "Current public work in one chat place: thinking or the current running tool and public answer text. Only active conversations in this channel and optional thread are selected before paging; no private model text, tool inputs or results.", example = examples::current_work)]
     CurrentWork {
         channel: String,
@@ -1745,22 +1659,6 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::PostedWork(PageResponse<PostedWork>))]
-    #[reads(
-        state::ACTIVITY_PLACES,
-        state::ACTIVITY_ORIGINS,
-        state::BOUND,
-        state::THREADS,
-        state::RETRIES,
-        state::FINAL_ERRORS,
-        state::ARMED,
-        state::PARTIALS,
-        state::PIECES,
-        state::CALLS,
-        state::ACTIVITY_CALLS,
-        state::CALL_POSITIONS,
-        state::POST_PLACES,
-        state::ACTIVITY_POSTS
-    )]
     #[tool_query(description = "Current public work and its latest successful post identity in one chat place: thinking or the current running tool and public answer text. Only active conversations in this channel and optional thread are selected before paging; no private model text, tool inputs or results.", example = examples::posted_work)]
     PostedWork {
         channel: String,
@@ -1768,16 +1666,6 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::PostFacts(PageResponse<PostFacts>))]
-    #[reads(
-        state::POST_ORIGINS,
-        state::POST_TURNS,
-        state::THREADS,
-        state::CURRENT,
-        state::BY_AGENT,
-        state::BOUND,
-        state::TOPICS,
-        external::EXTERNAL
-    )]
     #[tool_query(description = "Recorded origin and answering-turn model, usage and context for the requested successful chat message ids, a page at a time, each with the place its conversation is bound to (null for an unbound one), whether that conversation is its agent's current one, and its topic. Unknown posts are omitted; a streamed post whose turn has not recorded yet has no turn facts. Anyone may read. No transcript or tool payloads.", example = examples::post_facts)]
     PostFacts {
         messages: Vec<String>,
@@ -1786,7 +1674,6 @@ pub enum Query {
     #[tool_query(description = "One read tool call of a conversation, run as a read: harness asks `$reads` for it, so the member the epoch assigns runs the tool off the block path. It answers the call's result text JSON-escaped (what goes between the quotes of a JSON string) as plain UTF-8 bytes, not as a Reply, so the blob the member puts of it is a request part as it stands; a read the tool refuses answers that refusal.", example = examples::tool)]
     Tool { thread: u64, call: String },
     #[ask(Reply::Usage(UsagePage))]
-    #[reads(usage::RECORDS, usage::COMPLETE)]
     #[tool_query(
         description = "Timestamped model and execution evidence for an agent in [from,to), in milliseconds since Unix epoch. Pages contain records, not lifetime totals. Model tokens belong to the response, never to each tool it produced. Unknown summary usage and duration remain unavailable. Anyone may."
     )]
@@ -1797,7 +1684,6 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::UsageEgress(PageResponse<UsageEgress>))]
-    #[reads(usage::egress::REQUESTS, usage::RECORDS)]
     #[tool_query(
         description = "A page of actual HTTP egress requests for the usage record execution identity. No request bodies or response payloads. Answer time measures the request round trip, not completion of work accepted by a streaming service. Unknown status/outcome stays unavailable. Anyone may."
     )]
@@ -1807,7 +1693,6 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Meter(PageResponse<MeterRow>))]
-    #[reads(meter::HOURS)]
     #[tool_query(
         description = "Tokens each conversation spent in one UTC hour (hours since the Unix epoch: a time in milliseconds divided by 3600000), as input, output, cache read and cache write; every agent's, or one agent's. Attributed model answers and reported summary usage, added as harness records them. Anyone may."
     )]
@@ -1817,7 +1702,6 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::UsageHours(PageResponse<UsageHour>))]
-    #[reads(usage::hours::BY_MODEL, usage::hours::PROVIDERS)]
     #[tool_query(
         description = "Reported model tokens summed per hour, per agent and model, over the hours that meet [from,to) in milliseconds since Unix epoch, oldest hour first: each with its call count and the model's provider once a conversation's kept model named it. Summaries count under their model. Anyone may."
     )]
@@ -1827,7 +1711,6 @@ pub enum Query {
         page: PageRequest,
     } = 57,
     #[ask(Reply::UsageThreadHours(PageResponse<ThreadHour>))]
-    #[reads(usage::hours::BY_THREAD)]
     #[tool_query(
         description = "One agent's reported model tokens summed per hour and conversation over the hours that meet [from,to) in milliseconds since Unix epoch, oldest hour first, each with its call count. Anyone may."
     )]
@@ -1838,7 +1721,6 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::UsageStats(UsageStats))]
-    #[reads(usage::stats::STATS, usage::stats::FILL_DONE, usage::COMPLETE)]
     #[tool_query(
         description = "One agent's usage summed over the UTC hours that meet [from,to) in milliseconds since Unix epoch: overall, or per model, tool, egress service and method, failure reason or conversation (facets). Each sum counts responses and their tokens, summaries, tool runs, refusals, retries, model failures and egress requests with their outcomes, statuses and durations (count, total and a spread of slots for percentiles). With step (a whole number of hours) the sums are split into buckets of step from the hour of from, oldest first, a page holding at most limit buckets (whole days of a bucket read from day sums); without it, one sum per facet over the range, the most tokens then the most calls first. complete says every record saved before the stats began is in them. spreads true keeps each timing's spread of slots; left out or false, every spread comes back empty and its count and total stand. A page at a time. Anyone may."
     )]
@@ -1852,7 +1734,6 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::UsageCalls(UsagePage))]
-    #[reads(usage::RECORDS, usage::COMPLETE)]
     #[tool_query(
         description = "One agent's usage records in [from,to) in milliseconds since Unix epoch, newest first, those of one facet (a model, tool, egress service and method, failure reason or conversation) or all. A page walks at most limit records, so it may hold fewer, or none, and still have next. Anyone may."
     )]
@@ -1864,7 +1745,6 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Context(Option<ContextReport>))]
-    #[reads(state::THREADS, state::FRAMES, state::WITHHELD)]
     #[tool_query(description = "What fills a conversation's context now, in tokens, from its frames since its last summary: each measured call's prompt grew over the one before by the turn before it (its output tokens) and the frames between them (the rest, split by size), and the conversation's own measure (measured) closes the last growth. A reply that took several passes (server tools) is no measuring point: its frames join the next growth; a prompt that fell starts the measuring again. start is the prompt measuring starts from less the frames it carried (the system prompt and tool list); frames after the last call (unsent) and those before measuring starts are estimated at the tokens per byte measured on the others; other is what no frame accounts for. Answers the tokens by kind and by tool, and the largest frames, at most largest of them; null for no such conversation. Anyone may.", example = examples::context)]
     Context { thread: u64, largest: u32 },
     #[tool_query(description = "One network_query call of a conversation read back from its program's reply: harness asks `$reads` to query that program itself, so harness is not on that query's stack and the program may ask harness in turn, then asks this of `$reads` with the reply's blob. It answers the reply read back to JSON, JSON-escaped as plain UTF-8 bytes as Tool does; a call that asks no other program, or a reply not held, is refused.", example = examples::replied)]
@@ -1874,24 +1754,15 @@ pub enum Query {
         reply: BlobId,
     },
     #[ask(Reply::ProviderModels(PageResponse<ProviderModel>))]
-    #[reads(state::PROVIDER_MODELS)]
     #[tool_query(description = "The models a provider listed when ListModels last asked it, by id, each with the name it gives; empty until one asks. A provider never says when it takes a new model, so send ListModels first to choose from what it lists now; a configuration may name a model off the list.", example = examples::provider_models)]
     ProviderModels { provider: String, page: PageRequest } = 64,
     #[ask(Reply::ChannelTallies(PageResponse<InChannel>))]
-    #[reads(
-        channels::BY_CHANNEL,
-        state::THREADS,
-        state::TALLIES,
-        state::INHERITED_THROUGH,
-        channels::INHERITED
-    )]
     #[tool_query(description = "Every conversation, of any agent, bound to each of the chat channels named, by channel then conversation, each with its agent and its token and cost tally: what it spent itself, the frames a branch copied left out (null for one not tallied yet, or a branch IndexChannels has not split yet), a page at a time. Anyone may.", example = examples::channel_tallies)]
     ChannelTallies {
         channels: Vec<String>,
         page: PageRequest,
     },
     #[ask(Reply::ThreadPlaces(PageResponse<ThreadPlace>))]
-    #[reads(state::THREADS)]
     #[tool_query(description = "For each conversation named, its agent and the chat channel it was opened bound to (null for one opened unbound, such as an agent's canonical conversation), a page at a time; a conversation that does not exist is left out. Anyone may.", example = examples::thread_places)]
     ThreadPlaces {
         conversations: Vec<u64>,
@@ -1905,19 +1776,15 @@ pub enum Query {
         wire: Wire,
     },
     #[ask(Reply::Gateway(Option<Gateway>))]
-    #[reads(state::GATEWAYS)]
     #[tool_query(description = "A sealed model gateway (SetGateway): its egress service, the key a turn is sealed to, and the model it asks; or null.", example = examples::gateway)]
     Gateway { name: String },
     #[ask(Reply::Gateways(PageResponse<Gateway>))]
-    #[reads(state::GATEWAYS)]
     #[tool_query(description = "Every sealed model gateway, by name.", example = examples::gateways)]
     Gateways { page: PageRequest },
     #[ask(Reply::SealedAnswer(Option<SealedAnswer>))]
-    #[reads(state::SEALED_ANSWERS)]
     #[tool_query(description = "The last answer a sealed gateway gave a conversation kept outside harness (Ask): its number in the conversation, the one-time key of the turn it answers, the gateway's status, and its body as the gateway sealed it, or why the gateway gave none (status 502); or null.", example = examples::sealed_answer)]
     SealedAnswer { thread: u64 },
     #[ask(Reply::UsageByAgent(UsageByAgent))]
-    #[reads(usage::stats::STATS, usage::stats::FILL_DONE, usage::COMPLETE)]
     #[tool_query(
         description = "Every agent's usage summed over the UTC hours that meet [from,to) in milliseconds since Unix epoch, one row per agent by account number: the overall sum UsageStats answers for one agent, its timings without their spread of slots. A page walks at most limit agents, so it may hold fewer rows (an agent with nothing in the range is left out) and still have next. complete says every record saved before the stats began is in them. Anyone may."
     )]
@@ -1927,83 +1794,44 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::FinalErrors(PageResponse<FinalError>))]
-    #[reads(state::FINAL_ERRORS)]
     #[tool_query(
         description = "Every agent's conversations whose model asks go unanswered, by agent then conversation: the rows FinalErrors answers for one agent, a page at a time. Anyone may."
     )]
     AllFinalErrors { page: PageRequest },
     #[ask(Reply::Extensions(Vec<Extension>))]
-    #[reads(state::EXTENSIONS)]
     #[tool_query(
         description = "The programs harness tells as a conversation's frames settle (SetExtensions), each with its deliver prefix."
     )]
     Extensions,
     #[ask(Reply::Inherited(u64))]
-    #[reads(state::INHERITED_THROUGH)]
     #[tool_query(
         description = "The last frame a conversation inherited from the one it forked (ForkThread): its own frames come after it. 0 for one that inherited none. Anyone may."
     )]
     Inherited { thread: u64 },
     #[ask(Reply::WaitsNotOver(WaitsNotOver))]
-    #[reads(state::NOT_OVER, state::WAITS)]
     #[tool_query(
         description = "An agent's waits not over yet, on any of its conversations: how many, and the newest of them. Anyone may."
     )]
     WaitsNotOver { agent: AccountNumber } = 76,
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
-    #[reads(state::PLACES, state::THREADS, state::TOPICS)]
     #[tool_query(
         description = "The plain-text label of each harness link path a reader shows, a page at a time: an agent's name, or its conversation's topic at a place or by its number (`<agent>/~<conversation>`). Anyone may.",
         example = examples::link_previews
     )]
     LinkPreviews(::store::labels::LinkPreviews),
     #[ask(Reply::Working(PageResponse<Working>))]
-    #[reads(
-        state::ACTIVITY_PLACES,
-        state::ACTIVITY_ORIGINS,
-        state::BOUND,
-        state::ALSO,
-        state::THREADS,
-        state::RETRIES,
-        state::FINAL_ERRORS,
-        state::ARMED,
-        state::PARTIALS,
-        state::PIECES,
-        state::CALLS,
-        state::ACTIVITY_CALLS,
-        state::CALL_POSITIONS,
-        state::POST_PLACES
-    )]
     #[tool_query(description = "Who is working now at one conversation, in it or in any thread under it: each active conversation's agent, the place it answers (its root is the message it answers; none answers the conversation itself), whether it is preparing, running a tool or writing a post, and that post's text so far. Waiting, retrying and stopped conversations are left out before paging; no private model text, tool inputs or results.", example = examples::working)]
     Working {
         at: ::conversations_contract::Address,
         page: PageRequest,
     },
     #[ask(Reply::Working(PageResponse<Working>))]
-    #[reads(
-        state::ACTIVITY_PARTS,
-        state::ACTIVITY_PLACES,
-        state::ACTIVITY_ORIGINS,
-        state::BOUND,
-        state::ALSO,
-        state::THREADS,
-        state::RETRIES,
-        state::FINAL_ERRORS,
-        state::ARMED,
-        state::PARTIALS,
-        state::PIECES,
-        state::CALLS,
-        state::ACTIVITY_CALLS,
-        state::CALL_POSITIONS,
-        state::POST_PLACES
-    )]
     #[tool_query(description = "Who is working now at the parts of one resource (a page's blocks, say), every part at once: the rows Working answers at each part of it, in part order. The resource's own conversation is Working's to answer.", example = examples::working_in_parts)]
     WorkingInParts {
         resource: ::conversations_contract::Resource,
         page: PageRequest,
     },
     #[ask(Reply::Owners(Option<::ownership_contract::GroupId>))]
-    #[reads(state::OWNERS)]
     #[tool_query(
         description = "The ownership group SetOwners named as the network's owners group, or null while none is. Anyone may."
     )]
@@ -2012,101 +1840,39 @@ pub enum Query {
     #[tool_query(description = "One agent as a list of agents draws it, the card `Cards` pages through: its setup without the system prompt, how many conversations it has open and closed, when one last moved, its newest and each open one asking with their topics, and how many accounts model holds ready for its provider; null for an account that is no agent harness runs.", example = examples::agent_card)]
     AgentCard { agent: AccountNumber },
     #[ask(Reply::WorkingOf(Vec<Working>))]
-    #[reads(
-        state::ACTIVITY_PLACES,
-        state::ACTIVITY_ORIGINS,
-        state::BOUND,
-        state::ALSO,
-        state::THREADS,
-        state::RETRIES,
-        state::FINAL_ERRORS,
-        state::ARMED,
-        state::PARTIALS,
-        state::PIECES,
-        state::CALLS,
-        state::ACTIVITY_CALLS,
-        state::CALL_POSITIONS,
-        state::POST_PLACES
-    )]
     #[tool_query(description = "Working for the conversations asked alone, in conversation order: each one placed at the conversation at that is working there now, as Working shows it. A reader holding Working puts these in place of the rows it holds of them, and drops the ones asked that are not answered.", example = examples::working_of)]
     WorkingOf {
         at: ::conversations_contract::Address,
         conversations: Vec<u64>,
     },
     #[ask(Reply::BoundPlaces(Option<BoundPlaces>))]
-    #[reads(state::THREADS, state::BOUND, state::ALSO)]
     #[tool_query(description = "Every place a conversation is bound to: the place it was opened bound to (null for one opened unbound, such as an agent's canonical conversation) and a page of the places Bind and BindFor added since, each keyed as harness hears it. null for a conversation that does not exist. Anyone may.", example = examples::bound_places)]
     BoundPlaces {
         conversation: u64,
         page: PageRequest,
     },
     #[ask(Reply::WorkingTurns(Vec<WorkingTurn>))]
-    #[reads(state::ACTIVITY_TURNS)]
     #[tool_query(description = "How far each conversation asked has got in its current turn, in conversation order: how many tools it has called and what the last one does, in the words its tool gives itself (a tool file's `doing`), or its name when it gives none. A conversation that has called no tool this turn is left out. Anyone may.", example = examples::working_turns)]
     WorkingTurns { conversations: Vec<u64> },
     #[ask(Reply::Marks(PageResponse<Mark>))]
-    #[reads(
-        state::ACTIVITY_PLACES,
-        state::ACTIVITY_ORIGINS,
-        state::BOUND,
-        state::ALSO,
-        state::THREADS,
-        state::RETRIES,
-        state::FINAL_ERRORS,
-        state::ARMED,
-        state::CALLS,
-        state::ACTIVITY_CALLS,
-        state::CALL_POSITIONS,
-        state::POST_PLACES
-    )]
-    #[tool_query(description = "Working's rows without the post's text: who is working now at one conversation, in it or in any thread under it, each active conversation's agent, the place it answers and whether it is preparing, running a tool or writing a post. marks_written names what a block moved of them; a block that only grows a post's text moves none.", example = examples::marks)]
+    #[tool_query(description = "Working's rows without the post's text: who is working now at one conversation, in it or in any thread under it, each active conversation's agent, the place it answers and whether it is preparing, running a tool or writing a post. A block that only grows a post's text moves none of them.", example = examples::marks)]
     Marks {
         at: ::conversations_contract::Address,
         page: PageRequest,
     },
     #[ask(Reply::MarksOf(Vec<Mark>))]
-    #[reads(
-        state::ACTIVITY_PLACES,
-        state::ACTIVITY_ORIGINS,
-        state::BOUND,
-        state::ALSO,
-        state::THREADS,
-        state::RETRIES,
-        state::FINAL_ERRORS,
-        state::ARMED,
-        state::CALLS,
-        state::ACTIVITY_CALLS,
-        state::CALL_POSITIONS,
-        state::POST_PLACES
-    )]
     #[tool_query(description = "WorkingOf's rows without the post's text: the conversations asked alone, in conversation order, each placed at the conversation at that is working there now.", example = examples::marks_of)]
     MarksOf {
         at: ::conversations_contract::Address,
         conversations: Vec<u64>,
     },
     #[ask(Reply::Marks(PageResponse<Mark>))]
-    #[reads(
-        state::ACTIVITY_PARTS,
-        state::ACTIVITY_PLACES,
-        state::ACTIVITY_ORIGINS,
-        state::BOUND,
-        state::ALSO,
-        state::THREADS,
-        state::RETRIES,
-        state::FINAL_ERRORS,
-        state::ARMED,
-        state::CALLS,
-        state::ACTIVITY_CALLS,
-        state::CALL_POSITIONS,
-        state::POST_PLACES
-    )]
     #[tool_query(description = "WorkingInParts's rows without the post's text: who is working now at the parts of one resource, every part at once, in part order.", example = examples::marks_in_parts)]
     MarksInParts {
         resource: ::conversations_contract::Resource,
         page: PageRequest,
     },
     #[ask(Reply::PartialSince(Option<PartialDelta>))]
-    #[reads(state::PARTIALS, state::PIECES, state::REPLIES)]
     #[tool_query(description = "The reply a model is streaming into a conversation after what a reader holds: the reply's number, its head without text and a page of the text pieces after after, each block's first piece marked starts; every piece when after is null or names an earlier reply. grown_partial folds an answer onto what the reader holds. null when no reply streams.", example = examples::partial_since)]
     PartialSince {
         thread: u64,
@@ -2120,7 +1886,6 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Carried(PageResponse<CarriedOp>))]
-    #[reads(state::CARRIED)]
     #[tool_query(
         description = "The ops the command of a workspace call sent as its agent, under the conversation's tool call that routed the call (thread and call), oldest first, a page at a time: each one's block, the workspace call, its program and op, and what it answered or why it was refused. Anyone may."
     )]
@@ -2136,17 +1901,6 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::PostDetails(PageResponse<PostDetails>))]
-    #[reads(
-        state::POST_ORIGINS,
-        state::POST_TURNS,
-        state::POST_THINKING,
-        state::THREADS,
-        state::CURRENT,
-        state::BY_AGENT,
-        state::BOUND,
-        state::TOPICS,
-        external::EXTERNAL
-    )]
     #[tool_query(description = "The public PostFacts for the requested message ids plus the thinking effort requested for each recorded answer, a page at a time. Off is explicit; null means no recorded setting, including older or unfinished answers. Unknown posts are omitted. Anyone may read.", example = examples::post_details)]
     PostDetails {
         messages: Vec<String>,
@@ -2156,67 +1910,64 @@ pub enum Query {
     #[tool_query(description = "Every key an agent's settings file (its configuration's TOML front matter) sets, as the file reads at the head, each key it leaves out at its default. The guide's section The settings file says what each key does and takes. null for an account harness runs no agent for, or a file that does not read as settings (Agent says why). Anyone may.", example = examples::settings)]
     Settings { agent: AccountNumber },
     #[ask(Reply::BoundHere(PageResponse<BoundConversation>))]
-    #[reads(
-        channels::OPEN_AT,
-        state::THREADS,
-        state::MODEL_KEPT,
-        state::ARMED,
-        state::WAITS
-    )]
     #[tool_query(description = "Every open conversation, of any agent, bound to one place (a chat room, or any resource's conversation such as a task's), by conversation, each with its agent, what it is asking, the block it opened at, the time of its last activity, the model it keeps (null until a turn keeps one) and the first wait armed on it (null for none): what works there and what rests, a page at a time. A conversation leaves the list as it closes. Anyone may.", example = examples::bound_here)]
     BoundHere {
         at: ::conversations_contract::Address,
         page: PageRequest,
     },
     #[ask(Reply::BoundHere(PageResponse<BoundConversation>))]
-    #[reads(state::THREADS, state::MODEL_KEPT, state::ARMED, state::WAITS)]
     #[tool_query(description = "How each open conversation named stands, as BoundHere answers it, wherever it is bound: its agent, what it is asking, the block it opened at, its last activity's time, the model it keeps and the first wait armed on it, a page at a time; a conversation that is closed or does not exist is left out. For a reader that holds conversations by their links rather than by a place. Anyone may.", example = examples::standing_of)]
     StandingOf {
         conversations: Vec<u64>,
         page: PageRequest,
     },
     #[ask(Reply::StandingAt(PageResponse<(String, BoundConversation)>))]
-    #[reads(
-        channels::OPEN_AT,
-        state::THREADS,
-        state::MODEL_KEPT,
-        state::ARMED,
-        state::WAITS
-    )]
     #[tool_query(description = "Every open conversation bound to what each duck:// link names, as its program's link hook says (a task, a page, a change), beside that link: BoundHere's rows for many places in one read, by link then conversation, a page at a time. A link to a chat room answers none, since a room is where agents talk, not a thing one works on (BoundHere answers it); nor does a link to a message or to nothing. Anyone may.", example = examples::standing_at)]
     StandingAt {
         links: Vec<String>,
         page: PageRequest,
     },
     #[ask(Reply::MayStart(bool))]
-    #[reads(state::CONVERSATIONS, state::OWNERS)]
     #[tool_query(description = "Whether account may start a fresh conversation for agent (NewThread), as harness judges that op: the agent itself always may; otherwise its manager, for a program agent a member of the owners group, or, where a program fills the access role, whom the agent's conversation list there names; and once its manager claims the conversations, only whom that row's policy admits. For anyone but the agent itself the same answer holds for ForkThread; an agent's own fork, once its conversations are claimed, is that policy's to decide, which this does not say. It says who may, not whether the agent has one to start from. Anyone may.", example = examples::may_start)]
     MayStart {
         agent: AccountNumber,
         account: AccountNumber,
     },
     #[ask(Reply::SessionRows(PageResponse<SessionRow>))]
-    #[reads(
-        state::BY_AGENT,
-        state::OPEN_BY_AGENT,
-        state::THREADS,
-        state::TOPICS,
-        state::TALLIES,
-        state::MODEL_KEPT,
-        state::PROVIDER_WINDOWS,
-        state::BOUND,
-        state::ALSO,
-        state::FINAL_ERRORS
-    )]
     #[tool_query(description = "Conversations as a list draws them: each row Sessions answers, with whether the conversation is bound to a place and the error its model asks go unanswered with, null while they are answered. Listed answers an agent's conversations of one status, newest first, 20 a page unless the page names a limit. Named answers the ones named by number, of any agent, in the order named, a page at a time; one that does not exist is left out. A reader that holds a list reads by number only the conversations a block wrote. Anyone may.", example = examples::session_rows)]
     SessionRows { of: SessionsOf, page: PageRequest },
     #[ask(Reply::UsageStats(UsageStats))]
-    #[reads(usage::stats::STATS, usage::stats::FILL_DONE, usage::COMPLETE)]
     #[tool_query(description = "Usage sums named one by one: for each, an agent, one facet (all its records, or those of one model, tool, egress service and method, failure reason or conversation) and the milliseconds since Unix epoch [from,to) whose UTC hours it is summed over. Answers one row for each sum in the order asked, equal to the row UsageStats answers for that facet over those hours; a facet with no records there answers a stat of zeros. spreads and complete read as UsageStats reads them, a page at a time. A reader that holds usage sums reads again only the ones a block wrote. Anyone may.", example = examples::usage_sums)]
     UsageSums {
         sums: Vec<UsageSum>,
         spreads: Option<bool>,
         page: PageRequest,
+    },
+    #[ask(Reply::Agents(PageRows<AccountNumber>))]
+    #[tool_query(description = "Which accounts are agents: each one whose script calls harness, and each one harness keeps an external agent's conversations for, by number alone, a page at a time. AgentCard draws one of them and Cards draws them all; this moves only when an agent is made or taken back, so a reader that keeps a list of agents current follows it and, for each, Card and Conversing. Anyone may.", example = examples::agents)]
+    Agents { page: PageRequest },
+    #[ask(Reply::Conversing(Conversing))]
+    #[tool_query(description = "What an agent's conversations are doing now, as numbers: how many are open, which of those wait on a model (newest first), its newest conversation, open or closed, and when one of the open ones or the newest last moved. SessionRows with Named draws the ones named, and ConversationsOpened counts them all: a reader that keeps this current is told no conversation it does not draw. An agent with none answers zeros and nulls. Anyone may.", example = examples::conversing)]
+    Conversing { agent: AccountNumber },
+    #[ask(Reply::ConversationsOpened(u64))]
+    #[tool_query(description = "How many conversations an agent has opened, open and closed ones: it moves only when it opens one. Anyone may.", example = examples::conversations_opened)]
+    ConversationsOpened { agent: AccountNumber },
+    #[ask(Reply::SessionNumbers(PageRows<u64>))]
+    #[tool_query(description = "The numbers of an agent's conversations of one status, newest first, as Sessions orders and pages them, 20 a page unless the page names a limit. For Live, Closed and All it moves only when one opens or closes, so a reader that keeps a list current follows it and SessionRows with Named for each one it draws. Anyone may.", example = examples::session_numbers)]
+    SessionNumbers {
+        agent: AccountNumber,
+        status: SessionStatus,
+        page: PageRequest,
+    },
+    #[ask(Reply::UsageNames(UsageNames))]
+    #[tool_query(description = "Which facets of one kind (models, tools, egress services and methods, failure reasons, conversations) an agent has usage under in the UTC hours that meet [from,to), milliseconds since Unix epoch, by name in the order UsageFacet sorts, a page at a time: after names the last one read. UsageSums sums the ones named. It names no height, so it moves only when a new one is used. Anyone may.", example = examples::usage_names)]
+    UsageNames {
+        agent: u64,
+        from: u64,
+        to: u64,
+        facets: UsageFacets,
+        after: Option<UsageFacet>,
+        limit: Option<u64>,
     },
 }
 
@@ -2293,6 +2044,11 @@ pub enum Reply {
     StandingAt(PageResponse<(String, BoundConversation)>),
     MayStart(bool),
     SessionRows(PageResponse<SessionRow>),
+    Agents(PageRows<AccountNumber>),
+    Conversing(Conversing),
+    ConversationsOpened(u64),
+    SessionNumbers(PageRows<u64>),
+    UsageNames(UsageNames),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2562,6 +2318,11 @@ fn query_variants_only_append() {
             "MayStart",
             "SessionRows",
             "UsageSums",
+            "Agents",
+            "Conversing",
+            "ConversationsOpened",
+            "SessionNumbers",
+            "UsageNames",
         ]
     );
 }

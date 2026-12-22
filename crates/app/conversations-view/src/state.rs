@@ -84,20 +84,16 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) names: Loadable<Names>,
     #[serde(skip)]
-    pub(crate) begun: crate::session::Begun,
+    pub(crate) began: Session,
     #[serde(skip)]
-    pub(crate) roster: Reread<conversations_contract::view::Accounts>,
+    pub(crate) roster: Reread<crate::queries::Roster>,
     /// whom each agent of the roster answers besides its manager, by
     /// number, as identity keeps it
     #[serde(skip)]
     pub(crate) ownerships: Reread<BTreeMap<u64, identity_contract::Ownership>>,
-    // each account's picture, read again on identity's heads
     #[serde(skip)]
     pub(crate) faces: Faces,
     pub(crate) room: Option<Room>,
-    /// the blocks that write the open room
-    #[serde(skip)]
-    pub(crate) room_feed: Option<Task<()>>,
     #[serde(skip)]
     pub(crate) left: BTreeMap<String, LeftRoom>,
     #[serde(skip)]
@@ -116,6 +112,8 @@ pub struct Conversation {
     pub(crate) outbox: crate::delivery::Outbox,
     #[serde(skip)]
     pub(crate) due: Option<u64>,
+    #[serde(skip)]
+    pub(crate) unsure: BTreeMap<String, view::Standing>,
     /// the banner over the room: the last refusal, until the reader moves on
     pub(crate) notice: String,
     pub(crate) layout: Layout,
@@ -168,7 +166,11 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) custom: crate::custom::Custom,
     #[serde(skip)]
+    pub(crate) custom_followed: Option<view::Task<()>>,
+    #[serde(skip)]
     pub(crate) stored: conversations_contract::view::Stored,
+    #[serde(skip)]
+    pub(crate) stored_followed: Option<view::Task<()>>,
     #[serde(skip)]
     pub(crate) adding: Option<crate::custom::Adding>,
     #[serde(skip)]
@@ -224,8 +226,6 @@ pub struct Conversation {
     /// the window's title last sent
     #[serde(skip)]
     pub(crate) title: Option<String>,
-    #[serde(skip)]
-    pub(crate) catch_ups_asked: u64,
     // each draft file's put, by its draft and id: dropped, it stops
     #[serde(skip)]
     pub(crate) uploads: BTreeMap<(String, u64), view::Task<()>>,
@@ -241,9 +241,7 @@ pub struct Conversation {
         ),
     >,
     #[serde(skip)]
-    pub(crate) files_moved: Option<view::Task<()>>,
-    #[serde(skip)]
-    pub(crate) file_changes: crate::attach::FileChanges,
+    pub(crate) file_follows: BTreeMap<crate::attach::FileKey, view::Task<()>>,
     #[serde(skip)]
     pub(crate) file_reads: BTreeMap<crate::attach::FileKey, view::Task<()>>,
     // the picture a click opened whole over the room
@@ -273,8 +271,6 @@ pub struct Conversation {
     pub(crate) message_policy: policy_view::Editing<Self>,
     #[serde(skip)]
     pub(crate) typing: crate::typing::Typing,
-    #[serde(skip)]
-    pub(crate) questions_answered: bool,
 }
 
 impl Conversation {}
@@ -356,18 +352,26 @@ pub struct Room {
     #[serde(skip)]
     pub(crate) filter: Option<crate::tagged::Filter>,
     #[serde(skip)]
-    pub(crate) working: Live<crate::working::Work>,
+    pub(crate) working: Reread<crate::working::Work>,
     #[serde(skip)]
     pub(crate) turns: working_view::Turns,
     #[serde(skip)]
     pub(crate) working_limit: Option<u64>,
+    #[serde(skip)]
+    pub(crate) spare: Option<usize>,
     pub(crate) id: String,
     #[serde(skip)]
-    pub(crate) access: Loadable<Option<conversations_contract::Access>>,
+    pub(crate) access: Reread<Option<conversations_contract::Access>>,
     #[serde(skip)]
-    pub(crate) afar: Loadable<Vec<chat_contract::Principal>>,
+    pub(crate) afar: Vec<chat_contract::Principal>,
     #[serde(skip)]
-    pub(crate) switches: Loadable<Vec<(conversations_contract::Switch, bool)>>,
+    pub(crate) afar_followed: Option<view::Standing>,
+    #[serde(skip)]
+    pub(crate) head_followed: Option<view::Standing>,
+    #[serde(skip)]
+    pub(crate) switches: Reread<Vec<(conversations_contract::Switch, bool)>>,
+    #[serde(skip)]
+    pub(crate) seal_followed: Option<view::Task<()>>,
     pub(crate) messages: Loadable<Stamped<Vec<MsgRow>>>,
     #[serde(default)]
     pub(crate) threads: BTreeMap<u64, Thread>,
@@ -383,7 +387,7 @@ pub struct Room {
     #[serde(skip)]
     pub(crate) counted: BTreeSet<u64>,
     #[serde(skip)]
-    pub(crate) saved: BTreeSet<u64>,
+    pub(crate) saved: Reread<BTreeSet<u64>>,
     #[serde(skip)]
     pub(crate) older: Option<view::Task<()>>,
     /// why the last read of older messages failed, until one lands: the
@@ -401,42 +405,22 @@ pub struct Room {
     #[serde(skip)]
     pub(crate) focused: Option<(Pane, u64)>,
     pub(crate) at_tail: bool,
-    /// the rows read again while the ones on screen stay
     #[serde(skip)]
-    pub(crate) rereading: Option<view::Task<()>>,
+    pub(crate) followed: Option<crate::questions::Followed<crate::questions::Covers>>,
+    #[serde(skip)]
+    pub(crate) readable: bool,
     // who chose each reaction on the rows shown, room and thread, by seq
     // and emoji: what a chip's tooltip names
     #[serde(skip)]
     pub(crate) reactors: Reactors,
-    // the read of who chose them, until it lands
     #[serde(skip)]
-    pub(crate) reading_reactors: Option<view::Task<()>>,
+    pub(crate) reactors_followed: Option<view::Standing>,
     #[serde(default)]
     pub(crate) reader: Option<u64>,
     #[serde(skip)]
     pub(crate) closed: BTreeMap<u64, KeptThread>,
     #[serde(skip)]
-    pub(crate) behind: bool,
-    // the reads of what blocks wrote still out, and what they read again
-    #[serde(skip)]
-    pub(crate) reading: usize,
-    #[serde(skip)]
-    pub(crate) unsettled: conversations_contract::view::Written,
-    #[serde(skip)]
-    pub(crate) unread: conversations_contract::view::Written,
-    #[serde(skip)]
-    pub(crate) row_read_at: BTreeMap<u64, u64>,
-    #[serde(skip)]
-    pub(crate) tail_read_at: u64,
-    // the whole window read again, until it lands
-    #[serde(skip)]
-    pub(crate) rereading_all: bool,
-    #[serde(skip)]
-    pub(crate) busy: Live<Option<conversations_contract::Holder>>,
-    #[serde(skip)]
-    pub(crate) rows_question: Option<(crate::questions::PageQuestion, crate::questions::RowsAsked)>,
-    #[serde(skip)]
-    pub(crate) reactors_question: Option<crate::questions::Question>,
+    pub(crate) busy: Reread<Option<conversations_contract::Holder>>,
 }
 
 #[derive(Default)]
@@ -452,6 +436,7 @@ pub struct KeptThread {
     pub(crate) replies: Vec<MsgRow>,
     pub(crate) has_more: bool,
     pub(crate) next: Option<Vec<u8>>,
+    pub(crate) pages: usize,
     pub(crate) anchor: Option<Anchor>,
 }
 
@@ -482,15 +467,16 @@ pub struct Thread {
     pub(crate) replies: Loadable<Stamped<Vec<MsgRow>>>,
     pub(crate) has_more: bool,
     pub(crate) next: Option<Vec<u8>>,
+    #[serde(default)]
+    pub(crate) pages: usize,
     #[serde(skip)]
     pub(crate) paging: Option<view::Task<()>>,
-    /// the replies read again while the ones on screen stay
     #[serde(skip)]
-    pub(crate) rereading: Option<view::Task<()>>,
+    pub(crate) followed: Option<crate::questions::Followed<crate::questions::ThreadCovers>>,
     #[serde(skip)]
-    pub(crate) busy: Live<Option<conversations_contract::Holder>>,
+    pub(crate) readable: bool,
     #[serde(skip)]
-    pub(crate) question: Option<crate::questions::PageQuestion>,
+    pub(crate) busy: Reread<Option<conversations_contract::Holder>>,
     #[serde(skip)]
     pub(crate) links: crate::linked::ThreadLinks,
     #[serde(skip)]

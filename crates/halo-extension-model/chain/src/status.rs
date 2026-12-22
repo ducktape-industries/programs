@@ -1,13 +1,21 @@
 //! A login keeps its registration number while its display name changes. Only registrations that
 //! predate numbering have no number. A removed name never gives its next login its old number.
 use super::*;
-pub(crate) use contract::{AccountStatus, Generation, LABELS, NUMBER};
+pub(crate) use contract::AccountStatus;
 
 pub(super) const LAST_NUMBER: Item<u64> = Item::new("last-registration");
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Generation {
+    pub number: u64,
+    pub added: u64,
+}
+
+pub const NUMBER: Map<Key, Generation> = Map::new("registration/");
 
 pub(super) fn number(ctx: &QueryCtx, key: &Key) -> Result<Option<u64>, Error> {
     Ok(NUMBER.get(ctx, key)?.map(|row| row.number))
 }
+pub(super) const LABELS: Map<Key, String> = Map::new("display-name/");
 
 pub fn registered(key: &Key, number: Option<u64>) -> Registered {
     Registered {

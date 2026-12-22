@@ -2,7 +2,7 @@
 //! message's while it names them, so an attachment reads by blob after files lets its snapshot go.
 use std::collections::BTreeSet;
 
-use ::program::{BlobId, Error, ExecCtx, QueryCtx, corrupt};
+use ::program::{BlobId, Error, ExecCtx, QueryCtx, corrupt, unexpected_reply};
 
 use crate::state::ATTACHED;
 use crate::{Block, MsgRow};
@@ -47,17 +47,24 @@ fn hold(ctx: &ExecCtx, root_key: &str, seq: u64, file: &Named) -> Result<(), Err
     let Some(object) = file_object(ctx, file) else {
         return Ok(());
     };
-    let Some(blob) = ctx.blob_get(object) else {
-        return Err(corrupt(
-            "file",
-            object.digest(),
-            "files names a file object the network does not hold",
-        ));
+    let asked = files_contract::Query::Spans {
+        file: object,
+        offset: 0,
+        len: u64::MAX,
     };
-    let held: files_contract::FileObj = abi::decode(&blob.body)
-        .map_err(|refusal| corrupt("file", object.digest(), refusal.sentence))?;
+    let held = match ctx.query(files_contract::PROGRAM, &asked)? {
+        files_contract::Reply::Spans(Some(held)) => held.spans,
+        files_contract::Reply::Spans(None) => {
+            return Err(corrupt(
+                "file",
+                object.digest(),
+                "files names a file object the network does not hold",
+            ));
+        }
+        other => return Err(unexpected_reply(files_contract::PROGRAM, "Spans", &other)),
+    };
     let line = line(root_key, seq, file);
-    for id in std::iter::once(object).chain(held.chunks) {
+    for id in std::iter::once(object).chain(held.iter().map(|span| span.blob)) {
         let mut on = line.clone();
         on.extend_from_slice(id.digest());
         ctx.blob_hold_on(id, on)?;

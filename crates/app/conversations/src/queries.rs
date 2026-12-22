@@ -1,7 +1,7 @@
 //! One function per [`Query`](crate::Query), each named by the program's match and each a read of
 //! the tables in `state.rs`. Listings only grow, so a page cursor from any height resumes where it
 //! left off.
-use ::program::{Error, QueryCtx, invalid};
+use ::program::{Error, QueryCtx, Range, invalid};
 
 use std::collections::BTreeSet;
 use store::{KeyCodec, PageRequest, PageResponse};
@@ -10,13 +10,11 @@ use words::{Lists, Wanted, fold};
 
 use crate::index::Place;
 use crate::reader::Reader;
+use crate::searched::{search_terms, tag_label};
 use crate::state::{
     ANSWERED, MESSAGE_IDS, REACTIONS, REPLIES, ROOTS, Stored, message, messages, newest_first,
     stored,
 };
-
-use crate::text::{search_terms, tag_label};
-
 use crate::{MsgRow, Principal, ReactedBy, Reply, plain_text, tags};
 
 pub(crate) fn seen_by(
@@ -67,6 +65,27 @@ pub(crate) fn roots(
         ctx,
         keys.map(|(root_key, newest)| (root_key, newest_first(newest))),
     )
+}
+
+pub(crate) fn roots_between(
+    ctx: &QueryCtx,
+    root_key: String,
+    (from, before): (u64, Option<u64>),
+    limit: u64,
+) -> Result<PageResponse<MsgRow>, Error> {
+    let at = |seq: u64| ROOTS.key(&(root_key.clone(), newest_first(seq)));
+    let newest = before.map_or(u64::MAX, |before| before.saturating_sub(1));
+    let below_the_oldest = from.saturating_sub(1);
+    let listing = PageRequest::first(limit).listing(ctx, ROOTS.key(&root_key))?;
+    let range = Range::new(at(newest), Some(at(below_the_oldest)));
+    let keys = ctx.scan(range.limit(limit.saturating_add(1)));
+    let rows = (keys.into_iter())
+        .map(|entry| {
+            let (root_key, newest) = ROOTS.key_of(&entry.key)?;
+            Ok((entry.key, (root_key, newest_first(newest))))
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    rows_at(ctx, listing.reply(rows))
 }
 
 pub(crate) fn thread(
@@ -249,6 +268,7 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::Sealing(_)
         | Reply::Heads(_)
         | Reply::Newest(_)
+        | Reply::SpokenAt(_)
         | Reply::Label(_)
         | Reply::Parts(_)
         | Reply::Wraps(_)

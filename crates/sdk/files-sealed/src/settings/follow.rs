@@ -12,7 +12,7 @@ use rand_chacha::ChaCha20Rng;
 use rand_core::SeedableRng;
 use view::methods::{BlobBody, NewBlob, PutBlobs};
 use view::prelude::*;
-use view::{Pushed, Standing, View};
+use view::{Standing, View};
 
 use super::custody::{self, Custody, Device};
 use super::envelope::{self, Keys};
@@ -152,8 +152,7 @@ impl Shared {
         shared.standing.clear();
         let opening = shared.opening;
         let wanted = shared.seat.as_ref().map(|seat| (seat.account, program));
-        let stands = (shared.folder.as_ref())
-            .is_some_and(|(at, standing)| Some(*at) == wanted && standing.stands());
+        let stands = (shared.folder.as_ref()).is_some_and(|(at, _)| Some(*at) == wanted);
         if !stands {
             shared.folder = None;
             if let Some((account, program)) = wanted {
@@ -161,10 +160,8 @@ impl Shared {
                     account,
                     program: program.to_owned(),
                 };
-                let standing = cx.watch(folder, |view: &mut V, pushed, cx| {
-                    if let Pushed::Answer(state) = pushed
-                        && state != view.shared().seen
-                    {
+                let standing = cx.watch(folder, |view: &mut V, answer, cx| {
+                    if answer.is_ok_and(|state| state != view.shared().seen) {
                         Self::kick(view, cx);
                     }
                 });
@@ -300,8 +297,8 @@ impl Shared {
                     epoch: state.personal.epoch,
                     signer: seat.signer.clone(),
                 };
-                standing.push(cx.watch(grant, |view: &mut V, pushed, cx| {
-                    if let Pushed::Answer(Some(_)) = pushed {
+                standing.push(cx.watch(grant, |view: &mut V, answer, cx| {
+                    if let Ok(Some(_)) = answer {
                         Self::kick(view, cx);
                     }
                 }));
@@ -312,10 +309,8 @@ impl Shared {
                     epoch: state.personal.epoch,
                     page: PageRequest::default(),
                 };
-                standing.push(cx.watch(requests, |view: &mut V, pushed, cx| {
-                    if let Pushed::Answer(page) = pushed
-                        && !page.items.is_empty()
-                    {
+                standing.push(cx.watch(requests, |view: &mut V, answer, cx| {
+                    if answer.is_ok_and(|page| !page.items.is_empty()) {
                         Self::kick(view, cx);
                     }
                 }));
@@ -324,10 +319,8 @@ impl Shared {
                     since: *through,
                     page: PageRequest::default(),
                 };
-                standing.push(cx.watch(updates, |view: &mut V, pushed, cx| {
-                    if let Pushed::Answer(page) = pushed
-                        && !page.items.is_empty()
-                    {
+                standing.push(cx.watch(updates, |view: &mut V, answer, cx| {
+                    if answer.is_ok_and(|page| !page.items.is_empty()) {
                         Self::kick(view, cx);
                     }
                 }));

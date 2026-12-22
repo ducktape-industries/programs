@@ -200,7 +200,7 @@ impl Quickchats {
 
     fn composer(&mut self, ladder: &design::Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
         let sending = self.asking().sending();
-        let in_doubt = matches!(self.asking(), Asking::InDoubt(_));
+        let in_doubt = matches!(self.asking(), Asking::InDoubt { .. });
         let chosen = self.chosen();
         let named = chosen.map(|agent| self.agent_named(agent));
         let label = named.as_deref().map_or(words::DRAFT.to_owned(), words::ask);
@@ -262,7 +262,7 @@ impl Quickchats {
 
     fn composer_line(&self, named: Option<&str>) -> Option<(String, bool)> {
         let asked = match self.asking() {
-            Asking::InDoubt(_) => Some((words::IN_DOUBT.to_owned(), true)),
+            Asking::InDoubt { .. } => Some((words::IN_DOUBT.to_owned(), true)),
             Asking::Refused(why) => Some((why.clone(), true)),
             Asking::Idle | Asking::Sending { .. } => None,
         };

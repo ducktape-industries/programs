@@ -216,7 +216,7 @@ pub(crate) fn setup(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Agen
     else {
         return crate::external::setup(ctx, number);
     };
-    let configured = configured(ctx, &agent.path)?;
+    let configured = as_it_stands(ctx, &agent.path, configured(ctx, &agent.path)?)?;
     let current = current(ctx, agent.number)?.map(|thread| thread.id);
     Ok(Some(AgentSetup {
         agent: agent.number,
@@ -226,6 +226,34 @@ pub(crate) fn setup(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Agen
         configured,
         current,
     }))
+}
+
+fn as_it_stands(
+    ctx: &QueryCtx,
+    path: &str,
+    mut configured: Configured,
+) -> Result<Configured, Error> {
+    let read_at = match &mut configured {
+        Configured::Unreadable { .. } | Configured::External => return Ok(configured),
+        Configured::Malformed { snapshot, .. }
+        | Configured::Unprovided { snapshot, .. }
+        | Configured::Provided { snapshot, .. } => snapshot,
+    };
+    let asked = files_contract::Query::LastChange {
+        path: path.to_owned(),
+    };
+    match ctx.query(files_contract::PROGRAM, &asked)? {
+        files_contract::Reply::LastChange(Some(commit)) => *read_at = commit.id,
+        files_contract::Reply::LastChange(None) => {}
+        other => {
+            return Err(unexpected_reply(
+                files_contract::PROGRAM,
+                "LastChange",
+                &other,
+            ));
+        }
+    }
+    Ok(configured)
 }
 
 // `setup` with the system prompt left out, the rest as it is

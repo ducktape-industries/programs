@@ -6,10 +6,11 @@ use program::{
     AccountNumber, Error, ExecCtx, QueryCtx, invalid, unauthorized, unexpected_reply, wrong_state,
 };
 
-use store::{Item, PageRequest, PageResponse};
+use store::{Item, Map, PageRequest, PageResponse};
 
 use crate::{Key, ROUTE};
 
+pub(crate) const DEVICES: Map<(AccountNumber, Vec<u8>), Registration> = Map::new("devices/");
 pub const ORDER: Item<u64> = Item::new("order");
 pub use push_contract::{Address, Token};
 

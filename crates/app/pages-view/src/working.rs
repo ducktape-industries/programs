@@ -1,11 +1,9 @@
-//! Who works beside each block: harness's MarksInParts for the open page read once, then what a
-//! block of harness moved read alone at its part (MarksOf), each agent's mark beside its block
-//! saying what its turn is doing (WorkingTurns).
-use std::collections::{BTreeMap, BTreeSet};
+//! Who works beside each block (harness MarksInParts), each agent's mark beside its block saying
+//! what its turn is doing (WorkingTurns).
+use std::collections::BTreeMap;
 
 use harness_contract::{Mark, PageRequest, Place};
 use pages_contract::BlockId;
-use view::methods::Change;
 use view::prelude::*;
 use working_view::{Doing, Shown};
 
@@ -21,7 +19,7 @@ impl Pages {
         cx.reread_then(
             self,
             |view| &mut view.working,
-            |view, cx| working_in(cx.host(), view.working_resource()),
+            |view, reading| working_in(reading.host(), view.working_resource()),
             Self::read_working,
             Self::follow_turns,
         );
@@ -38,70 +36,6 @@ impl Pages {
         (self.working.ready().into_iter().flatten())
             .map(|work| Doing::of(&work.state, self.turns.of(work.conversation)))
             .collect()
-    }
-
-    pub(crate) fn harness_written(&mut self, change: &Change, cx: &mut Context<Self>) {
-        let Some(resource) = self.working_resource() else {
-            return;
-        };
-        let written = harness_contract::marks_in_parts_written(&change.keys, &resource);
-        if written.bound {
-            return self.read_working(cx);
-        }
-        let Some(held) = self.working.ready() else {
-            return;
-        };
-        let held_at = held
-            .iter()
-            .filter(|work| written.own.contains(&work.conversation))
-            .filter_map(|work| Some((part_of(&work.place)?, work.conversation)));
-        let mut parts: Vec<(conversations_contract::Address, BTreeSet<u64>)> = Vec::new();
-        for (at, conversation) in written.placed.into_iter().chain(held_at) {
-            match parts.iter_mut().find(|(part, _)| *part == at) {
-                Some((_, conversations)) => {
-                    conversations.insert(conversation);
-                }
-                None => parts.push((at, BTreeSet::from([conversation]))),
-            }
-        }
-        for (at, conversations) in parts {
-            self.working_of(at, conversations, cx);
-        }
-    }
-
-    fn working_of(
-        &mut self,
-        at: conversations_contract::Address,
-        conversations: BTreeSet<u64>,
-        cx: &mut Context<Self>,
-    ) {
-        let asked = harness_contract::ask::MarksOf {
-            at: at.clone(),
-            conversations: conversations.iter().copied().collect(),
-        };
-        let read = cx.host().query(asked);
-        cx.land(read, move |view: &mut Pages, read, cx| {
-            let found = match read {
-                Ok(found) => found,
-                Err(refused) => {
-                    return cx.log_refused("who works at a part a block moved", &refused);
-                }
-            };
-            let Some(held) = view.working.ready_mut() else {
-                return;
-            };
-            let was = held.clone();
-            held.retain(|work| {
-                let asked_here = part_of(&work.place).as_ref() == Some(&at);
-                !(asked_here & conversations.contains(&work.conversation))
-            });
-            held.extend(found);
-            if *held != was {
-                cx.notify();
-                view.follow_turns(cx);
-            }
-        })
-        .detach();
     }
 
     pub(crate) fn working_marks(&self) -> BTreeMap<BlockId, Vec<Shown>> {
@@ -136,13 +70,6 @@ async fn working_in(
         page: PageRequest { after, limit: None },
     })
     .await
-}
-
-fn part_of(place: &Place) -> Option<conversations_contract::Address> {
-    let Place::Part { at, .. } = place else {
-        return None;
-    };
-    Some(at.clone())
 }
 
 fn block_at(place: &Place) -> Option<BlockId> {

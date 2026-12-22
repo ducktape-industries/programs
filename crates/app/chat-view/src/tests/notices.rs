@@ -48,15 +48,18 @@ fn a_pane_names_its_room_without_posting_or_claiming_to_have_read_it() {
             Asked::Chat(Query::Members { .. }) => Answer::Chat(Reply::Members(page(Vec::new()))),
             query @ Asked::Talk(conversations::Query::MessagesAroundAt { .. }) => chat_reply(query),
             Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
+            Asked::Chat(Query::Rooms { .. }) => Answer::Rooms(page(vec![
+                channel("general", "General", 3),
+                channel("dm-7-8", "dm", 2),
+            ])),
             query => ambient(query),
         })
     });
     cx.update(&view, |chat, _, cx| {
         chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
-        let rooms = vec![channel("general", "General", 3), channel("dm-7-8", "dm", 2)];
-        chat.channels_landed(crate::listed::Read::Every(rooms), cx);
     });
+    cx.host().stand::<::chat::Chat>().moved();
     cx.run_until_parked();
     assert!(cx.host().requests::<NotifyPost>().is_empty());
     assert!(cx.host().requests::<HostBadge>().is_empty());
@@ -481,7 +484,7 @@ fn export_details_screens() {
         configure(&mut cx);
         eddys_agents(&cx);
         let only = a_policy(4, 7, ownership::ONLY_ME, ownership::Writers::Owner);
-        let general = chat::tables::CHANNELS.key(&"general".to_owned());
+        let general = chat::owned_key("general");
         owned(&cx, general, 7, only.clone(), vec![only]);
         cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
         cx.open::<Chat>();

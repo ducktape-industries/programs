@@ -269,8 +269,10 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
   its title; a removed page is left out, so a page of answers may hold fewer than its limit and
   still go on). `Page` answers null for a removed page.
 - `PagesOf { place, pages, list }` (the live pages given that stand in a place, in the order
-  asked, each with its title; one removed, in another place or missing is left out):
-  what a reader holding `Placed` reads for the pages a block wrote.
+  asked, each with its title; one removed, in another place or missing is left out).
+- `Titles { place, list }` (the pages of a place as `Placed` lists them, each by its number and
+  title alone): what a reader keeping a place's pages follows, since no edit under a title moves
+  it.
 - `Search { place, text, list }` (the pages of a place holding every whitespace-separated term of
   `text`: first those whose title holds them, `in_title`, then those with a block that holds them
   all, with the first such block, each part newest page first). It joins one `title-word/` or
@@ -301,7 +303,7 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
 - `Editing { page, list }` (in block order, each block an open run holds with that run's
   author: who is editing which block now, as History's runs say). `EditingOf { page, blocks,
   list }` answers the same for the blocks given, in the order asked, leaving out one no open run
-  holds: what a reader holding `Editing` asks for the blocks `written::editing(keys, page)` names.
+  holds: what a reader asks of a few blocks alone.
 - `BlockRuns { page, block, list }` (the runs that edited one block, the one opened last first,
   each with only that block's shape before and after and the seq of its last edit to it),
   `Authors { page, list }` (each block's authors in block order, each with the seq of its last
@@ -353,11 +355,10 @@ their device as marks, never their words, under `reader/<account>/fences-settled
 
 ## What its view reads again
 
-The pages view (`crates/app/pages-view`) and its sidebar notifier hold each place's pages once
-(`Placed`) and then read only the pages a block of pages wrote (`PagesOf`), one read out at a time:
-a page asked and not answered is gone, and a refused read keeps its pages
-for the next block's read. The open page's editors are read once (`Editing`) and then by
-`EditingOf`; its comment counts once (conversations `Parts`) and then by `PartHeads`; who works
-beside each block once (harness `MarksInParts`) and then, at each part a block of harness
-moved, by `MarksOf`; a block that only grows an agent's post moves no mark. A reopened node link reads them all again. A block's commenters are read again whole when that block's
-comments move.
+The pages view (`crates/app/pages-view`) and its sidebar notifier keep each place's pages by
+number and title (`Titles`), an answer an edit to a page's blocks leaves as it was, to the byte, so
+nothing is sent or drawn for an edit of another page. Of the open
+page the view keeps its editors (`Editing`), its comment counts (conversations `Parts`) and who
+works beside each block (harness `MarksInParts`). Each stands on the node, which answers again as
+a block moves the answer, wherever the answering program keeps it: the view names no table. A
+block's commenters are read again whole when that block's comments move.

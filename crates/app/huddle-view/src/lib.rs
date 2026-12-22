@@ -705,6 +705,7 @@ impl Huddle {
     /// loop ends. The phone's Join: a phone keeps one window.
     pub(crate) fn enter_room(&mut self, cx: &mut Context<Self>) {
         self.screen = Screen::Room;
+        self.follow_entry(cx);
         self.sharing = false;
         self.sharing_trouble = None;
         self.complete_entry(cx);
@@ -735,8 +736,7 @@ impl Huddle {
         self.screen = Screen::Entry;
         self.entry.intent = None;
         self.monitor = false;
-        self.read_public(true, cx);
-        self.read_active(cx);
+        self.follow_entry(cx);
         // what the room said stays in the room
         self.call_note = None;
         self.menu = None;

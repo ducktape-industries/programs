@@ -26,7 +26,7 @@ pub(crate) fn list(
         .pb(design::space::LG);
     if let Some(refusal) = desk.saved.failed() {
         let retry = cx.listener(|desk, _: &ClickEvent, _, cx| {
-            desk.read_saved_once(cx);
+            desk.read_saved(cx);
             cx.notify();
         });
         let sentence = design::sentence(refusal);

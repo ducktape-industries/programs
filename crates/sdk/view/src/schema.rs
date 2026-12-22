@@ -49,7 +49,7 @@ pub async fn read(host: &Host, program: &str) -> Schema {
         .borrow_mut()
         .entry(entry.code)
         .or_insert_with(|| {
-            let (host, program) = (host.clone(), program.to_owned());
+            let (host, program) = (host.standing_nothing(), program.to_owned());
             async move { code_schema(&host, &program, entry.code).await }
                 .boxed_local()
                 .shared()

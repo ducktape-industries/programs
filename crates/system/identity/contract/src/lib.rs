@@ -687,7 +687,6 @@ pub enum Query {
     #[tool_query(description = "A program's own account number, or null.", example = examples::of_program)]
     OfProgram { program: ProgramId },
     #[ask(Reply::Profile(Option<Profile>))]
-    #[reads(tables::ACCOUNTS)]
     #[tool_query(description = "One account's number, name and kind (user, program account with its manager and standing, or system), or null.", example = examples::profile)]
     Profile { number: AccountNumber },
     #[ask(Reply::Profiles { profiles: Vec<Profile>, next: Option<AccountNumber> })]
@@ -703,7 +702,6 @@ pub enum Query {
         account: AccountNumber,
     },
     #[ask(Reply::Account(Option<Account>))]
-    #[reads(tables::ACCOUNTS)]
     #[tool_query(description = "One account's whole record: its card and who acts as it, keys included, or null.", example = examples::get)]
     Get { number: AccountNumber },
     #[ask(Reply::Generation(u64))]
@@ -713,18 +711,15 @@ pub enum Query {
     #[tool_query(description = "The account each reference (a number or a key) names, in order, null where none.", example = examples::resolve)]
     Resolve { references: Vec<Reference> },
     #[ask(Reply::Accounts(PageResponse<Account>))]
-    #[reads(tables::ACCOUNTS)]
     #[tool_query(description = "Every account's whole record, a page at a time.", example = examples::list)]
     List { page: PageRequest },
     #[ask(Reply::Accounts(PageResponse<Account>))]
-    #[reads(tables::MANAGED, tables::ACCOUNTS)]
     #[tool_query(description = "The program accounts an account manages, a page at a time.", example = examples::managed)]
     Managed {
         by: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::Answers(Option<Ownership>))]
-    #[reads(tables::ACCOUNTS, tables::ANSWERS)]
     #[tool_query(description = "Whom a program account answers: Anyone until it or its manager narrows it with SetOwnership; null for an account that is no program account.", example = examples::answers)]
     Answers { account: AccountNumber },
     #[ask(Reply::Hears(bool))]
@@ -734,15 +729,12 @@ pub enum Query {
         from: AccountNumber,
     },
     #[ask(Reply::Narrowed(PageResponse<(AccountNumber, Ownership)>))]
-    #[reads(tables::ANSWERS)]
     #[tool_query(description = "Every program account that narrowed whom it answers, with what Answers says for it, in number order a page at a time; an account not listed answers Anyone.", example = examples::narrowed)]
     Narrowed { page: PageRequest },
     #[ask(Reply::Status(Option<Status>))]
-    #[reads(tables::STATUSES)]
     #[tool_query(description = "An account's custom status and who set it, or null when unset. Anyone may read it.", example = examples::status)]
     Status { account: AccountNumber },
     #[ask(Reply::RemovalAgreements(Vec<RemovalAgreement>))]
-    #[reads(tables::REMOVAL_AGREEMENTS)]
     #[tool_query(description = "The removals of a senior key an account's keys have agreed to and that have not happened yet: each the key to remove and the key that agreed.", example = examples::removal_agreements)]
     RemovalAgreements { account: AccountNumber },
     #[ask(Reply::Number(Option<AccountNumber>))]
@@ -787,20 +779,12 @@ pub enum Query {
     #[tool_query(description = "Labels of identity links, sorted and deduplicated, a page at a time: an account link [account] reads as the account's name; null for an account that does not exist or a path that names none. An omitted limit returns one reference; resume the same paths with next.", example = examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
     #[ask(Reply::Being(Option<Being>))]
-    #[reads(tables::ACCOUNTS, tables::HOMES)]
     #[tool_query(description = "What an account is: a person, an agent with its standing, or a program's own account; for an account of a linked network, what its network's last card said, null before one came; null for no account.", example = examples::being)]
     Being { number: AccountNumber },
     #[ask(Reply::HomeCard(Option<HomeCard>))]
-    #[reads(tables::ACCOUNTS)]
     #[tool_query(description = "The card this network gives linked networks for one of its own accounts: its name, picture, when it changed and what it is; null for no account and for another network's.", example = examples::home_card)]
     HomeCard { number: AccountNumber },
     #[ask(Reply::DeviceGroup(Option<DeviceGroup>))]
-    #[reads(
-        tables::DEVICE_GROUP_GENERATIONS,
-        tables::DEVICE_GROUP_CHAINS,
-        tables::ACCOUNT_MLS_KEYS,
-        tables::DEPARTED
-    )]
     #[tool_query(description = "An account's current device group for program: its generation, group id, epoch, leaves (each device's key, MLS key and the epoch it was added at, null where a leaf is blank), whether it is behind (a key or an entry of one of its devices left since its last commit), and the account's MLS key with its sealed secret and whether it is retired; null before the account founds one.", example = examples::device_group)]
     DeviceGroup {
         program: ProgramId,
@@ -831,7 +815,6 @@ pub enum Query {
         epoch: u64,
     },
     #[ask(Reply::KeyPackages(Vec<(Vec<u8>, Option<Vec<u8>>)>))]
-    #[reads(tables::DEVICE_OFFERS)]
     #[tool_query(description = "For each device key, a KeyPackage it offers under its live entry for program (a one-time one while any is left, else its last-resort one), or null.", example = examples::device_key_packages)]
     DeviceKeyPackages {
         program: ProgramId,
@@ -854,19 +837,15 @@ pub enum Query {
         name: [u8; 32],
     },
     #[ask(Reply::Departed(u64))]
-    #[reads(tables::DEPARTED)]
     #[tool_query(description = "How many times a key or a device entry of account stopped acting for it: a key removed or dropped with a revoked account, and a device entry replaced or retired. A reader keeps the number it saw and reads it again: a larger one means something that acted for the account then acts no more.", example = examples::departed)]
     Departed { account: AccountNumber },
     #[ask(Reply::Departures(Vec<u64>))]
-    #[reads(tables::DEPARTED)]
     #[tool_query(description = "Departed for each of accounts, in their order, in one read: what a program that keeps a group of several accounts' devices compares with the numbers it kept at that group's last commit.", example = examples::departures)]
     Departures { accounts: Vec<AccountNumber> },
     #[ask(Reply::Number(Option<AccountNumber>))]
-    #[reads(tables::INVITES)]
     #[tool_query(description = "The account that made the invite key names, while it stands; null once it is used or withdrawn, or if it was never made.", example = examples::invite_of)]
     Invite { key: Vec<u8> },
     #[ask(Reply::Invites(PageResponse<Vec<u8>>))]
-    #[reads(tables::INVITES_OF)]
     #[tool_query(description = "The keys of the invites maker made that still stand, a page at a time: what its maker lists to withdraw one.", example = examples::invites)]
     Invites {
         maker: AccountNumber,
@@ -886,7 +865,6 @@ pub enum Query {
         programs: Vec<ProgramId>,
         next: Option<ProgramId>,
     })]
-    #[reads(tables::DEVICE_GROUP_GENERATIONS, tables::DEVICE_GROUP_CHAINS)]
     #[tool_query(description = "The programs account has a device group for that device holds no live leaf of, so cannot read what the account keeps sealed there: walks at most limit of the programs any account has a device group for, in order after after, and next is the last one walked while more may follow. An empty answer with no next means device acts for account in every device group it has.", example = examples::groups_without)]
     GroupsWithout {
         account: AccountNumber,
@@ -895,19 +873,12 @@ pub enum Query {
         limit: u32,
     },
     #[ask(Reply::RecoveryKeys(PageResponse<RecoveryKey>))]
-    #[reads(tables::RECOVERY_KEYS)]
     #[tool_query(description = "The keys of account that published a sealing key (PublishRecoveryKey), a page at a time: each key, its scheme, its sealing key and when it published it.", example = examples::recovery_keys)]
     RecoveryKeys {
         account: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::RecoveryKeys(PageResponse<RecoveryKey>))]
-    #[reads(
-        tables::RECOVERY_KEYS,
-        tables::RECOVERY_SEALS,
-        tables::DEVICE_GROUP_GENERATIONS,
-        tables::DEVICE_GROUP_CHAINS
-    )]
     #[tool_query(description = "The recovery keys of account that nothing is sealed to yet of the current epoch of its device group for program, a page at a time: what a device of the group seals to next (SealToRecoveryKey). None while the account has no such group. A page may hold fewer than it asked for, or none, and still have a next.", example = examples::recovery_keys_to_seal)]
     RecoveryKeysToSeal {
         program: ProgramId,
@@ -915,7 +886,6 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::RecoverySeals(PageResponse<RecoverySeal>))]
-    #[reads(tables::RECOVERY_SEALS)]
     #[tool_query(description = "What is sealed to a recovery key, a page at a time: for each program and each generation of the account's device group there, the newest epoch sealed and the sealed archive key of that epoch.", example = examples::recovery_seals)]
     RecoverySeals { key: Vec<u8>, page: PageRequest },
 }
@@ -1121,12 +1091,9 @@ mod tests {
 
 pub mod tables {
     use abi::ProgramId;
-    use store::{Map, Set};
+    use store::Map;
 
-    use crate::{
-        Account, AccountMlsKey, AccountNumber, Device, Home, Ownership, RecoveryKey, RecoverySeal,
-        Status,
-    };
+    use crate::{Account, AccountMlsKey, AccountNumber, Device, Home, Ownership};
 
     pub const ACCOUNTS: Map<AccountNumber, Account> = Map::new("a/");
     pub const ANSWERS: Map<AccountNumber, Ownership> = Map::new("answers/");
@@ -1141,32 +1108,6 @@ pub mod tables {
         Map::new("account-mls-key/");
     pub const DEVICE_OFFERS: Map<(ProgramId, AccountNumber), u64> = Map::new("device-offers/");
     pub const INVITES: Map<Vec<u8>, AccountNumber> = Map::new("invite/");
-    pub const INVITES_OF: Set<(AccountNumber, Vec<u8>)> = Set::new("invites-of/");
-    pub const MANAGED: Set<(AccountNumber, AccountNumber)> = Set::new("d/");
-    pub const STATUSES: Map<AccountNumber, Status> = Map::new("status/");
-    pub const REMOVAL_AGREEMENTS: Set<(AccountNumber, Vec<u8>, Vec<u8>)> = Set::new("removal/");
-    pub const RECOVERY_KEYS: Map<(AccountNumber, Vec<u8>), RecoveryKey> = Map::new("recovery-key/");
-    pub const RECOVERY_SEALS: Map<(Vec<u8>, ProgramId, u64), RecoverySeal> =
-        Map::new("recovery-seal/");
-}
-
-pub mod written {
-    use std::collections::BTreeSet;
-
-    use crate::AccountNumber;
-    use crate::tables::{ACCOUNTS, ANSWERS};
-
-    pub fn accounts<'a>(keys: impl IntoIterator<Item = &'a Vec<u8>>) -> BTreeSet<AccountNumber> {
-        keys.into_iter()
-            .filter_map(|key| ACCOUNTS.key_of(key).ok())
-            .collect()
-    }
-
-    pub fn answers<'a>(keys: impl IntoIterator<Item = &'a Vec<u8>>) -> BTreeSet<AccountNumber> {
-        keys.into_iter()
-            .filter_map(|key| ANSWERS.key_of(key).ok())
-            .collect()
-    }
 }
 
 #[test]

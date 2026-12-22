@@ -185,6 +185,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
     let names = Names::stored(ctx);
     match query {
         Query::Roots { at, .. }
+        | Query::RootsBetween { at, .. }
         | Query::MessagesAroundAt { at, .. }
         | Query::InTimelineAt { at, .. }
         | Query::ThreadLinks { at, .. }
@@ -229,9 +230,10 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         Query::Unread { places } => {
             names.resources(places.iter_mut().map(|(at, _)| &mut at.resource))
         }
-        Query::Sealing { resources } | Query::Heads { resources } | Query::Newest { resources } => {
-            names.resources(resources.iter_mut())
-        }
+        Query::Sealing { resources }
+        | Query::Heads { resources }
+        | Query::Newest { resources }
+        | Query::SpokenAt { resources } => names.resources(resources.iter_mut()),
         Query::OldSeats { program, after, .. } => {
             names.program(program)?;
             names.resources(after.iter_mut().map(|seat| &mut seat.resource))
@@ -286,7 +288,7 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
             names.resources(page.items.iter_mut())
         }
         Reply::Notices(page) => names.resources(page.items.iter_mut().map(|(at, _)| at)),
-        Reply::Sealing(heads) | Reply::Heads(heads) => {
+        Reply::Sealing(heads) | Reply::Heads(heads) | Reply::SpokenAt(heads) => {
             names.resources(heads.iter_mut().map(|(at, _)| at))
         }
         Reply::OldSeats { seats, next } => {

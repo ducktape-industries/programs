@@ -1,53 +1,27 @@
-//! The open room's messages the reader saved: read as the room opens and again when a chat block
-//! touches them; a message's menu, its strip or its sheet saves it or takes it out of Saved.
-use std::collections::BTreeSet;
-
-use chat_contract::PageRequest;
+//! The open room's messages the reader saved, kept as conversations answers them; a message's menu,
+//! its strip or its sheet saves it or takes it out of Saved.
 use view::prelude::*;
 
-use crate::{Conversation, Pane, words};
-
-const SAVED_PAGE: u64 = 200;
+use crate::room::room_of;
+use crate::{Conversation, Pane, queries, words};
 
 impl Conversation {
     pub(crate) fn read_saved(&mut self, cx: &mut Context<Self>) {
-        let Some(me) = self.my_account() else {
-            return;
-        };
-        let Some(room) = &self.room else {
+        let (Some(me), Some(room)) = (self.my_account(), &self.room) else {
             return;
         };
         let id = room.id.clone();
-        let (host, asked) = (cx.host(), id.clone());
-        let read = async move {
-            let page = |after| conversations_contract::ask::SavedIn {
-                account: me,
-                resource: crate::place::resource(&asked),
-                page: PageRequest {
-                    after,
-                    limit: Some(SAVED_PAGE),
-                },
-            };
-            host.query_all(page).await
-        };
-        cx.land(read, move |chat, saved, cx| match saved {
-            Ok(seqs) => {
-                let Some(room) = chat.room.as_mut().filter(|room| room.id == id) else {
-                    return;
-                };
-                let seqs: BTreeSet<u64> = seqs.into_iter().collect();
-                if room.saved != seqs {
-                    room.saved = seqs;
-                    cx.notify();
-                }
-            }
-            Err(refusal) => cx.log_refused("the messages saved in the room", &refusal),
-        })
-        .detach();
+        cx.reread(
+            self,
+            |chat| &mut room_of(chat).saved,
+            move |_, reading| queries::saved(reading.host(), me, id),
+            Self::read_saved,
+        );
     }
 
     pub(crate) fn is_saved(&self, seq: u64) -> bool {
-        (self.room.as_ref()).is_some_and(|room| room.saved.contains(&seq))
+        let saved = self.room.as_ref().and_then(|room| room.saved.ready());
+        saved.is_some_and(|saved| saved.contains(&seq))
     }
 
     pub(crate) fn may_save(&self, pane: Pane, seq: u64) -> bool {

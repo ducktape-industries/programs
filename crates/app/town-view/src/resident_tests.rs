@@ -1,5 +1,5 @@
 use super::*;
-use crate::resident_seats::{self as seats, Geometry, Place, Status};
+use crate::resident_seats::{self as seats, Geometry, Place};
 use std::collections::BTreeMap;
 
 fn manifest(owner: u64, seat: Option<SeatId>) -> Manifest {
@@ -80,34 +80,26 @@ fn deterministic_lowest_valid_claimant_not_history_or_account_name() {
     let low = still(9, SeatId::Workshop);
     let high = still(98, SeatId::Workshop);
     let geometry = Geometry::default();
-    let rows = BTreeMap::from([
-        (98, Status::Valid(&high)),
-        (9, Status::Valid(&low)),
-        (17, Status::Generic),
-    ]);
+    let rows = BTreeMap::from([(98, Some(&high)), (9, Some(&low)), (17, None)]);
     let plan = seats::plan(&rows, &geometry);
     assert_eq!(plan.placements[&9].place, Place::Landmark(SeatId::Workshop));
     assert_eq!(plan.placements[&17].place, Place::Generic(0));
     assert_eq!(plan.placements[&98].place, Place::Generic(1));
     let reverse: BTreeMap<_, _> = rows.iter().rev().map(|(a, s)| (*a, *s)).collect();
     assert_eq!(plan, seats::plan(&reverse, &geometry));
-    let pending = BTreeMap::from([(9, Status::Unresolved), (98, Status::Valid(&high))]);
+    let pending = BTreeMap::from([(9, None), (98, Some(&high))]);
     let plan = seats::plan(&pending, &geometry);
-    assert!(plan.provisional());
-    assert_eq!(plan.unresolved.into_iter().collect::<Vec<_>>(), vec![9]);
     assert_eq!(
         plan.placements[&98].place,
         Place::Landmark(SeatId::Workshop)
     );
-    let invalid = BTreeMap::from([(9, Status::Generic), (98, Status::Valid(&high))]);
-    assert!(!seats::plan(&invalid, &geometry).provisional());
 }
 #[test]
 fn placement_is_geometry_and_overflow_is_explicit() {
     let map = still(12345, SeatId::MapTable);
     let geometry = Geometry::default();
-    let mut rows: BTreeMap<_, _> = (1..=35).map(|a| (a, Status::Generic)).collect();
-    rows.insert(12345, Status::Valid(&map));
+    let mut rows: BTreeMap<_, _> = (1..=35).map(|a| (a, None)).collect();
+    rows.insert(12345, Some(&map));
     let plan = seats::plan(&rows, &geometry);
     assert_eq!(plan.placements[&12345].slot.feet, (600, 1000));
     assert_eq!(
@@ -116,7 +108,7 @@ fn placement_is_geometry_and_overflow_is_explicit() {
     );
     // The same validated payload under another account cannot claim its seat.
     assert_eq!(
-        seats::plan(&BTreeMap::from([(98, Status::Valid(&map))]), &geometry).placements[&98].place,
+        seats::plan(&BTreeMap::from([(98, Some(&map))]), &geometry).placements[&98].place,
         Place::Generic(0)
     );
 }

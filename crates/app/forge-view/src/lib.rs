@@ -112,10 +112,7 @@ impl View for Forge {
             Err(refused) => cx.log_refused("the host's item asks", &refused),
         })
         .detach();
-        self.follow_blocks(cx);
-        if self.names.is_idle() {
-            self.read_names(cx);
-        }
+        self.read_names(cx);
         self.read_avatars(cx);
         self.sync(cx);
     }

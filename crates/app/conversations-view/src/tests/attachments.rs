@@ -18,22 +18,27 @@ fn png(width: u32, height: u32) -> Vec<u8> {
     bytes
 }
 
-fn stored(id: &str) -> Option<Vec<u8>> {
-    let object = files::FileObj {
+fn kept_in(chunk: [u8; 32]) -> files::Spans {
+    files::Spans {
         size: 3,
-        chunks: vec![BlobId::Sha256(CHUNK)],
         meta: Default::default(),
-    };
-    let named = format!("sha256:{}", abi::hex(&OBJECT[..]));
-    Some(match id == named {
-        true => abi::encode(&object),
-        false => png(96, 96),
-    })
+        spans: vec![files::Span {
+            blob: BlobId::Sha256(chunk),
+            from: 0,
+            len: 3,
+        }],
+    }
+}
+
+fn blob_id(id: &[u8; 32]) -> String {
+    format!("sha256:{}", abi::hex(&id[..]))
 }
 
 fn files_reply(query: files::Query) -> files::Reply {
     match query {
         files::Query::Stat { path, .. } => stat(path, OBJECT),
+        files::Query::Spans { .. } => files::Reply::Spans(Some(kept_in(CHUNK))),
+        files::Query::ProgramPersonalOf { .. } => files::Reply::PersonalFolder(None),
         query => panic!("unexpected files query: {query:?}"),
     }
 }
@@ -57,7 +62,7 @@ fn stat(path: String, object: [u8; 32]) -> files::Reply {
 fn files_host(cx: &mut TestAppContext) {
     cx.host()
         .handle::<Ask<files::Files>>(|query| Ok(files_reply(query)));
-    cx.host().handle::<BlobGet>(|id| Ok(stored(&id)));
+    cx.host().handle::<BlobGet>(|_| Ok(Some(png(96, 96))));
 }
 
 fn tape() -> conversations::message::Attachment {
@@ -67,14 +72,6 @@ fn tape() -> conversations::message::Attachment {
         name: "tape.png".into(),
         size: 3,
         content_type: "image/png".into(),
-    }
-}
-
-fn holding_text(id: &str) -> Option<Vec<u8>> {
-    let named = format!("sha256:{}", abi::hex(&OBJECT[..]));
-    match id == named {
-        true => stored(id),
-        false => Some(b"a tape's notes, no picture".to_vec()),
     }
 }
 
@@ -88,11 +85,11 @@ fn with_a_picture() -> Vec<MsgRow> {
     held
 }
 
-fn elsewhere() -> Address {
+pub(super) fn elsewhere() -> Address {
     Address::of_root_key("ducktape-industries/pages page 7\0block:6").expect("a block's address")
 }
 
-fn go(cx: &mut TestAppContext, view: &Entity<Conversation>, to: &Address) {
+pub(super) fn go(cx: &mut TestAppContext, view: &Entity<Conversation>, to: &Address) {
     let route = conversations::link::path(to, None).join("/");
     cx.host().stream::<HostRoute>().send(route);
     cx.run_until_parked();
@@ -130,7 +127,8 @@ fn a_file_said_to_be_a_picture_that_holds_none_ends_its_read_as_no_picture() {
     let (_cx, view, _talk) = open_on(talk, |cx| {
         cx.host()
             .handle::<Ask<files::Files>>(|query| Ok(files_reply(query)));
-        cx.host().handle::<BlobGet>(|id| Ok(holding_text(&id)));
+        cx.host()
+            .handle::<BlobGet>(|_| Ok(Some(b"a tape's notes, no picture".to_vec())));
     });
     view.read(|chat| assert_eq!(chat.tile(&tape()), crate::attach::Tile::NoPicture));
 }
@@ -182,10 +180,6 @@ fn a_picture_whose_read_is_out_when_its_conversation_closes_is_read_again_when_i
         files_host(cx);
         cx.host().never::<BlobGet>();
     });
-    cx.host().handle::<BlobGet>(|id| Ok(stored(&id)));
-    cx.host().answer_held::<BlobGet>();
-    cx.host().never::<BlobGet>();
-    cx.run_until_parked();
     let key = (TAPE.to_owned(), SNAPSHOT);
     let chunks_known = view.read(|chat| {
         chat.shown_files
@@ -199,7 +193,7 @@ fn a_picture_whose_read_is_out_when_its_conversation_closes_is_read_again_when_i
     assert!(!drawn(&view));
     *talk.rows.borrow_mut() = rows();
     go(&mut cx, &view, &elsewhere());
-    cx.host().handle::<BlobGet>(|id| Ok(stored(&id)));
+    cx.host().handle::<BlobGet>(|_| Ok(Some(png(96, 96))));
     cx.host().answer_held::<BlobGet>();
     cx.run_until_parked();
     *talk.rows.borrow_mut() = with_a_picture();
@@ -244,16 +238,7 @@ fn a_zip_holding_an_index_page_is_read_by_its_chunks_and_draws_a_site() {
     const SITE: &str = "/chat/general/m4/site.zip";
     let site = zip_of(&["index.html", "assets/app.js"]);
     let (object, chunk) = ([21; 32], [22; 32]);
-    let named = |id: [u8; 32]| format!("sha256:{}", abi::hex(&id[..]));
-    let file = files::FileObj {
-        size: site.len() as u64,
-        chunks: vec![BlobId::Sha256(chunk)],
-        meta: Default::default(),
-    };
-    let held = [
-        (named(object), abi::encode(&file)),
-        (named(chunk), site.clone()),
-    ];
+    let (size, kept) = (site.len() as u64, site.clone());
     let zip = conversations::Block::Attachment(conversations::message::Attachment {
         path: SITE.into(),
         snapshot: SNAPSHOT,
@@ -272,12 +257,23 @@ fn a_zip_holding_an_index_page_is_read_by_its_chunks_and_draws_a_site() {
         cx.host()
             .handle::<Ask<files::Files>>(move |query| match query {
                 files::Query::Stat { path, .. } => Ok(stat(path, object)),
-                query => panic!("a zip is read by its chunks, not asked of files: {query:?}"),
+                files::Query::ProgramPersonalOf { .. } => Ok(files::Reply::PersonalFolder(None)),
+                files::Query::Spans { offset, len, .. } => {
+                    let from = offset.min(size);
+                    Ok(files::Reply::Spans(Some(files::Spans {
+                        size,
+                        meta: Default::default(),
+                        spans: vec![files::Span {
+                            blob: BlobId::Sha256(chunk),
+                            from,
+                            len: len.min(size - from),
+                        }],
+                    })))
+                }
+                query => panic!("unexpected files query: {query:?}"),
             });
-        cx.host().handle::<BlobGet>(move |id| {
-            let found = held.iter().find(|(named, _)| *named == id);
-            Ok(found.map(|(_, bytes)| bytes.clone()))
-        });
+        cx.host()
+            .handle::<BlobGet>(move |id| Ok((id == blob_id(&chunk)).then(|| kept.clone())));
     });
     let key = (SITE.to_owned(), SNAPSHOT);
     let drawn_as_a_site =
@@ -297,7 +293,7 @@ fn asked_for(cx: &TestAppContext) -> Vec<(String, [u8; 32])> {
 }
 
 #[test]
-fn reopening_reads_the_held_object_without_waiting_for_other_paths_or_snapshots() {
+fn reopening_reads_the_held_object_without_asking_where_it_is_and_every_other_file_anew() {
     let talk = Talk::new();
     *talk.rows.borrow_mut() = with_a_picture();
     let answering = talk.clone();
@@ -324,10 +320,18 @@ fn reopening_reads_the_held_object_without_waiting_for_other_paths_or_snapshots(
             .into_iter()
             .map(conversations::Block::Attachment)
             .collect();
-    let (mut reopened, view, _) = open_on(talk, |cx| {
+    let (reopened, view, _) = open_on(talk, |cx| {
         cx.host().share_store(&first.host());
         files_host(cx);
-        cx.host().never::<Ask<files::Files>>();
+        cx.host().handle::<Ask<files::Files>>(|query| {
+            Ok(match query {
+                files::Query::Stat { at, .. } => files::Reply::Stat {
+                    snapshot: at,
+                    entry: None,
+                },
+                query => files_reply(query),
+            })
+        });
     });
     assert!(drawn(&view));
     assert_eq!(stats(&reopened), 2);
@@ -335,23 +339,8 @@ fn reopening_reads_the_held_object_without_waiting_for_other_paths_or_snapshots(
     assert_eq!(asked.len(), 2);
     for file in [&elsewhere, &changed] {
         assert!(asked.contains(&(file.path.clone(), file.snapshot)));
-        view.read(|chat| assert_eq!(chat.tile(file), crate::attach::Tile::Opening));
-    }
-    reopened.host().handle::<Ask<files::Files>>(|query| {
-        let files::Query::Stat { at, .. } = query else {
-            panic!("expected a stat");
-        };
-        Ok(files::Reply::Stat {
-            snapshot: at,
-            entry: None,
-        })
-    });
-    reopened.host().answer_held::<Ask<files::Files>>();
-    reopened.run_until_parked();
-    for file in [&elsewhere, &changed] {
         view.read(|chat| assert_eq!(chat.tile(file), crate::attach::Tile::Missing));
     }
-    assert!(drawn(&view));
 }
 
 #[test]
@@ -361,14 +350,12 @@ fn an_exact_stat_survives_restart_and_a_missing_blob_is_not_a_metadata_miss() {
     assert!(drawn(&view));
     let (next, view, talk) = open_on(talk, |cx| {
         cx.host().share_store(&first.host());
+        files_host(cx);
         cx.host().handle::<BlobGet>(|_| Ok(None));
     });
     assert!(asked_for(&next).is_empty());
     assert_eq!(stats(&next), 0);
-    assert_eq!(
-        next.host().requests::<BlobGet>(),
-        [format!("sha256:{}", abi::hex(&OBJECT))]
-    );
+    assert_eq!(next.host().requests::<BlobGet>(), [blob_id(&CHUNK)]);
     view.read(|chat| assert_eq!(chat.tile(&tape()), crate::attach::Tile::Failed));
     let (other, view, _) = open_on(talk, files_host);
     assert_eq!(stats(&other), 1);
@@ -385,18 +372,12 @@ fn a_pruned_snapshots_head_fallback_does_not_become_its_identity() {
             files::Query::Stat { at: Some(_), .. } => {
                 Err(view::host::Error::new(program::code::NOT_FOUND, "pruned"))
             }
-            files::Query::Stat { path, at: None } => {
-                let mut reply = stat(path, OBJECT);
-                if let files::Reply::Stat { snapshot, .. } = &mut reply {
-                    *snapshot = Some(BlobId::Sha256([7; 32]));
-                }
-                Ok(reply)
-            }
-            _ => panic!("expected a stat"),
+            files::Query::Entries { paths } => Ok(at_the_head(paths, true)),
+            query => Ok(files_reply(query)),
         });
     });
     assert!(drawn(&view));
-    assert_eq!(stats(&first), 2);
+    assert_eq!(stats(&first), 1);
     let (next, view, _) = open_on(talk, |cx| {
         cx.host().share_store(&first.host());
         files_host(cx);
@@ -411,17 +392,16 @@ fn a_wrapped_file_is_not_remembered_across_reader_checks() {
     *talk.rows.borrow_mut() = with_a_picture();
     let (first, _, talk) = open_on(talk, |cx| {
         files_host(cx);
-        cx.host().handle::<BlobGet>(|id| {
-            if id == format!("sha256:{}", abi::hex(&OBJECT)) {
-                let file = files::FileObj {
-                    size: 3,
-                    chunks: vec![BlobId::Sha256(CHUNK)],
+        cx.host().handle::<Ask<files::Files>>(|query| {
+            Ok(match query {
+                files::Query::Spans { .. } => files::Reply::Spans(Some(files::Spans {
                     meta: [(files::sealed::WRAP.into(), "wrapped".into())].into(),
-                };
-                return Ok(Some(abi::encode(&file)));
-            }
-            Ok(None)
+                    ..kept_in(CHUNK)
+                })),
+                query => files_reply(query),
+            })
         });
+        cx.host().handle::<BlobGet>(|_| Ok(None));
     });
     let (next, view, _) = open_on(talk, |cx| {
         cx.host().share_store(&first.host());
@@ -447,16 +427,14 @@ fn two_versions_of_the_same_name_reopen_with_their_own_chunks() {
         ..row(4, 8, "")
     });
     let objects = |cx: &mut TestAppContext| {
-        cx.host().handle::<BlobGet>(|id| {
-            if id == format!("sha256:{}", abi::hex(&[7; 32])) {
-                let object = files::FileObj {
-                    size: 3,
-                    chunks: vec![BlobId::Sha256([10; 32])],
-                    meta: Default::default(),
-                };
-                return Ok(Some(abi::encode(&object)));
-            }
-            Ok(stored(&id))
+        files_host(cx);
+        cx.host().handle::<Ask<files::Files>>(|query| {
+            Ok(match query {
+                files::Query::Spans { file, .. } if file == BlobId::Sha256([7; 32]) => {
+                    files::Reply::Spans(Some(kept_in([10; 32])))
+                }
+                query => files_reply(query),
+            })
         });
     };
     let answering = talk.clone();
@@ -483,100 +461,78 @@ fn two_versions_of_the_same_name_reopen_with_their_own_chunks() {
     assert_eq!(stats(&next), 0);
     for (file, chunk) in pictures.iter().zip([CHUNK, [10; 32]]) {
         let picture = view.read(|chat| chat.shown_picture(file)).unwrap();
-        assert_eq!(picture.blobs, [format!("sha256:{}", abi::hex(&chunk))]);
+        assert_eq!(picture.blobs, [blob_id(&chunk)]);
     }
 }
 
-fn files_changed(cx: &mut TestAppContext, height: u64) {
-    cx.host()
-        .stream::<Changes<files::Files>>()
-        .send(Some(view::methods::Change {
-            height,
-            keys: vec![files::tables::HEAD.key()],
-        }));
-    cx.run_until_parked();
-}
-
-fn missing(query: files::Query) -> files::Reply {
-    match query {
-        files::Query::Stat { .. } => files::Reply::Stat {
-            snapshot: Some(BlobId::Sha256(SNAPSHOT)),
-            entry: None,
+fn at_the_head(paths: Vec<String>, stands: bool) -> files::Reply {
+    let entry = |path| files::EntryRow {
+        path,
+        node: files::NodeRow::File {
+            file: BlobId::Sha256(OBJECT),
+            size: 3,
+            exec: false,
         },
-        files::Query::Head => files::Reply::Head(Some(head_at(SNAPSHOT))),
-        files::Query::Diff { .. } => files::Reply::Diff(Vec::new()),
-        other => panic!("unexpected files query: {other:?}"),
-    }
-}
-
-fn head_at(snapshot: [u8; 32]) -> files::SnapshotRow {
-    files::SnapshotRow {
-        id: BlobId::Sha256(snapshot),
-        seq: 2,
-        parent: None,
-        root: BlobId::Sha256([12; 32]),
-        author: Principal::Account(7),
-        height: 2,
-        time: 1,
-        message: String::new(),
-    }
+        meta: Default::default(),
+    };
+    let entries = paths.into_iter().map(|path| stands.then(|| entry(path)));
+    files::Reply::Entries(entries.collect())
 }
 
 #[test]
-fn a_pending_diff_cannot_consume_changes_for_files_outside_its_window() {
-    const NEW: &str = "/shared/late/tape.png";
-    for retain_old in [false, true] {
-        let talk = Talk::new();
-        *talk.rows.borrow_mut() = with_a_picture();
-        let (mut cx, view, talk) = open_on(talk, |cx| {
-            files_host(cx);
-            cx.host().handle::<Ask<files::Files>>(|q| Ok(missing(q)));
-        });
-        view.read(|chat| assert_eq!(chat.tile(&tape()), crate::attach::Tile::Missing));
-        cx.host().never::<Ask<files::Files>>();
-        files_changed(&mut cx, 2);
-        let queries = cx.host().requests::<Ask<files::Files>>();
-        assert!(matches!(queries.last(), Some(files::Query::Head)));
-        let mut late = tape();
-        late.path = NEW.into();
-        if !retain_old {
-            *talk.rows.borrow_mut() = rows();
-        }
-        talk.rows.borrow_mut().push(MsgRow {
-            blocks: vec![conversations::Block::Attachment(late.clone())],
-            ..row(5, 8, "")
-        });
-        cx.host().handle::<Ask<files::Files>>(|q| Ok(missing(q)));
-        if retain_old {
-            cx.host()
-                .stream::<Changes<conversations::Conversations>>()
-                .send(None);
-            cx.run_until_parked();
-        } else {
-            go(&mut cx, &view, &elsewhere());
-        }
-        view.read(|chat| assert_eq!(chat.tile(&late), crate::attach::Tile::Missing));
-        cx.host().handle::<Ask<files::Files>>(|query| {
-            let head = head_at([11; 32]);
-            Ok(match query {
-                files::Query::Head => files::Reply::Head(Some(head)),
-                files::Query::Diff { from, to, prefix } => {
-                    let changed = from != to && NEW.starts_with(&prefix);
-                    let entry = files::DiffEntry {
-                        path: NEW.into(),
-                        kind: files::DiffKind::Added,
-                    };
-                    files::Reply::Diff(changed.then_some(entry).into_iter().collect())
+fn a_file_not_there_yet_is_drawn_once_its_path_holds_one_and_no_other_commit_draws() {
+    let talk = Talk::new();
+    *talk.rows.borrow_mut() = with_a_picture();
+    let stands = Rc::new(std::cell::Cell::new(false));
+    let there = stands.clone();
+    let (mut cx, view, _) = open_on(talk, |cx| {
+        files_host(cx);
+        cx.host()
+            .handle::<Ask<files::Files>>(move |query| match query {
+                files::Query::Stat { .. } => {
+                    Err(view::host::Error::new(program::code::NOT_FOUND, "pruned"))
                 }
-                files::Query::Stat { path, .. } if path == NEW => stat(path, OBJECT),
-                other => missing(other),
-            })
+                files::Query::Entries { paths } => Ok(at_the_head(paths, there.get())),
+                query => Ok(files_reply(query)),
+            });
+    });
+    view.read(|chat| assert_eq!(chat.tile(&tape()), crate::attach::Tile::Missing));
+    let (renders, asked) = (
+        cx.renders(),
+        cx.host().requests::<Ask<files::Files>>().len(),
+    );
+    cx.host().stand::<files::Files>().moved();
+    cx.run_until_parked();
+    assert_eq!(cx.renders(), renders, "a commit elsewhere draws nothing");
+    assert_eq!(
+        cx.host().requests::<Ask<files::Files>>().len(),
+        asked,
+        "and asks nothing"
+    );
+    stands.set(true);
+    cx.host().stand::<files::Files>().moved();
+    cx.run_until_parked();
+    assert!(drawn(&view));
+}
+
+#[test]
+fn a_picture_whose_bytes_never_came_is_read_again_once_the_connection_is_back() {
+    let talk = Talk::new();
+    *talk.rows.borrow_mut() = with_a_picture();
+    let (mut cx, view, _) = open_on(talk, |cx| {
+        files_host(cx);
+        cx.host().handle::<BlobGet>(|_| Ok(None));
+    });
+    view.read(|chat| assert_eq!(chat.tile(&tape()), crate::attach::Tile::Failed));
+    cx.host().handle::<BlobGet>(|_| Ok(Some(png(96, 96))));
+    for connected in [false, true] {
+        cx.host().stream::<HostSession>().send(Session {
+            connected,
+            ..session()
         });
-        files_changed(&mut cx, 3);
-        cx.host().answer_held::<Ask<files::Files>>();
         cx.run_until_parked();
-        view.read(|chat| assert!(chat.shown_picture(&late).is_some()));
     }
+    assert!(drawn(&view));
 }
 
 #[test]

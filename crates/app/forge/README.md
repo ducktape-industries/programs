@@ -318,8 +318,8 @@ their "Only me". So a list set with `access_contract::Op::Set` alone admits no o
 since; its owner also links the row to a policy that lets those writers in (`Create` then
 `Relink`, or a `SetDefault` before the repository is made), as forge-view's Grant does.
 A repository owned by an ownership group (several accounts, or a network's `owners`) is one
-whose custody row (`forge::tables::CUSTODY.key(repo)`) and settings row
-(`forge::tables::SETTINGS_CUSTODY.key(repo)`) its owner transfers to `Party::Group(id)`
+whose custody row (`forge::owned_repo_key(repo)`) and settings row
+(`forge::owned_settings_key(repo)`) its owner transfers to `Party::Group(id)`
 (ownership `Transfer`). Any account the group lists then manages both; to let a second group
 push, one of them makes the group a policy listing it (`CreateFor`) and relinks the custody row
 to it. The `owner` a repository's row keeps stays the account that created it; `OwnedRepos` lists

@@ -13,7 +13,7 @@ use view::methods::{FrameAnswer, FrameAnswering};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::delivered::Outcome;
+use crate::delivered::{Outcome, Screen, Waiting};
 use crate::posting::Sent;
 use crate::{Chat, words};
 
@@ -152,15 +152,37 @@ impl Chat {
         self.seals.moved.get(id).copied().unwrap_or(0)
     }
 
-    // The rooms `#` names moved (the list, where they are filed, a folder's name): the frame asks
-    // them again.
     pub(crate) fn rooms_moved(&mut self, cx: &mut Context<Self>) {
         self.rooms_named += 1;
         cx.notify();
     }
 
-    // The rooms `#` names in the composer and in a message's words: every listed channel, grouped
-    // by the workspace folder filing it, the rooms a block posted in last first.
+    pub(crate) fn read_active(&mut self, cx: &mut Context<Self>) {
+        let resources: Vec<_> = (self.channels.ready().into_iter().flatten())
+            .filter(|info| !chat_contract::is_direct(&info.channel.id))
+            .map(|info| crate::place::resource(&info.channel.id))
+            .collect();
+        if resources.is_empty() {
+            return;
+        }
+        let read = cx
+            .host()
+            .query(conversations_contract::ask::SpokenAt { resources });
+        self.reading_active = Some(cx.land(read, |chat, spoken, cx| {
+            let spoken = match spoken {
+                Ok(spoken) => crate::queries::spoken_by_room(spoken),
+                Err(refusal) => {
+                    return cx.log_refused("when each channel was last spoken in", &refusal);
+                }
+            };
+            let before = chat.named_rooms();
+            chat.active = spoken;
+            if chat.named_rooms() != before {
+                chat.rooms_moved(cx);
+            }
+        }));
+    }
+
     fn named_rooms(&self) -> NamedRooms {
         let chain = &self.session.chain_id;
         let channels = self.channels.ready().into_iter().flatten();
@@ -264,7 +286,8 @@ impl Chat {
             THREAD_OPEN => {
                 frame::decode::<ThreadOpen>(body).map(|open| self.thread_asked(open, cx))
             }
-            NOTES => frame::decode::<NotesAsk>(body).map(|notes| self.notes_asked(ask, notes, cx)),
+            NOTES => frame::decode::<NotesAsk>(body)
+                .map(|notes| self.notes_asked(thread, ask, notes, cx)),
             ACCESSORIES => frame::decode::<AccessoriesAsk>(body)
                 .map(|offer| self.accessories_asked(thread, ask, offer, cx)),
             SEALED_OPEN => frame::decode::<SealedOpen>(body).map(|open| {
@@ -300,12 +323,13 @@ impl Chat {
 
     fn notes_asked(
         &mut self,
+        thread: Option<u64>,
         ask: u64,
         notes: NotesAsk,
         cx: &mut Context<Self>,
     ) -> Option<Vec<u8>> {
-        let id = place_of(&notes.at);
-        self.deliveries_asked(ask, id, notes.messages, cx, |_, deliveries| {
+        let asked_by = (place_of(&notes.at), (thread, NOTES));
+        self.deliveries_asked(ask, asked_by, notes.messages, cx, |_, deliveries| {
             let notes = deliveries
                 .into_iter()
                 .map(|(message, outcome)| (message, words::delivery(&outcome.delivery)))
@@ -327,17 +351,24 @@ impl Chat {
         }
         let slots = offer.slots;
         let place = id.clone();
-        self.deliveries_asked(ask, id, offer.messages, cx, move |chat, deliveries| {
-            let room = chat.room.as_ref().filter(|room| room.id == place);
-            let items = deliveries
-                .iter()
-                .flat_map(|(message, outcome)| {
-                    let open = room.is_some_and(|room| room.sent_on.detail_open(message));
-                    crate::delivered::accessories(message, outcome, open, &slots)
-                })
-                .collect();
-            frame::encode(&Accessories { items })
-        })
+        let asked_by = (id, (thread, ACCESSORIES));
+        self.deliveries_asked(
+            ask,
+            asked_by,
+            offer.messages,
+            cx,
+            move |chat, deliveries| {
+                let room = chat.room.as_ref().filter(|room| room.id == place);
+                let items = deliveries
+                    .iter()
+                    .flat_map(|(message, outcome)| {
+                        let open = room.is_some_and(|room| room.sent_on.detail_open(message));
+                        crate::delivered::accessories(message, outcome, open, &slots)
+                    })
+                    .collect();
+                frame::encode(&Accessories { items })
+            },
+        )
     }
 
     fn accessory_acted(&mut self, thread: Option<u64>, act: AccessoryAct, cx: &mut Context<Self>) {
@@ -361,48 +392,26 @@ impl Chat {
     fn deliveries_asked(
         &mut self,
         ask: u64,
-        id: String,
+        (id, screen): (String, Screen),
         messages: Vec<String>,
         cx: &mut Context<Self>,
         answered: impl FnOnce(&Chat, Vec<(String, Outcome)>) -> Vec<u8> + 'static,
     ) -> Option<Vec<u8>> {
-        let Some(room) = self.room.as_ref().filter(|room| room.id == id) else {
+        let room = self.room.as_mut().filter(|room| room.id == id);
+        let Some(room) = room.filter(|room| room.linked) else {
             return Some(answered(self, Vec::new()));
         };
-        let unread = room.sent_on.unread(&messages);
-        if unread.is_empty() {
+        if room.sent_on.shown(screen, &messages) {
             let told = room.sent_on.told(&messages);
             return Some(answered(self, told));
         }
-        let (linked, written) = (room.linked, room.sent_on.written());
-        let (host, named) = (cx.host(), room.sent_on.named());
-        let read = crate::queries::deliveries(host, id.clone(), linked, unread.clone(), named);
-        cx.land(read, move |chat, read, cx| {
-            let read = match read {
-                Ok(read) => read,
-                Err(refusal) => {
-                    cx.log_refused("the deliveries", &refusal);
-                    return answer(cx.host(), ask, answered(chat, Vec::new()), cx);
-                }
-            };
-            let mut told = Vec::new();
-            if let Some(room) = chat.room.as_mut().filter(|room| room.id == id) {
-                room.linked = Some(read.is_some());
-                match read {
-                    Some(read) => {
-                        room.sent_on.learn(written, &unread, read);
-                        told = room.sent_on.told(&messages);
-                    }
-                    None => {
-                        room.notes = 0;
-                        room.sent_on.unlinked();
-                        cx.notify();
-                    }
-                }
-            }
-            answer(cx.host(), ask, answered(chat, told), cx);
-        })
-        .detach();
+        let answered = Box::new(answered);
+        let waiting = Waiting {
+            ask,
+            messages,
+            answered,
+        };
+        self.await_deliveries(waiting, cx);
         None
     }
 

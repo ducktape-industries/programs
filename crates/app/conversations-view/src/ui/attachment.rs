@@ -158,10 +158,8 @@ pub(crate) fn view(
         (Some(_), _, Some(sentence)) => (sentence, theme.danger, false),
         (Some(_), _, None) => (words::size(file.size), theme.muted, false),
         (None, Some(Unread::Absent), _) => (words::FILE_MISSING.to_owned(), theme.danger, false),
-        (None, Some(Unread::Failed | Unread::Refused), _) => {
-            (words::FILE_FAILED.to_owned(), theme.danger, false)
-        }
-        (None, None | Some(Unread::Reading | Unread::ReadingAgain | Unread::Retrying), _) => {
+        (None, Some(Unread::Failed), _) => (words::FILE_FAILED.to_owned(), theme.danger, false),
+        (None, None | Some(Unread::Reading), _) => {
             (words::FILE_READING.to_owned(), theme.muted, true)
         }
     };

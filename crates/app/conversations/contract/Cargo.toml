@@ -25,5 +25,4 @@ unicode-normalization = { workspace = true }
 words = { path = "../../../lib/words" }
 
 [dev-dependencies]
-identity = { path = "../../../system/identity" }
 describe = { path = "../../../sdk/describe" }

@@ -30,6 +30,7 @@ notice-words = { path = "../../lib/notice-words" }
 # Desk's rows, sealed in the account's personal Files folder for the sidebar
 files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
 borsh.workspace = true
+futures.workspace = true
 serde.workspace = true
 # Tidy's shared record and the desk-tidy answer (groups and removals) an agent writes
 serde_json.workspace = true

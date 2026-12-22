@@ -23,6 +23,7 @@ ducklink = { path = "../../sdk/ducklink" }
 chat-contract = { path = "../chat/contract" }
 conversations-contract = { path = "../conversations/contract", features = ["document"] }
 files-contract = { path = "../files/contract" }
+file-reads = { path = "../../lib/file-reads" }
 # the recent reactions and skin tone, sealed in the account's personal Files folder for this program
 files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
 # a canvas link's card: where the canvas view keeps each frame's picture and their index

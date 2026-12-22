@@ -42,10 +42,7 @@ fn the_chosen_agent_revoked_beside_its_page_keeps_its_row_in_an_open_fold() {
     cx.run_until_parked();
     let revoked = revoke_in(std::mem::take(&mut *shared.borrow_mut()), SCOUT);
     *shared.borrow_mut() = revoked;
-    cx.host().stream::<Changes<Identity>>().send(Some(Change {
-        height: 9011,
-        keys: vec![identity::tables::ACCOUNTS.key(&SCOUT)],
-    }));
+    cx.host().stand::<harness::Harness>().moved();
     cx.run_until_parked();
     assert!(cx.find("agents-revoked").is_some(), "{:?}", cx.texts());
     assert!(cx.find("agent-12").is_some(), "{:?}", cx.texts());

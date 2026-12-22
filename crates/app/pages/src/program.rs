@@ -12,7 +12,7 @@ use crate::history::{
     versions,
 };
 use crate::rules::{
-    blocks, create_page, edit, page, pages, pages_of, remove_page, since, write_markdown,
+    blocks, create_page, edit, page, pages, pages_of, remove_page, since, titles, write_markdown,
 };
 use crate::search::{index_words, search};
 use crate::seen::{behind, cursor, seen};
@@ -100,6 +100,7 @@ impl Program for Pages {
             Query::Alone { rest, account } => {
                 Reply::Alone(crate::kept::alone(ctx, &rest, account)?)
             }
+            Query::Titles { place, list } => Reply::Titles(titles(ctx, &place, &list)?),
         };
         crate::kept::reply_shown(ctx, reply)
     }

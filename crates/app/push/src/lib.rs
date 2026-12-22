@@ -14,6 +14,10 @@ pub use halo::PushHalo;
 use program::tools::Tools;
 use program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx, unexpected_reply};
 pub use push_contract::*;
+use store::{Item, Map};
+
+const ROUTE: Item<Route> = Item::new("route");
+const PEERS: Map<LinkId, Key> = Map::new("peer/");
 
 pub struct Push;
 

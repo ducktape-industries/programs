@@ -30,9 +30,8 @@ thread), answering a `Label { title, path }`, the path being the program's own l
 Any program registers it for any kind of part, and conversations knows none of them.
 `Query::PlaceLabel { at }` brokers it: a place with no part is labelled by the resource's `label`
 hook, a part by its program's part label hook, and null where the program names none (pages
-answers a block with its first line and `[page, block]`). Both say every block of the resource's
-own program can move their answer (`#[reads_every_block_of]`), since the hook they answer from is
-that program's: a view holding a title follows that program's changes and reads it again.
+answers a block with its first line and `[page, block]`). A view holding a title lets the question
+stand: the node follows what the hook read in the program that answers it, whatever rows those are.
 
 A program may also say which conversation place one of its objects sits at with
 `RegisterPlaceOf { place_of }`, sent as itself: the tags of its query asked with an object's kind

@@ -339,26 +339,13 @@ impl<P: Interface> Method for Submit<P> {
 
 /// One block's writes to a program, as `program.changes` carries them: the
 /// block's height and every key it wrote under the program, as the node
-/// publishes them. A view asks it which of its reads moved
-/// ([`Change::touches`]) and re-reads those.
+/// publishes them. The keys are the program's own: what a block moved for a
+/// question is what [`Watch`] answers.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct Change {
     pub height: u64,
     pub keys: Vec<Vec<u8>>,
-}
-
-impl Change {
-    /// Whether this block can have changed the answer to `query`: it wrote
-    /// a key of a table the query reads, as the program declares them
-    /// ([`program::Reads`]). `P` is the program whose block this is, the
-    /// one the `Changes<P>` subscription that carried it names: a query
-    /// answered partly from another program's tables is touched by that
-    /// program's blocks too. A query whose program declares nothing for it
-    /// is touched by every block.
-    pub fn touches<P: Interface, Q: program::Reads + ?Sized>(&self, query: &Q) -> bool {
-        query.touched_by(P::NAME, &self.keys)
-    }
 }
 
 /// `program.changes`: a subscription to `P`, one item per block that wrote to

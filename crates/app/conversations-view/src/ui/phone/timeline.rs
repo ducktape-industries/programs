@@ -114,7 +114,7 @@ fn filtered_state(
     if let Some(refusal) = filter.pages.failed() {
         let retry = cx.listener(|chat, _: &ClickEvent, _window, cx| {
             cx.notify();
-            chat.reread_filter(crate::heard::Heard::Whole, cx);
+            chat.retry_filter(cx);
         });
         let refused = design::refused(
             "chat-filter",

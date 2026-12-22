@@ -1,5 +1,7 @@
 //! The sidebar's rows over the host's events, natively: what an opening, a retitle, a notice the
 //! person was told, a star and a removal write, and the order the rows show in.
+use std::collections::BTreeSet;
+
 use view::methods::{SlotPane, SlotShowing, SlotUnread, SlotUnreadItem, SlotWindow, SlotWindows};
 
 use abi::BlobId;
@@ -894,12 +896,12 @@ fn a_refused_roster_is_logged_once_and_not_asked_again_on_a_later_rail() {
     cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<Asked<Programs>>().len(),
-        3,
-        "the roster once for the renames and once for the rail's icons, and once whether quickchat runs"
+        5,
+        "the rail's icons once; the renames and whether quickchat runs, each once more as the blocks are followed"
     );
     rail.send(chat(3));
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<Asked<Programs>>().len(), 3);
+    assert_eq!(cx.host().requests::<Asked<Programs>>().len(), 5);
     assert!(cx.host().requests::<BlobManifest>().is_empty());
 }
 
@@ -2232,7 +2234,7 @@ fn network_running(cx: &TestAppContext, runs: &'static [&'static str]) {
 
 fn now_running(cx: &mut TestAppContext, runs: &'static [&'static str]) {
     network_running(cx, runs);
-    (cx.host().stream::<view::methods::Changes<Programs>>()).send(None);
+    cx.host().stand::<Programs>().moved();
     cx.run_until_parked();
 }
 
@@ -3878,7 +3880,7 @@ fn a_rename_read_from_the_programs_role_leaves_one_row_per_item_even_when_it_lan
     let mut cx = TestAppContext::new();
     shared(&cx, &Rc::new(Tree::default()));
     let openings = openings(&cx);
-    let changes = cx.host().stream::<view::methods::Changes<Programs>>();
+    let programs = cx.host().stand::<Programs>();
     let renamed = Rc::new(std::cell::Cell::new(false));
     let landed = renamed.clone();
     cx.host().handle::<Asked<Programs>>(move |query| {
@@ -3909,7 +3911,7 @@ fn a_rename_read_from_the_programs_role_leaves_one_row_per_item_even_when_it_lan
     cx.run_until_parked();
     assert_eq!(keys(), [open_key("chat", "general")]);
     renamed.set(true);
-    changes.send(None);
+    programs.moved();
     cx.run_until_parked();
     let now = open_key("ducktape-industries/chat", "general");
     assert_eq!(
@@ -4285,6 +4287,7 @@ fn tidy_host(cx: &TestAppContext, quickchat: &Quickchat) {
     use view::methods::{HostRandom, Submit};
     shared(cx, &Rc::new(Tree::default()));
     network_running(cx, &[quickchat::PROGRAM]);
+    cx.host().never::<Asked<attribution::Attribution>>();
     cx.host()
         .handle::<Asked<harness::Harness>>(|query| match query {
             harness::Query::Askable { .. } => Ok(harness::Reply::Askable(harness::PageResponse {
@@ -4390,9 +4393,7 @@ fn an_agent_answering_without_a_tidy_ends_the_ask_with_its_words_and_desk_as_it_
         .push(posted(1, READER, "Tidy my Desk.", Vec::new()));
     let mut cx = TestAppContext::new();
     tidy_host(&cx, &quickchat);
-    let moved = cx
-        .host()
-        .stream::<view::methods::Changes<conversations::Conversations>>();
+    let talk = cx.host().stand::<conversations::Conversations>();
     let openings = seated(&mut cx);
     openings.send(opened(0, "programs", "a", "Roster"));
     openings.send(opened(0, "programs", "b", "Plans"));
@@ -4411,7 +4412,7 @@ fn an_agent_answering_without_a_tidy_ends_the_ask_with_its_words_and_desk_as_it_
         "Which of these are finished? I can't tell from the links.",
         Vec::new(),
     ));
-    moved.send(None);
+    talk.moved();
     cx.run_until_parked();
     assert!(
         !cx.has_text("Tidying…"),
@@ -4604,9 +4605,7 @@ fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_h
     });
     let notices = cx.host().stand::<Attribution>();
     let _workspace = cx.host().stand::<Hierarchy>();
-    let moved = cx
-        .host()
-        .stream::<view::methods::Changes<conversations::Conversations>>();
+    let talk = cx.host().stand::<conversations::Conversations>();
     let openings = seated(&mut cx);
     openings.send(opened(0, "programs", "a", "Roster"));
     openings.send(opened(0, "programs", "b", "Plans"));
@@ -4637,7 +4636,7 @@ fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_h
         .borrow_mut()
         .push(posted(2, TIDIER, "Roster is finished.", vec![block]));
     record.borrow_mut().push(told_in_quickchat(2));
-    moved.send(None);
+    talk.moved();
     notices.moved();
     cx.run_until_parked();
     assert!(
@@ -4685,6 +4684,88 @@ fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_h
             strength: Strength::Alert,
         }
     }
+}
+
+#[test]
+fn a_place_the_reader_takes_part_in_lights_as_its_answer_moves_and_one_read_asks_its_page_again() {
+    use conversations::{Address, Conversations, Resource};
+    use view::methods::{ReadPlace, ReadPlaces, WatchReadPlaces};
+    let mut cx = TestAppContext::new();
+    shared(&cx, &Rc::new(Tree::default()));
+    let unread: Rc<std::cell::RefCell<BTreeSet<String>>> = Rc::default();
+    let holding = unread.clone();
+    cx.host().handle::<Asked<Conversations>>(move |query| {
+        Ok(match query {
+            conversations::Query::Unread { places } => conversations::Reply::Unread(
+                (places.iter())
+                    .map(|(at, _)| holding.borrow().contains(&at.resource.id))
+                    .collect(),
+            ),
+            conversations::Query::Label { resource } => {
+                conversations::Reply::Label(Some(conversations::Label {
+                    title: resource.id.clone(),
+                    path: vec![resource.id],
+                }))
+            }
+            other => panic!("the sidebar asked conversations {other:?}"),
+        })
+    });
+    let talk = cx.host().stand::<Conversations>();
+    let rail = cx.host().stream::<WatchSlotRail>();
+    let places = cx.host().stream::<WatchReadPlaces>();
+    let view = cx.open::<Sidebar>();
+    cx.run_until_parked();
+    rail.send(chat_on_the_rail());
+    cx.run_until_parked();
+    let read = |at: usize, through: u64| {
+        let room = Address {
+            resource: Resource {
+                program: "chat".into(),
+                kind: "room".into(),
+                id: format!("room-{at}"),
+            },
+            anchor: Vec::new(),
+        };
+        ReadPlace {
+            conversation: conversations::link::path(&room, None).join("/"),
+            read_to: through,
+            threads: Vec::new(),
+            since: 1,
+        }
+    };
+    places.send(ReadPlaces {
+        places: (0..25).map(|at| read(at, 1)).collect(),
+    });
+    cx.run_until_parked();
+    let asked = |cx: &TestAppContext| -> Vec<usize> {
+        (cx.host().requests::<Asked<Conversations>>().into_iter())
+            .filter_map(|asked| match asked {
+                conversations::Query::Unread { places } => Some(places.len()),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(asked(&cx), [20, 5]);
+    let lit = |room: &str| view.read(|sidebar| sidebar.rows.is_unread("chat", room));
+    assert!(!lit("room-3"));
+
+    unread.borrow_mut().insert("room-3".into());
+    talk.moved();
+    cx.run_until_parked();
+    assert!(lit("room-3"));
+    assert_eq!(asked(&cx).len(), 2, "the answer that moved came by itself");
+
+    unread.borrow_mut().clear();
+    places.send(ReadPlaces {
+        places: vec![read(3, 9)],
+    });
+    cx.run_until_parked();
+    assert!(!lit("room-3"));
+    assert_eq!(
+        asked(&cx),
+        [20, 5, 20],
+        "a place read asks its own page again and no other"
+    );
 }
 
 fn scrolled_to(cx: &mut TestAppContext, mark: &str) {
@@ -4820,7 +4901,8 @@ fn a_page_that_fails_keeps_the_rows_read_and_is_asked_again_only_by_a_press() {
     let before = asks_of_the_folder(&cx).len();
     cx.host().refuse::<Asked<Hierarchy>>("internal", "no node");
     scrolled_to(&mut cx, &format!("more-held-Folder(1)-{fits}"));
-    assert_eq!(asks_of_the_folder(&cx).len(), before + 1);
+    let asked = asks_of_the_folder(&cx).len();
+    assert_eq!(asked, before + 2, "once more as the blocks are followed");
     assert_eq!(
         rooms_drawn(&cx, 3 * fits),
         fits,

@@ -2,20 +2,21 @@
 //! and the open ones apart, left as each closes (`FillOpenPlaces` fills older ones), for `BoundHere`;
 //! `ThreadPlaces` names the channel each was opened bound to. A branch counts only what it spent.
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, Range, corrupt};
-pub(crate) use harness_contract::{
-    BY_CHANNEL, BoundConversation, INHERITED, InChannel, OPEN_AT, ThreadPlace,
-};
+pub(crate) use harness_contract::{BoundConversation, InChannel, ThreadPlace};
 
 use scheduler_contract::Schedule as _;
-use store::{Item, KeyCodec as _, PageRequest, PageResponse, Set};
+use store::{Item, KeyCodec as _, Map, PageRequest, PageResponse, Set};
 
 use crate::state::{ALSO, ARMED, FRAMES, INHERITED_THROUGH, MODEL_KEPT, TALLIES, THREADS, WAITS};
 
 use crate::{Frame, Place, Tally, ThreadRow, Usage};
 
+pub(crate) const BY_CHANNEL: Set<(String, u64)> = Set::new("by-channel/");
 pub(crate) const INDEXED: Item<Vec<u8>> = Item::new("by-channel-indexed");
 pub(crate) const INDEX_DONE: Item<bool> = Item::new("by-channel-done");
+pub(crate) const INHERITED: Map<u64, Tally> = Map::new("inherited-tally/");
 pub(crate) const INHERITING: Item<Option<(u64, u64, Tally)>> = Item::new("inherited-tally-at");
+pub(crate) const OPEN_AT: Set<(String, u64)> = Set::new("open-at/");
 pub(crate) const OPEN_ROOMS: Set<(u64, String)> = Set::new("open-room/");
 pub(crate) const OPEN_FILLED: Item<Vec<u8>> = Item::new("open-at-filled");
 pub(crate) const OPEN_FILL_DONE: Item<bool> = Item::new("open-at-done");

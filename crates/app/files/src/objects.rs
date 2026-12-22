@@ -2,13 +2,60 @@
 //! trees of named nodes with each node's creator and write list, and snapshots naming a root tree.
 //! Each tree and file is held on its path's line, so a newer put there lets the old one go.
 
-use ::program::{BlobId, Error, ExecCtx, HashKind, QueryCtx, corrupt, invalid, not_found};
-use borsh::BorshDeserialize;
+use std::collections::BTreeMap;
 
-use crate::CHUNK_SIZE;
-pub(crate) use files_contract::{
-    Access, CHUNK, FILE, FileObj, Piece, SNAPSHOT, SnapshotObj, TREE, Tree,
+use ::program::{
+    AccountNumber, BlobId, Error, ExecCtx, HashKind, Ownership, Principal, QueryCtx, corrupt,
+    invalid, not_found,
 };
+use borsh::{BorshDeserialize, BorshSerialize};
+
+pub(crate) use crate::{CHUNK, FILE, FileObj};
+use crate::{CHUNK_SIZE, Node, Span, Spans};
+
+pub(crate) const TREE: &str = "tree";
+pub(crate) const SNAPSHOT: &str = "snapshot";
+
+pub(crate) fn spans_of(object: &FileObj, offset: u64, len: u64) -> Result<Vec<Span>, u64> {
+    let end = offset.saturating_add(len).min(object.size);
+    let mut spans = Vec::new();
+    let mut at = offset.min(end);
+    while at < end {
+        let index = at / CHUNK_SIZE;
+        let within = at % CHUNK_SIZE;
+        let take = (end - at).min(CHUNK_SIZE - within);
+        let blob = *object.chunks.get(index as usize).ok_or(index)?;
+        spans.push(Span {
+            blob,
+            from: within,
+            len: take,
+        });
+        at += take;
+    }
+    Ok(spans)
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub(crate) struct Tree {
+    pub(crate) entries: BTreeMap<String, Node>,
+    pub(crate) access: BTreeMap<String, Access>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub(crate) struct Access {
+    pub(crate) creator: Option<AccountNumber>,
+    pub(crate) write: Option<Ownership>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub(crate) struct SnapshotObj {
+    pub(crate) root: BlobId,
+    pub(crate) parent: Option<BlobId>,
+    pub(crate) author: Principal,
+    pub(crate) height: u64,
+    pub(crate) time: u64,
+    pub(crate) message: String,
+}
 
 pub(crate) const COMMIT_CHUNKS: &[u8] = b"c";
 
@@ -115,6 +162,25 @@ pub(crate) fn file_at(ctx: &QueryCtx, id: &BlobId, at: At) -> Result<FileObj, Er
     get(ctx, FILE, id, at)
 }
 
+pub(crate) fn spans(
+    ctx: &QueryCtx,
+    id: &BlobId,
+    offset: u64,
+    len: u64,
+) -> Result<Option<Spans>, Error> {
+    let Some(blob) = ctx.blob_get(*id).filter(|blob| blob.kind == FILE) else {
+        return Ok(None);
+    };
+    let file: FileObj = decoded(FILE, id, &blob.body)?;
+    let spans = (spans_of(&file, offset, len))
+        .map_err(|index| corrupt(FILE, id.digest(), format!("a file lacks chunk {index}")))?;
+    Ok(Some(Spans {
+        size: file.size,
+        meta: file.meta,
+        spans,
+    }))
+}
+
 pub(crate) fn tree_at(ctx: &QueryCtx, id: &BlobId, at: At) -> Result<Tree, Error> {
     get(ctx, TREE, id, at)
 }
@@ -172,22 +238,17 @@ pub(crate) fn read(
     offset: u64,
     len: u64,
 ) -> Result<Vec<u8>, Error> {
-    let pieces = (file.pieces(offset, len))
+    let pieces = (spans_of(file, offset, len))
         .map_err(|index| corrupt(FILE, &[], format!("a file lacks chunk {index}")))?;
     let mut bytes = Vec::new();
-    for Piece {
-        chunk,
-        within,
-        take,
-    } in pieces
-    {
+    for Span { blob, from, len } in pieces {
         let piece = ctx
-            .blob_read(chunk, within, take)
-            .ok_or_else(|| corrupt(CHUNK, chunk.digest(), "the network holds no such chunk"))?;
-        if piece.len() as u64 != take {
+            .blob_read(blob, from, len)
+            .ok_or_else(|| corrupt(CHUNK, blob.digest(), "the network holds no such chunk"))?;
+        if piece.len() as u64 != len {
             return Err(corrupt(
                 CHUNK,
-                chunk.digest(),
+                blob.digest(),
                 "the chunk is shorter than its file says",
             ));
         }

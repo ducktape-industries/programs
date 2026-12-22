@@ -18,6 +18,7 @@ const SMALLEST_PRESS: Pixels = px(24.);
 pub(crate) fn list(
     view: &Pages,
     id: String,
+    named: &'static str,
     found: &[Found],
     touch: bool,
     cx: Cx,
@@ -35,6 +36,8 @@ pub(crate) fn list(
     let land = cx.listener(|view: &mut Pages, _: &MouseUpEvent, _, cx| view.drop_row(cx));
     let list = div()
         .id(ElementId::Name(id.into()))
+        .role(Role::Tree)
+        .aria_label(named)
         .flex()
         .flex_col()
         .children(drawn_rows)
@@ -222,10 +225,14 @@ fn tree_row(view: &Pages, found: &Found, cx: Cx, k: &Kit) -> AnyElement {
         .when(here, |row| row.bg(theme.accent_soft))
         .child(fold)
         .child(design::icon("file-text", k.ladder.icon_row).text_color(theme.muted))
-        .child(div().flex_1().min_w_0().truncate().child(label))
+        .child(div().flex_1().min_w_0().truncate().child(label.clone()))
+        .role(Role::TreeItem)
+        .aria_label(label)
+        .aria_level(found.depth + 1)
+        .aria_selected(here)
+        .focusable()
         .cursor_pointer()
         .hover(move |style| style.bg(theme.surface))
-        .aria_selected(here)
         .on_click(opens);
     let row = match view.landing(page) {
         Some(spot) => lands(row, spot, &theme),

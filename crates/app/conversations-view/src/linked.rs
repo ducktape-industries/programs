@@ -4,7 +4,6 @@
 use std::collections::BTreeSet;
 
 use harness_contract::BoundConversation;
-use view::Live;
 use view::labels::Standings;
 use view::prelude::*;
 use working_view::{Hold, Line, Names, Stands, Stood, Turns};
@@ -15,7 +14,7 @@ use crate::{Conversation, links, place};
 #[derive(Default)]
 pub(crate) struct Linked {
     owners: Standings,
-    there: Live<There>,
+    there: Reread<There>,
     there_limit: Option<u64>,
     asked: Vec<String>,
     turns: Turns,
@@ -62,7 +61,7 @@ impl There {
 /// What a thread's foot knows of its links.
 #[derive(Default)]
 pub(crate) struct ThreadLinks {
-    written: Live<Walked<(u64, String)>>,
+    written: Reread<Walked<(u64, String)>>,
     limit: Option<u64>,
     pub(crate) unfolded: bool,
 }
@@ -79,7 +78,7 @@ impl Conversation {
             .flat_map(|room| room.threads.keys().copied())
             .collect();
         for root in roots {
-            self.stand_thread_links(root, cx);
+            self.follow_thread_links(root, cx);
         }
         let asked: BTreeSet<String> = (embedded.into_iter())
             .chain(self.thread_links())
@@ -95,8 +94,8 @@ impl Conversation {
             |chat| &mut chat.linked.owners,
         );
         self.linked.asked = asked.into_iter().collect();
-        self.stand_there(cx);
-        self.read_waited_places(cx);
+        self.follow_there(cx);
+        self.follow_waited_places(cx);
         self.settle_offers(cx);
     }
 
@@ -132,32 +131,15 @@ impl Conversation {
         })
     }
 
-    fn stand_thread_links(&mut self, root: u64, cx: &mut Context<Self>) {
+    fn follow_thread_links(&mut self, root: u64, cx: &mut Context<Self>) {
         let Some(asked) = self.thread_links_ask(root, cx) else {
             return;
         };
-        cx.live_then(
+        cx.stand(
             self,
             move |chat| &mut thread_of(chat, root).links.written,
             asked,
-            |page| Some(Walked::of(page)),
-            move |chat, cx| chat.read_thread_links(root, cx),
-            move |chat, cx| chat.thread_links_landed(root, cx),
-        );
-    }
-
-    fn read_thread_links(&mut self, root: u64, cx: &mut Context<Self>) {
-        let Some(asked) = self.thread_links_ask(root, cx) else {
-            return;
-        };
-        cx.reread_then(
-            self,
-            move |chat| &mut *thread_of(chat, root).links.written,
-            move |_, cx| {
-                let read = cx.host().query(asked);
-                async move { read.await.map(Walked::of) }
-            },
-            move |chat, cx| chat.read_thread_links(root, cx),
+            Walked::of,
             move |chat, cx| chat.thread_links_landed(root, cx),
         );
     }
@@ -167,14 +149,7 @@ impl Conversation {
         let more = links.written.ready().is_some_and(|written| written.more);
         if more {
             links.limit = links.limit.map(|limit| limit.saturating_mul(2));
-            self.stand_thread_links(root, cx);
-            self.read_unstood_thread_links(root, cx);
-        }
-    }
-
-    fn read_unstood_thread_links(&mut self, root: u64, cx: &mut Context<Self>) {
-        if !thread_of(self, root).links.written.stands() {
-            self.read_thread_links(root, cx);
+            self.follow_thread_links(root, cx);
         }
     }
 
@@ -190,44 +165,21 @@ impl Conversation {
         })
     }
 
-    fn stand_there(&mut self, cx: &mut Context<Self>) {
+    fn follow_there(&mut self, cx: &mut Context<Self>) {
         let Some(asked) = self.there_ask(cx) else {
-            self.linked.there = Live::default();
+            self.linked.there = Reread::default();
             self.linked.there_limit = None;
             return self.follow_linked_turns(cx);
         };
         let links = asked.links.clone();
-        cx.live_then(
+        cx.stand(
             self,
             |chat| &mut chat.linked.there,
             asked,
-            move |page| {
-                Some(There {
-                    links: links.clone(),
-                    said: Walked::of(page),
-                })
+            move |page| There {
+                links: links.clone(),
+                said: Walked::of(page),
             },
-            Self::read_there,
-            Self::there_landed,
-        );
-    }
-
-    fn read_there(&mut self, cx: &mut Context<Self>) {
-        let Some(asked) = self.there_ask(cx) else {
-            return;
-        };
-        cx.reread_then(
-            self,
-            |chat| &mut *chat.linked.there,
-            move |_, cx| {
-                let links = asked.links.clone();
-                let read = cx.host().query(asked);
-                async move {
-                    let said = Walked::of(read.await?);
-                    Ok(There { links, said })
-                }
-            },
-            Self::read_there,
             Self::there_landed,
         );
     }
@@ -237,10 +189,7 @@ impl Conversation {
         if more {
             let limit = self.linked.there_limit;
             self.linked.there_limit = limit.map(|limit| limit.saturating_mul(2));
-            self.stand_there(cx);
-            if !self.linked.there.stands() {
-                self.read_there(cx);
-            }
+            self.follow_there(cx);
         }
         self.follow_linked_turns(cx);
     }
@@ -305,7 +254,7 @@ impl Conversation {
         })
     }
 
-    fn read_waited_places(&mut self, cx: &mut Context<Self>) {
+    fn follow_waited_places(&mut self, cx: &mut Context<Self>) {
         let waited: Vec<String> = (self.linked.asked.iter())
             .filter_map(|link| match self.stood(link)?.stands {
                 Stands::Held(Hold::Message { channel, .. }) => waited_at(&channel),
@@ -313,7 +262,7 @@ impl Conversation {
             })
             .collect();
         for at in waited {
-            self.read_place_name(&at, cx);
+            self.follow_place_name(&at, cx);
         }
     }
 

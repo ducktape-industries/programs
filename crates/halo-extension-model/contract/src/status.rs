@@ -1,15 +1,6 @@
 use super::*;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Generation {
-    pub number: u64,
-    pub added: u64,
-}
-
-pub const NUMBER: Map<Key, Generation> = Map::new("registration/");
-pub const LABELS: Map<Key, String> = Map::new("display-name/");
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct AccountStatus {
     pub account: Account,
     pub registration: Option<u64>,

@@ -36,11 +36,11 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   `joining.rs`) lists every channel open to every poster that is not archived, found by name, with
   how many joined it (`MemberCounts`) and Join or Joined; its name opens it to read before joining.
   An open room the reader reads without having joined shows Join in its header and a strip under
-  its conversation (`ui/join.rs`). `listed.rs` holds the rooms, for the view and its notifier: chat's
-  `Rooms` whole, each room with its head and the reader's seat, then `RoomsOf` for the rooms a block
-  wrote. The rooms the list leaves out that the screen still names (the open one, the inbox's) are
-  read by id beside it. The list is read whole again only where a block may have been missed, and it
-  stays on screen until that read lands. `Chat::lines` shows listed top-level rooms and folders together
+  its conversation (`ui/join.rs`). `listed.rs` holds a room as chat answers it for the reader, its
+  seat with it: the list is chat's `Rooms`, and beside it `RoomsOf` answers the rooms the screen
+  names by id, the open one always, so it keeps its name as it is archived, and the inbox's where
+  the list leaves them out. Both stand on the node, so what is drawn stays while they are answered
+  again. `Chat::lines` shows listed top-level rooms and folders together
   in Workspace order. A folder appears only for the listed rooms filed directly in it, by name.
   Nested folders follow the top level in their existing position order. Rooms under entries and
   unfiled rooms follow in chat's order. Direct rooms stay separate.
@@ -185,7 +185,7 @@ rooms and freezes the divider on entry, not on each update. Existing read positi
 an older common lower bound, stand. A display origin can suppress an old activity mark, never an
 outstanding notification. `host.notice_counts` alone supplies room marks, their numbers and the
 rooms counted in closed folders. A new message without a notification does not light a room.
-A room's head includes replies: it orders direct rooms and supplies the initial display boundary, not
+`Heads` includes replies: it orders direct rooms and supplies the initial display boundary, not
 an unread test against a timeline cursor. Clearing a notice does not advance that cursor.
 
 On earlier hosts Chat follows `host.read_places` and joins the returned cursors in memory. Only
@@ -217,15 +217,12 @@ mention, a reply in a thread they are in, or a room set to All) is sidebar's: it
 reader's attribution changes, which conversations writes as each message is posted
 (`crates/app/sidebar-view`, `notifier.rs`), and names the sender and the message's first line; a
 message with no readable text (a sealed one) shows the sender and why it reached the reader. The
-notifier keeps the names and rooms, read once and
-again as chat's and conversations' heads move, and from them answers the sidebar's `notify.lists`,
+notifier keeps the names and rooms as their standing questions answer them, and from them answers the sidebar's `notify.lists`,
 `notify.folder_lists` and `notify.titles` (`notifier/lists.rs`): the session account's seated
 rooms (`listed.rs`, as the view holds them) in chat's order, then its direct rooms newest first, as one level with no folders, since
 where a room sits is the workspace's (`ducktape-industries/hierarchy`). It answers `notify.endings`
-from the same rooms: an asked room whose channel row is archived, and each of its threads, is told
-ended once (`notify.ended`), so the sidebar lets its row go. A newer message in a room moves only where
-a direct room stands: `landed` puts what was read in the list in place, for the view and the notifier
-alike, and says whether a room moved in more than its newest message.
+from the same rooms, and from `RoomsOf` for those the list leaves out: an asked room whose channel row is archived, and each of its threads, is told
+ended once (`notify.ended`), so the sidebar lets its row go.
 
 The level the reader chooses for a room in its details (All, Mentions or Off) is conversations'
 listening and notices rows (`choices.rs`); conversations reads it when it relates a message to the

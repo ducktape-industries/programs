@@ -47,10 +47,11 @@ impl Agents {
             return;
         };
         let (thread, frames) = (shown.thread.id, shown.thread.frames);
+        let host = cx.host();
         cx.reread(
             self,
             |view| &mut view.turns.newest,
-            move |_, cx| newest(cx.host(), thread, frames),
+            move |_, _| newest(host, thread, frames),
             Self::read_turns,
         );
     }

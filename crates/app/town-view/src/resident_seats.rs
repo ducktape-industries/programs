@@ -17,24 +17,10 @@ pub struct Placement {
     pub place: Place,
     pub slot: Slot,
 }
-#[derive(Clone, Copy)]
-pub enum Status<'a> {
-    /// Metadata has not finished checking.
-    Unresolved,
-    /// Missing, malformed or refused metadata.
-    Generic,
-    Valid(&'a Manifest),
-}
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Plan {
     pub placements: BTreeMap<u64, Placement>,
     pub overflow: BTreeSet<u64>,
-    pub unresolved: BTreeSet<u64>,
-}
-impl Plan {
-    pub fn provisional(&self) -> bool {
-        !self.unresolved.is_empty()
-    }
 }
 #[derive(Clone)]
 pub struct Geometry {
@@ -93,14 +79,11 @@ impl Default for Geometry {
         Self { landmarks, generic }
     }
 }
-pub fn plan(rows: &BTreeMap<u64, Status<'_>>, geometry: &Geometry) -> Plan {
+pub fn plan(rows: &BTreeMap<u64, Option<&Manifest>>, geometry: &Geometry) -> Plan {
     let mut result = Plan::default();
     let mut winners = BTreeSet::new();
-    for (&account, status) in rows.iter().filter(|(account, _)| **account != 0) {
-        if matches!(status, Status::Unresolved) {
-            result.unresolved.insert(account);
-        }
-        if let Status::Valid(manifest) = status {
+    for (&account, record) in rows.iter().filter(|(account, _)| **account != 0) {
+        if let Some(manifest) = record {
             // Prevent callers from accidentally associating validated metadata
             // with a different directory row.
             if manifest.owner != account {

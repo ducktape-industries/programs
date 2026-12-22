@@ -2,11 +2,6 @@
 use ::program::{BlobId, HashKind};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-use crate::tables::{
-    ACTIVITY, ARCHIVED, AUTHORED, BOUNDS, CHANGES, CLOSED_HEADS, INITIAL_REF_TARGETS, INVOLVED,
-    PROTECTED, REFS, REPOS, REVIEWS, STATUSES,
-};
-
 pub use crate::read_contract::*;
 pub use crate::review_contract::*;
 pub use ::program::Principal;
@@ -345,6 +340,25 @@ pub fn change_key(repo: &str, n: u64) -> String {
     format!("{repo}/changes/{n}")
 }
 
+pub fn owned_repo_key(repo: &str) -> Vec<u8> {
+    crate::tables::CUSTODY.key(&repo.to_owned())
+}
+
+pub fn owned_settings_key(repo: &str) -> Vec<u8> {
+    crate::tables::SETTINGS_CUSTODY.key(&repo.to_owned())
+}
+
+pub fn owned_change_key(repo: &str, n: u64) -> Vec<u8> {
+    crate::tables::AUTHORSHIP.key(&(repo.to_owned(), n))
+}
+
+pub const OWNED: [&str; 4] = [
+    <crate::Review as store::Kind>::KIND,
+    <crate::tables::Authorship as store::Kind>::KIND,
+    <crate::tables::Custody as store::Kind>::KIND,
+    <crate::tables::SettingsCustody as store::Kind>::KIND,
+];
+
 pub fn space_key(account: ::program::AccountNumber) -> String {
     format!("~{account}")
 }
@@ -430,13 +444,6 @@ pub enum Service {
     UploadPack,
 }
 
-/// A read. Each variant names the tables it is answered from (`#[reads]`,
-/// [`program::Reads`]), so a view following `program.changes` re-reads it
-/// only for a block that wrote to one of them. Git objects are not keys: a
-/// view reaches one through a ref, and the push or merge that moves the ref
-/// brings it (a stage stores objects no ref reaches yet), so a read of
-/// objects follows `REFS`. The git client's own questions declare
-/// nothing: no view follows them.
 #[derive(
     Clone,
     Debug,
@@ -454,15 +461,12 @@ pub enum Service {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Query {
-    #[reads(ACTIVITY, REPOS)]
     #[ask(Reply::Repos { height: u64, page: PageResponse<RepoInfo> })]
     #[tool_query(description = "Every repository but the archived ones, by latest activity: name, hash, owner, settings, ref count. Limits run 1 to the founded page size.", example = crate::examples::repos)]
     Repos { page: PageRequest },
-    #[reads(REPOS)]
     #[ask(Reply::Repo { height: u64, repo: RepoInfo, bounds: Bounds })]
     #[tool_query(description = "One repository's record and the founded bounds (page size, walk and byte limits).", example = crate::examples::one_repo)]
     Repo { repo: String },
-    #[reads(REFS)]
     #[ask(Reply::Refs { height: u64, page: PageResponse<RefInfo> })]
     #[tool_query(description = "A repository's refs in byte-name order, each name as bytes with its target oid.", example = crate::examples::refs)]
     Refs { repo: String, page: PageRequest },
@@ -472,7 +476,6 @@ pub enum Query {
     Upload { repo: String, request: Vec<u8> },
     /// The history `from` reaches, less what `exclude` reaches (`git log
     /// exclude..from`): a change's own commits exclude its target.
-    #[reads(REFS)]
     #[ask(Reply::Log { height: u64, tip: String, page: PageResponse<CommitInfo> })]
     #[tool_query(description = "The commits from reaches, less what exclude reaches (git log exclude..from), newest first: oid, tree, parents, message, author and committer.", example = crate::examples::log)]
     Log {
@@ -481,7 +484,6 @@ pub enum Query {
         exclude: Option<Revision>,
         page: PageRequest,
     },
-    #[reads(REFS)]
     #[ask(Reply::Tree { height: u64, tree: String, page: PageResponse<TreeInfo> })]
     #[tool_query(description = "The entries of a directory at a commit or tree oid; path [] is the root.", example = crate::examples::tree)]
     Tree {
@@ -490,7 +492,6 @@ pub enum Query {
         path: Vec<u8>,
         page: PageRequest,
     },
-    #[reads(REFS)]
     #[ask(Reply::Blob { height: u64, blob: BlobView })]
     #[tool_query(description = "A file's bytes by blob oid, whole or a byte range, with its size and whether it is text.", example = crate::examples::blob)]
     Blob {
@@ -499,7 +500,6 @@ pub enum Query {
         range: Option<ByteRange>,
     },
     /// None base means the empty tree, for a root commit's diff.
-    #[reads(REFS)]
     #[ask(Reply::Diff { height: u64, base: Option<String>, head: String, total_files: u64, page: PageResponse<FileDiff> })]
     #[tool_query(description = "What changed from base (null: the empty tree) to head, per file with hunks, or one file when path is given. A page holds limit files (with a path, limit lines of that file) and at most Bounds.blob_bytes of line bytes; a file cut short goes on in the next page, its header repeated.", example = crate::examples::diff)]
     Diff {
@@ -509,7 +509,6 @@ pub enum Query {
         path: Option<Vec<u8>>,
         page: PageRequest,
     },
-    #[reads(REFS)]
     #[ask(Reply::Compare { height: u64, comparison: Comparison })]
     #[tool_query(description = "Two revisions' resolved heads, merge base, ahead and behind, and whether from merges into into cleanly.", example = crate::examples::compare)]
     Compare {
@@ -517,7 +516,6 @@ pub enum Query {
         from: Revision,
         into: Revision,
     },
-    #[reads(CHANGES, INVOLVED)]
     #[ask(Reply::Changes { height: u64, page: PageResponse<ChangeSummary> })]
     #[tool_query(description = "A repository's changes in number order, filtered by author, involvement or state: author, endpoints, counts and verdicts. Each page counts matching changes and reads current records. Resume after the last returned number across forge writes; earlier numbers are not revisited.", example = crate::examples::changes)]
     Changes {
@@ -526,7 +524,6 @@ pub enum Query {
         page: PageRequest,
     } = 11,
     /// The change, its two heads and a page of its reviews.
-    #[reads(CHANGES, REVIEWS, REFS, REPOS, CLOSED_HEADS, INITIAL_REF_TARGETS)]
     #[ask(Reply::Change { height: u64, change: Change, source_head: Option<String>, target_head: Option<String>, reviews: PageResponse<Review> })]
     #[tool_query(description = "One change: its record and body, its source and target heads (fixed after closing or merging), and a page of its reviews.", example = crate::examples::change)]
     Change {
@@ -538,12 +535,10 @@ pub enum Query {
     #[tool_query(description = "For a fetch: the objects a walk's wants reach less what its haves reach, a page at a time; send next back for the rest.", example = crate::examples::closure)]
     Closure { repo: String, walk: Walk } = 14,
     // A repository's protected branches, in byte-name order; its head is protected besides.
-    #[reads(PROTECTED, REPOS)]
     #[ask(Reply::Protected { height: u64, page: PageResponse<Vec<u8>> })]
     #[tool_query(description = "A repository's protected branches in byte order; its head is protected besides.", example = crate::examples::protected)]
     Protected { repo: String, page: PageRequest },
     // the refs whose name starts with `prefix` ("" for every ref), byte-name order, names as text
-    #[reads(REFS)]
     #[ask(Reply::RefNames { height: u64, page: PageResponse<RefName> })]
     #[tool_query(description = "The refs whose name starts with prefix (\"\" for every ref), names as text, with their target oids.", example = crate::examples::ref_names)]
     RefNames {
@@ -552,7 +547,6 @@ pub enum Query {
         page: PageRequest,
     },
     // what `Diff` answers less the hunks: each file's paths as text, kinds, sizes and line counts
-    #[reads(REFS)]
     #[ask(Reply::DiffStat { height: u64, base: Option<String>, head: String, total_files: u64, page: PageResponse<FileStat> })]
     #[tool_query(description = "What Diff answers less the hunks, each changed file once and limit files a page: each file's path as text, status, kinds, sizes and line counts.", example = crate::examples::diff_stat)]
     DiffStat {
@@ -562,7 +556,6 @@ pub enum Query {
         page: PageRequest,
     },
     // every status of a commit, by reporter, then context
-    #[reads(STATUSES)]
     #[ask(Reply::Statuses { height: u64, page: PageResponse<CommitStatus> })]
     #[tool_query(description = "Every status of a commit, by reporter then context, with state, url and height.", example = crate::examples::statuses)]
     Statuses {
@@ -571,12 +564,10 @@ pub enum Query {
         page: PageRequest,
     } = 19,
     // whether a repository is archived
-    #[reads(ARCHIVED)]
     #[ask(Reply::Archived { height: u64, archived: bool })]
     #[tool_query(description = "Whether a repository is archived.", example = crate::examples::archived)]
     Archived { repo: String } = 22,
     // the archived repositories, in name order: what `Repos` leaves out
-    #[reads(ARCHIVED, REPOS)]
     #[ask(Reply::ArchivedRepos { height: u64, page: PageResponse<RepoInfo> })]
     #[tool_query(description = "The archived repositories, which Repos leaves out, in name order.", example = crate::examples::archived_repos)]
     ArchivedRepos { page: PageRequest },
@@ -593,7 +584,6 @@ pub enum Query {
     Shallow { repo: String, walk: DeepWalk },
     // Each of `from` against `into`, in order, as `Compare` answers one: a branch that cannot be
     // counted (past the walk bound, or no such ref) is refused alone.
-    #[reads(REFS)]
     #[ask(Reply::Compares { height: u64, into: String, compared: Vec<Compared> })]
     #[tool_query(description = "Many branches against one head in one read: each one's ahead, behind, base and mergeability as Compare answers it, or why it could not be counted.", example = crate::examples::compares)]
     Compares {
@@ -601,28 +591,16 @@ pub enum Query {
         into: Revision,
         from: Vec<Revision>,
     },
-    #[reads(
-        INVOLVED,
-        CHANGES,
-        AUTHORED,
-        REVIEWS,
-        REFS,
-        REPOS,
-        CLOSED_HEADS,
-        INITIAL_REF_TARGETS
-    )]
     #[ask(Reply::ReviewRequests { height: u64, page: PageResponse<ChangeSummary> })]
     #[tool_query(description = "The open changes, across every repository, that ask principal's review at their current head, paged over the changes principal is involved in. A page can be empty with a next cursor: go on until next is null.", example = crate::examples::review_requests)]
     ReviewRequests {
         principal: Principal,
         page: PageRequest,
     },
-    #[reads(BOUNDS)]
     #[ask(Reply::Bounds { height: u64, bounds: Bounds })]
     #[tool_query(description = "The founded bounds (page size, walk and byte limits), with no repository named.", example = crate::examples::bounds)]
     Bounds = 29,
     #[ask(Reply::ReviewRequired { height: u64, required: bool })]
-    #[reads(REPOS, crate::tables::REVIEW_REQUIRED)]
     #[tool_query(description = "Whether the repository requires independent approval of the source before merging.", example = crate::examples::review_required)]
     ReviewRequired { repo: String },
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
@@ -642,56 +620,30 @@ pub enum Query {
         from: u64,
         limit: u64,
     },
-    #[reads(REFS)]
     #[ask(Reply::Lines { height: u64, page: PageResponse<(LineRead, Option<FileLines>)> })]
     #[tool_query(description = "Lines of files at commits, a batch of reads sorted and deduplicated, a page at a time. Each read names a repository, a commit or tree at, a file path and lines first..=last counted from 1, and answers the file's blob oid, whether it is text, its line count and those lines cut at its end, or null where the repository, commit or file is not there or the range does not count from 1 in order. A file over the founded blob_bytes answers Oversize and a binary one Binary, both with no lines. A page holds limit reads and at most blob_bytes of line bytes; resume the same reads with next.", example = crate::examples::lines)]
     Lines {
         reads: Vec<LineRead>,
         page: PageRequest,
     },
-    #[reads(REPOS, crate::tables::STATUS_REQUIRED)]
     #[ask(Reply::StatusRequired { height: u64, page: PageResponse<(String, Principal)> })]
     #[tool_query(description = "The statuses this repository's merge lines require on the commit they land: each context and whose status it must be, a page at a time.", example = crate::examples::status_required)]
     StatusRequired { repo: String, page: PageRequest },
-    #[reads(
-        ACTIVITY,
-        REPOS,
-        REFS,
-        CHANGES,
-        crate::tables::OPEN_CHANGES_BY_SOURCE,
-        crate::tables::REPOS_WITH_OPEN_CHANGES_INDEXED,
-        crate::tables::REPO_INDEX,
-        crate::tables::STATUS_REQUIRED,
-        STATUSES
-    )]
     #[ask(Reply::RepoCards { height: u64, page: PageResponse<RepoCard> })]
     #[tool_query(description = "Every repository but the archived ones, by latest activity, as a listing shows it: its record, how many branches and tags it has, its open changes from a branch, and the commit its head branch points at (oid, summary, author, the statuses the repository requires counted on it, a required one not reported yet as pending, and the first paragraph of the README there, each one line of at most 350 characters), or no commit for an unborn head or one this node cannot read. Limits run 1 to the founded page size.", example = crate::examples::repo_cards)]
     RepoCards { page: PageRequest },
-    #[reads(REFS, CHANGES)]
     #[ask(Reply::LinkPreview(Option<::program::preview::Preview>))]
     #[tool_query(description = "A preview of the link to path (its decoded components): a code link's lines from its first, at most lines of them and none past its last; a change's title and state; null where the link names nothing forge holds.", example = crate::examples::link_preview)]
     LinkPreview { path: Vec<String>, lines: u64 },
-    #[reads(
-        ACTIVITY,
-        REPOS,
-        REFS,
-        CHANGES,
-        INVOLVED,
-        REVIEWS,
-        CLOSED_HEADS,
-        INITIAL_REF_TARGETS
-    )]
     #[ask(Reply::Tool { height: u64, json: String })]
     #[tool_query(description = "What a forge_* tool answers: its arguments as the tool takes them (a branch, a full ref or a commit id as text, the head branch where it is omitted; paths as text), and its answer as the JSON text the tool shows.", example = crate::examples::tool)]
     Tool(crate::tool::ToolQuery),
-    #[reads(REVIEWS)]
     #[ask(Reply::Review { height: u64, review: Review })]
     #[tool_query(description = "One review of a change, by its id.", example = crate::examples::review_query)]
     Review { repo: String, n: u64, id: u64 },
     #[ask(Reply::Boundaries { height: u64, boundaries: Vec<String> })]
     #[tool_query(description = "Which of the commits asked of (at most the founded page size) forge holds without a parent, each a shallow boundary a push named that every history walk stops at; the others, and oids it holds no commit for, are left out.", example = crate::examples::boundaries)]
     Boundaries { repo: String, oids: Vec<String> },
-    #[reads(REPOS, crate::tables::MERGE_STAGED, crate::tables::MERGE_LINE)]
     #[ask(Reply::MergeLine { height: u64, staged: Option<StagedMerge>, page: PageResponse<MergeWaiting> })]
     #[tool_query(description = "A target branch's merge line: the squash staged for its front change (null while none is), and the changes waiting, front first, each with the source head it was asked at and who asked, a page at a time.", example = crate::examples::merge_line)]
     MergeLine {
@@ -699,11 +651,9 @@ pub enum Query {
         into: Vec<u8>,
         page: PageRequest,
     },
-    #[reads(crate::tables::CI_CHECKS)]
     #[ask(Reply::Check { height: u64, check: Option<crate::CiCheck> })]
     #[tool_query(description = "One check of forge's CI: its job, attempt, state, claimant and reporter, the heights it queued, started and finished at, its summary, log and compute run; or null.", example = crate::examples::check)]
     Check { id: u64 },
-    #[reads(crate::tables::CI_BY_COMMIT, crate::tables::CI_CHECKS)]
     #[ask(Reply::Checks { height: u64, page: PageResponse<crate::CiCheck> })]
     #[tool_query(description = "A page of the checks run on commit of repo: every attempt of every workflow's jobs.", example = crate::examples::checks)]
     Checks {
@@ -711,7 +661,6 @@ pub enum Query {
         commit: String,
         page: PageRequest,
     },
-    #[reads(crate::tables::CI_BY_EVENT, crate::tables::CI_RUNS)]
     #[ask(Reply::Runs { height: u64, page: PageResponse<crate::CiRun> })]
     #[tool_query(description = "A page of a repository's runs of one event, oldest first: a branch's pushes, a change's opened or updated runs, its merge runs, a dispatch's, or the runs triggered by hand.", example = crate::examples::runs)]
     Runs {
@@ -719,43 +668,33 @@ pub enum Query {
         event: crate::CiEvent,
         page: PageRequest,
     },
-    #[reads(crate::tables::CI_QUEUED_FOR, crate::tables::CI_CHECKS)]
     #[ask(Reply::Queued { height: u64, page: PageResponse<crate::CiCheck> })]
     #[tool_query(description = "A page of the queued checks whose job names account among its runners, oldest first: what that account claims next.", example = crate::examples::queued)]
     Queued { account: u64, page: PageRequest },
-    #[reads(crate::tables::CI_CHECKS, crate::tables::CI_MET)]
     #[ask(Reply::Needs { height: u64, needs: Vec<crate::CiNeed> })]
     #[tool_query(description = "For each job a check needs, the passed check that met it once all have passed: whose outputs its runner places at needs/<job>/.", example = crate::examples::needs)]
     Needs { check: u64 },
-    #[reads(crate::tables::CI_OUTPUTS)]
     #[ask(Reply::CheckOutputs { height: u64, outputs: Option<crate::CiOutputs> })]
     #[tool_query(description = "The files a check produced, each by its blob, and who recorded them; or null.", example = crate::examples::check_outputs)]
     CheckOutputs { check: u64 },
-    #[reads(CHANGES)]
     #[ask(Reply::Discussable(Option<conversations_contract::Access>))]
     #[tool_query(description = "For conversations: a change's access, anyone reading and posting; null where kind and id name no change.", example = crate::examples::discussable)]
     Discussable { kind: String, id: String },
-    #[reads(CHANGES)]
     #[ask(Reply::Label(Option<conversations_contract::Label>))]
     #[tool_query(description = "For conversations: a change's title, <repo> #<n>: <title>, and its link path, [<repo>, change, <n>]; null where kind and id name no change.", example = crate::examples::label)]
     Label { kind: String, id: String },
-    #[reads(CHANGES)]
     #[ask(Reply::Conversation(Option<conversations_contract::Resource>))]
     #[tool_query(description = "Where change n's conversation is: its resource in conversations, kind change and id <repo>:<n>; null where there is no such change.", example = crate::examples::conversation)]
     Conversation { repo: String, n: u64 },
-    #[reads(crate::tables::CI_RUNS)]
     #[ask(Reply::Run { height: u64, run: Option<crate::CiRun> })]
     #[tool_query(description = "One run of forge's CI: the workflow file of a commit an event started, who started it, and why it queued no check if none; or null.", example = crate::examples::run)]
     Run { id: u64 },
-    #[reads(crate::tables::PLACES)]
     #[ask(Reply::Reaches { height: u64, children: Vec<Vec<Vec<u8>>> })]
     #[tool_query(description = "The objects each of oids names, in order: a commit's tree and parents, a tree's entries, a tag's object, and a packed object's delta base; none for a blob or an object forge does not hold. At most push_walk oids; an object forge holds that this node cannot read, or that does not parse, is refused naming it.", example = crate::examples::reaches)]
     Reaches { oids: Vec<Vec<u8>> },
-    #[reads(crate::tables::UNREACHED, crate::tables::NEWEST_NAMED)]
     #[ask(Reply::Unreached { height: u64, unreached: Unreached, newest_named: Option<u64> })]
     #[tool_query(description = "The collection of the objects no forge root reaches: refs deleted so far (gone), how many of those the last closed collection covered (done), the open one's start and its gone count, the objects let go of and their bytes, and the newest height an object was named at while one was open.", example = crate::examples::unreached_state)]
     Unreached,
-    #[reads(crate::tables::OBJECTS, crate::tables::PLACES)]
     #[ask(Reply::Commits { height: u64, commits: Vec<HeldCommit>, next: Option<Vec<u8>> })]
     #[tool_query(description = "Every commit forge holds, a page at a time in oid order: the loose ones (packed false, the objects a flush stored) or the packed ones (packed true, the objects of the packs forge holds), each with its parents, author, author time and summary line. A page reads limit objects, at most push_walk, and skips what is not a commit; next is the raw key to resume after, null after the last page. An object forge holds that this node cannot read, or that does not parse, is refused naming it.", example = crate::examples::commits)]
     Commits {
@@ -763,7 +702,6 @@ pub enum Query {
         after: Option<Vec<u8>>,
         limit: u64,
     },
-    #[reads(REFS, REPOS)]
     #[ask(Reply::RefsAfter { height: u64, refs: Vec<RefName>, more: bool })]
     #[tool_query(description = "A repository's refs after the name after (null: from the first) in byte-name order, names as text with their target oids: at most limit, up to the founded page size, and whether more follow. Its cursor is a ref name, not a listing, so forge's writes do not restart a walk: resume after the last name it answered.", example = crate::examples::refs_after)]
     RefsAfter {
@@ -771,37 +709,24 @@ pub enum Query {
         after: Option<String>,
         limit: u64,
     },
-    #[reads(REPOS, REFS, CHANGES, REVIEWS, AUTHORED, crate::tables::MERGE_PLACE)]
     #[ask(Reply::LinkStandings(::store::standings::Standings))]
     #[tool_query(description = "How the changes a reader's links [repo, change number] or [repo, change, change number] name stand, a page at a time: merged, closed, or open and waiting on the account whose move it is (the first of its reviewers it still asks for a review, as ReviewRequests lists them, else its author) or on its checks while it is in its merge line, each with when it last moved. Null for any other target. An omitted limit returns one reference.", example = crate::examples::link_standings)]
     LinkStandings(::store::standings::LinkStandings),
     #[ask(Reply::Link(Option<conversations_contract::Linked>))]
     #[tool_query(description = "For conversations: the change a change link's tail, [repo, number] or [repo, change, number], names.", example = crate::examples::link)]
     Link { tail: Vec<String> },
-    #[reads(CHANGES, crate::tables::MERGE_LEFT)]
     #[ask(Reply::MergeLeft { height: u64, left: Option<MergeLeft> })]
     #[tool_query(description = "Why change n last left a merge line without landing, the target it was asked into and the height it left at, kept until it is asked again or its source moves; null otherwise.", example = crate::examples::merge_left)]
     MergeLeft { repo: String, n: u64 },
-    #[reads(crate::tables::REPO_COUNT, crate::tables::REPOS_INDEXED)]
     #[ask(Reply::RepoCount { height: u64, repos: u64 })]
     #[tool_query(description = "How many repositories are not archived: how many Repos and RepoCards list over all their pages. Refused where the repositories made before forge counted them are not all indexed yet (IndexRepos).", example = crate::examples::repo_count)]
     RepoCount,
-    #[reads(
-        crate::tables::REPOS_BY_OWNER,
-        crate::tables::REPOS_INDEXED,
-        crate::tables::REPO_INDEX,
-        REPOS,
-        REFS,
-        crate::tables::STATUS_REQUIRED,
-        STATUSES
-    )]
     #[ask(Reply::OwnedRepos { height: u64, page: PageResponse<RepoCard> })]
     #[tool_query(description = "One owner's repositories but the archived ones, by latest activity, each as RepoCards shows it. The owner is whom the ownership role records now: an account, a program (read as the account it acts as), a group or the validators' vote; a repository handed over is listed under its new owner, though its record's owner stays the account that created it. Refused where the repositories made before forge kept this list are not all indexed yet (IndexRepos). Limits run 1 to the founded page size.", example = crate::examples::owned_repos)]
     OwnedRepos {
         owner: ownership_contract::Party,
         page: PageRequest,
     },
-    #[reads(crate::tables::FILE_LIMIT)]
     #[ask(Reply::FileLimit { height: u64, bytes: Option<u64> })]
     #[tool_query(description = "The most bytes a new file in git holds on this network, which SetFileLimit sets; null while none is set.", example = crate::examples::file_limit)]
     FileLimit,

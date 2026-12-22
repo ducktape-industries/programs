@@ -50,8 +50,12 @@ fn two_threads() -> Talk {
 }
 
 fn crossed(talk: &Talk) -> Vec<u64> {
-    std::mem::take(&mut talk.crossed.borrow_mut())
+    let mut crossed = std::mem::take(&mut *talk.crossed.borrow_mut());
+    crossed.sort_unstable();
+    crossed
 }
+
+const OF_THE_SESSION: usize = 3;
 
 pub(super) fn thread_frame(
     talk: Talk,
@@ -174,11 +178,11 @@ fn a_thread_frame_names_who_reacted_to_its_root() {
 fn a_frame_kept_out_of_sight_stands_no_question_and_shown_again_only_what_changed_crosses() {
     let (mut cx, view, talk) = thread_frame(two_threads(), a_node_that_stands_questions);
     let (of_the_thread, of_its_agents) = standing(&cx);
-    assert!(of_the_thread > 0);
+    assert!(of_the_thread > OF_THE_SESSION);
     assert!(of_its_agents > 0);
     crossed(&talk);
     hidden(&mut cx, true);
-    assert_eq!(standing(&cx), (0, 0));
+    assert_eq!(standing(&cx), (OF_THE_SESSION, 0));
     talk.replies
         .borrow_mut()
         .push(reply(7, 1, "said meanwhile"));

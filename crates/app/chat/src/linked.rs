@@ -712,20 +712,27 @@ fn file_of(ctx: &QueryCtx, attached: &Attachment) -> Result<Option<File>, Error>
         conversations_contract::Reply::Attached(object) => object,
         other => return Err(unexpected_reply(conversations, "Attached", &other)),
     };
-    let Some(blob) = object.and_then(|object| ctx.blob_get(object)) else {
+    let Some(file) = object else {
         return Ok(None);
     };
-    let held: files_contract::FileObj =
-        abi::decode(&blob.body).map_err(::program::kernel::error_from)?;
+    let asked = files_contract::Query::Spans {
+        file,
+        offset: 0,
+        len: u64::MAX,
+    };
+    let held = match ctx.query(files_contract::PROGRAM, &asked)? {
+        files_contract::Reply::Spans(Some(held)) => held,
+        files_contract::Reply::Spans(None) => return Ok(None),
+        other => return Err(unexpected_reply(files_contract::PROGRAM, "Spans", &other)),
+    };
     let mut chunks = Vec::new();
-    for chunk in held.chunks {
-        let BlobId::Sha256(sha256) = chunk else {
+    for files_contract::Span { blob, len, .. } in held.spans {
+        let BlobId::Sha256(sha256) = blob else {
             return Ok(None);
         };
-        let Some(header) = ctx.blob_stat(chunk) else {
+        if ctx.blob_stat(blob).is_none() {
             return Ok(None);
-        };
-        let len = header.len;
+        }
         chunks.push(Chunk { sha256, len });
     }
     Ok(Some(File {
@@ -850,7 +857,7 @@ fn record_handed_to(ctx: &ExecCtx, id: &str, owner: &Principal) -> Result<(), Er
     };
     let transfer = ownership_contract::Op::Transfer {
         program: ctx.env().program.clone(),
-        key: CHANNELS.key(&id.to_owned()),
+        key: crate::owned_key(id),
         to,
     };
     ctx.emit(ownership_role, &transfer, Answer::None);

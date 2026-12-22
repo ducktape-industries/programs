@@ -1,5 +1,8 @@
 //! The reader's own two lists, a tab each: every request that waits for them, alike ones as one
 //! row to tick together, and the answers they gave, read a page at a time as they are scrolled.
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use approvals_contract::Answered;
 use view::design::{Ladder, Nav, Page, space};
 use view::prelude::*;
@@ -7,7 +10,7 @@ use view::{Div, FontWeight, Paged, Stateful};
 
 use crate::alike::{self, Group};
 use crate::describe::Asks;
-use crate::read::{Given, Source, Waiting};
+use crate::read::{Given, Held, Source, Waiting};
 use crate::{Requests, Screen, Tab, ui, words};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -25,9 +28,9 @@ pub(crate) struct History {
 }
 
 impl History {
-    pub(crate) fn read(reader: u64, source: Source, cx: &mut Context<Requests>) -> Self {
+    pub(crate) fn read(reader: u64, held: Rc<RefCell<Held>>, cx: &mut Context<Requests>) -> Self {
         let pages = Paged::new(
-            move |after| source.clone().history(reader, after),
+            move |reading, after| Source::new(reading, held.clone()).history(reader, after),
             |view: &mut Requests| view.history.as_mut().map(|history| &mut history.pages),
             cx,
         );
@@ -224,7 +227,7 @@ fn refused(
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> AnyElement {
-    let retry = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.changed(cx));
+    let retry = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.read_again(cx));
     let why = design::sentence(refusal);
     design::refused(name, why, ladder, theme, retry).into_any_element()
 }

@@ -16,8 +16,8 @@ use crate::state::{
 };
 use crate::tree::{Followed, follow};
 use crate::{
-    CHUNK_SIZE, Contents, DiffEntry, DiffKind, EntryInfo, Fold, Hit, Matched, Node, PageRequest,
-    PageResponse, PatternHit, SnapshotRow,
+    CHUNK_SIZE, Contents, DiffEntry, DiffKind, EntryInfo, EntryRow, Fold, Hit, Matched, Node,
+    PageRequest, PageResponse, PageRows, PatternHit, SnapshotRow,
 };
 
 pub(crate) fn head(ctx: &QueryCtx) -> Result<Option<SnapshotRow>, Error> {
@@ -105,15 +105,35 @@ pub(crate) fn stat(
     let Some(row) = resolve(ctx, at)? else {
         return Ok((None, None));
     };
-    let (followed, at) = walk(ctx, &row, &segments)?;
-    let entry = match seen(&Sight::of(ctx), followed)? {
+    Ok((Some(row.id), stands_at(ctx, &row, &segments)?))
+}
+
+fn stands_at(
+    ctx: &QueryCtx,
+    row: &SnapshotRow,
+    segments: &[String],
+) -> Result<Option<EntryInfo>, Error> {
+    let (followed, at) = walk(ctx, row, segments)?;
+    Ok(match seen(&Sight::of(ctx), followed)? {
         Followed::Reached { path: real, node } => Some(info(ctx, join(&real), node, at)?),
         Followed::Dangling { path: link, target } => {
             Some(info(ctx, join(&link), Node::Symlink { target }, at)?)
         }
         Followed::Missing => None,
-    };
-    Ok((Some(row.id), entry))
+    })
+}
+
+pub(crate) fn entries(ctx: &QueryCtx, paths: &[String]) -> Result<Vec<Option<EntryRow>>, Error> {
+    let head = resolve(ctx, None)?;
+    (paths.iter())
+        .map(|path| {
+            let segments = segments(path)?;
+            match &head {
+                Some(row) => Ok(stands_at(ctx, row, &segments)?.map(EntryRow::from)),
+                None => Ok(None),
+            }
+        })
+        .collect()
 }
 
 pub(crate) fn list(
@@ -126,10 +146,34 @@ pub(crate) fn list(
     let row = resolve(ctx, at)?;
     let snapshot = row.as_ref().map(|row| row.id);
     let walk = Walk::open(ctx, page, &("list", &segments, snapshot))?;
-    let found = match &row {
+    Ok((snapshot, listed(ctx, &segments, row.as_ref(), walk)?))
+}
+
+pub(crate) fn folder(
+    ctx: &QueryCtx,
+    path: &str,
+    page: &PageRequest,
+) -> Result<PageRows<EntryRow>, Error> {
+    let segments = segments(path)?;
+    let head = resolve(ctx, None)?;
+    let walk = Walk::open(ctx, page, &("folder", &segments))?;
+    Ok(rows(listed(ctx, &segments, head.as_ref(), walk)?))
+}
+
+pub(crate) fn rows(found: PageResponse<EntryInfo>) -> PageRows<EntryRow> {
+    found.map(EntryRow::from).into()
+}
+
+fn listed(
+    ctx: &QueryCtx,
+    segments: &[String],
+    row: Option<&SnapshotRow>,
+    walk: Walk,
+) -> Result<PageResponse<EntryInfo>, Error> {
+    let found = match row {
         Some(row) => {
             let at = age(ctx, row)?;
-            directory(ctx, &row.root, &segments, at)?.map(|(real, dir)| (real, dir, at))
+            directory(ctx, &row.root, segments, at)?.map(|(real, dir)| (real, dir, at))
         }
         None => None,
     };
@@ -140,11 +184,11 @@ pub(crate) fn list(
     };
     let Some((real, dir, at)) = found else {
         let empty_root_is_listable =
-            segments.is_empty() || Roots::read(ctx)?.is_namespace_root(&segments);
+            segments.is_empty() || Roots::read(ctx)?.is_namespace_root(segments);
         if !empty_root_is_listable {
-            return Err(not_found(format!("no directory {}", join(&segments))));
+            return Err(not_found(format!("no directory {}", join(segments))));
         }
-        return Ok((snapshot, walk.page(Vec::new(), None)));
+        return Ok(walk.page(Vec::new(), None));
     };
     let rest = tree_at(ctx, &dir, at)?
         .entries
@@ -168,7 +212,7 @@ pub(crate) fn list(
         last = Some(name);
     }
     let next = last.filter(|_| more);
-    Ok((snapshot, walk.page(items, next)))
+    Ok(walk.page(items, next))
 }
 
 fn directory(
@@ -773,14 +817,35 @@ pub(crate) fn changed_since(
     let Some((seq, _)) = changed_after(ctx, &path, since)? else {
         return Ok(None);
     };
-    let row = HISTORY.get(ctx, &newest_first(seq))?.ok_or_else(|| {
+    sight.row(committed(ctx, seq)?).map(Some)
+}
+
+pub(crate) fn last_change(ctx: &QueryCtx, path: &str) -> Result<Option<SnapshotRow>, Error> {
+    let path = segments(path)?;
+    let sight = Sight::of(ctx);
+    if sight.hides(&path)? {
+        return Ok(None);
+    }
+    let changed = match path.is_empty() {
+        true => None,
+        false => changed_after(ctx, &path, 0)?.map(|(seq, _)| seq),
+    };
+    let recorded_from = RECORDED_FROM.get(ctx)?.filter(|_| !path.is_empty());
+    let row = match changed.max(recorded_from) {
+        Some(seq) => Some(committed(ctx, seq)?),
+        None => HEAD.get(ctx)?,
+    };
+    row.map(|row| sight.row(row)).transpose()
+}
+
+fn committed(ctx: &QueryCtx, seq: u64) -> Result<SnapshotRow, Error> {
+    HISTORY.get(ctx, &newest_first(seq))?.ok_or_else(|| {
         corrupt(
             "changed/",
             &seq.to_be_bytes(),
             "names a commit files keeps no row of",
         )
-    })?;
-    sight.row(row).map(Some)
+    })
 }
 
 fn diffed(

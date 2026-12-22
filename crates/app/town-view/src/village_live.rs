@@ -1,165 +1,135 @@
-//! Adapt the verified roster to the residents the page paints: every placed,
-//! non-revoked agent, each with its own conversation actions.
-use crate::{
-    Town,
-    navigation::Talk,
-    village::{Key, Point},
-    village_data as data,
-    village_ui::Resident,
-};
+//! The village as the page paints it: every agent placed where its own record says, and what the
+//! one the walker stands by offers.
+use view::prelude::*;
 
-pub(crate) use crate::village_refresh::Live;
+use crate::directory::{self, Agent, Bound};
+use crate::navigation::Talk;
+use crate::residents::{self, Records};
+use crate::village::{Key, Point};
+use crate::village_ui::Resident;
+use crate::{Town, resident_seats};
 
-/// Harness lists every open conversation, over a thousand for one agent. A
-/// dialogue offers the DM and at most this many bound places, the most
-/// recently active first.
 const PLACES: usize = 3;
 
+#[derive(Default)]
+pub(crate) struct Live {
+    agents: Reread<Vec<Agent>>,
+    records: Reread<Records>,
+    near: Option<u64>,
+    bound: Loadable<Vec<Bound>>,
+}
+
 impl Town {
-    pub(crate) fn assemble_village(&mut self, snapshot: &data::Snapshot) {
-        self.runtime.village.scene = Some(snapshot.clone());
-        self.runtime.resident_metadata.members(&snapshot.agents);
-        let mut plan = self.runtime.resident_metadata.plan();
-        // Preserve the placement contract while owner metadata is unavailable.
-        if plan.placements.is_empty() && plan.overflow.is_empty() {
-            let unresolved = snapshot
-                .agents
-                .iter()
-                .filter(|a| a.account != 0 && a.standing != data::Standing::Revoked)
-                .map(|a| (a.account, crate::resident_seats::Status::Unresolved))
-                .collect();
-            plan = crate::resident_seats::plan(&unresolved, &Default::default());
+    pub(crate) fn clear_village(&mut self) {
+        self.runtime.village = Live::default();
+        self.runtime.residents.clear();
+        self.runtime.proximity.clear();
+    }
+
+    pub(crate) fn follow_village(&mut self, cx: &mut Context<Self>) {
+        let signed_in = self.runtime.session.account.is_some();
+        let unasked = signed_in && self.runtime.village.agents.is_idle();
+        if unasked {
+            self.read_agents(cx);
         }
-        let mut residents = Vec::new();
-        for agent in snapshot
-            .agents
-            .iter()
-            .filter(|a| a.standing != data::Standing::Revoked)
-        {
-            let Some(placement) = plan.placements.get(&agent.account) else {
-                continue;
-            };
-            let mut places = Vec::new();
-            for c in agent.conversations.iter().filter(|c| c.bound) {
-                let action = Talk::Place(c.place.clone());
-                if action
-                    .link(&self.runtime.session.chain_id, self.runtime.session.account)
-                    .is_some()
-                {
-                    places.push((c, action));
-                }
-            }
-            places.sort_by_key(|(c, _)| std::cmp::Reverse((c.last_height, c.id)));
-            let mut actions = vec![("Talk".to_owned(), Talk::Direct(agent.account))];
-            for (c, action) in places.into_iter().take(PLACES) {
-                actions.push((format!("Conversation {} · {}", c.id, c.place), action));
-            }
-            residents.push(Resident {
-                key: Key::Agent(agent.account),
-                feet: Point::new(placement.slot.feet.0, placement.slot.feet.1),
-                name: format!("{} · #{}", agent.name, agent.account),
-                actions,
-            });
+    }
+
+    pub(crate) fn read_agents(&mut self, cx: &mut Context<Self>) {
+        cx.reread_then(
+            self,
+            |town| &mut town.runtime.village.agents,
+            |_, reading| directory::agents(reading.host()),
+            Self::read_agents,
+            Self::read_records,
+        );
+    }
+
+    fn read_records(&mut self, cx: &mut Context<Self>) {
+        let village = &self.runtime.village;
+        if let Some(refusal) = village.agents.failed().or(village.agents.refused()) {
+            cx.log_refused("the village's agents", refusal);
         }
-        self.runtime.village.resident_status = if plan.provisional() {
-            format!(
-                "{} resident records unresolved · placement provisional",
-                plan.unresolved.len()
-            )
-        } else {
-            String::new()
+        let Some(agents) = village.agents.ready().cloned() else {
+            return;
         };
-        let rejected = self.runtime.resident_metadata.errors().count();
-        if rejected != 0 {
-            if !self.runtime.village.resident_status.is_empty() {
-                self.runtime.village.resident_status.push_str(" · ");
-            }
-            self.runtime.village.resident_status.push_str(&format!(
-                "{rejected} resident records could not be verified"
-            ));
-        }
-        self.runtime.residents = residents;
+        self.assemble(cx);
+        cx.reread_then(
+            self,
+            |town| &mut town.runtime.village.records,
+            move |_, reading| residents::records(reading.host(), agents),
+            Self::read_records,
+            |town, cx| {
+                let records = &town.runtime.village.records;
+                if let Some(refusal) = records.failed().or(records.refused()) {
+                    cx.log_refused("the residents' records", refusal);
+                }
+                town.assemble(cx);
+            },
+        );
+    }
+
+    fn assemble(&mut self, cx: &mut Context<Self>) {
+        let village = &self.runtime.village;
+        let Some(agents) = village.agents.ready() else {
+            return;
+        };
+        let rows = agents
+            .iter()
+            .map(|agent| (agent.account, village.record(agent.account)))
+            .collect();
+        let plan = resident_seats::plan(&rows, &Default::default());
+        self.runtime.residents = agents
+            .iter()
+            .filter_map(|agent| {
+                let (x, y) = plan.placements.get(&agent.account)?.slot.feet;
+                Some(Resident {
+                    key: Key::Agent(agent.account),
+                    feet: Point::new(x, y),
+                    name: format!("{} · #{}", agent.name, agent.account),
+                })
+            })
+            .collect();
+        self.refresh_proximity(cx);
+    }
+
+    pub(crate) fn greeting(&self, account: u64) -> Option<String> {
+        self.runtime.village.record(account)?.greeting.clone()
+    }
+
+    pub(crate) fn read_bound(&mut self, cx: &mut Context<Self>) {
+        let near = self.runtime.proximity.selected();
+        let near = near.map(|Key::Agent(account)| *account);
+        self.runtime.village.near = near;
+        self.runtime.village.bound = Loadable::Idle;
+        let Some(agent) = near else { return };
+        let bound = directory::bound(cx.host(), agent);
+        cx.load(self, bound, |town| &mut town.runtime.village.bound);
+    }
+
+    pub(crate) fn actions(&self, resident: &Resident) -> Vec<(String, Talk)> {
+        let Key::Agent(account) = resident.key;
+        let (village, session) = (&self.runtime.village, &self.runtime.session);
+        let leads =
+            |(_, talk): &(String, Talk)| talk.link(&session.chain_id, session.account).is_some();
+        let bound = village.bound.ready();
+        let bound = bound.filter(|_| village.near == Some(account));
+        let places = bound.into_iter().flatten().map(|(id, place)| {
+            let label = format!("Conversation {id} · {place}");
+            (label, Talk::Place(place.clone()))
+        });
+        let direct = ("Talk".to_owned(), Talk::Direct(account));
+        std::iter::once(direct)
+            .filter(leads)
+            .chain(places.filter(leads).take(PLACES))
+            .collect()
+    }
+}
+
+impl Live {
+    fn record(&self, account: u64) -> Option<&crate::resident::Manifest> {
+        self.records.ready()?.get(&account)?.as_ref().ok()?.as_ref()
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn conversation(id: u64, place: &str, bound: bool, last_height: u64) -> data::Conversation {
-        data::Conversation {
-            id,
-            place: place.into(),
-            title: format!("conversation {id}"),
-            topic: None,
-            bound,
-            activity: data::Activity::Idle,
-            last_height,
-        }
-    }
-
-    fn agent(account: u64, name: &str, standing: data::Standing) -> data::Agent {
-        data::Agent {
-            account,
-            name: name.into(),
-            manager: 17,
-            standing,
-            configuration_problem: None,
-            current: None,
-            conversations: Vec::new(),
-        }
-    }
-
-    fn assembled(agents: Vec<data::Agent>) -> Vec<Resident> {
-        let mut town = Town::default();
-        town.runtime.session = crate::tests::session(98);
-        town.assemble_village(&data::Snapshot {
-            agents,
-            ..Default::default()
-        });
-        town.runtime.residents
-    }
-
-    #[test]
-    fn every_placed_agent_not_only_chief_is_a_talkable_resident() {
-        let residents = assembled(vec![
-            agent(17, "chief", data::Standing::Active),
-            agent(21, "tech", data::Standing::Suspended),
-            agent(25, "gone", data::Standing::Revoked),
-        ]);
-        let keys: Vec<_> = residents.iter().map(|r| r.key.clone()).collect();
-        assert_eq!(keys, [Key::Agent(17), Key::Agent(21)]);
-        assert_eq!(residents[1].name, "tech · #21");
-        let talk = [("Talk".to_owned(), Talk::Direct(21))];
-        assert_eq!(residents[1].actions, talk);
-        assert_ne!(residents[0].feet, residents[1].feet);
-    }
-
-    #[test]
-    fn a_dialogue_offers_the_dm_and_the_most_recent_bound_places() {
-        let mut reviewer = agent(56, "reviewer", data::Standing::Active);
-        reviewer.conversations = vec![
-            conversation(1, "chat/forge:programs:1", true, 10),
-            conversation(2, "chat/forge:programs:2", true, 40),
-            conversation(3, "chat/j-3", false, 90),
-            conversation(4, "chat/dm-21-56", true, 80),
-            conversation(5, "chat/j-5/7", true, 30),
-            conversation(6, "chat/j-6", true, 20),
-        ];
-        let residents = assembled(vec![reviewer]);
-        let labels: Vec<_> = residents[0]
-            .actions
-            .iter()
-            .map(|(label, _)| label.as_str())
-            .collect();
-        assert_eq!(
-            labels,
-            [
-                "Talk",
-                "Conversation 2 · chat/forge:programs:2",
-                "Conversation 5 · chat/j-5/7",
-                "Conversation 6 · chat/j-6",
-            ]
-        );
-    }
-}
+mod tests;

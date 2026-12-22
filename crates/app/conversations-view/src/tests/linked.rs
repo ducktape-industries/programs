@@ -166,6 +166,10 @@ impl Works {
                 asked => Ok(abi::encode(&works.answer(asked))),
             }
         });
+        cx.host().handle::<Ask<files::Files>>(|asked| match asked {
+            files::Query::ProgramPersonalOf { .. } => Ok(files::Reply::PersonalFolder(None)),
+            query => panic!("unexpected files question: {query:?}"),
+        });
         let there = self.there.clone();
         let turns = self.turns.clone();
         let refuses = self.harness_refuses.clone();
@@ -268,10 +272,9 @@ fn a_count_the_foot_does_not_say_draws_nothing_and_the_next_tool_does() {
     works.turns.replace(used(1, "reading code"));
     let (mut cx, _view, _talk) = a_thread_linking(&[7], &works);
     assert_eq!(foot_says(&cx)[1], "ada · reading code");
+    let node = cx.host().stand::<harness::Harness>();
     let block = |cx: &mut TestAppContext| {
-        cx.host()
-            .stream::<view::methods::Changes<harness::Harness>>()
-            .send(None);
+        node.moved();
         cx.run_until_parked();
     };
     let drawn = cx.renders();

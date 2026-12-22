@@ -707,6 +707,38 @@ async fn devices<C: Client>(host: &C::Host, held: &Held<C>, pressed: bool) -> Re
     Ok(within)
 }
 
+/// What [`devices`] keeps an account's device group by: while it stays as it was read, there is
+/// nothing new to keep.
+#[derive(Clone, Debug, PartialEq)]
+pub struct KeptBy {
+    targets: Targets,
+    group: Option<identity_contract::DeviceGroup>,
+    before_identity: Option<(u64, u64)>,
+    offered: Vec<Vec<u8>>,
+}
+
+pub async fn kept_by<C: Client>(host: &C::Host, held: &Held<C>) -> Result<KeptBy, Error> {
+    let kept = kept::<C>(host, held).await?;
+    let kinds = [identity_contract::DeviceKind::Person];
+    let targets = mls_view::targets_of::<Sealed<C>>(host, &[held.account], &kinds).await?;
+    let group = device_group(host, &kept, held.account).await?;
+    let before_identity = match &group {
+        Some(_) => None,
+        None => kept_group::<C>(host, held.account)
+            .await?
+            .map(|(generation, group)| (generation, group.epoch)),
+    };
+    let devices = (targets.values().flatten())
+        .map(|target| target.device.clone())
+        .collect();
+    Ok(KeptBy {
+        offered: device_packages(host, &kept, devices).await?,
+        targets,
+        group,
+        before_identity,
+    })
+}
+
 async fn migrate<C: Client>(host: &C::Host, held: &Held<C>, kept: &str) -> Result<bool, Error> {
     let Some((generation, group)) = kept_group::<C>(host, held.account).await? else {
         return found::<C>(host, held, kept, 0).await;

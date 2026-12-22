@@ -9,7 +9,7 @@ mod tests;
 
 pub use forge_sync_contract::*;
 pub use program::ForgeSync;
-pub use state::OPEN;
+pub use state::{OPEN, PACKS};
 
 pub fn describe(op: &Op) -> describe::Description {
     let title = match op {

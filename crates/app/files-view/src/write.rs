@@ -13,7 +13,7 @@
 //! yes for every op; nothing here asks again.
 use std::collections::BTreeMap;
 
-use files_contract::{BlobId, Change, Content, Node, Ownership, Party};
+use files_contract::{BlobId, Change, Content, NodeRow, Ownership, Party};
 use policy_view::link;
 use view::methods::{BlobBody, NewBlob, PutBlobs, Submitted};
 use view::prelude::*;
@@ -268,7 +268,7 @@ impl Files {
             }
             let mut writes = Vec::new();
             let opened_at_its_own_path = entry.path == path;
-            if let (Node::File { exec, .. }, true, true) =
+            if let (NodeRow::File { exec, .. }, true, true) =
                 (&entry.node, file.editable(), opened_at_its_own_path)
             {
                 writes.push(Write::Edit {
@@ -299,18 +299,18 @@ impl Files {
             return Vec::new();
         };
         match self.reader.writes(&listed.children()) && !self.is_root(path) {
-            true => moved(path, matches!(entry.node, Node::Dir { .. })),
+            true => moved(path, matches!(entry.node, NodeRow::Dir { .. })),
             false => Vec::new(),
         }
     }
 
     fn read_at(&self, path: &str) -> Option<BlobId> {
         match self.file_at(path) {
-            Some(file) => file.snapshot,
+            Some(file) => file.base,
             None => self
                 .folder_at(path)
                 .or_else(|| self.folder_at(parent_of(path)))
-                .and_then(|folder| folder.snapshot),
+                .and_then(|folder| folder.base),
         }
     }
 

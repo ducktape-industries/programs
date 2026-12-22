@@ -288,6 +288,13 @@ pub(crate) fn pages_of() -> Query {
     }
 }
 
+pub(crate) fn titles() -> Query {
+    Query::Titles {
+        place: Place::Shared,
+        list: PageRequest::first(20),
+    }
+}
+
 pub(crate) fn kept() -> Op {
     Op::Kept {
         rest: "1796975457".into(),

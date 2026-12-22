@@ -128,7 +128,7 @@ fn a_dms_details_show_its_two_people_and_nothing_to_reshape() {
     };
     let seat_both = |cx: &mut TestAppContext| {
         cx.update(&view, |chat, _, cx| {
-            *chat.room.as_mut().unwrap().members = Loadable::Ready(vec![seat(7), seat(8)]);
+            chat.room.as_mut().unwrap().members = Loadable::Ready(vec![seat(7), seat(8)]).into();
             chat.settle(crate::settle::Moved::ALL, cx);
             cx.notify();
         });
@@ -262,7 +262,7 @@ fn the_window_is_named_for_the_open_room() {
         chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
         chat.roster = Default::default();
-        chat.load_names(cx);
+        chat.begin_reads(cx);
     });
     cx.run_until_parked();
     assert_eq!(
@@ -277,7 +277,7 @@ fn names_shown_stay_and_no_banner_shows_when_reading_them_again_is_refused() {
     view.read(|chat| assert!(chat.names.ready().is_some()));
     cx.host()
         .refuse::<Ask<Identity>>("unreachable", "error sending request");
-    cx.update(&view, |chat, _, cx| chat.load_names(cx));
+    cx.host().stand::<Identity>().moved();
     cx.run_until_parked();
     view.read(|chat| {
         assert!(chat.names.ready().is_some(), "{:?}", chat.names);
@@ -285,26 +285,10 @@ fn names_shown_stay_and_no_banner_shows_when_reading_them_again_is_refused() {
     });
     assert!(cx.find("chat-names-unread").is_none());
     knowing(&cx, roster());
-    (cx.host().stream::<Changes<::chat::Chat>>()).send(None);
+    cx.host().stand::<Identity>().moved();
     cx.run_until_parked();
     view.read(|chat| assert!(chat.roster.refused().is_none()));
     assert!(cx.find("chat-names-unread").is_none());
-}
-
-#[test]
-fn names_kept_on_the_device_stay_when_the_first_read_of_them_is_refused() {
-    let (mut cx, view) = opened();
-    cx.host()
-        .refuse::<Ask<Identity>>("unreachable", "error sending request");
-    cx.update(&view, |chat, _, cx| {
-        chat.roster = Default::default();
-        chat.load_names(cx);
-    });
-    cx.run_until_parked();
-    view.read(|chat| {
-        assert!(chat.roster.failed().is_some());
-        assert!(chat.names.ready().is_some(), "{:?}", chat.names);
-    });
 }
 
 #[test]
@@ -386,38 +370,26 @@ fn a_thread_drag_starts_from_the_width_it_is_drawn_at_which_the_host_holds() {
 
 #[test]
 fn a_message_in_another_room_draws_nothing_and_a_renamed_room_is_named_again() {
-    let (mut cx, view) = opened();
-    let mut review = review_room();
-    let id = review.channel.id.clone();
-    let lists = |cx: &TestAppContext, general: &'static str, review: ChannelInfo| {
-        answer_both(&cx.host(), move |query| {
-            Ok(match query {
-                Asked::Chat(Query::Rooms { .. }) => Answer::Rooms(page(vec![
-                    channel("general", general, 3),
-                    channel("dm-7-8", "dm", 1),
-                    review.clone(),
-                ])),
-                query => chat_reply(query),
-            })
-        });
-    };
-    let talk = cx
-        .host()
-        .stream::<Changes<::conversations::Conversations>>();
+    let (mut cx, _view) = opened();
     let named = frame::given(&cx).rooms;
     let renders = cx.renders();
-    for height in 5..8 {
-        review.head_seq = review.head_seq.map(|head| head + 1);
-        lists(&cx, "General", review.clone());
-        talk.send(block(height, posted(&id)));
+    for _ in 0..3 {
+        (cx.host().stand::<::conversations::Conversations>()).moved();
         cx.run_until_parked();
         assert_eq!(cx.renders(), renders, "nothing shown moved");
-        let head = view.read(|chat| chat.info(&id).and_then(|info| info.head_seq));
-        assert_eq!(head, review.head_seq, "the list holds the new head");
     }
     assert_eq!(frame::given(&cx).rooms, named);
-    lists(&cx, "Everyone", review);
-    cx.host().stream::<Changes<::chat::Chat>>().send(None);
+    answer_both(&cx.host(), move |query| {
+        Ok(match query {
+            Asked::Chat(Query::Rooms { .. }) => Answer::Rooms(page(vec![
+                channel("general", "Everyone", 3),
+                channel("dm-7-8", "dm", 1),
+                review_room(),
+            ])),
+            query => chat_reply(query),
+        })
+    });
+    cx.host().stand::<::chat::Chat>().moved();
     cx.run_until_parked();
     assert!(cx.has_text("#Everyone"), "{:?}", cx.texts());
     assert!(

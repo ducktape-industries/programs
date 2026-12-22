@@ -1,11 +1,6 @@
 use crate::{Asking, ModelKept, Tally, WaitFor};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
-use store::{Map, Set};
-
-pub const BY_CHANNEL: Set<(String, u64)> = Set::new("by-channel/");
-pub const INHERITED: Map<u64, Tally> = Map::new("inherited-tally/");
-pub const OPEN_AT: Set<(String, u64)> = Set::new("open-at/");
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct InChannel {

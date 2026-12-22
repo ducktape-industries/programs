@@ -40,7 +40,7 @@ pub(crate) fn adopt_owners(
         let owner = owner_of(&row.owner, PROGRAM);
         let rule = rule_of(&owner, &today(&id)?);
         items.push(Adopted {
-            key: CHANNELS.key(&id),
+            key: crate::owned_key(&id),
             owner,
             kind: Some(kind.to_owned()),
             rule,

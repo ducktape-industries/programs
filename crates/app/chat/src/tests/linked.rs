@@ -1326,8 +1326,10 @@ impl ::program::Program for FilesHere {
     }
 
     fn query(ctx: &::program::QueryCtx, query: files::Query) -> Result<files::Reply, Error> {
-        let files::Query::Stat { path, at } = query else {
-            return Err(::program::invalid("the files stand-in answers Stat alone"));
+        let (path, at) = match query {
+            files::Query::Stat { path, at } => (path, at),
+            files::Query::Spans { file, .. } => return Ok(spans_of(ctx, file)),
+            _ => return Err(::program::invalid("the files stand-in was not asked this")),
         };
         let Some(object) = ctx.get(abi::encode(&path)) else {
             return Err(::program::not_found(format!("no {path} here")));
@@ -1347,6 +1349,20 @@ impl ::program::Program for FilesHere {
             entry: Some(entry),
         })
     }
+}
+
+fn spans_of(ctx: &::program::QueryCtx, file: ::program::BlobId) -> files::Reply {
+    let size = PICTURE.len() as u64;
+    let chunk = ctx.get(abi::encode(&file)).map(|chunk| files::Spans {
+        size,
+        meta: BTreeMap::new(),
+        spans: vec![files::Span {
+            blob: abi::decode(&chunk).unwrap(),
+            from: 0,
+            len: size,
+        }],
+    });
+    files::Reply::Spans(chunk)
 }
 
 fn messaging_role() -> String {
@@ -1643,18 +1659,12 @@ fn a_post_with_a_file_sends_its_chunks_in_the_messaging_wire_once_the_link_speak
         .state
         .insert(heard, abi::encode(&versions));
     let chunk = chain.put_blob(files::CHUNK, PICTURE.to_vec()).unwrap();
-    let object = files::FileObj {
-        size: PICTURE.len() as u64,
-        chunks: vec![chunk],
-        meta: BTreeMap::new(),
-    };
-    let object = chain.put_blob(files::FILE, abi::encode(&object)).unwrap();
+    let object = chain.put_blob("file", abi::encode(&chunk)).unwrap();
     let path = "/chat/general/b1/photo.png";
     let files_rows = chain.host(files::PROGRAM);
-    files_rows
-        .borrow_mut()
-        .state
-        .insert(abi::encode(&path), abi::encode(&object));
+    for (key, row) in [(abi::encode(&path), object), (abi::encode(&object), chunk)] {
+        files_rows.borrow_mut().state.insert(key, abi::encode(&row));
+    }
     let block = Block::Attachment(Attachment {
         path: path.into(),
         snapshot: [0x44; 32],

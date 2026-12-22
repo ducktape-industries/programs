@@ -10,7 +10,7 @@ use conversations_contract::{Block, MsgRow, Principal, Resource};
 use files_sealed::settings::{self, Field, Kind, Shared, Value, WriteMode};
 use quickchat_ask::{Asked, Question};
 use serde::{Deserialize, Serialize};
-use view::methods::{Change, HostRandom};
+use view::methods::HostRandom;
 use view::prelude::*;
 use view::{Running, Task};
 
@@ -95,7 +95,7 @@ pub(crate) enum End {
 }
 
 /// An agent's tidy: the rows to take off Desk and, if it names groups, every sent row's group.
-#[derive(Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub(crate) struct Answer {
     #[serde(default)]
     pub(crate) groups: Option<Vec<Group>>,
@@ -104,7 +104,7 @@ pub(crate) struct Answer {
 }
 
 /// One group of an answer: its name and the request's row numbers in it.
-#[derive(Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub(crate) struct Group {
     pub(crate) name: String,
     #[serde(default)]
@@ -120,7 +120,7 @@ impl Group {
 }
 
 /// What the agent's first message in the quickchat says to Tidy; each of them ends the ask.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Heard {
     /// The answer its desk-tidy block holds.
     Tidy(Answer),
@@ -296,22 +296,13 @@ impl Undo {
     }
 }
 
-/// What the quickchat holds for Tidy past a point.
-pub(crate) enum Read {
-    /// The agent's first message, which ends the ask.
-    Answered(Heard),
-    /// No message of the agent's yet; reading goes on from this seq.
-    Awaiting(u64),
-}
-
 async fn read_answer(
     host: Host,
     resource: Resource,
     account: u64,
     agent: u64,
-    from: u64,
-) -> Result<Read, Error> {
-    let mut next = from;
+) -> Result<Option<Heard>, Error> {
+    let mut next = 0;
     loop {
         let rows = host
             .query(conversations_contract::ask::MessagesAround {
@@ -326,13 +317,21 @@ async fn read_answer(
             .await?;
         let ahead: Vec<MsgRow> = (rows.into_iter()).filter(|row| row.seq >= next).collect();
         let Some(last) = ahead.last().map(|row| row.seq) else {
-            return Ok(Read::Awaiting(next));
+            return Ok(None);
         };
         if let Some(answer) = ahead.iter().find_map(|row| heard(row, agent)) {
-            return Ok(Read::Answered(answer));
+            return Ok(Some(answer));
         }
         next = last + 1;
     }
+}
+
+/// What the ask waits on: its quickchat, then its agent's answer there.
+#[derive(PartialEq, Eq)]
+struct Awaited {
+    ask: String,
+    quickchat: Option<u64>,
+    account: u64,
 }
 
 /// What Tidy holds in this sidebar beside the shared record.
@@ -343,9 +342,7 @@ pub(crate) struct Tidy {
     pub(crate) agents: Vec<harness_contract::AskableAgent>,
     reading_agents: Option<Task<()>>,
     asking: Option<Task<()>>,
-    reading: Option<Task<()>>,
-    read_again: bool,
-    read_from: Option<(String, u64)>,
+    reading: Option<(Awaited, Task<()>)>,
     pub(crate) in_doubt: bool,
     pub(crate) undoable: bool,
     names: BTreeMap<u64, String>,
@@ -450,8 +447,6 @@ impl Sidebar {
         match self.tidying() {
             None => {
                 self.tidy.reading = None;
-                self.tidy.read_again = false;
-                self.tidy.read_from = None;
                 self.tidy.in_doubt = false;
             }
             Some(tidying) => {
@@ -461,19 +456,6 @@ impl Sidebar {
             }
         }
         cx.notify();
-    }
-
-    pub(crate) fn tidy_heard(&mut self, change: Option<&Change>, cx: &mut Context<Self>) {
-        let Some(tidying) = self.tidying() else {
-            return;
-        };
-        let wrote = tidying.quickchat.is_none_or(|quickchat| {
-            let resource = quickchat_contract::resource(quickchat_contract::PROGRAM, quickchat);
-            self.conversations_wrote(change, &resource)
-        });
-        if wrote {
-            self.read_tidy(cx);
-        }
     }
 
     fn read_tidiers(&mut self, cx: &mut Context<Self>) {
@@ -549,22 +531,17 @@ impl Sidebar {
         self.loaded & files_here
     }
 
-    fn settle_ask(&mut self, tidying: Tidying, cx: &mut Context<Self>) {
-        let idle = self.tidy.asking.is_none();
-        if !idle {
-            return;
+    fn tidy_asked_in(
+        &mut self,
+        ask: &str,
+        opened: Result<Option<u64>, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        match opened {
+            Ok(Some(quickchat)) => self.tidy_opened(ask, quickchat, cx),
+            Ok(None) => {}
+            Err(refusal) => cx.log_refused("finding Tidy's ask", &refusal),
         }
-        let host = cx.host();
-        let ask = tidying.ask.clone();
-        let read = async move { quickchat_ask::posted(&host, ask).await };
-        self.tidy.asking = Some(cx.land(read, move |view, posted, cx| {
-            view.tidy.asking = None;
-            match posted {
-                Ok(Some(quickchat)) => view.tidy_opened(&tidying.ask, quickchat, cx),
-                Ok(None) => {}
-                Err(refusal) => cx.log_refused("finding Tidy's ask", &refusal),
-            }
-        }));
     }
 
     fn tidy_opened(&mut self, ask: &str, quickchat: u64, cx: &mut Context<Self>) {
@@ -616,7 +593,7 @@ impl Sidebar {
             Asked::Opened(quickchat) => self.tidy_opened(ask, quickchat, cx),
             Asked::InDoubt => {
                 self.tidy.in_doubt = true;
-                self.settle_ask(tidying, cx);
+                self.read_tidy(cx);
             }
             Asked::Refused(why) => self.refuse_tidy(tidying.agent, why, cx),
         }
@@ -624,50 +601,62 @@ impl Sidebar {
     }
 
     pub(crate) fn read_tidy(&mut self, cx: &mut Context<Self>) {
-        let Some(tidying) = self.tidying() else {
+        let Some((tidying, account)) = self.tidying().zip(self.account) else {
             return;
         };
-        if !self.tidies_here() {
-            return;
-        }
-        let Some(quickchat) = tidying.quickchat else {
-            return self.settle_ask(tidying, cx);
-        };
-        if self.tidy.reading.is_some() {
-            self.tidy.read_again = true;
+        let asked = self.tidy.asking.is_none();
+        if !(asked & self.tidies_here()) {
             return;
         }
-        let Some(account) = self.account else {
+        let awaited = Awaited {
+            ask: tidying.ask.clone(),
+            quickchat: tidying.quickchat,
+            account,
+        };
+        let held = (self.tidy.reading.as_ref()).is_some_and(|(held, _)| *held == awaited);
+        if held {
             return;
+        }
+        let reading = match tidying.quickchat {
+            None => {
+                let ask = tidying.ask.clone();
+                cx.keep(
+                    move |_, reading| {
+                        let (host, ask) = (reading.host(), ask.clone());
+                        async move { quickchat_ask::posted(&host, ask).await }
+                    },
+                    move |view, opened, cx| view.tidy_asked_in(&tidying.ask, opened, cx),
+                )
+            }
+            Some(quickchat) => {
+                let resource = quickchat_contract::resource(quickchat_contract::PROGRAM, quickchat);
+                let agent = tidying.agent;
+                cx.keep(
+                    move |_, reading| read_answer(reading.host(), resource.clone(), account, agent),
+                    move |view, answer, cx| view.tidy_read(&tidying, answer, cx),
+                )
+            }
         };
-        let from = match &self.tidy.read_from {
-            Some((ask, next)) if *ask == tidying.ask => *next,
-            _ => 0,
-        };
-        let resource = quickchat_contract::resource(quickchat_contract::PROGRAM, quickchat);
-        let read = read_answer(cx.host(), resource, account, tidying.agent, from);
-        self.tidy.reading = Some(cx.land(read, move |view, read, cx| {
-            view.tidy_read(tidying, read, cx)
-        }));
+        self.tidy.reading = Some((awaited, reading));
     }
 
-    fn tidy_read(&mut self, tidying: Tidying, read: Result<Read, Error>, cx: &mut Context<Self>) {
-        self.tidy.reading = None;
+    fn tidy_read(
+        &mut self,
+        tidying: &Tidying,
+        answer: Result<Option<Heard>, Error>,
+        cx: &mut Context<Self>,
+    ) {
         let current = (self.tidying()).is_some_and(|kept| kept.ask == tidying.ask);
         if !current {
             return;
         }
         let agent = tidying.agent;
-        match read {
-            Ok(Read::Answered(Heard::Tidy(answer))) => self.apply_tidy(&tidying, &answer, cx),
-            Ok(Read::Answered(Heard::Unread(why))) => self.end_tidy(agent, End::Unread(why), cx),
-            Ok(Read::Answered(Heard::Said(words))) => self.end_tidy(agent, End::Said(words), cx),
-            Ok(Read::Awaiting(next)) => self.tidy.read_from = Some((tidying.ask.clone(), next)),
+        match answer {
+            Ok(Some(Heard::Tidy(answer))) => self.apply_tidy(tidying, &answer, cx),
+            Ok(Some(Heard::Unread(why))) => self.end_tidy(agent, End::Unread(why), cx),
+            Ok(Some(Heard::Said(words))) => self.end_tidy(agent, End::Said(words), cx),
+            Ok(None) => {}
             Err(refusal) => cx.log_refused("reading Tidy's quickchat", &refusal),
-        }
-        let again = std::mem::take(&mut self.tidy.read_again);
-        if again {
-            self.read_tidy(cx);
         }
         cx.notify();
     }

@@ -722,60 +722,6 @@ fn reviewer750_thread_bound_sidepost_preserves_own_activity() {
 }
 
 #[test]
-fn reviewer750_activity_tools_invalidation_includes_lifecycle() {
-    use ::program::Reads;
-    let query = Query::ActivityTools {
-        conversation: 1,
-        page: PageRequest::first(1),
-    };
-    assert!(
-        query.touched_by(PROGRAM, &[crate::state::THREADS.key(&1u64)]),
-        "thread lifecycle now changes tools visibility"
-    );
-}
-#[test]
-fn canonical_origin_invalidates_all_public_work_queries() {
-    use ::program::Reads;
-    let queries = [
-        Query::Activity {
-            channel: "general".into(),
-            page: PageRequest::first(1),
-            tool_limit: None,
-        },
-        Query::CurrentWork {
-            channel: "general".into(),
-            thread: None,
-            page: PageRequest::first(1),
-        },
-        Query::PostedWork {
-            channel: "general".into(),
-            thread: None,
-            page: PageRequest::first(1),
-        },
-    ];
-    for query in queries {
-        assert!(query.touched_by(PROGRAM, &[crate::state::ACTIVITY_ORIGINS.key(&1u64)]));
-    }
-}
-
-#[test]
-fn reviewer750_activity_invalidation_includes_binding() {
-    use ::program::Reads;
-    let query = Query::Activity {
-        channel: "general".into(),
-        page: PageRequest::first(1),
-        tool_limit: None,
-    };
-    assert!(
-        query.touched_by(
-            PROGRAM,
-            &[crate::state::BOUND.key(&(1u64, "chat/general".to_owned()))]
-        ),
-        "binding now changes activity visibility"
-    );
-}
-
-#[test]
 fn reviewer750_wait_batch_retains_still_running_tools() {
     let world = super::woken::waking();
     bind(&world);
@@ -1279,33 +1225,6 @@ fn failed_post_never_attaches_and_wait_clears_a_successful_post() {
 }
 
 #[test]
-fn posted_work_invalidation_includes_post_identity_and_lifecycle() {
-    use ::program::Reads;
-    let query = Query::PostedWork {
-        channel: "general".into(),
-        thread: None,
-        page: PageRequest::first(1),
-    };
-    assert!(query.touched_by(
-        PROGRAM,
-        &[crate::state::ACTIVITY_POSTS.key(&(1u64, "chat/general".to_owned()))]
-    ));
-    assert!(query.touched_by(PROGRAM, &[crate::state::THREADS.key(&1u64)]));
-    assert!(query.touched_by(
-        PROGRAM,
-        &[crate::state::CALLS.key(&(1u64, "read".to_owned()))]
-    ));
-    assert!(query.touched_by(
-        PROGRAM,
-        &[crate::state::CALL_POSITIONS.key(&(1u64, "read".to_owned()))]
-    ));
-    assert!(query.touched_by(
-        PROGRAM,
-        &[crate::state::POST_PLACES.key(&(1u64, "read".to_owned()))]
-    ));
-}
-
-#[test]
 fn a_later_successful_post_replaces_only_its_conversations_attachment_and_close_clears_it() {
     let world = bound_world();
     let thread = world.opened("input", "hello", Some(WINDOW));
@@ -1723,47 +1642,6 @@ fn working_of_answers_the_conversations_asked_as_working_shows_them() {
         asked(vec![thread]).is_empty(),
         "a turn that ended works no more"
     );
-}
-
-#[test]
-fn marks_written_names_what_a_block_placed_and_wrote_but_not_a_growing_draft() {
-    let at = ::conversations::Address::of(chat::room("general"));
-    let room = crate::rooms::of(&at);
-    let keys = vec![
-        crate::state::ACTIVITY_PLACES.key(&(room, 7u64)),
-        crate::state::ACTIVITY_PLACES.key(&("elsewhere".to_owned(), 8u64)),
-        crate::Written::Partial(9).key(),
-        crate::state::RETRIES.key(&11u64),
-    ];
-    let written = crate::marks_written(&keys, &at);
-    assert_eq!(written.placed, [7].into());
-    assert_eq!(written.own, [11].into());
-    assert!(!written.bound);
-    let bound = vec![crate::state::BOUND.key(&(5u64, "chat/general".to_owned()))];
-    assert!(crate::marks_written(&bound, &at).bound);
-}
-
-#[test]
-fn marks_in_parts_written_names_each_part_placed_and_what_a_block_wrote_but_not_a_growing_draft() {
-    let board = ::conversations::Resource::new(BOARDS, "board", "1");
-    let whole = crate::rooms::of(&::conversations::Address::of(board.clone()));
-    let part = crate::rooms::of(&card("5"));
-    let keys = vec![
-        crate::state::ACTIVITY_PARTS.key(&(whole, part, 7u64)),
-        crate::state::ACTIVITY_PARTS.key(&(
-            "/elsewhere".to_owned(),
-            "/elsewhere#card:1".to_owned(),
-            8u64,
-        )),
-        crate::Written::Partial(9).key(),
-        crate::state::RETRIES.key(&11u64),
-    ];
-    let written = crate::marks_in_parts_written(&keys, &board);
-    assert_eq!(written.placed, [(card("5"), 7)]);
-    assert_eq!(written.own, [11].into());
-    assert!(!written.bound);
-    let bound = vec![crate::state::BOUND.key(&(5u64, "chat/general".to_owned()))];
-    assert!(crate::marks_in_parts_written(&bound, &board).bound);
 }
 
 #[test]

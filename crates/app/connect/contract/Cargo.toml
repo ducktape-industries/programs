@@ -7,4 +7,3 @@ license.workspace = true
 [dependencies]
 borsh = { workspace = true }
 program = { path = "../../../sdk/program" }
-store = { path = "../../../sdk/store" }

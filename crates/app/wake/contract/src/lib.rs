@@ -1,12 +1,10 @@
 //! The `wake` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
 mod examples;
-mod state;
 
 pub use ::program::{AccountNumber, BlobId, ProgramId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use egress_contract::Event;
-pub use state::{BY_ACCOUNT, LISTENERS, MARKS, SCHEDULED, WAKES};
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/wake";
@@ -229,22 +227,18 @@ pub enum Op {
 #[ask(Contract)]
 pub enum Query {
     #[ask(Reply::Wake(Option<WakeRow>))]
-    #[reads(WAKES)]
     #[tool_query(description = "One wake: its account, what it waits for, and how it ended. A cancelled wake is gone.", example = crate::examples::one)]
     Wake { id: u64 },
     #[ask(Reply::Wakes(PageResponse<WakeRow>))]
-    #[reads(BY_ACCOUNT, WAKES)]
     #[tool_query(description = "An account's wakes, open and ended, oldest first.", example = crate::examples::wakes)]
     Wakes {
         account: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::Overdue(PageResponse<WakeRow>))]
-    #[reads(SCHEDULED, WAKES)]
     #[tool_query(description = "The open height wakes whose block is more than blocks before the height it answers at, by id: their scheduler entry ran, or went elsewhere, without ending them. A page looks at limit of the wakes still booked, so it can hold none and still have next.", example = crate::examples::overdue)]
     Overdue { blocks: u64, page: PageRequest },
     #[ask(Reply::Marked(Option<Marked>))]
-    #[reads(WAKES, LISTENERS, MARKS)]
     #[tool_query(description = "Whom a wake was armed for: the listener and the mark it was armed with, each null when it named none. It answers while the wake is open, once it has ended, and for a cancelled one until its account has been told of the cancel. Null for no such wake.", example = crate::examples::marked)]
     Marked { id: u64 },
 }

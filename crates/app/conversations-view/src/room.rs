@@ -1,26 +1,17 @@
 //! The open room: opening, landing, paging history, the threads open in it and
 //! what the reader has read.
-use crate::heard::Heard;
-use chat_contract::PageRequest;
 use conversations_contract::MsgRow;
 use conversations_contract::reread::RowsHeld;
-use conversations_contract::view::Written;
 use std::collections::{BTreeMap, BTreeSet};
 use view::prelude::*;
 
 use crate::composer::Target;
 use crate::queries::{self, Side};
-use crate::questions::{PageQuestion, relied_on};
 use crate::sight::{Opens, Sight};
 use crate::stamped::Stamped;
 use crate::state::ThreadScroll;
 use crate::words;
 use crate::{Anchor, Conversation, Drawn, KeptThread, LeftRoom, Pane, Room, Thread};
-
-enum Reread {
-    Tail,
-    Span,
-}
 
 // The rows of the shortest height one pane shows: the body the host lays the view out in, which
 // no pane outgrows. Every read of rows is one; a list short of its pane reads the page before
@@ -108,13 +99,13 @@ impl Conversation {
     pub(crate) fn settle_busy(&mut self, cx: &mut Context<Self>) {
         let Some(room) = &self.room else { return };
         let roots: Vec<u64> = room.threads.keys().copied().collect();
-        self.stand_foot_busy(cx);
+        self.follow_foot_busy(cx);
         for root in roots {
-            self.stand_thread_busy(root, cx);
+            self.follow_thread_busy(root, cx);
         }
     }
 
-    fn stand_foot_busy(&mut self, cx: &mut Context<Self>) {
+    fn follow_foot_busy(&mut self, cx: &mut Context<Self>) {
         let (Some(me), Some(room)) = (self.my_account(), &self.room) else {
             return;
         };
@@ -123,16 +114,16 @@ impl Conversation {
             thread: None,
             for_account: me,
         };
-        cx.live(
+        cx.stand(
             self,
             |chat| &mut room_of(chat).busy,
             asked,
-            Some,
-            Self::read_foot_busy,
+            |holder| holder,
+            |_, _| {},
         );
     }
 
-    fn stand_thread_busy(&mut self, root: u64, cx: &mut Context<Self>) {
+    fn follow_thread_busy(&mut self, root: u64, cx: &mut Context<Self>) {
         let (Some(me), Some(room)) = (self.my_account(), &self.room) else {
             return;
         };
@@ -144,41 +135,12 @@ impl Conversation {
             thread: Some(root),
             for_account: me,
         };
-        cx.live(
+        cx.stand(
             self,
             move |chat| &mut thread_of(chat, root).busy,
             asked,
-            Some,
-            move |chat, cx| chat.read_thread_busy(root, cx),
-        );
-    }
-
-    fn read_foot_busy(&mut self, cx: &mut Context<Self>) {
-        let (Some(me), Some(room)) = (self.my_account(), &self.room) else {
-            return;
-        };
-        let channel = room.id.clone();
-        cx.reread(
-            self,
-            |chat| &mut *room_of(chat).busy,
-            move |_, cx| queries::busy(cx.host(), channel, None, me),
-            Self::read_foot_busy,
-        );
-    }
-
-    fn read_thread_busy(&mut self, root: u64, cx: &mut Context<Self>) {
-        let (Some(me), Some(room)) = (self.my_account(), &self.room) else {
-            return;
-        };
-        if !room.threads.contains_key(&root) {
-            return;
-        }
-        let channel = room.id.clone();
-        cx.reread(
-            self,
-            move |chat| &mut *thread_of(chat, root).busy,
-            move |_, cx| queries::busy(cx.host(), channel, Some(root), me),
-            move |chat, cx| chat.read_thread_busy(root, cx),
+            |holder| holder,
+            |_, _| {},
         );
     }
 
@@ -283,7 +245,6 @@ impl Conversation {
             }
             match result {
                 Ok(newer) => {
-                    let marks = marked(&newer);
                     match joins_the_held_rows {
                         true => room.extend(Side::Newer, newer),
                         false => {
@@ -292,7 +253,7 @@ impl Conversation {
                             room.settle();
                         }
                     }
-                    room.read_marks_of(marks, cx);
+                    room.read_placement(cx);
                     chat.drawn(Pane::Timeline).borrow_mut().aim = Some(crate::Aim::End);
                     chat.reached_head();
                 }
@@ -452,30 +413,16 @@ impl Conversation {
             true => None,
             false => self.come_to(&id),
         };
-        if !same {
-            self.follow_room(cx);
-            self.stand_foot_busy(cx);
-            self.read_place_title(&id, cx);
-            self.read_head(cx);
-            self.read_room_gates(cx);
-        }
         if matches!(landing, Landing::ThreadAlone) {
-            self.hear_since(cx);
-            self.read_saved(cx);
             return;
         }
         if link && self.land_in_place(land, routed, cx) {
-            if !same {
-                self.hear_since(cx);
-                self.read_saved(cx);
-            }
             return;
         }
         let stays_where_it_stood =
             back_at.filter(|back| land == 0 && !(self.opens_latest && back.landed));
         if let Some(back) = stays_where_it_stood {
             self.stand_back(back, cx);
-            self.read_saved(cx);
             return;
         }
         let room = self.room.get_or_insert_default();
@@ -487,18 +434,15 @@ impl Conversation {
         room.older = None;
         room.newer = None;
         room.read_to = 0;
-        // a re-read still out is the old window's: wherever it lands, its
-        // rows go over the new window or the read for it
-        room.rereading = None;
-        room.rereading_all = false;
-        room.rows_question = None;
+        room.followed = None;
+        room.readable = false;
         // the room is entered, or entered again at another row: the rows
         // and the roster shown go, and both read as loading
         room.messages = Loadable::Idle;
         cx.notify();
         *self.timeline_drawn.borrow_mut() = Drawn::default();
         if land > 0 {
-            let rows = queries::around(cx.host(), id.clone(), land, viewer, first, held);
+            let rows = queries::landing(cx.host(), id.clone(), land, viewer, first, held);
             room.messages = Loadable::Loading(cx.land(rows, move |chat, read, cx| {
                 cx.notify();
                 let result = read;
@@ -537,7 +481,7 @@ impl Conversation {
                 }
                 room.messages = result.map(Stamped::from).into();
                 room.settle();
-                room.read_marks(cx);
+                room.read_placement(cx);
                 if link {
                     chat.reveal_burst(Pane::Timeline, land);
                 }
@@ -550,15 +494,8 @@ impl Conversation {
                 }
             }));
         } else {
-            let rows = queries::roots(
-                cx.host(),
-                id.clone(),
-                viewer,
-                None,
-                first,
-                self.stored.clone(),
-                held,
-            );
+            let newest = queries::timeline(&id, viewer, (0, None), first);
+            let rows = queries::once(cx.host(), newest, held);
             let stored = (stood && matches!(landing, Landing::Stood))
                 .then(|| view::scroll::get(&cx.host(), &id));
             let read = async move {
@@ -566,7 +503,8 @@ impl Conversation {
                     Some(stored) => stored.await,
                     None => Ok(None),
                 };
-                rows.await.map(|rows| (stored, rows))
+                let page = rows.await?;
+                Ok((stored, (page.rows, page.next.is_some())))
             };
             room.messages = Loadable::Loading(cx.land(read, move |chat, read, cx| {
                 cx.notify();
@@ -581,15 +519,15 @@ impl Conversation {
                     Err(refusal) => Err(refusal),
                 };
                 chat.rows_arrived(result);
-                room_of(chat).read_marks(cx);
+                room_of(chat).read_placement(cx);
             }));
         }
-        self.read_saved(cx);
     }
 
     fn come_to(&mut self, id: &str) -> Option<BackAt> {
         self.leave_room();
         self.head = None;
+        self.titles.rest();
         let pending = self.waiting_rows(id);
         let reader = self.my_account();
         let (room, back_at) = match self.left.remove(id) {
@@ -638,28 +576,7 @@ impl Conversation {
         };
         self.timeline_drawn.borrow_mut().aim = Some(aim);
         room_of(self).settle();
-        self.hear_since(cx);
         cx.notify();
-    }
-
-    fn hear_since(&mut self, cx: &mut Context<Self>) {
-        room_of(self).behind = true;
-        let answered_by_the_question = self.questions_answered;
-        if !answered_by_the_question {
-            self.reread_rows(cx);
-        }
-    }
-
-    pub(crate) fn hear_rows_above(&mut self, from: u64, cx: &mut Context<Self>) {
-        let Some(room) = &mut self.room else { return };
-        let behind = std::mem::take(&mut room.behind);
-        let above: Option<(u64, u64)> = (room.messages.ready())
-            .filter(|_| behind)
-            .map(|rows| &rows[..rows.partition_point(|row| row.seq < from)])
-            .and_then(|above| Some((above.first()?.seq, above.last()?.seq)));
-        let Some(span) = above else { return };
-        self.catch_ups_asked += 1;
-        self.read_span(span, self.catch_ups_asked, cx);
     }
 
     /// The newest window landed: the rows, and whether older ones remain.
@@ -705,352 +622,6 @@ impl Conversation {
         !held
     }
 
-    /// The open room, read again after this reader's own op or for another reader.
-    pub(crate) fn refresh(&mut self, cx: &mut Context<Self>) {
-        self.changed(Heard::Whole, cx);
-    }
-
-    /// A block wrote the open room: what it shows is read again where the
-    /// block wrote what it reads, as the program declares it; `Whole`, a
-    /// reopened node link, reads everything again.
-    pub(crate) fn changed(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {
-        self.check_deliveries(cx);
-        if self.names.failed().is_some() {
-            self.load_names(cx);
-        }
-        self.reread_head(heard, cx);
-        self.reread_access(heard, cx);
-        self.reread_afar(heard, cx);
-        self.reread_switches(heard, cx);
-        self.reread_seal(heard, cx);
-        self.reread_filter(heard, cx);
-        let refused = self.room.as_ref().map(|room| {
-            let failed = (room.threads.values()).filter(|thread| thread.replies.failed().is_some());
-            let threads: Vec<u64> = failed.map(|thread| thread.root).collect();
-            (room.messages.failed().is_some(), threads)
-        });
-        self.refresh_room(heard, cx);
-        if let Some((rows, threads)) = refused {
-            if rows {
-                self.retry_read(Pane::Timeline, cx);
-            } else {
-                for root in threads {
-                    self.retry_read(Pane::Thread(root), cx);
-                }
-            }
-        }
-    }
-
-    pub(crate) fn load_stored(&mut self, cx: &mut Context<Self>) {
-        let read = queries::stored(cx.host());
-        cx.land(read, |chat, read, cx| match read {
-            Ok(stored) => {
-                if chat.stored != stored {
-                    chat.stored_landed(stored, cx);
-                }
-            }
-            Err(refusal) => cx.log_refused("the renamed programs", &refusal),
-        })
-        .detach();
-    }
-
-    // The names moved: a room kept under another name than it was followed under is followed and
-    // read again.
-    fn stored_landed(
-        &mut self,
-        stored: conversations_contract::view::Stored,
-        cx: &mut Context<Self>,
-    ) {
-        let kept = |chat: &Self| {
-            let at = chat
-                .room
-                .as_ref()
-                .map(|room| crate::place::address(&room.id));
-            at.map(|at| chat.stored.address(&at))
-        };
-        let was = kept(self);
-        self.stored = stored;
-        cx.notify();
-        self.follow_quotes(cx);
-        let moved = kept(self) != was;
-        if moved {
-            self.follow_room(cx);
-            self.refresh(cx);
-        }
-    }
-
-    /// Re-read what the room shows that `change` wrote to (`None`: all of
-    /// it), keeping the rows there until fresh land; rows that land as they
-    /// were draw nothing. Each read is held by what it reads, so leaving the
-    /// room or the thread drops it.
-    fn refresh_room(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {
-        let touched = |read: &dyn program::Reads| heard.touches(read);
-        let viewer = self.viewer();
-        let Some(room) = &self.room else { return };
-        let id = room.id.clone();
-        let landed = room.landed;
-        let written = (!heard.whole()).then(|| {
-            conversations_contract::view::messages_written(
-                heard.keys(),
-                &crate::place::address(&id),
-                &self.stored,
-            )
-        });
-        let told = !heard.whole();
-        let rows_answered = told && room.rows_relied_on();
-        let threads_answered: BTreeSet<u64> = (room.threads.values())
-            .filter(|thread| told && thread.relied_on())
-            .map(|thread| thread.root)
-            .collect();
-        let page = PageRequest::every();
-        let reread = match landed {
-            true => room
-                .messages
-                .ready()
-                .and_then(|rows| Some((rows.first()?.seq, rows.last()?.seq)))
-                .filter(|(first, last)| {
-                    touched(&conversations_contract::ask::MessagesAroundAt {
-                        at: crate::place::address(&id),
-                        seq: first.midpoint(*last),
-                        viewer: viewer.clone(),
-                        page: page.clone(),
-                    })
-                })
-                .map(|_| Reread::Span),
-            false => touched(&conversations_contract::ask::Roots {
-                at: crate::place::address(&id),
-                viewer: viewer.clone(),
-                page: page.clone(),
-            })
-            .then_some(Reread::Tail),
-        };
-        let catch_up = match reread {
-            Some(Reread::Tail) => written
-                .clone()
-                .map(|written| room.uncovered(written, rows_answered, &threads_answered)),
-            Some(Reread::Span) | None => None,
-        };
-        let rows_again = match reread {
-            Some(Reread::Tail) => written.is_none(),
-            Some(Reread::Span) => !rows_answered,
-            None => false,
-        };
-        if rows_again {
-            self.reread_rows(cx);
-        }
-        let saved = (self.my_account()).map(|me| {
-            let kept = self.stored.resource(&crate::place::resource(&id));
-            conversations_contract::tables::SAVED_AT.key(&(me, kept.key()))
-        });
-        let saved_again = saved.is_some_and(|saved| {
-            heard.whole() || heard.keys().iter().any(|key| key.starts_with(&saved))
-        });
-        if saved_again {
-            self.read_saved(cx);
-        }
-        let open: Vec<u64> = (self.room.iter())
-            .flat_map(|room| room.threads.keys().copied())
-            .collect();
-        if let Some(written) = catch_up {
-            self.catch_up(written, cx);
-        }
-        for root in open {
-            let replied = match (&written, landed) {
-                (Some(written), false) => written.replies.iter().any(|(at, _)| *at == root),
-                _ => true,
-            };
-            let asked = conversations_contract::ask::Thread {
-                resource: crate::place::resource(&id),
-                root_seq: root,
-                viewer: viewer.clone(),
-                page: page.clone(),
-            };
-            let thread_again = replied && touched(&asked) && !threads_answered.contains(&root);
-            if thread_again {
-                self.reread_thread(root, written.is_some(), cx);
-            }
-        }
-    }
-
-    pub(crate) fn reread_rows(&mut self, cx: &mut Context<Self>) {
-        let viewer = self.viewer();
-        let screenful = screenful(cx);
-        let Some(room) = &mut self.room else { return };
-        let id = room.id.clone();
-        if room.messages.is_idle() {
-            return;
-        }
-        let held = room.rows_held();
-        if room.landed {
-            let edges = (room.messages.ready())
-                .and_then(|rows| Some((rows.first()?.seq, rows.last()?.seq)));
-            let Some(edges) = edges else { return };
-            let rows = queries::span(cx.host(), id, edges, viewer, held);
-            room.rereading = Some(cx.land(rows, |chat, rows, cx| {
-                let room = room_of(chat);
-                match rows {
-                    Ok(rows) => {
-                        let moved = room.messages.ready().map(|held| &**held) != Some(&rows);
-                        if moved {
-                            room.note_counts(&rows);
-                            room.messages = Loadable::Ready(rows.into());
-                        }
-                        room.landed_rows(moved, cx);
-                    }
-                    Err(refusal) => cx.log_refused("the room", &refusal),
-                }
-            }));
-            return;
-        }
-        let shown = (room.messages.ready()).map_or(screenful, |rows| rows.len().max(screenful));
-        let stored = self.stored.clone();
-        let rows = queries::roots(cx.host(), id, viewer, None, shown, stored, held);
-        room.rereading_all = true;
-        room.rereading = Some(cx.land(rows, |chat, rows, cx| {
-            let room = room_of(chat);
-            room.rereading_all = false;
-            match rows {
-                Ok((rows, has_older)) => {
-                    let moved = room.messages.ready().map(|held| &**held) != Some(&rows)
-                        || room.has_older != has_older;
-                    if moved {
-                        room.has_older = has_older;
-                        room.note_counts(&rows);
-                        room.messages = Loadable::Ready(rows.into());
-                    }
-                    room.landed_rows(moved, cx);
-                }
-                Err(refusal) => cx.log_refused("the room", &refusal),
-            }
-        }));
-    }
-
-    pub(crate) fn reread_thread(&mut self, root: u64, newer: bool, cx: &mut Context<Self>) {
-        let viewer = self.viewer();
-        let Some(room) = &mut self.room else { return };
-        let id = room.id.clone();
-        let Some(thread) = room.threads.get_mut(&root) else {
-            return;
-        };
-        let root = thread.root;
-        let newest = thread.replies.ready().and_then(|replies| replies.last());
-        let newest = newest.map(|reply| reply.seq).filter(|_| newer);
-        let after = newest.map(|seq| queries::replies_after(&self.stored, &id, root, seq));
-        let held = thread.rows_held();
-        let replies = queries::thread(cx.host(), id, root, viewer, after, held);
-        thread.rereading = Some(cx.land(replies, move |chat, replies, cx| {
-            let room = room_of(chat);
-            let Some(thread) = room.threads.get_mut(&root) else {
-                return;
-            };
-            match replies {
-                Ok(page) => {
-                    let marks = thread_marked(&page);
-                    let root_moved = thread.answered(page.root);
-                    let (fresh, next) = (page.replies, page.next);
-                    let replies: Vec<MsgRow> = match newest {
-                        Some(newest) => {
-                            let since = fresh.into_iter().filter(|reply| reply.seq > newest);
-                            thread.merged_replies(since)
-                        }
-                        None => fresh,
-                    };
-                    let moved = thread.replies.ready().map(|held| &**held) != Some(&replies)
-                        || thread.next != next;
-                    if moved {
-                        thread.replies = Loadable::Ready(replies.into());
-                        thread.has_more = next.is_some();
-                        thread.next = next;
-                    }
-                    room.landed_some(moved || root_moved, marks, cx);
-                }
-                Err(refusal) => cx.log_refused("the thread", &refusal),
-            }
-        }));
-    }
-
-    // What a block wrote of the open room, read again and nothing more: each
-    // row it holds, in the room or its thread, that `written` names (a span
-    // at a time), and the newest page when a root came past its newest row.
-    // A read still out when the room is left is the kept room's to make.
-    fn catch_up(&mut self, mut written: Written, cx: &mut Context<Self>) {
-        let first = screenful(cx);
-        let viewer = self.viewer();
-        let Some(room) = &mut self.room else { return };
-        let wrote_here = written != Written::default();
-        if wrote_here {
-            written.merge(std::mem::take(&mut room.unread));
-        }
-        let held: BTreeSet<u64> = room.held_rows().map(|row| row.seq).collect();
-        let timeline_read = !room.messages.is_idle();
-        let newest = room.messages.ready().and_then(|rows| rows.last());
-        let newest = newest.map_or(0, |row| row.seq);
-        let added: BTreeSet<u64> = written.replies.iter().map(|(_, reply)| *reply).collect();
-        let past = |seq: &u64| *seq > newest && !added.contains(seq);
-        let past_the_newest = written.roots || written.seqs.iter().any(past);
-        let newer = timeline_read && past_the_newest;
-        let again: Vec<u64> = written.seqs.intersection(&held).copied().collect();
-        room.unsettled.merge(written);
-        self.catch_ups_asked += 1;
-        let asked = self.catch_ups_asked;
-        let id = room.id.clone();
-        if newer {
-            room.reading += 1;
-            let rows = queries::roots(
-                cx.host(),
-                id.clone(),
-                viewer,
-                None,
-                first,
-                self.stored.clone(),
-                room.rows_held(),
-            );
-            let room_id = id.clone();
-            cx.land(rows, move |chat, rows, cx| {
-                let Some(room) = chat.room.as_mut().filter(|room| room.id == room_id) else {
-                    return;
-                };
-                match rows {
-                    Ok((fresh, has_older)) => room.tail_landed(fresh, has_older, asked, first, cx),
-                    Err(refusal) => {
-                        room.unread.roots = true;
-                        cx.log_refused("the room", &refusal)
-                    }
-                }
-                room.settled();
-            })
-            .detach();
-        }
-        for span in spans(&again) {
-            self.read_span(span, asked, cx);
-        }
-    }
-
-    fn read_span(&mut self, span: (u64, u64), asked: u64, cx: &mut Context<Self>) {
-        let viewer = self.viewer();
-        let Some(room) = &mut self.room else { return };
-        room.reading += 1;
-        let id = room.id.clone();
-        let held = (room.held_rows())
-            .filter(|row| (span.0..=span.1).contains(&row.seq))
-            .collect();
-        let rows = queries::span(cx.host(), id.clone(), span, viewer, held);
-        cx.land(rows, move |chat, rows, cx| {
-            let Some(room) = chat.room.as_mut().filter(|room| room.id == id) else {
-                return;
-            };
-            match rows {
-                Ok(fresh) => room.rows_landed(fresh, asked, cx),
-                Err(refusal) => {
-                    room.unread.seqs.extend(span.0..=span.1);
-                    cx.log_refused("the room", &refusal)
-                }
-            }
-            room.settled();
-        })
-        .detach();
-    }
-
     fn keep_thread(&mut self, root: u64) -> Option<KeptThread> {
         let anchor = self.anchor(Pane::Thread(root));
         let thread = self.room.as_mut()?.threads.remove(&root)?;
@@ -1063,6 +634,7 @@ impl Conversation {
             replies: replies.into_inner(),
             has_more: thread.has_more,
             next: thread.next,
+            pages: thread.pages,
             anchor,
         })
     }
@@ -1121,15 +693,8 @@ impl Conversation {
             return;
         }
         let id = room.id.clone();
-        let older = queries::roots(
-            cx.host(),
-            id.clone(),
-            viewer,
-            Some(oldest),
-            page,
-            self.stored.clone(),
-            RowsHeld::default(),
-        );
+        let before = queries::timeline(&id, viewer, (0, Some(oldest)), page);
+        let older = queries::once(cx.host(), before, RowsHeld::default());
         let task = cx.land(older, move |chat, result, cx| {
             cx.notify();
             let Some(room) = &mut chat.room else { return };
@@ -1139,18 +704,16 @@ impl Conversation {
                 return;
             }
             match result {
-                Ok((older, has_older)) => {
-                    let marks = marked(&older);
-                    room.has_older = has_older;
+                Ok(older) => {
+                    room.has_older = older.next.is_some();
                     room.older_failed = None;
                     if let Some(rows) = room.messages.ready_mut() {
-                        let mut all = older;
+                        let mut all = older.rows;
                         all.append(rows);
                         **rows = all;
                     }
                     room.settle();
-                    room.rows_question = None;
-                    room.read_marks_of(marks, cx);
+                    room.read_placement(cx);
                 }
                 Err(refusal) => room.older_failed = Some(design::sentence(&refusal)),
             }
@@ -1213,9 +776,8 @@ impl Conversation {
                 chat.page_landed(side, cx);
                 return;
             }
-            let marks = marked(&page);
             room.extend(side, page);
-            room.read_marks_of(marks, cx);
+            room.read_placement(cx);
         });
         match side {
             Side::Older => room.older = Some(task),
@@ -1434,7 +996,8 @@ impl Conversation {
         room.threads.insert(root, thread);
         let handle = cx.spawn(async move |this, cx| {
             let host = cx.host();
-            let result = queries::thread(host, id.clone(), root, viewer, None, held).await;
+            let first = queries::thread_page(&id, root, viewer, None);
+            let result = queries::once(host, first, held).await;
             let _ = this.update_in(cx, |chat, window, cx| {
                 cx.notify();
                 let Some(thread) = chat.room.as_mut().and_then(|r| r.threads.get_mut(&root)) else {
@@ -1442,13 +1005,13 @@ impl Conversation {
                 };
                 match result {
                     Ok(page) => {
-                        let marks = thread_marked(&page);
                         thread.answered(page.root);
-                        thread.replies = Loadable::Ready(page.replies.into());
+                        thread.replies = Loadable::Ready(page.rows.into());
                         thread.has_more = page.next.is_some();
                         thread.next = page.next;
+                        thread.pages = 1;
                         room_of(chat).settle();
-                        room_of(chat).read_marks_of(marks, cx);
+                        room_of(chat).read_placement(cx);
                         if let Some(thread) = chat.thread(root).filter(|_| target == 0) {
                             thread.drawn.borrow_mut().aim.get_or_insert(crate::Aim::End);
                         }
@@ -1503,6 +1066,7 @@ impl Conversation {
             replies: Loadable::Ready(kept.replies.into()),
             has_more: kept.has_more,
             next: kept.next,
+            pages: kept.pages,
             drawn: std::cell::RefCell::new(drawn),
             ..Thread::default()
         };
@@ -1510,10 +1074,6 @@ impl Conversation {
         room.settle();
         cx.notify();
         self.seek(root, cx);
-        let answered_by_the_question = self.questions_answered;
-        if !answered_by_the_question {
-            self.reread_thread(root, false, cx);
-        }
         if reply {
             cx.spawn(async move |this, cx| {
                 let _ = this.update_in(cx, |chat, window, _| chat.focus_reply(root, window));
@@ -1552,8 +1112,8 @@ impl Conversation {
         }
         let channel = id.clone();
         let after = thread.next.clone();
-        let nothing = RowsHeld::default();
-        let more = queries::thread(cx.host(), id, root, viewer, after, nothing);
+        let after = queries::thread_page(&id, root, viewer, after);
+        let more = queries::once(cx.host(), after, RowsHeld::default());
         thread.paging = Some(cx.land(more, move |chat, result, cx| {
             cx.notify();
             let Some(thread) = chat
@@ -1568,11 +1128,11 @@ impl Conversation {
             match result {
                 Ok(page) => {
                     let seeking = !thread.reached();
-                    let marks = thread_marked(&page);
                     thread.answered(page.root);
-                    let (more, next) = (page.replies, page.next);
+                    let (more, next) = (page.rows, page.next);
                     thread.has_more = next.is_some();
                     thread.next = next;
+                    thread.pages = thread.pages.max(1) + 1;
                     thread.replies = Loadable::Ready(thread.merged_replies(more).into());
                     match thread.scroll {
                         ThreadScroll::SeekingLatest => {
@@ -1585,7 +1145,7 @@ impl Conversation {
                         ThreadScroll::Reading | ThreadScroll::AtEnd => {}
                     }
                     room_of(chat).settle();
-                    room_of(chat).read_marks_of(marks, cx);
+                    room_of(chat).read_placement(cx);
                     if seeking {
                         chat.seek(root, cx);
                     }
@@ -1740,46 +1300,6 @@ impl Conversation {
         holds_head && landing.is_some() && landing == newest_root
     }
 
-    fn head_asked(&self) -> Option<conversations_contract::ask::Heads> {
-        let room = self.room.as_ref()?;
-        let at = crate::place::address(&room.id);
-        let whole_resource = at.anchor.is_empty();
-        whole_resource.then(|| conversations_contract::ask::Heads {
-            resources: vec![at.resource],
-        })
-    }
-
-    fn access_asked(&self) -> Option<conversations_contract::ask::Access> {
-        let room = self.room.as_ref()?;
-        Some(conversations_contract::ask::Access {
-            resource: crate::place::resource(&room.id),
-        })
-    }
-
-    pub(crate) fn read_room_gates(&mut self, cx: &mut Context<Self>) {
-        self.read_access(cx);
-        self.read_afar(cx);
-        self.read_switches(cx);
-        let place = self.room_id();
-        self.forget_seals();
-        self.read_seal(&place, cx);
-    }
-
-    fn read_access(&mut self, cx: &mut Context<Self>) {
-        let Some(asked) = self.access_asked() else {
-            return;
-        };
-        let id = self.room_id();
-        let read = cx.host().query(asked);
-        cx.land(read, move |chat, read, cx| {
-            let Some(room) = chat.room.as_mut().filter(|room| room.id == id) else {
-                return;
-            };
-            keep(&mut room.access, read, "who may read and post here", cx);
-        })
-        .detach();
-    }
-
     fn afar_asked(&self) -> Option<conversations_contract::ask::Nameable> {
         let room = self.room.as_ref()?;
         let accounts: Vec<u64> = self.names.ready()?.foreigners().collect();
@@ -1792,96 +1312,11 @@ impl Conversation {
         })
     }
 
-    fn read_afar(&mut self, cx: &mut Context<Self>) {
-        let Some(asked) = self.afar_asked() else {
-            return;
-        };
-        let id = self.room_id();
-        let read = cx.host().query(asked);
-        cx.land(read, move |chat, read, cx| {
-            let Some(room) = chat.room.as_mut().filter(|room| room.id == id) else {
-                return;
-            };
-            let seated = read.map(|numbers| {
-                (numbers.into_iter())
-                    .map(chat_contract::Principal::Account)
-                    .collect()
-            });
-            let offered = room.afar_offered().to_vec();
-            let refused = room.afar.keep(seated);
-            let offers_otherwise = room.afar_offered() != offered;
-            if offers_otherwise {
-                cx.notify();
-            }
-            if let Some(refusal) = refused {
-                cx.log_refused("the room's people elsewhere", &refusal);
-            }
-        })
-        .detach();
-    }
-
-    /// The names landed: who of another network may be named here is asked by them.
-    pub(crate) fn names_moved(&mut self, cx: &mut Context<Self>) {
-        let unread = self.room.as_ref().is_some_and(|room| room.afar.is_idle());
-        if unread {
-            self.read_afar(cx);
-        }
-    }
-
-    fn reread_afar(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {
-        let unread = self.room.as_ref().is_some_and(|room| room.afar.is_idle());
-        let moved = self.afar_asked().is_some_and(|asked| heard.touches(&asked));
-        let reads = unread || moved;
-        if reads {
-            self.read_afar(cx);
-        }
-    }
-
-    fn reread_access(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {
-        let moved = self
-            .access_asked()
-            .is_some_and(|asked| heard.touches(&asked));
-        if moved {
-            self.read_access(cx);
-        }
-    }
-
-    fn switches_asked(&self) -> Option<conversations_contract::ask::Switches> {
-        let room = self.room.as_ref()?;
-        Some(conversations_contract::ask::Switches {
-            program: crate::place::resource(&room.id).program,
-        })
-    }
-
-    fn read_switches(&mut self, cx: &mut Context<Self>) {
-        let Some(asked) = self.switches_asked() else {
-            return;
-        };
-        let id = self.room_id();
-        let read = cx.host().query(asked);
-        cx.land(read, move |chat, read, cx| {
-            let Some(room) = chat.room.as_mut().filter(|room| room.id == id) else {
-                return;
-            };
-            keep(&mut room.switches, read, "the program's switches", cx);
-        })
-        .detach();
-    }
-
-    fn reread_switches(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {
-        let moved = self
-            .switches_asked()
-            .is_some_and(|asked| heard.touches(&asked));
-        if moved {
-            self.read_switches(cx);
-        }
-    }
-
     pub(crate) fn takes_thread_replies(&self) -> bool {
         let Some(room) = &self.room else {
             return false;
         };
-        match &room.switches {
+        match &*room.switches {
             Loadable::Ready(switches) | Loadable::Reloading(switches, _) => {
                 !switches.contains(&(conversations_contract::Switch::Threads, false))
             }
@@ -1890,30 +1325,84 @@ impl Conversation {
         }
     }
 
-    pub(crate) fn read_head(&mut self, cx: &mut Context<Self>) {
-        let Some(asked) = self.head_asked() else {
-            self.head = None;
-            return;
-        };
-        let id = self.room_id();
-        let read = cx.host().query(asked);
-        cx.land(read, move |chat, read, cx| {
-            if chat.room_id() != id {
-                return;
-            }
-            match read {
-                Ok(heads) => chat.head_arrived(heads.first().map(|(_, head)| *head), cx),
-                Err(refusal) => cx.log_refused("the conversation's head", &refusal),
-            }
-        })
-        .detach();
+    pub(crate) fn settle_gates(&mut self, cx: &mut Context<Self>) {
+        let Some(room) = &self.room else { return };
+        let id = room.id.clone();
+        let reads_saved = room.saved.rests() && self.my_account().is_some();
+        let resource = crate::place::resource(&id);
+        let program = resource.program.clone();
+        cx.stand(
+            self,
+            |chat| &mut room_of(chat).access,
+            conversations_contract::ask::Access { resource },
+            |access| access,
+            |_, _| {},
+        );
+        cx.stand(
+            self,
+            |chat| &mut room_of(chat).switches,
+            conversations_contract::ask::Switches { program },
+            |switches| switches,
+            |_, _| {},
+        );
+        self.follow_seal(&id, cx);
+        if reads_saved {
+            self.read_saved(cx);
+        }
+        self.follow_afar(cx);
+        self.follow_place_title(&id, cx);
+        self.follow_head(cx);
     }
 
-    fn reread_head(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {
-        let moved = self.head_asked().is_some_and(|asked| heard.touches(&asked));
-        if moved {
-            self.read_head(cx);
+    fn follow_afar(&mut self, cx: &mut Context<Self>) {
+        let (Some(asked), Some(again)) = (self.afar_asked(), self.afar_asked()) else {
+            return;
+        };
+        let room = room_of(self);
+        let stands = (room.afar_followed.as_ref()).is_some_and(|held| held.asks(again));
+        if stands {
+            return;
         }
+        let id = room.id.clone();
+        let standing = cx.watch(asked, move |chat, named, cx| {
+            let named = match named {
+                Ok(named) => named,
+                Err(refusal) => return cx.log_refused("who can be named here", &refusal),
+            };
+            let Some(room) = chat.room.as_mut().filter(|room| room.id == id) else {
+                return;
+            };
+            let afar: Vec<chat_contract::Principal> = (named.into_iter())
+                .map(chat_contract::Principal::Account)
+                .collect();
+            if room.afar != afar {
+                room.afar = afar;
+                cx.notify();
+            }
+        });
+        room.afar_followed = Some(standing);
+    }
+
+    fn follow_head(&mut self, cx: &mut Context<Self>) {
+        let Some(room) = &mut self.room else { return };
+        let at = crate::place::address(&room.id);
+        let whole_resource = at.anchor.is_empty();
+        let settled = !whole_resource || room.head_followed.is_some();
+        if settled {
+            return;
+        }
+        let id = room.id.clone();
+        let asked = conversations_contract::ask::Heads {
+            resources: vec![at.resource],
+        };
+        let standing = cx.watch(asked, move |chat, heads, cx| match heads {
+            Ok(heads) if chat.room_id() == id => {
+                chat.head_arrived(heads.first().map(|(_, head)| *head), cx);
+            }
+            Ok(_) => {}
+            Err(refusal) => cx.log_refused("the conversation's head", &refusal),
+        });
+        room.head_followed = Some(standing);
     }
 
     fn head_arrived(&mut self, head: Option<u64>, cx: &mut Context<Self>) {
@@ -1922,8 +1411,6 @@ impl Conversation {
         let landed_on_head = self.landed_on_head();
         if let Some(room) = self.room.as_mut().filter(|_| landed_on_head) {
             room.live();
-        }
-        if landed_on_head {
             cx.notify();
         }
         if fell_behind {
@@ -1977,10 +1464,6 @@ fn root_with_replies(rows: &[MsgRow], seq: u64) -> Option<u64> {
 }
 
 impl Thread {
-    fn relied_on(&self) -> bool {
-        self.question.as_ref().is_some_and(PageQuestion::relied_on)
-    }
-
     pub(crate) fn rows(&self) -> impl Iterator<Item = &MsgRow> {
         let replies = self.replies.ready().into_iter().flatten();
         self.root_row.iter().chain(replies)
@@ -2023,10 +1506,6 @@ impl Thread {
 }
 
 impl Room {
-    pub(crate) fn afar_offered(&self) -> &[chat_contract::Principal] {
-        self.afar.ready().map_or(&[], Vec::as_slice)
-    }
-
     pub(crate) fn rows_held(&self) -> RowsHeld {
         self.messages.ready().into_iter().flatten().collect()
     }
@@ -2038,14 +1517,14 @@ impl Room {
         };
         Room {
             id: self.id,
-            access: self.access,
+            access: rested(self.access),
             afar: self.afar,
-            switches: self.switches,
+            switches: rested(self.switches),
             messages,
             has_older: self.has_older,
             in_channel: self.in_channel,
             placement_asked: self.placement_asked,
-            saved: self.saved,
+            saved: rested(self.saved),
             read_to: self.read_to,
             landed: self.landed,
             at_tail: self.at_tail,
@@ -2147,8 +1626,6 @@ impl Room {
     }
 
     fn keep_only(&mut self, held: &BTreeSet<u64>) {
-        self.row_read_at.retain(|seq, _| held.contains(seq));
-        self.reactors.retain(|seq, _| held.contains(seq));
         self.in_channel.retain(|seq| held.contains(seq));
         self.placement_asked.retain(|seq| held.contains(seq));
         self.counted.retain(|seq| held.contains(seq));
@@ -2208,86 +1685,73 @@ impl Room {
         self.settle();
     }
 
-    // A catch-up's read landed: once none is out, nothing is left to read.
-    fn settled(&mut self) {
-        self.reading = self.reading.saturating_sub(1);
-        if self.reading == 0 {
-            self.unsettled = Written::default();
-        }
-    }
-
-    fn newest_reads(&mut self, fresh: Vec<MsgRow>, asked: u64) -> Vec<MsgRow> {
-        let row_read_at = &mut self.row_read_at;
-        fresh
-            .into_iter()
-            .filter(|row| {
-                let read_later = row_read_at.get(&row.seq).is_some_and(|at| *at > asked);
-                if !read_later {
-                    row_read_at.insert(row.seq, asked);
-                }
-                !read_later
-            })
-            .collect()
-    }
-
-    // The newest page landed over the rows held: the rows from its oldest on
-    // are its, the older ones stay. A page that does not reach the rows held
-    // starts the room over from it; what lies between pages in on scroll.
     pub(crate) fn tail_landed(
         &mut self,
-        fresh: Vec<MsgRow>,
-        has_older: bool,
-        asked: u64,
+        mut fresh: Vec<MsgRow>,
+        cut_short: bool,
         page: usize,
         cx: &mut Context<Conversation>,
     ) {
-        if asked < self.tail_read_at {
+        let Some(held) = self.messages.ready() else {
             return;
-        }
-        self.tail_read_at = asked;
-        let row_read_at = &mut self.row_read_at;
-        let held = self.messages.ready_mut();
-        let fresh: Vec<MsgRow> = fresh
-            .into_iter()
-            .map(|row| {
-                let read_later = row_read_at.get(&row.seq).is_some_and(|at| *at > asked);
-                if !read_later {
-                    row_read_at.insert(row.seq, asked);
-                    return row;
-                }
-                (held.as_deref())
-                    .and_then(|rows| rows.iter().find(|kept| kept.seq == row.seq).cloned())
-                    .unwrap_or(row)
-            })
-            .collect();
+        };
+        let (oldest, newest) = (
+            held.first().map_or(0, |row| row.seq),
+            held.last().map(|row| row.seq),
+        );
+        fresh.drain(..fresh.partition_point(|row| row.seq < oldest));
+        let answered_from = fresh.first().map_or(u64::MAX, |row| row.seq);
+        let reaches = newest.is_some_and(|newest| newest >= answered_from);
+        let kept = match cut_short && reaches {
+            true => held.partition_point(|row| row.seq < answered_from),
+            false => 0,
+        };
+        let starts_over = cut_short && !reaches;
+        self.has_older |= starts_over;
         self.note_counts(&fresh);
         let Some(rows) = self.messages.ready_mut() else {
             return;
-        };
-        let marks = marked(&fresh);
-        let from = fresh.first().map_or(u64::MAX, |row| row.seq);
-        let reaches = !has_older || rows.last().is_some_and(|row| row.seq >= from);
-        let kept = match reaches {
-            true => rows.partition_point(|row| row.seq < from),
-            false => 0,
         };
         let moved = rows[kept..] != fresh[..];
         if moved {
             rows.truncate(kept);
             rows.extend(fresh);
         }
-        let older = match (reaches, has_older) {
-            (true, true) => self.has_older,
-            (true, false) => false,
-            (false, older) => older,
-        };
-        self.has_older = older;
         let newest = (self.messages.ready())
             .and_then(|rows| rows.last())
             .map(|row| row.seq);
         let trimmed_above =
             self.at_tail && newest.is_some_and(|newest| self.hold_from(newest, page));
-        self.landed_some(moved || trimmed_above, marks, cx);
+        self.rows_moved(moved || trimmed_above, cx);
+    }
+
+    pub(crate) fn span_landed(
+        &mut self,
+        (first, last): (u64, u64),
+        mut fresh: Vec<MsgRow>,
+        cx: &mut Context<Conversation>,
+    ) {
+        let held = edge(self, Side::Older).zip(self.messages.ready().and_then(|rows| rows.last()));
+        let moved_since = held.map(|(oldest, newest)| (oldest, newest.seq)) != Some((first, last));
+        if moved_since {
+            return;
+        }
+        fresh.retain(|row| (first..=last).contains(&row.seq));
+        let moved = self.messages.ready().map(|held| &**held) != Some(&fresh);
+        if moved {
+            self.note_counts(&fresh);
+            self.messages = Loadable::Ready(fresh.into());
+        }
+        self.rows_moved(moved, cx);
+    }
+
+    pub(crate) fn rows_moved(&mut self, moved: bool, cx: &mut Context<Conversation>) {
+        let pending = self.pending.len();
+        self.settle();
+        if moved || self.pending.len() != pending {
+            cx.notify();
+        }
+        self.read_placement(cx);
     }
 
     // The held messages whose reply count `fresh` changes: their new count arrives when drawn,
@@ -2299,54 +1763,6 @@ impl Room {
             new.is_some_and(|new| new.reply_count != row.reply_count)
         });
         self.counted.extend(moved.map(|row| row.seq));
-    }
-
-    // Rows read again by seq: each one held, in the room or its thread,
-    // takes its fresh copy.
-    fn rows_landed(&mut self, fresh: Vec<MsgRow>, asked: u64, cx: &mut Context<Conversation>) {
-        let fresh = self.newest_reads(fresh, asked);
-        self.note_counts(&fresh);
-        let mut moved = false;
-        let replies = (self.threads.values_mut()).filter_map(|thread| thread.replies.ready_mut());
-        for rows in self.messages.ready_mut().into_iter().chain(replies) {
-            for row in rows.iter_mut() {
-                if let Some(new) = fresh.iter().find(|new| new.seq == row.seq)
-                    && *row != *new
-                {
-                    *row = new.clone();
-                    moved = true;
-                }
-            }
-        }
-        for thread in self.threads.values_mut() {
-            let fresh_root = (thread.root_row.as_ref())
-                .and_then(|held| fresh.iter().find(|new| new.seq == held.seq));
-            let root_moved = fresh_root.is_some_and(|new| thread.root_row.as_ref() != Some(new));
-            if root_moved {
-                *thread.root_row = fresh_root.cloned();
-            }
-            moved |= root_moved;
-        }
-        self.landed_some(moved, marked(&fresh), cx);
-    }
-
-    pub(crate) fn landed_some(
-        &mut self,
-        moved: bool,
-        marks: Marked,
-        cx: &mut Context<Conversation>,
-    ) {
-        let pending = self.pending.len();
-        self.settle();
-        if moved || self.pending.len() != pending {
-            cx.notify();
-        }
-        self.read_marks_of(marks, cx);
-    }
-
-    pub(crate) fn read_marks_of(&mut self, marks: Marked, cx: &mut Context<Conversation>) {
-        self.read_reactors_of(marks.reacted, cx);
-        self.read_placement(cx);
     }
 
     fn hold_shown_replies(&mut self, replies: Vec<MsgRow>, cx: &mut Context<Conversation>) {
@@ -2388,13 +1804,12 @@ impl Room {
                     rows.insert(at, reply.clone());
                 }
             }
-            room.read_marks_of(marked(&inserted), cx);
             cx.notify();
         })
         .detach();
     }
 
-    fn read_placement(&mut self, cx: &mut Context<Conversation>) {
+    pub(crate) fn read_placement(&mut self, cx: &mut Context<Conversation>) {
         let rows = self.messages.ready().into_iter().flatten();
         let unplaced: Vec<u64> = rows
             .filter(|row| row.thread.is_some())
@@ -2430,94 +1845,17 @@ impl Room {
         .detach();
     }
 
-    // Who chose the reactions on `seqs` alone, put over what the room holds
-    // of them: the rows that landed, not the whole window again.
-    fn read_reactors_of(&mut self, seqs: Vec<u64>, cx: &mut Context<Conversation>) {
-        if seqs.is_empty() {
-            return;
-        }
-        if relied_on(&self.reactors_question) {
-            return;
-        }
-        let id = self.id.clone();
-        let read = queries::reactors(cx.host(), id.clone(), seqs.clone());
-        cx.land(read, move |chat, read, cx| {
-            let Some(room) = chat.room.as_mut().filter(|room| room.id == id) else {
-                return;
-            };
-            match read {
-                Ok(read) => {
-                    let mut reactors = room.reactors.clone();
-                    for seq in &seqs {
-                        reactors.remove(seq);
-                    }
-                    reactors.extend(read);
-                    if reactors != room.reactors {
-                        room.reactors = reactors;
-                        cx.notify();
-                    }
-                }
-                Err(refusal) => cx.log_refused("who reacted", &refusal),
-            }
-        })
-        .detach();
-    }
-
-    /// A re-read landed: drops the sends it shows, and draws if the rows
-    /// `moved` or a send left.
-    pub(crate) fn landed_rows(&mut self, moved: bool, cx: &mut Context<Conversation>) {
-        let pending = self.pending.len();
-        self.settle();
-        if moved || self.pending.len() != pending {
-            cx.notify();
-        }
-        // a reaction one dropped and another chose in one block moves no
-        // count: the rows land as they were, and who chose them is read
-        // again all the same
-        self.read_marks(cx);
-    }
-
-    pub(crate) fn read_marks(&mut self, cx: &mut Context<Conversation>) {
-        self.read_reactors(cx);
-        self.read_placement(cx);
-    }
-
-    // Who chose each reaction on the rows shown, room and thread: read
-    // again each time rows land, kept until the next read lands.
-    fn read_reactors(&mut self, cx: &mut Context<Conversation>) {
-        let answered = relied_on(&self.reactors_question);
-        let reacted = !self.reacted_seqs().is_empty();
-        let the_question_answers = answered && reacted;
-        if the_question_answers {
-            return;
-        }
-        self.read_all_reactors(cx);
-    }
-
     pub(crate) fn reacted_seqs(&self) -> Vec<u64> {
-        reacted(self.held_rows())
+        let filtered = self.filter.iter().flat_map(|filter| filter.pages.rows());
+        let reacted = (self.held_rows().chain(filtered)).filter(|row| !row.reactions.is_empty());
+        let seqs: BTreeSet<u64> = reacted.map(|row| row.seq).collect();
+        seqs.into_iter().collect()
     }
+}
 
-    pub(crate) fn read_all_reactors(&mut self, cx: &mut Context<Conversation>) {
-        let seqs = self.reacted_seqs();
-        if seqs.is_empty() {
-            self.reactors.clear();
-            self.reading_reactors = None;
-            return;
-        }
-        let read = queries::reactors(cx.host(), self.id.clone(), seqs);
-        self.reading_reactors = Some(cx.land(read, |chat, read, cx| {
-            let room = room_of(chat);
-            match read {
-                Ok(reactors) if reactors != room.reactors => {
-                    room.reactors = reactors;
-                    cx.notify();
-                }
-                Ok(_) => {}
-                Err(refusal) => cx.log_refused("who reacted", &refusal),
-            }
-        }));
-    }
+fn rested<T>(mut slot: Reread<T>) -> Reread<T> {
+    slot.rest();
+    slot
 }
 
 fn edge(room: &Room, side: Side) -> Option<u64> {
@@ -2526,40 +1864,6 @@ fn edge(room: &Room, side: Side) -> Option<u64> {
         Side::Older => rows.first().map(|row| row.seq),
         Side::Newer => rows.last().map(|row| row.seq.max(room.read_to)),
     }
-}
-
-// The rows that landed, as what of them is read again: who reacted.
-pub(crate) struct Marked {
-    reacted: Vec<u64>,
-}
-
-pub(crate) fn marked<'a>(rows: impl IntoIterator<Item = &'a MsgRow>) -> Marked {
-    Marked {
-        reacted: reacted(rows),
-    }
-}
-
-fn thread_marked(page: &queries::ThreadPage) -> Marked {
-    marked(page.root.iter().chain(&page.replies))
-}
-
-// The seqs of `rows` that carry a reaction: who chose them is read.
-fn reacted<'a>(rows: impl IntoIterator<Item = &'a MsgRow>) -> Vec<u64> {
-    let reacted = rows.into_iter().filter(|row| !row.reactions.is_empty());
-    reacted.map(|row| row.seq).collect()
-}
-
-// `seqs`, ascending, in runs of neighbours: one read each, of those rows
-// alone, so a block that wrote one row reads one row.
-fn spans(seqs: &[u64]) -> Vec<(u64, u64)> {
-    let mut spans: Vec<(u64, u64)> = Vec::new();
-    for &seq in seqs {
-        match spans.last_mut() {
-            Some((_, last)) if seq == *last + 1 => *last = seq,
-            _ => spans.push((seq, seq)),
-        }
-    }
-    spans
 }
 
 pub(crate) fn room_of(chat: &mut Conversation) -> &mut Room {
@@ -2604,21 +1908,4 @@ pub(crate) struct RouteLanding {
     place: String,
     seq: u64,
     told: bool,
-}
-
-// What a read of the room answered; a refused one leaves what is held.
-fn keep<T: PartialEq>(
-    held: &mut Loadable<T>,
-    read: Result<T, Error>,
-    what: &str,
-    cx: &mut Context<Conversation>,
-) {
-    match read {
-        Err(refusal) if held.ready().is_some() => cx.log_refused(what, &refusal),
-        read => {
-            if held.arrived(read) {
-                cx.notify();
-            }
-        }
-    }
 }

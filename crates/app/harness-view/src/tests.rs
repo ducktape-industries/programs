@@ -36,8 +36,7 @@ use harness::{
     WithheldFrame,
 };
 use view::methods::{
-    BlobBody, ChainHeads, Change, Changes, ClipboardWrite, Head, LinkOpen, OpPut, Putting, Query,
-    Session, Submitted,
+    BlobBody, ChainHeads, ClipboardWrite, Head, LinkOpen, OpPut, Putting, Query, Session, Submitted,
 };
 use view::testing::TestAppContext;
 
@@ -315,6 +314,7 @@ struct Net {
     withheld: Vec<(u64, WithheldFrame)>,
     contexts: Vec<(u64, harness::ContextReport)>,
     partials: Vec<(u64, Partial)>,
+    pieces: Vec<harness::Piece>,
     serving: Vec<(String, usize)>,
     // the accounts model's node holds, each added by Ada
     models: Vec<model::Held>,
@@ -335,8 +335,6 @@ struct Net {
     armed: Vec<harness::WaitRow>,
     // configuration files by path where one is not its setup's configuration as `write` puts it
     files: Vec<(String, String)>,
-    // configuration files written again since the view opened, by path
-    rewritten: Vec<String>,
     failing: Vec<harness::FinalError>,
     kept: Vec<harness::ConversationModel>,
     // the models harness keeps as each provider's list, by id
@@ -382,15 +380,14 @@ fn requested(id: u64, head: model::Head, delivery: model::Delivery, made: u64) -
     }
 }
 
-// Thread `thread`'s turn, asking for its reply in batches of events.
 fn turn_request(id: u64, thread: u64, made: u64) -> model::Call {
     let head = model::Head {
         method: abi::role::halo::http::Method::Post,
         target: "/v1/messages".into(),
         headers: Vec::new(),
     };
-    let deliver = harness::streamed_batch_as(thread);
-    requested(id, head, model::Delivery::Batches { deliver }, made)
+    let deliver = harness::streamed_as(thread);
+    requested(id, head, model::Delivery::Events { deliver }, made)
 }
 
 impl Default for Net {
@@ -484,6 +481,7 @@ impl Default for Net {
             withheld: Vec::new(),
             contexts: Vec::new(),
             partials: Vec::new(),
+            pieces: Vec::new(),
             serving: vec![("anthropic".into(), 1)],
             models: vec![model_account(ANTHROPIC, "team", None)],
             answers: vec![(SCOUT, identity::Ownership::Owner)],
@@ -496,7 +494,6 @@ impl Default for Net {
             queued: Vec::new(),
             armed: Vec::new(),
             files: Vec::new(),
-            rewritten: Vec::new(),
             failing: Vec::new(),
             kept: Vec::new(),
             listed: vec!["claude-listed"],
@@ -526,21 +523,12 @@ fn session_of(net: &Net, row: &ThreadRow) -> harness::Session {
     }
 }
 
-fn session_row(net: &Net, row: &ThreadRow) -> harness::SessionRow {
-    let error = net.failing.iter().find(|error| error.thread == row.id);
-    harness::SessionRow {
-        session: session_of(net, row),
-        bound: net.bound.contains(&row.id),
-        error: error.cloned(),
-    }
-}
-
 fn sessions_of(
     net: &Net,
     agent: u64,
     status: harness::SessionStatus,
     asked: &harness::PageRequest,
-) -> harness::PageResponse<harness::SessionRow> {
+) -> harness::PageResponse<harness::Session> {
     let mut rows: Vec<&ThreadRow> = net
         .threads
         .iter()
@@ -548,8 +536,7 @@ fn sessions_of(
         .collect();
     rows.sort_by_key(|row| u64::MAX - row.id);
     let start = asked.after.as_ref().map_or(0, |after| {
-        let last = u64::from_be_bytes(after[..].try_into().expect("the last row's number"));
-        rows.partition_point(|row| row.id >= last)
+        u64::from_be_bytes(after[..].try_into().expect("an 8-byte offset")) as usize
     });
     let limit = asked.limit.map_or(HARNESS_LISTED, |limit| limit as usize);
     let end = start.saturating_add(limit).min(rows.len());
@@ -557,9 +544,9 @@ fn sessions_of(
         height: 1,
         items: rows[start..end]
             .iter()
-            .map(|row| session_row(net, row))
+            .map(|row| session_of(net, row))
             .collect(),
-        next: (end < rows.len()).then(|| rows[end - 1].id.to_be_bytes().to_vec()),
+        next: (end < rows.len()).then(|| (end as u64).to_be_bytes().to_vec()),
     }
 }
 
@@ -626,19 +613,6 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
     // each card's picture, as the node holds it: a PNG's first bytes
     cx.host()
         .handle::<view::methods::BlobGet>(|_| Ok(Some(b"\x89PNG\r\n\x1a\nface".to_vec())));
-    harness_answers(&cx, &net);
-    others_answer(&cx, &net);
-    cx.open::<Agents>();
-    cx.host().stream::<HostSession>().send(Session {
-        account: Some(me),
-        chain_id: "garage#0a1b2c3d".into(),
-        ..Session::default()
-    });
-    cx.run_until_parked();
-    (cx, net)
-}
-
-fn harness_answers(cx: &TestAppContext, net: &Shared) {
     let shared = net.clone();
     cx.host().handle::<Query<harness::Harness>>(move |query| {
         let net = shared.borrow();
@@ -710,14 +684,18 @@ fn harness_answers(cx: &TestAppContext, net: &Shared) {
                     .find(|(id, _)| *id == thread)
                     .map(|(_, report)| report.clone()),
             ),
-            harness::Query::PartialSince { thread, .. } => {
+            harness::Query::PartialSince { thread, after, .. } => {
+                let fresh = |piece: &&harness::Piece| {
+                    (after.as_ref()).is_none_or(|after| piece.seq > after.seq)
+                };
+                let pieces: Vec<_> = net.pieces.iter().filter(fresh).cloned().collect();
                 harness::Reply::PartialSince(net.partials.iter().find(|(id, _)| *id == thread).map(
                     |(_, partial)| harness::PartialDelta {
                         reply: 1,
                         head: partial.clone(),
                         pieces: harness::PageResponse {
                             height: 0,
-                            items: Vec::new(),
+                            items: pieces,
                             next: None,
                         },
                     },
@@ -763,11 +741,44 @@ fn harness_answers(cx: &TestAppContext, net: &Shared) {
                 to,
                 facets,
                 step,
+                page: asked,
                 ..
-            } => harness::Reply::UsageStats(harness::UsageStats {
-                rows: page(usage_stats(&net.usage, agent, from, to, facets, step)),
-                complete: true,
-            }),
+            } => {
+                let mut rows = usage_stats(&net.usage, agent, from, to, facets, step);
+                let limit = asked.limit.map_or(HARNESS_LISTED, |limit| limit as usize);
+                let next = (rows.len() > limit).then(|| vec![1]);
+                rows.truncate(limit);
+                harness::Reply::UsageStats(harness::UsageStats {
+                    rows: harness::PageResponse {
+                        height: 1,
+                        items: rows,
+                        next,
+                    },
+                    complete: true,
+                })
+            }
+            harness::Query::UsageNames {
+                agent,
+                from,
+                to,
+                facets,
+                ..
+            } => {
+                let rows = usage_stats(&net.usage, agent, from, to, facets, None);
+                let named: std::collections::BTreeSet<harness::UsageFacet> =
+                    rows.into_iter().map(|row| row.facet).collect();
+                harness::Reply::UsageNames(harness::UsageNames {
+                    facets: named.into_iter().collect(),
+                    next: None,
+                })
+            }
+            harness::Query::UsageSums { sums, .. } => {
+                let rows = sums.into_iter().map(|sum| usage_sum(&net.usage, sum));
+                harness::Reply::UsageStats(harness::UsageStats {
+                    rows: page(rows.collect()),
+                    complete: true,
+                })
+            }
             harness::Query::UsageCalls {
                 agent,
                 from,
@@ -786,7 +797,9 @@ fn harness_answers(cx: &TestAppContext, net: &Shared) {
                     })
                     .cloned()
                     .collect();
-                records.sort_by_key(|record| std::cmp::Reverse(record.time));
+                records.sort_by_key(|record| {
+                    std::cmp::Reverse((record.time, record.conversation, record.event))
+                });
                 harness::Reply::UsageCalls(harness::UsagePage {
                     records: page(records),
                     history_complete: true,
@@ -830,59 +843,55 @@ fn harness_answers(cx: &TestAppContext, net: &Shared) {
                 let card = setup.cloned().map(card);
                 harness::Reply::Agent(card.map(|setup| kept_card(&net, thread, setup)))
             }
-            harness::Query::ConversationModels { agent, .. } => {
-                let mut rows: Vec<harness::ConversationModel> = net
-                    .threads
-                    .iter()
-                    .filter(|row| row.agent == agent)
-                    .map(|row| {
-                        let kept = net.kept.iter().find(|kept| kept.thread == row.id);
-                        kept.cloned().unwrap_or(harness::ConversationModel {
-                            thread: row.id,
-                            kept: None,
-                            window: Window::Unasked,
-                        })
-                    })
-                    .collect();
-                rows.sort_by_key(|row| u64::MAX - row.thread);
-                harness::Reply::ConversationModels(page(rows))
-            }
-            harness::Query::SessionRows { of, page: asked } => {
-                harness::Reply::SessionRows(match of {
-                    harness::SessionsOf::Listed { agent, status } => {
-                        sessions_of(&net, agent, status, &asked)
-                    }
-                    harness::SessionsOf::Named { conversations } => {
-                        let rows = (conversations.iter())
-                            .filter_map(|id| net.threads.iter().find(|row| row.id == *id));
-                        page(rows.map(|row| session_row(&net, row)).collect())
-                    }
+            harness::Query::SessionNumbers {
+                agent,
+                status,
+                page: asked,
+            } => {
+                let listed = sessions_of(&net, agent, status, &asked);
+                harness::Reply::SessionNumbers(harness::PageRows {
+                    items: (listed.items.iter())
+                        .map(|session| session.row.id)
+                        .collect(),
+                    next: listed.next,
                 })
             }
-            harness::Query::UsageSums { sums, .. } => {
-                let rows = sums.into_iter().map(|sum| {
-                    let facets = [
-                        harness::UsageFacets::Whole,
-                        harness::UsageFacets::Models,
-                        harness::UsageFacets::Tools,
-                        harness::UsageFacets::Egress,
-                        harness::UsageFacets::Reasons,
-                        harness::UsageFacets::Conversations,
-                    ];
-                    let of = facets.into_iter().find(|of| sum.facet.is_in(*of));
-                    let of = of.expect("a facet is of one kind");
-                    let rows = usage_stats(&net.usage, sum.agent, sum.from, sum.to, of, None);
-                    let row = rows.into_iter().find(|row| row.facet == sum.facet);
-                    row.unwrap_or(harness::UsageStatRow {
-                        start: sum.from / STATS_HOUR * STATS_HOUR,
-                        facet: sum.facet,
-                        stat: harness::UsageStat::default(),
+            harness::Query::SessionRows {
+                of: harness::SessionsOf::Named { conversations },
+                ..
+            } => {
+                let rows = conversations.iter().filter_map(|named| {
+                    let row = net.threads.iter().find(|row| row.id == *named)?;
+                    let error = net.failing.iter().find(|error| error.thread == row.id);
+                    Some(harness::SessionRow {
+                        session: session_of(&net, row),
+                        bound: net.bound.contains(&row.id),
+                        error: error.cloned(),
                     })
                 });
-                harness::Reply::UsageStats(harness::UsageStats {
-                    rows: page(rows.collect()),
-                    complete: true,
-                })
+                harness::Reply::SessionRows(page(rows.collect()))
+            }
+            harness::Query::Conversing { agent } => harness::Reply::Conversing(
+                (cards_of(&net).into_iter())
+                    .find(|card| card.setup.agent == agent)
+                    .map_or(
+                        harness::Conversing {
+                            open: 0,
+                            asking: Vec::new(),
+                            newest: None,
+                            last_time: None,
+                        },
+                        |card| harness::Conversing {
+                            open: card.open,
+                            asking: (card.asking.iter()).map(|said| said.thread.id).collect(),
+                            last_time: card.newest.as_ref().map(|_| card.last_time),
+                            newest: card.newest.map(|said| said.thread.id),
+                        },
+                    ),
+            ),
+            harness::Query::ConversationsOpened { agent } => {
+                let opened = net.threads.iter().filter(|row| row.agent == agent);
+                harness::Reply::ConversationsOpened(opened.count() as u64)
             }
             harness::Query::Waits { agent, .. } => harness::Reply::Waits(page(
                 net.armed
@@ -926,33 +935,10 @@ fn harness_answers(cx: &TestAppContext, net: &Shared) {
                         .any(|setup| (setup.agent, setup.manager) == (agent, account)),
             ),
             harness::Query::AgentTools { .. } => harness::Reply::AgentTools(Default::default()),
-            harness::Query::Cards { .. } => harness::Reply::Cards(page(cards_of(&net))),
-            harness::Query::AgentCard { agent } => harness::Reply::AgentCard(
-                (cards_of(&net).into_iter())
-                    .find(|card| card.setup.agent == agent)
-                    .map(Box::new),
-            ),
-            harness::Query::Conversations { agent, .. } => {
-                let mut threads: Vec<ThreadRow> = net
-                    .threads
-                    .iter()
-                    .filter(|thread| thread.agent == agent)
-                    .cloned()
-                    .collect();
-                threads.sort_by_key(|thread| u64::MAX - thread.id);
-                let conversations = threads.into_iter().map(|row| {
-                    let mut tally = harness::Tally::default();
-                    for (_, frame) in net.frames.iter().filter(|(id, _)| *id == row.id) {
-                        tally.count(&frame.body);
-                    }
-                    let topic = net.topics.iter().find(|(id, _)| *id == row.id);
-                    harness::Conversation {
-                        topic: topic.map(|(_, topic)| topic.clone()),
-                        row,
-                        tally: Some(tally),
-                    }
-                });
-                harness::Reply::Conversations(page(conversations.collect()))
+            harness::Query::Agents { .. } => {
+                let agents = cards_of(&net);
+                let agents = agents.iter().map(|card| card.setup.agent);
+                harness::Reply::Agents(page(agents.collect()).into())
             }
             harness::Query::FinalErrors { agent, .. } => harness::Reply::FinalErrors(page(
                 net.failing
@@ -1020,9 +1006,6 @@ fn harness_answers(cx: &TestAppContext, net: &Shared) {
             other => panic!("unexpected harness query: {other:?}"),
         })
     });
-}
-
-fn others_answer(cx: &TestAppContext, net: &Shared) {
     let shared = net.clone();
     cx.host().handle::<Query<Identity>>(move |query| {
         let net = shared.borrow();
@@ -1145,27 +1128,6 @@ fn others_answer(cx: &TestAppContext, net: &Shared) {
                     .collect(),
             )),
             model::Query::Queued { .. } => model::Reply::Queued(page(net.queued.clone())),
-            model::Query::DeliveringCalls {
-                requester,
-                delivery,
-                ..
-            } => {
-                let named = (net.pending.iter())
-                    .filter(|call| call.requester == requester && call.delivery == delivery)
-                    .map(|call| model::OpenCall {
-                        id: call.id,
-                        node: Some(call.node.clone()),
-                        since: call.assigned,
-                    });
-                let waiting = (net.queued.iter())
-                    .filter(|call| call.requester == requester && call.delivery == delivery)
-                    .map(|call| model::OpenCall {
-                        id: call.id,
-                        node: None,
-                        since: call.made,
-                    });
-                model::Reply::DeliveringCalls(page(named.chain(waiting).collect()))
-            }
             other => panic!("unexpected model query: {other:?}"),
         })
     });
@@ -1198,6 +1160,22 @@ fn others_answer(cx: &TestAppContext, net: &Shared) {
                     format!("{path:?} is not absolute: a path starts with /"),
                 ));
             }
+            files::Query::Spans { file, .. } => files::Reply::Spans(
+                (net.setups.iter())
+                    .find(|setup| object_of(&setup.path) == file)
+                    .and_then(|setup| {
+                        let len = text_at(&net, &setup.path)?.len() as u64;
+                        Some(files::Spans {
+                            size: len,
+                            meta: Default::default(),
+                            spans: vec![files::Span {
+                                blob: chunk_of(&setup.path),
+                                from: 0,
+                                len,
+                            }],
+                        })
+                    }),
+            ),
             files::Query::Guarded { path } => files::Reply::Guarded(
                 net.setups
                     .iter()
@@ -1219,16 +1197,13 @@ fn others_answer(cx: &TestAppContext, net: &Shared) {
                     eof: true,
                 })
             }
-            files::Query::Stat { path, at } => files::Reply::Stat {
+            files::Query::Stat { path, .. } => files::Reply::Stat {
                 snapshot: Some(SNAPSHOT),
                 entry: net.setups.iter().any(|setup| setup.path == path).then(|| {
                     files::EntryInfo {
                         path: path.clone(),
                         node: files::Node::File {
-                            file: match at.is_none() && net.rewritten.contains(&path) {
-                                true => chunk_of(&path),
-                                false => object_of(&path),
-                            },
+                            file: object_of(&path),
                             size: 0,
                             exec: false,
                         },
@@ -1246,17 +1221,20 @@ fn others_answer(cx: &TestAppContext, net: &Shared) {
             let text = text_at(&net, &setup.path)?;
             let named = |blob: BlobId| view::pictures::blob_get_id(&blob) == id;
             match () {
-                () if named(object_of(&setup.path)) => Some(abi::encode(&files::FileObj {
-                    size: text.len() as u64,
-                    chunks: vec![chunk_of(&setup.path)],
-                    meta: Default::default(),
-                })),
                 () if named(chunk_of(&setup.path)) => Some(text.into_bytes()),
                 () => None,
             }
         });
         Ok(held.or_else(|| Some(b"\x89PNG\r\n\x1a\nface".to_vec())))
     });
+    cx.open::<Agents>();
+    cx.host().stream::<HostSession>().send(Session {
+        account: Some(me),
+        chain_id: "garage#0a1b2c3d".into(),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    (cx, net)
 }
 
 #[test]
@@ -1466,7 +1444,7 @@ fn the_reply_the_model_is_streaming_grows_under_the_transcript() {
         ..Net::default()
     };
     let (mut cx, shared) = seated(net, EDDY);
-    let changes = cx.host().stream::<Changes<harness::Harness>>();
+    let changes = cx.host().stand::<harness::Harness>();
     cx.simulate_click("agent-12");
     cx.run_until_parked();
     cx.simulate_click("agent-tab-conversations");
@@ -1492,10 +1470,7 @@ fn the_reply_the_model_is_streaming_grows_under_the_transcript() {
         ..streaming()
     };
     shared.borrow_mut().partials = vec![(7, broken)];
-    changes.send(Some(Change {
-        height: 10,
-        keys: vec![Written::Partial(7).key()],
-    }));
+    changes.moved();
     cx.run_until_parked();
     assert!(
         cx.has_text("the reply broke: event 15 arrived where event 14 was due"),
@@ -1503,10 +1478,7 @@ fn the_reply_the_model_is_streaming_grows_under_the_transcript() {
         cx.texts()
     );
     shared.borrow_mut().partials.clear();
-    changes.send(Some(Change {
-        height: 11,
-        keys: vec![Written::Partial(7).key()],
-    }));
+    changes.moved();
     cx.run_until_parked();
     assert!(cx.find("thread-partial").is_none());
 }
@@ -2444,10 +2416,7 @@ fn a_suspended_agent_resumes_and_a_revoked_one_takes_no_standing_action() {
         [identity::Op::Resume { account: SCOUT }]
     );
     shared.borrow_mut().setups[0].standing = Standing::Revoked;
-    cx.host().stream::<Changes<Identity>>().send(Some(Change {
-        height: 9011,
-        keys: vec![identity::tables::ACCOUNTS.key(&SCOUT)],
-    }));
+    cx.host().stand::<harness::Harness>().moved();
     cx.run_until_parked();
     assert!(cx.find("agent-rename").is_none(), "{:?}", cx.texts());
     open_menu(&mut cx);
@@ -2940,12 +2909,32 @@ fn usage_stats(
         }
     }
     if step.is_none() {
-        rows.sort_by_key(|row| {
-            let most = std::cmp::Reverse((row.stat.tokens(), row.stat.calls()));
-            (most, row.facet.clone())
+        rows.sort_by(|a, b| {
+            (b.stat.tokens(), b.stat.calls())
+                .cmp(&(a.stat.tokens(), a.stat.calls()))
+                .then_with(|| a.facet.cmp(&b.facet))
         });
     }
     rows
+}
+
+fn usage_sum(records: &[harness::UsageRecord], sum: harness::UsageSum) -> harness::UsageStatRow {
+    let kinds = [
+        harness::UsageFacets::Whole,
+        harness::UsageFacets::Models,
+        harness::UsageFacets::Tools,
+        harness::UsageFacets::Egress,
+        harness::UsageFacets::Reasons,
+        harness::UsageFacets::Conversations,
+    ];
+    let kind = kinds.into_iter().find(|kind| sum.facet.is_in(*kind));
+    let rows = usage_stats(records, sum.agent, sum.from, sum.to, kind.unwrap(), None);
+    let held = rows.into_iter().find(|row| row.facet == sum.facet);
+    harness::UsageStatRow {
+        start: sum.from / STATS_HOUR * STATS_HOUR,
+        stat: held.map(|row| row.stat).unwrap_or_default(),
+        facet: sum.facet,
+    }
 }
 
 #[test]

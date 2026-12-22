@@ -1247,6 +1247,7 @@ dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=007fd2fd4fd827044186bfd644cc3774b405c3c5)",
  "base64 0.22.1",
  "canvas-files",
+ "file-reads",
  "files",
  "files-contract",
  "futures",
@@ -1461,6 +1462,7 @@ dependencies = [
  "ducklink",
  "emojis",
  "fence-view",
+ "file-reads",
  "files",
  "files-contract",
  "files-sealed",
@@ -1484,7 +1486,6 @@ dependencies = [
  "policy-view",
  "program 0.1.0",
  "programs",
- "programs-contract",
  "rig",
  "seal",
  "serde",
@@ -2117,7 +2118,6 @@ version = "0.1.0"
 dependencies = [
  "borsh",
  "program 0.1.0",
- "store 0.1.0",
 ]
 
 [[package]]
@@ -2263,7 +2263,6 @@ dependencies = [
  "describe",
  "design",
  "ducklink",
- "identity",
  "identity-contract",
  "markdown",
  "mls-groups",
@@ -2328,6 +2327,7 @@ dependencies = [
  "ducklink",
  "emojis",
  "fence-view",
+ "file-reads",
  "files",
  "files-contract",
  "files-sealed",
@@ -3507,6 +3507,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 
 [[package]]
+name = "file-reads"
+version = "0.1.0"
+dependencies = [
+ "files-contract",
+ "view",
+]
+
+[[package]]
 name = "files"
 version = "0.1.0"
 dependencies = [
@@ -3600,6 +3608,7 @@ dependencies = [
  "borsh",
  "ducklink",
  "fence-view",
+ "file-reads",
  "files",
  "files-contract",
  "files-sealed",
@@ -4494,7 +4503,6 @@ dependencies = [
  "halo-queue",
  "model-wire",
  "program 0.1.0",
- "scheduler-contract",
  "seal",
  "serde_json",
  "store 0.1.0",
@@ -4777,6 +4785,7 @@ dependencies = [
  "chrono",
  "conversations",
  "ducklink",
+ "file-reads",
  "files",
  "files-contract",
  "futures",
@@ -7151,6 +7160,7 @@ dependencies = [
  "conversations-contract",
  "ducklink",
  "fence-view",
+ "file-reads",
  "files",
  "files-contract",
  "harness",
@@ -7625,6 +7635,7 @@ dependencies = [
  "ownership-contract",
  "profile-contract",
  "program 0.1.0",
+ "store 0.1.0",
 ]
 
 [[package]]
@@ -8488,6 +8499,7 @@ dependencies = [
  "node-wire",
  "program 0.1.0",
  "programs",
+ "serde",
  "serde_json",
  "sha1",
  "sha2 0.10.9",
@@ -9296,6 +9308,7 @@ dependencies = [
  "files-sealed",
  "forge",
  "forge-contract",
+ "futures",
  "halo-extension-speech-contract",
  "harness",
  "harness-contract",
@@ -10327,15 +10340,12 @@ dependencies = [
 name = "town-view"
 version = "0.1.0"
 dependencies = [
- "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=007fd2fd4fd827044186bfd644cc3774b405c3c5)",
  "chat",
  "chat-contract",
- "compute",
  "ducklink",
+ "file-reads",
  "files",
  "files-contract",
- "futures",
- "halo-extension-compute-contract",
  "harness",
  "harness-contract",
  "identity",

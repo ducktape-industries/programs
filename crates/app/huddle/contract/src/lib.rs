@@ -1,7 +1,6 @@
 //! The `huddle` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
 mod examples;
-pub mod state;
 pub mod told;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -137,13 +136,6 @@ pub enum Asking {
     LetIn,
 }
 
-/// An ask as `ask/<call>/<account>` keeps it: what, and the block it was asked at.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Ask {
-    pub asking: Asking,
-    pub height: u64,
-}
-
 /// A knock as a reader gets it: whose, and where it stands at the chain's
 /// time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -235,8 +227,7 @@ pub enum Op {
 }
 
 /// A read. Each variant names the reply that answers it, so a view asks it
-/// alone (`host.query(huddle::ask::Mine { .. })`) and gets that reply, and
-/// the tables it reads, so a view asks again only when a block wrote one.
+/// alone (`host.query(huddle::ask::Mine { .. })`) and gets that reply.
 #[derive(
     Clone,
     Debug,
@@ -251,58 +242,45 @@ pub enum Op {
 #[ask(Contract)]
 pub enum Query {
     #[ask(Reply::Call(Option<Call>))]
-    #[reads(state::CALLS)]
     #[tool_query(description = "The call `id`, over or not.", example = examples::of_call)]
     Call { id: String },
     #[ask(Reply::Calls(Vec<Listed>))]
-    #[reads(state::CALLS, state::MINE)]
     #[tool_query(description = "The calls `account` is in, or asked into and has not declined, that have not ended; newest first.", example = examples::mine)]
     Mine { account: u64 },
     #[ask(Reply::Calls(Vec<Listed>))]
-    #[reads(state::CALLS, state::MINE, state::ASKS)]
     #[tool_query(description = "The calls ringing `account`, newest first: each from the Start or Invite that asked them until they join or decline, the call ends or its 45 seconds run out. A call that let `account` in at its door does not ring them: they asked.", example = examples::ringing)]
     Ringing { account: u64 },
     #[ask(Reply::Knocks(Option<Vec<Knocking>>))]
-    #[reads(state::CALLS, state::KNOCKS, state::ASKS)]
     #[tool_query(description = "Everyone who knocked at call `call` and has not knocked again, withdrawn or joined since, each where their knock stands; null for no such call.", example = examples::knocks)]
     Knocks { call: String },
     #[ask(Reply::Doors(Vec<Door>))]
-    #[reads(state::CALLS, state::MINE, state::KNOCKS, state::ASKS)]
     #[tool_query(description = "The knocks waiting at the doors of the calls `account` is in, each call with its knockers; newest call first.", example = examples::doors)]
     Doors { account: u64 },
     #[ask(Reply::Calls(Vec<Listed>))]
-    #[reads(state::CALLS, state::MINE, state::ASKS)]
     #[tool_query(description = "The calls that let `account` in at their door and that they have not joined, declined, withdrawn from or seen end since, inside 600 seconds of being let in; newest first. Not in Ringing: they asked, so nothing rings them.", example = examples::let_in)]
     LetIn { account: u64 },
     #[ask(Reply::PublicRooms(PageResponse<PublicRoom>))]
-    #[reads(state::PUBLIC, state::CALLS)]
     #[tool_query(description = "The public rooms someone is in, with their title, creator and how many are in each, a page at a time.", example = examples::public_rooms)]
     PublicRooms { page: PageRequest },
     #[ask(Reply::PublicRoom(Option<PublicRoom>))]
-    #[reads(state::PUBLIC, state::CALLS)]
     #[tool_query(description = "Public room `id` while someone is in it; null otherwise.", example = examples::public_room)]
     PublicRoom { id: String },
     #[ask(Reply::Placed(Option<Placed>))]
-    #[reads(state::HERE, state::CALLS)]
     #[tool_query(description = "The call live at `place` (a chat channel, or a thread there): its id, caller, how many are in it and when it started; null for none.", example = examples::in_place)]
     InPlace { place: Place },
     #[ask(Reply::LiveChannels(Vec<String>))]
-    #[reads(state::HERE, state::CALLS)]
     #[tool_query(description = "Which of `channels` hold a live call in the channel itself, not in a thread, in the order asked.", example = examples::in_channels)]
     InChannels { channels: Vec<String> },
     #[ask(Reply::HeldAt(Option<Place>))]
-    #[reads(state::PLACES)]
     #[tool_query(description = "Where call `call` is held; null for one held at no place.", example = examples::held_at)]
     HeldAt { call: String },
     #[ask(Reply::LinkPreviews(Labels))]
-    #[reads(state::CALLS)]
     #[tool_query(description = "A label for each link path [\"call\", id], as chat shows a link: live with how many are in it, or ended with how long it ran.", example = examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
     #[ask(Reply::Discussable(Option<conversations_contract::Access>))]
     #[tool_query(description = "For conversations: always null, since nothing of huddle's is a place people post at.", example = examples::discussable)]
     Discussable { kind: String, id: String },
     #[ask(Reply::Label(Option<conversations_contract::Label>))]
-    #[reads(state::CALLS, state::ASKS)]
     #[tool_query(description = "For conversations: what is asked of an account at a call (kind ask, id <call>:<account>) as a notice names it, and the call's link path, [\"call\", <call>]; null once the ask ended.", example = examples::label)]
     Label { kind: String, id: String },
 }

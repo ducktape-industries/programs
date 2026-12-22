@@ -31,6 +31,7 @@ struct State {
     pieces: Vec<Piece>,
     store: Rc<RefCell<Store>>,
     standing: HashMap<String, Vec<Watcher>>,
+    stands_none: bool,
 }
 
 /// The program's store on this device, which hosts sharing it read and write as one.
@@ -146,12 +147,21 @@ impl FakeHost {
             .partition(|request| matches::<C>(request));
         state.held = kept;
         for request in asked {
+            if request.kind == WATCH {
+                let target = target_of(&request);
+                let answer = stood(state, &request, target.as_deref()).flatten();
+                state.events.extend(answer);
+                continue;
+            }
             let answer = find(&mut state.asks, &kind, target.as_deref())
                 .expect("answer_held answers with the handler `C` has: give it one first");
             match answer(&request) {
                 Some(event) => state.events.push(event),
                 None => state.held.push(request),
             }
+        }
+        if matches!(kind.as_str(), "op.submit" | methods::OpBulk::KIND) {
+            moved(state, |_| true);
         }
     }
 
@@ -191,16 +201,9 @@ impl FakeHost {
             });
             Ok(programs_contract::Reply::Program { height: 1, entry })
         });
-        let mut state = self.0.borrow_mut();
-        let role = Some(programs_contract::PROGRAM);
-        let following = find(&mut state.streams, methods::NamedChanges::KIND, role).cloned();
-        let Some(following) = following else { return };
-        let changed = following.borrow().ids.clone().into_iter();
-        state.events.extend(changed.map(|id| Event::Response {
-            id,
-            result: Ok(methods::NamedChanges::encode_reply(&None)),
-            done: false,
-        }));
+        moved(&mut self.0.borrow_mut(), |program| {
+            program == programs_contract::PROGRAM
+        });
     }
 
     /// The feed of `C`'s subscriptions: every one the view opens, before or
@@ -222,12 +225,18 @@ impl FakeHost {
     }
 
     pub fn stand<P: methods::Interface>(&self) -> Standings<P> {
-        let mut state = self.0.borrow_mut();
-        state.standing.entry(P::NAME.to_owned()).or_default();
         Standings {
             host: self.clone(),
             marker: PhantomData,
         }
+    }
+
+    pub fn landed(&self) {
+        moved(&mut self.0.borrow_mut(), |_| true);
+    }
+
+    pub fn stands_none(&self) {
+        self.0.borrow_mut().stands_none = true;
     }
 
     /// Every `C` the view asked in a recipient's name (`recipient.call`), with that recipient,
@@ -315,6 +324,9 @@ impl FakeHost {
     }
     pub fn send_raw(&self, kind: &str, target: Option<&str>, payload: Vec<u8>) -> bool {
         let mut state = self.0.borrow_mut();
+        if kind == "program.changes" {
+            moved(&mut state, |_| true);
+        }
         let Some(stream) = find(&mut state.streams, kind, target).cloned() else {
             return false;
         };
@@ -474,6 +486,7 @@ impl FakeHost {
         for watchers in state.standing.values_mut() {
             watchers.retain(|watcher| !frame.cancels.contains(&watcher.id));
         }
+        let mut submitted = false;
         for sent in &frame.requests {
             let (recipient, request) = addressed(sent);
             let request = &request;
@@ -547,7 +560,7 @@ impl FakeHost {
                     } else if let Some(answer) = turned(&mut state, &self.0, request, target) {
                         answer
                     } else if let Some(answer) = stood(&mut state, request, target) {
-                        Some(answer)
+                        answer
                     } else {
                         if find(&mut state.streams, kind, target).is_none() {
                             assert!(
@@ -580,10 +593,14 @@ impl FakeHost {
                     }
                 }
             };
+            submitted |= event.is_some() && matches!(kind, "op.submit" | methods::OpBulk::KIND);
             if held {
                 state.held.push(request.clone());
             }
             state.events.extend(event);
+        }
+        if submitted {
+            moved(&mut state, |_| true);
         }
         drop(state);
         let mut hooks = std::mem::take(&mut self.0.borrow_mut().after_frame);
@@ -819,7 +836,8 @@ fn target_of(request: &Request) -> Option<String> {
 }
 
 fn matches<C: Method>(request: &Request) -> bool {
-    request.kind == C::KIND
+    let stands = request.kind == WATCH && C::KIND == "program.query";
+    (stands || request.kind == C::KIND)
         && C::TARGET.is_none_or(|target| target_of(request).as_deref() == Some(target))
 }
 
@@ -913,29 +931,33 @@ fn release(store: &Rc<RefCell<Store>>, me: &Rc<RefCell<State>>, cancels: &[u64])
     here
 }
 
-fn stood(state: &mut State, request: &Request, target: Option<&str>) -> Option<Event> {
+fn stood(state: &mut State, request: &Request, target: Option<&str>) -> Option<Option<Event>> {
     let fed = find(&mut state.streams, &request.kind, target).is_some();
     let stands_here = request.kind == WATCH && !fed;
     if !stands_here {
         return None;
     }
     let target = target.unwrap_or_default().to_owned();
-    if !state.standing.contains_key(&target) {
-        return Some(Event::Response {
+    if state.stands_none {
+        return Some(Some(Event::Response {
             id: request.id,
             result: Err(Error::new(
-                ::error::code::UNSUPPORTED,
+                methods::refusal::UNKNOWN_REQUEST,
                 "this host stands no question: the view reads it",
             )),
             done: true,
-        });
+        }));
     }
     let question = Request {
         id: request.id,
         kind: "program.query".to_owned(),
         payload: request.payload.clone(),
     };
-    Some(match answered(state, &target, &question) {
+    let Some(answered) = answered(state, &target, &question) else {
+        state.held.push(request.clone());
+        return Some(None);
+    };
+    Some(Some(match answered {
         Ok(answer) => {
             let watcher = Watcher {
                 id: request.id,
@@ -954,17 +976,40 @@ fn stood(state: &mut State, request: &Request, target: Option<&str>) -> Option<E
             result: Err(refusal),
             done: true,
         },
-    })
+    }))
 }
 
-fn answered(state: &mut State, target: &str, question: &Request) -> Result<Vec<u8>, Error> {
+fn answered(state: &mut State, target: &str, question: &Request) -> Option<Result<Vec<u8>, Error>> {
     let answer = find(&mut state.asks, "program.query", Some(target)).expect(
         "a standing question is answered by the program's `Query` handler: give it one with `handle`",
     );
-    match answer(question) {
-        Some(Event::Response { result, .. }) => result,
-        _ => panic!("a standing question is answered at once: `never` holds none"),
+    match answer(question)? {
+        Event::Response { result, .. } => Some(result),
+        _ => panic!("a query's handler answers with a response"),
     }
+}
+
+fn moved(state: &mut State, told: impl Fn(&str) -> bool) -> Vec<Vec<u8>> {
+    let mut said = Vec::new();
+    for (program, mut watchers) in std::mem::take(&mut state.standing) {
+        for watcher in watchers.iter_mut().filter(|_| told(&program)) {
+            let (result, last) = match answered(state, &program, &watcher.question) {
+                None => continue,
+                Some(Ok(answer)) if watcher.last.as_ref() == Some(&answer) => continue,
+                Some(Ok(answer)) => (Ok(pushed_answer(answer.clone())), Some(answer)),
+                Some(Err(refusal)) => (Err(refusal), None),
+            };
+            watcher.last = last;
+            said.push(watcher.question.payload.clone());
+            state.events.push(Event::Response {
+                id: watcher.id,
+                result,
+                done: false,
+            });
+        }
+        state.standing.insert(program, watchers);
+    }
+    said
 }
 
 fn pushed_answer(answer: Vec<u8>) -> Vec<u8> {
@@ -981,24 +1026,22 @@ pub struct Standings<P> {
 }
 
 impl<P: methods::Interface> Standings<P> {
-    pub fn moved(&self) {
+    pub fn moved(&self) -> Vec<<methods::Query<P> as Method>::Request> {
         let mut state = self.host.0.borrow_mut();
-        let state = &mut *state;
-        let mut watchers = state.standing.remove(P::NAME).unwrap_or_default();
-        for watcher in &mut watchers {
-            let (result, last) = match answered(state, P::NAME, &watcher.question) {
-                Ok(answer) if watcher.last.as_ref() == Some(&answer) => continue,
-                Ok(answer) => (Ok(pushed_answer(answer.clone())), Some(answer)),
-                Err(refusal) => (Err(refusal), None),
-            };
-            watcher.last = last;
-            state.events.push(Event::Response {
-                id: watcher.id,
-                result,
+        let said = moved(&mut state, |program| program == P::NAME);
+        let blocks = find(&mut state.streams, "program.changes", Some(P::NAME)).cloned();
+        let ids = blocks.map_or(Vec::new(), |stream| stream.borrow().ids.clone());
+        let nothing_named = methods::Changes::<P>::encode_reply(&None);
+        state
+            .events
+            .extend(ids.into_iter().map(|id| Event::Response {
+                id,
+                result: Ok(nothing_named.clone()),
                 done: false,
-            });
-        }
-        state.standing.insert(P::NAME.to_owned(), watchers);
+            }));
+        said.iter()
+            .map(|asked| methods::Query::<P>::decode_request(asked).expect("a query's own bytes"))
+            .collect()
     }
 
     pub fn could_not_answer(&self) {
@@ -1044,22 +1087,32 @@ impl<C: Method> StreamSender<C> {
     pub fn send(&self, item: C::Reply) {
         let state = self.state.borrow();
         assert!(!state.closed, "cannot send to a closed stream");
+        let block = C::KIND == "program.changes";
+        let standing = block
+            && self
+                .host
+                .0
+                .borrow()
+                .standing
+                .values()
+                .any(|w| !w.is_empty());
         assert!(
-            !state.ids.is_empty(),
+            standing || !state.ids.is_empty(),
             "no subscription to `{}` is open: the view has not subscribed (open it \
              first) or it dropped the stream, and the item would reach nobody",
             C::KIND
         );
         let payload = C::encode_reply(&item);
-        self.host
-            .0
-            .borrow_mut()
-            .events
+        let mut host = self.host.0.borrow_mut();
+        host.events
             .extend(state.ids.iter().map(|id| Event::Response {
                 id: *id,
                 result: Ok(payload.clone()),
                 done: false,
             }));
+        if block {
+            moved(&mut host, |_| true);
+        }
     }
     /// `item` to every open subscription and to each one opened later as its first item, as a
     /// host's watch answers whoever subscribes with what stands.

@@ -8,11 +8,12 @@ mod viewer;
 
 use std::collections::BTreeMap;
 
-use files_contract::{BlobId, Change, Content, EntryInfo, PageRequest};
+use files_contract::{BlobId, Change, Content, EntryRow, PageRequest};
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
+use view::host::Page;
 use view::prelude::*;
-use view::{Div, Stateful, Web};
+use view::{Div, Paged, Stateful, Web};
 
 use crate::document::{Document, Frame};
 use crate::protocol::Outbound;
@@ -36,20 +37,6 @@ struct Peer {
     room: String,
 }
 
-#[derive(Default)]
-enum Shelf {
-    #[default]
-    Unread,
-    Listed {
-        canvases: Vec<EntryInfo>,
-        next: Option<Vec<u8>>,
-        pages: usize,
-    },
-    Refused(String),
-}
-
-type Read = Result<(Vec<EntryInfo>, Option<Vec<u8>>), Error>;
-
 #[derive(Default, Serialize, Deserialize)]
 pub struct Canvas {
     #[serde(default)]
@@ -63,9 +50,7 @@ pub struct Canvas {
     #[serde(skip)]
     in_place: bool,
     #[serde(skip)]
-    shelf: Shelf,
-    #[serde(skip)]
-    asking: Option<Task<()>>,
+    shelf: Option<Paged<EntryRow, Canvas>>,
     #[serde(skip)]
     page: WebHandle,
     #[serde(skip)]
@@ -118,21 +103,6 @@ impl View for Canvas {
         cx.follow_framing(|view, framing, cx| match framing {
             Ok(framing) => view.placed(framing, cx),
             Err(refusal) => cx.log_refused("the frame it is drawn in", &refusal),
-        })
-        .detach();
-        let stat = files_contract::ask::Stat {
-            path: String::new(),
-            at: None,
-        };
-        let shelf = files_contract::ask::FindByExtension {
-            extension: EXTENSION.into(),
-            page: files_contract::PageRequest::every(),
-        };
-        cx.follow_reads::<files_contract::Contract>(&[&stat, &shelf], |view, change, cx| {
-            match change {
-                Ok(_) => view.files_changed(cx),
-                Err(refusal) => cx.log_refused("the files' changes", &refusal),
-            }
         })
         .detach();
         cx.follow::<HostSession>((), |view, session, cx| match session {
@@ -271,7 +241,7 @@ fn unhex(hex: &str) -> Option<String> {
 }
 
 fn canvas_row(
-    entry: &EntryInfo,
+    entry: &EntryRow,
     ladder: &design::Ladder,
     theme: &Theme,
     cx: &mut Context<Canvas>,
@@ -282,7 +252,7 @@ fn canvas_row(
         folder => folder,
     };
     let weight = match &entry.node {
-        files_contract::Node::File { size, .. } => Some(design::byte_size(*size)),
+        files_contract::NodeRow::File { size, .. } => Some(design::byte_size(*size)),
         _ => None,
     };
     let path = entry.path.clone();
@@ -318,6 +288,9 @@ impl Canvas {
                     self.forget_pieces(cx);
                 }
                 self.room = room;
+                if let Some(shelf) = &mut self.shelf {
+                    shelf.rest();
+                }
                 self.frame = frame;
                 self.viewing = true;
                 self.focus(cx);
@@ -357,62 +330,23 @@ impl Canvas {
         self.visits.settle(depth, place.into_bytes(), cx);
     }
 
-    fn files_changed(&mut self, cx: &mut Context<Self>) {
-        self.every_room(|| Input::FilesChanged, cx);
-        if self.room.is_empty() {
-            self.refresh(cx);
+    fn refresh(&mut self, cx: &mut Context<Self>) {
+        match &mut self.shelf {
+            Some(shelf) => shelf.reread(cx),
+            None => {
+                self.shelf = Some(Paged::new(
+                    |reading, after| canvases(reading.host(), after),
+                    |view: &mut Canvas| view.shelf.as_mut(),
+                    cx,
+                ))
+            }
         }
     }
 
-    fn refresh(&mut self, cx: &mut Context<Self>) {
-        let pages = match &self.shelf {
-            Shelf::Listed { pages, .. } => *pages,
-            _ => 1,
-        };
-        let host = cx.host();
-        let task = cx.land(
-            read_pages(host, None, pages),
-            move |view: &mut Canvas, read, cx| view.read_in(pages, false, read, cx),
-        );
-        self.asking = Some(task);
-    }
-
     fn more(&mut self, cx: &mut Context<Self>) {
-        let Shelf::Listed {
-            next: Some(after),
-            pages,
-            ..
-        } = &self.shelf
-        else {
-            return;
-        };
-        let (after, pages) = (after.clone(), pages + 1);
-        let host = cx.host();
-        let task = cx.land(
-            read_pages(host, Some(after), 1),
-            move |view: &mut Canvas, read, cx| view.read_in(pages, true, read, cx),
-        );
-        self.asking = Some(task);
-    }
-
-    fn read_in(&mut self, pages: usize, appended: bool, read: Read, cx: &mut Context<Self>) {
-        self.shelf = match (read, std::mem::take(&mut self.shelf)) {
-            (Err(refusal), _) => Shelf::Refused(design::sentence(&refusal)),
-            (Ok((read, next)), Shelf::Listed { mut canvases, .. }) if appended => {
-                canvases.extend(read);
-                Shelf::Listed {
-                    canvases,
-                    next,
-                    pages,
-                }
-            }
-            (Ok((canvases, next)), _) => Shelf::Listed {
-                canvases,
-                next,
-                pages,
-            },
-        };
-        cx.notify();
+        if let Some(shelf) = &mut self.shelf {
+            shelf.more(cx);
+        }
     }
 
     fn shelf(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -425,20 +359,28 @@ impl Canvas {
             .border_b_1()
             .border_color(theme.border)
             .child(design::heading("canvas/heading", "Canvases", 1, &theme));
-        let body = match &self.shelf {
-            Shelf::Unread => {
+        let failed = self.shelf.as_ref().and_then(Paged::failed);
+        let shelf = self.shelf.as_ref().filter(|shelf| !shelf.is_loading());
+        let body = match (failed, shelf) {
+            (None, None) => {
                 design::waiting("canvas-reading", "Reading the canvases in files", &theme)
                     .px(design::space::BLOCK)
                     .py(design::space::MD)
                     .into_any_element()
             }
-            Shelf::Refused(sentence) => {
+            (Some(refusal), _) => {
                 let retry =
                     cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| view.refresh(cx));
-                design::refused("canvas/canvases", sentence.clone(), &ladder, &theme, retry)
-                    .into_any_element()
+                design::refused(
+                    "canvas/canvases",
+                    design::sentence(refusal),
+                    &ladder,
+                    &theme,
+                    retry,
+                )
+                .into_any_element()
             }
-            Shelf::Listed { canvases, .. } if canvases.is_empty() => design::empty_state(
+            (None, Some(shelf)) if shelf.rows().is_empty() => design::empty_state(
                 "canvas/none",
                 "pen-tool",
                 "No canvases yet",
@@ -447,11 +389,11 @@ impl Canvas {
                 &theme,
             )
             .into_any_element(),
-            Shelf::Listed { canvases, next, .. } => {
-                let rows: Vec<Stateful<Div>> = (canvases.iter())
+            (None, Some(shelf)) => {
+                let rows: Vec<Stateful<Div>> = (shelf.rows().iter())
                     .map(|entry| canvas_row(entry, &ladder, &theme, cx))
                     .collect();
-                let more = next.is_some().then(|| {
+                let more = shelf.goes_on().then(|| {
                     let press =
                         cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| view.more(cx));
                     let button =
@@ -802,8 +744,8 @@ impl Canvas {
                 Command::Write {
                     write,
                     document,
-                    base,
-                } => self.write(room, write, document, base, cx),
+                    over,
+                } => self.write(room, write, document, over, cx),
             }
         }
     }
@@ -846,9 +788,9 @@ impl Canvas {
 
     fn read(&mut self, room: &str, cx: &mut Context<Self>) {
         let named = room.to_owned();
-        let host = cx.host();
-        let task = cx.land(
-            read_room(host, path_of(room)),
+        let path = path_of(room);
+        let task = cx.keep(
+            move |_, reading| read_room(reading.host(), path.clone()),
             move |view: &mut Canvas, found, cx| {
                 let read = match found {
                     Ok(Ok(found)) => Ok(found),
@@ -866,12 +808,12 @@ impl Canvas {
         room: &str,
         write: u64,
         document: Document,
-        base: Option<BlobId>,
+        over: Option<BlobId>,
         cx: &mut Context<Self>,
     ) {
         let named = room.to_owned();
         let host = cx.host();
-        let writing = write_room(host, path_of(room), document, base);
+        let writing = write_room(host, path_of(room), document, over);
         let task = cx.land(writing, move |view: &mut Canvas, written, cx| {
             let unsent = |refusal| Written::Unsent(design::sentence(&refusal));
             let written = written.unwrap_or_else(unsent);
@@ -881,71 +823,33 @@ impl Canvas {
     }
 }
 
-async fn read_pages(host: Host, mut after: Option<Vec<u8>>, pages: usize) -> Read {
-    let mut canvases = Vec::new();
-    for _ in 0..pages {
-        let asked = files_contract::ask::FindByExtension {
-            extension: EXTENSION.to_owned(),
-            page: PageRequest { after, limit: None },
-        };
-        let (_, page) = host.query(asked).await?;
-        canvases.extend(page.items);
-        after = page.next;
-        if after.is_none() {
-            break;
-        }
-    }
-    Ok((canvases, after))
-}
-
-async fn read_file(
-    host: &Host,
-    path: &str,
-) -> Result<Option<(Option<BlobId>, BlobId, Vec<u8>)>, Error> {
-    let stat = files_contract::ask::Stat {
-        path: path.to_owned(),
-        at: None,
+async fn canvases(host: Host, after: Option<Vec<u8>>) -> Result<Page<EntryRow>, Error> {
+    let asked = files_contract::ask::WithExtension {
+        extension: EXTENSION.to_owned(),
+        page: PageRequest { after, limit: None },
     };
-    let (base, entry) = host.query(stat).await?;
-    let object = match entry.map(|entry| entry.node) {
-        Some(files_contract::Node::File { file, .. }) => file,
-        _ => return Ok(None),
-    };
-    let file: files_contract::FileObj =
-        abi::decode(&view::pictures::read_blob(host, &object).await?)
-            .map_err(|refusal| view::host::malformed(refusal.sentence))?;
-    let pieces = (file.pieces(0, file.size))
-        .map_err(|index| view::host::malformed(format!("{path} lacks chunk {index}")))?;
-    let pieces = (pieces.into_iter()).map(|piece| (piece.chunk, piece.within, piece.take));
-    let bytes = view::pictures::read_pieces(host, pieces).await?;
-    Ok(Some((base, object, bytes)))
+    let page = host.query(asked).await?;
+    Ok((page.items, page.next))
 }
 
 async fn read_room(host: Host, path: String) -> Result<Result<Found, String>, Error> {
-    let stat = files_contract::ask::Stat {
-        path: path.clone(),
-        at: None,
-    };
-    let (base, entry) = host.query(stat).await?;
-    match entry.map(|entry| entry.node) {
+    let paths = vec![path.clone()];
+    let entries = host.query(files_contract::ask::Entries { paths }).await?;
+    let object = match entries.into_iter().flatten().next().map(|entry| entry.node) {
         None => {
             return Ok(Ok(Found {
-                base,
                 object: None,
                 document: Document::default(),
             }));
         }
-        Some(files_contract::Node::File { .. }) => {}
+        Some(files_contract::NodeRow::File { file, .. }) => file,
         Some(_) => return Ok(Err(format!("{path} is no file"))),
-    }
-    let Some((base, object, bytes)) = read_file(&host, &path).await? else {
-        return Ok(Err(format!("{path} is no file")));
     };
+    let bytes = file_reads::bytes(&host, &object).await?;
     let Ok(document) = serde_json::from_slice(&bytes) else {
         return Ok(Err(format!("{path} holds no canvas document")));
     };
     Ok(Ok(Found {
-        base,
         object: Some(object),
         document,
     }))
@@ -1007,13 +911,25 @@ async fn write_room(
     host: Host,
     path: String,
     document: Document,
-    base: Option<BlobId>,
+    over: Option<BlobId>,
 ) -> Result<Written, Error> {
     let bytes = serde_json::to_vec(&document)
         .map_err(|_| view::host::malformed(format!("{path}: the document did not encode")))?;
     let Some(content) = chunked(&host, &bytes).await? else {
         return Ok(Written::Unsent("The node took none of it.".to_owned()));
     };
+    let stat = files_contract::ask::Stat {
+        path: path.clone(),
+        at: None,
+    };
+    let (base, entry) = host.query(stat).await?;
+    let stands = match entry.map(|entry| entry.node) {
+        Some(files_contract::Node::File { file, .. }) => Some(file),
+        _ => None,
+    };
+    if stands != over {
+        return Ok(Written::Overtaken);
+    }
     commit(
         &host,
         base,

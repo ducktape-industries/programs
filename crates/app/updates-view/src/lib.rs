@@ -2,13 +2,11 @@
 //! network that runs no release, else from the channels release follows (README).
 use std::collections::BTreeMap;
 
-use programs_contract::{Contract as Programs, Op};
-use release_contract::Contract as Release;
+use programs_contract::Op;
 use schedule_view::{Reader, Way};
 use serde::{Deserialize, Serialize};
-use valset_contract::Contract as Valset;
 use view::methods::catalog::Offered;
-use view::methods::{BulkStep, ChainHeads, Changes, HostSession, Session, Submit};
+use view::methods::{BulkStep, ChainHeads, HostSession, Session, Submit};
 use view::prelude::*;
 
 pub mod channel;
@@ -117,28 +115,6 @@ impl View for Updates {
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
-        cx.follow::<Changes<Programs>>((), |view, change, cx| match change {
-            Ok(_) => view.reread(cx),
-            Err(refusal) => cx.log_refused("programs' changes", &refusal),
-        })
-        .detach();
-        cx.follow::<Changes<Valset>>((), |view, change, cx| match change {
-            Ok(_) => view.reread(cx),
-            Err(refusal) => cx.log_refused("valset's changes", &refusal),
-        })
-        .detach();
-        let follows = release_contract::ask::Follows {
-            page: release_contract::PageRequest::every(),
-        };
-        let latest = release_contract::ask::Latest {
-            asker: None,
-            page: release_contract::PageRequest::every(),
-        };
-        cx.follow_reads::<Release>(&[&follows, &latest], |view, change, cx| match change {
-            Ok(_) => view.reread(cx),
-            Err(refusal) => cx.log_refused("release's changes", &refusal),
-        })
-        .detach();
         cx.follow::<ChainHeads>((), |view, head, cx| match head {
             Ok(head) => view.head_moved(head.height, cx),
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
@@ -166,6 +142,7 @@ impl Updates {
         let next = self.pack().and_then(Pack::next_block);
         let has_passed = next.is_some_and(|at| height >= at);
         if has_passed {
+            self.shelf.ask_anew();
             self.reread(cx);
         }
     }
@@ -338,7 +315,7 @@ async fn send(
         };
     }
     if let Some(vote) = web {
-        let sent = host.ask::<Submit<Valset>>(vote).await;
+        let sent = host.ask::<Submit<valset_contract::Contract>>(vote).await;
         return design::failure(&sent).into_iter().collect();
     }
     let Some((op, way)) = steps.pop() else {

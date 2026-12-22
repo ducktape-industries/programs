@@ -490,11 +490,6 @@ pub(crate) fn pending(forge: &Forge, scope: &str, theme: &Theme) -> AnyElement {
     for op in ops {
         let (tone, status, waits) = match &op.progress {
             Progress::Submitting => (theme.surface_raised, words::SUBMITTING.to_owned(), true),
-            Progress::Accepted => (
-                theme.surface_raised,
-                words::WAITING_FOR_BLOCK.to_owned(),
-                true,
-            ),
             Progress::Refused(answer) => (
                 theme.danger_soft,
                 design::failure(answer).unwrap_or_default(),

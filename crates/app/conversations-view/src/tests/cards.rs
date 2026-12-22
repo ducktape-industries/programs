@@ -168,7 +168,7 @@ fn a_notice_with_no_subject_reads_as_its_link_on_this_chain() {
 }
 
 #[test]
-fn a_block_of_the_page_program_names_the_linked_block_anew() {
+fn a_linked_block_named_anew_shows_its_new_name() {
     let talk = with_a_row_linking(&comment_link("9"));
     let answering = talk.clone();
     let (mut cx, _) = drawn_with_embeds(talk);
@@ -185,8 +185,7 @@ fn a_block_of_the_page_program_names_the_linked_block_anew() {
             }
             query => Ok(answering.answer(query)),
         });
-    super::titles::the_pages_program_wrote(&cx);
-    cx.run_until_parked();
+    moved(&mut cx);
     assert!(cx.has_text("Ship the reply row"), "{:?}", cx.texts());
 }
 
@@ -194,20 +193,7 @@ fn a_block_of_the_page_program_names_the_linked_block_anew() {
 fn names_that_come_back_the_same_redraw_nothing() {
     let (mut cx, _view, _) = open_on(with_an_activity_notice_linking(&comment_link("9")), |_| {});
     assert!(cx.has_text("Ship the comment row"));
-    let asked = |cx: &TestAppContext| {
-        let mut asked = [0; 2];
-        for query in cx.host().requests::<Ask<::conversations::Conversations>>() {
-            match query {
-                conversations::Query::Label { .. } => asked[0] += 1,
-                conversations::Query::PlaceLabel { .. } => asked[1] += 1,
-                _ => {}
-            }
-        }
-        asked
-    };
-    let (before, drawn) = (asked(&cx), cx.renders());
-    super::titles::the_pages_program_wrote(&cx);
-    cx.run_until_parked();
-    assert_eq!(asked(&cx), before.map(|asked| asked + 1));
+    let drawn = cx.renders();
+    moved(&mut cx);
     assert_eq!(cx.renders(), drawn);
 }

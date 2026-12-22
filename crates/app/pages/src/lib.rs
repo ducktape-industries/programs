@@ -51,6 +51,17 @@ pub struct Thread {
     pub notes: u64,
 }
 
+/// One note of a thread, its text and marks as a block's (a mention is `<@N>`), and its block's time once notes kept it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Note {
+    pub n: u64,
+    pub by: AccountNumber,
+    pub height: u64,
+    pub time: Option<u64>,
+    pub text: String,
+    pub marks: Vec<Marked>,
+}
+
 /// A thread with whether it is resolved and its opening note.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Threaded {

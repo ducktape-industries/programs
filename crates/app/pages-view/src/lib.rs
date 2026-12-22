@@ -98,14 +98,14 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) roster: conversations_contract::view::Names,
     #[serde(skip)]
-    pub(crate) editing: Loadable<Vec<pages_contract::Editor>>,
+    pub(crate) editing: Reread<Vec<pages_contract::Editor>>,
     #[serde(skip)]
-    pub(crate) places: (places::Held, Option<places::Held>),
+    pub(crate) places: places::Places,
     // where the workspace files the places' pages, and the order under each unfolded page
     #[serde(skip)]
-    pub(crate) filed: Live<filed::Placings>,
+    pub(crate) filed: Reread<filed::Placings>,
     #[serde(skip)]
-    pub(crate) orders: BTreeMap<pages_contract::PageId, Live<Vec<pages_contract::PageId>>>,
+    pub(crate) orders: BTreeMap<pages_contract::PageId, Reread<Vec<pages_contract::PageId>>>,
     #[serde(skip)]
     pub(crate) working: view::Reread<Vec<harness_contract::Mark>>,
     #[serde(skip)]
@@ -226,9 +226,9 @@ impl Default for Pages {
             my_name: None,
             names: Names::new(),
             roster: conversations_contract::view::Names::empty(),
-            editing: Loadable::Idle,
-            places: (places::Held::new(pages_contract::Place::Shared), None),
-            filed: Live::default(),
+            editing: Default::default(),
+            places: Default::default(),
+            filed: Default::default(),
             orders: BTreeMap::new(),
             working: Default::default(),
             turns: Default::default(),

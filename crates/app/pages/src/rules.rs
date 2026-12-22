@@ -6,7 +6,7 @@ use ::program::{
     AccountNumber, Error, ExecCtx, QueryCtx, already_exists, corrupt, invalid, not_found, stale,
     unauthorized,
 };
-use store::{PageRequest, PageResponse};
+use store::{PageRequest, PageResponse, PageRows};
 
 use crate::history;
 use crate::markdown::{self, Names, Node};
@@ -18,7 +18,7 @@ use crate::state::{
 use crate::text::{self, Misfit};
 use crate::{
     BlockEdit, BlockId, Change, Event, KEPT_FOR_THE_FRAME_ANCHOR_WINDOW, Kind, Listed, Marked,
-    Page, PageBlock, PageId, Place, Since, Splice, Style, TITLE, notes, order,
+    Page, PageBlock, PageId, Place, Since, Splice, Style, TITLE, Titled, notes, order,
 };
 
 pub(crate) fn misfit(misfit: Misfit) -> Error {
@@ -767,6 +767,19 @@ pub(crate) fn pages(
         items: listed.items.into_iter().flatten().collect(),
         next: listed.next,
     })
+}
+
+pub(crate) fn titles(
+    ctx: &QueryCtx,
+    place: &Place,
+    list: &PageRequest,
+) -> Result<PageRows<Titled>, Error> {
+    let listed = pages(ctx, place, list)?;
+    let titled = listed.map(|listed| Titled {
+        page: listed.page.id,
+        title: listed.title,
+    });
+    Ok(titled.into())
 }
 
 pub(crate) fn pages_of(

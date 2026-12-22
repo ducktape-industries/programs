@@ -11,7 +11,6 @@ pub(crate) struct Resident {
     pub key: Key,
     pub feet: Point,
     pub name: String,
-    pub actions: Vec<(String, Talk)>,
 }
 impl Resident {
     pub fn target(&self) -> Target {
@@ -22,9 +21,6 @@ impl Resident {
     }
 }
 impl Town {
-    /// Verified membership, not a sampled/rendered pose, owns presence.
-    /// Keep the resident/cache/seat intact while its owner walks; suppress
-    /// only ambient paint and nearby actions so departure needs no reload.
     pub(crate) fn resident_is_walking(&self, key: &Key) -> bool {
         let Key::Agent(account) = key;
         self.runtime.controller.as_ref().is_some_and(|controller| {
@@ -36,7 +32,7 @@ impl Town {
         })
     }
 
-    pub(crate) fn refresh_proximity(&mut self) {
+    pub(crate) fn refresh_proximity(&mut self, cx: &mut Context<Self>) {
         let local = self.runtime.visible
             && !self.runtime.failed
             && self.runtime.session.connected
@@ -63,7 +59,9 @@ impl Town {
             .filter(|r| !self.resident_is_walking(&r.key))
             .map(Resident::target)
             .collect::<Vec<_>>();
-        self.runtime.proximity.update(feet, &targets);
+        if self.runtime.proximity.update(feet, &targets) {
+            self.read_bound(cx);
+        }
     }
 
     pub(crate) fn talk_to(
@@ -87,7 +85,7 @@ impl Town {
             .max(self.runtime.last_at);
         self.runtime.last_at = at;
         self.refresh(at, cx);
-        self.refresh_proximity();
+        self.refresh_proximity(cx);
         if self.runtime.proximity.selected() != Some(key) {
             return;
         }
@@ -96,7 +94,7 @@ impl Town {
             .residents
             .iter()
             .find(|r| &r.key == key)
-            .and_then(|r| r.actions.iter().find(|(_, candidate)| candidate == action))
+            .and_then(|r| (self.actions(r).into_iter()).find(|(_, candidate)| candidate == action))
             .and_then(|(_, action)| {
                 action.link(&self.runtime.session.chain_id, self.runtime.session.account)
             });

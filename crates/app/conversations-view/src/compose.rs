@@ -84,8 +84,10 @@ impl Conversation {
         let Some(names) = self.names.ready() else {
             return Vec::new();
         };
-        let afar = (self.room.as_ref()).map_or(&[][..], |room| room.afar_offered());
-        let people = crate::names::mention_choices(names, afar)
+        let afar = (self.room.as_ref())
+            .map(|room| room.afar.clone())
+            .unwrap_or_default();
+        let people = crate::names::mention_choices(names, &afar)
             .into_iter()
             .map(|choice| MentionChoice {
                 token: mention_token(&choice.principal),
@@ -289,7 +291,6 @@ impl Conversation {
                         if closes {
                             chat.menu = None;
                         }
-                        chat.refresh(cx);
                     }
 
                     Sent::Refused(said) => {
@@ -363,26 +364,14 @@ impl Conversation {
         if legacy {
             self.check_deliveries(cx);
         }
-        let settled = match item {
-            Ok(view::methods::Held::Now { holding, ended }) => {
-                for draft in self.drafts.values_mut() {
-                    draft.held(&holding, &ended);
+        for draft in self.drafts.values_mut() {
+            match &item {
+                Ok(view::methods::Held::Now { holding, ended }) => draft.held(holding, ended),
+                Ok(view::methods::Held::Ended(end)) => {
+                    draft.ended(end);
                 }
-                !ended.is_empty()
+                Err(_) => draft.holds_nothing(),
             }
-            Ok(view::methods::Held::Ended(end)) => {
-                let mut drafts = self.drafts.values_mut();
-                drafts.any(|draft| draft.ended(&end))
-            }
-            Err(_) => {
-                for draft in self.drafts.values_mut() {
-                    draft.holds_nothing();
-                }
-                false
-            }
-        };
-        if settled {
-            self.refresh(cx);
         }
         cx.notify();
     }

@@ -48,18 +48,21 @@ pub(crate) fn put(net: &Network, path: &str, bytes: &[u8]) -> Change {
     }
 }
 
+pub(crate) fn head(net: &Network) -> Option<files::BlobId> {
+    match net.query(files::PROGRAM, &files::Query::Head) {
+        Ok(files::Reply::Head(head)) => head.map(|row| row.id),
+        other => panic!("files answers its head: {other:?}"),
+    }
+}
+
 pub(crate) fn commit(
     net: &Network,
     who: u64,
     message: &str,
     changes: Vec<Change>,
 ) -> files::BlobId {
-    let head = match net.query(files::PROGRAM, &files::Query::Head) {
-        Ok(files::Reply::Head(head)) => head,
-        other => panic!("files answers its head: {other:?}"),
-    };
     let op = Op::Commit {
-        base: head.map(|row| row.id),
+        base: head(net),
         message: message.into(),
         changes,
     };
@@ -198,8 +201,8 @@ pub(crate) fn guard_at(net: &Network, path: &str) -> (Option<String>, Option<own
     (at, policy.map(|policy| policy.write))
 }
 
-pub(crate) fn file() -> files::Node {
-    files::Node::File {
+pub(crate) fn file() -> files::NodeRow {
+    files::NodeRow::File {
         file: files::BlobId::Sha256([0; 32]),
         size: 0,
         exec: false,

@@ -35,8 +35,8 @@ their own draft, and a refused edit offers Restore in its composer.
 A view that owns a place (pages-view for a block, chat-view for a room) draws its conversation by
 embedding this view at the place's conversations link. Framed, the view draws the conversation
 with no header of its own and the embedder draws whatever surrounds it. Opened in a pane of its
-own, it names the conversation by the label its program gives, with no Back, and reads that label
-again on each block of that program that touches it, so a rename shows as it lands.
+own, it names the conversation by the label its program gives, with no Back, and follows that
+label, so a rename shows as it lands.
 
 In a frame that flows in its embedder's page (`FrameLayout::Flow`, from a host at wire level 63), the
 view sets its rows out whole: every list is as tall as its rows (`ListFit::Whole`), none keeps a
@@ -118,8 +118,8 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   main row at the foot, the loaded roots' replies are read with it; the revision of the rooms it names (0 names none);
   the revision of what its seal opens; the revision of the accessories it draws beside messages
   (0 offers none). An embedder's frame carries these as bytes. A field appended here changes no
-  input of the app host's: its render tests draw frames of their own, kept in
-  app `crates/host/src/render/tests/trees/` (`pages-comments-open` holds these), which an app change
+  input of the app host's: its render tests draw frames of their own, kept in the app
+  repository beside its render tests (the tree `pages-comments-open` holds these), which an app change
   replaces when the host's tests need a newer frame.
 - A frame whose address names a thread draws that thread alone: its root, kept from conversations'
   `Thread` answer with the replies, then its replies and reply field. Its list fills the frame and
@@ -166,7 +166,7 @@ prefix it knows, so an embedder and this view on different Sets still read each 
 
 A bare link to a message on this network is drawn as the view SDK's link card, as any bare link
 is, titled by the name its place's program gives the place (conversations `PlaceLabel`: a page's
-block reads as its first line; read again on each block of that program that touches it), captioned by the message's author and text as it reads now
+block reads as its first line; followed while the card shows), captioned by the message's author and text as it reads now
 (`Quotes`), and opened, when its words are pressed, at the place's own link where the program gives one (a block opens its
 page at the block).
 
@@ -189,7 +189,8 @@ files, the proposal it carries, who reacted to it) reads it from there.
 and where its list stood) and `Room::closed` each thread closed in the open one, whole. Neither
 stands a question, so a conversation the reader left, or one in a frame its embedder hides, costs
 the node nothing. Coming back draws what is held at once, before any answer. Another reader starts
-with neither.
+with neither. A link that drops and comes back is the same reader of the same network: what stands
+goes on standing, and nothing is asked again but what was refused.
 
 Every page of messages is read as conversations' `Reread`, naming the rows held (`RowsHeld`): the
 answer carries only the rows that are new or are answered differently, so an edit, a deletion or a
@@ -197,22 +198,19 @@ reaction made while the reader was away shows, and a message received once does 
 The standing questions (`questions.rs`) ask the same way over the rows held as they stand, and put
 each later answer together over those. A question names what was held when it was asked for as long
 as it stands, so each later answer carries every row changed since then, not the newest change
-alone. A new read that may meet a held row takes `rows_held`; one that asks past them, for older or
-newer rows, names none.
+alone. It asks the rows held and a screenful past them, and is asked anew once an older page or more
+new rows than that screenful move what it must cover. A new read that may meet a held row takes
+`rows_held`; one that asks past them, for older or newer rows, names none.
+
+The view names no table of any program. What it shows is what a question answered, and the node says
+when that answer has moved (view SDK README, "What changed"), so a program that keeps a fact
+elsewhere from one version to the next moves nothing here.
 
 In the open conversation, rows more than two screenfuls from where the reader stands go as they
 scroll, and a room followed at its tail holds a window off its head however much lands. A thread
 the reader opened keeps its root and the rows between it and the window; a comment list's replies
-keep no row.
-
-The network's names, pictures, agents' answer lists and custom emoji are read once for a network,
-and after that only what a block wrote: an account written is read alone and put in its place
-(`conversations_contract::view::Accounts`). A link that drops and comes back reads nothing again, since it
-is the same reader of the same network.
-
-What the view hears is what it shows (`watch.rs`): the open conversation's own rows, each quoted
-message's own row (`quoting.rs`), and the names and custom emoji. A message anywhere else reaches
-it not at all, so an open view costs the line what is written in its own conversation.
+keep no row. The network's names, pictures, agents' answer lists and custom emoji are one followed
+answer each, for the session.
 
 The recent reactions (`emoji`, a list of texts) and the skin tone (`tone`, a number) follow the
 reader across the account's approved devices: the view keeps them in its program's personal
@@ -222,8 +220,9 @@ changed list replaces the shown one without reacting or moving the open conversa
 
 The view remembers an attachment’s file object id under its snapshot and full path in the
 host’s per-network, per-account view store. On a miss it asks conversations (`Attached`),
-then files (`Stat`) if the message holds no object. Only a match at the recorded snapshot
-is kept, never a sealed file’s wrapped object or a different version found at the head
+then files if the message holds no object: `Stat` at the recorded snapshot, then `Entries` for
+what the path holds now. Until a file is found those answers are followed, so one that lands later
+shows by itself. Only a match at the recorded snapshot is kept, never a sealed file’s wrapped object or a different version found at the head
 when files has pruned that snapshot. The object and chunks still come from the host’s
 blob store, not a second copy. Reads belong to the individual attachments in the open
 window and drafts: one waiting for the network does not hold up any other.

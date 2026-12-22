@@ -2,17 +2,27 @@
 //! typed (`store::KeyCodec`: integers big-endian, strings and principals NUL-terminated, so names
 //! list by name), values borsh; a tuple key scans by its leading elements.
 use ::program::{Error, QueryCtx, not_found};
-pub(crate) use chat_contract::{
-    CHANNEL_META, CHANNELS, DELIVERED_OVER, DELIVERIES, JoinWalk, MEMBERS, OPENED, OPENED_NOTED,
-    PEERS, SEAT_COUNTS, UNTAKEN,
-};
+pub(crate) use chat_contract::{CHANNELS, ChannelId};
+use std::collections::BTreeMap;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-use crate::ChannelRow;
-use store::Item;
+use store::{Item, Map, Set};
 
+use crate::{ChannelRow, MemberRow, Peer, Principal};
+
+pub const OPENED: Set<ChannelId> = Set::new("open/");
+pub const OPENED_NOTED: Item<JoinWalk> = Item::new("open-noted");
+pub const CHANNEL_META: Map<ChannelId, BTreeMap<String, String>> = Map::new("channel-meta/");
+pub const MEMBERS: Map<(ChannelId, Principal), MemberRow> = Map::new("member/");
+pub const SEAT_COUNTS: Map<ChannelId, u64> = Map::new("seat-count/");
 pub const JOINED_EVERYONE: Item<JoinWalk> = Item::new("joined-everyone");
+
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Clone, Debug, PartialEq, Eq)]
+pub enum JoinWalk {
+    After(Vec<u8>),
+    Done,
+}
 
 pub const UNJOINED: Item<Unjoin> = Item::new("unjoined-uninvolved");
 pub const UNJOINED_REVOKED: Item<Unjoin> = Item::new("unjoined-revoked");
@@ -24,6 +34,12 @@ pub struct Unjoin {
     pub after: Option<Vec<u8>>,
     pub done: bool,
 }
+
+pub const PEERS: Map<ChannelId, Peer> = Map::new("linked/");
+pub const DELIVERIES: Map<(ChannelId, String), crate::PeerDelivery> = Map::new("delivery/");
+pub const DELIVERED_OVER: Map<(ChannelId, String), crate::LinkId> = Map::new("delivered-over/");
+pub const UNTAKEN: Map<(ChannelId, String, Vec<u8>), (crate::LinkId, abi::Refusal)> =
+    Map::new("untaken/");
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     CHANNELS.table(),

@@ -131,7 +131,8 @@ pub(crate) fn showing(
             design::waiting("approvals-reading", words::READING, theme).into_any_element()
         }
         Loadable::Failed(refusal) => {
-            let retry = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.changed(cx));
+            let retry =
+                cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.read_again(cx));
             design::refused("approval", design::sentence(refusal), ladder, theme, retry)
                 .into_any_element()
         }

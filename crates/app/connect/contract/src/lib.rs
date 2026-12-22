@@ -1,11 +1,9 @@
 //! The `connect` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
 pub mod examples;
-mod state;
 
 pub use ::program::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use state::{CLIENTS, GENERATION, REQUESTS, TOKENS};
 
 pub const PROGRAM: &str = "ducktape-industries/connect";
 
@@ -173,15 +171,12 @@ pub enum Op {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Client(Option<ClientRow>))]
-    #[reads(CLIENTS)]
     #[tool_query(description = "A client registered by dynamic registration: its name and redirect URIs; null for none.", example = crate::examples::client)]
     Client { id: String } = 0,
     #[ask(Reply::Request(Option<Box<RequestRow>>))]
-    #[reads(REQUESTS)]
     #[tool_query(description = "A connection request: its client, the host its card shows, its user, the agent asked for, its approval's number, and whether it waits, was approved for an account, or is closed; null for none.", example = crate::examples::request_of)]
     Request { id: u64 } = 1,
     #[ask(Reply::Token(Option<TokenView>))]
-    #[reads(TOKENS, GENERATION)]
     #[tool_query(description = "The account, client and resource a live access token connects, by the token's SHA-256 hash, asked by the node that took its request; null for a refresh token, a revoked one, one its account's disconnect voided, or any token another node or an unsigned query asks for.", example = crate::examples::token)]
     Token { hash: Vec<u8> } = 2,
 }

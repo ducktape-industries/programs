@@ -1,11 +1,12 @@
 //! Typed reads of conversations. Every list takes a `PageRequest` and answers a
 //! `PageResponse`; `next` is the cursor of the page after it.
-use chat_contract::{PageRequest, PageResponse, Principal};
+use chat_contract::{PageRequest, Principal};
 use conversations_contract::reread::RowsHeld;
-use conversations_contract::view::Accounts;
-use conversations_contract::{MsgRow, RowNow, Rows};
+use conversations_contract::view::Names;
+use conversations_contract::{MsgRow, RowHeld, RowNow, Rows};
 use identity_contract::Ownership;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 use view::prelude::*;
 
 use crate::Reactors;
@@ -25,24 +26,115 @@ fn every(after: Option<Vec<u8>>) -> PageRequest {
     }
 }
 
-async fn page_over(
-    host: &Host,
-    read: Rows,
-    held: &RowsHeld,
-) -> Result<(Option<MsgRow>, PageResponse<MsgRow>), Error> {
-    let asked = conversations_contract::ask::Reread {
-        read,
-        held: held.named(),
-    };
-    put_together(host.query(asked).await?, held)
+/// Rows a reader still has, each named once however often a question over them is asked.
+pub(crate) struct Held {
+    rows: RowsHeld,
+    named: Vec<RowHeld>,
 }
 
-pub(crate) fn put_together(
-    (root, rows): (Option<RowNow>, PageResponse<RowNow>),
-    held: &RowsHeld,
-) -> Result<(Option<MsgRow>, PageResponse<MsgRow>), Error> {
-    let root = root.map(|root| held.row(root)).transpose()?;
-    Ok((root, rows.try_map(|row| held.row(row))?))
+impl From<RowsHeld> for Held {
+    fn from(rows: RowsHeld) -> Self {
+        let named = rows.named();
+        Held { rows, named }
+    }
+}
+
+/// Messages as conversations answers them: a thread's root, the rows and the cursor past them.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Page<Row> {
+    pub(crate) root: Option<Row>,
+    pub(crate) rows: Vec<Row>,
+    pub(crate) next: Option<Vec<u8>>,
+}
+
+impl Held {
+    pub(crate) fn put(&self, page: Page<RowNow>) -> Result<Page<MsgRow>, Error> {
+        let row = |now| self.rows.row(now);
+        let rows = (page.rows.into_iter())
+            .map(row)
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Page {
+            root: page.root.map(row).transpose()?,
+            rows: sorted(rows),
+            next: page.next,
+        })
+    }
+}
+
+pub(crate) async fn read(
+    host: Host,
+    mut read: Rows,
+    held: Rc<Held>,
+    pages: usize,
+) -> Result<Page<RowNow>, Error> {
+    let mut whole = Page {
+        root: None,
+        rows: Vec::new(),
+        next: None,
+    };
+    for _ in 0..pages {
+        let asked = conversations_contract::ask::Reread {
+            read: read.clone(),
+            held: held.named.clone(),
+        };
+        let (root, page) = host.query(asked).await?;
+        whole.root = root;
+        whole.rows.extend(page.items);
+        whole.next = page.next;
+        let (Rows::Thread { page, .. }, Some(next)) = (&mut read, &whole.next) else {
+            break;
+        };
+        page.after = Some(next.clone());
+    }
+    Ok(whole)
+}
+
+pub(crate) async fn once(host: Host, asked: Rows, held: RowsHeld) -> Result<Page<MsgRow>, Error> {
+    let held = Rc::new(Held::from(held));
+    held.put(read(host, asked, held.clone(), 1).await?)
+}
+
+pub(crate) fn timeline(
+    channel_id: &str,
+    viewer: Vec<Principal>,
+    (from, before): (u64, Option<u64>),
+    limit: usize,
+) -> Rows {
+    Rows::Between {
+        at: crate::place::address(channel_id),
+        viewer,
+        from,
+        before,
+        limit: limit as u64,
+    }
+}
+
+pub(crate) fn around(channel_id: &str, seq: u64, viewer: Vec<Principal>, limit: usize) -> Rows {
+    Rows::Around {
+        at: crate::place::address(channel_id),
+        seq,
+        viewer,
+        page: page(None, limit),
+    }
+}
+
+pub(crate) fn span(channel_id: &str, viewer: Vec<Principal>, (first, last): (u64, u64)) -> Rows {
+    let width = usize::try_from(last - first + 1).unwrap_or(usize::MAX);
+    around(channel_id, first.midpoint(last), viewer, width)
+}
+
+pub(crate) fn thread_page(
+    channel_id: &str,
+    root_seq: u64,
+    viewer: Vec<Principal>,
+    after: Option<Vec<u8>>,
+) -> Rows {
+    Rows::Thread {
+        resource: crate::place::resource(channel_id),
+        root_seq,
+        viewer,
+        page: every(after),
+    }
 }
 
 pub(crate) async fn tagged(
@@ -69,6 +161,21 @@ pub(crate) async fn emojis(host: Host) -> Result<Vec<conversations_contract::Emo
         .await
 }
 
+pub(crate) async fn saved(
+    host: Host,
+    account: u64,
+    channel_id: String,
+) -> Result<BTreeSet<u64>, Error> {
+    let seqs = host
+        .query_all(|after| conversations_contract::ask::SavedIn {
+            account,
+            resource: crate::place::resource(&channel_id),
+            page: every(after),
+        })
+        .await?;
+    Ok(seqs.into_iter().collect())
+}
+
 pub(crate) async fn stored(host: Host) -> Result<conversations_contract::view::Stored, Error> {
     let names = host
         .query_all(|after| conversations_contract::ask::Renamed { page: every(after) })
@@ -76,39 +183,29 @@ pub(crate) async fn stored(host: Host) -> Result<conversations_contract::view::S
     Ok(conversations_contract::view::Stored::of(names))
 }
 
-pub(crate) async fn roots(
-    host: Host,
-    channel_id: String,
-    viewer: Vec<Principal>,
-    below: Option<u64>,
-    limit: usize,
-    stored: conversations_contract::view::Stored,
-    held: RowsHeld,
-) -> Result<(Vec<MsgRow>, bool), Error> {
-    let ask = |asked: conversations_contract::ask::Roots| {
-        let (host, held) = (&host, &held);
-        async move {
-            let conversations_contract::ask::Roots { at, viewer, page } = asked;
-            let read = Rows::Roots { at, viewer, page };
-            Ok(page_over(host, read, held).await?.1)
-        }
-    };
-    let at = crate::place::address(&channel_id);
-    let kept = stored.address(&at).root_key();
-    let below = below.map(|seq| ::conversations_contract::roots_below(&kept, seq));
-    ::conversations_contract::view::roots(ask, at, viewer, below, limit, limit as u64).await
-}
-
 pub(crate) const KEPT_ROSTER: &str = "roster";
 
-pub(crate) async fn accounts(host: Host, held: Option<Accounts>) -> Result<Accounts, Error> {
+/// Every account identity lists, and what each is called here.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Roster {
+    pub(crate) accounts: Vec<identity_contract::Account>,
+    pub(crate) names: Names,
+}
+
+pub(crate) async fn roster(host: Host) -> Result<Roster, Error> {
+    let accounts = host
+        .query_all(|after| identity_contract::ask::List {
+            page: identity_contract::PageRequest {
+                after,
+                ..identity_contract::PageRequest::every()
+            },
+        })
+        .await?;
     let links = host.clone();
-    Accounts::read(
-        move |ask| host.query(ask),
-        move |ask| links.query(ask),
-        held,
-    )
-    .await
+    let names =
+        ::conversations_contract::view::named(accounts.clone(), move |ask| links.query(ask))
+            .await?;
+    Ok(Roster { accounts, names })
 }
 
 pub(crate) async fn ownerships(host: Host) -> Result<BTreeMap<u64, Ownership>, Error> {
@@ -121,20 +218,6 @@ pub(crate) async fn ownerships(host: Host) -> Result<BTreeMap<u64, Ownership>, E
         })
         .await?;
     Ok(narrowed.into_iter().collect())
-}
-
-pub(crate) async fn reactors(
-    host: Host,
-    channel_id: String,
-    seqs: Vec<u64>,
-) -> Result<Reactors, Error> {
-    Ok(reactors_of(
-        host.query(conversations_contract::ask::Reactors {
-            resource: crate::place::resource(&channel_id),
-            seqs,
-        })
-        .await?,
-    ))
 }
 
 pub(crate) fn reactors_of(chosen: Vec<conversations_contract::ReactedBy>) -> Reactors {
@@ -160,26 +243,8 @@ pub(crate) async fn in_timeline(
     .await
 }
 
-async fn rows_around(
-    host: Host,
-    channel_id: &str,
-    seq: u64,
-    viewer: Vec<Principal>,
-    limit: usize,
-    held: RowsHeld,
-) -> Result<Vec<MsgRow>, Error> {
-    let read = Rows::Around {
-        at: crate::place::address(channel_id),
-        seq,
-        viewer,
-        page: page(None, limit),
-    };
-    let (_, rows) = page_over(&host, read, &held).await?;
-    Ok(rows.items)
-}
-
 // A screenful on each side of `seq`: the pane fills wherever the row is drawn in it.
-pub(crate) async fn around(
+pub(crate) async fn landing(
     host: Host,
     channel_id: String,
     seq: u64,
@@ -187,7 +252,8 @@ pub(crate) async fn around(
     screenful: usize,
     held: RowsHeld,
 ) -> Result<Vec<MsgRow>, Error> {
-    let rows = rows_around(host, &channel_id, seq, viewer, 2 * screenful, held).await?;
+    let rows = around(&channel_id, seq, viewer, 2 * screenful);
+    let rows = once(host, rows, held).await?.rows;
     let present = rows.iter().any(|row| row.seq == seq);
     if !present {
         return Err(Error::new(
@@ -195,7 +261,7 @@ pub(crate) async fn around(
             "The linked message is unavailable.",
         ));
     }
-    Ok(sorted(rows))
+    Ok(rows)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -217,27 +283,13 @@ pub(crate) async fn beside(
         Side::Older => seq.saturating_sub(half + 1),
         Side::Newer => seq.saturating_add(half + 1),
     };
-    let nothing = RowsHeld::default();
-    let rows = rows_around(host, &channel_id, centre, viewer, screenful, nothing).await?;
+    let rows = around(&channel_id, centre, viewer, screenful);
+    let rows = once(host, rows, RowsHeld::default()).await?.rows;
     let past = |row: &MsgRow| match side {
         Side::Older => row.seq < seq,
         Side::Newer => row.seq > seq,
     };
-    Ok(sorted(rows.into_iter().filter(past).collect()))
-}
-
-pub(crate) async fn span(
-    host: Host,
-    channel_id: String,
-    (first, last): (u64, u64),
-    viewer: Vec<Principal>,
-    held: RowsHeld,
-) -> Result<Vec<MsgRow>, Error> {
-    let width = usize::try_from(last - first + 1).unwrap_or(usize::MAX);
-    let centre = first.midpoint(last);
-    let rows = rows_around(host, &channel_id, centre, viewer, width, held).await?;
-    let held = |row: &MsgRow| (first..=last).contains(&row.seq);
-    Ok(sorted(rows.into_iter().filter(held).collect()))
+    Ok(rows.into_iter().filter(past).collect())
 }
 
 pub(crate) async fn newer(
@@ -249,54 +301,15 @@ pub(crate) async fn newer(
     let missing = head.saturating_sub(newest_held);
     let centre = newest_held + 1 + missing / 2;
     let width = usize::try_from(missing).unwrap_or(usize::MAX);
-    let nothing = RowsHeld::default();
-    let rows = rows_around(host, &channel_id, centre, viewer, width, nothing).await?;
+    let rows = around(&channel_id, centre, viewer, width);
+    let rows = once(host, rows, RowsHeld::default()).await?.rows;
     let past = |row: &MsgRow| row.seq > newest_held;
-    Ok(sorted(rows.into_iter().filter(past).collect()))
+    Ok(rows.into_iter().filter(past).collect())
 }
 
-pub(crate) fn sorted(mut rows: Vec<MsgRow>) -> Vec<MsgRow> {
+fn sorted(mut rows: Vec<MsgRow>) -> Vec<MsgRow> {
     rows.sort_by_key(|row| row.seq);
     rows
-}
-
-pub(crate) fn replies_after(
-    stored: &conversations_contract::view::Stored,
-    channel_id: &str,
-    root_seq: u64,
-    seq: u64,
-) -> Vec<u8> {
-    let kept = stored.resource(&crate::place::resource(channel_id));
-    ::conversations_contract::replies_after(&kept.key(), root_seq, seq)
-}
-
-pub(crate) async fn thread(
-    host: Host,
-    channel_id: String,
-    root_seq: u64,
-    viewer: Vec<Principal>,
-    after: Option<Vec<u8>>,
-    held: RowsHeld,
-) -> Result<ThreadPage, Error> {
-    let read = Rows::Thread {
-        resource: crate::place::resource(&channel_id),
-        root_seq,
-        viewer,
-        page: every(after),
-    };
-    let (root, replies) = page_over(&host, read, &held).await?;
-    Ok(ThreadPage {
-        root,
-        replies: sorted(replies.items),
-        next: replies.next,
-    })
-}
-
-/// A thread as conversations answers it: its root, a page of its replies and the cursor past them.
-pub(crate) struct ThreadPage {
-    pub(crate) root: Option<MsgRow>,
-    pub(crate) replies: Vec<MsgRow>,
-    pub(crate) next: Option<Vec<u8>>,
 }
 
 pub(crate) async fn text_hits(
@@ -316,18 +329,4 @@ pub(crate) async fn text_hits(
         })
         .await?;
     Ok((found.items, found.next))
-}
-
-pub(crate) async fn busy(
-    host: Host,
-    channel_id: String,
-    thread: Option<u64>,
-    for_account: u64,
-) -> Result<Option<conversations_contract::Holder>, Error> {
-    let asked = conversations_contract::ask::Busy {
-        resource: crate::place::resource(&channel_id),
-        thread,
-        for_account,
-    };
-    host.query(asked).await
 }

@@ -1,9 +1,7 @@
 //! Message references retain no source text; previews are reader-scoped query results.
 use std::collections::BTreeMap;
 
-use conversations_contract::tables::{ACCESS, FOLLOWING, MESSAGES};
-use conversations_contract::{Block, Contract as Conversations, Mark, MsgRow, Span};
-use program::Reads;
+use conversations_contract::{Block, Mark, MsgRow, Span};
 use view::FontWeight;
 use view::prelude::*;
 
@@ -13,30 +11,14 @@ use crate::{Conversation, Pane, composer::Target, links};
 pub(crate) struct Quotes {
     wanted: Vec<(String, u64)>,
     rows: BTreeMap<(String, u64), Option<MsgRow>>,
-    generation: u64,
-    pending: bool,
-    refresh: bool,
-    feed: Option<Task<()>>,
+    followed: Option<view::Task<()>>,
 }
 
 pub(crate) const QUOTED_SOURCE: &str = "-quoted-source";
 
 impl Quotes {
-    pub(crate) fn clear(&mut self) {
-        self.invalidate();
-        self.rows.clear();
-        self.wanted.clear();
-        self.feed = None;
-    }
-
     pub(crate) fn row(&self, source: &(String, u64)) -> Option<Option<&MsgRow>> {
         self.rows.get(source).map(Option::as_ref)
-    }
-
-    fn invalidate(&mut self) {
-        self.generation = self.generation.wrapping_add(1);
-        self.pending = false;
-        self.refresh = true;
     }
 }
 
@@ -160,32 +142,6 @@ impl Conversation {
         cx.notify();
     }
 
-    /// The messages quoted here, and no other: each by its own row, and who may read it.
-    pub(crate) fn follow_quotes(&mut self, cx: &mut Context<Self>) {
-        if self.quotes.wanted.is_empty() {
-            self.quotes.feed = None;
-            return;
-        }
-        let mut rows = Vec::new();
-        for (resource, seq) in quoted(&self.quotes.wanted) {
-            let key = self.stored.resource(&resource).key();
-            rows.extend([
-                ACCESS.under(&key),
-                FOLLOWING.under(&key),
-                MESSAGES.under(&(key, seq)),
-            ]);
-        }
-        let reads: Vec<&dyn Reads> = rows.iter().map(|under| under as &dyn Reads).collect();
-        let feed = cx.follow_reads::<Conversations>(&reads, |chat, change, cx| match change {
-            Ok(_) => {
-                chat.quotes.refresh = true;
-                chat.read_quotes(cx);
-            }
-            Err(refusal) => cx.log_refused("the quoted messages' live heads", &refusal),
-        });
-        self.quotes.feed = Some(feed);
-    }
-
     pub(crate) fn quote_spans(&self) -> BTreeMap<(String, u64), Vec<Span>> {
         self.quotes
             .rows
@@ -238,10 +194,10 @@ impl Conversation {
             .collect();
         wanted.sort();
         wanted.dedup();
-        let others_wanted = wanted != self.quotes.wanted;
-        if others_wanted {
-            self.quotes.clear();
-            self.quotes.wanted = wanted.clone();
+        if wanted != self.quotes.wanted {
+            self.quotes.rows.retain(|source, _| wanted.contains(source));
+            self.quotes.wanted = wanted;
+            self.quotes.followed = None;
         }
         for draft in self.drafts.values_mut() {
             draft.quote_preview = draft
@@ -259,70 +215,48 @@ impl Conversation {
                     )
                 });
         }
-        if others_wanted {
+        let settled = self.quotes.wanted.is_empty() || self.quotes.followed.is_some();
+        if !settled {
             self.follow_quotes(cx);
         }
-        let settled = wanted.is_empty()
-            || self.quotes.pending
-            || (!self.quotes.refresh
-                && wanted
-                    .iter()
-                    .all(|source| self.quotes.rows.contains_key(source)));
-        if settled {
-            return;
-        }
-        self.read_quotes(cx);
     }
 
-    fn read_quotes(&mut self, cx: &mut Context<Self>) {
-        if self.quotes.pending {
-            return;
-        }
-        self.quotes.refresh = false;
-        self.quotes.pending = true;
+    fn follow_quotes(&mut self, cx: &mut Context<Self>) {
         let wanted = self.quotes.wanted.clone();
-        let generation = self.quotes.generation;
-        let host = cx.host();
-        let one_read_for_every_quote = wanted.len() as u64;
-        cx.land(
-            async move {
-                host.query_all(move |after| conversations_contract::ask::Quotes {
-                    sources: quoted(&wanted),
-                    page: chat_contract::PageRequest::resume(after, one_read_for_every_quote),
-                })
-                .await
+        let sources = quoted(&wanted);
+        let limit = wanted.len() as u64;
+        let read = cx.keep(
+            move |_, reading| {
+                let (host, sources) = (reading.host(), sources.clone());
+                async move {
+                    host.query_all(move |after| conversations_contract::ask::Quotes {
+                        sources: sources.clone(),
+                        page: chat_contract::PageRequest::resume(after, limit),
+                    })
+                    .await
+                }
             },
             move |chat, read, cx| {
-                if chat.quotes.generation != generation {
-                    return;
+                if let Err(refusal) = &read {
+                    cx.log_refused("the quoted messages", refusal);
                 }
-                chat.quotes.pending = false;
-                let rows: BTreeMap<_, _> = match read {
-                    Ok(rows) => (chat.quotes.wanted.iter())
-                        .map(|source| {
-                            let resource = crate::place::resource(&source.0);
-                            let answered = (rows.iter()).find(|((quoted, seq), _)| {
-                                (*quoted == resource) & (*seq == source.1)
-                            });
-                            (source.clone(), answered.and_then(|(_, row)| row.clone()))
-                        })
-                        .collect(),
-                    Err(_) => (chat.quotes.wanted.iter().cloned())
-                        .map(|source| (source, None))
-                        .collect(),
+                let read = read.unwrap_or_default();
+                let row = |(room, seq): &(String, u64)| {
+                    let resource = crate::place::resource(room);
+                    let answered =
+                        (read.iter()).find(|((quoted, at), _)| *quoted == resource && at == seq);
+                    answered.and_then(|(_, row)| row.clone())
                 };
-                let rows_moved = chat.quotes.rows != rows;
-                chat.quotes.rows = rows;
-                let written_while_reading = chat.quotes.refresh;
-                if written_while_reading {
-                    chat.read_quotes(cx);
-                }
-                if rows_moved {
+                let rows: BTreeMap<_, _> = (wanted.iter())
+                    .map(|source| (source.clone(), row(source)))
+                    .collect();
+                if chat.quotes.rows != rows {
+                    chat.quotes.rows = rows;
                     cx.notify();
                 }
             },
-        )
-        .detach();
+        );
+        self.quotes.followed = Some(read);
     }
 }
 

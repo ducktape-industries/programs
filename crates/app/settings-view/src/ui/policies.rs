@@ -508,7 +508,7 @@ fn party_id(party: &Party) -> String {
 }
 
 fn items(view: &Settings, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
-    let said = match &view.policy_items {
+    let said = match &*view.policy_items {
         Loadable::Ready(count) | Loadable::Reloading(count, _) => format!(
             "On it now: {}.",
             design::plural(*count as u64, "item", "items")

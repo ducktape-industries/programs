@@ -93,7 +93,6 @@ pub struct TestAppContext {
     ticks: u64,
     fields: HashMap<Vec<wire::ElementIdWire>, HostField>,
     text_revision: u64,
-    edits: Vec<(u64, wire::Edit)>,
     viewport: Option<(f32, f32)>,
     rem: Option<f32>,
     sensors: HashMap<Vec<wire::ElementIdWire>, [f32; 4]>,
@@ -111,6 +110,35 @@ struct HostField {
     marks: Vec<wire::TextMark>,
     view_marks: Vec<wire::TextMark>,
     view_revision: u64,
+    edits: Vec<(u64, wire::Edit)>,
+}
+
+impl HostField {
+    fn edits_after(&self, revision: u64) -> impl Iterator<Item = wire::Edit> + '_ {
+        let after = self.edits.iter().filter(move |(at, _)| *at > revision);
+        after.map(|(_, edit)| *edit)
+    }
+
+    fn change(
+        &mut self,
+        revision: &mut u64,
+        edit: Option<wire::Edit>,
+        cursor: wire::TextRange,
+    ) -> wire::TextChange {
+        *revision += 1;
+        self.edits.extend(edit.map(|edit| (*revision, edit)));
+        let marks = self.marks.iter().filter(|mark| mark.mark.reported());
+        wire::TextChange {
+            generation: self.generation,
+            revision: *revision,
+            edit,
+            text: self.text.clone(),
+            cursor,
+            preedit: None,
+            tokens: self.tokens.clone(),
+            marks: Some(marks.cloned().collect()),
+        }
+    }
 }
 
 /// The window a test host opens a view in, until a test resizes it: a
@@ -368,6 +396,7 @@ impl TestAppContext {
                         marks: marks.to_vec(),
                         view_marks: marks.to_vec(),
                         view_revision: *revision,
+                        edits: Vec::new(),
                     };
                     shown.push((super::authored_path(chain), frame, *cursor, *on_change));
                 }
@@ -376,15 +405,11 @@ impl TestAppContext {
         }
         let mut held = std::mem::take(&mut self.fields);
         let mut told = Vec::new();
-        for (path, frame, cursor, on_change) in shown {
+        for (path, mut frame, cursor, on_change) in shown {
             let field = match held.remove(&path) {
                 Some(mut held) if held.generation == frame.generation => {
                     if held.view_marks != frame.view_marks {
-                        let since = self
-                            .edits
-                            .iter()
-                            .filter(|(at, _)| *at > frame.view_revision)
-                            .map(|(_, edit)| *edit);
+                        let since = held.edits_after(frame.view_revision);
                         held.marks = wire::carry_marks(&frame.view_marks, since);
                         held.view_marks = frame.view_marks;
                     }
@@ -392,10 +417,7 @@ impl TestAppContext {
                 }
                 Some(held) => {
                     if let Some(handler) = on_change.filter(|_| held.text != frame.text) {
-                        let (text, tokens) = (frame.text.clone(), frame.tokens.clone());
-                        let marks = frame.marks.clone();
-                        let change =
-                            self.text_change(frame.generation, None, text, cursor, tokens, marks);
+                        let change = frame.change(&mut self.text_revision, None, cursor);
                         told.push(Event::Text { handler, change });
                     }
                     frame
@@ -948,42 +970,10 @@ impl TestAppContext {
         held.text = text.to_owned();
         held.tokens.clear();
         held.marks = wire::carry_marks(&held.marks, edit);
-        let (generation, caret) = (held.generation, wire::TextRange::caret(text.len()));
-        let marks = held.marks.clone();
-        let event = Event::Text {
-            handler,
-            change: self.text_change(generation, edit, text.to_owned(), caret, Vec::new(), marks),
-        };
+        let caret = wire::TextRange::caret(text.len());
+        let change = held.change(&mut self.text_revision, edit, caret);
+        let event = Event::Text { handler, change };
         self.run(vec![event]);
-    }
-    fn text_change(
-        &mut self,
-        generation: u64,
-        edit: Option<wire::Edit>,
-        text: String,
-        cursor: wire::TextRange,
-        tokens: Vec<wire::TextToken>,
-        marks: Vec<wire::TextMark>,
-    ) -> wire::TextChange {
-        self.text_revision += 1;
-        if let Some(edit) = edit {
-            self.edits.push((self.text_revision, edit));
-        }
-        wire::TextChange {
-            generation,
-            revision: self.text_revision,
-            edit,
-            text,
-            cursor,
-            preedit: None,
-            tokens,
-            marks: Some(
-                marks
-                    .into_iter()
-                    .filter(|mark| mark.mark.reported())
-                    .collect(),
-            ),
-        }
     }
     fn replace(&mut self, frame: &Frame) -> Vec<Event> {
         let Some(root) = self.tree.clone() else {
@@ -1023,13 +1013,8 @@ impl TestAppContext {
             if generation != held.generation {
                 continue;
             }
+            let since: Vec<wire::Edit> = held.edits_after(revision).collect();
             let (value, tokens) = (&mut held.text, &mut held.tokens);
-            let since: Vec<wire::Edit> = self
-                .edits
-                .iter()
-                .filter(|(at, _)| *at > revision)
-                .map(|(_, edit)| *edit)
-                .collect();
             let rebased = wire::rebase(range, text.len(), cursor, since);
             let range = rebased.range.range();
             let replacement = rebased.replacement(value, &text);
@@ -1057,9 +1042,7 @@ impl TestAppContext {
                 len: replacement.len() as u32,
             };
             held.marks = wire::carry_marks(&held.marks, [edit]);
-            let (value, tokens) = (held.text.clone(), held.tokens.clone());
-            let marks = held.marks.clone();
-            let change = self.text_change(generation, Some(edit), value, caret, tokens, marks);
+            let change = held.change(&mut self.text_revision, Some(edit), caret);
             events.push(Event::Text {
                 handler: *handler,
                 change,

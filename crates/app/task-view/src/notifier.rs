@@ -3,10 +3,9 @@
 //! `notify.items_of`, the task each asked address belongs to.
 use std::collections::{BTreeMap, BTreeSet};
 
-use ::task_contract::tables::{COUNTS, TASKS};
 use view::Notifier;
 use view::methods::{
-    AnswerItemsOf, AnswerTitles, Change, ItemsOfAnswer, TitleAsked, TitleAsks, WatchItemsOfAsks,
+    AnswerItemsOf, AnswerTitles, ItemsOfAnswer, TitleAsked, TitleAsks, WatchItemsOfAsks,
     WatchListAsks, WatchTitleAsks, refusal,
 };
 use view::prelude::*;
@@ -17,13 +16,11 @@ mod lists;
 #[cfg(test)]
 mod tests;
 
-/// The open title asks, the title last read of each asked item, the items owed a read, and whether a read is out.
+/// The open title asks and the title of each asked item naming a task.
 #[derive(Default)]
 pub struct TaskTitles {
     asks: TitleAsks,
-    titles: BTreeMap<String, String>,
-    owed: BTreeSet<String>,
-    reading: bool,
+    titles: Reread<BTreeMap<String, String>>,
     open: lists::OpenTasks,
 }
 
@@ -55,102 +52,41 @@ impl Notifier for TaskTitles {
             Err(refused) => log_refused(cx, "the list asks", &refused),
         })
         .detach();
-        cx.follow_reads::<::task_contract::Contract>(&[&TASKS, &COUNTS], |titles, change, cx| {
-            match change {
-                Ok(change) => titles.task_moved(change, cx),
-                Err(refused) => log_refused(cx, "task's changes", &refused),
-            }
-        })
-        .detach();
         Self::default()
     }
 }
 
 impl TaskTitles {
     fn asked(&mut self, asked: TitleAsked, cx: &mut Context<Self>) {
-        let opened = match &asked {
-            TitleAsked::Open { items, .. } => items.clone(),
-            TitleAsked::Closed { .. } => Vec::new(),
-        };
         self.asks.heard(asked);
-        let asked_now = self.asks.items();
-        self.titles.retain(|item, _| asked_now.contains(item));
-        self.owed.retain(|item| asked_now.contains(item));
-        for item in opened {
-            let unread = !self.titles.contains_key(&item);
-            if unread {
-                self.owed.insert(item);
-            }
-        }
         self.answer(cx);
         self.read(cx);
     }
 
-    fn task_moved(&mut self, change: Option<Change>, cx: &mut Context<Self>) {
-        let open_moved = (change.as_ref()).is_none_or(|change| self.open.moved(change));
-        let asked_now = self.asks.items();
-        let moved: Vec<String> = match change {
-            None => asked_now.into_iter().collect(),
-            Some(change) => {
-                let rows = change.keys.iter();
-                let tasks: BTreeSet<u32> =
-                    (rows.filter_map(|key| TASKS.key_of(key).ok())).collect();
-                let named =
-                    |item: &String| route_of(item).is_some_and(|task| tasks.contains(&task));
-                asked_now.into_iter().filter(named).collect()
-            }
-        };
-        self.owed.extend(moved);
-        self.read(cx);
-        if open_moved {
-            self.read_open(cx);
-        }
-    }
-
     fn read(&mut self, cx: &mut Context<Self>) {
-        let idle = !self.reading;
-        let has_work = !self.owed.is_empty();
-        let starts = idle && has_work;
-        if !starts {
+        if self.asks.items().is_empty() {
+            self.titles = Reread::default();
             return;
         }
-        self.reading = true;
-        let items = std::mem::take(&mut self.owed);
-        let host = cx.host();
-        cx.spawn(async move |this, cx| {
-            let read = titles_of(&host, items).await;
-            let _ = this.update(cx, |titles, cx| titles.read_landed(read, cx));
-        })
-        .detach();
-    }
-
-    fn read_landed(&mut self, read: Result<Read, Refused>, cx: &mut Context<Self>) {
-        self.reading = false;
-        match read {
-            Ok(read) => {
-                let asked_now = self.asks.items();
-                for (item, title) in read.titled {
-                    if asked_now.contains(&item) {
-                        self.titles.insert(item, title);
-                    }
+        cx.reread_then(
+            self,
+            |titles| &mut titles.titles,
+            |titles, reading| titles_of(reading.host(), titles.asks.items()),
+            Self::read,
+            |titles, cx| {
+                let refused = titles.titles.refused().or(titles.titles.failed()).cloned();
+                match refused {
+                    Some(refused) => log_refused(cx, "the tasks asked", &refused),
+                    None => titles.answer(cx),
                 }
-                for item in read.untitled {
-                    self.titles.remove(&item);
-                }
-                self.answer(cx);
-            }
-            Err(refused) => {
-                self.owed.extend(refused.items);
-                log_refused(cx, "the tasks asked", &refused.error);
-                return;
-            }
-        }
-        self.read(cx);
+            },
+        );
     }
 
     fn answer(&mut self, cx: &mut Context<Self>) {
         let Self { asks, titles, .. } = self;
-        let answers = asks.answers(&|item| titles.get(item).cloned());
+        let titles = titles.ready();
+        let answers = asks.answers(&|item| titles.and_then(|titles| titles.get(item)).cloned());
         let host = cx.host();
         for answer in answers {
             host.notify::<AnswerTitles>(answer);
@@ -158,41 +94,17 @@ impl TaskTitles {
     }
 }
 
-/// What one read found: the title of each item naming a task task holds, and the items naming none.
-struct Read {
-    titled: Vec<(String, String)>,
-    untitled: Vec<String>,
-}
-
-/// A read task refused, with the items it was to read, owed again.
-struct Refused {
-    items: BTreeSet<String>,
-    error: Error,
-}
-
-async fn titles_of(host: &Host, items: BTreeSet<String>) -> Result<Read, Refused> {
-    let mut read = Read {
-        titled: Vec::new(),
-        untitled: Vec::new(),
-    };
-    for item in &items {
-        let Some(task) = route_of(item) else {
-            read.untitled.push(item.clone());
+async fn titles_of(host: Host, items: BTreeSet<String>) -> Result<BTreeMap<String, String>, Error> {
+    let mut titles = BTreeMap::new();
+    for item in items {
+        let Some(task) = route_of(&item) else {
             continue;
         };
-        let row = match host.query(::task_contract::ask::Task { task }).await {
-            Ok(row) => row,
-            Err(error) => return Err(Refused { items, error }),
-        };
-        match row {
-            Some(row) => {
-                let title = tab_title(row.status.into(), row.id, &row.title);
-                read.titled.push((item.clone(), title));
-            }
-            None => read.untitled.push(item.clone()),
+        if let Some(row) = host.query(::task_contract::ask::Task { task }).await? {
+            titles.insert(item, tab_title(row.status.into(), row.id, &row.title));
         }
     }
-    Ok(read)
+    Ok(titles)
 }
 
 fn log_refused<T>(cx: &mut Context<T>, what: &str, refused: &Error) {

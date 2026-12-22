@@ -1,8 +1,6 @@
 //! What a waiting task waits on, said alike on its row, beside its title and in a line under it: an
 //! account's answer somewhere, another thing, or nothing, which reads as stopped. The tasks waiting
 //! on the reader's own answer lead the list, each opening the place to answer in.
-use std::cmp::Reverse;
-
 use view::design::{Ladder, Tone};
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -14,21 +12,12 @@ use crate::{Head, Listed, Row, Tasks, Wait, Word};
 
 const YOURS: &str = "Waiting on you";
 
-impl Row {
-    pub(crate) fn awaits(&self, account: Option<u64>) -> bool {
-        let held = self.wait.as_ref().filter(|wait| !wait.unwoken);
-        held.is_some_and(|wait| wait.awaited.is_some() && wait.awaited == account)
-    }
-}
-
 impl Tasks {
     pub(crate) fn list_yours(&mut self, account: Option<u64>, cx: &mut Context<Self>) {
-        let host = cx.host();
         self.account = account;
         self.yours = account.map(|account| {
-            Listed::newest_first(
-                move |after| yours_page(host.clone(), account, after),
-                |row: &Row| Reverse(row.id),
+            Listed::new(
+                move |reading, after| yours_page(reading.host(), account, after),
                 |view: &mut Tasks| view.yours.as_mut().map(Listed::pages_mut),
                 cx,
             )

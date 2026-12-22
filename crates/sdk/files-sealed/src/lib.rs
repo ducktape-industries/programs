@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use std::marker::PhantomData;
 
 use error::Error;
-use files_contract::{BlobId, EntryInfo, Node, Op, SealedState, ask};
+use files_contract::{EntryRow, NodeRow, Op, SealedState, ask};
 use mls_view::mls_keys::{self, KeptAt, Keys, Names};
 use mls_view::{Device, Group, Program};
 
@@ -259,7 +259,7 @@ pub async fn folder_key<H: FilesHost>(
 pub struct Named {
     pub name: String,
     pub id: String,
-    pub entry: EntryInfo,
+    pub entry: EntryRow,
 }
 
 enum Source<'a, H: FilesHost> {
@@ -361,23 +361,16 @@ impl<H: FilesHost> Opened<'_, H> {
             .ok_or_else(|| fault(format!("{}'s key does not open", named.entry.path)))
     }
 
-    pub async fn list(
-        &self,
-        host: &H,
-        below: &[String],
-    ) -> Result<(Option<BlobId>, Vec<Named>), Error> {
+    pub async fn list(&self, host: &H, below: &[String]) -> Result<Vec<Named>, Error> {
         let path = self.path(below)?;
-        let mut snapshot = None;
         let mut entries = Vec::new();
         let mut page = files_contract::PageRequest::first(u64::from(PAGE));
         loop {
-            let asked = ask::List {
+            let asked = ask::Folder {
                 path: path.clone(),
-                at: snapshot,
                 page: page.clone(),
             };
-            let (at, listed) = host.query(asked).await?;
-            snapshot = at;
+            let listed = host.query(asked).await?;
             entries.extend(listed.items);
             match listed.next {
                 Some(next) => {
@@ -387,20 +380,19 @@ impl<H: FilesHost> Opened<'_, H> {
             }
         }
         let crypt = self.crypt();
-        let id_of =
-            |entry: &EntryInfo| entry.path.rsplit('/').next().unwrap_or_default().to_owned();
-        let named = |entry: &EntryInfo, id: &str| {
+        let id_of = |entry: &EntryRow| entry.path.rsplit('/').next().unwrap_or_default().to_owned();
+        let named = |entry: &EntryRow, id: &str| {
             let sealed = entry.meta.get(NAME)?;
             let names = self.names_at(epoch_of(entry)?)?;
             crypt.open_name(&names, id, sealed)
         };
-        let beside: BTreeMap<String, &EntryInfo> =
+        let beside: BTreeMap<String, &EntryRow> =
             entries.iter().map(|entry| (id_of(entry), entry)).collect();
         let mut shown = Vec::new();
         for entry in &entries {
             let id = id_of(entry);
             let name = match &entry.node {
-                Node::Dir { .. } => {
+                NodeRow::Dir { .. } => {
                     let sibling = crypt.dir_name_id(&self.names, &id);
                     let sibling = sibling
                         .and_then(|sibling| beside.get(&sibling).map(|entry| (sibling, *entry)));
@@ -419,17 +411,16 @@ impl<H: FilesHost> Opened<'_, H> {
             }
         }
         shown.sort_by(|a, b| a.name.cmp(&b.name));
-        Ok((snapshot, shown))
+        Ok(shown)
     }
 
     pub async fn read(
         &self,
         host: &H,
-        at: Option<BlobId>,
         named: &Named,
         limit: u64,
     ) -> Result<(Vec<u8>, bool), Error> {
-        let Node::File { size, .. } = &named.entry.node else {
+        let NodeRow::File { size, .. } = &named.entry.node else {
             return Err(fault(format!("{} is not a file", named.name)));
         };
         let dek = self.dek(host, named).await?;
@@ -439,7 +430,7 @@ impl<H: FilesHost> Opened<'_, H> {
         for index in 0..wanted {
             let asked = ask::Read {
                 path: named.entry.path.clone(),
-                at,
+                at: None,
                 offset: index * files_contract::CHUNK_SIZE,
                 len: files_contract::CHUNK_SIZE,
             };
@@ -454,6 +445,6 @@ impl<H: FilesHost> Opened<'_, H> {
     }
 }
 
-pub fn epoch_of(entry: &EntryInfo) -> Option<u64> {
+pub fn epoch_of(entry: &EntryRow) -> Option<u64> {
     entry.meta.get(files_contract::sealed::EPOCH)?.parse().ok()
 }

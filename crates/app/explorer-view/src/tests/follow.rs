@@ -1,16 +1,14 @@
 use super::*;
 
 #[test]
-fn an_identity_head_re_reads_the_accounts() {
+fn the_accounts_follow_what_identity_answers() {
     let mut cx = TestAppContext::new();
     node(&mut cx, Rc::new(RefCell::new(12)));
-    let heads = cx.host().stream::<Changes<Identity>>();
     cx.open::<Explorer>();
     cx.run_until_parked();
     cx.simulate_click("explorer-tab-accounts");
     cx.run_until_parked();
     assert!(!cx.has_text("Program · chess"));
-    let asked = cx.host().requests::<Query<Identity>>().len();
     let chess = account(
         8,
         "chess",
@@ -25,17 +23,13 @@ fn an_identity_head_re_reads_the_accounts() {
             next: None,
         }))
     });
-    heads.send(Some(view::methods::Change {
-        height: 13,
-        keys: vec![identity::tables::ACCOUNTS.key(&3u64)],
-    }));
+    cx.host().stand::<Identity>().moved();
     cx.run_until_parked();
     assert!(cx.has_text("Program · chess"), "{:?}", cx.texts());
     assert!(
         cx.has_text("Agent · external · managed by Ada · suspended"),
         "kept"
     );
-    assert_eq!(cx.host().requests::<Query<Identity>>().len(), asked + 1);
 }
 
 #[test]
@@ -372,7 +366,6 @@ fn an_accounts_activity_past_the_window_lists_its_frames_and_reads_no_transactio
     let mut cx = TestAppContext::new();
     let tip = Rc::new(RefCell::new(WINDOW as u64 + 100));
     node(&mut cx, tip.clone());
-    let heads = cx.host().stream::<Changes<Activity>>();
     cx.open::<Explorer>();
     cx.run_until_parked();
     cx.simulate_click("explorer-tab-accounts");
@@ -399,17 +392,8 @@ fn an_accounts_activity_past_the_window_lists_its_frames_and_reads_no_transactio
         "no transaction is read to list them"
     );
     assert!(cx.host().requests::<ChainBlock>().is_empty());
-    let asked = cx.host().requests::<Query<Activity>>().len();
-    heads.send(Some(view::methods::Change {
-        height: *tip.borrow() + 1,
-        keys: vec![b"a/".to_vec(), b"u/".to_vec()],
-    }));
+    cx.host().stand::<Activity>().moved();
     cx.run_until_parked();
-    assert_eq!(
-        cx.host().requests::<Query<Activity>>().len(),
-        asked + 2,
-        "the counts and the open account's"
-    );
     assert!(cx.host().requests::<ChainTx>().is_empty());
     cx.simulate_click("explorer-tx-11-0");
     cx.run_until_parked();

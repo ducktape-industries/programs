@@ -1,8 +1,9 @@
 //! A serializable root view and small loading conveniences.
+use crate::asks::{Asks, Reading};
 use crate::host::Error;
 use crate::methods::Method;
 use crate::{Context, IntoElement, Task, Window};
-use futures::{Stream, StreamExt};
+use futures::StreamExt;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::future::Future;
@@ -136,13 +137,20 @@ impl<T> Loadable<T> {
 
 impl<T: PartialEq> Loadable<T> {
     pub fn arrived(&mut self, result: Result<T, Error>) -> bool {
-        let same = match (&*self, &result) {
-            (Self::Ready(shown) | Self::Reloading(shown, _), Ok(value)) => shown == value,
-            (Self::Failed(shown), Err(refusal)) => shown == refusal,
-            _ => false,
-        };
-        *self = Self::from(result);
-        !same
+        match (self.take(), result) {
+            (Self::Ready(shown) | Self::Reloading(shown, _), Ok(value)) if shown == value => {
+                *self = Self::Ready(shown);
+                false
+            }
+            (Self::Failed(shown), Err(refusal)) if shown == refusal => {
+                *self = Self::Failed(shown);
+                false
+            }
+            (_, result) => {
+                *self = Self::from(result);
+                true
+            }
+        }
     }
 }
 
@@ -187,17 +195,14 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Loadable<T> {
     }
 }
 
-// A `Loadable` the view reads again whenever what it shows may have moved
-// (`Context::reread`): asked for while a read of it is out, the read out is kept and lands what
-// it read, and one more read follows it. A read replaced for every write heard while it runs
-// never lands on a network that writes every block. A failure stays shown while it is read
-// again (`out` holds that read), so a read refused on every block draws nothing new. That read
-// lands only over the failure: once the slot is written, its answer is dropped.
 pub struct Reread<T> {
     shown: Loadable<T>,
     refused: Option<Error>,
     again: bool,
     out: Option<Task<()>>,
+    asks: Option<Asks>,
+    hearing: Option<Task<()>>,
+    question: Option<Vec<u8>>,
 }
 
 impl<T> Default for Reread<T> {
@@ -207,6 +212,9 @@ impl<T> Default for Reread<T> {
             refused: None,
             again: false,
             out: None,
+            asks: None,
+            hearing: None,
+            question: None,
         }
     }
 }
@@ -218,6 +226,9 @@ impl<T> From<Loadable<T>> for Reread<T> {
             refused: None,
             again: false,
             out: None,
+            asks: None,
+            hearing: None,
+            question: None,
         }
     }
 }
@@ -239,9 +250,50 @@ impl<T> Reread<T> {
     pub fn refused(&self) -> Option<&Error> {
         self.refused.as_ref()
     }
+
+    pub fn rest(&mut self) {
+        self.hearing = None;
+        self.asks = None;
+        self.question = None;
+    }
+
+    pub fn rests(&self) -> bool {
+        self.asks.is_none()
+    }
+
+    pub fn ask_anew(&mut self) {
+        if let Some(asks) = &self.asks {
+            asks.forget();
+        }
+    }
+
+    fn superseded(&mut self) {
+        self.out = None;
+        self.again = false;
+        self.refused = None;
+        self.shown = match self.shown.take() {
+            Loadable::Ready(shown) | Loadable::Reloading(shown, _) => Loadable::Ready(shown),
+            Loadable::Idle | Loadable::Loading(_) | Loadable::Failed(_) => Loadable::Idle,
+        };
+    }
 }
 
 impl<T: PartialEq> Reread<T> {
+    fn landed_over(&mut self, failed: bool, result: Result<T, Error>) -> bool {
+        if !failed {
+            return self.landed(result);
+        }
+        let moved = match (&self.shown, &result) {
+            (Loadable::Failed(shown), Err(refusal)) => shown != refusal,
+            (Loadable::Failed(_), Ok(_)) => true,
+            _ => false,
+        };
+        if moved {
+            self.shown = Loadable::from(result);
+        }
+        moved
+    }
+
     fn landed(&mut self, result: Result<T, Error>) -> bool {
         let before = self.refused.take();
         match result {
@@ -252,28 +304,9 @@ impl<T: PartialEq> Reread<T> {
             result => self.shown.arrived(result) || before.is_some(),
         }
     }
-
-    pub(crate) fn pushed(&mut self, result: Result<T, Error>) -> bool {
-        self.again = false;
-        self.out = None;
-        self.landed(result)
-    }
-
-    fn landed_over_failure(&mut self, result: Result<T, Error>) -> bool {
-        self.out = None;
-        let lands = match (&self.shown, &result) {
-            (Loadable::Failed(shown), Err(refusal)) => shown != refusal,
-            (Loadable::Failed(_), Ok(_)) => true,
-            _ => false,
-        };
-        if lands {
-            self.shown = Loadable::from(result);
-        }
-        lands
-    }
 }
 
-pub(crate) fn settle<V: 'static, S: PartialEq>(
+fn settle<V: 'static, S: PartialEq>(
     view: &mut V,
     shows: &impl Fn(&V) -> Option<S>,
     cx: &mut Context<'_, V>,
@@ -300,6 +333,9 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Reread<T> {
             refused: None,
             again: false,
             out: None,
+            asks: None,
+            hearing: None,
+            question: None,
         })
     }
 }
@@ -321,6 +357,10 @@ impl<T: std::fmt::Debug> std::fmt::Debug for Loadable<T> {
         }
     }
 }
+
+type At<V, T> = Rc<dyn Fn(&mut V) -> &mut Reread<T>>;
+type Then<V> = Rc<dyn Fn(&mut V, &mut Context<V>)>;
+type ReadAgain<V> = Box<dyn FnOnce(&mut V, &mut Context<V>)>;
 
 impl<V: 'static> Context<'_, V> {
     /// Reads `work` into the slot `at` finds in `view`: `cx.load(self,
@@ -346,18 +386,11 @@ impl<V: 'static> Context<'_, V> {
         self.load_then(view, work, at, |_, _| {});
     }
 
-    // Reads into the `Reread` slot `at` finds, as `load` does, unless a
-    // read of it is out: that read is kept, and once it has landed
-    // `read_again` runs, once, however many asks came in meanwhile.
-    // `read_again` is the view's own read (`Self::read_roster`), so the
-    // read that follows asks for what the view wants by then. A failure
-    // stays on screen until the answer lands, and the same refusal again
-    // draws nothing.
     pub fn reread<T, F>(
         &mut self,
         view: &mut V,
         at: impl Fn(&mut V) -> &mut Reread<T> + 'static,
-        work: impl FnOnce(&mut V, &mut Context<V>) -> F,
+        work: impl FnOnce(&mut V, &Reading) -> F,
         read_again: impl FnOnce(&mut V, &mut Context<V>) + 'static,
     ) where
         T: PartialEq + 'static,
@@ -371,7 +404,7 @@ impl<V: 'static> Context<'_, V> {
         &mut self,
         view: &mut V,
         at: impl Fn(&mut V) -> &mut Reread<T> + 'static,
-        work: impl FnOnce(&mut V, &mut Context<V>) -> F,
+        work: impl FnOnce(&mut V, &Reading) -> F,
         read_again: impl FnOnce(&mut V, &mut Context<V>) + 'static,
         then: impl FnOnce(&mut V, &mut Context<V>) + 'static,
     ) where
@@ -386,7 +419,7 @@ impl<V: 'static> Context<'_, V> {
         view: &mut V,
         at: impl Fn(&mut V) -> &mut Reread<T> + 'static,
         shows: impl Fn(&V) -> S + 'static,
-        work: impl FnOnce(&mut V, &mut Context<V>) -> F,
+        work: impl FnOnce(&mut V, &Reading) -> F,
         read_again: impl FnOnce(&mut V, &mut Context<V>) + 'static,
     ) where
         T: PartialEq + 'static,
@@ -402,7 +435,7 @@ impl<V: 'static> Context<'_, V> {
         view: &mut V,
         at: impl Fn(&mut V) -> &mut Reread<T> + 'static,
         shows: impl Fn(&V) -> Option<S> + 'static,
-        work: impl FnOnce(&mut V, &mut Context<V>) -> F,
+        work: impl FnOnce(&mut V, &Reading) -> F,
         read_again: impl FnOnce(&mut V, &mut Context<V>) + 'static,
         then: impl FnOnce(&mut V, &mut Context<V>) + 'static,
     ) where
@@ -417,24 +450,30 @@ impl<V: 'static> Context<'_, V> {
             return;
         }
         slot.again = false;
+        slot.hearing = None;
+        slot.question = None;
         let failed = matches!(slot.shown, Loadable::Failed(_));
-        let lands: fn(&mut Reread<T>, Result<T, Error>) -> bool = if failed {
-            Reread::landed_over_failure
-        } else {
-            Reread::landed
-        };
-        let work = work(view, self);
+        let asks = slot.asks.get_or_insert_with(|| Asks::new(self)).clone();
+        asks.begin();
+        let work = work(view, &asks.reading());
         let (at, shows) = (Rc::new(at), Rc::new(shows));
         let (land, showing) = (at.clone(), shows.clone());
         let task = self.spawn(async move |this, cx| {
             let result = work.await;
             let _ = this.update(cx, |view, cx| {
-                settle(view, &*showing, cx, |view| lands(land(view), result));
-                let again = std::mem::take(&mut land(view).again);
+                settle(view, &*showing, cx, |view| {
+                    let slot = land(view);
+                    slot.out = None;
+                    slot.landed_over(failed, result)
+                });
+                asks.landed();
+                let again = std::mem::take(&mut land(view).again) || asks.has_moved();
                 then(view, cx);
                 if again {
-                    read_again(view, cx);
+                    return read_again(view, cx);
                 }
+                let hearing = cx.hear_moved(asks, land.clone(), Box::new(read_again));
+                land(view).hearing = Some(hearing);
             });
         });
         if failed {
@@ -443,7 +482,7 @@ impl<V: 'static> Context<'_, V> {
         }
         settle(view, &*shows, self, |view| {
             let slot = at(view);
-            let nothing_stood = matches!(slot.shown, Loadable::Idle | Loadable::Failed(_));
+            let nothing_stood = slot.shown.is_idle();
             slot.shown = match slot.shown.take() {
                 Loadable::Ready(shown) | Loadable::Reloading(shown, _) => {
                     Loadable::Reloading(shown, task)
@@ -454,6 +493,73 @@ impl<V: 'static> Context<'_, V> {
             };
             nothing_stood
         });
+    }
+
+    pub fn stand<A, T>(
+        &mut self,
+        view: &mut V,
+        at: impl Fn(&mut V) -> &mut Reread<T> + 'static,
+        ask: A,
+        read: impl Fn(A::Reply) -> T + 'static,
+        then: impl Fn(&mut V, &mut Context<V>) + 'static,
+    ) where
+        A: program::Ask + 'static,
+        T: PartialEq + 'static,
+    {
+        let question = crate::standing::asked(ask);
+        let slot = at(view);
+        let held = !slot.shown.is_idle() && slot.question.as_ref() == Some(&question);
+        if held {
+            return;
+        }
+        slot.superseded();
+        let read = move |bytes: Vec<u8>| Ok(read(crate::standing::answered::<A>(&bytes)?));
+        self.stand_on(view, Rc::new(at), question, Rc::new(read), Rc::new(then));
+    }
+
+    fn stand_on<T: PartialEq + 'static>(
+        &mut self,
+        view: &mut V,
+        at: At<V, T>,
+        question: Vec<u8>,
+        read: Rc<dyn Fn(Vec<u8>) -> Result<T, Error>>,
+        then: Then<V>,
+    ) {
+        let (slot, held) = (at.clone(), at.clone());
+        let (asked, made, landed) = (question.clone(), read.clone(), then.clone());
+        let again = question.clone();
+        self.reread_then(
+            view,
+            move |view| slot(view),
+            move |_, reading| {
+                let answer = reading.ask_raw(asked);
+                async move { made(answer.await?) }
+            },
+            move |view, cx| cx.stand_on(view, at, again, read, then),
+            move |view, cx| landed(view, cx),
+        );
+        held(view).question = Some(question);
+    }
+
+    fn hear_moved<T: 'static>(
+        &mut self,
+        asks: Asks,
+        at: Rc<impl Fn(&mut V) -> &mut Reread<T> + 'static>,
+        read_again: ReadAgain<V>,
+    ) -> Task<()> {
+        let moved = asks.moved();
+        self.spawn(async move |this, cx| {
+            moved.await;
+            let _ = this.update(cx, |view, cx| {
+                let slot = at(view);
+                let let_go = slot.shown.is_idle();
+                if let_go {
+                    slot.asks = None;
+                    return;
+                }
+                read_again(view, cx);
+            });
+        })
     }
 
     // `load`, and `then` once the answer has landed in the slot.
@@ -510,22 +616,13 @@ impl<V: 'static> Context<'_, V> {
     pub fn follow_then<D: Method>(
         &mut self,
         request: D::Request,
-        each: impl FnMut(&mut V, Result<D::Reply, Error>, &mut Context<V>) + 'static,
+        mut each: impl FnMut(&mut V, Result<D::Reply, Error>, &mut Context<V>) + 'static,
         ended: impl FnOnce(&mut V, Option<Error>, &mut Context<V>) + 'static,
     ) -> Task<()> {
-        let items = self.host().subscribe::<D>(request);
-        self.follow_items(items, each, ended)
-    }
-
-    pub fn follow_items<T>(
-        &mut self,
-        mut items: impl Stream<Item = Result<T, Error>> + Unpin + 'static,
-        mut each: impl FnMut(&mut V, Result<T, Error>, &mut Context<V>) + 'static,
-        ended: impl FnOnce(&mut V, Option<Error>, &mut Context<V>) + 'static,
-    ) -> Task<()> {
+        let mut stream = self.host().subscribe::<D>(request);
         self.spawn(async move |this, cx| {
             let mut ended_on = None;
-            while let Some(item) = items.next().await {
+            while let Some(item) = stream.next().await {
                 ended_on = item.as_ref().err().cloned();
                 if this.update(cx, |view, cx| each(view, item, cx)).is_err() {
                     return;
@@ -781,11 +878,32 @@ mod follow_tests {
         reads.next().expect("the frame asked the counter").id
     }
 
+    fn stood(cx: &TestAppContext) -> u64 {
+        let asks = &cx.last_frame().requests;
+        let stood = asks.iter().find(|request| request.kind == "program.watch");
+        stood
+            .unwrap_or_else(|| {
+                let kinds: Vec<&str> = asks.iter().map(|ask| ask.kind.as_str()).collect();
+                panic!("the slot asked the counter, not {kinds:?}")
+            })
+            .id
+    }
+
     fn answer(id: u64, value: u64) -> Event {
         Event::Response {
             id,
             result: Ok(methods::encode(&value)),
             done: true,
+        }
+    }
+
+    fn pushed(id: u64, value: u64) -> Event {
+        let mut result = vec![1];
+        result.extend(methods::encode(&value));
+        Event::Response {
+            id,
+            result: Ok(result),
+            done: false,
         }
     }
 
@@ -857,7 +975,7 @@ mod follow_tests {
         cx.host().handle::<Query<Counter>>(|()| Ok(5));
         let view = cx.open::<Count>();
         cx.host()
-            .refuse::<Query<Counter>>("stale", "the counter moved on");
+            .refuse::<Query<Counter>>("unavailable", "the counter moved on");
         feed.send(block(1));
         cx.run_until_parked();
         view.read(|view| {
@@ -951,7 +1069,7 @@ mod follow_tests {
         let mut cx = TestAppContext::new();
         cx.host().never::<Query<Counter>>();
         let view = cx.open::<Recount>();
-        let first = asked(&cx);
+        let first = stood(&cx);
         for _ in 0..3 {
             cx.update(&view, |view, _, cx| view.read(cx));
             cx.tick(vec![]);
@@ -961,16 +1079,33 @@ mod follow_tests {
             1,
             "the read out is kept"
         );
-        cx.host().handle::<Query<Counter>>(|()| Ok(6));
-        cx.tick(vec![answer(first, 5)]);
-        view.read(|view| assert_eq!(view.value.ready(), Some(&5), "{:?}", view.value));
+        cx.tick(vec![pushed(first, 5)]);
         cx.run_until_parked();
-        assert!(cx.has_text("6"), "{:?}", cx.texts());
+        assert!(cx.has_text("5"), "{:?}", cx.texts());
+        view.read(|view| assert_eq!(view.landed, 2, "one more read, and no other"));
         assert_eq!(
             cx.host().requests::<Query<Counter>>().len(),
-            2,
-            "one more read, and no other"
+            1,
+            "the answer stands: the read after it asks nothing"
         );
+    }
+
+    #[test]
+    fn a_read_that_asks_anew_sees_what_no_write_said() {
+        let mut cx = TestAppContext::new();
+        cx.host().handle::<Query<Counter>>(|()| Ok(5));
+        let view = cx.open::<Recount>();
+        cx.run_until_parked();
+        cx.host().handle::<Query<Counter>>(|()| Ok(6));
+        cx.update(&view, |view, _, cx| view.read(cx));
+        cx.run_until_parked();
+        view.read(|view| assert_eq!(view.value.ready(), Some(&5), "the answer stands"));
+        cx.update(&view, |view, _, cx| {
+            view.value.ask_anew();
+            view.read(cx);
+        });
+        cx.run_until_parked();
+        view.read(|view| assert_eq!(view.value.ready(), Some(&6)));
     }
 
     // `then` runs once for each answer that lands, a refusal read again included.
@@ -978,7 +1113,7 @@ mod follow_tests {
     fn a_reread_runs_then_once_each_answer_lands() {
         let mut cx = TestAppContext::new();
         cx.host()
-            .refuse::<Query<Counter>>("stale", "the counter moved on");
+            .refuse::<Query<Counter>>("unavailable", "the counter moved on");
         let view = cx.open::<Recount>();
         cx.run_until_parked();
         view.read(|view| assert_eq!(view.landed, 1));
@@ -997,9 +1132,10 @@ mod follow_tests {
         cx.host().handle::<Query<Counter>>(|()| Ok(5));
         let view = cx.open::<Recount>();
         cx.run_until_parked();
+        let node = cx.host().stand::<Counter>();
         cx.host()
             .refuse::<Query<Counter>>("unreachable", "error sending request");
-        cx.update(&view, |view, _, cx| view.read(cx));
+        node.moved();
         cx.run_until_parked();
         view.read(|view| {
             assert_eq!(view.value.ready(), Some(&5), "{:?}", view.value);
@@ -1008,7 +1144,7 @@ mod follow_tests {
         });
         assert!(cx.has_text("5"), "{:?}", cx.texts());
         cx.host().handle::<Query<Counter>>(|()| Ok(6));
-        cx.update(&view, |view, _, cx| view.read(cx));
+        node.moved();
         cx.run_until_parked();
         view.read(|view| {
             assert_eq!(view.value.ready(), Some(&6));
@@ -1022,7 +1158,7 @@ mod follow_tests {
     fn a_reread_keeps_a_failure_shown_until_its_answer_lands() {
         let mut cx = TestAppContext::new();
         cx.host()
-            .refuse::<Query<Counter>>("stale", "the counter moved on");
+            .refuse::<Query<Counter>>("unavailable", "the counter moved on");
         let view = cx.open::<Recount>();
         cx.run_until_parked();
         view.read(|view| assert!(view.value.failed().is_some(), "{:?}", view.value));
@@ -1034,25 +1170,23 @@ mod follow_tests {
         cx.host().never::<Query<Counter>>();
         cx.update(&view, |view, _, cx| view.read(cx));
         cx.tick(vec![]);
-        let id = asked(&cx);
+        let id = stood(&cx);
         view.read(|view| assert!(view.value.failed().is_some(), "{:?}", view.value));
         assert_eq!(cx.renders(), renders, "the failure stays while it is read");
         cx.update(&view, |view, _, cx| view.read(cx));
         cx.tick(vec![]);
         assert_eq!(
             cx.host().requests::<Query<Counter>>().len(),
-            3,
-            "the read out is kept"
+            5,
+            "two of each refused, and the read out is kept"
         );
-        cx.host().handle::<Query<Counter>>(|()| Ok(7));
-        cx.tick(vec![answer(id, 6)]);
-        view.read(|view| assert_eq!(view.value.ready(), Some(&6), "{:?}", view.value));
+        cx.tick(vec![pushed(id, 6)]);
         cx.run_until_parked();
-        assert!(cx.has_text("7"), "{:?}", cx.texts());
+        assert!(cx.has_text("6"), "{:?}", cx.texts());
         assert_eq!(
             cx.host().requests::<Query<Counter>>().len(),
-            4,
-            "one more read, and no other"
+            5,
+            "the answer stands: the read after it asks nothing"
         );
     }
 
@@ -1062,23 +1196,23 @@ mod follow_tests {
     fn a_failed_slot_written_while_it_is_read_again_drops_that_read() {
         let mut cx = TestAppContext::new();
         cx.host()
-            .refuse::<Query<Counter>>("stale", "the counter moved on");
+            .refuse::<Query<Counter>>("unavailable", "the counter moved on");
         let view = cx.open::<Recount>();
         cx.run_until_parked();
         cx.host().never::<Query<Counter>>();
         cx.update(&view, |view, _, cx| view.read(cx));
         cx.tick(vec![]);
-        let id = asked(&cx);
+        let id = stood(&cx);
         cx.update(&view, |view, _, cx| {
             *view.value = Loadable::Idle;
             cx.notify();
         });
-        cx.tick(vec![answer(id, 6)]);
+        cx.tick(vec![pushed(id, 6)]);
         cx.run_until_parked();
         view.read(|view| assert!(view.value.is_idle(), "{:?}", view.value));
         cx.update(&view, |view, _, cx| view.read(cx));
         cx.tick(vec![]);
-        view.read(|view| assert!(view.value.is_loading(), "a new read: {:?}", view.value));
+        view.read(|view| assert_eq!(view.value.ready(), Some(&6), "read anew: {:?}", view.value));
     }
 
     // A view that only looks at its slot mutably (`ready_mut` on every head) leaves the read
@@ -1087,17 +1221,17 @@ mod follow_tests {
     fn a_failed_slot_looked_at_mutably_still_lands_its_read() {
         let mut cx = TestAppContext::new();
         cx.host()
-            .refuse::<Query<Counter>>("stale", "the counter moved on");
+            .refuse::<Query<Counter>>("unavailable", "the counter moved on");
         let view = cx.open::<Recount>();
         cx.run_until_parked();
         cx.host().never::<Query<Counter>>();
         cx.update(&view, |view, _, cx| view.read(cx));
         cx.tick(vec![]);
-        let id = asked(&cx);
+        let id = stood(&cx);
         cx.update(&view, |view, _, _| {
             assert!(view.value.ready_mut().is_none())
         });
-        cx.tick(vec![answer(id, 6)]);
+        cx.tick(vec![pushed(id, 6)]);
         view.read(|view| assert_eq!(view.value.ready(), Some(&6), "{:?}", view.value));
         assert!(cx.has_text("6"), "{:?}", cx.texts());
     }

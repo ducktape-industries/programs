@@ -1,16 +1,20 @@
 //! Hourly sums of reported model tokens, by agent and model and by an agent's conversations, kept
 //! as each usage record is saved and filled in from the records saved before them.
 use super::{EVENTS, RECORDS, UsageKind, UsageRecord};
-pub(crate) use harness_contract::{BY_MODEL, BY_THREAD, PROVIDERS, Summed, ThreadHour, UsageHour};
+pub(crate) use harness_contract::{Summed, ThreadHour, UsageHour};
 
 use crate::{PageRequest, PageResponse, Usage};
 
 use program::{Error, ExecCtx, QueryCtx};
 
 use scheduler_contract::Schedule as _;
-use store::Item;
+use store::{Item, Map};
 
 pub const HOUR: u64 = 3_600_000;
+
+pub(crate) const BY_MODEL: Map<(u64, u64, String), Summed> = Map::new("usage-hour/");
+pub(crate) const BY_THREAD: Map<(u64, u64, u64), Summed> = Map::new("usage-thread-hour/");
+pub(crate) const PROVIDERS: Map<String, String> = Map::new("usage-provider/");
 pub(crate) const SINCE: Item<u64> = Item::new("usage-hours-since");
 pub(crate) const FILLED: Item<Vec<u8>> = Item::new("usage-hours-filled");
 pub(crate) const FILL_DONE: Item<bool> = Item::new("usage-hours-done");

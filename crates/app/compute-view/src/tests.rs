@@ -176,12 +176,14 @@ fn a_desktop_shows_the_offers_beside_the_chosen_nodes_runs_and_the_queue() {
 }
 
 #[test]
-fn the_board_is_read_again_whenever_compute_writes() {
+fn the_board_follows_what_compute_answers() {
     let mut cx = opened(false);
-    let reads = offer_limits(&cx).len();
-    cx.host().stream::<Changes<compute::Compute>>().send(None);
+    lacks(&cx, &["Show more"]);
+    cx.host()
+        .handle::<Asked<compute::Compute>>(|query| answer(query, true, true));
+    cx.host().stand::<compute::Compute>().moved();
     cx.run_until_parked();
-    assert_eq!(offer_limits(&cx).len(), reads + 1);
+    has(&cx, &["Show more"]);
 }
 
 #[test]

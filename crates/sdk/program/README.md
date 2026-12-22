@@ -5,8 +5,8 @@ the program SDK, enough alone: the one `Program` trait (a program's `NAME`, the 
 the access program and who owns a key, `access` and `resource`), `Interface` (what a
 caller speaks to a program: its `NAME`, `Op`, `Query` and `Reply`, which a program's
 contract crate implements on its `Contract` and every `Program` has; a view names the
-program by it, `Query<chat_contract::Contract>`), `Ask` and `Reads`
-(one question to a program as its own type, and the tables it reads), the `ExecCtx` and
+program by it, `Query<chat_contract::Contract>`), `Ask`
+(one question to a program as its own type), the `ExecCtx` and
 `QueryCtx` contexts its entry points receive (env, raw state, blobs, events,
 `set_return_data`, `verify`, and `emit` (a write another program runs in this frame) and
 `query` (a read of one)), `ExecCtx::sender` (the `Principal` the host resolved: an

@@ -12,7 +12,8 @@ use error::Error;
 use files_contract::Layout;
 use files_sealed::asking::{self, Answer, Asking, HITS, PURPOSE, QUERY, Request, Sealed};
 use files_sealed::{Slot, index, opened, readers, state};
-use identity_contract::{Account, tables};
+use identity_contract::Account;
+use identity_contract::tables::{DEVICES, OF_KEY};
 use mls_groups::DEVICE_KEY_PACKAGES;
 use program::kernel::error_from;
 use program::view_sign::{VIEW_SIGN, statement};
@@ -136,7 +137,7 @@ pub fn following(key: &[u8]) -> [FollowAsk; 2] {
     let registered = FollowAsk {
         id: REGISTERED,
         program: identity_contract::PROGRAM.to_owned(),
-        prefixes: vec![tables::OF_KEY.key(&key), tables::DEVICES.key(&key)],
+        prefixes: vec![OF_KEY.key(&key), DEVICES.key(&key)],
     };
     let offered = FollowAsk {
         id: OFFERED,

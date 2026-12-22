@@ -1,14 +1,13 @@
 //! The loaders: the head and the window it pulls (`chain.status`, `chain.facts`), the lists the
 //! system programs answer, and what an op says it does (`program.describe`). A list is read with
 //! `cx.load`, which keeps what is on screen while it reads again and draws only what changed.
-use std::future::Future;
 use std::ops::Range;
 
-use view::host::Page;
+use view::Paged;
 use view::prelude::*;
 
 use crate::chain::{self, BlockRow, Shown, TxList, TxRow};
-use crate::state::{Listing, Route, blob_ref};
+use crate::state::{Route, blob_ref};
 use crate::{Explorer, WINDOW, decode, queries};
 
 const ACTED: usize = queries::PAGE as usize;
@@ -62,6 +61,7 @@ impl Explorer {
                 .first()
                 .is_some_and(|change| change.height <= head.height)
         {
+            self.network.ask_anew();
             self.read_network(cx);
         }
         match &self.status {
@@ -94,14 +94,11 @@ impl Explorer {
         }
     }
 
-    // Each list is read again on its program's live heads, which on a busy network come nearly
-    // every block: a head heard while the list is read lets that read land and reads once more
-    // after it (`Reread`).
     pub(crate) fn read_accounts(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
             |view| &mut view.accounts,
-            |_, cx| queries::accounts(cx.host()),
+            |_, reading| queries::accounts(reading.host()),
             Self::read_accounts,
         );
     }
@@ -110,7 +107,7 @@ impl Explorer {
         cx.reread(
             self,
             |view| &mut view.validators,
-            |_, cx| queries::validators(cx.host()),
+            |_, reading| queries::validators(reading.host()),
             Self::read_validators,
         );
     }
@@ -119,7 +116,7 @@ impl Explorer {
         cx.reread(
             self,
             |view| &mut view.network,
-            |_, cx| queries::network(cx.host()),
+            |_, reading| queries::network(reading.host()),
             Self::read_network,
         );
     }
@@ -128,7 +125,7 @@ impl Explorer {
         cx.reread(
             self,
             |view| &mut view.used,
-            |_, cx| queries::used(cx.host()),
+            |_, reading| queries::used(reading.host()),
             Self::read_used,
         );
     }
@@ -137,73 +134,41 @@ impl Explorer {
         let Route::Account(number) = *self.pages.top() else {
             return;
         };
-        let host = cx.host();
-        if self.acted(number).is_some() {
-            let first = move || queries::acted(host, number, None);
-            return self.reread_first(
-                first,
-                move |view| {
-                    let (account, acted) = view.acted.as_mut()?;
-                    (*account == number).then_some(acted)
-                },
-                cx,
-            );
-        }
-        let page = move |after| queries::acted(host.clone(), number, after);
-        let listing = Listing::new(page, crate::state::acted_listing, cx);
-        self.acted = Some((number, listing));
-    }
-
-    fn reread_first<F>(
-        &mut self,
-        first: impl FnOnce() -> F,
-        listing: impl Fn(&mut Explorer) -> Option<&mut Listing> + 'static,
-        cx: &mut Context<Self>,
-    ) where
-        F: Future<Output = Result<Page<activity_contract::Frame>, Error>> + 'static,
-    {
-        let Some(held) = listing(self) else {
-            return;
-        };
-        if held.rows.is_loading() {
-            return;
-        }
-        if !held.past_first_page() {
-            held.behind = false;
-            return held.rows.reread(cx);
-        }
-        if held.behind {
-            return;
-        }
-        let newest = held.rows.rows().first().cloned();
-        let checked = cx.land(first(), move |view, page, cx| match page {
-            Ok((rows, _)) => {
-                if rows.first() != newest.as_ref()
-                    && let Some(listing) = listing(view)
-                    && listing.past_first_page()
-                {
-                    listing.behind = true;
-                    cx.notify();
-                }
+        let held = self
+            .acted
+            .as_mut()
+            .filter(|(account, _)| *account == number);
+        if let Some((_, acted)) = held {
+            if acted.failed().is_some() {
+                acted.reread(cx);
             }
-            Err(refusal) => cx.log_refused("activity's newest frames", &refusal),
-        });
-        held.checking = Some(checked);
+            return;
+        }
+        let frames = Paged::new(
+            move |reading, after| queries::acted(reading.host(), number, after),
+            crate::state::acted_listing,
+            cx,
+        );
+        self.acted = Some((number, frames.stays()));
     }
 
     pub(crate) fn start_over(&mut self, cx: &mut Context<Self>) {
-        self.start_over_where(Listing::past_first_page, cx);
+        let on = |acted: &Paged<activity_contract::Frame, Explorer>| acted.rows().len() > ACTED;
+        self.start_over_where(on, cx);
     }
 
     pub(crate) fn show_newest(&mut self, cx: &mut Context<Self>) {
-        self.start_over_where(|listing| listing.behind, cx);
+        self.start_over_where(Paged::is_behind, cx);
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
         cx.notify();
     }
 
-    /// The listings `stale` picks, read anew from their first page.
-    fn start_over_where(&mut self, stale: impl Fn(&Listing) -> bool, cx: &mut Context<Self>) {
-        if self.acted.as_ref().is_some_and(|(_, acted)| stale(acted)) {
+    fn start_over_where(
+        &mut self,
+        over: impl Fn(&Paged<activity_contract::Frame, Explorer>) -> bool,
+        cx: &mut Context<Self>,
+    ) {
+        if self.acted.as_ref().is_some_and(|(_, acted)| over(acted)) {
             self.acted = None;
             self.read_acted(cx);
         }
@@ -382,7 +347,6 @@ impl Explorer {
         let Some(acted) = self.acted(number) else {
             return;
         };
-        let acted = &acted.rows;
         let read = !acted.is_loading() && acted.failed().is_none();
         let newest = acted.rows().iter().take(ACTED);
         let places = read.then(|| {
@@ -396,10 +360,7 @@ impl Explorer {
         if self.rows_of == of {
             return;
         }
-        let another = (self.rows_of.as_ref()).is_none_or(|(account, _)| *account != number);
-        if another {
-            self.acted_rows = Reread::default();
-        }
+        self.rows_of = of;
         let host = cx.host();
         let read = async move {
             let mut rows = Vec::with_capacity(places.len());
@@ -414,15 +375,8 @@ impl Explorer {
             }
             Ok::<_, Error>(rows)
         };
-        cx.reread(
-            self,
-            |view| &mut view.acted_rows,
-            move |view, _| {
-                view.rows_of = of;
-                read
-            },
-            Self::read_rows,
-        );
+        self.acted_rows = Loadable::Idle;
+        cx.load(self, read, |view| &mut view.acted_rows);
     }
 
     pub(crate) fn read_page(&mut self, cx: &mut Context<Self>) {

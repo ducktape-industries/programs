@@ -10,7 +10,7 @@ fn details(cx: &mut TestAppContext, view: &Entity<Chat>) {
 }
 
 fn general() -> Vec<u8> {
-    chat::tables::CHANNELS.key(&"general".to_owned())
+    chat::owned_key("general")
 }
 
 #[test]

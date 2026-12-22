@@ -380,6 +380,12 @@ pub fn personal_of() -> Query {
     Query::PersonalOf { account: 1 }
 }
 
+pub fn last_change() -> Query {
+    Query::LastChange {
+        path: README.into(),
+    }
+}
+
 pub fn changed_since() -> Query {
     Query::ChangedSince {
         path: README.into(),
@@ -446,12 +452,40 @@ pub fn personal_applied() -> Query {
     }
 }
 
-pub(crate) fn set_file_limit() -> Op {
+pub fn entries() -> Query {
+    Query::Entries {
+        paths: vec!["/shared".into()],
+    }
+}
+
+pub fn spans() -> Query {
+    Query::Spans {
+        file: id(),
+        offset: 0,
+        len: 1024,
+    }
+}
+
+pub fn folder() -> Query {
+    Query::Folder {
+        path: "/shared".into(),
+        page: every(),
+    }
+}
+
+pub fn with_extension() -> Query {
+    Query::WithExtension {
+        extension: "grida".into(),
+        page: every(),
+    }
+}
+
+pub fn set_file_limit() -> Op {
     Op::SetFileLimit {
         bytes: Some(10 << 20),
     }
 }
 
-pub(crate) fn file_limit() -> Query {
+pub fn file_limit() -> Query {
     Query::FileLimit
 }

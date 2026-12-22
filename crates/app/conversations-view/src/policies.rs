@@ -4,7 +4,6 @@
 use ownership_contract::Party;
 use policy_view::{Editing, Item, Sheet, item};
 use view::design::Ladder;
-use view::methods::Change;
 use view::prelude::*;
 
 use crate::{Conversation, Pane};
@@ -32,7 +31,7 @@ impl Conversation {
         let row = self.shown(pane).find(|row| row.seq == seq)?;
         Some(Item {
             program: conversations_contract::PROGRAM.to_owned(),
-            key: conversations_contract::tables::MESSAGE_IDS.key(&row.message_id),
+            key: conversations_contract::owned_key(&row.message_id),
             label: "this message".to_owned(),
         })
     }
@@ -77,10 +76,6 @@ impl Conversation {
         self.menu = None;
         item::hold(self, message_policy, message, reader, cx);
         item::open_sheet(self, message_policy, Sheet::About, cx);
-    }
-
-    pub(crate) fn ownership_moved(&mut self, change: Option<Change>, cx: &mut Context<Self>) {
-        item::moved(self, message_policy, change.as_ref(), cx);
     }
 }
 

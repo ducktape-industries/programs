@@ -146,18 +146,7 @@ fn placed(program: String) -> halo_contract::Placement {
     }
 }
 
-fn seated(accounts: Vec<AccountStatus>) -> (TestAppContext, Sent) {
-    let mut cx = TestAppContext::new();
-    let sent = Sent::default();
-    let ops = sent.clone();
-    cx.host().handle::<Submit<model::Model>>(move |op| {
-        ops.borrow_mut().push(op);
-        Ok(Submitted::Applied {
-            frame: [0; 32],
-            until: 0,
-            output: Vec::new(),
-        })
-    });
+fn holding(cx: &TestAppContext, accounts: Vec<AccountStatus>) {
     cx.host().handle::<Query<model::Model>>(move |query| {
         Ok(match query {
             model::Query::Status { .. } => model::Reply::Status(page(accounts.clone())),
@@ -176,6 +165,21 @@ fn seated(accounts: Vec<AccountStatus>) -> (TestAppContext, Sent) {
             other => panic!("unexpected model query: {other:?}"),
         })
     });
+}
+
+fn seated(accounts: Vec<AccountStatus>) -> (TestAppContext, Sent) {
+    let mut cx = TestAppContext::new();
+    let sent = Sent::default();
+    let ops = sent.clone();
+    cx.host().handle::<Submit<model::Model>>(move |op| {
+        ops.borrow_mut().push(op);
+        Ok(Submitted::Applied {
+            frame: [0; 32],
+            until: 0,
+            output: Vec::new(),
+        })
+    });
+    holding(&cx, accounts);
     cx.host().handle::<Query<programs::Programs>>(|query| {
         Ok(match query {
             programs::Query::Program(_) => programs::Reply::Program {
@@ -265,6 +269,31 @@ fn each_account_shows_its_name_its_standing_and_the_usage_model_holds() {
     assert!(!says("0% used"), "{shown:?}");
     assert!(cx.find("account-again-anthropic-claude-18-2").is_some());
     assert!(cx.find("account-again-anthropic-claude-18-1").is_none());
+}
+
+#[test]
+fn a_call_an_account_answers_draws_nothing_until_a_word_of_its_row_changes() {
+    let mut named = held("claude-18-1", None, State::Ready);
+    named.observations.periods = vec![seen("five_hour", 370_000)];
+    let (mut cx, _) = seated(vec![named.clone()]);
+    let mut told = |status: &AccountStatus| {
+        let renders = cx.renders();
+        holding(&cx, vec![status.clone()]);
+        let moved = cx.host().stand::<model::Model>().moved();
+        assert!(!moved.is_empty(), "model answered Status anew");
+        cx.run_until_parked();
+        (cx.renders() - renders, cx.texts())
+    };
+    named.answered += 1;
+    named.as_of += 1_000;
+    assert_eq!(told(&named).0, 0, "no word of the row changed");
+    named.observations.periods = vec![seen("five_hour", 380_000)];
+    let (draws, shown) = told(&named);
+    assert_eq!(draws, 1);
+    assert!(
+        shown.iter().any(|said| said.contains("38% used")),
+        "{shown:?}"
+    );
 }
 
 #[test]

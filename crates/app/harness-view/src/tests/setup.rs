@@ -203,6 +203,17 @@ fn a_save_whose_snapshot_was_pruned_reads_the_file_the_head_names() {
             files::Query::Guarded { path } => {
                 Ok(files::Reply::Guarded((path == scout).then_some(path)))
             }
+            files::Query::Spans { file, .. } => {
+                Ok(files::Reply::Spans((file == HEAD).then(|| files::Spans {
+                    size: PINNED.len() as u64,
+                    meta: Default::default(),
+                    spans: vec![files::Span {
+                        blob: CHUNK,
+                        from: 0,
+                        len: PINNED.len() as u64,
+                    }],
+                })))
+            }
             files::Query::Stat { at: Some(_), .. } => Err(view::host::Error::new(
                 files::code::NOT_FOUND,
                 "tree 00 is pruned on this node; an archival node keeps history",
@@ -224,11 +235,6 @@ fn a_save_whose_snapshot_was_pruned_reads_the_file_the_head_names() {
     cx.host().handle::<view::methods::BlobGet>(|id| {
         let named = |blob: BlobId| view::pictures::blob_get_id(&blob) == id;
         Ok(match () {
-            () if named(HEAD) => Some(abi::encode(&files::FileObj {
-                size: PINNED.len() as u64,
-                chunks: vec![CHUNK],
-                meta: Default::default(),
-            })),
             () if named(CHUNK) => Some(PINNED.as_bytes().to_vec()),
             () => None,
         })

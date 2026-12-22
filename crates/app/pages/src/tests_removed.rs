@@ -2,9 +2,7 @@
 //! that still hides the pages its rows put under it, and no answer names those parents.
 use ::program::{Env, Error, MockHost, Program, QueryCtx};
 
-use std::collections::BTreeSet;
-
-use crate::state::{ALONE, BLOCKS, OPEN_BLOCK, PAGES, REMOVED};
+use crate::state::{ALONE, PAGES};
 use crate::*;
 
 const ADA: u64 = 1;
@@ -147,18 +145,4 @@ fn pages_of_reads_the_live_pages_asked_of_a_place_in_the_order_asked() {
         pages_of(&host, Place::Shared, vec![60]).is_empty(),
         "a page of another place is left out"
     );
-}
-
-#[test]
-fn written_names_the_pages_whose_row_title_or_removal_a_block_wrote() {
-    let keys = vec![
-        PAGES.key(&7u64),
-        BLOCKS.key(&(8u64, TITLE)),
-        BLOCKS.key(&(9u64, 3u64)),
-        REMOVED.key(&10u64),
-        OPEN_BLOCK.key(&(7u64, 4u64)),
-        OPEN_BLOCK.key(&(8u64, 5u64)),
-    ];
-    assert_eq!(written::pages(&keys), BTreeSet::from([7, 8, 10]));
-    assert_eq!(written::editing(&keys, 7), BTreeSet::from([4]));
 }

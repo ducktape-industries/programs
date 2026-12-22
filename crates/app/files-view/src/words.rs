@@ -3,7 +3,7 @@
 //! things from here and never type a sentence the other also types.
 use std::sync::Arc;
 
-use files_contract::{Change, DiffEntry, DiffKind, EntryInfo, Node, Principal, SnapshotRow};
+use files_contract::{Change, DiffEntry, DiffKind, EntryRow, NodeRow, Principal, SnapshotRow};
 use view::Image;
 use view::design::{byte_size, date, grouped, plural};
 
@@ -184,28 +184,28 @@ pub fn empty_folder(writable: bool) -> &'static str {
 
 /// What a folder's row says under its name: how many entries, how big,
 /// or where a link points.
-pub fn entry_caption(node: &Node) -> String {
+pub fn entry_caption(node: &NodeRow) -> String {
     match node {
-        Node::Dir { entries, .. } => plural(*entries, "item", "items"),
-        Node::File { size: bytes, .. } => byte_size(*bytes),
-        Node::Symlink { target } => format!("→ {target}"),
+        NodeRow::Dir { entries, .. } => plural(*entries, "item", "items"),
+        NodeRow::File { size: bytes, .. } => byte_size(*bytes),
+        NodeRow::Symlink { target } => format!("→ {target}"),
     }
 }
 
 /// What an entry's Size column says: a link has no size of its own.
-pub fn entry_size(node: &Node) -> String {
+pub fn entry_size(node: &NodeRow) -> String {
     match node {
-        Node::Symlink { .. } => "—".into(),
+        NodeRow::Symlink { .. } => "—".into(),
         node => entry_caption(node),
     }
 }
 
 /// What a node holds, in a word: a folder, a link, an image, text, or
 /// bytes that are neither; a file by its preview.
-pub fn kind(node: &Node, preview: Preview) -> &'static str {
+pub fn kind(node: &NodeRow, preview: Preview) -> &'static str {
     match (node, preview) {
-        (Node::Symlink { .. }, _) => "Link",
-        (Node::Dir { .. }, _) => "Folder",
+        (NodeRow::Symlink { .. }, _) => "Link",
+        (NodeRow::Dir { .. }, _) => "Folder",
         (_, Preview::Picture) => "Image",
         (_, Preview::Video) => "Video",
         (_, Preview::Spec) => "Screen",
@@ -217,7 +217,7 @@ pub fn kind(node: &Node, preview: Preview) -> &'static str {
 
 /// What a folder's entry holds, in a word, by its name: a listing
 /// carries no bytes.
-pub fn entry_kind(entry: &EntryInfo) -> &'static str {
+pub fn entry_kind(entry: &EntryRow) -> &'static str {
     kind(
         &entry.node,
         view::file_preview::of_name(name_of(&entry.path)),
@@ -296,9 +296,9 @@ pub fn uploads(names: &[&str]) -> String {
 }
 
 /// Why a picked file is left out: a folder or a link holds its name.
-pub fn held_by(node: &Node) -> String {
+pub fn held_by(node: &NodeRow) -> String {
     let what = match node {
-        Node::Dir { .. } => "A folder",
+        NodeRow::Dir { .. } => "A folder",
         _ => "A link",
     };
     format!("{what} of this name is here")
@@ -450,16 +450,16 @@ pub fn search_layout(layout: &files_contract::Layout) -> &'static str {
     }
 }
 
-pub fn shown_caption(node: &Node, sealed: bool) -> String {
+pub fn shown_caption(node: &NodeRow, sealed: bool) -> String {
     match (node, sealed) {
-        (Node::Dir { .. }, true) => SEALED_FOLDER_ENTRY.into(),
+        (NodeRow::Dir { .. }, true) => SEALED_FOLDER_ENTRY.into(),
         (node, _) => entry_caption(node),
     }
 }
 
-pub fn shown_size(node: &Node, sealed: bool) -> String {
+pub fn shown_size(node: &NodeRow, sealed: bool) -> String {
     match (node, sealed) {
-        (Node::Dir { .. }, true) => "—".into(),
+        (NodeRow::Dir { .. }, true) => "—".into(),
         (node, _) => entry_size(node),
     }
 }

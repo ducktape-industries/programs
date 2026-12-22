@@ -18,7 +18,7 @@ fn page<T>(items: Vec<T>) -> chat::PageResponse<T> {
     }
 }
 
-fn channel(id: &str, name: &str, head_seq: u64) -> ChannelInfo {
+fn channel(id: &str, name: &str) -> ChannelInfo {
     ChannelInfo {
         channel: chat::ChannelRow {
             id: id.into(),
@@ -28,7 +28,6 @@ fn channel(id: &str, name: &str, head_seq: u64) -> ChannelInfo {
             owner: Principal::Account(7),
             archived: false,
         },
-        head_seq: Some(head_seq),
         meta: Default::default(),
         seated: true,
     }
@@ -44,7 +43,13 @@ fn row(seq: u64, author: u64) -> MsgRow {
     }
 }
 
+type Kept = std::rc::Rc<std::cell::RefCell<Vec<conversations::SavedMessage>>>;
+
 fn desk_with(saved: Vec<conversations::SavedMessage>) -> (TestAppContext, Entity<Inbox>) {
+    desk_keeping(Kept::new(saved.into()))
+}
+
+fn desk_keeping(saved: Kept) -> (TestAppContext, Entity<Inbox>) {
     let mut cx = TestAppContext::new();
     cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
     cx.host()
@@ -52,23 +57,7 @@ fn desk_with(saved: Vec<conversations::SavedMessage>) -> (TestAppContext, Entity
     cx.host()
         .handle::<Ask<conversations::Conversations>>(move |query| {
             Ok(match query {
-                Query::Saved { .. } => Reply::Saved(page(saved.clone())),
-                Query::Quotes { sources, .. } => Reply::Quoted(page(
-                    (sources.into_iter())
-                        .map(|(resource, seq)| {
-                            let held = saved.iter().find(|kept| kept.message.seq == seq);
-                            let edited = held.map(|kept| {
-                                let blocks = conversations::parse_message("Edited since");
-                                MsgRow {
-                                    text: conversations::plain_text(&blocks),
-                                    blocks,
-                                    ..kept.message.clone()
-                                }
-                            });
-                            ((resource, seq), edited)
-                        })
-                        .collect(),
-                )),
+                Query::Saved { .. } => Reply::Saved(page(saved.borrow().clone())),
                 query => panic!("unexpected conversations query: {query:?}"),
             })
         });
@@ -86,15 +75,9 @@ fn desk_with(saved: Vec<conversations::SavedMessage>) -> (TestAppContext, Entity
             kind: chat::Kind::User,
         }),
     );
-    let rooms = [channel("general", "General", 9)];
+    let general = channel("general", "General");
     cx.update(&view, |desk, _, cx| {
-        desk.take_from_chat(
-            &rooms.iter().collect::<Vec<_>>(),
-            Some(&names),
-            Faces::default(),
-            &Default::default(),
-            cx,
-        )
+        desk.take_from_chat(&[&general], Some(&names), Faces::default(), cx)
     });
     cx.run_until_parked();
     (cx, view)
@@ -240,31 +223,19 @@ fn a_saved_row_names_its_mentions_and_finds_a_file_in_a_fold() {
 }
 
 #[test]
-fn a_block_that_edits_a_saved_message_reads_that_message_alone() {
-    let (mut cx, _view) = desk_with(two_saved());
-    let lists = |cx: &TestAppContext| {
-        let asked = cx.host().requests::<Ask<conversations::Conversations>>();
-        let list = |query: &&Query| matches!(query, Query::Saved { .. });
-        asked.iter().filter(list).count()
-    };
-    let listed = lists(&cx);
-    let root_key = two_saved()[0].message.root_key.clone();
-    let edited = conversations::tables::MESSAGES.key(&(root_key, 5u64));
-    let changes = cx
-        .host()
-        .stream::<view::methods::Changes<conversations::Conversations>>();
-    changes.send(Some(view::methods::Change {
-        height: 9,
-        keys: vec![edited],
-    }));
+fn a_saved_message_edited_is_shown_as_it_reads_now() {
+    let kept = std::rc::Rc::new(std::cell::RefCell::new(two_saved()));
+    let (mut cx, _view) = desk_keeping(kept.clone());
+    assert!(
+        cx.has_text("The runbook is ops/disk.md"),
+        "{:?}",
+        cx.texts()
+    );
+    kept.borrow_mut()[0] = saved_message(5, 9, "Edited since", 2_000);
+    cx.host().stand::<conversations::Conversations>().moved();
     cx.run_until_parked();
-    assert_eq!(lists(&cx), listed, "the list is not read again");
-    let asked = cx.host().requests::<Ask<conversations::Conversations>>();
-    let quoted = |query: &Query| match query {
-        Query::Quotes { sources, .. } => sources.iter().map(|(_, seq)| *seq).eq([5]),
-        _ => false,
-    };
-    assert!(asked.iter().any(quoted), "{asked:?}");
+    assert!(cx.has_text("Edited since"), "{:?}", cx.texts());
+    assert!(!cx.has_text("The runbook is ops/disk.md"));
 }
 
 #[test]

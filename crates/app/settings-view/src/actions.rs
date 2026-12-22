@@ -13,7 +13,16 @@ impl Settings {
         if session.account.is_some() {
             self.create_account = Form::default();
         }
+        let same_reader = (
+            &self.session.chain_id,
+            &self.session.signer,
+            self.session.account,
+        ) == (&session.chain_id, &session.signer, session.account);
         self.session = session;
+        let followed = same_reader && !self.account.rests();
+        if followed {
+            return cx.notify();
+        }
         self.policies_reseated(cx);
         self.read_account(cx);
         if self.section == Section::Invites {
@@ -100,27 +109,26 @@ impl Settings {
     }
 
     pub(crate) fn read_account(&mut self, cx: &mut Context<Self>) {
-        let work = self.account_query(cx);
-        *self.account = Loadable::Idle;
-        cx.load(self, work, |view| &mut *view.account);
+        self.account = Reread::default();
+        self.refresh_account(cx);
     }
 
     pub(crate) fn refresh_account(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
             |view| &mut view.account,
-            |view, cx| view.account_query(cx),
+            |view, reading| view.account_query(reading.host()),
             Self::refresh_account,
         );
     }
 
     fn account_query(
         &self,
-        cx: &mut Context<Self>,
+        host: Host,
     ) -> impl Future<Output = Result<Option<queries::Seat>, view::host::Error>> + 'static + use<>
     {
         let (signer, number) = (self.session.signer.clone(), self.session.account);
-        queries::account(cx.host(), signer, number)
+        queries::account(host, signer, number)
     }
 
     pub(crate) fn submit_create_account(&mut self, cx: &mut Context<Self>) {

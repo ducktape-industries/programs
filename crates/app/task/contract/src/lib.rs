@@ -2,20 +2,11 @@
 //! it keeps, for whoever speaks to it without its code.
 mod discussed;
 mod examples;
-mod state;
 
 pub use ::program::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use discussed::{TASK, resource};
-pub use state::{
-    AWAITED, BRIEFS, BY_STATUS, COUNTS, INVOLVED, LINK_KINDS, LINKED_AT, LINKS, NEWEST,
-    NEWEST_BY_STATUS, PARTICIPANTS, STEPS, TASKS, WAITS,
-};
 pub use store::{PageRequest, PageResponse};
-
-pub mod tables {
-    pub use crate::state::{BRIEFS, COUNTS, LINK_KINDS, LINKS, PARTICIPANTS, STEPS, TASKS, WAITS};
-}
 
 pub const PROGRAM: &str = "ducktape-industries/task";
 
@@ -300,93 +291,72 @@ pub enum Op {
 #[ask(Contract)]
 pub enum Query {
     #[ask(Reply::Task(Option<TaskRow>))]
-    #[reads(state::TASKS)]
     #[tool_query(description = "One task by number; null for none.", example = crate::examples::task)]
     Task { task: TaskId },
     #[ask(Reply::Tasks(PageResponse<TaskRow>))]
-    #[reads(state::TASKS, state::BY_STATUS)]
     #[tool_query(description = "A page of the tasks in one status, by number.", example = crate::examples::tasks)]
     Tasks { status: Status, page: PageRequest },
     #[ask(Reply::Links(PageResponse<String>))]
-    #[reads(state::LINKS)]
     #[tool_query(description = "A page of the duck:// addresses a task links, in address order.", example = crate::examples::links)]
     Links { task: TaskId, page: PageRequest },
     #[ask(Reply::Steps(PageResponse<Step>))]
-    #[reads(state::STEPS)]
     #[tool_query(description = "A page of a task's steps, oldest first.", example = crate::examples::steps)]
     Steps { task: TaskId, page: PageRequest },
     #[ask(Reply::Tasks(PageResponse<TaskRow>))]
-    #[reads(state::TASKS, state::NEWEST)]
     #[tool_query(description = "The river: a page of every task, newest first, each with when it was opened and finished.", example = crate::examples::river)]
     River { page: PageRequest },
     #[ask(Reply::Lines(PageResponse<TaskLine>))]
-    #[reads(state::TASKS)]
     #[tool_query(description = "What a ranker reads of each task, a page at a time by number, in rank's item shape: id, title, status, and the NOW as note.", example = crate::examples::lines)]
     Lines { page: PageRequest },
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
-    #[reads(state::TASKS)]
     #[tool_query(description = "Labels of task links, a page at a time: a link [n] reads as task n's title; null for a task that does not exist. An omitted limit returns one reference.", example = crate::examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
     #[ask(Reply::Discussable(Option<conversations_contract::Access>))]
-    #[reads(state::TASKS)]
     #[tool_query(description = "For conversations: a task's access, open to anyone and closed to posts once it is finished; none where there is no such task. A task kept in a Personal Workspace is open to its keeper alone, and answers none to any reader but its keeper, conversations and the chain.", example = crate::examples::discussable)]
     Discussable { kind: String, id: String },
     #[ask(Reply::Label(Option<conversations_contract::Label>))]
-    #[reads(state::TASKS)]
     #[tool_query(description = "For conversations: a task's title and its link path, [n]; none where there is no such task, and for a task kept in a Personal Workspace to any reader but its keeper, conversations and the chain.", example = crate::examples::label)]
     Label { kind: String, id: String },
     #[ask(Reply::Tasks(PageResponse<TaskRow>))]
-    #[reads(state::TASKS, state::INVOLVED)]
     #[tool_query(description = "A page of the open tasks an account owns or asked for, by number: what its sidebar lists.", example = crate::examples::involved)]
     Involved {
         account: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::Steps(PageResponse<Step>))]
-    #[reads(state::TASKS, state::STEPS)]
     #[tool_query(description = "A page of a task's steps, newest first: the latest of its history without reading the rest.", example = crate::examples::newest_steps)]
     NewestSteps { task: TaskId, page: PageRequest },
     #[ask(Reply::Brief(Option<BriefRow>))]
-    #[reads(state::BRIEFS)]
     #[tool_query(description = "A task's brief and who wrote it last and when; null for none.", example = crate::examples::brief)]
     Brief { task: TaskId },
     #[ask(Reply::LinkStamps(PageResponse<(String, Option<Stamp>)>))]
-    #[reads(state::LINKS, state::LINKED_AT)]
     #[tool_query(description = "A page of the duck:// addresses a task links, in address order, each with who linked it and when; null for a link kept before links carried it.", example = crate::examples::link_stamps)]
     LinkStamps { task: TaskId, page: PageRequest },
     #[ask(Reply::Accounts(PageResponse<AccountNumber>))]
-    #[reads(state::PARTICIPANTS)]
     #[tool_query(description = "A page of the accounts in a task, by number: its owner, its requester and everyone who changed it.", example = crate::examples::participants)]
     Participants { task: TaskId, page: PageRequest },
     #[ask(Reply::LinkKinds(PageResponse<(String, String)>))]
-    #[reads(state::LINK_KINDS)]
     #[tool_query(description = "A page of a task's links marked with a kind, in address order, each with its kind.", example = crate::examples::link_kinds)]
     LinkKinds { task: TaskId, page: PageRequest },
     #[ask(Reply::Hearing(Option<conversations_contract::Hearing>))]
-    #[reads(state::TASKS)]
     #[tool_query(description = "For conversations: who hears a task's conversation by default, its owner hearing all of it; none where there is no such task, and for a task kept in a Personal Workspace to any reader but its keeper, conversations and the chain.", example = crate::examples::hearing)]
     Hearing { kind: String, id: String },
     #[ask(Reply::Tasks(PageResponse<TaskRow>))]
-    #[reads(state::TASKS, state::NEWEST_BY_STATUS)]
     #[tool_query(description = "A page of the tasks in one status, newest first.", example = crate::examples::newest_in_status)]
     NewestInStatus { status: Status, page: PageRequest },
     #[ask(Reply::Counts(Vec<(Status, u64)>))]
-    #[reads(state::COUNTS)]
     #[tool_query(description = "How many tasks each status holds, every status in order, zero included.", example = crate::examples::counts)]
     Counts,
     #[ask(Reply::Tasks(PageResponse<TaskRow>))]
-    #[reads(state::TASKS)]
     #[tool_query(description = "The tasks of the numbers given, in their order, a page at a time; a number with no task is left out. What a reader asks for the tasks a block wrote.", example = crate::examples::numbered)]
     Numbered {
         tasks: Vec<TaskId>,
         page: PageRequest,
     },
     #[ask(Reply::KindedLinks(PageResponse<(String, Option<String>)>))]
-    #[reads(state::LINKS, state::LINK_KINDS)]
     #[tool_query(description = "A page of the duck:// addresses a task links, in address order, each with its kind; null for a link marked with none.", example = crate::examples::kinded_links)]
     KindedLinks { task: TaskId, page: PageRequest },
     #[ask(Reply::KindedLinks(PageResponse<(String, Option<String>)>))]
-    #[reads(state::LINKS, state::LINK_KINDS)]
     #[tool_query(description = "Of the duck:// addresses given, the ones a task links, in the order asked, each with its kind (null for none), a page at a time. What a reader asks for the links a block wrote.", example = crate::examples::kinded_links_of)]
     KindedLinksOf {
         task: TaskId,
@@ -394,14 +364,12 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Alone(bool))]
-    #[reads(state::TASKS, state::PARTICIPANTS)]
     #[tool_query(description = "For the program filling the hierarchy role: whether a task, by the rest of its address, is this account's alone, so it may go into the account's Personal Workspace: the account asked for it, owns it and is the only account that changed it. False where there is no such task, and for a task kept there already to any reader but its keeper, that program and the chain.", example = crate::examples::alone)]
     Alone {
         rest: String,
         account: AccountNumber,
     },
     #[ask(Reply::MayPost(bool))]
-    #[reads(state::TASKS)]
     #[tool_query(description = "For conversations: whether a sender may post on a task whose conversation asks, which is a task kept in a Personal Workspace: its keeper alone.", example = crate::examples::may_post)]
     MayPost {
         kind: String,
@@ -409,21 +377,18 @@ pub enum Query {
         sender: ::program::Principal,
     },
     #[ask(Reply::LinkStandings(::store::standings::Standings))]
-    #[reads(state::TASKS, state::WAITS)]
     #[tool_query(description = "How the tasks a reader's links [n] name stand, a page at a time: not started, under way (waiting on what its wait names, or on its owner when a person owns it), done or cancelled, each with when it got there; null for a task that does not exist. An omitted limit returns one reference.", example = crate::examples::link_standings)]
     LinkStandings(::store::standings::LinkStandings),
     #[ask(Reply::Link(Option<conversations_contract::Linked>))]
     #[tool_query(description = "For conversations: the task a task link's tail, [n], names.", example = crate::examples::linked)]
     Link { tail: Vec<String> },
     #[ask(Reply::Waits(PageResponse<(TaskId, Wait)>))]
-    #[reads(state::WAITS)]
     #[tool_query(description = "The waits of the tasks given, in their order, a page at a time: the link each waits on, the account whose own act there ends it, where it stands (waiting, telling the owner, or unwoken) and who marked it when; a task that waits on nothing is left out.", example = crate::examples::waits)]
     Waits {
         tasks: Vec<TaskId>,
         page: PageRequest,
     },
     #[ask(Reply::Tasks(PageResponse<TaskRow>))]
-    #[reads(state::AWAITED, state::TASKS)]
     #[tool_query(description = "The tasks waiting on an account's own act, by number, a page at a time.", example = crate::examples::awaited_by)]
     AwaitedBy {
         account: AccountNumber,

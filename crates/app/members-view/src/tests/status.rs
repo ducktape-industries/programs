@@ -22,6 +22,7 @@ fn custom_status_sets_clears_and_names_the_setter_in_both_profile_trees() {
                     assert_eq!(account, 9);
                     Ok(identity::Reply::Status(read.borrow().clone()))
                 }
+                identity::Query::List { .. } => Ok(listed()),
                 other => panic!("unexpected query {other:?}"),
             });
         let write = shown.clone();

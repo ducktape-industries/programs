@@ -2,35 +2,77 @@
 //! place a message row is stored and read back. Every key leads with a resource's root key, so
 //! "in this conversation" is one prefix scan.
 use ::program::Range;
-use ::program::{Error, ExecCtx, ProgramId, QueryCtx, not_found};
-pub(crate) use conversations_contract::{
-    ACCESS, ANSWERED, ARCHIVE, ARCHIVE_CHAINS, ATTACHED, Body, CLIENTS, DEVICE_GENERATIONS, EMOJIS,
-    FOLLOWED, FOLLOWING, HEADS, HEARING, HOOKS, INVOLVED_BY_TIP, LEASES, LISTENERS, LISTENING,
-    Lease, MEMBERSHIP, MESSAGE_IDS, MESSAGES, MLS_BODIES, NAMES, NAMING, NOTICES, PART_HEADS,
-    PART_LABELS, PLACE_WATCHERS, PLACES_OF, POSTED, POSTED_IN, REACTIONS, REPLIES, ROOM_EPOCHS,
-    ROOM_WORDS, ROOTS, RootKey, SAVED, SAVED_AT, SEALED_BODIES, SEQ_PLACES, SWITCHES, Seq, Stored,
-    TAKING_PART, WATCHING, WORDS, WRAPS, Wrapping, newest_first, seq_key,
-};
+use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, not_found};
+pub(crate) use conversations_contract::{Authored, MESSAGE_IDS, RootKey, Seq, newest_first};
+
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub use mls_groups::{
     ACCOUNT_POOLS, COMMITS, DEPARTURES, GROUPS, KEY_PACKAGES, POOL_UPLOADS, WELCOMES,
 };
 
-pub(crate) use crate::legacy::{ACCOUNT_KEYS, ACCOUNT_UPLOADS, SWEPT};
+pub use crate::legacy::{ACCOUNT_KEYS, ACCOUNT_UPLOADS, SWEPT};
 
-pub(crate) use crate::seats::{DOORS, INDEXING, SEATS};
+pub use crate::seats::{DOORS, INDEXING, SEATS};
 
-use store::{Map, Set};
+use store::{Map, Owned, Set};
 
-use crate::{AccountNumber, MsgRow};
+use crate::{AccountNumber, Block, Emoji, MsgRow, Notices, Principal, Reaction, plain_text, tags};
 
+pub const ACCESS: Map<RootKey, crate::Access> = Map::new("access/");
+pub const HOOKS: Map<String, crate::Hooks> = Map::new("hooks/");
+pub const HEARING: Map<String, crate::Tags> = Map::new("hearing/");
+pub const MEMBERSHIP: Map<String, crate::Tags> = Map::new("membership/");
+pub const NAMING: Map<String, crate::Tags> = Map::new("naming/");
+pub const PART_LABELS: Map<String, crate::Tags> = Map::new("part-label/");
+pub const PLACES_OF: Map<String, crate::Tags> = Map::new("place-of/");
 pub const HANDING: Set<String> = Set::new("handing/");
+pub const SWITCHES: Map<(String, crate::Switch), bool> = Map::new("switches/");
+pub const FOLLOWING: Set<(RootKey, AccountNumber)> = Set::new("following/");
+pub const FOLLOWED: Set<(AccountNumber, RootKey)> = Set::new("followed/");
+pub const HEADS: Map<RootKey, Seq> = Map::new("head/");
+pub const MESSAGES: Map<(RootKey, Seq), Stored> = Map::new("stored/");
+pub const CLIENTS: Map<(RootKey, Seq), String> = Map::new("client/");
+pub const REACTIONS: Set<(RootKey, Seq, String, Principal)> = Set::new("reaction/");
+
+pub const ROOTS: Set<(RootKey, Seq)> = Set::new("root/");
+pub const REPLIES: Set<(RootKey, Seq, Seq)> = Set::new("reply/");
+pub const ANSWERED: Map<(RootKey, Principal, Seq), Seq> = Map::new("answered/");
+pub const LISTENERS: Map<(RootKey, AccountNumber), u64> = Map::new("listener/");
+pub const LISTENING: Set<(AccountNumber, RootKey)> = Set::new("listening/");
+pub const POSTED: Map<(RootKey, Principal), Seq> = Map::new("posted/");
+pub const POSTED_IN: Set<(AccountNumber, RootKey)> = Set::new("posted-in/");
+pub const TAKING_PART: Map<(RootKey, Option<Seq>, Principal), Seq> = Map::new("taking-part/");
 pub const INVOLVED: Map<(AccountNumber, RootKey, Option<Seq>), Seq> = Map::new("involved/");
+pub const INVOLVED_BY_TIP: Set<(AccountNumber, RootKey, u64, Option<Seq>)> =
+    Set::new("involved-tip/");
+
+pub const NOTICES: Map<(AccountNumber, RootKey), Notices> = Map::new("notices/");
 pub const WATCHERS: Map<(RootKey, AccountNumber), u64> = Map::new("watcher/");
+pub const WATCHING: Set<(AccountNumber, RootKey)> = Set::new("watching/");
+pub const LEASES: Map<(RootKey, Option<Seq>), Lease> = Map::new("lease/");
+pub const PLACE_WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("place-watcher/");
 pub const POST_WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("post-watcher/");
+pub const NAMES: Map<ProgramId, crate::names::Name> = Map::new("program-name/");
+pub const WORDS: Set<(String, u64, Seq, RootKey)> = Set::new("word/");
+pub const ROOM_WORDS: Set<(RootKey, String, u64, Seq)> = Set::new("room-word/");
+pub const ROOM_EPOCHS: Map<RootKey, u64> = Map::new("room-epoch/");
+pub const WRAPS: Map<(RootKey, [u8; 32], u64), Wrapping> = Map::new("wrap/");
+pub const SEALED_BODIES: Map<(RootKey, Seq), Body> = Map::new("sealed-body/");
 pub const SEALED_READERS: Set<(AccountNumber, RootKey)> = Set::new("sealed-reader/");
+pub const MLS_BODIES: Map<(RootKey, Seq), Vec<u8>> = Map::new("mls-body/");
+pub type ArchiveEntry = (u64, u64, Vec<u8>);
 pub const ACCOUNT_GENERATIONS: store::Set<(RootKey, u64, Vec<u8>)> =
     store::Set::new("account-generation/");
+pub const ARCHIVE: Map<(RootKey, AccountNumber, u64), ArchiveEntry> = Map::new("archive/");
+pub const DEVICE_GENERATIONS: Map<String, u64> = Map::new("device-generation/");
+pub const ARCHIVE_CHAINS: Map<(String, u64), Vec<u8>> = Map::new("archive-chain/");
+pub const EMOJIS: Map<String, Owned<Emoji>> = Map::new("emoji/");
+pub const ATTACHED: Map<(String, [u8; 32], RootKey, Seq), BlobId> = Map::new("attached/");
+pub const SAVED: Set<(AccountNumber, u64, RootKey, Seq)> = Set::new("saved/");
+pub const SAVED_AT: Map<(AccountNumber, RootKey, Seq), u64> = Map::new("saved-at/");
+pub const PART_HEADS: Map<(RootKey, String), (u64, Seq)> = Map::new("part-head/");
+pub const SEQ_PLACES: Map<(RootKey, Seq), String> = Map::new("seq-place/");
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     ACCESS.table(),
@@ -96,6 +138,57 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::thread_links::INDEXING.table(),
 ];
 
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Stored {
+    pub(crate) root_key: RootKey,
+    pub(crate) seq: Seq,
+    message_id: String,
+    pub(crate) author: Principal,
+    height: u64,
+    pub(crate) time: u64,
+    pub(crate) blocks: Vec<Block>,
+    deleted: bool,
+    edited: bool,
+    rev: u32,
+    edited_at: Option<u64>,
+    base_rev: Option<u32>,
+    thread: Option<Seq>,
+    reply_count: u64,
+    last_reply_seq: Option<Seq>,
+    reactions: Vec<(String, u64)>,
+}
+
+impl Stored {
+    pub(crate) fn row(self) -> MsgRow {
+        MsgRow {
+            text: plain_text(&self.blocks),
+            tags: tags(&self.blocks),
+            reactions: (self.reactions.into_iter())
+                .map(|(emoji, count)| Reaction {
+                    emoji,
+                    count,
+                    reacted_by_me: false,
+                })
+                .collect(),
+            root_key: self.root_key,
+            seq: self.seq,
+            message_id: self.message_id,
+            author: self.author,
+            height: self.height,
+            time: self.time,
+            blocks: self.blocks,
+            deleted: self.deleted,
+            edited: self.edited,
+            rev: self.rev,
+            edited_at: self.edited_at,
+            base_rev: self.base_rev,
+            thread: self.thread,
+            reply_count: self.reply_count,
+            last_reply_seq: self.last_reply_seq,
+        }
+    }
+}
+
 pub(crate) fn note_part(ctx: &ExecCtx, root_key: &str, seq: Seq, shown: bool) -> Result<(), Error> {
     let Some((resource, anchor)) = crate::address::part_key(root_key) else {
         return Ok(());
@@ -104,6 +197,10 @@ pub(crate) fn note_part(ctx: &ExecCtx, root_key: &str, seq: Seq, shown: bool) ->
     let (count, head) = PART_HEADS.get(ctx, &key)?.unwrap_or((0, 0));
     PART_HEADS.put(ctx, &key, &(count + u64::from(shown), head.max(seq)));
     Ok(())
+}
+
+pub(crate) fn seq_key(root_key: &str) -> RootKey {
+    crate::address::resource_key(root_key).to_owned()
 }
 
 pub(crate) fn message(ctx: &QueryCtx, root_key: &str, seq: Seq) -> Result<MsgRow, Error> {
@@ -152,6 +249,51 @@ pub(crate) fn put_message(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
         SEQ_PLACES.put(ctx, &(resource.to_owned(), row.seq), &anchor.to_owned());
     }
     Ok(())
+}
+
+impl From<MsgRow> for Stored {
+    fn from(row: MsgRow) -> Stored {
+        let MsgRow {
+            root_key,
+            seq,
+            message_id,
+            author,
+            height,
+            time,
+            blocks,
+            text: _,
+            deleted,
+            edited,
+            rev,
+            edited_at,
+            base_rev,
+            thread,
+            reply_count,
+            last_reply_seq,
+            reactions,
+            tags: _,
+        } = row;
+        Stored {
+            root_key,
+            seq,
+            message_id,
+            author,
+            height,
+            time,
+            blocks,
+            deleted,
+            edited,
+            rev,
+            edited_at,
+            base_rev,
+            thread,
+            reply_count,
+            last_reply_seq,
+            reactions: (reactions.into_iter())
+                .map(|reaction| (reaction.emoji, reaction.count))
+                .collect(),
+        }
+    }
 }
 
 pub(crate) fn stored(ctx: &QueryCtx, key: &(RootKey, Seq)) -> Result<Option<Stored>, Error> {
@@ -203,4 +345,23 @@ pub(crate) fn toggle<K: store::KeyCodec>(ctx: &ExecCtx, set: &Set<K>, key: &K, o
     } else {
         set.remove(ctx, key);
     }
+}
+
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Lease {
+    pub(crate) holder: Principal,
+    pub(crate) height: u64,
+}
+
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Wrapping {
+    pub(crate) wrapped: Vec<u8>,
+    pub(crate) unopenable: bool,
+}
+
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Body {
+    pub(crate) epoch: u64,
+    pub(crate) nonce: [u8; 24],
+    pub(crate) ct: Vec<u8>,
 }

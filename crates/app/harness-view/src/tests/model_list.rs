@@ -31,7 +31,7 @@ fn pick(cx: &mut TestAppContext) {
 fn each_pick_of_a_provider_asks_it_for_its_models_and_draws_the_ones_it_adds() {
     for phone in [false, true] {
         let (mut cx, net) = create_form(phone);
-        let changes = cx.host().stream::<Changes<harness::Harness>>();
+        let node = cx.host().stand::<harness::Harness>();
         assert_eq!(asked(&cx), [], "reading the form only reads");
         pick(&mut cx);
         assert_eq!(asked(&cx), [list()]);
@@ -46,10 +46,7 @@ fn each_pick_of_a_provider_asks_it_for_its_models_and_draws_the_ones_it_adds() {
             cx.texts()
         );
         net.borrow_mut().listed.push("claude-released");
-        changes.send(Some(Change {
-            height: 9011,
-            keys: vec![Written::Route.key()],
-        }));
+        node.moved();
         cx.run_until_parked();
         assert!(
             cx.find("create-model-claude-released").is_some(),

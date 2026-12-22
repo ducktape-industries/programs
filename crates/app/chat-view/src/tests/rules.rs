@@ -28,37 +28,43 @@ fn answer(cx: &TestAppContext, rooms: Vec<ChannelInfo>) {
 fn serve_file(cx: &TestAppContext, held: Rc<RefCell<(u8, String)>>) {
     let blobs = held.clone();
     cx.host().handle::<Ask<files::Files>>(move |query| {
-        let snapshot = BlobId::Sha256([9; 32]);
         let (object, text) = held.borrow().clone();
+        let file = BlobId::Sha256([object; 32]);
+        let size = text.len() as u64;
         Ok(match query {
-            files::Query::Stat { path, .. } => files::Reply::Stat {
-                snapshot: Some(snapshot),
-                entry: (path == FILE).then(|| files::EntryInfo {
-                    path: path.clone(),
-                    node: files::Node::File {
-                        file: BlobId::Sha256([object; 32]),
-                        size: text.len() as u64,
-                        exec: false,
-                    },
+            files::Query::Entries { paths } => {
+                let row = |path: String| {
+                    (path == FILE).then(|| files::EntryRow {
+                        path,
+                        node: files::NodeRow::File {
+                            file,
+                            size,
+                            exec: false,
+                        },
+                        meta: Default::default(),
+                    })
+                };
+                files::Reply::Entries(paths.into_iter().map(row).collect())
+            }
+            files::Query::Spans { file: asked, .. } => {
+                files::Reply::Spans((asked == file).then(|| files::Spans {
+                    size,
                     meta: Default::default(),
-                }),
-            },
+                    spans: vec![files::Span {
+                        blob: BlobId::Sha256([object.wrapping_add(128); 32]),
+                        from: 0,
+                        len: size,
+                    }],
+                }))
+            }
             files::Query::ProgramPersonalOf { .. } => files::Reply::PersonalFolder(None),
             query => panic!("unexpected files query: {query:?}"),
         })
     });
     cx.host().handle::<BlobGet>(move |id| {
         let (object, text) = blobs.borrow().clone();
-        let named = |at: u8| view::pictures::blob_get_id(&BlobId::Sha256([at; 32]));
-        Ok(match () {
-            () if id == named(object) => Some(abi::encode(&files::FileObj {
-                size: text.len() as u64,
-                chunks: vec![BlobId::Sha256([object.wrapping_add(128); 32])],
-                meta: Default::default(),
-            })),
-            () if id == named(object.wrapping_add(128)) => Some(text.into_bytes()),
-            () => None,
-        })
+        let blob = BlobId::Sha256([object.wrapping_add(128); 32]);
+        Ok((id == view::pictures::blob_get_id(&blob)).then(|| text.into_bytes()))
     });
 }
 
@@ -107,7 +113,6 @@ fn details_set_the_rules_and_clear_them() {
     cx.simulate_input("chat-details-rules", " Be brief. ");
     cx.simulate_click("chat-details-set-rules");
     cx.run_until_parked();
-    meta_written(&mut cx, "general");
     assert!(matches!(
         last_submitted(&cx),
         Some(Op::SetChannelMeta { channel_id, key, value })
@@ -120,7 +125,6 @@ fn details_set_the_rules_and_clear_them() {
     answer(&cx, general_with(None));
     cx.simulate_click("chat-details-clear-rules");
     cx.run_until_parked();
-    meta_written(&mut cx, "general");
     assert!(matches!(
         last_submitted(&cx),
         Some(Op::RemoveChannelMeta { channel_id, key })
@@ -144,14 +148,13 @@ fn a_path_shows_its_files_content_and_reads_it_again_once_it_moves() {
     assert!(cx.has_text("Be brief."), "{:?}", cx.texts());
     assert!(cx.has_text("From /shared/rules.md"));
     *held.borrow_mut() = (2, "Be briefer.".to_owned());
-    let files = cx.host().stream::<Changes<files::Files>>();
-    files.send(block(10, vec![files::tables::HEAD.key()]));
+    cx.host().stand::<files::Files>().moved();
     cx.run_until_parked();
     assert!(cx.has_text("Be briefer."), "{:?}", cx.texts());
 }
 
 #[test]
-fn a_files_content_is_read_as_its_object_and_chunks_by_blob_id() {
+fn a_files_content_is_read_by_the_blobs_files_names() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     answer(&cx, general_with(Some(FILE)));
@@ -161,14 +164,8 @@ fn a_files_content_is_read_as_its_object_and_chunks_by_blob_id() {
     cx.simulate_click("chat-room-details");
     cx.run_until_parked();
     assert!(cx.has_text(text), "{:?}", cx.texts());
-    let mut asked = cx.host().requests::<BlobGet>();
-    asked.sort();
-    let named = |at: u8| view::pictures::blob_get_id(&BlobId::Sha256([at; 32]));
-    assert_eq!(
-        asked,
-        [named(1), named(129)],
-        "its object, then its one chunk"
-    );
+    let blob = view::pictures::blob_get_id(&BlobId::Sha256([129; 32]));
+    assert_eq!(cx.host().requests::<BlobGet>(), [blob]);
 }
 
 #[test]

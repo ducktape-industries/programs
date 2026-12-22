@@ -1,25 +1,13 @@
 //! Capture-free discovery and explicit device-check intentions.
 use crate::{Huddle, Screen};
+use view::Paged;
 use view::prelude::*;
 
 #[derive(Default)]
 pub(crate) struct Entry {
-    pub(crate) rooms: Vec<huddle_contract::PublicRoom>,
-    pub(crate) active: Vec<huddle_contract::Listed>,
-    pub(crate) next: Option<Vec<u8>>,
-    pub(crate) status: DirectoryStatus,
-    pub(crate) generation: u64,
-    pub(crate) active_generation: u64,
+    pub(crate) rooms: Option<Paged<huddle_contract::PublicRoom, Huddle>>,
+    pub(crate) active: Reread<Vec<huddle_contract::Listed>>,
     pub(crate) intent: Option<Intent>,
-}
-
-#[derive(Default)]
-pub(crate) enum DirectoryStatus {
-    #[default]
-    Idle,
-    Loading,
-    Ready,
-    Failed(String),
 }
 
 pub(crate) enum Intent {
@@ -39,6 +27,7 @@ impl Huddle {
         self.leave_door(cx);
         self.entry.intent = Some(intent);
         self.screen = Screen::Check;
+        self.follow_entry(cx);
         self.list(cx);
         cx.notify();
     }
@@ -54,75 +43,64 @@ impl Huddle {
             Some(Intent::Private) | None => {}
         }
     }
-    pub(crate) fn read_public(&mut self, reset: bool, cx: &mut Context<Self>) {
-        if reset {
-            self.entry.generation += 1;
-            self.entry.next = None;
-            self.entry.status = DirectoryStatus::Idle;
-        } else {
-            let unavailable =
-                self.entry.next.is_none() || matches!(self.entry.status, DirectoryStatus::Loading);
-            if unavailable {
-                return;
-            }
-        }
+
+    pub(crate) fn follow_entry(&mut self, cx: &mut Context<Self>) {
         if !self.session.connected {
+            self.entry.rooms = None;
+            self.entry.active = Reread::default();
             return;
         }
-        let generation = self.entry.generation;
-        let query = huddle_contract::ask::PublicRooms {
-            page: store::PageRequest {
-                after: self.entry.next.clone(),
-                limit: None,
-            },
+        if self.screen != Screen::Entry {
+            if let Some(rooms) = &mut self.entry.rooms {
+                rooms.rest();
+            }
+            self.entry.active.rest();
+            return;
+        }
+        match &mut self.entry.rooms {
+            Some(rooms) => rooms.reread(cx),
+            None => self.entry.rooms = Some(public_rooms(cx)),
+        }
+        let Some(account) = self.session.account else {
+            self.entry.active = Reread::default();
+            return;
         };
-        self.entry.status = DirectoryStatus::Loading;
-        let response = cx.host().query(query);
-        cx.land(response, move |view, result, cx| {
-            if view.entry.generation != generation {
-                return;
-            }
-            match result {
-                Ok(page) => {
-                    if reset {
-                        view.entry.rooms.clear();
-                    }
-                    view.entry.rooms.extend(page.items);
-                    view.entry.next = page.next;
-                    view.entry.status = DirectoryStatus::Ready;
-                }
-                Err(error) => view.entry.status = DirectoryStatus::Failed(error.message),
-            }
-            cx.notify();
-        })
-        .detach();
+        cx.stand(
+            self,
+            |view| &mut view.entry.active,
+            huddle_contract::ask::Mine { account },
+            move |calls| {
+                (calls.into_iter())
+                    .filter(|listed| listed.call.joined.contains(&account))
+                    .collect()
+            },
+            |_, _| {},
+        );
+    }
+
+    pub(crate) fn refresh_public(&mut self, cx: &mut Context<Self>) {
+        self.entry.rooms = None;
+        self.follow_entry(cx);
         cx.notify();
     }
 
-    pub(crate) fn read_active(&mut self, cx: &mut Context<Self>) {
-        self.entry.active_generation += 1;
-        let generation = self.entry.active_generation;
-        if !self.session.connected {
-            return;
-        }
-        let Some(account) = self.session.account else {
-            return;
-        };
-        let response = cx.host().query(huddle_contract::ask::Mine { account });
-        cx.land(response, move |view, result, cx| {
-            if view.entry.active_generation != generation {
-                return;
-            }
-            let calls = match result {
-                Ok(calls) => calls,
-                Err(refusal) => return cx.log_refused("the calls you joined", &refusal),
-            };
-            view.entry.active = calls
-                .into_iter()
-                .filter(|listed| listed.call.joined.contains(&account))
-                .collect();
+    pub(crate) fn more_public(&mut self, cx: &mut Context<Self>) {
+        if let Some(rooms) = &mut self.entry.rooms {
+            rooms.more(cx);
             cx.notify();
-        })
-        .detach();
+        }
     }
+}
+
+fn public_rooms(cx: &mut Context<Huddle>) -> Paged<huddle_contract::PublicRoom, Huddle> {
+    Paged::new(
+        |reading, after| {
+            let page = reading.host().query(huddle_contract::ask::PublicRooms {
+                page: store::PageRequest { after, limit: None },
+            });
+            async move { page.await.map(|page| (page.items, page.next)) }
+        },
+        |view: &mut Huddle| view.entry.rooms.as_mut(),
+        cx,
+    )
 }

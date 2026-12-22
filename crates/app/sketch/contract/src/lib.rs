@@ -2,14 +2,9 @@
 //! it keeps, for whoever speaks to it without its code.
 pub mod examples;
 pub mod model;
-mod state;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use model::*;
-pub use state::{
-    ATTACHED, BOARDS, CHANGES, CURSORS, DELTAS, Delta, GROUPS, INK, MINE, OBJECTS, RECEIPTS,
-    VISIBLE, WORDS,
-};
 use store::labels::{Labels, LinkPreviews};
 pub use store::{PageRequest, PageResponse};
 
@@ -48,24 +43,12 @@ pub enum Op {
 #[ask(Contract)]
 pub enum Query {
     #[ask(Reply::Board(Option<Head>))]
-    #[reads(state::BOARDS, state::CURSORS)]
     #[tool_query(description="Board title, change and last object number plus this account's undo and redo targets. Null when missing.",example=crate::examples::board)]
     Board { board: u64, account: u64 },
     #[ask(Reply::Boards(PageResponse<crate::Board>))]
-    #[reads(state::MINE, state::BOARDS)]
     #[tool_query(description="Boards made or edited by this account, newest activity by this account first. A read never changes this list.",example=crate::examples::mine)]
     Mine { account: u64, page: PageRequest },
     #[ask(Reply::Objects(PageResponse<Snapshot>))]
-    #[reads(
-        state::BOARDS,
-        state::OBJECTS,
-        state::VISIBLE,
-        state::WORDS,
-        state::GROUPS,
-        state::ATTACHED,
-        state::DELTAS,
-        state::INK
-    )]
     #[tool_query(description="A page by number, word, group, incoming connections or change, or the drawing through the last object at open. Supply question guards even on first read. Fields empty checks the entire object. Life is always checked. Changed reads the after-images of that change.",example=crate::examples::objects)]
     Objects {
         board: u64,
@@ -75,7 +58,6 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Points(PageResponse<Point>))]
-    #[reads(state::INK)]
     #[tool_query(description="Immutable points of a pen stroke, in order.",example=crate::examples::points)]
     Points {
         board: u64,
@@ -83,13 +65,6 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Changes(PageResponse<Packet>))]
-    #[reads(
-        state::CHANGES,
-        state::BOARDS,
-        state::DELTAS,
-        state::OBJECTS,
-        state::INK
-    )]
     #[tool_query(description="Committed actions after since through the specified head, oldest first for replay or newest first for history. Details includes affected objects and stroke data in the same stream; first is the offset within this change, collect through change.objects before applying.",example=crate::examples::changes)]
     Changes {
         board: u64,
@@ -100,11 +75,9 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Receipt(Option<crate::Receipt>))]
-    #[reads(state::RECEIPTS)]
     #[tool_query(description="The committed result under this author's request name, or null when not observed.",example=crate::examples::receipt)]
     Receipt { account: u64, request: String },
     #[ask(Reply::LinkPreviews(Labels))]
-    #[reads(state::BOARDS, state::CHANGES)]
     #[tool_query(description="Board and change link titles.",example=crate::examples::labels)]
     LinkPreviews(store::labels::LinkPreviews),
 }
@@ -118,11 +91,6 @@ pub enum Reply {
     Changes(PageResponse<Packet>),
     Receipt(Option<Receipt>),
     LinkPreviews(Labels),
-}
-
-pub fn written(keys: &[Vec<u8>], board: u64) -> bool {
-    let row = state::BOARDS.key(&board);
-    keys.contains(&row)
 }
 
 pub struct Contract;

@@ -18,14 +18,25 @@ fn stat(chain: &MockChain, path: &str) -> Option<files::EntryInfo> {
     entry
 }
 
-fn chunks_of(chain: &MockChain, path: &str) -> Vec<BlobId> {
+fn spans_of(chain: &MockChain, path: &str) -> files::Spans {
     let info = stat(chain, path).unwrap();
     let files::Node::File { file, .. } = info.node else {
         panic!()
     };
-    let host = chain.host(&harness()).borrow();
-    let file: files::FileObj = abi::decode(&host.blobs[&file].body).unwrap();
-    file.chunks
+    let whole = files::Query::Spans {
+        file,
+        offset: 0,
+        len: u64::MAX,
+    };
+    let files::Reply::Spans(Some(spans)) = chain.query(files::PROGRAM, &whole).unwrap() else {
+        panic!()
+    };
+    spans
+}
+
+fn chunks_of(chain: &MockChain, path: &str) -> Vec<BlobId> {
+    let spans = spans_of(chain, path).spans;
+    spans.into_iter().map(|span| span.blob).collect()
 }
 
 fn held_by(chain: &MockChain, program: &str, id: &BlobId) -> bool {
@@ -64,18 +75,14 @@ fn written_by_the_model(
 }
 
 fn content_of(chain: &MockChain, path: &str) -> Vec<u8> {
-    let info = stat(chain, path).unwrap();
-    let files::Node::File { file, size, .. } = info.node else {
-        panic!()
-    };
+    let file = spans_of(chain, path);
     let host = chain.host(&harness()).borrow();
-    let file: files::FileObj = abi::decode(&host.blobs[&file].body).unwrap();
     let bytes: Vec<u8> = file
-        .chunks
+        .spans
         .iter()
-        .flat_map(|id| host.blobs[id].body.clone())
+        .flat_map(|span| host.blobs[&span.blob].body.clone())
         .collect();
-    assert_eq!(size, bytes.len() as u64);
+    assert_eq!(file.size, bytes.len() as u64);
     bytes
 }
 
@@ -101,14 +108,10 @@ fn files_write_commits_ordered_multichunk_content_in_its_own_block() {
     let (text, failed) = result_of(chain, thread, "big");
     assert!(!failed, "{text}");
     assert_eq!(content_of(chain, "/shared/big"), content.as_bytes());
-    let info = stat(chain, "/shared/big").unwrap();
-    let files::Node::File { file, .. } = info.node else {
-        panic!()
-    };
+    let chunks = chunks_of(chain, "/shared/big");
     let host = chain.host(&harness()).borrow();
-    let file: files::FileObj = abi::decode(&host.blobs[&file].body).unwrap();
-    assert_eq!(file.chunks.len(), 2, "1 MiB and one byte make two chunks");
-    for id in &file.chunks {
+    assert_eq!(chunks.len(), 2, "1 MiB and one byte make two chunks");
+    for id in &chunks {
         assert_eq!(host.blobs[id].kind, files::CHUNK);
     }
 }

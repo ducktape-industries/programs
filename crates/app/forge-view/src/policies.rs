@@ -1,10 +1,9 @@
 //! Who can edit the open repository, its settings and the open change, as the ownership program
 //! says (through `policy_view::item`), and what the reader may do by it. An item with no record
 //! keeps the rule it had before policies; settings with none follow the repository's.
-use ownership_contract::{Contract as Ownership, Party};
+use ownership_contract::Party;
 use policy_view::{Editing, Item, item};
 use view::design::Ladder;
-use view::methods::Change;
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -36,7 +35,7 @@ impl Forge {
         let name = self.nav.repo.clone()?;
         Some(Item {
             program: forge_contract::PROGRAM.to_owned(),
-            key: forge_contract::tables::CUSTODY.key(&name),
+            key: forge_contract::owned_repo_key(&name),
             label: name,
         })
     }
@@ -45,7 +44,7 @@ impl Forge {
         let name = self.nav.repo.clone()?;
         Some(Item {
             program: forge_contract::PROGRAM.to_owned(),
-            key: forge_contract::tables::SETTINGS_CUSTODY.key(&name),
+            key: forge_contract::owned_settings_key(&name),
             label: format!("{name}'s settings"),
         })
     }
@@ -54,7 +53,7 @@ impl Forge {
         let (repo, n) = (self.nav.repo.clone()?, self.nav.change?);
         Some(Item {
             program: forge_contract::PROGRAM.to_owned(),
-            key: forge_contract::tables::AUTHORSHIP.key(&(repo, n)),
+            key: forge_contract::owned_change_key(&repo, n),
             label: format!("change #{n}"),
         })
     }
@@ -145,24 +144,6 @@ impl Forge {
         item::close_sheet(self, change_policy, cx);
         item::close_sheet(self, repo_policy, cx);
         item::close_sheet(self, settings_policy, cx);
-    }
-
-    pub(crate) fn ownership_moved(&mut self, change: Option<Change>, cx: &mut Context<Self>) {
-        if let Some(repo) = self.repo_item() {
-            let effective = ownership_contract::Query::Effective {
-                program: repo.program,
-                key: repo.key,
-            };
-            let touched = change
-                .as_ref()
-                .is_none_or(|change| change.touches::<Ownership, _>(&effective));
-            if touched {
-                self.reread_writers(cx);
-            }
-        }
-        item::moved(self, repo_policy, change.as_ref(), cx);
-        item::moved(self, change_policy, change.as_ref(), cx);
-        item::moved(self, settings_policy, change.as_ref(), cx);
     }
 }
 

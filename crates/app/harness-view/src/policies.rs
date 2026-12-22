@@ -4,7 +4,6 @@
 use ownership_contract::Party;
 use policy_view::{Editing, Item, item};
 use view::design::Ladder;
-use view::methods::Change;
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -28,7 +27,7 @@ impl Agents {
     fn conversations_item(&self, agent: u64) -> Item {
         Item {
             program: harness_contract::PROGRAM.to_owned(),
-            key: harness_contract::tables::CONVERSATIONS.key(&agent),
+            key: harness_contract::owned_key(agent),
             label: format!("{}'s conversations", self.agent_name(agent)),
         }
     }
@@ -64,39 +63,6 @@ impl Agents {
 
     pub(crate) fn close_policy_sheet(&mut self, cx: &mut Context<Self>) {
         item::close_sheet(self, conversations_policy, cx);
-    }
-
-    pub(crate) fn ownership_moved(&mut self, change: Option<Change>, cx: &mut Context<Self>) {
-        item::moved(self, conversations_policy, change.as_ref(), cx);
-        let touched = |program: &str, key: Vec<u8>| {
-            let query = ownership_contract::Query::Effective {
-                program: program.to_owned(),
-                key,
-            };
-            change
-                .as_ref()
-                .is_none_or(|change| change.touches::<ownership_contract::Contract, _>(&query))
-        };
-        let conversations = self.screen.agent().is_some_and(|agent| {
-            touched(
-                harness_contract::PROGRAM,
-                self.conversations_item(agent).key,
-            )
-        });
-        let config = self
-            .detail
-            .ready()
-            .and_then(|detail| detail.config_writers.as_ref())
-            .is_some_and(|writers| match writers {
-                access_contract::Writers::Listed { at, .. } => {
-                    touched(files_contract::PROGRAM, files_contract::guard_key(at))
-                }
-                _ => false,
-            });
-        if conversations || config {
-            self.parts.writers = true;
-            self.read_parts(cx);
-        }
     }
 }
 

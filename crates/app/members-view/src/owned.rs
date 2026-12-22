@@ -3,11 +3,10 @@
 //! a time as far as Show more reaches.
 use std::collections::BTreeMap;
 
-use ownership_contract::{Contract as Ownership, PageRequest, Party, Policy, PolicyId};
+use ownership_contract::{PageRequest, Party, Policy, PolicyId};
 use policy_view::page::{self, PolicyPage};
 use view::design::{self, Kind, Ladder, Nav, space};
 use view::host::Error;
-use view::methods::Change;
 use view::prelude::*;
 use view::{Div, Paged, Stateful};
 
@@ -21,30 +20,6 @@ pub(crate) struct Owned {
     group: Reread<Option<ownership_contract::Group>>,
     members: Option<Paged<u64, Members>>,
     policy: PolicyPage<Members>,
-}
-
-pub(crate) fn follow(
-    cx: &mut Context<Members>,
-    each: impl FnMut(&mut Members, Result<Option<Change>, Error>, &mut Context<Members>) + 'static,
-) -> Task<()> {
-    let governing = ownership_contract::ask::Effective {
-        program: String::new(),
-        key: Vec::new(),
-    };
-    let policies = ownership_contract::ask::Policies {
-        owner: Party::Vote,
-        page: PageRequest::every(),
-    };
-    let linked = ownership_contract::ask::Linked {
-        policy: Default::default(),
-        page: PageRequest::every(),
-    };
-    let group = ownership_contract::ask::Group { id: 0 };
-    let joined = ownership_contract::ask::Members {
-        group: 0,
-        page: PageRequest::every(),
-    };
-    cx.follow_reads::<Ownership>(&[&governing, &policies, &linked, &group, &joined], each)
 }
 
 fn policy_page(view: &mut Members) -> &mut PolicyPage<Members> {
@@ -79,40 +54,9 @@ impl Members {
         cx.reread(
             self,
             |view| &mut view.owned.group,
-            move |_, cx| read_group(cx.host(), group),
-            move |view, cx| {
-                if view.owned.shown == Some(Page::Group(group)) {
-                    view.read_group(group, cx);
-                }
-            },
+            |_, reading| read_group(reading.host(), group),
+            move |view, cx| view.read_group(group, cx),
         );
-    }
-
-    pub(crate) fn ownership_moved(&mut self, change: Option<Change>, cx: &mut Context<Self>) {
-        let change = change.as_ref();
-        let touched = |query: ownership_contract::Query| {
-            change.is_none_or(|change| change.touches::<Ownership, _>(&query))
-        };
-        match self.owned.shown {
-            Some(Page::Member(number)) => {
-                let moved = touched(policies_query(Party::Account(number)));
-                reread(self.owned.policies.as_mut(), moved, cx);
-            }
-            Some(Page::Group(group)) => {
-                let moved = touched(policies_query(Party::Group(group)));
-                reread(self.owned.policies.as_mut(), moved, cx);
-                let joined = touched(ownership_contract::Query::Members {
-                    group,
-                    page: PageRequest::every(),
-                });
-                reread(self.owned.members.as_mut(), joined, cx);
-                if touched(ownership_contract::Query::Group { id: group }) {
-                    self.read_group(group, cx);
-                }
-            }
-            Some(Page::Policy(_)) => page::moved(self, policy_page, change, cx),
-            Some(Page::Roster) | None => {}
-        }
     }
 
     pub(crate) fn open_page(&mut self, page: Page, cx: &mut Context<Self>) {
@@ -124,28 +68,10 @@ impl Members {
     }
 }
 
-fn policies_query(owner: Party) -> ownership_contract::Query {
-    ownership_contract::Query::Policies {
-        owner,
-        page: PageRequest::every(),
-    }
-}
-
-fn reread<T: PartialEq + 'static>(
-    paged: Option<&mut Paged<T, Members>>,
-    touched: bool,
-    cx: &mut Context<Members>,
-) {
-    if let Some(paged) = paged.filter(|_| touched) {
-        paged.reread(cx);
-    }
-}
-
 fn owned_policies(owner: Party, cx: &mut Context<Members>) -> Paged<Policy, Members> {
-    let host = cx.host();
     Paged::new(
-        move |after| {
-            let reply = host.query(ownership_contract::ask::Policies {
+        move |reading, after| {
+            let reply = reading.host().query(ownership_contract::ask::Policies {
                 owner: owner.clone(),
                 page: PageRequest { after, limit: None },
             });
@@ -161,10 +87,9 @@ fn owned_policies_slot(view: &mut Members) -> Option<&mut Paged<Policy, Members>
 }
 
 fn group_members(group: u64, cx: &mut Context<Members>) -> Paged<u64, Members> {
-    let host = cx.host();
     Paged::new(
-        move |after| {
-            let reply = host.query(ownership_contract::ask::Members {
+        move |reading, after| {
+            let reply = reading.host().query(ownership_contract::ask::Members {
                 group,
                 page: PageRequest { after, limit: None },
             });
@@ -235,8 +160,7 @@ fn more<T: PartialEq + 'static>(
     }
     let press = cx.listener(move |view: &mut Members, _: &ClickEvent, _, cx| {
         if let Some(paged) = slot(view) {
-            let next = paged.rows().len() + 1;
-            paged.show(0..next, cx);
+            paged.more(cx);
         }
     });
     let button = design::button(id, page::MORE, ladder, theme, press)

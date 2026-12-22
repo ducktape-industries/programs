@@ -13,6 +13,7 @@ use view::methods::{
 };
 use view::prelude::*;
 
+use crate::words::Told;
 use crate::{Models, applied, page};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,8 +57,7 @@ impl Login {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Held {
-    pub accounts: Vec<model_contract::AccountStatus>,
-    pub limits: BTreeMap<(String, String), model_contract::Limit>,
+    pub accounts: Vec<Told>,
     pub orders: bool,
 }
 
@@ -87,7 +87,7 @@ pub(crate) struct AccountsDraft {
     #[serde(skip)]
     pub held: Reread<Held>,
     #[serde(skip)]
-    pub model_nodes: Loadable<ModelNodes>,
+    pub model_nodes: Reread<ModelNodes>,
     #[serde(skip)]
     pub sending: Option<Task<()>>,
     #[serde(skip)]
@@ -221,7 +221,7 @@ impl AccountsDraft {
     }
 
     fn chosen_to_add(&self) -> Result<(Vec<u8>, String), String> {
-        match &self.model_nodes {
+        match &*self.model_nodes {
             Loadable::Idle | Loadable::Loading(_) => {
                 Err("Still reading which nodes run model.".into())
             }
@@ -474,19 +474,13 @@ pub(crate) fn ordered(mut nodes: Vec<Vec<u8>>, here: Option<&[u8]>) -> Vec<Vec<u
     nodes
 }
 
-pub(crate) fn in_order(
-    mut accounts: Vec<model_contract::AccountStatus>,
-    order: &[String],
-) -> Vec<model_contract::AccountStatus> {
+pub(crate) fn in_order(mut accounts: Vec<Told>, order: &[String]) -> Vec<Told> {
     let place = |name: &String| order.iter().position(|listed| listed == name);
     accounts.sort_by_key(|held| place(&held.account.name).unwrap_or(order.len()));
     accounts
 }
 
-pub(crate) fn moves(
-    accounts: &[model_contract::AccountStatus],
-    orders: bool,
-) -> Vec<[Option<u64>; 2]> {
+pub(crate) fn moves(accounts: &[Told], orders: bool) -> Vec<[Option<u64>; 2]> {
     let mut moves = Vec::with_capacity(accounts.len());
     for same in accounts.chunk_by(|one, next| one.account.provider == next.account.provider) {
         let last = same.len() - 1;
@@ -576,8 +570,17 @@ pub(crate) async fn held(host: Host, me: Option<u64>) -> Result<Held, Error> {
         Err(refusal) if refusal.code == program::code::UNKNOWN_PROGRAM => Vec::new(),
         read => read?,
     };
-    let mut accounts = Vec::with_capacity(rows.len());
-    for same in rows.chunk_by(|one, next| one.account.provider == next.account.provider) {
+    let limits = match rows.is_empty() {
+        true => BTreeMap::new(),
+        false => limits(&host).await?,
+    };
+    let told = rows.into_iter().map(|status| {
+        let named = (status.account.provider.clone(), status.account.name.clone());
+        Told::of(status, limits.get(&named))
+    });
+    let told: Vec<Told> = told.collect();
+    let mut accounts = Vec::with_capacity(told.len());
+    for same in told.chunk_by(|one, next| one.account.provider == next.account.provider) {
         let provider = same[0].account.provider.clone();
         let order = host.query(model_contract::ask::Order { provider }).await?;
         accounts.extend(in_order(same.to_vec(), &order));
@@ -586,15 +589,7 @@ pub(crate) async fn held(host: Host, me: Option<u64>) -> Result<Held, Error> {
         Some(account) if !accounts.is_empty() => orders(&host, account).await?,
         _ => false,
     };
-    let limits = match accounts.is_empty() {
-        true => BTreeMap::new(),
-        false => limits(&host).await?,
-    };
-    Ok(Held {
-        accounts,
-        limits,
-        orders,
-    })
+    Ok(Held { accounts, orders })
 }
 
 async fn limits(host: &Host) -> Result<BTreeMap<(String, String), model_contract::Limit>, Error> {
@@ -689,11 +684,15 @@ pub(crate) async fn sent(host: Host, step: Box<Step>) -> Result<Option<Login>, S
 impl Models {
     pub(crate) fn read_accounts(&mut self, cx: &mut Context<Self>) {
         self.read_held(cx);
-        let host = cx.host();
-        cx.load_then(
+        self.read_model_nodes(cx);
+    }
+
+    fn read_model_nodes(&mut self, cx: &mut Context<Self>) {
+        cx.reread_then(
             self,
-            model_nodes(host),
             |view| &mut view.accounts.model_nodes,
+            |_, reading| model_nodes(reading.host()),
+            Self::read_model_nodes,
             Self::read_names,
         );
     }

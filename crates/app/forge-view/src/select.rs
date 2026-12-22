@@ -620,7 +620,7 @@ impl Forge {
 
     // `who`'s picture, once read: their card's; its first ask reads it.
     pub(crate) fn picture(&self, who: &Principal, cx: &mut Context<Self>) -> Picture {
-        let blob = self.avatars.get(&who.account()?)?;
+        let blob = self.avatars.ready()?.get(&who.account()?)?;
         let pictures = self.pictures.as_ref()?;
         pictures.update(cx, |pictures, cx| pictures.get(blob, cx))
     }
@@ -657,7 +657,7 @@ impl Forge {
 
     // The open change's conversation as its read stands.
     pub(crate) fn talk_rows(&self) -> Option<&Loadable<state::Conversation>> {
-        self.messages.get(&self.talk()?).map(|slot| &**slot)
+        self.messages.get(&self.talk()?).map(|rows| &**rows)
     }
 
     pub(crate) fn review(&self) -> Option<&state::ReviewSession> {

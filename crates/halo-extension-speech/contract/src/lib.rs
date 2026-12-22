@@ -1,14 +1,12 @@
 //! The `speech` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
 mod examples;
-mod rules;
 pub mod told;
 pub mod words;
 
 use ::program::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use halo_queue::Row;
-pub use rules::{BILLED_TOTAL, BUDGET, CONFIG, OPENERS, RINGS, RUNG, SERVING, SESSIONS, SETUP};
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/speech";
@@ -18,14 +16,6 @@ pub const SEALED: &[u8] = b"age-encryption.org/v1\n";
 pub const RECIPIENT: usize = 32;
 
 pub const HANG_UP: &str = "hang_up";
-
-/// `init`'s params: the service's name, the keys' owner, and a setup of the network's own, or empty for `FIRST_SETUP`.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Config {
-    pub service: String,
-    pub owner: AccountNumber,
-    pub setup: String,
-}
 
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
@@ -177,48 +167,39 @@ pub struct Listed {
 #[ask(Contract)]
 pub enum Query {
     #[ask(Reply::Session(Option<Session>))]
-    #[reads(SESSIONS)]
     #[tool_query(description = "One session: who opened it, its room, the ring it answers, when, and its standing (connecting, open with the service's session id and answer, refused with why, or closed); or null.", example = crate::examples::session)]
     Session { id: String },
     #[ask(Reply::Ring(Option<Ring>))]
-    #[reads(RINGS)]
     #[tool_query(description = "One ring: who rang whom, its room and reason, when, and its answer; or null.", example = crate::examples::ring_of)]
     Ring { id: String },
     #[ask(Reply::Rings(PageResponse<Listed>))]
-    #[reads(RINGS, RUNG)]
     #[tool_query(description = "The rings ringing an account now, oldest first, a page at a time: next resumes after the page.", example = crate::examples::ringing)]
     Ringing {
         account: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::Setup(String))]
-    #[reads(SETUP)]
     #[tool_query(description = "The session setup the program sends with each offer, before it sets client.", example = crate::examples::setup)]
     Setup,
     #[ask(Reply::Spending(Spending))]
-    #[reads(CONFIG, BUDGET, BILLED_TOTAL)]
     #[tool_query(description = "The budget's owner, the budget in cents (null when unset), and the billed audio seconds recorded over every session.", example = crate::examples::spending)]
     Spending,
     #[ask(Reply::Openers(Option<Vec<AccountNumber>>))]
-    #[reads(OPENERS)]
     #[tool_query(description = "The accounts beside the owner that may open a session, or null while the owner names none and anyone may.", example = crate::examples::openers)]
     Openers,
     #[ask(Reply::Serving(PageResponse<Served>))]
-    #[reads(SERVING)]
     #[tool_query(description = "The nodes that open sessions, each with the url it creates them at and the key sealed to it, a page at a time: an offer is sealed to one of them.", example = crate::examples::serving)]
     Serving { page: PageRequest },
     #[ask(Reply::Pending(PageResponse<Row>))]
     #[tool_query(description = "The session asks handed to a node and not answered yet, a page at a time.", example = crate::examples::pending)]
     Pending { node: Vec<u8>, page: PageRequest },
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
-    #[reads(RINGS)]
     #[tool_query(description = "The plain-text label of each speech link path a reader shows, a page at a time: a ring's link (<room>/<ring>) reads as its reason.", example = crate::examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
     #[ask(Reply::Discussable(Option<conversations_contract::Access>))]
     #[tool_query(description = "For conversations: always null, since nothing of speech's is a place people post at.", example = crate::examples::discussable)]
     Discussable { kind: String, id: String },
     #[ask(Reply::Label(Option<conversations_contract::Label>))]
-    #[reads(RINGS)]
     #[tool_query(description = "For conversations: a ring that rings (kind ring, id the ring's) as a notice names it, its reason, and its link path, [<room>, <ring>]; null once it was answered, declined or ran out.", example = crate::examples::label)]
     Label { kind: String, id: String },
 }

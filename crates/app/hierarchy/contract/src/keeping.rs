@@ -162,15 +162,25 @@ impl Keepers {
     pub fn only_shown<T>(
         &self,
         ctx: &QueryCtx,
-        mut rows: PageResponse<T>,
+        mut page: PageResponse<T>,
         id_of: impl Fn(&T) -> u64,
     ) -> Result<PageResponse<T>, Error> {
-        let ids: Vec<u64> = rows.items.iter().map(&id_of).collect();
+        page.items = self.only_shown_rows(ctx, page.items, id_of)?;
+        Ok(page)
+    }
+
+    pub fn only_shown_rows<T>(
+        &self,
+        ctx: &QueryCtx,
+        rows: Vec<T>,
+        id_of: impl Fn(&T) -> u64,
+    ) -> Result<Vec<T>, Error> {
+        let ids: Vec<u64> = rows.iter().map(&id_of).collect();
         let shown = self.shown(ctx, &ids)?;
-        rows.items = (rows.items.into_iter().zip(shown))
+        let kept = rows.into_iter().zip(shown);
+        Ok(kept
             .filter_map(|(row, shown)| shown.then_some(row))
-            .collect();
-        Ok(rows)
+            .collect())
     }
 
     pub fn changes(&self, ctx: &ExecCtx, id: u64) -> Result<(), Error> {

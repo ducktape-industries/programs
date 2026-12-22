@@ -2,9 +2,9 @@
 //! and what landed on it since, an edit's op and its frame, pictures from duckfs, and names.
 use std::collections::{BTreeMap, BTreeSet};
 
-use pages_contract::{BlockEdit, Listed, PageId, Place};
+use pages_contract::{BlockEdit, PageId, Place, Titled};
 use view::methods::{BulkStep, Bulked, OpBulk, Submit, Submitted, encode};
-use view::pictures::{picture_in_chunks, read_blob};
+use view::pictures::picture_in_chunks;
 use view::prelude::*;
 
 use crate::inline::Names;
@@ -23,49 +23,46 @@ pub(crate) struct Found {
     pub(crate) has_children: bool,
 }
 
-/// `listed` (in id order) as a tree: each page under the page `parent_of` names when that page is
-/// listed too, else at the top in id order; the pages under one page in the order `order_of` gives
-/// once it is read, the rest after them in id order.
 pub(crate) fn in_reading_order(
-    listed: &[Listed],
+    titled: &[Titled],
     parent_of: impl Fn(PageId) -> Option<PageId>,
     order_of: impl Fn(PageId) -> Option<Vec<PageId>>,
 ) -> Vec<Found> {
-    let known: BTreeSet<PageId> = listed.iter().map(|listed| listed.page.id).collect();
+    let known: BTreeSet<PageId> = titled.iter().map(|titled| titled.page).collect();
     let parent = |page: PageId| parent_of(page).filter(|parent| known.contains(parent));
-    let mut under: BTreeMap<Option<PageId>, Vec<Listed>> = BTreeMap::new();
-    for listed in listed {
+    let mut under: BTreeMap<Option<PageId>, Vec<Titled>> = BTreeMap::new();
+    for titled in titled {
         under
-            .entry(parent(listed.page.id))
+            .entry(parent(titled.page))
             .or_default()
-            .push(listed.clone());
+            .push(titled.clone());
     }
     for (above, pages) in under.iter_mut() {
         let Some(order) = above.and_then(&order_of) else {
             continue;
         };
-        pages.sort_by_key(|listed| {
-            let at = order.iter().position(|page| *page == listed.page.id);
-            (at.unwrap_or(order.len()), listed.page.id)
+        pages.sort_by_key(|titled| {
+            let at = order.iter().position(|page| *page == titled.page);
+            (at.unwrap_or(order.len()), titled.page)
         });
     }
     let mut found = Vec::new();
-    let mut stack: Vec<(Listed, usize)> = under
+    let mut stack: Vec<(Titled, usize)> = under
         .remove(&None)
         .unwrap_or_default()
         .into_iter()
         .rev()
-        .map(|listed| (listed, 0))
+        .map(|titled| (titled, 0))
         .collect();
-    while let Some((listed, depth)) = stack.pop() {
-        let children = under.remove(&Some(listed.page.id)).unwrap_or_default();
+    while let Some((titled, depth)) = stack.pop() {
+        let children = under.remove(&Some(titled.page)).unwrap_or_default();
         let has_children = !children.is_empty();
         stack.extend(children.into_iter().rev().map(|child| (child, depth + 1)));
         found.push(Found {
-            page: listed.page.id,
-            parent: parent(listed.page.id),
+            page: titled.page,
+            parent: parent(titled.page),
             depth,
-            title: listed.title,
+            title: titled.title,
             has_children,
         });
     }
@@ -161,9 +158,13 @@ pub(crate) async fn picture(host: Host, path: String) -> Result<Option<Picture>,
     let Some(files_contract::Node::File { file, .. }) = entry.map(|entry| entry.node) else {
         return Ok(None);
     };
-    let object: files_contract::FileObj = abi::decode(&read_blob(&host, &file).await?)
-        .map_err(|refusal| view::host::malformed(refusal.sentence))?;
-    picture_in_chunks(&host, &object.chunks, view::file_preview::Shows::default()).await
+    let held = file_reads::whole(&host, &file).await?;
+    picture_in_chunks(
+        &host,
+        &file_reads::blobs(&held),
+        view::file_preview::Shows::default(),
+    )
+    .await
 }
 
 pub(crate) async fn name(host: Host, account: u64) -> Result<Option<String>, Error> {

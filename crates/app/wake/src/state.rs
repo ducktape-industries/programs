@@ -2,12 +2,11 @@
 //! while it is open (a scheduler entry, a pod's stream, a ref, change, commit check or path, a
 //! program's code), and for each such key the last wake an event of it reached.
 use ::program::{AccountNumber, EntryId};
-pub(crate) use wake_contract::{BY_ACCOUNT, LISTENERS, MARKS, SCHEDULED, WAKES};
-
 use borsh::{BorshDeserialize, BorshSerialize};
-
 use programs_contract::Entry;
 use store::{Item, Map, Set};
+
+use crate::WakeRow;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct PodWatch {
@@ -28,12 +27,18 @@ pub struct LeftTold {
     pub height: u64,
     pub how: String,
 }
+
+pub const WAKES: Map<u64, WakeRow> = Map::new("wake/");
+pub const BY_ACCOUNT: Set<(AccountNumber, u64)> = Set::new("account/");
 pub const LAST: Item<u64> = Item::new("last");
 pub const ENTRIES: Map<EntryId, u64> = Map::new("entry/");
+pub const SCHEDULED: Map<u64, EntryId> = Map::new("scheduled/");
 pub const PODS: Map<u64, PodWatch> = Map::new("pod/");
 pub const REF_WAKES: Set<((String, String), u64)> = Set::new("ref/");
 pub const WAKE_REFS: Map<u64, (String, String)> = Map::new("wake-ref/");
 pub const CHANGE_WAKES: Set<((String, u64), u64)> = Set::new("change/");
+pub const LISTENERS: Map<u64, u64> = Map::new("listener/");
+pub const MARKS: Map<u64, Vec<u8>> = Map::new("mark/");
 pub type LeftKey = (AccountNumber, Option<u64>, String, u64);
 pub const LEFT_TOLD: Map<LeftKey, LeftTold> = Map::new("left-told/");
 pub const FORGE_COUNT: Item<u64> = Item::new("forge-count");

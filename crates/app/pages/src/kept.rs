@@ -40,7 +40,8 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         Query::Placed { .. }
         | Query::Behind { .. }
         | Query::Search { .. }
-        | Query::PagesOf { .. } => return Ok(()),
+        | Query::PagesOf { .. }
+        | Query::Titles { .. } => return Ok(()),
         Query::LinkPreviews(_) | Query::Label { .. } | Query::PartLabel { .. } => return Ok(()),
         Query::Discussable { .. }
         | Query::MayPost { .. }
@@ -58,6 +59,10 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
 pub(crate) fn reply_shown(ctx: &QueryCtx, reply: Reply) -> Result<Reply, Error> {
     Ok(match reply {
         Reply::Pages(listed) => Reply::Pages(KEEPERS.only_shown(ctx, listed, |row| row.page.id)?),
+        Reply::Titles(mut titled) => {
+            titled.items = KEEPERS.only_shown_rows(ctx, titled.items, |row| row.page)?;
+            Reply::Titles(titled)
+        }
         Reply::Unread(unread) => Reply::Unread(KEEPERS.only_shown(ctx, unread, |row| row.page.id)?),
         Reply::Hits(hits) => Reply::Hits(KEEPERS.only_shown(ctx, hits, |hit| hit.page.id)?),
         other => other,

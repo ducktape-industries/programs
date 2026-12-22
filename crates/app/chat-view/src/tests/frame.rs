@@ -250,6 +250,7 @@ fn unjoined(chat: &Chat, channel: &str) -> crate::sealing::RoomSeal {
         owes: false,
         within: false,
         keys: Default::default(),
+        epoch: None,
     }
 }
 
@@ -305,6 +306,7 @@ fn a_room_that_reads_as_sealed_is_entered_once_whichever_way_it_was_opened() {
         let unsealed = Read::Open {
             sealable: false,
             peer_live: false,
+            offered: Default::default(),
         };
         chat.seal_read("dm-7-8".into(), Ok(unsealed), cx);
         assert!(chat.seals.opened.is_some(), "an open room enters nothing");

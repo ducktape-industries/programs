@@ -107,17 +107,11 @@ fn retained_and_redrawn_originals_offer_the_same_first_reply() {
     assert_eq!(strips(&cx), [false, false]);
     let switch = |cx: &mut TestAppContext, enabled| {
         *talk.switches.borrow_mut() = vec![(Switch::Threads, enabled)];
-        cx.host()
-            .stream::<view::methods::Changes<conversations::Conversations>>()
-            .send(None);
-        cx.run_until_parked();
+        moved(cx);
     };
     switch(&mut cx, true);
-    cx.update(&view, |chat, _, cx| {
-        chat.room.as_mut().unwrap().saved.insert(2);
-        cx.notify();
-    });
-    cx.run_until_parked();
+    talk.saved.borrow_mut().push(2);
+    moved(&mut cx);
     assert!(cx.find("chat-message-m2-saved").is_some());
     cx.simulate_hover("chat-message-m1-row", true);
     view.read(|chat| {
@@ -145,6 +139,11 @@ fn retained_and_redrawn_originals_offer_the_same_first_reply() {
     )));
 }
 
+fn laid_out(cx: &mut TestAppContext) {
+    cx.simulate_bounds("chat-first-row-2", (0., 0.), (100., 20.));
+    cx.run_until_parked();
+}
+
 #[test]
 fn restored_originals_read_the_current_switch_without_a_new_route() {
     let (mut cx, _, talk, _) = room_with_two_originals();
@@ -152,6 +151,7 @@ fn restored_originals_read_the_current_switch_without_a_new_route() {
     talk.switches.borrow_mut().clear();
     let restored = cx.restore::<Conversation>(&snapshot).unwrap();
     cx.run_until_parked();
+    laid_out(&mut cx);
     restored.read(|chat| assert!(chat.offered(Pane::Timeline, 1).thread));
     assert!(cx.find("chat-message-m1-thread").is_some());
 }
@@ -173,6 +173,7 @@ fn restoring_a_room_keeps_thread_reading_separate_from_writing() {
         }
         let restored = cx.restore::<Conversation>(&snapshot).unwrap();
         cx.run_until_parked();
+        laid_out(&mut cx);
         cx.simulate_click("chat-message-m1-thread");
         cx.run_until_parked();
         restored.read(|chat| {
@@ -303,10 +304,7 @@ fn a_reply_count_arrives_when_it_changes_and_stands_still_when_first_read() {
     };
     assert!(!arrives(&cx, "1 reply"), "read with the page");
     talk.replies.borrow_mut().push(reply(5));
-    cx.host()
-        .stream::<view::methods::Changes<conversations::Conversations>>()
-        .send(None);
-    cx.run_until_parked();
+    moved(&mut cx);
     assert!(arrives(&cx, "2 replies"), "it changed while shown");
     let snapshot = cx.snapshot().unwrap();
     list_shows(&mut cx, 0..1);

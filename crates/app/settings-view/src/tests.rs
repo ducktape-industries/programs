@@ -1,7 +1,7 @@
 use crate::Settings;
 use identity::Identity;
 use valset::Valset;
-use view::methods::{Change, Changes, ClipboardWrite, Query};
+use view::methods::{ClipboardWrite, Query};
 use view::methods::{HostSession, Invite, InviteCreate, Session, Submit};
 use view::testing::{StreamSender, TestAppContext};
 use view::{Theme, wire};
@@ -10,6 +10,11 @@ mod keys;
 mod phone;
 mod photo;
 mod policies;
+
+fn identity_moves(cx: &mut TestAppContext) {
+    cx.host().stand::<Identity>().moved();
+    cx.run_until_parked();
+}
 
 fn press(cx: &TestAppContext, key: &str) -> wire::Event {
     let handler = cx.interactivity(key).on_click.expect("a click route");
@@ -424,6 +429,16 @@ fn an_invite_made_before_is_listed_from_identity_and_withdrawn_by_its_key() {
             identity::Query::Get { number } => {
                 identity::Reply::Account(Some(maya(number, "Laptop key")))
             }
+            identity::Query::Managed { .. } => identity::Reply::Accounts(identity::PageResponse {
+                height: 43,
+                items: vec![],
+                next: None,
+            }),
+            identity::Query::Narrowed { .. } => identity::Reply::Narrowed(identity::PageResponse {
+                height: 43,
+                items: vec![],
+                next: None,
+            }),
             q => panic!("unexpected query: {q:?}"),
         })
     });
@@ -601,6 +616,9 @@ fn unregistered_key_creates_an_account() {
     });
     cx.host().handle::<Query<Identity>>(|q| {
         Ok(match q {
+            identity::Query::Resolve { references } => {
+                identity::Reply::Resolved(vec![None; references.len()])
+            }
             identity::Query::Get { number } => {
                 assert_eq!(number, 9);
                 identity::Reply::Account(Some(maya(number, "Host key")))
@@ -1115,20 +1133,8 @@ fn a_manager_renames_suspends_and_revokes_an_agent() {
 }
 
 #[test]
-fn an_identity_head_re_reads_the_account_in_place() {
+fn an_account_that_moves_is_shown_as_it_now_stands() {
     let mut cx = fixture("ready", false);
-    let heads = cx.host().stream::<Changes<Identity>>();
-    let head = || {
-        Some(Change {
-            height: 43,
-            keys: vec![identity::tables::ACCOUNTS.key(&3u64)],
-        })
-    };
-    cx.host().never::<Query<Identity>>();
-    heads.send(head());
-    cx.run_until_parked();
-    assert!(cx.has_text("Maya"), "{:?}", cx.texts());
-    assert!(!cx.has_text("Reading your account"));
     cx.host().handle::<Query<Identity>>(|q| {
         Ok(match q {
             identity::Query::Get { number } => {
@@ -1158,8 +1164,7 @@ fn an_identity_head_re_reads_the_account_in_place() {
             q => panic!("unexpected query: {q:?}"),
         })
     });
-    cx.host().answer_held::<Query<Identity>>();
-    heads.send(head());
+    cx.host().stand::<Identity>().moved();
     cx.run_until_parked();
     assert!(cx.has_text("Maya R"), "{:?}", cx.texts());
     cx.simulate_click("settings/nav/agents");
@@ -1310,11 +1315,7 @@ fn answering(ownership: identity::Ownership) -> (TestAppContext, Answers) {
         *landed.borrow_mut() = ownership;
         Ok(view::testing::applied(Vec::new()))
     });
-    let heads = cx.host().stream::<Changes<Identity>>();
-    heads.send(Some(Change {
-        height: 43,
-        keys: vec![identity::tables::ACCOUNTS.key(&3u64)],
-    }));
+    cx.host().stand::<Identity>().moved();
     cx.simulate_click("settings/nav/agents");
     cx.run_until_parked();
     (cx, answers)
@@ -1424,11 +1425,7 @@ fn the_people_every_agent_answers_are_named_by_one_read() {
             q => panic!("unexpected query: {q:?}"),
         })
     });
-    let heads = cx.host().stream::<Changes<Identity>>();
-    heads.send(Some(Change {
-        height: 43,
-        keys: vec![identity::tables::ACCOUNTS.key(&3u64)],
-    }));
+    cx.host().stand::<Identity>().moved();
     cx.simulate_click("settings/nav/agents");
     cx.run_until_parked();
     assert!(cx.has_text("Bob"), "{:?}", cx.texts());

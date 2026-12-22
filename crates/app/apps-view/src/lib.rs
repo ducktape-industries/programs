@@ -1,11 +1,11 @@
 //! Apps: the first-party apps the connected node's catalog offers beside what this network runs, and
 //! adding one (its code put from the node's archive, then each name scheduled by its holder or the
 //! validators' vote) (README).
-use programs_contract::{Change, Contract as Programs, NOTICE};
+use programs_contract::{Change, NOTICE};
 use schedule_view::{Reader, VOTE_FLOOR, Way, Whose};
 use serde::{Deserialize, Serialize};
 use view::methods::catalog::{CatalogCode, CatalogPut, Offered};
-use view::methods::{Changes, HostSession, OpCatalogPut, Session};
+use view::methods::{HostSession, OpCatalogPut, Session};
 use view::prelude::*;
 use vote_view::RoleVote;
 
@@ -72,11 +72,6 @@ impl View for Apps {
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => view.session_changed(session, cx),
             Err(refusal) => cx.log_refused("the session", &refusal),
-        })
-        .detach();
-        cx.follow::<Changes<Programs>>((), |view, change, cx| match change {
-            Ok(_) => view.reread(cx),
-            Err(refusal) => cx.log_refused("programs' changes", &refusal),
         })
         .detach();
         self.reread(cx);

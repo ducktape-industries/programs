@@ -95,7 +95,6 @@ fn a_renamed_huddle_is_followed_and_opened_under_the_id_programs_answers() {
         let room = chat.room.as_ref().map(|room| room.id.clone()).unwrap();
         (room, chat.session.chain_id.clone())
     });
-    live_in(&cx, room.clone());
     cx.host()
         .handle::<Ask<programs::Programs>>(|asked| match asked {
             programs::Query::Program(name) if name == huddle::PROGRAM => {
@@ -114,8 +113,10 @@ fn a_renamed_huddle_is_followed_and_opened_under_the_id_programs_answers() {
         .stream::<view::methods::Changes<programs::Programs>>())
     .send(None);
     cx.run_until_parked();
-    let followed = cx.host().requests::<view::methods::NamedChanges>();
-    assert!(followed.contains(&RENAMED.to_owned()), "{followed:?}");
+    assert!(cx.has_text("Huddle"), "{:?}", cx.texts());
+    live_in(&cx, room.clone());
+    cx.host().stand::<huddle::Huddle>().moved();
+    cx.run_until_parked();
     assert!(cx.has_text("Join huddle \u{b7} 2"), "{:?}", cx.texts());
     cx.host().handle::<view::methods::LinkWindow>(|_| Ok(()));
     cx.simulate_click("chat-room-huddle");

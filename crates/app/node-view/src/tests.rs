@@ -1,6 +1,7 @@
 //! Nodes as a view: what it asks the host, and what the list and the picked pane draw from the
 //! answers. The row words themselves are `tests/rows.rs`.
 use super::*;
+use valset::Valset;
 use view::methods::{
     ChainHeads, ChainNetwork, ChainStatus, ChainStorage, ChainTraffic, Head, NetworkStatus,
     NodeStatus, Peer, Query,
@@ -391,14 +392,14 @@ fn a_refusal_shows_its_sentence_and_retry_asks_again() {
 fn a_live_bump_re_reads_and_a_snapshot_restores_the_screen() {
     let mut cx = TestAppContext::new();
     node(&mut cx);
-    let feed = cx.host().stream::<Changes<Valset>>();
+    let feed = cx.host().stand::<Valset>();
     respond(&mut cx);
     cx.open::<Nodes>();
     cx.run_until_parked();
     click(&mut cx, "nodes-row-0");
     let moved = membership(&THIS, "10.9.9.9:4000", valset::Role::Validator);
     serve_set(&cx, vec![THIS.to_vec()], vec![moved]);
-    feed.send(None);
+    feed.moved();
     cx.run_until_parked();
     assert!(shows(&cx, "10.9.9.9:4000") && !shows(&cx, "10.0.0.1:4000"));
 
@@ -423,38 +424,33 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_screen() {
 fn the_set_lands_though_a_valset_head_comes_in_every_block() {
     let mut cx = TestAppContext::new();
     node(&mut cx);
-    let feed = cx.host().stream::<Changes<Valset>>();
+    let feed = cx.host().stand::<Valset>();
     respond(&mut cx);
     cx.open::<Nodes>();
     cx.run_until_parked();
-    feed.send(None);
+    feed.moved();
     cx.run_until_parked();
     let one_read = cx.reports().len();
     let moved = membership(&THIS, "10.9.9.9:4000", valset::Role::Validator);
     serve_set(&cx, vec![THIS.to_vec()], vec![moved]);
     for _ in 0..2 * one_read {
-        feed.send(None);
+        feed.moved();
         cx.tick(Vec::new());
     }
     assert!(shows(&cx, "10.9.9.9:4000"), "{:?}", cx.texts());
 }
 
 #[test]
-fn a_refused_live_head_is_logged_and_the_set_stays() {
+fn the_set_stays_when_its_answer_turns_into_a_refusal() {
     let mut cx = TestAppContext::new();
     node(&mut cx);
-    cx.host()
-        .refuse::<Changes<Valset>>("unavailable", "no live heads here");
+    let feed = cx.host().stand::<Valset>();
     respond(&mut cx);
     cx.open::<Nodes>();
     cx.run_until_parked();
-    assert!(shows(&cx, "10.0.0.1:4000"));
-    assert!(
-        cx.host()
-            .requests::<view::methods::HostLog>()
-            .iter()
-            .any(|line| line.contains("valset's live heads") && line.contains("no live heads here")),
-        "{:?}",
-        cx.host().requests::<view::methods::HostLog>()
-    );
+    cx.host()
+        .refuse::<Query<Valset>>("unavailable", "valset is not running here");
+    feed.moved();
+    cx.run_until_parked();
+    assert!(shows(&cx, "10.0.0.1:4000"), "{:?}", cx.texts());
 }

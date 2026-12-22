@@ -88,11 +88,9 @@ comment anchors remain separate from the document body.
   lets them. The access list itself (Grant, Revoke) stays its owner's to set.
 
 ## Follows
-`HostSession`, `HostRoute`, and the tables this view reads of forge (the
-reads on screen), conversations (change conversations), identity (names) and
-ownership (who can edit what is held) (`follow_blocks`, `sync.rs`). It reads what a block
-wrote alone, over what it still shows, behind another pane as in front of it. A value once shown stays when its read again is refused; a read
-that never landed one says why, until a block writes a table it reads or the
+`HostSession` and `HostRoute`. Every question on screen stands on the node, so an answer lands
+again when a block moves it, behind another pane as in front of it. A value once shown stays when
+its read again is refused; a read that never landed one says why, until its answer moves or the
 reader retries. The Refs tab reads every branch's
 standing in one `Compares`. A change's conversation carries its checks: forge's
 `Statuses` of its head, and, while it is open, of its latest `Preview`'s squash,

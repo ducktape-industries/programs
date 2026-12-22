@@ -123,7 +123,9 @@ fn rooms(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) ->
         .channels
         .ready()
         .is_none_or(|channels| channels.is_empty());
-    if matches!(chat.channels, Loadable::Idle | Loadable::Loading(_)) && no_channels {
+    let unread = matches!(*chat.channels, Loadable::Idle | Loadable::Loading(_));
+    let to_come = unread && no_channels;
+    if to_come {
         list = list.child(super::placeholders::sidebar_rooms(theme));
     }
     if let Some(refusal) = chat.channels.failed() {

@@ -611,7 +611,9 @@ pub(crate) fn sessions_more(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<impl IntoElement + use<>> {
-    detail.next.as_ref()?;
+    if !detail.more {
+        return None;
+    }
     let agent = detail.agent;
     let more =
         cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.read_more(agent, cx));

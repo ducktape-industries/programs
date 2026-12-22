@@ -300,3 +300,11 @@ fn a_programs_account_is_asked_to_review_as_any_account_is() {
     rig.execute(&edit(vec![chat.clone()])).unwrap();
     assert_eq!(record(&rig, n).0.reviewers, [chat]);
 }
+
+#[test]
+fn ownership_knows_a_repository_its_settings_and_a_change_by_the_keys_they_always_had() {
+    assert_eq!(forge::owned_repo_key("project"), b"k/project\0\0");
+    assert_eq!(forge::owned_settings_key("project"), b"f/project\0\0");
+    let change = [b"o/project\0\0".as_slice(), &1u64.to_be_bytes()].concat();
+    assert_eq!(forge::owned_change_key("project", 1), change);
+}

@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use view::{Hsla, Theme};
 
-pub(crate) use live::{Shown, Text, Widgets, file_bytes};
+pub(crate) use live::{Shown, Text, Widgets};
 pub(crate) use schema::check;
 
 // Where a channel shows a widget: the meta key that names its file.

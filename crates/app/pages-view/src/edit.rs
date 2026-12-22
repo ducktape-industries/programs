@@ -665,7 +665,7 @@ impl Pages {
     }
 
     pub(crate) fn follow(&mut self, url: String, cx: &mut Context<Self>) {
-        match link_target(&url, &self.talk.stored) {
+        match link_target(&url, &self.talk.stored()) {
             Some(target) => self.go(target, cx),
             None => cx.host().open_link(&url),
         }
@@ -674,7 +674,7 @@ impl Pages {
     pub(crate) fn embed_open(&self, row: u64, link: &str) -> bool {
         let page = self.doc.as_ref().map(|doc| doc.page.id);
         let chosen = page.and_then(|page| self.embeds.get(&(page, row)).copied());
-        chosen.unwrap_or_else(|| crate::blocks::opens_at_first(link, &self.talk.stored))
+        chosen.unwrap_or_else(|| crate::blocks::opens_at_first(link, &self.talk.stored()))
     }
 
     pub(crate) fn toggle_embed(&mut self, row: u64, link: &str, cx: &mut Context<Self>) {
@@ -720,7 +720,7 @@ impl Pages {
             Target::Message(page, block, seq) => self.open_message(page, block, seq, cx),
             Target::Version(_, n) => {
                 self.side = Side::History;
-                self.history_moved(cx);
+                self.open_history(cx);
                 if self.history.since != Some(n) {
                     self.compare_with(n, cx);
                 }
@@ -728,7 +728,7 @@ impl Pages {
             Target::Run(_, run) => {
                 self.side = Side::History;
                 self.history.expanded = Some(run);
-                self.history_moved(cx);
+                self.open_history(cx);
             }
         }
         cx.notify();

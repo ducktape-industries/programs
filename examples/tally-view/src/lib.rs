@@ -1,5 +1,5 @@
-//! tally-view: the total tally keeps and a button that adds one, read again whenever a block writes
-//! tally. The example view of docs/ducktape-for-self-improvement.md, over tally-contract, never tally itself.
+//! tally-view: the total tally keeps, followed while the view is open, and a button that adds one.
+//! The example view of docs/ducktape-for-self-improvement.md, over tally-contract, never tally itself.
 use serde::{Deserialize, Serialize};
 use tally_contract::{Contract as Tally, Op};
 use view::prelude::*;
@@ -20,25 +20,17 @@ impl View for Counter {
         &[Capability::Host, Capability::Program, Capability::Op];
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        cx.follow_reads::<Tally>(
-            &[&tally_contract::ask::Total],
-            |view, change, cx| match change {
-                Ok(_) => view.reread(cx),
-                Err(refusal) => cx.log_refused("the changes", &refusal),
-            },
-        )
-        .detach();
-        self.reread(cx);
+        self.read(cx);
     }
 }
 
 impl Counter {
-    fn reread(&mut self, cx: &mut Context<Self>) {
+    fn read(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
             |view| &mut view.total,
-            |_, cx| total(cx.host()),
-            Self::reread,
+            |_, reading| reading.host().query(tally_contract::ask::Total),
+            Self::read,
         );
     }
 
@@ -57,10 +49,6 @@ impl Counter {
     }
 }
 
-async fn total(host: Host) -> Result<u64, Error> {
-    host.query(tally_contract::ask::Total).await
-}
-
 impl Render for Counter {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
@@ -70,8 +58,7 @@ impl Render for Counter {
                 design::quiet("Reading…", &theme).into_any_element()
             }
             Loadable::Failed(refusal) => {
-                let retry =
-                    cx.listener(|view: &mut Counter, _: &ClickEvent, _, cx| view.reread(cx));
+                let retry = cx.listener(|view: &mut Counter, _: &ClickEvent, _, cx| view.read(cx));
                 design::refused("total", design::sentence(refusal), ladder, &theme, retry)
                     .into_any_element()
             }

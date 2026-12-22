@@ -1,19 +1,16 @@
 //! A room's rules, its `rules` meta: the text itself, or a files path whose file holds them. The
-//! details show them, reading a path's file while they are open and again on each files block that
-//! moves it, and set and clear them; the composer says the room has some.
-use abi::BlobId;
+//! details show them, following a path's file while they are open, and set and clear them; the
+//! composer says the room has some.
 use view::prelude::*;
 use view::{Host, Task};
 
-use crate::{Chat, words};
+use crate::Chat;
 
 #[derive(Default)]
 pub(crate) struct Rules {
     path: String,
-    file: Option<BlobId>,
     read: Option<Result<Read, String>>,
-    reading: Option<Task<()>>,
-    following: Option<Task<()>>,
+    _following: Option<Task<()>>,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -28,8 +25,6 @@ pub(crate) enum Said<'a> {
     File { path: &'a str, text: &'a str },
     Failed { path: &'a str, why: &'a str },
 }
-
-type Landed = Option<(Option<BlobId>, Result<Read, String>)>;
 
 impl Chat {
     pub(crate) fn room_rules(&self) -> Option<&str> {
@@ -70,76 +65,36 @@ impl Chat {
             self.rules = Rules::default();
             return;
         };
-        if self.rules.path != path {
-            self.rules = Rules {
-                path,
-                ..Rules::default()
-            };
-            self.read_rules(cx);
-        }
-        if self.rules.following.is_none() {
-            let stat = files_contract::ask::Stat {
-                path: String::new(),
-                at: None,
-            };
-            let follow =
-                cx.follow_reads::<files_contract::Contract>(&[&stat], |chat, change, cx| {
-                    match change {
-                        Ok(_) => chat.read_rules(cx),
-                        Err(refusal) => cx.log_refused(words::RULES_FILES, &refusal),
-                    }
-                });
-            self.rules.following = Some(follow);
-        }
-    }
-
-    fn read_rules(&mut self, cx: &mut Context<Self>) {
-        let (host, path, known) = (cx.host(), self.rules.path.clone(), self.rules.file);
-        let task = cx.spawn(async move |this, cx| {
-            let landed = read(&host, &path, known).await;
-            let _ = this.update(cx, |chat, cx| chat.rules_landed(&path, landed, cx));
-        });
-        self.rules.reading = Some(task);
-    }
-
-    fn rules_landed(&mut self, path: &str, landed: Landed, cx: &mut Context<Self>) {
-        let Some((file, read)) = landed else { return };
-        if self.rules.path != path {
+        if self.rules.path == path {
             return;
         }
-        let held = matches!(self.rules.read, Some(Ok(_)));
-        let refused_again = held && read.is_err();
-        if refused_again {
-            return;
-        }
-        let rules_moved = self.rules.file != file || self.rules.read.as_ref() != Some(&read);
-        self.rules.file = file;
-        self.rules.read = Some(read);
-        if rules_moved {
-            cx.notify();
-        }
+        let asked = path.clone();
+        let following = cx.keep(
+            move |_, reading| read(reading.host(), asked.clone()),
+            |chat, read, cx| {
+                let held = matches!(chat.rules.read, Some(Ok(_)));
+                let kept = held && read.is_err();
+                if kept {
+                    return;
+                }
+                chat.rules.read = Some(read.map_err(|refusal| design::sentence(&refusal)));
+                cx.notify();
+            },
+        );
+        self.rules = Rules {
+            path,
+            read: None,
+            _following: Some(following),
+        };
     }
 }
 
-async fn read(host: &Host, path: &str, known: Option<BlobId>) -> Landed {
-    let stat = files_contract::ask::Stat {
-        path: path.to_owned(),
-        at: None,
+async fn read(host: Host, path: String) -> Result<Read, Error> {
+    let asked = files_contract::ask::Entries { paths: vec![path] };
+    let entry = host.query(asked).await?.into_iter().flatten().next();
+    let Some(files_contract::NodeRow::File { file, .. }) = entry.map(|entry| entry.node) else {
+        return Ok(Read::NotAFile);
     };
-    let file = match host.query(stat).await {
-        Ok((_, Some(entry))) => match entry.node {
-            files_contract::Node::File { file, .. } => file,
-            files_contract::Node::Dir { .. } | files_contract::Node::Symlink { .. } => {
-                return Some((None, Ok(Read::NotAFile)));
-            }
-        },
-        Ok((_, None)) => return Some((None, Ok(Read::NotAFile))),
-        Err(refusal) => return Some((None, Err(design::sentence(&refusal)))),
-    };
-    if known == Some(file) {
-        return None;
-    }
-    let bytes = crate::widget::file_bytes(host, &file).await;
-    let read = bytes.map(|bytes| Read::File(String::from_utf8_lossy(&bytes).into_owned()));
-    Some((Some(file), read))
+    let bytes = file_reads::bytes(&host, &file).await?;
+    Ok(Read::File(String::from_utf8_lossy(&bytes).into_owned()))
 }

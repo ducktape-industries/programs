@@ -48,6 +48,7 @@ pub(crate) struct Acting {
     pub(crate) account: Option<u64>,
     pub(crate) signer: Option<Vec<u8>>,
     pub(crate) voices: Vec<Vec<u8>>,
+    pub(crate) hearing: Option<Standing>,
     pub(crate) form: Option<Form>,
     pub(crate) busy: bool,
 }
@@ -315,32 +316,26 @@ impl Explorer {
                 signer,
                 ..Acting::default()
             };
+            self.read_voices(cx);
             cx.notify();
         }
-        self.read_voices(cx);
     }
 
     pub(crate) fn read_voices(&mut self, cx: &mut Context<Self>) {
         let Some(key) = self.acting.signer.clone() else {
             return;
         };
-        let ask = cx
-            .host()
-            .query(valset_contract::ask::Voices { key: key.clone() });
-        cx.land(ask, move |view, answer, cx| {
-            if view.acting.signer.as_ref() != Some(&key) {
-                return;
-            }
-            match answer {
-                Ok(voices) if voices != view.acting.voices => {
+        let hearing = cx.watch(
+            valset_contract::ask::Voices { key },
+            |view, answer, cx| match answer {
+                Ok(voices) => {
                     view.acting.voices = voices;
                     cx.notify();
                 }
-                Ok(_) => {}
                 Err(refusal) => cx.log_refused("whom this key votes for", &refusal),
-            }
-        })
-        .detach();
+            },
+        );
+        self.acting.hearing = Some(hearing);
     }
 
     pub(crate) fn open_form(&mut self, edit: Edit, path: Path, cx: &mut Context<Self>) {

@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use harness_contract::{ActivityState, Mark, WorkingTurn};
 use view::design::Ladder;
 use view::prelude::*;
-use view::{Div, ElementId, Live, Stateful};
+use view::{Div, ElementId, Stateful};
 
 /// What an agent is doing where its mark stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -67,11 +67,11 @@ impl Doing {
 }
 
 /// How far the turn of each conversation a pane's Marks hold has got: one question for them
-/// all, which harness answers again on every block that moves it.
+/// all, kept current.
 #[derive(Default)]
 pub struct Turns {
     asked: Vec<u64>,
-    answered: Live<Vec<WorkingTurn>>,
+    answered: Reread<Vec<WorkingTurn>>,
 }
 
 impl Turns {
@@ -80,10 +80,6 @@ impl Turns {
         answered
             .iter()
             .find(|turn| turn.conversation == conversation)
-    }
-
-    pub fn stands(&self) -> bool {
-        self.answered.stands()
     }
 }
 
@@ -109,41 +105,30 @@ pub fn follow<V: 'static, S: PartialEq + 'static>(
         .into_iter()
         .collect();
     let turns = at(view);
+    if turns.asked == asked {
+        return;
+    }
     if asked.is_empty() {
         *turns = Turns::default();
         return;
     }
-    turns.asked = asked.clone();
-    cx.live_showing(
-        view,
-        move |view| &mut at(view).answered,
-        shows,
-        harness_contract::ask::WorkingTurns {
-            conversations: asked,
-        },
-        Some,
-        move |view, cx| read(view, at, shows, cx),
-    );
+    turns.asked = asked;
+    read(view, at, shows, cx);
 }
 
-/// Read the turns again: what a view does on a harness change it hears while nothing stands.
-pub fn read<V: 'static, S: PartialEq + 'static>(
+fn read<V: 'static, S: PartialEq + 'static>(
     view: &mut V,
     at: fn(&mut V) -> &mut Turns,
     shows: fn(&V) -> S,
     cx: &mut Context<V>,
 ) {
-    let asked = at(view).asked.clone();
-    if asked.is_empty() {
-        return;
-    }
     cx.reread_showing(
         view,
-        move |view| &mut *at(view).answered,
+        move |view| &mut at(view).answered,
         shows,
-        move |_, cx| {
-            cx.host().query(harness_contract::ask::WorkingTurns {
-                conversations: asked,
+        move |view, reading| {
+            reading.host().query(harness_contract::ask::WorkingTurns {
+                conversations: at(view).asked.clone(),
             })
         },
         move |view, cx| read(view, at, shows, cx),

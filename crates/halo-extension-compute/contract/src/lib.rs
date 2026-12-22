@@ -9,7 +9,6 @@ pub use abi::role::halo::http::Response;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use halo_queue::{Call, Delivery, End, Event, Queued, Row, Terms};
 use identity_contract::AccountNumber;
-use store::Map;
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/compute";
@@ -227,14 +226,6 @@ pub enum Reply {
     Handed(PageResponse<Call>) = 8,
     AtOnce(u32) = 10,
 }
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct OwnersOffer {
-    pub owner: AccountNumber,
-    pub offer: Offer,
-}
-
-pub const OFFERS: Map<Vec<u8>, OwnersOffer> = Map::new("offers/");
 
 pub struct Contract;
 

@@ -1,10 +1,10 @@
 //! Who writes the path on screen: its nearest guard (files' `Guarded`), whose policy ownership
 //! keeps (through `policy_view::item`), Guard for the path's owner where it keeps none of its own,
 //! and the writers a new path's form picked, set on its own guard once the path is made.
-use ownership_contract::{Contract as Ownership, Writers};
+use ownership_contract::Writers;
 use policy_view::{Editing, Item, item, link};
 use view::design::Ladder;
-use view::methods::{Bulked, Change, OpBulk, Submitted};
+use view::methods::{Bulked, OpBulk, Submitted};
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -93,32 +93,6 @@ impl Files {
             Some(problem) => self.note = Some(Note::Refused(problem)),
         }
         cx.notify();
-    }
-
-    pub(crate) fn ownership_moved(&mut self, change: Option<Change>, cx: &mut Context<Self>) {
-        item::moved(self, path_policy, change.as_ref(), cx);
-        let folder = self.folder.ready().and_then(|folder| folder.guard.as_ref());
-        let file = self.file.ready().and_then(|file| file.guard.as_ref());
-        let touched = [folder, file]
-            .into_iter()
-            .flatten()
-            .filter_map(|guard| guard.at.as_deref())
-            .any(|at| {
-                let key = files_contract::guard_key(at);
-                let program = files_contract::PROGRAM.to_owned();
-                let record = ownership_contract::Query::Record {
-                    program: program.clone(),
-                    key: key.clone(),
-                };
-                let effective = ownership_contract::Query::Effective { program, key };
-                change.as_ref().is_none_or(|change| {
-                    change.touches::<Ownership, _>(&record)
-                        || change.touches::<Ownership, _>(&effective)
-                })
-            });
-        if touched {
-            self.read_all(cx);
-        }
     }
 
     pub(crate) fn policy_sheet_open(&self) -> bool {

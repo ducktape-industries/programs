@@ -16,6 +16,7 @@ abi.workspace = true
 view = { path = "../../sdk/view" }
 serde.workspace = true
 files-contract = { path = "../files/contract" }
+file-reads = { path = "../../lib/file-reads" }
 programs-contract = { path = "../../system/programs/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
 policy-view = { path = "../../sdk/policy-view" }

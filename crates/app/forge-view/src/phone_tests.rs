@@ -851,6 +851,7 @@ fn the_delete_switch_saves_the_settings_on_screen_with_it_flipped() {
     press(&mut cx, "forge-repo-project");
     press(&mut cx, "forge-tab-settings");
     let shown = shown_settings(&view);
+    cx.host().never::<SubmitForge>();
     press(&mut cx, "forge-settings-delete");
     let flipped = forge::Settings {
         allow_delete: !shown.allow_delete,
@@ -858,7 +859,7 @@ fn the_delete_switch_saves_the_settings_on_screen_with_it_flipped() {
     };
     assert_eq!(configured(&cx), vec![flipped]);
     assert!(
-        cx.has_text("Saving these settings · Waiting for the next block"),
+        cx.has_text("Saving these settings · Submitting"),
         "{:?}",
         cx.texts()
     );

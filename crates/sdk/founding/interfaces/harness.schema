@@ -2646,6 +2646,33 @@
       }
     ],
     [
+      "Conversing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "open",
+                "u64"
+              ],
+              [
+                "asking",
+                "Vec<u64>"
+              ],
+              [
+                "newest",
+                "Option<u64>"
+              ],
+              [
+                "last_time",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Ended",
       {
         "struct": {
@@ -8609,6 +8636,25 @@
       }
     ],
     [
+      "PageRows<u64>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<u64>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Part",
       {
         "struct": {
@@ -9860,6 +9906,31 @@
               99,
               "UsageSums",
               "Query__UsageSums"
+            ],
+            [
+              100,
+              "Agents",
+              "Query__Agents"
+            ],
+            [
+              101,
+              "Conversing",
+              "Query__Conversing"
+            ],
+            [
+              102,
+              "ConversationsOpened",
+              "Query__ConversationsOpened"
+            ],
+            [
+              103,
+              "SessionNumbers",
+              "Query__SessionNumbers"
+            ],
+            [
+              104,
+              "UsageNames",
+              "Query__UsageNames"
             ]
           ]
         }
@@ -9946,6 +10017,21 @@
               [
                 "agent",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Agents",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -10276,6 +10362,36 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ConversationsOpened",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Conversing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
               ]
             ]
           }
@@ -10816,6 +10932,29 @@
       }
     ],
     [
+      "Query__SessionNumbers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "status",
+                "SessionStatus"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__SessionRows",
       {
         "struct": {
@@ -11175,6 +11314,41 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__UsageNames",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "to",
+                "u64"
+              ],
+              [
+                "facets",
+                "UsageFacets"
+              ],
+              [
+                "after",
+                "Option<UsageFacet>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
               ]
             ]
           }
@@ -12049,6 +12223,31 @@
               83,
               "SessionRows",
               "Reply__SessionRows"
+            ],
+            [
+              84,
+              "Agents",
+              "Reply__Agents"
+            ],
+            [
+              85,
+              "Conversing",
+              "Reply__Conversing"
+            ],
+            [
+              86,
+              "ConversationsOpened",
+              "Reply__ConversationsOpened"
+            ],
+            [
+              87,
+              "SessionNumbers",
+              "Reply__SessionNumbers"
+            ],
+            [
+              88,
+              "UsageNames",
+              "Reply__UsageNames"
             ]
           ]
         }
@@ -12109,6 +12308,18 @@
           "fields": {
             "unnamed_fields": [
               "AgentTools"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Agents",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<u64>"
             ]
           }
         }
@@ -12277,6 +12488,30 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Conversation>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ConversationsOpened",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Conversing",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Conversing"
             ]
           }
         }
@@ -12583,6 +12818,18 @@
       }
     ],
     [
+      "Reply__SessionNumbers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__SessionRows",
       {
         "struct": {
@@ -12757,6 +13004,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<UsageHour>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__UsageNames",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "UsageNames"
             ]
           }
         }
@@ -14566,6 +14825,10 @@
               [
                 "thread/",
                 "ThreadRow"
+              ],
+              [
+                "opened-by-agent/",
+                "u64"
               ],
               [
                 "place/",
@@ -16888,6 +17151,25 @@
       }
     ],
     [
+      "UsageNames",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "facets",
+                "Vec<UsageFacet>"
+              ],
+              [
+                "next",
+                "Option<UsageFacet>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "UsagePage",
       {
         "struct": {
@@ -17959,6 +18241,19 @@
       {
         "sequence": {
           "elements": "UsageEgress",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<UsageFacet>",
+      {
+        "sequence": {
+          "elements": "UsageFacet",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -1,17 +1,17 @@
 // view::listed: a revoked account is the one account no list shows, and every view crate that
-// reads a list of accounts filters it through listed, account_listed or Names::from_accounts. A
-// file that asks nothing and names the list follows it.
+// reads a list of accounts filters it through listed, account_listed or Names::from_accounts.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use crate::{Account, Card, Category, Control, Kind, Life, Standing, view};
 
-const READS: [&str; 4] = [
+const READS: [&str; 5] = [
     "identity_contract::ask::List {",
     "identity_contract::ask::Managed {",
     "ask::Accounts {",
     "harness_contract::ask::Cards {",
+    "harness_contract::ask::Agents {",
 ];
 
 const FILTERS: [&str; 4] = [
@@ -23,8 +23,8 @@ const FILTERS: [&str; 4] = [
 
 const LOOKUPS: [(&str, &str); 7] = [
     (
-        "app/chat-view/src/notifier.rs",
-        "follows the list; conversations_contract::view::Accounts holds it and names it by Names::from_accounts",
+        "app/chat-view/src/queries.rs",
+        "fetches the accounts notifier.rs and session.rs hand to Names::from_accounts",
     ),
     (
         "app/files-view/src/queries.rs",
@@ -39,16 +39,16 @@ const LOOKUPS: [(&str, &str); 7] = [
         "the agent view's groups fold revoked agents (ui/mod.rs); it also reads the model gateway's accounts, not the network's",
     ),
     (
+        "app/harness-view/src/stats.rs",
+        "says who spent in the hours shown, an agent revoked since among them",
+    ),
+    (
         "app/pages-view/src/store.rs",
         "names the account a page's mention names",
     ),
     (
-        "app/forge-view/src/sync.rs",
-        "follows the list; its names are conversations_contract::view::roster's",
-    ),
-    (
-        "app/town-view/src/village_data.rs",
-        "the village folds revoked agents by their standing (village_live.rs)",
+        "app/conversations-view/src/queries.rs",
+        "fetches the accounts it keeps and hands to Names::from_accounts in conversations_contract::view::named",
     ),
 ];
 
@@ -159,8 +159,7 @@ fn every_view_reading_a_list_of_accounts_filters_it() {
             .unwrap_or(&file)
             .to_string_lossy()
             .into_owned();
-        let asks = text.contains("query");
-        let reads = asks && READS.iter().any(|asked| text.contains(asked));
+        let reads = READS.iter().any(|asked| text.contains(asked));
         let filters = FILTERS.iter().any(|filter| text.contains(filter));
         let exempt = LOOKUPS.iter().any(|(path, _)| *path == at);
         let skipped = reads && !filters && !exempt;

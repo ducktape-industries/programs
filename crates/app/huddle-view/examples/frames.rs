@@ -12,11 +12,11 @@ use std::rc::Rc;
 use ::program::{Cause, Env, MockHost, Program};
 use huddle::{Huddle as Calls, Op};
 use view::methods::{
-    AudioDevice, AudioDevices, AudioKind, CameraDevice, CameraDevices, Change, Changes,
-    ClipboardWrite, Facing, HostFloat, HostId, HostRoute, HostSession, MicrophoneDevices,
-    Placement, Query as Ask, Session, Submit,
+    AudioDevice, AudioDevices, AudioKind, CameraDevice, CameraDevices, ClipboardWrite, Facing,
+    HostFloat, HostId, HostRoute, HostSession, MicrophoneDevices, Placement, Query as Ask, Session,
+    Submit,
 };
-use view::testing::{StreamSender, TestAppContext};
+use view::testing::{Standings, StreamSender, TestAppContext};
 
 use huddle_view::Huddle;
 
@@ -34,7 +34,7 @@ struct Line {
     cx: TestAppContext,
     chain: MockHost,
     now: Rc<Cell<u64>>,
-    changes: StreamSender<Changes<Calls>>,
+    moves: Standings<Calls>,
     route: StreamSender<HostRoute>,
 }
 
@@ -132,7 +132,7 @@ fn line(touch: bool, dark: bool) -> Line {
         })
     });
     let sessions = cx.host().stream::<HostSession>();
-    let changes = cx.host().stream::<Changes<Calls>>();
+    let moves = cx.host().stand::<Calls>();
     let route = cx.host().stream::<HostRoute>();
     let (width, height) = if touch { PHONE } else { DESK };
     cx.simulate_resize(width, height);
@@ -154,7 +154,7 @@ fn line(touch: bool, dark: bool) -> Line {
         cx,
         chain,
         now,
-        changes,
+        moves,
         route,
     }
 }
@@ -164,8 +164,7 @@ impl Line {
         if let Err(refusal) = run(&self.chain, self.now.get(), who, op) {
             panic!("refused: {refusal:?}");
         }
-        let keys = vec![huddle::state::CALLS.key(&String::new())];
-        self.changes.send(Some(Change { height: 2, keys }));
+        self.moves.moved();
         self.cx.run_until_parked();
     }
 
@@ -217,8 +216,7 @@ impl Line {
         if let Err(refusal) = self.chain.attempt(|| Calls::execute(&ctx, run_out)) {
             panic!("a run-out refused: {refusal}");
         }
-        let keys = vec![huddle::state::CALLS.key(&String::new())];
-        self.changes.send(Some(Change { height: 3, keys }));
+        self.moves.moved();
         self.cx.run_until_parked();
     }
 }

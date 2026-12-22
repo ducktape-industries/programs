@@ -15,14 +15,12 @@ town-contract = { path = "../town/contract" }
 town-session-client = { path = "../town-session-client" }
 chat-contract = { path = "../chat/contract" }
 ducklink = { path = "../../sdk/ducklink" }
-futures.workspace = true
 harness-contract = { path = "../harness/contract" }
 identity-contract = { path = "../../system/identity/contract" }
-compute-contract = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
 files-contract = { path = "../files/contract" }
+file-reads = { path = "../../lib/file-reads" }
 ownership-contract = { path = "../../system/ownership/contract" }
 serde_json.workspace = true
-abi.workspace = true
 
 [package.metadata.ducktape]
 ships = true
@@ -33,6 +31,5 @@ town = { path = "../town" }
 chat = { path = "../chat" }
 harness = { path = "../harness" }
 identity = { path = "../../system/identity" }
-compute = { path = "../../halo-extension-compute/chain" }
 files = { path = "../files" }
 ownership = { path = "../../system/ownership" }

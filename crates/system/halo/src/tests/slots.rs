@@ -1346,3 +1346,30 @@ fn a_programs_admitted_slots_list_by_node_and_a_second_place_keeps_each_id() {
     assert_eq!(slots_of(&chain, UNROSTERED, None, 10), (vec![], None));
     assert_eq!(slots_of(&chain, "model", None, 10), (vec![], None));
 }
+
+#[test]
+fn the_rows_node_code_follows_are_kept_at_the_roles_keys() {
+    let chain = placed();
+    hosted(&chain, 20);
+    place(&chain, DEPLOYER, 20, "compute").unwrap();
+    let ruled = Terms::default();
+    rule(&chain, DEPLOYER, 0, Some(ruled.clone())).unwrap();
+    let ctx = chain.host(PROGRAM).query(MockHost::env(PROGRAM));
+    let node = crate::NODES.get(&ctx, &key(20)).unwrap();
+    assert!(node.is_some_and(|node| node.owner.is_some()));
+    let on_the_node = ("compute".to_owned(), key(20));
+    let placement = crate::PLACED_FOR.get(&ctx, &on_the_node).unwrap();
+    assert_eq!(placement, Some(0));
+    assert_eq!(crate::TERMS.get(&ctx, &0u64).unwrap(), Some(ruled));
+    let grown = (Terms::default(), "a field added later".to_owned());
+    let ctx = chain.host(PROGRAM).exec(MockHost::env(PROGRAM));
+    ctx.put(crate::TERMS.key(&0u64), &grown);
+    assert_eq!(
+        crate::TERMS.get(&ctx, &0u64).unwrap(),
+        Some(Terms::default())
+    );
+    assert!(crate::NODES.key(&key(20)).starts_with(b"n/"));
+    assert!(crate::PLACED_FOR.key(&on_the_node).starts_with(b"g/"));
+    assert!(crate::TERMS.key(&0u64).starts_with(b"t/"));
+    assert!(crate::HEARS.key(&"compute".to_owned()).starts_with(b"e/"));
+}

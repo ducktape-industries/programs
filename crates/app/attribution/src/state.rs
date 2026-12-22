@@ -2,19 +2,31 @@
 //! with its indexes by recipient, by object and by the relations each recipient still holds,
 //! the walk that fills each account's notices, and each registered program's prefix.
 use borsh::{BorshDeserialize, BorshSerialize};
-pub(crate) use notifications_contract::{LIVE, OBJECTS, OF, ObjectKey, REGISTERED};
+use store::{Item, Map, Set};
 
-use store::{Item, Map};
+use crate::{AccountNumber, ProgramId, Relations};
 
-use crate::ProgramId;
-pub use notifications_contract::tables::{CHANGES, SEQ, TO};
+pub use notifications_contract::tables::{CHANGES, SEQ};
+
+pub type ObjectKey = (ProgramId, String, String);
 
 #[derive(BorshSerialize, BorshDeserialize)]
 pub enum Walk {
     After(Vec<u8>),
     Done,
 }
+
+pub const OBJECTS: Map<ObjectKey, Relations> = Map::new("object/");
+pub const OF: Set<(ProgramId, String, String, u64)> = Set::new("of/");
+pub const TO: Set<(AccountNumber, u64)> = Set::new("to/");
+pub const LIVE: Set<(AccountNumber, u64)> = Set::new("live/");
 pub const LIVE_WALK: Item<Walk> = Item::new("live-walk");
+pub const REGISTERED: Map<ProgramId, Vec<u8>> = Map::new("registered/");
 pub const FOLLOWS: Map<ProgramId, ProgramId> = Map::new("follows/");
+pub const LIVE_NOTICES: Set<(AccountNumber, u64)> = Set::new("live-notice/");
 pub const NOTICES_SINCE: Item<u64> = Item::new("notices-since");
 pub const NOTICE_WALK: Item<Walk> = Item::new("notice-walk");
+
+pub fn newest_first(seq: u64) -> u64 {
+    u64::MAX - seq
+}

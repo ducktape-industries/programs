@@ -4,13 +4,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use ownership_contract::{
-    Contract as Ownership, Linked, PageRequest, Party, Policy, PolicyId, Writers,
-};
+use ownership_contract::{Linked, PageRequest, Party, Policy, PolicyId, Writers};
 use store::KeyCodec;
 use view::design::{Kind as ButtonKind, Ladder};
 use view::host::{Error, Page};
-use view::methods::Change;
 use view::prelude::*;
 use view::{Div, Paged, Stateful};
 
@@ -60,7 +57,7 @@ pub struct PolicyPage<V> {
     pub shows: Option<Shows>,
     pub read: Reread<Read>,
     pub items: Option<Paged<Under, V>>,
-    sources: Option<Rc<[PolicyId]>>,
+    listed: Vec<PolicyId>,
 }
 
 impl<V> Default for PolicyPage<V> {
@@ -69,7 +66,7 @@ impl<V> Default for PolicyPage<V> {
             shows: None,
             read: Reread::default(),
             items: None,
-            sources: None,
+            listed: Vec::new(),
         }
     }
 }
@@ -119,83 +116,29 @@ where
     cx.reread_then(
         view,
         move |view| &mut lens(view).read,
-        |_, cx| read(cx.host(), shows),
+        |_, reading| read(reading.host(), shows),
         move |view, cx| reread(view, lens, cx),
-        move |view, cx| list_items(view, lens, cx),
+        move |view, cx| list_items(lens(view), lens, cx),
     );
 }
 
-fn list_items<V, L>(view: &mut V, lens: L, cx: &mut Context<V>)
+fn list_items<V, L>(page: &mut PolicyPage<V>, lens: L, cx: &mut Context<V>)
 where
     V: 'static,
     L: Fn(&mut V) -> &mut PolicyPage<V> + Copy + 'static,
 {
-    let page = lens(view);
     let Some(read) = page.read.ready() else {
         return;
     };
-    if page.sources.as_deref() == Some(read.sources.as_slice()) {
+    let listed = page.items.is_some() && page.listed == read.sources;
+    if listed {
         return;
     }
+    page.listed = read.sources.clone();
     let sources: Rc<[PolicyId]> = read.sources.clone().into();
-    page.sources = Some(sources.clone());
-    let host = cx.host();
-    let ask = move |after| under(host.clone(), sources.clone(), after);
-    page.items = Some(Paged::new(
-        ask,
-        move |view: &mut V| lens(view).items.as_mut(),
-        cx,
-    ));
-    cx.notify();
-}
-
-pub fn moved<V, L>(view: &mut V, lens: L, change: Option<&Change>, cx: &mut Context<V>)
-where
-    V: 'static,
-    L: Fn(&mut V) -> &mut PolicyPage<V> + Copy + 'static,
-{
-    let page = lens(view);
-    let Some(shows) = page.shows.clone() else {
-        return;
-    };
-    let held = page.read.ready().cloned();
-    let touched = |query: ownership_contract::Query| {
-        change.is_none_or(|change| change.touches::<Ownership, _>(&query))
-    };
-    let governs = match shows {
-        Shows::Policy(id) => touched(ownership_contract::Query::Policy { id }),
-        Shows::Governing { program, key } => {
-            let record = touched(ownership_contract::Query::Record {
-                program: program.clone(),
-                key: key.clone(),
-            });
-            record || touched(ownership_contract::Query::Effective { program, key })
-        }
-    };
-    let policy = held.as_ref().and_then(|held| held.policy.clone());
-    let edited = policy
-        .as_ref()
-        .is_some_and(|policy| touched(ownership_contract::Query::Policy { id: policy.id }));
-    let switched = policy.as_ref().is_some_and(|policy| {
-        touched(ownership_contract::Query::Policies {
-            owner: policy.owner.clone(),
-            page: PageRequest::every(),
-        })
-    });
-    let read_again = governs || edited || switched;
-    let sources = held.map(|held| held.sources).unwrap_or_default();
-    let linked = sources.into_iter().any(|policy| {
-        touched(ownership_contract::Query::Linked {
-            policy,
-            page: PageRequest::every(),
-        })
-    });
-    if read_again {
-        reread(view, lens, cx);
-    }
-    if let Some(paged) = lens(view).items.as_mut().filter(|_| linked) {
-        paged.reread(cx);
-    }
+    let ask = move |reading: &Reading, after| under(reading.host(), sources.clone(), after);
+    let paged = Paged::new(ask, move |view: &mut V| lens(view).items.as_mut(), cx);
+    page.items = Some(paged);
 }
 
 pub async fn read(host: Host, shows: Shows) -> Result<Read, Error> {

@@ -544,6 +544,24 @@ rejects imports. `ProtocolStart` returns the first record. `Upgrades` pages
 through later decisions. `Ballots` lists pending motions including protocol
 votes; `Motions` never returns a tag older callers cannot decode.
 
+## Rows read as they are stored
+
+A program asks another through its queries, and a view follows the answers
+(`crates/sdk/view/README.md`, "What changed"), so a program's tables are its own:
+it may move one at any Set and no reader notices. No other crate names one, which
+`crates/sdk/founding/tests/tables.rs` holds. Node code has one more way in.
+It follows rows as each block writes them, and it reads a row without asking a
+query. The rows other programs' node code reads that way are part of the role,
+like its queries: a program that fills the role keeps them at these keys in
+these shapes. It adds a field only at the end of a row, where a reader built
+before it reads the row still and leaves the end unread (`store::Shrunk`).
+
+| Role | Rows | Read by |
+|---|---|---|
+| `halo` | `n/` each listed node, `g/` each program's placement on a node, `t/` each placement's terms, `e/` the op each program hears its lost nodes by (`NODES`, `PLACED_FOR`, `TERMS` and `HEARS` of `crates/system/halo/contract`) | every program's node code, through `crates/lib/halo-queue`: who owns its node, the nodes it was taken off, whose calls its slot takes, whether it hears its lost nodes yet |
+| `identity` | `k/` the account each key acts as and `device/` each device's entry (`OF_KEY` and `DEVICES` of `crates/system/identity/contract`) | files' node code, which publishes its node's key again when the node's own row moves |
+| `notifications` | `seq`, `change/`, `notice/` and `received/` (`tables` of `crates/app/attribution/contract`) | push's node code, which sends each new notice to its devices |
+
 ## Filling a role with another program
 
 A role is an interface, not a program: any program whose `Op`, `Query` and

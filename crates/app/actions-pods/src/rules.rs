@@ -5,18 +5,19 @@ use ::program::{
     BlobId, Cause, Ctx, Error, QueryCtx, code, decoded, invalid, unauthorized, unexpected_reply,
     wrong_state,
 };
-pub(crate) use actions_pods_contract::{ON_A_MACHINE, PODS, PROGRESS, RUNS};
-
 use actions_contract::{CheckRow, Output, PageRequest, State};
-
 use scheduler_contract::Schedule as _;
 use serde_json::{Value, json};
-
-use crate::{Config, Event, LogRead, Op, PROGRAM, PodRow, Progress, RunRow};
 use store::Map;
 
+use crate::{Config, Event, LogRead, Op, PROGRAM, PodRow, Progress, RunRow};
+
 pub(crate) const OFFERED: Map<u64, u64> = Map::new("o/");
+pub(crate) const RUNS: Map<u64, RunRow> = Map::new("runs/");
+pub(crate) const PODS: Map<u64, PodRow> = Map::new("held/");
 pub(crate) const STARTED: Map<u64, u64> = Map::new("started/");
+pub(crate) const ON_A_MACHINE: Map<u64, u64> = Map::new("on-a-machine/");
+pub(crate) const PROGRESS: Map<u64, Progress> = Map::new("progress/");
 
 struct Ending {
     state: State,

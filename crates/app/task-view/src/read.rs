@@ -1,7 +1,7 @@
 //! What the view reads: a page of one status's tasks newest first or of those waiting on an account,
 //! each waiting one with its wait, how many tasks each status holds, and of an opened task its links
 //! with their kinds, its participants, its steps newest first, its own row and its brief.
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 
 use view::prelude::*;
 
@@ -120,49 +120,6 @@ pub(crate) async fn status_page(
     Ok((rows(&host, found.items).await?, found.next))
 }
 
-pub(crate) async fn numbered(host: Host, tasks: Vec<u32>) -> Result<Vec<Row>, Error> {
-    let every = host.query_all(|cursor| ::task_contract::ask::Numbered {
-        tasks: tasks.clone(),
-        page: after(cursor),
-    });
-    let found = every.await?;
-    rows(&host, found).await
-}
-
-/// What a block of task wrote of what the view holds: tasks' rows and waits, the counts, briefs and steps by
-/// task, and links and participants each by task.
-#[derive(Default)]
-pub(crate) struct Written {
-    pub(crate) tasks: BTreeSet<u32>,
-    pub(crate) counts: bool,
-    pub(crate) briefs: BTreeSet<u32>,
-    pub(crate) links: BTreeSet<(u32, String)>,
-    pub(crate) steps: BTreeSet<u32>,
-    pub(crate) people: BTreeSet<(u32, u64)>,
-}
-
-impl Written {
-    pub(crate) fn of(keys: &[Vec<u8>]) -> Written {
-        use ::task_contract::tables::{
-            BRIEFS, COUNTS, LINK_KINDS, LINKS, PARTICIPANTS, STEPS, TASKS, WAITS,
-        };
-        let mut written = Written::default();
-        for key in keys {
-            written.counts |= COUNTS.owns(key);
-            written.tasks.extend(TASKS.key_of(key).ok());
-            written.tasks.extend(WAITS.key_of(key).ok());
-            written.briefs.extend(BRIEFS.key_of(key).ok());
-            written.links.extend(LINKS.key_of(key).ok());
-            written.links.extend(LINK_KINDS.key_of(key).ok());
-            written
-                .steps
-                .extend(STEPS.key_of(key).ok().map(|(task, _)| task));
-            written.people.extend(PARTICIPANTS.key_of(key).ok());
-        }
-        written
-    }
-}
-
 pub(crate) async fn read_counts(host: Host) -> Result<Vec<(Word, u64)>, Error> {
     let counts = host.query(::task_contract::ask::Counts).await?;
     Ok(counts
@@ -183,19 +140,6 @@ pub(crate) async fn links_page(
         })
         .await?;
     Ok((found.items, found.next))
-}
-
-pub(crate) async fn links_of(
-    host: Host,
-    task: u32,
-    links: Vec<String>,
-) -> Result<Vec<(String, Option<String>)>, Error> {
-    host.query_all(|cursor| ::task_contract::ask::KindedLinksOf {
-        task,
-        links: links.clone(),
-        page: after(cursor),
-    })
-    .await
 }
 
 pub(crate) async fn linked_conversations(host: Host, task: u32) -> Result<Vec<u64>, Error> {

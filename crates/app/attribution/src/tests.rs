@@ -869,11 +869,11 @@ fn index_notices_tells_quietly_of_the_changes_recorded_before_notices_were_kept(
     assert!(change_at(&chain, recorded + 1).is_none());
 
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
-    for (told, _) in tables::NOTICES.all(&ctx).unwrap() {
-        tables::NOTICES.remove(&ctx, &told);
+    for (told, _) in notifications_contract::tables::NOTICES.all(&ctx).unwrap() {
+        notifications_contract::tables::NOTICES.remove(&ctx, &told);
     }
-    for held in tables::LIVE_NOTICES.all(&ctx).unwrap() {
-        tables::LIVE_NOTICES.remove(&ctx, &held);
+    for held in crate::state::LIVE_NOTICES.all(&ctx).unwrap() {
+        crate::state::LIVE_NOTICES.remove(&ctx, &held);
     }
     crate::state::NOTICES_SINCE.put(&ctx, &(recorded + 1));
     assert!(

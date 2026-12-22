@@ -24,8 +24,14 @@ fn deliveries() -> Vec<(String, ::chat::PeerDelivery)> {
 }
 
 fn linked() -> (TestAppContext, Entity<Chat>) {
+    linked_telling(Rc::new(RefCell::new(deliveries())))
+}
+
+fn linked_telling(
+    told: Rc<RefCell<Vec<(String, ::chat::PeerDelivery)>>>,
+) -> (TestAppContext, Entity<Chat>) {
     opened_with(|cx| {
-        answer_both(&cx.host(), |query| {
+        answer_both(&cx.host(), move |query| {
             Ok(match query {
                 Asked::Chat(Query::Peer { channel_id }) => {
                     Answer::Chat(Reply::Peer(Some(::chat::Peer {
@@ -34,10 +40,9 @@ fn linked() -> (TestAppContext, Entity<Chat>) {
                     })))
                 }
                 Asked::Chat(Query::Deliveries { message_ids, .. }) => {
-                    let told = deliveries()
-                        .into_iter()
-                        .filter(|(message, _)| message_ids.contains(message));
-                    Answer::Chat(Reply::Deliveries(told.collect()))
+                    let told = told.borrow();
+                    let asked = told.iter().filter(|(id, _)| message_ids.contains(id));
+                    Answer::Chat(Reply::Deliveries(asked.cloned().collect()))
                 }
                 Asked::Chat(Query::DeliveredOver { .. }) => {
                     Answer::Chat(Reply::DeliveredOver(Vec::new()))
@@ -152,7 +157,7 @@ fn reason_open() -> Accessory {
 fn a_linked_rooms_posts_wear_where_they_got_to_in_the_slots_the_frame_places() {
     let (mut cx, _view) = linked();
     let given = super::frame::given(&cx);
-    assert!(given.accessories > 0, "an open room may be linked");
+    assert!(given.accessories > 0, "the room is linked");
     assert_eq!(
         given.accessories, given.notes,
         "a frame that knows no accessories asks the same revision's notes"
@@ -263,8 +268,9 @@ fn deliveries_read(cx: &TestAppContext) -> usize {
 }
 
 #[test]
-fn what_chat_read_of_the_deliveries_answers_each_ask_until_a_block_writes_the_rooms_link() {
-    let (mut cx, _view) = linked();
+fn what_chat_read_of_the_deliveries_answers_each_ask_until_one_is_told_of_otherwise() {
+    let told = Rc::new(RefCell::new(deliveries()));
+    let (mut cx, _view) = linked_telling(told.clone());
     super::frame::thread_beside(&mut cx, 2);
     let _ = asked(&mut cx, ROOM, 10, 1);
     let _ = asked(&mut cx, THREAD, 11, 1);
@@ -277,14 +283,22 @@ fn what_chat_read_of_the_deliveries_answers_each_ask_until_a_block_writes_the_ro
         "a press and the other screen are answered from what chat read"
     );
     let before = revision(&cx);
-    let link = chat::tables::PEERS.key(&"general".to_owned());
-    let changes = cx.host().stream::<Changes<::chat::Chat>>();
-    changes.send(block(9, vec![link]));
+    let node = cx.host().stand::<::chat::Chat>();
+    node.moved();
+    cx.run_until_parked();
+    assert_eq!(revision(&cx), before, "no post got anywhere else");
+    told.borrow_mut()[1].1 = ::chat::PeerDelivery::Delivered;
+    node.moved();
     cx.run_until_parked();
     assert!(revision(&cx) > before, "the frame asks again");
     let again = asked(&mut cx, ROOM, 13, 3);
     assert_eq!(again.items.last(), Some(&reason_open()));
-    assert_eq!(deliveries_read(&cx), 2);
+    let sent = beside("m2", crate::words::SENT_ON_MARK, crate::words::SENT_ON);
+    assert!(
+        sent.iter().all(|mark| again.items.contains(mark)),
+        "{again:?}"
+    );
+    assert_eq!(deliveries_read(&cx), 1, "asked once and followed");
 }
 
 #[test]
@@ -324,27 +338,61 @@ fn a_post_the_other_network_took_names_that_network_beside_the_time_and_in_its_m
     );
 }
 
+fn link() -> crosspond::Link {
+    crosspond::Link {
+        network: [0x30; 32],
+        peer: Some(1),
+        name: "tls".into(),
+        epoch_length: 64,
+        trusted: 1,
+        header: None,
+        next_in: 0,
+        next_out: 0,
+        refused: None,
+        closed: false,
+        validators: Vec::new(),
+    }
+}
+
 #[test]
-fn what_chat_learns_of_a_post_names_only_a_link_crosspond_named_and_keeps_each_name_it_read() {
-    let mut sent_on = crate::delivered::SentOn::default();
-    let asked = ["m1".to_owned(), "m2".to_owned(), "m3".to_owned()];
-    let read = crate::queries::Deliveries {
-        told: vec![
-            ("m1".into(), ::chat::PeerDelivery::Delivered),
-            ("m2".into(), ::chat::PeerDelivery::Delivered),
-            ("m3".into(), ::chat::PeerDelivery::Delivered),
-        ],
-        over: vec![("m1".into(), 4), ("m2".into(), 9)],
-        named: std::collections::BTreeMap::from([(4, "tls".to_owned())]),
-    };
-    let written = sent_on.written();
-    sent_on.learn(written, &asked, read);
-    let told = sent_on.told(&asked).into_iter();
-    let over: Vec<Option<String>> = told.map(|(_, outcome)| outcome.over).collect();
+fn a_post_names_its_network_only_where_crosspond_names_the_link_it_went_over() {
+    let (mut cx, _view) = opened_with(|cx| {
+        cx.host()
+            .handle::<Ask<crosspond::Crosspond>>(|query| match query {
+                crosspond::Query::Link { link: 4 } => Ok(crosspond::Reply::Link(Some(link()))),
+                crosspond::Query::Link { .. } => Ok(crosspond::Reply::Link(None)),
+                query => panic!("unexpected crosspond query: {query:?}"),
+            });
+        answer_both(&cx.host(), |query| {
+            Ok(match query {
+                Asked::Chat(Query::Peer { channel_id }) => {
+                    let peer = ::chat::Peer {
+                        link: 4,
+                        channel_id,
+                    };
+                    Answer::Chat(Reply::Peer(Some(peer)))
+                }
+                Asked::Chat(Query::Deliveries { .. }) => {
+                    let told = ["m1", "m2", "m3"];
+                    let told = told.map(|id| (id.to_owned(), ::chat::PeerDelivery::Delivered));
+                    Answer::Chat(Reply::Deliveries(told.to_vec()))
+                }
+                Asked::Chat(Query::DeliveredOver { .. }) => {
+                    Answer::Chat(Reply::DeliveredOver(vec![
+                        ("m1".into(), 4),
+                        ("m2".into(), 9),
+                    ]))
+                }
+                query => chat_reply(query),
+            })
+        });
+    });
+    let answered = asked_slots(&mut cx, ROOM, (10, 1), &[Slot::Byline]);
+    let said: Vec<Vec<Piece>> = answered.items.into_iter().map(|item| item.pieces).collect();
+    let alone = vec![Piece::Text(crate::words::SENT_ON_MARK.into())];
     assert_eq!(
-        over,
-        [Some("tls".to_owned()), None, None],
+        said,
+        [vec![Piece::Text("↗ tls".into())], alone.clone(), alone],
         "a link crosspond does not name, and a post chat kept no link of, wear the mark alone"
     );
-    assert_eq!(sent_on.named(), std::collections::BTreeSet::from([4]));
 }

@@ -293,17 +293,17 @@ ships = true
 rides = "$program"
 EOF
     cat > "$dir/src/lib.rs" <<EOF
-//! $title: the count the \`$program\` program keeps, re-read on every live
-//! bump of the program.
+//! $title: the count the \`$program\` program keeps, followed while the view
+//! is open.
 // every SDK name this file writes: gpui's (elements, styles, \`Render\`,
-// \`Context\`, \`Window\`), the view's (\`View\`, \`Loadable\`, \`Host\`,
-// \`Error\`, \`export_view!\`) and the methods' (\`Capability\`, \`Changes\`)
+// \`Context\`, \`Window\`), the view's (\`View\`, \`Reread\`, \`Loadable\`,
+// \`export_view!\`) and the methods' (\`Capability\`)
 use view::prelude::*;
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Default)]
 pub struct $title {
-    count: Loadable<u64>,
+    count: Reread<u64>,
     /// A child entity. The snapshot carries this root alone, so \`attach\`
     /// builds its children on every mount.
     #[serde(skip)]
@@ -323,11 +323,9 @@ impl View for $title {
     const CAPABILITIES: &'static [Capability] = &[Capability::Program];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
 
-    /// Follows the program and reads the count: on the first mount and
-    /// after every redeploy, which restores the view from its snapshot.
+    /// Reads the count: on the first mount and after every redeploy, which
+    /// restores the view from its snapshot.
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        cx.follow::<Changes<${program_snake}_contract::Contract>>((), |view, _, cx| view.read(cx))
-            .detach();
         self.read(cx);
         self.heading = Some(cx.new(|_| Heading {
             text: "$title".into(),
@@ -350,7 +348,7 @@ impl Render for Heading {
 impl Render for $title {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let body = match &self.count {
+        let body = match &*self.count {
             Loadable::Idle | Loadable::Loading(_) => "Reading…".to_owned(),
             Loadable::Ready(count) | Loadable::Reloading(count, _) => format!("Count: {count}"),
             Loadable::Failed(refusal) => refusal.message.clone(),
@@ -371,16 +369,16 @@ impl Render for $title {
 }
 
 impl $title {
-    /// One read: the boot, a restore, a live bump. A value already on
-    /// screen stays there while it runs, and a bump that lands the same
-    /// count draws nothing.
+    /// What it asks stands while the view is open: a block that moves the
+    /// answer reads it again, and the count on screen stays until it lands.
     fn read(&mut self, cx: &mut Context<Self>) {
-        cx.load(self, count(cx.host()), |view| &mut view.count);
+        cx.reread(
+            self,
+            |view| &mut view.count,
+            |_, reading| reading.host().query(${program_snake}_contract::ask::Count),
+            Self::read,
+        );
     }
-}
-
-async fn count(host: Host) -> Result<u64, Error> {
-    host.query(${program_snake}_contract::ask::Count).await
 }
 
 export_view!($title);
@@ -390,30 +388,35 @@ mod tests;
 EOF
     cat > "$dir/src/tests.rs" <<EOF
 use super::*;
-use view::methods::{Change, Query};
+use view::methods::Query;
 use view::testing::TestAppContext;
 
 fn ready() -> TestAppContext {
     let mut cx = TestAppContext::new();
     cx.host()
         .handle::<Query<${program_snake}_contract::Contract>>(|_| Ok(${program_snake}_contract::Reply::Count(5)));
+    cx.host().stand::<${program_snake}_contract::Contract>();
     cx.open::<$title>();
     cx.run_until_parked();
     cx
 }
 
-/// A live bump re-reads the count; a re-read the program refuses says why,
-/// where the count was.
 #[test]
-fn a_refused_re_read_says_why() {
+fn a_count_a_block_moved_is_drawn() {
     let mut cx = ready();
-    let bumps = cx.host().stream::<Changes<${program_snake}_contract::Contract>>();
+    cx.host()
+        .handle::<Query<${program_snake}_contract::Contract>>(|_| Ok(${program_snake}_contract::Reply::Count(6)));
+    cx.host().stand::<${program_snake}_contract::Contract>().moved();
+    cx.run_until_parked();
+    assert!(cx.has_text("Count: 6"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_refused_read_says_why() {
+    let mut cx = TestAppContext::new();
     cx.host()
         .refuse::<Query<${program_snake}_contract::Contract>>("unavailable", "The count cannot be read.");
-    bumps.send(Some(Change {
-        height: 2,
-        keys: Vec::new(),
-    }));
+    cx.open::<$title>();
     cx.run_until_parked();
     assert!(cx.has_text("The count cannot be read."), "{:?}", cx.texts());
 }

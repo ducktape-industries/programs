@@ -228,23 +228,27 @@ fn a_refusal_stays_on_its_sheet() {
 }
 
 #[test]
-fn a_block_that_writes_the_readers_policies_reads_them_again() {
+fn a_policy_written_elsewhere_shows_as_it_now_stands() {
     let mut cx = policies();
-    let read = |cx: &TestAppContext| cx.host().requests::<Query<Ownership>>().len();
-    let before = read(&cx);
-    let heads = cx.host().stream::<Changes<Ownership>>();
-    heads.send(Some(Change {
-        height: 50,
-        keys: vec![b"record/x".to_vec()],
-    }));
+    assert!(cx.has_text("Team"), "{:?}", cx.texts());
+    cx.host().handle::<Query<Ownership>>(|query| {
+        Ok(match query {
+            ownership::Query::Policies { .. } => ownership::Reply::Policies(page(vec![
+                policy(1, ownership::OPEN_POLICY, Writers::Anyone),
+                policy(2, "Crew", Writers::Owner),
+                policy(3, ownership::ONLY_ME, Writers::Owner),
+            ])),
+            ownership::Query::Open { .. } => ownership::Reply::Open(Some(1)),
+            ownership::Query::OnlyMe { .. } => ownership::Reply::OnlyMe(Some(3)),
+            ownership::Query::Defaults { .. } => ownership::Reply::Defaults(page(Vec::new())),
+            ownership::Query::Linked { .. } => ownership::Reply::Linked(page(Vec::new())),
+            query => panic!("unexpected query: {query:?}"),
+        })
+    });
+    cx.host().stand::<Ownership>().moved();
     cx.run_until_parked();
-    assert_eq!(read(&cx), before);
-    heads.send(Some(Change {
-        height: 51,
-        keys: vec![b"policy/x".to_vec()],
-    }));
-    cx.run_until_parked();
-    assert!(read(&cx) > before);
+    assert!(cx.has_text("Crew"), "{:?}", cx.texts());
+    assert!(!cx.has_text("Team"), "{:?}", cx.texts());
 }
 
 #[test]

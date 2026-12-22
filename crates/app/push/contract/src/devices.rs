@@ -1,9 +1,6 @@
 use crate::Key;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{AccountNumber, QueryCtx};
-use store::Map;
-
-pub const DEVICES: Map<(AccountNumber, Vec<u8>), Registration> = Map::new("devices/");
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Registration {

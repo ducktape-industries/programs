@@ -68,50 +68,6 @@ impl View for Editor {
             Err(error) => editor.failed(error, cx),
         })
         .detach();
-        let logo = profile_contract::ask::Entries { names: Vec::new() };
-        cx.follow_reads::<Profile>(
-            &[&logo, &profile_contract::ask::Owners],
-            |editor, change, cx| match change {
-                Ok(change) => {
-                    if change.as_ref().is_none_or(|change| {
-                        change.touches::<Profile, _>(&profile_contract::Query::Owners)
-                    }) {
-                        editor.permissions(cx);
-                    }
-                    editor.read(cx);
-                }
-                Err(error) => editor.failed(error, cx),
-            },
-        )
-        .detach();
-        let membership = ownership_contract::ask::InGroup {
-            group: Default::default(),
-            account: 0,
-        };
-        cx.follow_reads::<ownership_contract::Contract>(&[&membership], |editor, change, cx| {
-            match change {
-                Ok(change) => {
-                    let changed = match editor.access.ready() {
-                        Some(Access::Membership { group, account, .. }) => {
-                            let membership = ownership_contract::Query::InGroup {
-                                group: *group,
-                                account: *account,
-                            };
-                            change.as_ref().is_none_or(|change| {
-                                change.touches::<ownership_contract::Contract, _>(&membership)
-                            })
-                        }
-                        None => true,
-                        _ => false,
-                    };
-                    if changed {
-                        editor.permissions(cx);
-                    }
-                }
-                Err(error) => editor.failed(error, cx),
-            }
-        })
-        .detach();
     }
 }
 
@@ -140,7 +96,7 @@ impl Editor {
         cx.reread(
             self,
             |editor| &mut editor.logo,
-            |_, cx| mark::logo(cx.host()),
+            |_, reading| mark::logo(reading.host()),
             Self::read,
         );
     }
@@ -149,7 +105,7 @@ impl Editor {
         cx.reread(
             self,
             |editor| &mut editor.access,
-            |editor, cx| access(cx.host(), editor.session.account),
+            |editor, reading| access(reading.host(), editor.session.account),
             Self::permissions,
         );
     }

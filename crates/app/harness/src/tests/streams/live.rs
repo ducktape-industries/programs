@@ -1327,25 +1327,17 @@ fn a_mark_shows_a_post_being_written_and_its_text_alone_moves_no_mark() {
         at: general.clone(),
         page: PageRequest::every(),
     };
-    let Reply::Marks(page) = chain.query(PROGRAM, &asked).unwrap() else {
-        panic!()
+    let marks = || {
+        let Reply::Marks(page) = chain.query(PROGRAM, &asked).unwrap() else {
+            panic!()
+        };
+        page.items
     };
-    let states: Vec<_> = (page.items.iter())
+    let begun = marks();
+    let states: Vec<_> = (begun.iter())
         .map(|mark| (mark.conversation, mark.state.clone()))
         .collect();
     assert_eq!(states, [(thread, ActivityState::Answering)]);
-    let grew = [
-        crate::state::PIECES.key(&(thread, 1u64, 6u64)),
-        crate::state::PARTIALS.key(&thread),
-    ];
-    assert_eq!(
-        crate::marks_written(&grew, &general),
-        crate::MarksWritten::default()
-    );
-    let placed = [crate::state::POST_PLACES.key(&(thread, "toolu_p".to_owned()))];
-    assert!(
-        crate::marks_written(&placed, &general)
-            .own
-            .contains(&thread)
-    );
+    stream(chain, &request, &posting, &[6]);
+    assert_eq!(marks(), begun, "its text grew and no mark moved");
 }

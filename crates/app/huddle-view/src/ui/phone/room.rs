@@ -125,7 +125,7 @@ fn knocks(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<Stateful<Div>> {
-    let knocks = &view.call.as_ref()?.knocks;
+    let knocks = view.call.as_ref()?.knocks();
     if knocks.is_empty() {
         return None;
     }

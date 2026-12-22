@@ -98,8 +98,9 @@ pub(crate) struct Call {
     pub(crate) screens: BTreeSet<u64>,
     /// Everyone whose shared screen's sound is up.
     pub(crate) sounds: BTreeSet<u64>,
-    /// Who waits at the call's door, as the program last listed them.
-    pub(crate) knocks: Vec<u64>,
+    waiting: Vec<u64>,
+    answering: BTreeSet<u64>,
+    _door: view::Standing,
     /// The room's track list, followed while in the call.
     _watch: Task<()>,
     /// A Join went out for the `Waiting` heard; cleared when a track is up
@@ -133,11 +134,13 @@ pub(crate) struct Person {
     pub(crate) picture: MediaState,
 }
 
-/// You at the door of a call you were not asked into: which, whose, and where you stand.
+/// You at the door of a call you were not asked into: which, whose, and where you stand, followed
+/// while you are there.
 pub(crate) struct AtTheDoor {
     pub(crate) id: String,
     pub(crate) caller: u64,
     pub(crate) stage: DoorStage,
+    _heard: Task<()>,
 }
 
 /// Which of a person's pieces told.
@@ -161,14 +164,16 @@ impl Call {
             .find(|who| self.people.contains_key(who))
     }
 
-    fn new(id: String, watch: Task<()>) -> Self {
+    fn new(id: String, watch: Task<()>, door: view::Standing) -> Self {
         Self {
             id,
             people: BTreeMap::new(),
             cameras: BTreeSet::new(),
             screens: BTreeSet::new(),
             sounds: BTreeSet::new(),
-            knocks: Vec::new(),
+            waiting: Vec::new(),
+            answering: BTreeSet::new(),
+            _door: door,
             _watch: watch,
             row_asked: false,
             speaker: None,
@@ -193,6 +198,13 @@ impl Call {
         let main = self.main();
         main.into_iter()
             .chain(self.people.keys().copied().filter(|n| Some(*n) != main))
+            .collect()
+    }
+
+    pub(crate) fn knocks(&self) -> Vec<u64> {
+        let waiting = self.waiting.iter().copied();
+        waiting
+            .filter(|knocker| !self.answering.contains(knocker))
             .collect()
     }
 
@@ -225,58 +237,11 @@ impl Call {
 }
 
 impl Huddle {
-    /// Follows what calls need for as long as the view runs: the session
-    /// (who you are), the program's blocks (the calls ringing you) and the
-    /// links opened into the view ([`Huddle::opened`]).
     pub(crate) fn watch_calls(&mut self, cx: &mut Context<Self>) {
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(next) => view.session_changed(next, cx),
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
-        .detach();
-        let listing = huddle_contract::ask::PublicRooms {
-            page: store::PageRequest::default(),
-        };
-        let ringing = huddle_contract::ask::Ringing { account: 0 };
-        let knocks = huddle_contract::ask::Knocks {
-            call: String::new(),
-        };
-        cx.follow_reads::<huddle_contract::Contract>(
-            &[&listing, &ringing, &knocks],
-            |view, change, cx| match change {
-                Ok(change) => {
-                    let listing = huddle_contract::ask::PublicRooms {
-                        page: store::PageRequest::default(),
-                    };
-                    let refresh_entry = view.screen == Screen::Entry && touches(&change, &listing);
-                    if refresh_entry {
-                        view.read_public(true, cx);
-                        view.read_active(cx);
-                    }
-                    let Some(account) = view.session.account else {
-                        return;
-                    };
-                    let knocks_at = |id: &str| huddle_contract::ask::Knocks {
-                        call: id.to_owned(),
-                    };
-                    let ringing = huddle_contract::ask::Ringing { account };
-                    if touches(&change, &ringing) {
-                        view.read_calls(cx);
-                    }
-                    if let Some(call) = &view.call
-                        && touches(&change, &knocks_at(&call.id))
-                    {
-                        view.read_knocks(cx);
-                    }
-                    if let Some(door) = &view.door
-                        && touches(&change, &knocks_at(&door.id))
-                    {
-                        view.check_door(cx);
-                    }
-                }
-                Err(refusal) => cx.log_refused("huddle's blocks", &refusal),
-            },
-        )
         .detach();
         cx.follow::<HostRoute>((), |_, route, cx| match route {
             Ok(route) => {
@@ -398,12 +363,14 @@ impl Huddle {
                         view.leave_door(cx);
                     }
                     view.screen = Screen::Check;
+                    view.follow_entry(cx);
                     view.list(cx);
                     view.ask_names(vec![call.caller], cx);
                     view.door = Some(AtTheDoor {
-                        id,
                         caller: call.caller,
                         stage: DoorStage::Asking,
+                        _heard: follow_door(id.clone(), me, cx),
+                        id,
                     });
                     cx.notify();
                 }
@@ -683,72 +650,52 @@ impl Huddle {
         }
     }
 
-    /// A block wrote the door's call: let in, you join (as a phone or a
-    /// desktop does); once you asked, turned away or run out, the door
-    /// says so; the call gone, the check does.
-    fn check_door(&mut self, cx: &mut Context<Self>) {
-        let (Some(door), Some(me)) = (&self.door, self.session.account) else {
+    fn door_moved(
+        &mut self,
+        id: String,
+        me: u64,
+        answered: Result<AtDoor, Error>,
+        touch: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if self.door.as_ref().is_none_or(|door| door.id != id) {
             return;
+        }
+        let (call, knocks) = match answered {
+            Ok(answered) => answered,
+            Err(refusal) => return self.call_failed(&refusal.message, cx),
         };
-        let id = door.id.clone();
-        let host = cx.host();
-        let read = id.clone();
-        let asked = async move {
-            let call = host
-                .query(huddle_contract::ask::Call { id: read.clone() })
-                .await?;
-            let knocks = host
-                .query(huddle_contract::ask::Knocks { call: read })
-                .await?;
-            Ok::<_, Error>((call, knocks))
-        };
-        cx.spawn(async move |view, cx| {
-            let answered = asked.await;
-            let _ = view.update_in(cx, |view, window, cx| {
-                // away from this door, or at another, since it was read
-                if view.door.as_ref().is_none_or(|door| door.id != id) {
+        match call {
+            None | Some(huddle_contract::Call { ended: Some(_), .. }) => {
+                self.door = None;
+                self.say(words::CALL_ENDED.into(), About::Press);
+            }
+            Some(call) if call.asked(me) => {
+                self.door = None;
+                self.answer(id, touch, cx);
+            }
+            Some(_) => {
+                let standing = knocks
+                    .into_iter()
+                    .flatten()
+                    .find(|knocking| knocking.account == me)
+                    .map(|knocking| knocking.standing);
+                let Some(door) = self
+                    .door
+                    .as_mut()
+                    .filter(|door| door.stage != DoorStage::Asking)
+                else {
                     return;
-                }
-                let (call, knocks) = match answered {
-                    Ok(answered) => answered,
-                    Err(refusal) => return view.call_failed(&refusal.message, cx),
                 };
-                match call {
-                    None | Some(huddle_contract::Call { ended: Some(_), .. }) => {
-                        view.door = None;
-                        view.say(words::CALL_ENDED.into(), About::Press);
-                    }
-                    Some(call) if call.asked(me) => {
-                        view.door = None;
-                        view.answer(id, window.touch(), cx);
-                    }
-                    Some(_) => {
-                        let standing = knocks
-                            .into_iter()
-                            .flatten()
-                            .find(|knocking| knocking.account == me)
-                            .map(|knocking| knocking.standing);
-                        // not asked yet on this visit: a knock from before
-                        // is not this one's answer
-                        let Some(door) = view
-                            .door
-                            .as_mut()
-                            .filter(|door| door.stage != DoorStage::Asking)
-                        else {
-                            return;
-                        };
-                        door.stage = match standing {
-                            Some(Standing::TurnedAway) => DoorStage::TurnedAway,
-                            Some(Standing::RanOut) => DoorStage::NoAnswer,
-                            Some(Standing::Waiting) => DoorStage::Waiting,
-                            Some(Standing::Admitted) | None => door.stage,
-                        };
-                    }
-                }
-                cx.notify();
-            });
-        })
-        .detach();
+                door.stage = match standing {
+                    Some(Standing::TurnedAway) => DoorStage::TurnedAway,
+                    Some(Standing::RanOut) => DoorStage::NoAnswer,
+                    Some(Standing::Waiting) => DoorStage::Waiting,
+                    Some(Standing::Admitted) | None => door.stage,
+                };
+            }
+        }
+        cx.notify();
     }
 
     fn session_changed(&mut self, next: Session, cx: &mut Context<Self>) {
@@ -756,8 +703,6 @@ impl Huddle {
             return;
         }
         let prev = std::mem::replace(&mut self.session, next);
-        self.read_public(true, cx);
-        self.read_active(cx);
         let principal_changed = self.session.account != prev.account
             || self.session.chain_id != prev.chain_id
             || self.session.signer != prev.signer;
@@ -786,8 +731,6 @@ impl Huddle {
             self.lend = None;
             self.door = None;
             self.ringing = Reread::default();
-            self.entry.rooms.clear();
-            self.entry.active.clear();
             self.invitable = Loadable::Idle;
             self.read_calls(cx);
         } else if self.session.connected && !prev.connected {
@@ -797,6 +740,7 @@ impl Huddle {
             }
             self.read_calls(cx);
         }
+        self.follow_entry(cx);
         cx.notify();
     }
 
@@ -806,23 +750,17 @@ impl Huddle {
         let Some(account) = self.session.account else {
             return;
         };
-        cx.reread_then(
+        cx.stand(
             self,
             |view| &mut view.ringing,
-            |_, cx| cx.host().query(huddle_contract::ask::Ringing { account }),
-            Self::read_calls,
-            Self::ringing_landed,
+            huddle_contract::ask::Ringing { account },
+            |calls| calls,
+            |view, cx| {
+                let ringing = view.ringing.ready().into_iter().flatten();
+                let callers = ringing.map(|listed| listed.call.caller).collect();
+                view.ask_names(callers, cx);
+            },
         );
-    }
-
-    fn ringing_landed(&mut self, cx: &mut Context<Self>) {
-        if let Some(refusal) = self.ringing.refused().or(self.ringing.failed()) {
-            cx.log_refused("the calls ringing you", refusal);
-        }
-        if let Some(calls) = self.ringing.ready() {
-            let callers = calls.iter().map(|listed| listed.call.caller).collect();
-            self.ask_names(callers, cx);
-        }
     }
 
     /// The calls ringing you, the one the room is in aside.
@@ -839,39 +777,30 @@ impl Huddle {
 
     /// Who waits at the room's door, as the program lists them at the
     /// chain's time.
-    pub(crate) fn read_knocks(&mut self, cx: &mut Context<Self>) {
-        let Some(call) = &self.call else { return };
-        let id = call.id.clone();
-        let knocks = cx
-            .host()
-            .query(huddle_contract::ask::Knocks { call: id.clone() });
-        cx.land(knocks, move |view, knocks, cx| {
-            let waiting: Vec<u64> = match knocks {
-                Ok(Some(knocks)) => knocks
-                    .into_iter()
-                    .filter(|knocking| knocking.standing == Standing::Waiting)
-                    .map(|knocking| knocking.account)
-                    .collect(),
-                Ok(None) => Vec::new(),
-                Err(refusal) => return cx.log_refused("the door", &refusal),
-            };
-            view.ask_names(waiting.clone(), cx);
-            if let Some(call) = view.call.as_mut().filter(|call| call.id == id) {
-                let answered = match &view.call_note {
-                    Some(Note {
-                        about: About::Knock(who),
-                        ..
-                    }) => !waiting.contains(who),
-                    _ => false,
-                };
-                if answered {
-                    view.call_note = None;
-                }
-                call.knocks = waiting;
-                cx.notify();
-            }
-        })
-        .detach();
+    fn knocked(
+        &mut self,
+        knocks: Result<Option<Vec<huddle_contract::Knocking>>, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        let knocks = match knocks {
+            Ok(knocks) => knocks.unwrap_or_default(),
+            Err(refusal) => return cx.log_refused("the door", &refusal),
+        };
+        let waiting: Vec<u64> = knocks
+            .into_iter()
+            .filter(|knocking| knocking.standing == Standing::Waiting)
+            .map(|knocking| knocking.account)
+            .collect();
+        self.ask_names(waiting.clone(), cx);
+        self.call_note.take_if(|note| match note.about {
+            About::Knock(who) => !waiting.contains(&who),
+            _ => false,
+        });
+        if let Some(call) = &mut self.call {
+            call.answering.retain(|knocker| waiting.contains(knocker));
+            call.waiting = waiting;
+            cx.notify();
+        }
     }
 
     /// Let `account`, knocking, in: asked in, their view joins at once.
@@ -884,8 +813,6 @@ impl Huddle {
         self.answer_knock(account, |call, account| Op::TurnAway { call, account }, cx);
     }
 
-    /// `answer` sent for `account`'s knock, which leaves the door at once;
-    /// a refusal brings it back with the next read.
     fn answer_knock(
         &mut self,
         account: u64,
@@ -893,9 +820,17 @@ impl Huddle {
         cx: &mut Context<Self>,
     ) {
         let Some(call) = &mut self.call else { return };
-        call.knocks.retain(|knocker| *knocker != account);
+        call.answering.insert(account);
         let op = answer(call.id.clone(), account);
-        self.send(op, About::Knock(account), cx);
+        let sent = cx.host().ask::<Submit<huddle_contract::Contract>>(op);
+        cx.land(sent, move |view, sent, cx| {
+            let Some(why) = refused(sent) else { return };
+            if let Some(call) = &mut view.call {
+                call.answering.remove(&account);
+            }
+            view.failed(&why, About::Knock(account), cx);
+        })
+        .detach();
         cx.notify();
     }
 
@@ -1202,13 +1137,16 @@ impl Huddle {
             Ok(Watching::Announce(announce)) => view.announced(announce, cx),
             Err(refusal) => view.call_over(&refusal, cx),
         });
-        let mut call = Call::new(id, watch);
+        let door = cx.watch(
+            huddle_contract::ask::Knocks { call: id.clone() },
+            Self::knocked,
+        );
+        let mut call = Call::new(id, watch, door);
         call.place = started_at;
         self.call = Some(call);
         self.sharing = false;
         self.sharing_trouble = None;
         self.copied = false;
-        self.read_knocks(cx);
         let title = words::in_the_room(1);
         cx.host().notify::<HostTitle>(title);
         cx.notify();
@@ -1526,12 +1464,37 @@ impl Huddle {
     }
 }
 
-/// Whether a block (`None`: the first word, everything) wrote what
-/// `query` reads.
-fn touches<Q: ::program::Reads>(change: &Option<view::methods::Change>, query: &Q) -> bool {
-    change
-        .as_ref()
-        .is_none_or(|change| change.touches::<huddle_contract::Contract, _>(query))
+type AtDoor = (
+    Option<huddle_contract::Call>,
+    Option<Vec<huddle_contract::Knocking>>,
+);
+
+fn follow_door(id: String, me: u64, cx: &mut Context<Huddle>) -> Task<()> {
+    let asked = id.clone();
+    cx.keep(
+        move |_, reading| {
+            let (host, id) = (reading.host(), asked.clone());
+            async move {
+                let call = host
+                    .query(huddle_contract::ask::Call { id: id.clone() })
+                    .await?;
+                Ok((
+                    call,
+                    host.query(huddle_contract::ask::Knocks { call: id })
+                        .await?,
+                ))
+            }
+        },
+        move |_, answered: Result<AtDoor, Error>, cx| {
+            let id = id.clone();
+            cx.spawn(async move |view, cx| {
+                let _ = view.update_in(cx, |view, window, cx| {
+                    view.door_moved(id, me, answered, window.touch(), cx)
+                });
+            })
+            .detach();
+        },
+    )
 }
 
 fn start_post(call: &str) -> String {

@@ -1,11 +1,12 @@
 //! Egress request evidence linked to the model response or tool execution that made it.
 use crate::{PageRequest, PageResponse};
-pub(crate) use harness_contract::{REQUESTS, UsageEgress};
+pub(crate) use harness_contract::UsageEgress;
 
 use program::{Error, ExecCtx, QueryCtx};
 
 use store::Map;
 
+pub(crate) const REQUESTS: Map<(u64, String, u64), super::UsageKey> = Map::new("usage-egress/");
 pub(crate) const COUNTS: Map<(u64, String), u64> = Map::new("usage-egress-count/");
 
 pub(crate) fn keep(

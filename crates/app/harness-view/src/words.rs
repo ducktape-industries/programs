@@ -791,9 +791,9 @@ pub(crate) fn waiting_words(shown: &Transcript) -> Option<(String, bool)> {
     if row.closed || !waiting {
         return None;
     }
+    let waits = shown.waits.as_ref()?;
     let name = shown.reach().map(|reached| reached.name);
-    let open: Vec<&Wait> = shown
-        .waits
+    let open: Vec<&Wait> = waits
         .iter()
         .filter(|wait| match (&wait.on, row.asking) {
             (Awaited::Reply { thread }, Asking::Asked { .. }) => *thread == row.id,

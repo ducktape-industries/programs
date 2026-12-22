@@ -18,7 +18,7 @@ use store::{Item, Map, Mentions, PageRequest, PageResponse, Set};
 use crate::{
     Adopted, DEFAULTS, GROUP_STAMPS, GROUPS, Group, GroupId, KeyEvent, LINKED, Linked, MEMBERS,
     ONLY_ME, ONLY_ME_POLICIES, OPEN, OPEN_POLICY, OWNED, POLICIES, POLICY_STAMPS, Party, Policy,
-    PolicyId, RECORDS, Record, Rows, Rule, Scope, ScopeDefault, WATCHERS, Writers,
+    PolicyId, RECORDS, Record, Rows, Rule, Scope, ScopeDefault, Writers,
 };
 
 pub(crate) const NEXT: Item<PolicyId> = Item::new("next");
@@ -28,6 +28,8 @@ pub(crate) const MOVED: Map<ProgramId, ProgramId> = Map::new("moved/");
 const OFFERS: Set<(ProgramId, ProgramId)> = Set::new("offer/");
 const NEXT_GROUP: Item<GroupId> = Item::new("next-group");
 const EDITS: Item<u64> = Item::new("edits");
+// the programs told when a key of theirs is handed over, each with the bytes its messages open with
+const WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("watcher/");
 // the policies a program owns or lists, and the defaults scoped to a program
 const POLICY_NAMING: Mentions<PolicyId> = Mentions::new("named-policy/", "named-policy-walk");
 const DEFAULT_NAMING: Mentions<(Vec<u8>, Vec<u8>)> =

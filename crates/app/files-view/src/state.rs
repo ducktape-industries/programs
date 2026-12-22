@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use files_contract::paths::Roots;
-use files_contract::{BlobId, DiffEntry, EntryInfo, Node, Party, SnapshotRow};
+use files_contract::{BlobId, DiffEntry, EntryRow, NodeRow, Party, SnapshotRow};
 use serde::{Deserialize, Serialize};
 use view::borsh_bytes;
 use view::design::Pages;
@@ -27,11 +27,11 @@ pub const SNAPSHOT_GLYPH: &str = "git-commit-horizontal";
 
 /// The glyph an entry's row leads with: a folder's, a link's, else what
 /// its name says the file holds.
-pub fn entry_glyph(entry: &EntryInfo) -> &'static str {
+pub fn entry_glyph(entry: &EntryRow) -> &'static str {
     match entry.node {
-        Node::Dir { .. } => "folder",
-        Node::Symlink { .. } => "link",
-        Node::File { .. } => file_glyph(name_of(&entry.path)),
+        NodeRow::Dir { .. } => "folder",
+        NodeRow::Symlink { .. } => "link",
+        NodeRow::File { .. } => file_glyph(name_of(&entry.path)),
     }
 }
 
@@ -98,10 +98,10 @@ pub enum Route {
 
 impl Route {
     /// The page an entry of a folder opens: a folder's, else a file's.
-    pub fn of(entry: &EntryInfo) -> Route {
+    pub fn of(entry: &EntryRow) -> Route {
         match entry.node {
-            Node::Dir { .. } => Route::Folder(entry.path.clone()),
-            Node::File { .. } | Node::Symlink { .. } => Route::File(entry.path.clone()),
+            NodeRow::Dir { .. } => Route::Folder(entry.path.clone()),
+            NodeRow::File { .. } | NodeRow::Symlink { .. } => Route::File(entry.path.clone()),
         }
     }
 
@@ -177,16 +177,13 @@ pub struct Guard {
     pub owner: Option<Party>,
 }
 
-/// A folder as `files` listed it at one snapshot.
+/// A folder as `files` lists it, and the commit it has stood so since: the base of a write here.
 #[derive(Clone, PartialEq)]
 pub struct Folder {
     pub path: String,
-    /// the snapshot it was read at; `None` before the first commit. A
-    /// write made from this folder is based on it, so `files` refuses it
-    /// as stale if what it touches moved since.
-    pub snapshot: Option<BlobId>,
+    pub base: Option<BlobId>,
     /// folders first, then files and links, each by name
-    pub entries: Vec<EntryInfo>,
+    pub entries: Arc<Vec<EntryRow>>,
     /// who writes the folder itself; `None` for `/`, which no change names
     pub guard: Option<Guard>,
     pub sealed: Option<crate::sealing::Seal>,
@@ -196,20 +193,25 @@ impl Folder {
     pub fn children(&self) -> Guard {
         self.guard.clone().unwrap_or_default()
     }
+
+    pub fn drawn(&self) -> Folder {
+        Folder {
+            base: None,
+            ..self.clone()
+        }
+    }
 }
 
 /// How much of a file is read to show it, and the most a file may hold
 /// for its text to be edited here: an edit writes the whole file back.
 pub const PREVIEW: u64 = 64 * 1024;
 
-/// One file as `files` answered it at one snapshot.
+/// One file as `files` answers it, and the commit it has stood so since: the base of a write here.
 #[derive(Clone, PartialEq)]
 pub struct Opened {
     pub path: String,
-    pub snapshot: Option<BlobId>,
-    /// what is at the path (`Stat`); `None`: nothing any more. A folder
-    /// made at the path since is not this page's: see [`Opened::file`].
-    pub entry: Option<EntryInfo>,
+    pub base: Option<BlobId>,
+    pub entry: Option<EntryRow>,
     /// its first [`PREVIEW`] bytes (its object's chunks); a link's are its target
     pub bytes: Vec<u8>,
     /// `bytes` is the whole file
@@ -289,10 +291,10 @@ impl Opened {
 
     /// What is at the path, while it is a file or a link: a folder made at
     /// the path since the page opened is not a file to show.
-    pub fn file(&self) -> Option<&EntryInfo> {
+    pub fn file(&self) -> Option<&EntryRow> {
         self.entry
             .as_ref()
-            .filter(|entry| !matches!(entry.node, Node::Dir { .. }))
+            .filter(|entry| !matches!(entry.node, NodeRow::Dir { .. }))
     }
 
     pub fn kept_drawn(&self) -> Option<(BlobId, Drawn)> {
@@ -305,7 +307,7 @@ impl Opened {
 
     pub fn content(&self) -> Option<BlobId> {
         match self.file().map(|entry| &entry.node) {
-            Some(Node::File { file, .. }) => Some(*file),
+            Some(NodeRow::File { file, .. }) => Some(*file),
             _ => None,
         }
     }
@@ -320,7 +322,7 @@ impl Opened {
     /// what it points to.
     pub fn size(&self) -> u64 {
         match self.entry.as_ref().map(|entry| &entry.node) {
-            Some(Node::File { size, .. }) => *size,
+            Some(NodeRow::File { size, .. }) => *size,
             _ => self.bytes.len() as u64,
         }
     }
@@ -329,7 +331,7 @@ impl Opened {
     pub fn editable(&self) -> bool {
         let file = matches!(
             self.file().map(|entry| &entry.node),
-            Some(Node::File { .. })
+            Some(NodeRow::File { .. })
         );
         file && self.whole && self.text().is_some()
     }
@@ -459,7 +461,7 @@ pub struct Files {
     pub(crate) history: Reread<History>,
     pub(crate) snapshot: Loadable<Snapshot>,
     pub(crate) names: Reread<Names>,
-    pub(crate) roots: Loadable<Roots>,
+    pub(crate) roots: Reread<Roots>,
     pub(crate) chain: String,
     pub(crate) note: Option<Note>,
     pub(crate) sheet: Option<Sheet>,
@@ -501,7 +503,7 @@ impl Default for Files {
             history: Reread::default(),
             snapshot: Loadable::Idle,
             names: Reread::default(),
-            roots: Loadable::Idle,
+            roots: Reread::default(),
             chain: String::new(),
             note: None,
             sheet: None,

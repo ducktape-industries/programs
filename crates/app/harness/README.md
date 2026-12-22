@@ -118,10 +118,12 @@ at a place from it, and asks `Working` for the live line of the ones at work.
 `SessionRows { of, page }` answers the same conversations as a list draws them, each `Sessions` row with
 whether the conversation is bound to a place and its `FinalError`, if any: `Listed { agent, status }` pages
 as `Sessions` does, `Named { conversations }` answers the ones named by number, of any agent. A reader that
-holds a list names the conversations whose keys a block wrote (`harness::written`: `Thread`, `Topic`,
-`Tally`, `Kept`, `FinalError`) and reads the list again when its membership or a binding moved (`Listed`,
-`Bound`). It names what it shows as `Rows` (every agent, one agent, one conversation, the spending, the
-models, the places agents are bound to) and follows those keys alone, so a conversation nobody has open is never owed its frames.
+keeps a list drawn asks for each conversation it draws by itself, so a turn sends that conversation's row
+and no other. Which ones those are it hears from answers a turn does not move:
+`SessionNumbers { agent, status, page }`, the numbers `Sessions` would page, which for `live`, `closed` and
+`all` moves only when one opens or closes, and `Conversing { agent }`, how many are open, which of them ask,
+the newest and when one last moved. `ConversationsOpened { agent }` counts every one an agent opened, kept in
+`opened-by-agent/` from the first it opens under this code and read off `by-agent/` until then.
 `StandingOf { conversations, page }` answers the same rows for the open conversations named by number,
 wherever they are bound, for a reader that holds them by their `<agent>/~<conversation>` links.
 `StandingAt { links, page }` answers them for many places at once, each row beside the duck:// link
@@ -297,8 +299,12 @@ room; else it waits for the reported reset, and an answer for its provider pulls
 conversation in at the next block. Front matter names no service.
 An agent's card (`Cards`) counts as `serving` the ready accounts model holds for its provider. 0
 means no account can take a call now. While a node is still matching a login model held before, model keeps a request in its queue for that account; an account newly added and not yet taken holds none, and neither is a ready destination. `AgentCard { agent }` answers one agent's card alone (null
-for an account that is no agent harness runs), so a reader holding `Cards` reads again only the
-cards a block moved. Why a call found none it may use is its conversation's
+for an account that is no agent harness runs) and `Agents { page }` which accounts are agents, by
+number alone: a reader that keeps a list of agents current stands `Agents` and, for each, `Card` (its setup
+without its system prompt), `Conversing` and the `SessionRows` it draws, so a turn moves two small answers,
+where a whole card would be sent at every turn. The setup `Agent`, `Card`, `AgentCard` and `ThreadCard` answer
+names the snapshot its configuration file has stood unchanged since (files' `LastChange`), the base a save of
+it names, so a commit elsewhere in files moves none of them. Why a call found none it may use is its conversation's
 `FinalErrors`.
 `Askable { account, page }` answers the agents an account may ask, number and name, in account
 order a page at a time: each active agent whose script calls harness and that identity says
@@ -1276,9 +1282,11 @@ bucket read as a range is and a page holding at most its limit of buckets, so it
 limit however long the range.
 `complete` says the records saved before the stats began are in them and the usage index is done.
 `UsageSums { sums, spreads, page }` answers sums named one by one, each an agent, one facet and a range,
-as `UsageStats` answers that facet over it, or zeros where it has no records. A write to a stat's hour
-names the agent, the facet and the hour (`harness::written`: `Usage`), so a reader that holds sums reads
-again only those. An hour that has passed still moves when a tool run that began in it ends.
+as `UsageStats` answers that facet over it, or zeros where it has no records, so a reader that holds
+sums is sent again only the ones that moved. An hour that has passed still moves when a tool run that
+began in it ends. `UsageNames { agent, from, to, facets, after, limit }` names the facets of one kind used in
+those hours and no sum, so it moves only when a new one is used: a reader of a range that is still running
+reads the hours that are over once, then follows the current hour's names and each one's sum.
 `UsageByAgent { from, to, page }` answers every agent's overall sum of the same range, one row per
 agent by account number; a page walks at most its limit of agents, leaving out one with nothing in
 the range, so it may hold fewer and still have `next`. Its timings carry no spread.

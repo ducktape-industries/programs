@@ -3,11 +3,13 @@
 //! only with that secret's signature over the key it binds.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Scheme, already_exists, invalid};
 use ::program::{not_found, unauthorized};
+use store::Set;
 
 use crate::rules::{add_key, create};
 use crate::{Consent, INVITE_NAMESPACE, InviteUse, PageRequest, PageResponse};
-use identity_contract::tables::{INVITES, INVITES_OF};
+use identity_contract::tables::INVITES;
 
+const INVITES_OF: Set<(AccountNumber, Vec<u8>)> = Set::new("invites-of/");
 const KEY_BYTES: usize = 32;
 
 pub(crate) fn invite(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {

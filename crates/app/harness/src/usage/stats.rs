@@ -2,24 +2,62 @@
 //! failure reason and conversation, kept as each record is saved or changes, read for a range.
 use super::{COMPLETE, EVENTS, RECORDS, UsageRecord};
 pub(crate) use harness_contract::{
-    AgentUsageStat, FILL_DONE, HOURLY, STATS, UsageByAgent, UsageFacet, UsageFacets, UsageStat,
-    UsageStatRow, UsageStats, UsageSum, facet_of, facets, named,
+    AgentUsageStat, FacetName, UsageByAgent, UsageCause, UsageFacet, UsageFacets, UsageNames,
+    UsageStat, UsageStatRow, UsageStats, UsageSum, cause_code, facets, named,
 };
-#[cfg(test)]
-pub(crate) use harness_contract::{hour_key, hour_of};
 
 use crate::PageRequest;
 use program::{Error, ExecCtx, QueryCtx, Range};
 
 use scheduler_contract::Schedule as _;
 use std::collections::BTreeMap;
-use store::Item;
+use store::{Item, Map};
 
 pub const HOUR: u64 = 3_600_000;
 pub const DAY: u64 = 86_400_000;
+const HOURLY: u8 = 0;
 const DAILY: u8 = 1;
+type StatKey = (u64, (u8, u8), u64, FacetName);
+
+pub(crate) const STATS: Map<StatKey, UsageStat> = Map::new("usage-stat/");
 pub(crate) const SINCE: Item<u64> = Item::new("usage-stats-since");
 pub(crate) const FILLED: Item<Vec<u8>> = Item::new("usage-stats-filled");
+pub(crate) const FILL_DONE: Item<bool> = Item::new("usage-stats-done");
+
+fn cause_of(code: u64) -> Option<UsageCause> {
+    [
+        UsageCause::ModelFailure,
+        UsageCause::Retry,
+        UsageCause::ToolFailed,
+        UsageCause::ToolRefused,
+        UsageCause::RequestFailed,
+    ]
+    .into_iter()
+    .find(|cause| cause_code(*cause) == code)
+}
+
+fn facet_of(family: u8, (id, first, second): FacetName) -> Result<UsageFacet, Error> {
+    let corrupt = || program::invalid("a usage stat row names no facet");
+    Ok(match family {
+        0 => UsageFacet::Whole,
+        1 => UsageFacet::Model {
+            model: first,
+            summary: id == 1,
+        },
+        2 => UsageFacet::Tool { name: first },
+        3 => UsageFacet::Egress {
+            service: first,
+            method: second,
+        },
+        4 => UsageFacet::Reason {
+            cause: cause_of(id).ok_or_else(corrupt)?,
+            reason: first,
+            place: second,
+        },
+        5 => UsageFacet::Conversation { conversation: id },
+        _ => return Err(corrupt()),
+    })
+}
 
 fn apply(ctx: &ExecCtx, record: &UsageRecord, plus: bool) -> Result<(), Error> {
     for facet in facets(record) {
@@ -226,6 +264,34 @@ fn sums(
         }
     }
     Ok(sums)
+}
+
+pub(crate) fn names(
+    ctx: &QueryCtx,
+    agent: u64,
+    (from, to): (u64, u64),
+    facets: UsageFacets,
+    after: Option<&UsageFacet>,
+    limit: Option<u64>,
+) -> Result<UsageNames, Error> {
+    let request = match limit {
+        Some(limit) => PageRequest::first(limit),
+        None => PageRequest::default(),
+    };
+    let listing = request.listing(ctx, Vec::new())?;
+    let (first, end) = whole_hours(from, to);
+    let used = sums(ctx, agent, facets.family(), first, end)?;
+    let mut named: Vec<UsageFacet> = used
+        .into_keys()
+        .filter(|facet| after.is_none_or(|after| facet > after))
+        .collect();
+    let more = named.len() as u64 > listing.limit();
+    named.truncate(listing.limit() as usize);
+    let next = named.last().filter(|_| more).cloned();
+    Ok(UsageNames {
+        facets: named,
+        next,
+    })
 }
 
 pub(crate) fn read(

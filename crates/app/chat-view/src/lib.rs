@@ -9,7 +9,6 @@ mod filed;
 mod filters;
 mod folds;
 mod frame;
-mod heard;
 mod history;
 mod huddles;
 mod inbox;

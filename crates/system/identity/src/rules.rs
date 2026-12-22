@@ -17,18 +17,18 @@ use crate::{
     Reference, RemovalAgreement, Reply, Script, Status,
 };
 
-use identity_contract::tables::REMOVAL_AGREEMENTS;
-pub(crate) use identity_contract::tables::{
-    ACCOUNTS, ANSWERS, DEPARTED, HOMES, MANAGED, OF_KEY, STATUSES,
-};
+pub(crate) use identity_contract::tables::{ACCOUNTS, ANSWERS, DEPARTED, HOMES, OF_KEY};
 pub(crate) const OF_PROGRAM: Map<ProgramId, AccountNumber> = Map::new("m/");
 const GENERATION: Map<Vec<u8>, u64> = Map::new("g/");
+pub(crate) const MANAGED: Set<(AccountNumber, AccountNumber)> = Set::new("d/");
+pub(crate) const STATUSES: Map<AccountNumber, Status> = Map::new("status/");
 const NEXT: Item<AccountNumber> = Item::new("next");
 pub(crate) const FOUNDER: Item<AccountNumber> = Item::new("founder");
 const FOUNDER_NAME: &str = "founder";
 pub(crate) const OF_FOREIGN: Map<(LinkId, AccountNumber), AccountNumber> = Map::new("f/");
 const NEXT_FOREIGN: Item<AccountNumber> = Item::new("next-foreign");
 const FOREIGN_NAMED: Set<(LinkId, String, AccountNumber)> = Set::new("fn/");
+const REMOVAL_AGREEMENTS: Set<(AccountNumber, Vec<u8>, Vec<u8>)> = Set::new("removal/");
 const READER_KEYS: Map<Vec<u8>, ReaderKey> = Map::new("reader/");
 const READER_KEYS_OF: Set<(AccountNumber, Vec<u8>)> = Set::new("readers/");
 const READER_KEYS_BY: Set<(Vec<u8>, Vec<u8>)> = Set::new("readers-by/");

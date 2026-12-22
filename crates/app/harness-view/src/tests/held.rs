@@ -13,14 +13,11 @@ fn opened(cx: &mut TestAppContext) {
     }
 }
 
-fn noted(net: &mut Net, seqs: std::ops::RangeInclusive<u64>) -> Vec<Written> {
+fn noted(net: &mut Net, seqs: std::ops::RangeInclusive<u64>) {
     net.threads[0].frames = *seqs.end();
-    let mut written = vec![Written::Thread(7)];
     for seq in seqs {
         net.frames.push((7, post(seq, &format!("note {seq}"))));
-        written.push(Written::Frame { thread: 7, seq });
     }
-    written
 }
 
 fn list_shows(
@@ -116,14 +113,11 @@ fn a_read_result_is_let_go_with_its_frame_and_read_again_when_it_comes_back() {
         at: 9_003,
     };
     let (mut cx, shared) = seated(net, EDDY);
-    let changes = cx.host().stream::<Changes<harness::Harness>>();
+    let changes = cx.host().stand::<harness::Harness>();
     opened(&mut cx);
     assert_eq!(result_reads(&cx), 1, "{:?}", cx.texts());
-    let written = noted(&mut shared.borrow_mut(), 4..=300);
-    changes.send(Some(Change {
-        height: 10,
-        keys: written.iter().map(Written::key).collect(),
-    }));
+    noted(&mut shared.borrow_mut(), 4..=300);
+    changes.moved();
     cx.run_until_parked();
     assert!(cx.has_text("note 300"), "{:?}", cx.texts());
     list_shows(&mut cx, 277..301, 290..300);

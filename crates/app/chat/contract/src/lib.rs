@@ -5,7 +5,6 @@ mod delivery;
 mod discussed;
 mod examples;
 mod state;
-pub mod view;
 
 pub use ::program::view_sign::VIEW_SIGN;
 pub use ::program::{AccountNumber, BlobId, NetworkId, Principal};
@@ -21,18 +20,16 @@ pub use discussed::{
 pub use identity_contract::{Category, FOREIGN, Kind, Profile, Standing};
 pub use mls_groups::{Group, Leaf, credential};
 use serde::{Deserialize, Serialize};
-pub use state::{
-    CHANNEL_META, CHANNELS, DELIVERED_OVER, DELIVERIES, JoinWalk, MEMBERS, OPENED, OPENED_NOTED,
-    PEERS, SEAT_COUNTS, UNTAKEN,
-};
+pub use state::{CHANNELS, ChannelId};
 use std::collections::BTreeMap;
-pub use store::{Cursor, PageRequest, PageResponse};
-
-pub mod tables {
-    pub use crate::state::{CHANNEL_META, CHANNELS, MEMBERS, PEERS};
-}
+pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/chat";
+
+pub fn owned_key(channel_id: &str) -> Vec<u8> {
+    state::CHANNELS.key(&channel_id.to_owned())
+}
+
 pub const FILES_ROOT: &str = "chat";
 
 pub fn conversation_path(at: &conversations_contract::Address, seq: u64) -> Vec<String> {
@@ -223,15 +220,12 @@ pub enum PeerDelivery {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Channels(PageResponse<ChannelInfo>))]
-    #[reads(state::CHANNELS, state::CHANNEL_META)]
     #[tool_query(description = "Every channel a page at a time: id, name, post policy, owner, archived and meta. A page with limit null is every row.", example = examples::channels)]
     Channels { page: PageRequest } = 0,
     #[ask(Reply::Channel(Option<ChannelInfo>))]
-    #[reads(state::CHANNELS, state::CHANNEL_META)]
     #[tool_query(description = "One channel by id, with its meta (rules among them), or null.", example = examples::channel)]
     Channel { channel_id: String } = 1,
     #[ask(Reply::Members(PageResponse<MemberRow>))]
-    #[reads(state::MEMBERS)]
     #[tool_query(description = "A channel's seated members, a page at a time.", example = examples::members)]
     Members {
         channel_id: String,
@@ -241,18 +235,15 @@ pub enum Query {
     #[tool_query(description = "Every account's profile by number, as identity keeps them, a page at a time.", example = examples::accounts)]
     Accounts { page: PageRequest } = 10,
     #[ask(Reply::Names(Vec<(String, String)>))]
-    #[reads(state::CHANNELS)]
     #[tool_query(description = "The names of the channels ids names, each as (id, name) and nothing else of the channel; an id no channel has is left out.", example = examples::names)]
     Names { ids: Vec<String> } = 19,
     #[ask(Reply::Seated(Vec<String>))]
-    #[reads(state::MEMBERS)]
     #[tool_query(description = "Which of channel_ids principal holds a member seat in, in the order asked; an id no seat names is left out. A room's owner posts there seated or not.", example = examples::seated)]
     Seated {
         principal: Principal,
         channel_ids: Vec<String>,
     } = 28,
     #[ask(Reply::Peer(Option<crate::Peer>))]
-    #[reads(state::PEERS)]
     #[tool_query(description = "The channel on another network a channel is linked to, or null.", example = examples::peer)]
     Peer { channel_id: String } = 30,
     #[tool_query(description = "One chat query, given as its borsh bytes, asked for reader. From a program chat's params list as a proxy (a borsh Vec of program ids), a direct room reads as if reader asked; from any other program it reads as that program's own account, and from a signed key as that key's account. It answers what the query inside answers. An As inside an As is refused.", example = examples::as_reader)]
@@ -261,27 +252,21 @@ pub enum Query {
     #[tool_query(description = "Plain-text labels for [channel] and [channel, message seq] link paths, sorted and deduplicated, a page at a time: a room as #name, a message as its room, author and first line, at the top level or in a thread, read from conversations as the current reader. Missing, deleted, unsupported or unreadable rooms and messages have a null label. An omitted limit returns one reference; resume the same paths with next.", example = examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews) = 38,
     #[ask(Reply::MemberCounts(Vec<u64>))]
-    #[reads(state::SEAT_COUNTS)]
     #[tool_query(description = "How many have joined (sit in) each of channel_ids, in the order asked: what a list of rooms shows beside each. A room chat does not hold counts 0.", example = examples::member_counts)]
     MemberCounts { channel_ids: Vec<String> } = 50,
     #[ask(Reply::LinkPreview(Option<::program::preview::Preview>))]
-    #[reads(state::CHANNELS, state::MEMBERS)]
-    #[reads(conversations_contract::Contract: conversations_contract::tables::MESSAGES)]
     #[tool_query(description = "A preview of the link to path (its decoded components), read as the current reader: a [channel] room's name, or a [channel, seq] message's room, author and first lines, read from conversations; null for a missing, deleted or unreadable room or message.", example = examples::link_preview)]
     LinkPreview { path: Vec<String>, lines: u64 } = 51,
     #[ask(Reply::Deliveries(Vec<(String, PeerDelivery)>))]
-    #[reads(state::DELIVERIES, state::UNTAKEN)]
     #[tool_query(description = "What became of each of message_ids this network's accounts posted in a linked channel, in the order asked: Owed while crosspond waits for the peer's ack, Delivered once the peer took it, Refused with the peer's reason, which is also how a message the peer took reads while it has not taken an edit, a delete or a reaction made to it since (Untaken lists those). A closed link refuses every write. An id never sent to a peer is left out.", example = examples::deliveries)]
     Deliveries {
         channel_id: String,
         message_ids: Vec<String>,
     } = 52,
     #[ask(Reply::Discussable(Option<conversations_contract::Access>))]
-    #[reads(state::CHANNELS, state::MEMBERS)]
     #[tool_query(description = "For conversations: a room's access, or none where chat has no such room.", example = examples::discussable)]
     Discussable { kind: String, id: String } = 59,
     #[ask(Reply::MayPost(bool))]
-    #[reads(state::CHANNELS, state::MEMBERS)]
     #[tool_query(description = "For conversations: whether a sender may post in a room kept to its members.", example = examples::may_post)]
     MayPost {
         kind: String,
@@ -295,14 +280,12 @@ pub enum Query {
     #[tool_query(description = "For conversations alone: the next limit rows of the message history chat kept before conversations, rows led by an account or a name first, then each room whole, busiest first.", example = examples::held)]
     Held { limit: u32 } = 62,
     #[ask(Reply::Label(Option<conversations_contract::Label>))]
-    #[reads(state::CHANNELS)]
     #[tool_query(description = "For conversations: a room's name and its link path, [room].", example = examples::label)]
     Label { kind: String, id: String } = 63,
     #[ask(Reply::Holds(bool))]
     #[tool_query(description = "For conversations: whether chat still holds a message by this id from before conversations, so no new post takes it while the history moves.", example = examples::holds)]
     Holds { message_id: String } = 64,
     #[ask(Reply::Member(Option<MemberRow>))]
-    #[reads(state::MEMBERS)]
     #[tool_query(description = "One principal's member seat in a channel, or null where it holds none: what a reader of the members puts in place of the one it holds when a block wrote that seat.", example = examples::member)]
     Member {
         channel_id: String,
@@ -312,14 +295,12 @@ pub enum Query {
     #[tool_query(description = "For conversations: who hears a room by default: a direct room's one agent peer, hearing it whole; null for any other room.", example = examples::hearing)]
     Hearing { kind: String, id: String } = 66,
     #[ask(Reply::DeliveredOver(Vec<(String, LinkId)>))]
-    #[reads(state::DELIVERED_OVER)]
     #[tool_query(description = "The link each of message_ids went to its channel's peer over, in the order asked, as crosspond named it (its Delivery's to) when it told chat what became of the post; crosspond's Link names that link's network. A channel linked again keeps each older post's own link. An id still owed, never sent to a peer, or told of before chat kept links is left out.", example = examples::delivered_over)]
     DeliveredOver {
         channel_id: String,
         message_ids: Vec<String>,
     } = 67,
     #[ask(Reply::InRoom(Vec<AccountNumber>))]
-    #[reads(state::MEMBERS)]
     #[tool_query(description = "For conversations: of accounts, in the order asked, those holding a member seat in a room (a direct room seats its two peers). A person's top-level @agents there calls only the agents among them.", example = examples::in_room)]
     InRoom {
         kind: String,
@@ -327,7 +308,6 @@ pub enum Query {
         accounts: Vec<AccountNumber>,
     } = 68,
     #[ask(Reply::Nameable(Vec<AccountNumber>))]
-    #[reads(state::PEERS)]
     #[tool_query(description = "For conversations: of accounts, in the order asked, those a message in a room may mention: every account of this network, and a user of another network only in a channel linked to that user's own network.", example = examples::nameable)]
     Nameable {
         kind: String,
@@ -335,14 +315,6 @@ pub enum Query {
         accounts: Vec<AccountNumber>,
     } = 69,
     #[ask(Reply::Rooms(PageResponse<Room>))]
-    #[reads(
-        state::OPENED,
-        state::OPENED_NOTED,
-        state::CHANNELS,
-        state::CHANNEL_META,
-        state::MEMBERS
-    )]
-    #[reads(conversations_contract::Contract: conversations_contract::tables::HEADS)]
     #[tool_query(description = "The list a reader's chat shows from, a page at a time: each room that is not archived, a direct room only where reader sits in it, each with its row and meta, whether reader holds a seat there (false for a null reader) and, where heads asks for it, the seq of its newest message (0 with none). With heads false head is null and no message is read, so a question that stands moves only as the rooms do.", example = examples::rooms)]
     Rooms {
         reader: Option<Principal>,
@@ -350,15 +322,12 @@ pub enum Query {
         heads: bool,
     } = 70,
     #[ask(Reply::RoomsOf(Vec<Room>))]
-    #[reads(state::CHANNELS, state::CHANNEL_META, state::MEMBERS)]
-    #[reads(conversations_contract::Contract: conversations_contract::tables::HEADS)]
     #[tool_query(description = "The rooms ids names as Rooms lists each with its head, archived or not, in the order asked; an id no room has is left out.", example = examples::rooms_of)]
     RoomsOf {
         reader: Option<Principal>,
         ids: Vec<String>,
     } = 71,
     #[ask(Reply::Untaken(PageResponse<UntakenWrite>))]
-    #[reads(state::UNTAKEN)]
     #[tool_query(description = "The writes accounts of this network made in a linked channel that the peer has not taken, a page at a time: the newest refused edit and delete of each message, each account's reaction to it by emoji, each account's seat, and the channel's seats as a whole when a page of them was refused; each with the link it was sent over and why. A post the peer refused is Deliveries' to tell. A row goes once the peer takes a later write of its kind, or the message's delete.", example = examples::untaken)]
     Untaken {
         channel_id: String,

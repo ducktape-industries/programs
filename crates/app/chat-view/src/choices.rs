@@ -1,6 +1,5 @@
 //! What a reader chose to hear of each room (all of it, mentions or nothing), read from
 //! conversations' listening and notices tables, and the op that sets it for one or many.
-use crate::heard::Heard;
 use chat_contract::PageRequest;
 use conversations_contract::Notices;
 use std::collections::BTreeMap;
@@ -83,13 +82,4 @@ pub(crate) async fn choices(host: Host, me: u64) -> Result<BTreeMap<String, Choi
         Some((room(resource)?, Choice::of(false, Some(*notices))))
     });
     Ok(every.chain(cut).collect())
-}
-
-pub(crate) fn choices_moved(heard: Heard<'_>, me: u64) -> bool {
-    let mine = [
-        conversations_contract::tables::LISTENING.key(&me),
-        conversations_contract::tables::NOTICES.key(&me),
-    ];
-    heard.talk_missed()
-        || (heard.talk_keys().iter()).any(|key| mine.iter().any(|head| key.starts_with(head)))
 }

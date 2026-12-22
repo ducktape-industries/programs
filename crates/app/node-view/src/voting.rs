@@ -21,6 +21,7 @@ use crate::queries::{self, Motions, Names, Node, Schedule};
 pub(crate) struct Voting {
     pub(crate) signer: Option<Vec<u8>>,
     pub(crate) voices: Vec<Vec<u8>>,
+    pub(crate) hearing: Option<Task<()>>,
     pub(crate) motions: Reread<Motions>,
     pub(crate) roster: Reread<Vec<Entry>>,
     pub(crate) scheduled: Reread<Schedule>,
@@ -82,8 +83,8 @@ impl Nodes {
             self.voting.voices.clear();
             self.voting.confirming = None;
             self.voting.signer = signer;
+            self.read_voices(cx);
         }
-        self.read_voices(cx);
     }
 
     fn read_reader(&mut self, account: Option<u64>, cx: &mut Context<Self>) {
@@ -106,13 +107,12 @@ impl Nodes {
 
     pub(crate) fn read_voices(&mut self, cx: &mut Context<Self>) {
         let Some(key) = self.voting.signer.clone() else {
+            self.voting.hearing = None;
             return;
         };
-        let ask = queries::voices(cx.host(), key.clone());
-        cx.land(ask, move |view, answer, cx| {
-            if view.voting.signer.as_ref() != Some(&key) {
-                return;
-            }
+        let voices =
+            move |_: &mut Nodes, reading: &Reading| queries::voices(reading.host(), key.clone());
+        let hearing = cx.keep(voices, |view, answer, cx| {
             match answer {
                 Ok(voices) => {
                     view.voting.voices = voices;
@@ -124,15 +124,15 @@ impl Nodes {
                 Err(refusal) => cx.log_refused("whom this key votes for", &refusal),
             }
             cx.notify();
-        })
-        .detach();
+        });
+        self.voting.hearing = Some(hearing);
     }
 
     pub(crate) fn read_motions(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
             |view| &mut view.voting.motions,
-            |_, cx| queries::motions(cx.host()),
+            |_, reading| queries::motions(reading.host()),
             Self::read_motions,
         );
     }
@@ -149,7 +149,7 @@ impl Nodes {
         cx.reread(
             self,
             |view| &mut view.voting.roster,
-            |_, cx| queries::roster(cx.host()),
+            |_, reading| queries::roster(reading.host()),
             Self::read_roster,
         );
     }
@@ -158,7 +158,7 @@ impl Nodes {
         cx.reread(
             self,
             |view| &mut view.voting.scheduled,
-            |_, cx| queries::scheduled(cx.host()),
+            |_, reading| queries::scheduled(reading.host()),
             Self::read_scheduled,
         );
     }
@@ -208,7 +208,6 @@ impl Nodes {
             let said = answer.unwrap_or_else(|error| Err(design::sentence(&error)));
             let closed = view.voting.pressed_on.is_some() && view.voting.pressed_on != view.open();
             view.voting.outcome = (said.is_err() || !closed).then_some(said);
-            view.read_voices(cx);
             cx.notify();
         })
         .detach();

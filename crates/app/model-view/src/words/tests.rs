@@ -1,4 +1,4 @@
-use model::{Account, Observation, Observations, OriginOfReading, UsageWindow};
+use model::{Observation, Observations, OriginOfReading, UsageWindow};
 
 use super::*;
 
@@ -46,7 +46,7 @@ fn seen(name: &str, used: u64, revision: u64) -> Observation {
 
 #[test]
 fn an_account_is_called_what_its_registrant_named_it_and_says_who_added_it_by_name() {
-    let mut held = status(State::Ready);
+    let mut held = Told::of(status(State::Ready), None);
     let names = BTreeMap::from([(18, "eddy".to_owned())]);
     assert_eq!(title(&held), "claude-18-1");
     assert_eq!(key_name(&held), None);

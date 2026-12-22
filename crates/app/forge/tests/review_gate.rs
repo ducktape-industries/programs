@@ -304,30 +304,3 @@ fn source_and_target_movement_keep_the_existing_cas_refusal() {
         }
     }
 }
-
-#[test]
-fn review_requirement_followers_track_repository_creation_and_policy_changes() {
-    use program::Reads;
-    let sandbox = founded();
-    let query = Query::ReviewRequired { repo: REPO.into() };
-    assert_eq!(
-        Forge::answer(&sandbox.reads(1), query.clone())
-            .unwrap_err()
-            .code,
-        code::NOT_FOUND
-    );
-    create(&sandbox, REPO, HashKind::Sha1);
-    let answer: Reply =
-        abi::decode(&Forge::answer(&sandbox.reads(1), query.clone()).unwrap()).unwrap();
-    assert!(matches!(
-        answer,
-        Reply::ReviewRequired {
-            required: false,
-            ..
-        }
-    ));
-    let repo_key = store::Map::<String, forge::Repo>::new("p/").key(&REPO.to_owned());
-    let policy_key = store::Set::<String>::new("review-required/").key(&REPO.to_owned());
-    assert!(query.touched_by(forge::PROGRAM, &[repo_key]));
-    assert!(query.touched_by(forge::PROGRAM, &[policy_key]));
-}

@@ -1,6 +1,7 @@
 //! Shared desktop and phone discovery without media pieces.
 use crate::Huddle;
-use crate::entry::{DirectoryStatus, Intent};
+use crate::entry::Intent;
+use view::Paged;
 use view::prelude::*;
 
 pub(super) fn screen(
@@ -58,10 +59,11 @@ pub(super) fn screen(
                 .child(note),
         );
     }
-    if !view.entry.active.is_empty() {
+    let active = view.entry.active.ready().map_or(&[][..], Vec::as_slice);
+    if !active.is_empty() {
         root = root.child(div().child("Your active huddles"));
     }
-    for listed in &view.entry.active {
+    for listed in active {
         let id = listed.id.clone();
         root = root.child(design::button(
             format!("huddle-return-{id}"),
@@ -74,7 +76,7 @@ pub(super) fn screen(
         ));
     }
     root = root.child(div().child("Public huddles"));
-    for room in &view.entry.rooms {
+    for room in view.entry.rooms.iter().flat_map(Paged::rows) {
         let id = room.id.clone();
         let creator = view.name(room.creator);
         let title = room
@@ -103,13 +105,16 @@ pub(super) fn screen(
                 ),
         );
     }
-    let no_rooms = view.entry.rooms.is_empty() && view.entry.next.is_none();
-    let message = match &view.entry.status {
-        DirectoryStatus::Idle => Some("Connect to browse public huddles.".to_owned()),
-        DirectoryStatus::Loading => Some(LOADING.to_owned()),
-        DirectoryStatus::Failed(message) => Some(message.clone()),
-        DirectoryStatus::Ready if no_rooms => Some("No public huddles right now.".to_owned()),
-        DirectoryStatus::Ready => None,
+    let rooms = view.entry.rooms.as_ref();
+    let loading = rooms.is_some_and(|rooms| rooms.is_loading() || rooms.is_reading_more());
+    let message = match rooms {
+        None => Some("Connect to browse public huddles.".to_owned()),
+        Some(_) if loading => Some(LOADING.to_owned()),
+        Some(rooms) => match rooms.failed().or(rooms.refused()) {
+            Some(refusal) => Some(refusal.message.clone()),
+            None if rooms.count() == 0 => Some("No public huddles right now.".to_owned()),
+            None => None,
+        },
     };
     if let Some(message) = message {
         root = root.child(
@@ -118,22 +123,19 @@ pub(super) fn screen(
                 .role(Role::Status)
                 .aria_live(view::accesskit::Live::Polite)
                 .child(message)
-                .when(
-                    matches!(view.entry.status, DirectoryStatus::Loading),
-                    |line| design::spinner_after(line, LOADING, theme),
-                ),
+                .when(loading, |line| design::spinner_after(line, LOADING, theme)),
         );
     }
-    if view.entry.next.is_some() {
+    if rooms.is_some_and(Paged::goes_on) {
         root = root.child(
             design::button(
                 "huddle-public-more",
                 "More public huddles",
                 ladder,
                 theme,
-                cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.read_public(false, cx)),
+                cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.more_public(cx)),
             )
-            .enabled(!matches!(view.entry.status, DirectoryStatus::Loading)),
+            .enabled(!loading),
         );
     }
     root = root.child(design::button(
@@ -141,7 +143,7 @@ pub(super) fn screen(
         "Refresh public huddles",
         ladder,
         theme,
-        cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.read_public(true, cx)),
+        cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.refresh_public(cx)),
     ));
     let rings = view.rings();
     if !rings.is_empty() {

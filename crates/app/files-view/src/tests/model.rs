@@ -3,7 +3,7 @@
 //! its pages out.
 use std::collections::BTreeMap;
 
-use files::{BlobId, Change, Content, EntryInfo, Node, Ownership, Party};
+use files::{BlobId, Change, Content, EntryRow, NodeRow, Ownership, Party};
 use view::TextField;
 use view::prelude::Loadable;
 
@@ -29,8 +29,8 @@ fn dev() -> Reader {
 fn folder(path: &str, guard: Option<Guard>) -> Folder {
     Folder {
         path: path.into(),
-        snapshot: None,
-        entries: Vec::new(),
+        base: None,
+        entries: Default::default(),
         guard,
         sealed: None,
     }
@@ -64,10 +64,10 @@ fn one(built: Result<(String, Vec<Change>), String>) -> (String, [Change; 1]) {
 fn opened(bytes: &[u8], whole: bool) -> Opened {
     Opened {
         path: "/shared/a".into(),
-        snapshot: None,
-        entry: Some(EntryInfo {
+        base: None,
+        entry: Some(EntryRow {
             path: "/shared/a".into(),
-            node: Node::File {
+            node: NodeRow::File {
                 file: abi::BlobId::Sha256([0; 32]),
                 size: 1 << 20,
                 exec: false,
@@ -107,7 +107,7 @@ fn only_a_root_with_folders_beneath_it_holds_namespace_roots() {
         files.holds_roots(&folder("/elsewhere", None)),
         "roots not read yet offer nothing"
     );
-    files.roots = Loadable::Ready(founded_roots());
+    files.roots = Loadable::Ready(founded_roots()).into();
     assert!(files.holds_roots(&folder("/home", None)));
     for path in ["/", "/shared", "/home/ada", "/home/ada/docs", "/elsewhere"] {
         assert!(!files.holds_roots(&folder(path, None)), "{path}");
@@ -344,12 +344,9 @@ fn a_rename_to_where_it_is_or_to_no_path_builds_nothing() {
 #[test]
 fn a_folder_made_at_a_files_path_is_no_file_to_show_or_write() {
     let mut now_a_folder = opened(b"", true);
-    now_a_folder.entry = Some(EntryInfo {
+    now_a_folder.entry = Some(EntryRow {
         path: "/shared/a".into(),
-        node: Node::Dir {
-            entries: 0,
-            tree: abi::BlobId::Sha256([0; 32]),
-        },
+        node: NodeRow::Dir { entries: 0 },
         meta: BTreeMap::new(),
     });
     assert!(now_a_folder.file().is_none());
@@ -421,8 +418,8 @@ fn picked(name: &str, size: u64) -> Picked {
     }
 }
 
-fn listed(path: &str, node: Node) -> EntryInfo {
-    EntryInfo {
+fn listed(path: &str, node: NodeRow) -> EntryRow {
+    EntryRow {
         path: path.into(),
         node,
         meta: Default::default(),
@@ -434,13 +431,7 @@ fn an_upload_puts_each_file_it_sends_as_chunks_read_from_the_device() {
     let chunk = files::CHUNK_SIZE;
     let listed = [
         listed("/shared/old.txt", file()),
-        listed(
-            "/shared/photos",
-            Node::Dir {
-                tree: BlobId::Sha256([0; 32]),
-                entries: 1,
-            },
-        ),
+        listed("/shared/photos", NodeRow::Dir { entries: 1 }),
     ];
     let uploads = uploads(
         "/shared",

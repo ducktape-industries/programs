@@ -115,7 +115,6 @@ impl Forge {
         let id = self.next_pending;
         self.pending.push(Pending {
             id,
-            issued: self.block,
             scope,
             label: label.to_owned(),
             progress: Progress::Submitting,
@@ -125,7 +124,6 @@ impl Forge {
     }
 
     fn settle(&mut self, id: u64, answer: Answer) -> bool {
-        let block = self.block;
         let Some(op) = self.pending.iter_mut().find(|op| op.id == id) else {
             return false;
         };
@@ -138,11 +136,7 @@ impl Forge {
             }
             return false;
         }
-        if block > op.issued {
-            self.pending.retain(|op| op.id != id);
-        } else {
-            op.progress = Progress::Accepted;
-        }
+        self.pending.retain(|op| op.id != id);
         true
     }
 
@@ -458,7 +452,7 @@ impl Forge {
         let repo = self.repo_name();
         let item = policy_view::Item {
             program: forge_contract::PROGRAM.to_owned(),
-            key: forge_contract::tables::CUSTODY.key(&repo),
+            key: forge_contract::owned_repo_key(&repo),
             label: format!("{repo} writers"),
         };
         let owner = self.repo_owner_on_record();
@@ -488,11 +482,7 @@ impl Forge {
         };
         cx.land(work, move |forge, answer, cx| {
             cx.notify();
-            if !forge.settle(id, answer) {
-                return;
-            }
-            forge.pending.retain(|op| op.id != id);
-            forge.reread_writers(cx);
+            forge.settle(id, answer);
         })
         .detach();
     }

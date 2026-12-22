@@ -10,12 +10,6 @@ pub use egress_contract::*;
 pub use program::Egress;
 pub use rules::{Placed, placed_assigned, placed_endpoint, placed_follow, service_key};
 
-// The table of the services egress claims, for what reads its owned kinds.
-pub mod tables {
-
-    pub use crate::state::SERVICES;
-}
-
 pub const EXPIRED: &str = halo_queue::EXPIRED;
 pub const STREAM_CUT: &str = halo_queue::CUT;
 pub const NODE_LOST: &str = halo_queue::NODE_LOST;

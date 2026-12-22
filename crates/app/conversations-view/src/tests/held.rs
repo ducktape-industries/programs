@@ -100,19 +100,17 @@ fn a_comment_lists_replies_keep_no_row_and_leave_with_their_comment() {
 
 #[test]
 fn a_room_followed_at_its_tail_holds_a_window_however_much_lands() {
-    let (mut cx, view, _) = open_on(Talk::new(), |_| {});
+    let (mut cx, view, talk) = open_on(Talk::new(), |_| {});
     cx.simulate_resize(800., 440.);
     cx.run_until_parked();
     let page = cx.update(&view, |_, _, cx| crate::room::screenful(cx));
     cx.update(&view, |chat, _, cx| {
-        chat.catch_ups_asked += 1;
-        let asked = chat.catch_ups_asked;
-        let room = chat.room.as_mut().expect("the room is open");
-        room.at_tail = true;
-        let landed = (4..=400).map(|seq| row(seq, 7, &format!("comment {seq}")));
-        room.tail_landed(landed.collect(), false, asked, page, cx);
+        chat.room.as_mut().expect("the room is open").at_tail = true;
+        cx.notify();
     });
-    cx.run_until_parked();
+    let landed = (4..=400).map(|seq| row(seq, 7, &format!("comment {seq}")));
+    talk.rows.borrow_mut().extend(landed);
+    moved(&mut cx);
     view.read(|chat| {
         let room = chat.room.as_ref().expect("the room is open");
         let rows = held(room);
@@ -124,4 +122,24 @@ fn a_room_followed_at_its_tail_holds_a_window_however_much_lands() {
             rows.len()
         );
     });
+}
+
+#[test]
+fn rows_cut_short_join_the_window_they_reach_and_replace_the_one_they_do_not() {
+    let (mut cx, view, _) = open_on(Talk::new(), |_| {});
+    let land = |cx: &mut TestAppContext, seqs: std::ops::RangeInclusive<u64>| {
+        cx.update(&view, |chat, _, cx| {
+            let page = crate::room::screenful(cx);
+            let room = chat.room.as_mut().expect("the room is open");
+            let landed = seqs.map(|seq| row(seq, 7, "a row"));
+            room.tail_landed(landed.collect(), true, page, cx);
+            (held(room), room.has_older)
+        })
+    };
+    let (rows, has_older) = land(&mut cx, 3..=6);
+    assert_eq!(rows, (1..=6).collect::<Vec<_>>(), "the rows above stay");
+    assert!(!has_older, "and nothing older is said to remain");
+    let (rows, has_older) = land(&mut cx, 9..=12);
+    assert_eq!(rows, (9..=12).collect::<Vec<_>>());
+    assert!(has_older, "the rows between are read on scroll");
 }

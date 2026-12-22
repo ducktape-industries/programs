@@ -7,12 +7,11 @@ What an agent is doing in a conversation, and beside which message: what every c
   beside the message it answers (its place's thread root) when the list draws that message, and
   at the end otherwise. A thread open in a pane of its own shows only the work answering it, at
   its end.
-- `Turns`, `follow` and `read`: how far each working conversation's turn has got, from harness's
+- `Turns` and `follow`: how far each working conversation's turn has got, from harness's
   `WorkingTurns` for exactly the conversations the view's `Marks` hold, as one question
-  harness answers again on every block that moves it. A view whose host stands no question reads
-  it again (`read`) on each harness change it hears. The view says what it draws from the turns
+  that stands (`cx.reread_showing`). The view says what it draws from the turns
   (`shows`: each mark's `Doing`, or a linked card's `doing`), and only a turn that moves that draws
-  the view (`cx.live_showing`): a tool that began and ended inside one block moves the count of a
+  the view: a tool that began and ended inside one block moves the count of a
   mark that still says `thinking…`, which is kept for when it shows. A refused
   question leaves the words that stand.
 - `Doing`: one word for each harness state: `thinking…` while the agent asks its model; the tool

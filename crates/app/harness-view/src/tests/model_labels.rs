@@ -50,7 +50,7 @@ fn session_models(touch: bool) {
     };
     cx.simulate_resize(width, height);
     cx.run_until_parked();
-    let changes = cx.host().stream::<Changes<harness::Harness>>();
+    let changes = cx.host().stand::<harness::Harness>();
     cx.simulate_click("agent-12");
     cx.run_until_parked();
     cx.simulate_click("agent-tab-conversations");
@@ -59,10 +59,7 @@ fn session_models(touch: bool) {
     label(&cx, 3, "opus-5-5");
     label(&cx, 11, SONNET);
     shared.borrow_mut().kept[0] = kept(7, "session-model-updated");
-    changes.send(Some(Change {
-        height: 10,
-        keys: vec![Written::Thread(7).key()],
-    }));
+    changes.moved();
     cx.run_until_parked();
     label(&cx, 7, "session-model-updated");
     label(&cx, 3, "opus-5-5");
@@ -70,10 +67,7 @@ fn session_models(touch: bool) {
     if let Configured::Provided { config, .. } = &mut shared.borrow_mut().setups[0].configured {
         config.model = "front-model-updated".into();
     }
-    changes.send(Some(Change {
-        height: 11,
-        keys: vec![Written::Agent(SCOUT).key()],
-    }));
+    changes.moved();
     cx.run_until_parked();
     label(&cx, 11, "front-model-updated");
     label(&cx, 7, "session-model-updated");

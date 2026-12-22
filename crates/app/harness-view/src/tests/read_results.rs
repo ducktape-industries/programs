@@ -102,8 +102,8 @@ fn on_a_phone_a_read_results_box_shows_the_text_its_blob_holds() {
 
 #[test]
 fn a_result_whose_blob_could_not_be_read_says_why_and_is_asked_again_once_its_thread_moves() {
-    let (mut cx, _) = seated(kept_as_blob(), EDDY);
-    let changes = cx.host().stream::<Changes<harness::Harness>>();
+    let (mut cx, shared) = seated(kept_as_blob(), EDDY);
+    let changes = cx.host().stand::<harness::Harness>();
     cx.host()
         .refuse::<BlobGet>("unavailable", "the read was dropped");
     for key in ["agent-12", "agent-tab-conversations", "thread-7"] {
@@ -127,10 +127,8 @@ fn a_result_whose_blob_could_not_be_read_says_why_and_is_asked_again_once_its_th
     let name = named();
     cx.host()
         .handle::<BlobGet>(move |id| Ok((id == name).then(|| escaped(SAID))));
-    changes.send(Some(Change {
-        height: 10,
-        keys: vec![Written::Thread(7).key()],
-    }));
+    shared.borrow_mut().threads[0].last_time += 1;
+    changes.moved();
     cx.run_until_parked();
     assert!(cx.has_text(FIRST), "{:?}", cx.texts());
     assert!(!cx.has_text(why), "{:?}", cx.texts());

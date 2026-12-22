@@ -24,7 +24,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use abi::BlobId;
 use borsh::{BorshDeserialize, BorshSerialize};
 use notifications_contract::{Notice, PageRequest, PageResponse};
-use programs_contract::Contract as Programs;
 use serde::{Deserialize, Serialize};
 use view::design;
 use view::methods::{
@@ -78,7 +77,7 @@ pub struct Sidebar {
     #[serde(skip)]
     reads: u64,
     #[serde(skip)]
-    renames_asked: u64,
+    renames: Reread<BTreeMap<String, String>>,
     #[serde(skip)]
     windows: SlotWindows,
     #[serde(skip)]
@@ -126,7 +125,7 @@ pub struct Sidebar {
     #[serde(skip)]
     ended: BTreeSet<(String, String)>,
     #[serde(skip)]
-    notices: Live<(Vec<Notice>, bool)>,
+    notices: Reread<(Vec<Notice>, bool)>,
     #[serde(skip)]
     reading_head: bool,
     #[serde(skip)]
@@ -134,7 +133,7 @@ pub struct Sidebar {
     #[serde(skip)]
     filing: Option<Task<()>>,
     #[serde(skip)]
-    trails: Live<trails::Answers>,
+    trails: Reread<trails::Answers>,
     #[serde(default)]
     desk_folded: bool,
     #[serde(skip)]
@@ -415,6 +414,7 @@ impl View for Sidebar {
                 view.chain = session.chain_id;
                 if moved {
                     view.rows.heard_renames = false;
+                    view.renames = Reread::default();
                     view.read_renames(cx);
                 }
                 view.seated(session.signer, session.account, cx);
@@ -438,22 +438,6 @@ impl View for Sidebar {
             }
             Err(refusal) => cx.log_refused("the slot's windows", &refusal),
         })
-        .detach();
-        cx.follow::<view::methods::Changes<Programs>>((), |view, change, cx| match change {
-            Ok(_) => view.read_renames(cx),
-            Err(refusal) => cx.log_refused("programs' changes", &refusal),
-        })
-        .detach();
-        cx.follow_reads::<conversations_contract::Contract>(
-            &[&conversations_contract::tables::HEADS],
-            |view, change, cx| match change {
-                Ok(change) => {
-                    view.tidy_heard(change.as_ref(), cx);
-                    view.conversations_moved(change, cx)
-                }
-                Err(refusal) => cx.log_refused("conversations' changes", &refusal),
-            },
-        )
         .detach();
         self.read_renames(cx);
         self.follow_quickchat(cx);
@@ -605,27 +589,31 @@ impl Sidebar {
     }
 
     fn read_renames(&mut self, cx: &mut Context<Self>) {
-        self.renames_asked += 1;
-        let asked = self.renames_asked;
-        let host = cx.host().clone();
-        let read = async move {
-            let (height, _, _) = host.query(programs_contract::ask::Roster).await?;
-            host.query(programs_contract::ask::Renames(height)).await
-        };
-        cx.land(read, move |view, renames, cx| {
-            if view.renames_asked != asked {
-                return;
-            }
-            match renames {
-                Ok(renames) => {
-                    view.rows.renames_heard(renames.into_iter().collect());
-                    view.settle_items(cx);
-                    view.settle(cx);
+        cx.reread_then(
+            self,
+            |view| &mut view.renames,
+            |_, reading| {
+                let host = reading.host();
+                async move {
+                    let (height, _, _) = host.query(programs_contract::ask::Roster).await?;
+                    let renames = host.query(programs_contract::ask::Renames(height)).await?;
+                    Ok(renames.into_iter().collect())
                 }
-                Err(refusal) => cx.log_refused("the programs role's renames", &refusal),
-            }
-        })
-        .detach();
+            },
+            Self::read_renames,
+            Self::renames_landed,
+        );
+    }
+
+    fn renames_landed(&mut self, cx: &mut Context<Self>) {
+        if let Some(refused) = self.renames.failed().or(self.renames.refused()) {
+            return cx.log_refused("the programs role's renames", refused);
+        }
+        if let Some(renames) = self.renames.ready().cloned() {
+            self.rows.renames_heard(renames);
+            self.settle_items(cx);
+            self.settle(cx);
+        }
     }
 
     fn reread(&mut self, key: String, cx: &mut Context<Self>) {
@@ -667,19 +655,18 @@ impl Sidebar {
             & self.account.is_some()
             & (model::filer(&self.windows) == Some(self.windows.here));
         if !reads_notices {
-            self.notices = Live::default();
+            self.notices = Reread::default();
             return;
         }
         let Some(ask) = self.notices_ask() else {
             return self.read_head(cx);
         };
-        cx.live_then(
+        cx.stand(
             self,
             |view| &mut view.notices,
             ask,
-            |page| Some(notice_page(page)),
-            |view, cx| view.reread_notices(cx),
-            |view, cx| view.notices_landed(cx),
+            notice_page,
+            Self::notices_landed,
         );
     }
 
@@ -712,22 +699,6 @@ impl Sidebar {
             },
         )
         .detach();
-    }
-
-    fn reread_notices(&mut self, cx: &mut Context<Self>) {
-        let Some(ask) = self.notices_ask() else {
-            return;
-        };
-        cx.reread_then(
-            self,
-            |view| &mut *view.notices,
-            move |_, cx| {
-                let host = cx.host().clone();
-                async move { host.query(ask).await.map(notice_page) }
-            },
-            |view, cx| view.reread_notices(cx),
-            |view, cx| view.notices_landed(cx),
-        );
     }
 
     fn notices_landed(&mut self, cx: &mut Context<Self>) {
@@ -1618,7 +1589,7 @@ impl Sidebar {
 
     fn folder_row(&self, folder: u64) -> Option<&hierarchy_contract::Folder> {
         let rows = self.levels.values().filter_map(Held::shown);
-        rows.flat_map(|rows| rows.rows.iter())
+        rows.flat_map(|rows| rows.page.items.iter())
             .find_map(|row| match row {
                 workspace::Row::Folder(row) if row.id == folder => Some(row),
                 _ => None,

@@ -1,10 +1,12 @@
 //! Typed reads of the chat program. Every list takes a `PageRequest` and answers a
 //! `PageResponse`; `next` is the cursor of the page after it.
+use crate::ChannelInfo;
+use crate::delivered::Outcome;
 use chat_contract::{LinkId, MemberRow, PageRequest, Principal, ask};
 use conversations_contract::MsgRow;
-use conversations_contract::view::{Accounts, Names};
+use conversations_contract::view::Names;
 use identity_contract::Ownership;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use view::prelude::*;
 
 fn page(after: Option<Vec<u8>>, limit: usize) -> PageRequest {
@@ -22,26 +24,25 @@ fn every(after: Option<Vec<u8>>) -> PageRequest {
     }
 }
 
-pub(crate) async fn stored(host: Host) -> Result<conversations_contract::view::Stored, Error> {
-    let names = host
-        .query_all(|after| conversations_contract::ask::Renamed { page: every(after) })
-        .await?;
-    Ok(conversations_contract::view::Stored::of(names))
+pub(crate) async fn channels(
+    host: Host,
+    reader: Option<Principal>,
+) -> Result<Vec<ChannelInfo>, Error> {
+    let listed = host.query_all(|after| ask::Rooms {
+        reader: reader.clone(),
+        page: every(after),
+        heads: false,
+    });
+    Ok(crate::listed::rooms(listed.await?))
 }
 
-pub(crate) async fn roster(host: Host) -> Result<Names, Error> {
-    let links = host.clone();
-    ::conversations_contract::view::roster(move |ask| host.query(ask), move |ask| links.query(ask))
-        .await
-}
-
-pub(crate) async fn accounts(host: Host, held: Option<Accounts>) -> Result<Accounts, Error> {
-    let links = host.clone();
-    Accounts::read(
-        move |ask| host.query(ask),
-        move |ask| links.query(ask),
-        held,
-    )
+pub(crate) async fn accounts(host: Host) -> Result<Vec<identity_contract::Account>, Error> {
+    host.query_all(|after| identity_contract::ask::List {
+        page: identity_contract::PageRequest {
+            after,
+            ..identity_contract::PageRequest::every()
+        },
+    })
     .await
 }
 
@@ -68,78 +69,52 @@ pub(crate) async fn link_names(
     Ok(named)
 }
 
-/// The posts a linked room sent on: what became of each, the link it went over, new links' names.
-pub(crate) struct Deliveries {
-    pub(crate) told: Vec<(String, chat_contract::PeerDelivery)>,
-    pub(crate) over: Vec<(String, LinkId)>,
-    pub(crate) named: BTreeMap<LinkId, String>,
+#[derive(Clone, Default, PartialEq)]
+pub(crate) struct Accounts {
+    pub(crate) accounts: Vec<identity_contract::Account>,
+    pub(crate) linked: BTreeMap<::conversations_contract::LinkId, String>,
+}
+
+pub(crate) async fn named_accounts(host: Host) -> Result<Accounts, Error> {
+    let accounts = accounts(host.clone()).await?;
+    let links = Names::from_accounts(accounts.iter().cloned()).links();
+    let linked = link_names(host, links).await?;
+    Ok(Accounts { accounts, linked })
+}
+
+pub(crate) fn spoken_by_room(
+    spoken: Vec<(conversations_contract::Resource, u64)>,
+) -> BTreeMap<String, u64> {
+    let rooms = spoken.into_iter();
+    rooms
+        .filter_map(|(room, time)| Some((chat_contract::room_of(&room.key())?, time)))
+        .collect()
 }
 
 pub(crate) async fn deliveries(
     host: Host,
     channel_id: String,
-    linked: Option<bool>,
     message_ids: Vec<String>,
-    named: BTreeSet<LinkId>,
-) -> Result<Option<Deliveries>, Error> {
-    let linked = match linked {
-        Some(linked) => linked,
-        None => {
-            let peer = ask::Peer {
-                channel_id: channel_id.clone(),
-            };
-            host.query(peer).await?.is_some()
-        }
+) -> Result<BTreeMap<String, Outcome>, Error> {
+    let asked = ask::Deliveries {
+        channel_id: channel_id.clone(),
+        message_ids,
     };
-    if !linked {
-        return Ok(None);
+    let told = host.query(asked).await?;
+    if told.is_empty() {
+        return Ok(BTreeMap::new());
     }
-    let told = host
-        .query(ask::Deliveries {
-            channel_id: channel_id.clone(),
-            message_ids,
-        })
-        .await?;
-    let sent: Vec<String> = told.iter().map(|(message, _)| message.clone()).collect();
-    let over = match sent.is_empty() {
-        true => Vec::new(),
-        false => {
-            let asked = ask::DeliveredOver {
-                channel_id,
-                message_ids: sent,
-            };
-            host.query(asked).await?
-        }
+    let asked = ask::DeliveredOver {
+        channel_id,
+        message_ids: told.iter().map(|(message, _)| message.clone()).collect(),
     };
-    let links = over.iter().map(|(_, link)| *link);
-    let unnamed = links.filter(|link| !named.contains(link)).collect();
-    let named = link_names(host, unnamed).await?;
-    Ok(Some(Deliveries { told, over, named }))
-}
-
-pub(crate) async fn listening(host: Host, account: u64) -> Result<Vec<String>, Error> {
-    let rooms = host
-        .query_all(|after| conversations_contract::ask::Listening {
-            account,
-            page: every(after),
-        })
-        .await?;
-    Ok(rooms_of(rooms))
-}
-
-// The rooms `account` wrote in.
-pub(crate) async fn posted_in(host: Host, account: u64) -> Result<Vec<String>, Error> {
-    let rooms = host
-        .query_all(|after| conversations_contract::ask::PostedIn {
-            account,
-            page: every(after),
-        })
-        .await?;
-    Ok(rooms_of(rooms))
-}
-
-pub(crate) async fn member_counts(host: Host, channel_ids: Vec<String>) -> Result<Vec<u64>, Error> {
-    host.query(ask::MemberCounts { channel_ids }).await
+    let over: BTreeMap<String, LinkId> = host.query(asked).await?.into_iter().collect();
+    let named = link_names(host, over.values().copied().collect()).await?;
+    let outcomes = told.into_iter().map(|(message, delivery)| {
+        let over = over.get(&message).and_then(|link| named.get(link)).cloned();
+        (message, Outcome { delivery, over })
+    });
+    Ok(outcomes.collect())
 }
 
 pub(crate) async fn members(host: Host, channel_id: String) -> Result<Vec<MemberRow>, Error> {
@@ -184,10 +159,4 @@ pub(crate) async fn search_hits(
         }
     };
     Ok((found.items, found.next))
-}
-
-fn rooms_of(resources: Vec<conversations_contract::Resource>) -> Vec<String> {
-    (resources.iter())
-        .filter_map(|room| chat_contract::room_of(&room.key()))
-        .collect()
 }

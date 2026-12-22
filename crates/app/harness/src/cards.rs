@@ -3,7 +3,7 @@
 //! topics, and the ready accounts model holds over the services its turns are routed to.
 use ::program::{Error, QueryCtx, not_found, unexpected_reply};
 use identity_contract::{self as identity, AccountNumber};
-use store::{PageRequest, PageResponse};
+use store::{PageRequest, PageResponse, PageRows};
 
 use crate::agents::{card, harnessed};
 use crate::queries::{threads, topic};
@@ -18,6 +18,14 @@ pub(crate) fn cards(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<A
     listing
         .reply(agents)
         .try_map(|number| agent_card(ctx, number))
+}
+
+pub(crate) fn agents(ctx: &QueryCtx, page: &PageRequest) -> Result<PageRows<AccountNumber>, Error> {
+    let listing = page.listing(ctx, PageRequest::scope_of(&"agents"))?;
+    let agents = harnessed_or_keeping_conversations_in_account_order(ctx)?
+        .into_iter()
+        .map(|number| (number.to_be_bytes().to_vec(), number));
+    Ok(listing.reply(agents).into())
 }
 
 fn harnessed_or_keeping_conversations_in_account_order(

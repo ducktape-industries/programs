@@ -327,7 +327,7 @@ fn a_refused_activity_read_is_said_quietly() {
 #[test]
 fn a_member_page_with_no_such_account_says_so() {
     let mut cx = phone();
-    let feed = cx.host().stream::<Changes<Identity>>();
+    let feed = cx.host().stand::<Identity>();
     cx.simulate_click("members-row-11");
     cx.run_until_parked();
     cx.host().handle::<Query<Identity>>(|_| {
@@ -337,7 +337,7 @@ fn a_member_page_with_no_such_account_says_so() {
             vec![key(EDDY, "laptop")],
         )])))
     });
-    feed.send(None);
+    feed.moved();
     cx.run_until_parked();
     for text in [
         "Account 11",
@@ -490,7 +490,7 @@ fn a_program_named_apart_from_its_program_says_which_it_runs() {
             ),
         ])))
     });
-    cx.host().stream::<Changes<Identity>>().send(None);
+    cx.host().stand::<Identity>().moved();
     cx.run_until_parked();
     assert!(cx.has_text("Program") && !cx.has_text("Program · relay"));
     cx.simulate_click("members-row-12");

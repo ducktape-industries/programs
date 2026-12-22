@@ -1687,7 +1687,7 @@ mod row_tests {
                 view.me = Some(15);
                 view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree()), 100));
                 view.focus = (state == 1).then_some(5);
-                view.editing = match state == 2 {
+                *view.editing = match state == 2 {
                     true => Loadable::Ready(vec![pages::Editor { block: 5, by: 17 }]),
                     false => Loadable::Idle,
                 };
@@ -2170,7 +2170,7 @@ mod row_tests {
         cx.update(&pages, |view, _, cx| {
             view.me = Some(15);
             view.doc = Some(Doc::of(page(), Sync::of(1, 0, table()), 100));
-            view.editing = Loadable::Ready(vec![pages::Editor { block: 5, by: 17 }]);
+            *view.editing = Loadable::Ready(vec![pages::Editor { block: 5, by: 17 }]);
             cx.notify();
         });
         cx.run_until_parked();
@@ -2253,20 +2253,18 @@ mod row_tests {
                     meta: Default::default(),
                 }),
             }),
+            files::Query::Spans { .. } => Ok(files::Reply::Spans(Some(files::Spans {
+                size: 3,
+                meta: Default::default(),
+                spans: vec![files::Span {
+                    blob: files::BlobId::Sha256(CHUNK),
+                    from: 0,
+                    len: 3,
+                }],
+            }))),
             _ => Err(view::host::malformed("not asked in this test".to_owned())),
         });
-        let object = abi::encode(&files::FileObj {
-            size: 3,
-            chunks: vec![files::BlobId::Sha256(CHUNK)],
-            meta: Default::default(),
-        });
-        let asked_object = named(&OBJECT);
-        host.handle::<view::methods::BlobGet>(move |id| {
-            Ok(Some(match id == asked_object {
-                true => object.clone(),
-                false => png.clone(),
-            }))
-        });
+        host.handle::<view::methods::BlobGet>(move |_| Ok(Some(png.clone())));
         let pages = cx.open::<Pages>();
         cx.simulate_resize(1800., 1000.);
         cx.update(&pages, |view, _, cx| {
@@ -2300,10 +2298,10 @@ mod row_tests {
             &Some(view::wire::ImageData::Blobs(vec![named(&CHUNK)]))
         );
         let read = host.requests::<view::methods::Query<files::Files>>();
-        assert!(
-            read.iter()
-                .all(|query| matches!(query, files::Query::Stat { .. }))
-        );
+        assert!(read.iter().all(|query| matches!(
+            query,
+            files::Query::Stat { .. } | files::Query::Spans { .. }
+        )));
         assert_eq!(
             cx.style("pages-image-5").size.width,
             Some(super::rem(720.).into())
@@ -2646,7 +2644,7 @@ mod row_tests {
             cx.update(&pages, |view, _, cx| {
                 view.me = Some(15);
                 view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree()), 100));
-                view.editing = Loadable::Ready(vec![
+                *view.editing = Loadable::Ready(vec![
                     pages::Editor { block: 5, by: 17 },
                     pages::Editor {
                         block: pages::TITLE,
@@ -2828,7 +2826,7 @@ mod row_tests {
             view.me = Some(15);
             view.chain = CHAIN.into();
             view.doc = Some(Doc::of(page(), Sync::of(1, 0, two_blocks()), 100));
-            view.editing = Loadable::Ready(vec![
+            *view.editing = Loadable::Ready(vec![
                 pages::Editor { block: 5, by: 17 },
                 pages::Editor { block: 6, by: 17 },
             ]);
@@ -2911,8 +2909,8 @@ mod row_tests {
         ]);
         discussed_on(width, touch, |view| {
             view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree), 100));
-            view.editing = Loadable::Ready(Vec::new());
-            view.talk.parts = Loadable::Ready(Vec::new());
+            *view.editing = Loadable::Ready(Vec::new());
+            *view.talk.parts = Loadable::Ready(Vec::new());
         })
     }
 
@@ -2979,7 +2977,7 @@ mod row_tests {
     #[test]
     fn a_blocks_count_opens_its_conversation_in_a_bubble_on_the_block_and_close_shuts_it() {
         let mut cx = discussed(2000., |view| {
-            view.talk.parts = Loadable::Ready(vec![heard(5, 2)]);
+            *view.talk.parts = Loadable::Ready(vec![heard(5, 2)]);
         });
         assert!(cx.find("pages-row-6-comments").is_none());
         cx.simulate_click("pages-row-5-comments");
@@ -3001,7 +2999,7 @@ mod row_tests {
     fn with_the_panel_open_a_count_opens_its_box_on_the_block_and_the_panel_keeps_the_pages_own() {
         let mut cx = discussed(2000., |view| {
             view.side = crate::Side::Discussion;
-            view.talk.parts = Loadable::Ready(vec![heard(5, 2)]);
+            *view.talk.parts = Loadable::Ready(vec![heard(5, 2)]);
         });
         cx.simulate_click("pages-row-5-comments");
         cx.run_until_parked();
@@ -3022,7 +3020,7 @@ mod row_tests {
     #[test]
     fn a_blocks_open_comments_fit_their_frame() {
         let mut cx = discussed(2000., |view| {
-            view.talk.parts = Loadable::Ready(vec![heard(5, 2)]);
+            *view.talk.parts = Loadable::Ready(vec![heard(5, 2)]);
         });
         cx.simulate_click("pages-row-5-comments");
         cx.run_until_parked();
@@ -3033,7 +3031,7 @@ mod row_tests {
     fn a_blocks_comments_stand_at_what_they_hold_up_to_their_most_then_as_tall_as_dragged() {
         let mut cx = discussed(2000., |view| {
             view.side = crate::Side::Discussion;
-            view.talk.parts = Loadable::Ready(vec![heard(5, 2)]);
+            *view.talk.parts = Loadable::Ready(vec![heard(5, 2)]);
         });
         cx.simulate_click("pages-row-5-comments");
         cx.run_until_parked();
@@ -3085,7 +3083,7 @@ mod row_tests {
         for (width, touch) in [(2000., false), (390., true)] {
             let cx = discussed_on(width, touch, |view| {
                 view.side = crate::Side::Discussion;
-                view.talk.parts = Loadable::Ready(vec![heard(5, 2), heard(6, 2)]);
+                *view.talk.parts = Loadable::Ready(vec![heard(5, 2), heard(6, 2)]);
             });
             assert!(cx.find("pages-discussion-frame").is_some(), "{touch}");
             assert!(
@@ -3102,7 +3100,7 @@ mod row_tests {
         for parts in [vec![heard(5, 2), on_page], vec![]] {
             let cx = discussed(2000., |view| {
                 view.side = crate::Side::Discussion;
-                view.talk.parts = Loadable::Ready(parts);
+                *view.talk.parts = Loadable::Ready(parts);
             });
             assert!(cx.find("pages-discussion-on-blocks").is_none());
         }
@@ -3183,7 +3181,7 @@ mod row_tests {
         let mut full = div().w_full();
         let full = full.style().size.width;
         let mut cx = discussed_on(390., true, |view| {
-            view.talk.parts = Loadable::Ready(vec![heard(5, 2)]);
+            *view.talk.parts = Loadable::Ready(vec![heard(5, 2)]);
         });
         assert!(cx.find("pages-page").is_some(), "the phone's page");
         assert!(cx.find("pages-row-5-lane").is_none(), "no lane on a phone");

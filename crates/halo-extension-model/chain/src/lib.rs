@@ -20,10 +20,12 @@ pub use attempts::{ASSIGNMENTS, Assignment, AttemptState};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
 use model_wire::adapt::{Credential, Provider};
+use readings::EVIDENCE;
+pub use readings::{CHECKS, Check};
 pub use renewals::RENEWALS;
 use scheduler_contract::Schedule;
-pub use status::registered;
-use status::{LAST_NUMBER, number};
+pub use status::{Generation, NUMBER, registered};
+use status::{LABELS, LAST_NUMBER, number};
 use std::collections::BTreeMap;
 use store::{Item, KeyCodec, Map, Set};
 
@@ -38,6 +40,31 @@ pub struct SealedOpener {
     pub sealed: Vec<u8>,
 }
 
+type Key = (String, String);
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Kept {
+    node: Vec<u8>,
+    base: String,
+    kind: Kind,
+    owner: u64,
+    state: State,
+}
+
+impl Kept {
+    pub fn owner(&self) -> u64 {
+        self.owner
+    }
+
+    pub fn kind(&self) -> Kind {
+        self.kind
+    }
+
+    pub fn state(&self) -> &State {
+        &self.state
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 struct Before {
     node: Vec<u8>,
@@ -46,17 +73,80 @@ struct Before {
     owner: Option<u64>,
     state: State,
 }
+
+pub const ACCOUNTS: Map<Key, Kept> = Map::new("held/");
+pub const VERIFIED: Set<Key> = Set::new("verified/");
+pub const ON_NODE: Set<(Vec<u8>, Key)> = Set::new("on/");
+pub const SEALED: Map<Key, Vec<u8>> = Map::new("sealed/");
+pub const WAITING: Set<(Vec<u8>, Key)> = Set::new("waiting/");
+const LIMITS: Map<Key, u64> = Map::new("limited/");
+const REASONS: Map<Key, Limit> = Map::new("limit-reason/");
+const WINDOWS: Map<Key, Window> = Map::new("window/");
 const USED: Map<Key, u64> = Map::new("used/");
 const UNHEARD: Set<Vec<u8>> = Set::new("unheard/");
 const BEFORE: Map<Key, Before> = Map::new("account/");
 const MEMBERS: Set<Vec<u8>> = Set::new("members/");
+const USAGE: Map<Key, LastRead> = Map::new("usage/");
+const COUNTS: Map<Key, Counts> = Map::new("counts/");
 pub const USAGE_ASKED: Item<u64> = Item::new("usage-asked");
 pub const OPENERS: Map<Vec<u8>, SealedOpener> = Map::new("opener/");
+const ORDER: Map<String, Vec<String>> = Map::new("order/");
+const OWNERS: Item<u64> = Item::new("owners");
 pub const ARRIVED: Set<(String, u64)> = Set::new("arrived/");
 pub const RETURNED: Set<(String, String, u64)> = Set::new("returned/");
 pub const ARRIVED_FOR: Set<(String, u8, u64)> = Set::new("arrived_for/");
 const RETURNED_FOR: Set<(String, u8, String, u64)> = Set::new("returned_for/");
 const REQUIREMENTS: Map<u64, Capability> = Map::new("requirements/");
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+struct LastRead {
+    reading: Reading,
+    at: u64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+struct Window {
+    reported: u64,
+    full_until: Option<u64>,
+    pub answered_at: Option<u64>,
+}
+
+impl Window {
+    fn of(ctx: &QueryCtx, key: &Key) -> Result<Self, Error> {
+        if let Some(window) = WINDOWS.get(ctx, key)? {
+            return Ok(window);
+        }
+        let mut window = Self::default();
+        if let Some(last) = USAGE.get(ctx, key)? {
+            window.read(&last, 0, ctx.env().time);
+        }
+        Ok(window)
+    }
+
+    fn read(&mut self, last: &LastRead, height: u64, now: u64) {
+        self.reported = height;
+        if self.answered_at.is_some_and(|at| at >= last.at) {
+            return;
+        }
+        let Reading::Windows(windows) = &last.reading else {
+            return;
+        };
+        if windows.iter().any(usage::account_wide) {
+            self.full_until = usage::full_until(windows, now);
+            self.answered_at = None;
+        }
+    }
+
+    fn limit(&self, ctx: &QueryCtx, key: &Key) -> Result<Option<u64>, Error> {
+        Ok(self.full_until.max(LIMITS.get(ctx, key)?))
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+struct Counts {
+    answered: u64,
+    limited: u64,
+}
 
 pub struct Model;
 

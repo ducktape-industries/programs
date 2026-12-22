@@ -9,7 +9,7 @@ use view::methods::{
     ChainHeads, FrameAnswer, FrameAnswering, Head, HostRoute, HostSession, HostShowing, HostTitle,
     LinkPane, LinkWindow, Session,
 };
-use view::prelude::{Changes, Error, Query as Asked};
+use view::prelude::{Error, Query as Asked};
 use view::testing::TestAppContext;
 
 use super::*;
@@ -408,10 +408,6 @@ fn status_reads(cx: &TestAppContext, word: Status) -> usize {
     )
 }
 
-fn count_reads(cx: &TestAppContext) -> usize {
-    reads_of(cx, |query| matches!(query, Query::Counts))
-}
-
 fn listed_rows(cx: &TestAppContext) -> Vec<String> {
     (cx.texts().into_iter())
         .filter(|text| text.starts_with("T-"))
@@ -495,7 +491,7 @@ fn a_task_created_while_the_list_is_open_is_listed_once() {
     cx.open::<Tasks>();
     cx.run_until_parked();
     created.store(true, Ordering::SeqCst);
-    cx.host().stream::<Changes<::task::Task>>().send(None);
+    cx.host().stand::<::task::Task>().moved();
     cx.run_until_parked();
     assert_eq!(
         listed_rows(&cx),
@@ -509,44 +505,22 @@ fn a_task_created_while_the_list_is_open_is_listed_once() {
 }
 
 #[test]
-fn a_block_that_moves_one_task_reads_that_task_alone_and_moves_its_row() {
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicBool, Ordering};
-    let mut cx = TestAppContext::new();
-    named(&cx);
-    let started = Arc::new(AtomicBool::new(false));
-    let seen = started.clone();
+fn a_task_whose_status_moves_changes_section_and_nothing_is_asked_again() {
+    let mut cx = opened_with(false, false);
+    let asked = |cx: &TestAppContext| cx.host().requests::<Asked<::task::Task>>().len();
+    let before = asked(&cx);
     cx.host()
-        .handle::<Asked<::task::Task>>(move |query| match query {
-            Query::Numbered { tasks, .. } if seen.load(Ordering::SeqCst) => {
-                let moved = row(1112, "halo light proof", Status::Active, "", 98 * DAY);
-                let rows = [moved].into_iter().filter(|row| tasks.contains(&row.id));
-                Ok(Reply::Tasks(page(rows.collect())))
+        .handle::<Asked<::task::Task>>(|query| match query {
+            Query::NewestInStatus { status, .. } => {
+                let mut rows = listed();
+                rows[0].status = Status::Active;
+                Ok(in_status(rows, status))
             }
             query => answer(query, false),
         });
-    answer_the_host(&cx);
-    cx.open::<Tasks>();
+    cx.host().stand::<::task::Task>().moved();
     cx.run_until_parked();
-    let sections = |cx: &TestAppContext| {
-        let active = status_reads(cx, Status::Active);
-        (active, status_reads(cx, Status::Todo), count_reads(cx))
-    };
-    let before = sections(&cx);
-    started.store(true, Ordering::SeqCst);
-    let key = ::task::tables::TASKS.key(&1112u32);
-    let change = view::methods::Change {
-        height: 9,
-        keys: vec![key],
-    };
-    cx.host()
-        .stream::<Changes<::task::Task>>()
-        .send(Some(change));
-    cx.run_until_parked();
-    assert_eq!(sections(&cx), before, "no section nor count read again");
-    let numbered =
-        |query: &Query| matches!(query, Query::Numbered { tasks, .. } if tasks == &[1112]);
-    assert_eq!(reads_of(&cx, numbered), 1);
+    assert_eq!(asked(&cx), before);
     assert_eq!(
         listed_rows(&cx),
         ["T-1112 · halo light proof", "T-1111 · Op cards"]
@@ -876,7 +850,16 @@ fn a_thread_the_conversation_asks_to_open_opens_below_and_a_write_reads_the_rows
     let opened = conversations::frame::decode::<ThreadOpened>(&answered(&cx, 5));
     assert_eq!(opened, Some(ThreadOpened::Below));
     let before = given_rows(&cx);
-    cx.host().stream::<Changes<::task::Task>>().send(None);
+    cx.host()
+        .handle::<Asked<::task::Task>>(|query| match query {
+            Query::Task { task: 1111 } => {
+                let mut stepped = row(1111, "Op cards", Status::Active, "", 90 * DAY);
+                stepped.steps += 1;
+                Ok(Reply::Task(Some(stepped)))
+            }
+            query => answer(query, false),
+        });
+    cx.host().stand::<::task::Task>().moved();
     cx.run_until_parked();
     assert_ne!(
         given_rows(&cx),
@@ -1033,18 +1016,6 @@ fn a_task_picked_from_the_list_pops_to_the_list_and_replaces_its_visit() {
 fn a_route_with_no_task_says_so() {
     let cx = routed(false, "999");
     has(&cx, &["No task 999."]);
-}
-
-#[test]
-fn the_list_is_read_again_whenever_task_writes() {
-    let mut cx = opened_with(false, false);
-    let counts = count_reads(&cx);
-    let active = status_reads(&cx, Status::Active);
-    cx.host().stream::<Changes<::task::Task>>().send(None);
-    cx.run_until_parked();
-    assert_eq!(count_reads(&cx), counts + 1);
-    assert_eq!(status_reads(&cx, Status::Active), active + 1);
-    assert_eq!(status_reads(&cx, Status::Done), 0);
 }
 
 #[test]

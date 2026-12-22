@@ -4,7 +4,6 @@
 use ownership_contract::Party;
 use policy_view::{Editing, Item, item};
 use view::design::Ladder;
-use view::methods::Change;
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -25,7 +24,7 @@ impl Chat {
         let info = self.room_info()?;
         Some(Item {
             program: chat_contract::PROGRAM.to_owned(),
-            key: chat_contract::tables::CHANNELS.key(&info.channel.id),
+            key: chat_contract::owned_key(&info.channel.id),
             label: format!("#{}", info.channel.name),
         })
     }
@@ -48,10 +47,6 @@ impl Chat {
             self.room_info()
                 .is_some_and(|info| Some(&info.channel.owner) == self.me().as_ref())
         })
-    }
-
-    pub(crate) fn ownership_moved(&mut self, change: Option<Change>, cx: &mut Context<Self>) {
-        item::moved(self, room_policy, change.as_ref(), cx);
     }
 }
 

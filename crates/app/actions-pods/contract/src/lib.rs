@@ -1,11 +1,9 @@
 //! The `actions-pods` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
 mod examples;
-mod rules;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use compute::Event;
-pub use rules::{ON_A_MACHINE, PODS, PROGRESS, RUNS};
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/actions-pods";
@@ -124,15 +122,12 @@ pub enum LogRead {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Run(Option<RunView>))]
-    #[reads(RUNS, PODS, ON_A_MACHINE)]
     #[tool_query(description = "A check this runner ran: queued for a machine (again once compute requeues or evicts its run), the compute run a machine has, or let go, with the compute run it had if any; the block time between its offer and its run, and the seconds between its run's alive beats; or null.", example = crate::examples::run_of)]
     Run { check: u64 } = 0,
     #[ask(Reply::Pods(PageResponse<(u64, PodView)>))]
-    #[reads(PODS, ON_A_MACHINE)]
     #[tool_query(description = "A page of the runs this runner holds, by check, each queued for a machine (again once compute requeues or evicts it) or with the compute run a machine has.", example = crate::examples::pods)]
     Pods { page: PageRequest } = 1,
     #[ask(Reply::Progress(Option<Progress>))]
-    #[reads(PROGRESS)]
     #[tool_query(description = "How far a running check got, as its run's latest alive beat said: the block height and time the beat was heard, and its log's size in bytes and last line, or why the machine could not read them; null before the first beat that reads the log, and once the check ends.", example = crate::examples::progress)]
     Progress { check: u64 } = 4,
 }

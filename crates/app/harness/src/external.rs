@@ -2,18 +2,17 @@
 //! its frames and what it is forming now (`Record`), and harness keeps and shows them as its own
 //! but runs no model turn for them.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, wrong_state};
-pub(crate) use harness_contract::{EXTERNAL, EXTERNAL_AGENTS};
-
 use identity_contract::{AccountNumber, Kind, Profile, Standing};
+use store::Set;
 
 use crate::agents::{Agent, profile, thread};
-
 use crate::conversations::{Opening, open};
-
 use crate::gate::Act;
 use crate::state::{TALLIES, THREADS, TOPICS};
-
 use crate::{AgentSetup, Asking, Body, Configured, Partial, Tally, ThreadRow};
+
+pub(crate) const EXTERNAL: Set<u64> = Set::new("external/");
+pub(crate) const EXTERNAL_AGENTS: Set<AccountNumber> = Set::new("external-agent/");
 
 pub(crate) fn is_external(ctx: &QueryCtx, thread: u64) -> bool {
     EXTERNAL.has(ctx, &thread)

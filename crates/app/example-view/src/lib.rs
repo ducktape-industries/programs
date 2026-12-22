@@ -40,31 +40,16 @@ impl View for Agents {
     // here; `detach` keeps it running as long as the view does.
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         cx.follow::<HostSession>((), |view, session, cx| match session {
-            Ok(session) => {
-                if session.account != view.me {
-                    view.me = session.account;
-                    *view.agents = Loadable::Idle;
-                }
-                if view.agents.is_idle() {
-                    view.reread(cx);
-                }
+            Ok(session) if session.account != view.me => {
+                view.me = session.account;
+                *view.agents = Loadable::Idle;
+                view.reread(cx);
             }
-            Err(refusal) if view.agents.ready().is_some() => {
-                cx.log_refused("the session", &refusal);
-            }
+            Ok(_) => view.reread(cx),
             Err(refusal) => {
                 *view.agents = Loadable::Failed(refusal);
                 cx.notify();
             }
-        })
-        .detach();
-        let managed = identity_contract::ask::Managed {
-            by: 0,
-            page: PageRequest::every(),
-        };
-        cx.follow_reads::<Identity>(&[&managed], |view, change, cx| match change {
-            Ok(_) => view.reread(cx),
-            Err(refusal) => cx.log_refused("the changes", &refusal),
         })
         .detach();
     }
@@ -75,7 +60,7 @@ impl Agents {
         cx.reread(
             self,
             |view| &mut view.agents,
-            |view, cx| managed_accounts_all_pages(cx.host(), view.me),
+            |view, reading| managed_accounts_all_pages(reading.host(), view.me),
             Self::reread,
         );
     }
@@ -237,11 +222,11 @@ mod tests {
     use super::*;
     use view::testing::TestAppContext;
 
-    fn scout() -> identity::Account {
+    fn named(number: u64, name: &str) -> identity::Account {
         identity::Account {
-            number: 12,
+            number,
             card: identity::Card {
-                name: "Scout".into(),
+                name: name.into(),
                 avatar: None,
                 bio: None,
                 updated_at: 1,
@@ -255,10 +240,13 @@ mod tests {
         }
     }
 
-    fn managed_by_7() -> identity::Reply {
+    fn managed_by_7(names: &[&str]) -> identity::Reply {
         identity::Reply::Accounts(identity::PageResponse {
             height: 1,
-            items: vec![scout()],
+            items: (12..)
+                .zip(names)
+                .map(|(number, name)| named(number, name))
+                .collect(),
             next: None,
         })
     }
@@ -266,16 +254,20 @@ mod tests {
     fn seated() -> TestAppContext {
         let mut cx = TestAppContext::new();
         cx.host().handle::<Query<Identity>>(|query| match query {
-            identity::Query::Managed { by: 7, .. } => Ok(managed_by_7()),
+            identity::Query::Managed { by: 7, .. } => Ok(managed_by_7(&["Scout"])),
             other => panic!("unexpected query: {other:?}"),
         });
         cx.open::<Agents>();
+        signed_in(&cx);
+        cx.run_until_parked();
+        cx
+    }
+
+    fn signed_in(cx: &TestAppContext) {
         cx.host().stream::<HostSession>().send(Session {
             account: Some(7),
             ..Session::default()
         });
-        cx.run_until_parked();
-        cx
     }
 
     #[test]
@@ -284,6 +276,8 @@ mod tests {
         assert!(cx.has_text("Scout"), "{:?}", cx.texts());
         cx.host()
             .handle::<Submit<Identity>>(|_| Ok(view::testing::applied(Vec::new())));
+        cx.host()
+            .handle::<Query<Identity>>(|_| Ok(managed_by_7(&["Scout", "Rover"])));
         cx.simulate_input("name", "Rover");
         cx.simulate_click("create");
         cx.run_until_parked();
@@ -291,36 +285,16 @@ mod tests {
             name: "Rover".into(),
         };
         assert_eq!(cx.host().requests::<Submit<Identity>>(), [rover]);
-        let reads = cx.host().requests::<Query<Identity>>().len();
-        cx.host().stream::<Changes<Identity>>().send(None);
+        assert!(
+            cx.has_text("Rover"),
+            "the answer the op moved: {:?}",
+            cx.texts()
+        );
+        cx.host()
+            .handle::<Query<Identity>>(|_| Ok(managed_by_7(&["Rover"])));
+        cx.host().stand::<Identity>().moved();
         cx.run_until_parked();
-        assert_eq!(cx.host().requests::<Query<Identity>>().len(), reads + 1);
-    }
-
-    #[test]
-    fn the_rows_land_though_a_head_comes_before_every_answer() {
-        let mut cx = seated();
-        let changes = cx.host().stream::<Changes<Identity>>();
-        cx.host().never::<Query<Identity>>();
-        changes.send(None);
-        cx.run_until_parked();
-        let mut rover = scout();
-        rover.card.name = "Rover".into();
-        for _ in 0..2 {
-            changes.send(None);
-            let rows = vec![rover.clone()];
-            cx.host().handle::<Query<Identity>>(move |_| {
-                Ok(identity::Reply::Accounts(identity::PageResponse {
-                    height: 2,
-                    items: rows.clone(),
-                    next: None,
-                }))
-            });
-            cx.host().answer_held::<Query<Identity>>();
-            cx.host().never::<Query<Identity>>();
-            cx.tick(Vec::new());
-        }
-        assert!(cx.has_text("Rover"), "{:?}", cx.texts());
+        assert!(!cx.has_text("Scout"), "{:?}", cx.texts());
     }
 
     #[test]
@@ -338,28 +312,25 @@ mod tests {
         );
         cx.host()
             .refuse::<Query<Identity>>("unavailable", "The node is away.");
-        cx.host().stream::<Changes<Identity>>().send(None);
+        cx.host().stand::<Identity>().moved();
         cx.run_until_parked();
         assert!(cx.has_text("The node is away."), "{:?}", cx.texts());
         assert!(cx.has_text("Scout"), "{:?}", cx.texts());
-        cx.host().handle::<Query<Identity>>(|_| Ok(managed_by_7()));
+        cx.host()
+            .handle::<Query<Identity>>(|_| Ok(managed_by_7(&["Scout"])));
         cx.simulate_click("agents-retry");
         cx.run_until_parked();
         assert!(cx.has_text("Scout"), "{:?}", cx.texts());
     }
 
     #[test]
-    fn a_refused_stream_is_shown_or_logged() {
+    fn a_refused_session_is_shown() {
         let mut cx = TestAppContext::new();
         cx.host()
             .refuse::<HostSession>("unavailable", "No session.");
-        cx.host()
-            .refuse::<Changes<Identity>>("unavailable", "No link.");
         cx.open::<Agents>();
         cx.run_until_parked();
         assert!(cx.has_text("No session."), "{:?}", cx.texts());
-        let logged = "Agents: the changes refused: unavailable: No link.";
-        assert_eq!(cx.host().requests::<HostLog>(), [logged]);
     }
 
     #[test]
@@ -376,13 +347,15 @@ mod tests {
         let mut cx = seated();
         cx.simulate_input("name", "Rover");
         let saved = cx.snapshot().unwrap();
-        let reads = cx.host().requests::<Query<Identity>>().len();
         let view = cx.restore::<Agents>(&saved).unwrap();
         assert!(cx.has_text("Scout"), "{:?}", cx.texts());
         view.read(|view| assert_eq!(view.name.text(), "Rover"));
-        assert_eq!(cx.host().requests::<Query<Identity>>().len(), reads);
-        cx.host().stream::<Changes<Identity>>().send(None);
+        signed_in(&cx);
         cx.run_until_parked();
-        assert_eq!(cx.host().requests::<Query<Identity>>().len(), reads + 1);
+        cx.host()
+            .handle::<Query<Identity>>(|_| Ok(managed_by_7(&["Rover"])));
+        cx.host().stand::<Identity>().moved();
+        cx.run_until_parked();
+        assert!(!cx.has_text("Scout"), "{:?}", cx.texts());
     }
 }

@@ -1,14 +1,9 @@
 //! The `secrets` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
 mod examples;
-mod state;
 
 pub use ::program::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use state::{
-    ASK_KEY, ASKS, ASKS_OF_SECRET, HELD, HELD_BY, HOLDERS, Key, Name, OFFERS_OF_SECRET,
-    OFFERS_TO_ACCOUNT, SECRETS, STORED, STORED_FOR,
-};
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/secrets";
@@ -221,25 +216,21 @@ pub enum Op {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Ref(Option<SecretRow>))]
-    #[reads(SECRETS)]
     #[tool_query(description = "One secret's ref by owner and name: its kind, label, access policies and creation time (ms); null for none.", example = crate::examples::secret)]
     Ref { owner: AccountNumber, name: String } = 0,
     #[ask(Reply::Refs(PageResponse<RefRow>))]
-    #[reads(SECRETS)]
     #[tool_query(description = "A page of an owner's secrets, by name.", example = crate::examples::refs)]
     Refs {
         owner: AccountNumber,
         page: PageRequest,
     } = 1,
     #[ask(Reply::Offered(PageResponse<SecretRef>))]
-    #[reads(OFFERS_TO_ACCOUNT)]
     #[tool_query(description = "A page of the secrets offered to an account, by owner and name.", example = crate::examples::offered)]
     Offered {
         account: AccountNumber,
         page: PageRequest,
     } = 2,
     #[ask(Reply::OfferedTo(PageResponse<AccountNumber>))]
-    #[reads(OFFERS_OF_SECRET)]
     #[tool_query(description = "A page of the accounts one secret was offered to.", example = crate::examples::offered_to)]
     OfferedTo {
         owner: AccountNumber,
@@ -250,41 +241,33 @@ pub enum Query {
     #[tool_query(description = "The vault: the node key of the secrets slot with the highest slot id in halo, where values are stored; null when no node runs one.", example = crate::examples::vault)]
     Vault = 5,
     #[ask(Reply::Holder(Option<Vec<u8>>))]
-    #[reads(HELD)]
     #[tool_query(description = "The node key of the vault slot that holds one secret's value; null when none does, or its node runs no secrets slot any more.", example = crate::examples::holder)]
     Holder { owner: AccountNumber, name: String } = 6,
     #[ask(Reply::HeldBy(PageResponse<SecretRef>))]
-    #[reads(HELD_BY)]
     #[tool_query(description = "A page of the secrets one node holds the values of.", example = crate::examples::held_by)]
     HeldBy { node: Vec<u8>, page: PageRequest } = 7,
     #[ask(Reply::Stored(PageResponse<StoredRow>))]
-    #[reads(STORED_FOR, STORED)]
     #[tool_query(description = "A page of the values sealed to one node that it has not taken yet.", example = crate::examples::stored)]
     Stored { node: Vec<u8>, page: PageRequest } = 8,
     #[ask(Reply::Ask(Option<AskRow>))]
-    #[reads(ASK_KEY, ASKS)]
     #[tool_query(description = "One ask by id; null for none.", example = crate::examples::one_ask)]
     Ask { id: u64 } = 9,
     #[ask(Reply::Asks(PageResponse<AskEntry>))]
-    #[reads(ASKS_OF_SECRET, ASKS)]
     #[tool_query(description = "A page of the asks for an owner's secrets, by secret name: what the owner's popups show.", example = crate::examples::asks)]
     Asks {
         owner: AccountNumber,
         page: PageRequest,
     } = 10,
     #[ask(Reply::Asks(PageResponse<AskEntry>))]
-    #[reads(ASKS)]
     #[tool_query(description = "A page of the asks one key (a device) made.", example = crate::examples::asks_of)]
     AsksOf { key: Vec<u8>, page: PageRequest } = 11,
     #[ask(Reply::Discussable(Option<()>))]
     #[tool_query(description = "For conversations' discussable hook: an ask has no conversation, so this is always null, which reads as conversations' Option<Access> null.", example = crate::examples::discussable)]
     Discussable { kind: String, id: String } = 13,
     #[ask(Reply::Label(Option<conversations_contract::Label>))]
-    #[reads(ASK_KEY, ASKS)]
     #[tool_query(description = "For conversations: an ask's title (who asks for which secret) and its link path, [ask, id]; null for none.", example = crate::examples::label)]
     Label { kind: String, id: String } = 14,
     #[ask(Reply::Unplaced(PageResponse<Vec<u8>>))]
-    #[reads(HOLDERS)]
     #[tool_query(description = "A page of the nodes that hold values by the chain but on which halo places no secrets slot any more: whose values Unplaced ends.", example = crate::examples::unplaced_holders)]
     Unplaced { page: PageRequest } = 15,
 }

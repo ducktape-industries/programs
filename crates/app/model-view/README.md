@@ -7,12 +7,15 @@ the same usage and limits in each turn; this view is where a person looks at the
 
 ## What a row shows
 
-One row an account, grouped under its provider in the order model asks them. Every word comes
-from `words.rs`, so both layouts say the same, and the desktop's columns have fixed widths so
-they line up from row to row. Every word wraps inside its own column and never runs over the next:
-a text is stretched in a column, never a flex item of a row, whose least width would be its whole
-line. Under a finger a row's head holds only its name and menu; Rename is in the menu and **Sign
-in again** is a full-width button under the row.
+One row an account, grouped under its provider in the order model asks them. Every word comes from
+`words.rs`, so both layouts say the same, and the desktop's columns have fixed widths so they line
+up from row to row. The words are made as `Status` is read and are all the view keeps of an account
+(`words::Told`): Status also counts each call and says when it was asked, so it moves with every
+call an account answers, and a row draws again only when one of its words changed. Every word wraps
+inside its own column and never runs over the next: a text is stretched in a column, never a flex
+item of a row, whose least width would be its whole line. Under a finger a row's head holds only
+its name and menu; Rename is in the menu and **Sign in again** is a full-width button under the
+row.
 
 - **Name.** The public display name its registrant gave it (`Register`'s `label`, changed with
   `Label`), or the key it was added under when it has none; with a name, the key follows it.

@@ -9,13 +9,13 @@ fn submitted(cx: &TestAppContext) -> Vec<Op> {
 
 #[test]
 fn a_room_the_reader_has_not_joined_offers_join_and_join_takes_a_seat() {
-    let (mut cx, view) = opened();
+    let (mut cx, _view) = opened();
     assert!(
         cx.find("chat-room-join").is_none(),
         "seated: nothing to join"
     );
     seats(&cx, &[]);
-    cx.update(&view, |chat, _, cx| chat.load_channels(cx));
+    cx.host().stand::<::chat::Chat>().moved();
     cx.run_until_parked();
     assert!(cx.find("chat-room-reading").is_some(), "{:?}", cx.texts());
     cx.simulate_click("chat-room-join");
@@ -53,45 +53,33 @@ fn rooms_seated(
 fn unjoined() -> (TestAppContext, Entity<Chat>) {
     let (mut cx, view) = opened();
     seats(&cx, &[]);
-    cx.update(&view, |chat, _, cx| chat.load_channels(cx));
+    cx.host().stand::<::chat::Chat>().moved();
     cx.run_until_parked();
     assert!(cx.find("chat-room-reading").is_some(), "{:?}", cx.texts());
     (cx, view)
 }
 
 #[test]
-fn the_seat_a_block_writes_for_the_reader_takes_join_away() {
+fn a_seat_the_reader_takes_elsewhere_takes_join_away() {
     let (mut cx, _view) = unjoined();
-    let changes = cx.host().stream::<Changes<::chat::Chat>>();
     seats(&cx, &["general"]);
-    let seat = chat::tables::MEMBERS.key(&("general".to_owned(), ::chat::Principal::Account(7)));
-    changes.send(block(9, vec![seat]));
+    cx.host().stand::<::chat::Chat>().moved();
     cx.run_until_parked();
     assert!(cx.find("chat-room-reading").is_none(), "{:?}", cx.texts());
 }
 
 #[test]
-fn a_seat_taken_while_the_view_was_away_takes_join_away_when_it_comes_back() {
-    let (mut cx, _view) = unjoined();
-    let changes = cx.host().stream::<Changes<::chat::Chat>>();
-    seats(&cx, &["general"]);
-    changes.send(None);
-    cx.run_until_parked();
-    assert!(cx.find("chat-room-reading").is_none(), "{:?}", cx.texts());
-}
-
-#[test]
-fn a_joined_room_shows_no_join_while_the_room_list_is_read_again() {
-    let (mut cx, view) = opened();
+fn a_joined_room_shows_no_join_while_the_room_list_is_answered_again() {
+    let (mut cx, _view) = opened();
     cx.host().never::<Ask<::chat::Chat>>();
-    cx.update(&view, |chat, _, cx| chat.load_channels(cx));
+    cx.host().stand::<::chat::Chat>().moved();
     cx.run_until_parked();
     assert!(cx.has_text("#General"), "{:?}", cx.texts());
     assert!(cx.find("chat-room-reading").is_none(), "{:?}", cx.texts());
 }
 
 #[test]
-fn a_room_opened_before_it_is_listed_shows_no_join_until_it_is_read() {
+fn a_room_opened_before_it_is_listed_shows_no_join_until_it_is_answered() {
     let (mut cx, view) = opened();
     cx.host().never::<Ask<::chat::Chat>>();
     cx.update(&view, |chat, _, cx| chat.open("launch".into(), cx));

@@ -196,12 +196,9 @@ fn long_activity(
 }
 
 fn writes(cx: &TestAppContext) -> impl Fn(&mut TestAppContext) + use<> {
-    let writes = cx.host().stream::<Changes<Activity>>();
+    let node = cx.host().stand::<Activity>();
     move |cx: &mut TestAppContext| {
-        writes.send(Some(view::methods::Change {
-            height: 5_000,
-            keys: vec![b"a/".to_vec(), b"u/".to_vec()],
-        }));
+        node.moved();
         cx.run_until_parked();
     }
 }
@@ -248,10 +245,8 @@ fn an_account_page_asks_for_its_newest_page() {
     assert!(cx.find(&frame(4_901)).is_some(), "{:?}", cx.texts());
     blocks.borrow_mut().push(recorded(5_001, "chat"));
     write(&mut cx);
-    assert_eq!(acted(&cx), [None, Some(4_951), None]);
     assert!(cx.has_text("Newer transactions"), "{:?}", cx.texts());
     cx.simulate_click("explorer-show-newest");
     cx.run_until_parked();
-    assert_eq!(acted(&cx)[3..], [None]);
     assert!(cx.find(&frame(5_001)).is_some() && !cx.has_text("Newer transactions"));
 }

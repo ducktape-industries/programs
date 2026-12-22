@@ -10,13 +10,13 @@ use program::{invalid, stale};
 pub const LISTED: u64 = 20;
 
 /// What `PageRequest::after` and `PageResponse::next` carry, opaque to clients: the
-/// listing the cursor belongs to (`scope`), what it is pinned to (the height
-/// that answered it, unless the program pinned it to something of its own:
-/// see [`Listing::pinned`]), and the raw position to resume after.
+/// listing the cursor belongs to (`scope`), what the program pinned it to
+/// ([`Listing::pinned`]; 0 where nothing pins it), and the raw position to
+/// resume after. It names no height, so a page that lists the same rows ends
+/// at the same cursor whichever block it was read at.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct Cursor {
-    /// the pin: the answering height unless the program set another
-    pub height: u64,
+    pub pin: u64,
     pub scope: Vec<u8>,
     pub after: Vec<u8>,
 }
@@ -87,19 +87,16 @@ impl PageRequest {
         Ok(Some(cursor))
     }
 
-    /// This page over one listing: its cursor opened against `scope`, and
-    /// every `next` it answers bound to `scope` and pinned to the height of
-    /// `ctx`, which answers it.
     pub fn listing(&self, ctx: &QueryCtx, scope: Vec<u8>) -> Result<Listing, Error> {
         let height = ctx.env().height;
         let cursor = self.open(&scope)?;
         Ok(Listing {
             limit: self.limit(),
-            cursor_pin: cursor.as_ref().map(|c| c.height),
+            cursor_pin: cursor.as_ref().map(|c| c.pin),
             after: cursor.map(|c| c.after),
             scope,
             height,
-            pin: height,
+            pin: 0,
         })
     }
 }
@@ -122,11 +119,6 @@ impl Listing {
         self.limit
     }
 
-    /// Pins every `next` to `pin` instead of the answering height: a program
-    /// whose listings are rewritten by its own ops, and by nothing else,
-    /// pins to a count of them, so a walk outlives the blocks that wrote
-    /// nothing there and a write that shares the answering height (one of
-    /// several in a block) still tells.
     pub fn pinned(mut self, pin: u64) -> Self {
         self.pin = pin;
         self
@@ -134,7 +126,7 @@ impl Listing {
 
     fn next(&self, after: Vec<u8>) -> Vec<u8> {
         abi::encode(&Cursor {
-            height: self.pin,
+            pin: self.pin,
             scope: self.scope.clone(),
             after,
         })
@@ -213,21 +205,22 @@ impl Listing {
 
 /// A bounded query result. Resume with `next` as `PageRequest::after` on the same query.
 /// Height identifies the answering state; pagination does not pin a snapshot.
+/// Two pages are equal when they list the same and end at the same cursor,
+/// whichever blocks they were read at: a reader that compares what it read
+/// with what it shows is moved by the listing, not by the chain's height.
 #[derive(
-    Clone,
-    Debug,
-    PartialEq,
-    Eq,
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    Serialize,
-    Deserialize,
+    Clone, Debug, Eq, BorshSerialize, BorshDeserialize, BorshSchema, Serialize, Deserialize,
 )]
 pub struct PageResponse<T> {
     pub height: u64,
     pub items: Vec<T>,
     pub next: Option<Vec<u8>>,
+}
+
+impl<T: PartialEq> PartialEq for PageResponse<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.items == other.items && self.next == other.next
+    }
 }
 
 impl<T> PageResponse<T> {
@@ -251,6 +244,53 @@ impl<T> PageResponse<T> {
     }
 }
 
+/// A page of a listing readers follow. It says no height: a node sends a followed answer again when
+/// its bytes differ, so one that did would come whole with every write to a row it was read from.
+#[derive(
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+)]
+pub struct PageRows<T> {
+    pub items: Vec<T>,
+    pub next: Option<Vec<u8>>,
+}
+
+impl<T> From<PageResponse<T>> for PageRows<T> {
+    fn from(page: PageResponse<T>) -> Self {
+        PageRows {
+            items: page.items,
+            next: page.next,
+        }
+    }
+}
+
+/// What a listing is walked by: its rows, and the cursor of the page after them.
+pub trait Page {
+    type Row;
+    fn into_parts(self) -> (Vec<Self::Row>, Option<Vec<u8>>);
+}
+
+impl<T> Page for PageResponse<T> {
+    type Row = T;
+    fn into_parts(self) -> (Vec<T>, Option<Vec<u8>>) {
+        (self.items, self.next)
+    }
+}
+
+impl<T> Page for PageRows<T> {
+    type Row = T;
+    fn into_parts(self) -> (Vec<T>, Option<Vec<u8>>) {
+        (self.items, self.next)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -264,6 +304,26 @@ mod tests {
 
     fn listing(page: &PageRequest) -> Listing {
         page.listing(&at(7), b"p/".to_vec()).unwrap()
+    }
+
+    #[test]
+    fn a_page_that_lists_the_same_is_the_same_whichever_block_it_was_read_at() {
+        let read_at = |height, last| {
+            let rows = [
+                (b"p/3".to_vec(), 3u8),
+                (b"p/4".to_vec(), last),
+                (b"p/5".to_vec(), 5),
+            ];
+            let page = PageRequest::first(2);
+            page.listing(&at(height), b"p/".to_vec())
+                .unwrap()
+                .reply(rows)
+        };
+        let read = read_at(7, 4);
+        assert!(read.next.is_some());
+        assert_eq!((read.height, read_at(9, 4).height), (7, 9));
+        assert_eq!(read, read_at(9, 4));
+        assert_ne!(read, read_at(9, 6));
     }
 
     #[test]
@@ -289,7 +349,7 @@ mod tests {
         assert_eq!(PageRequest::first(500).bounded(10).limit(), 10);
         let other = page.listing(&at(7), b"q/".to_vec()).unwrap_err();
         assert_eq!(other.code, program::code::STALE);
-        assert_eq!(listing(&page).cursor_pin, Some(7));
+        assert_eq!(listing(&page).cursor_pin, Some(0));
         let pinned = listing(&PageRequest::first(2)).pinned(3).reply([
             (b"p/3".to_vec(), 3u8),
             (b"p/4".to_vec(), 4),
@@ -306,6 +366,17 @@ mod tests {
             garbage.open(b"p/").unwrap_err().code,
             program::code::INVALID_INPUT
         );
+    }
+
+    #[test]
+    fn a_followed_page_is_the_same_bytes_at_any_block_until_a_row_moves() {
+        let read = |height: u64, rows: &[u8]| {
+            let listing = PageRequest::first(2).listing(&at(height), Vec::new());
+            let rows = rows.iter().map(|row| (vec![*row], *row));
+            abi::encode(&PageRows::from(listing.unwrap().reply(rows)))
+        };
+        assert_eq!(read(7, &[1, 2, 3]), read(9, &[1, 2, 3]));
+        assert_ne!(read(7, &[1, 2, 3]), read(7, &[1, 3]));
     }
 
     #[test]

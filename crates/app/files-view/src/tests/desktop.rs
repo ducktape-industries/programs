@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
-use files::{BlobId, DiffKind, Node};
+use files::DiffKind;
 use view::methods::{
     self, BlobBody, BlobGet, ClipboardWrite, FilePick, HostRoute, Method, NewBlob, OpPut, PutBlobs,
     Query as Ask, Submit,
@@ -324,6 +324,30 @@ fn an_edit_writes_the_new_text_over_the_old() {
 }
 
 #[test]
+fn a_save_is_based_on_the_commit_its_text_was_read_at() {
+    let theirs = |net: &Network| put(net, "/home/dev/notes.txt", b"theirs");
+    let removed = |_: &Network| Change::Remove {
+        path: "/home/dev/notes.txt".into(),
+    };
+    for change in [theirs as fn(&Network) -> Change, removed] {
+        let net = seeded();
+        let mut cx = desktop(&net);
+        open_notes(&mut cx);
+        let elsewhere = commit(&net, net.me(), "Elsewhere", vec![change(&net)]);
+        assert!(cx.has_text(NOTES), "this device has not heard of it");
+        begin(&mut cx, "edit");
+        cx.simulate_input("files/write/text", "mine");
+        commit_form(&mut cx);
+        assert!(
+            shows(&cx, "changed since the base snapshot"),
+            "{:?}",
+            cx.texts()
+        );
+        assert_eq!(head(&net), Some(elsewhere), "nothing was written");
+    }
+}
+
+#[test]
 fn a_rename_moves_the_page_to_the_new_path() {
     let net = seeded();
     let mut cx = desktop(&net);
@@ -408,14 +432,13 @@ fn a_commit_refused_as_stale_says_why_in_its_form() {
     let net = seeded();
     let mut cx = desktop(&net);
     open_home(&mut cx);
-    begin(&mut cx, "new-file");
     commit(
         &net,
         net.me(),
         "Elsewhere",
         vec![put(&net, "/home/dev/x.txt", b"first")],
     );
-    cx.run_until_parked();
+    begin(&mut cx, "new-file");
     cx.simulate_input("files/write/name", "x.txt");
     commit_form(&mut cx);
     assert!(
@@ -457,9 +480,14 @@ fn a_history_row_opens_its_snapshot() {
 #[test]
 fn every_page_says_why_files_refused_its_read() {
     let net = seeded();
-    let mut cx = desktop(&net);
+    let mut cx = TestAppContext::new();
+    net.back(&cx.host());
     cx.host()
         .refuse::<Ask<files::Files>>("unavailable", "the node is away");
+    let sessions = cx.host().stream::<HostSession>();
+    cx.open::<Files>();
+    sessions.send(net.session());
+    cx.run_until_parked();
     cx.simulate_click("files/tab/history");
     cx.run_until_parked();
     assert!(
@@ -765,11 +793,7 @@ fn picture_zoom_uses_its_pane_width_and_resets_when_another_file_opens() {
 fn a_picture_larger_than_one_chunk_is_read_whole_from_its_blobs() {
     let size = 2 * files::CHUNK_SIZE as usize + 8;
     let (cx, _, reads) = picture_page(size);
-    assert_eq!(
-        distinct(&reads.borrow()),
-        4,
-        "its object and its three chunks"
-    );
+    assert_eq!(distinct(&reads.borrow()), 3, "its three chunks");
     let Some(wire::Node::Image {
         data: Some(wire::ImageData::Encoded(bytes)),
         ..
@@ -791,8 +815,7 @@ fn a_picture_on_screen_is_not_read_again_by_a_commit_that_leaves_it() {
         vec![put(&net, "/shared/other.txt", b"other")],
     );
     cx.run_until_parked();
-    let again = distinct(&reads.borrow()[first..]);
-    assert_eq!(again, 2, "its object and its first chunk again, no more");
+    assert_eq!(reads.borrow().len(), first, "nothing of it is read again");
     assert!(
         matches!(cx.find("files-picture"), Some(wire::Node::Image { .. })),
         "{:?}",
@@ -835,11 +858,7 @@ fn a_picture_read_short_of_its_size_says_so() {
 fn a_picture_of_any_size_is_read_whole_and_drawn() {
     let size = 9 * files::CHUNK_SIZE as usize;
     let (cx, _, reads) = picture_page(size);
-    assert_eq!(
-        distinct(&reads.borrow()),
-        10,
-        "its object, then every chunk"
-    );
+    assert_eq!(distinct(&reads.borrow()), 9, "every chunk");
     let Some(wire::Node::Image {
         data: Some(wire::ImageData::Encoded(bytes)),
         ..
@@ -853,11 +872,7 @@ fn a_picture_of_any_size_is_read_whole_and_drawn() {
 #[test]
 fn a_schema_past_the_preview_is_read_whole_and_drawn() {
     let (cx, _, reads) = schema_page(2 * files::CHUNK_SIZE as usize + 8);
-    assert_eq!(
-        distinct(&reads.borrow()),
-        4,
-        "its object and its three chunks"
-    );
+    assert_eq!(distinct(&reads.borrow()), 3, "its three chunks");
     assert!(cx.find("files-schema-Op/Post").is_some());
     assert!(!shows(&cx, "\"declaration\""), "{:?}", cx.texts());
 }
@@ -869,8 +884,7 @@ fn a_schema_on_screen_is_not_read_again_by_a_commit_that_leaves_it() {
     let other = put(&net, "/shared/other.txt", b"other");
     commit(&net, net.me(), "Another file", vec![other]);
     cx.run_until_parked();
-    let again = distinct(&reads.borrow()[first..]);
-    assert_eq!(again, 2, "its object and its first chunk again, no more");
+    assert_eq!(reads.borrow().len(), first, "nothing of it is read again");
     assert!(cx.find("files-schema-Op/Post").is_some());
 }
 
@@ -1099,13 +1113,7 @@ fn a_pick_with_nothing_to_send_offers_no_commit() {
     net.device(&[("docs", b"not a folder")]);
     begin(&mut cx, "upload");
     assert!(
-        shows(
-            &cx,
-            &words::held_by(&Node::Dir {
-                tree: BlobId::Sha256([0; 32]),
-                entries: 1,
-            })
-        ),
+        shows(&cx, &words::held_by(&files::NodeRow::Dir { entries: 1 })),
         "{:?}",
         cx.texts()
     );
@@ -1679,51 +1687,37 @@ fn a_file_is_read_by_its_blobs_and_never_by_a_files_read() {
 }
 
 #[test]
-fn a_folder_whose_snapshot_was_pruned_between_two_pages_is_read_again_at_the_head() {
+fn a_commit_elsewhere_leaves_an_open_folder_as_it_is() {
     let net = seeded();
     let mut cx = desktop(&net);
-    let lists = Rc::new(RefCell::new(Vec::new()));
-    let seen = lists.clone();
-    let chain = net.clone();
-    cx.host().handle::<Ask<files::Files>>(move |query| {
-        let files::Query::List { path, at, .. } = &query else {
-            return chain.query(files::PROGRAM, &query);
-        };
-        if path != "/home/dev" {
-            return chain.query(files::PROGRAM, &query);
-        }
-        let asked = {
-            let mut seen = seen.borrow_mut();
-            seen.push(at.is_some());
-            seen.len()
-        };
-        match asked {
-            1 => match chain.query(files::PROGRAM, &query)? {
-                files::Reply::Listing {
-                    snapshot,
-                    mut entries,
-                } => {
-                    entries.items.truncate(1);
-                    entries.next = Some(vec![0]);
-                    Ok(files::Reply::Listing { snapshot, entries })
-                }
-                other => Ok(other),
-            },
-            2 => Err(Error::new(
-                files::code::NOT_FOUND,
-                "tree 00 is pruned on this node; an archival node keeps history",
-            )),
-            _ => chain.query(files::PROGRAM, &query),
-        }
-    });
     open_home(&mut cx);
-    assert!(
-        shows(&cx, "docs") && shows(&cx, "notes.txt"),
-        "{:?}",
-        cx.texts()
+    let node = cx.host().stand::<files::Files>();
+    let (asked, renders) = (
+        cx.host().requests::<Ask<files::Files>>().len(),
+        cx.renders(),
     );
-    assert!(cx.find("files-folder-refused").is_none());
-    assert_eq!(lists.borrow()[..3], [false, true, false]);
+    let write = |path: &str| {
+        let change = put(&net, path, b"another");
+        commit(&net, net.me(), "Another", vec![change]);
+    };
+    write("/shared/other.txt");
+    write("/home/dev/docs/deep.txt");
+    node.moved();
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<Ask<files::Files>>().len(), asked);
+    assert_eq!(
+        cx.renders(),
+        renders + 1,
+        "docs holds one more, and no more"
+    );
+    write("/home/dev/docs/deep.txt");
+    node.moved();
+    cx.run_until_parked();
+    assert_eq!(cx.renders(), renders + 1, "nothing listed here moved");
+    write("/home/dev/newest.txt");
+    node.moved();
+    cx.run_until_parked();
+    assert!(shows(&cx, "newest.txt"), "{:?}", cx.texts());
 }
 
 // An .html file opens as its page, and Code shows what it is written as.

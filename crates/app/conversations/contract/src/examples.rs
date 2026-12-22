@@ -492,6 +492,16 @@ pub(crate) fn roots() -> Query {
     }
 }
 
+pub(crate) fn roots_between() -> Query {
+    Query::RootsBetween {
+        at: Address::of(room()),
+        viewer: me(),
+        from: 1,
+        before: Some(42),
+        limit: 20,
+    }
+}
+
 pub(crate) fn around() -> Query {
     Query::MessagesAround {
         resource: room(),
@@ -749,6 +759,12 @@ pub(crate) fn heads() -> Query {
 
 pub(crate) fn newest() -> Query {
     Query::Newest {
+        resources: vec![room(), sealed_room()],
+    }
+}
+
+pub(crate) fn spoken_at() -> Query {
+    Query::SpokenAt {
         resources: vec![room(), sealed_room()],
     }
 }

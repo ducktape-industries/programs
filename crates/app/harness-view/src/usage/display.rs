@@ -1336,11 +1336,13 @@ pub(crate) fn calls(
     if let Some(status) = waiting("usage-calls", &state.calls, cx, theme, ladder) {
         return body.child(status).into_any_element();
     }
+    let filter = state.filter.as_ref();
+    let range = filter.map(|filter| filter.interval).or(state.interval);
     let calls = state
         .calls
         .ready()
-        .filter(|calls| calls.agent == agent)
-        .filter(|calls| calls.filter == state.filter);
+        .filter(|calls| calls.of.agent == agent)
+        .filter(|calls| Some(calls.of.interval) == range);
     let Some(calls) = calls else {
         return body
             .child(design::spinner_after(
@@ -1350,7 +1352,7 @@ pub(crate) fn calls(
             ))
             .into_any_element();
     };
-    let rows: Vec<_> = view::keyed(&calls.records, |record| {
+    let rows: Vec<_> = view::keyed(calls.shown(filter), |record| {
         format!("usage-call-{}", record.event)
     })
     .map(|(id, record)| call_row(view, id, record, cx, theme, ladder))

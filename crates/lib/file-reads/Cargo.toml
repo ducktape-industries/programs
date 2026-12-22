@@ -1,0 +1,9 @@
+[package]
+name = "file-reads"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+files-contract = { path = "../../app/files/contract" }
+view = { path = "../../sdk/view" }

@@ -4,7 +4,7 @@
 //! sheet on screen before it leaves a page. Files' links are here too:
 //! the one a row's menu copies ([`link`]) and how one opened is read back
 //! ([`Files::open_link`]).
-use files_contract::Node;
+use files_contract::NodeRow;
 use view::design::Pages;
 use view::prelude::*;
 
@@ -55,7 +55,7 @@ impl Files {
             .entries
             .iter()
             .find(|entry| entry.path == *path)?;
-        matches!(listed.node, Node::Symlink { .. }).then(|| path.clone())
+        matches!(listed.node, NodeRow::Symlink { .. }).then(|| path.clone())
     }
 
     fn open_route(&mut self, route: Route, cx: &mut Context<Self>) {

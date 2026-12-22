@@ -22,14 +22,6 @@ fn a_turn_says_which_model_call_it_waits_on() {
     let (cx, _) = opened(Net::default());
     assert!(cx.has_text(WAITING), "{:?}", cx.texts());
     assert!(!cx.has_text(LOST), "{:?}", cx.texts());
-    let asked = cx.host().requests::<Query<model::Model>>();
-    let every_call = |query: &model::Query| {
-        matches!(
-            query,
-            model::Query::Calls { .. } | model::Query::Queued { .. }
-        )
-    };
-    assert!(!asked.iter().any(every_call), "its own alone: {asked:?}");
 }
 
 #[test]
@@ -65,20 +57,13 @@ fn another_threads_reply_is_not_this_ones_wait() {
 #[test]
 fn a_turn_no_request_is_open_for_says_so_and_a_write_to_its_row_reads_the_waits_again() {
     let (mut cx, shared) = opened(Net::default());
-    let changes = cx.host().stream::<Changes<harness::Harness>>();
+    let changes = cx.host().stand::<harness::Harness>();
     shared.borrow_mut().pending.clear();
-    cx.host()
-        .stream::<Changes<model::Model>>()
-        .send(Some(Change {
-            height: 10,
-            keys: Vec::new(),
-        }));
+    cx.host().stand::<model::Model>().moved();
     cx.run_until_parked();
     assert!(cx.has_text(WAITING), "{:?}", cx.texts());
-    changes.send(Some(Change {
-        height: 11,
-        keys: vec![Written::Thread(7).key()],
-    }));
+    shared.borrow_mut().threads[0].last_time += 1;
+    changes.moved();
     cx.run_until_parked();
     assert!(cx.has_text(LOST), "{:?}", cx.texts());
     assert!(!cx.has_text(WAITING), "{:?}", cx.texts());

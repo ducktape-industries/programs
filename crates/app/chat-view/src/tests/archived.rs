@@ -27,10 +27,6 @@ fn desk(rooms: Vec<ChannelInfo>) -> (TestAppContext, Entity<Chat>) {
     (cx, view)
 }
 
-fn archiving(id: &str) -> Vec<Vec<u8>> {
-    vec![chat::tables::CHANNELS.key(&id.to_owned())]
-}
-
 fn listed(view: &Entity<Chat>) -> Vec<String> {
     view.read(|chat| chat.room_list().ids())
 }
@@ -56,19 +52,18 @@ fn an_archived_channel_is_listed_in_neither_tree() {
 }
 
 #[test]
-fn archiving_hides_a_room_as_its_block_lands_and_unarchiving_brings_it_back() {
+fn archiving_hides_a_room_and_unarchiving_brings_it_back() {
     let general = channel("general", "General", 3);
     let other = channel("other", "Other", 0);
     let (mut cx, view) = desk(vec![general.clone(), other.clone()]);
-    let changes = cx.host().stream::<Changes<::chat::Chat>>();
     assert!(cx.find("chat-sidebar-channel-other").is_some());
     answer(&cx, vec![general.clone(), archived(other.clone())]);
-    changes.send(block(4, archiving("other")));
+    cx.host().stand::<::chat::Chat>().moved();
     cx.run_until_parked();
     assert!(cx.find("chat-sidebar-channel-other").is_none());
     assert_eq!(listed(&view), ["general"]);
     answer(&cx, vec![general, other]);
-    changes.send(block(5, archiving("other")));
+    cx.host().stand::<::chat::Chat>().moved();
     cx.run_until_parked();
     assert!(cx.find("chat-sidebar-channel-other").is_some());
     assert_eq!(listed(&view), ["general", "other"]);
@@ -83,13 +78,12 @@ fn the_open_room_archived_stays_open_and_leaves_the_list() {
         channel("dm-7-8", "dm", 1),
     ];
     let (mut cx, view) = desk(rooms.clone());
-    let changes = cx.host().stream::<Changes<::chat::Chat>>();
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
     let mut gone = rooms;
     gone[1].channel.archived = true;
     answer(&cx, gone);
-    changes.send(block(4, archiving("general")));
+    cx.host().stand::<::chat::Chat>().moved();
     cx.run_until_parked();
     view.read(|chat| assert_eq!(chat.room.as_ref().unwrap().id, "general"));
     assert!(cx.find("chat-room-archived").is_some());

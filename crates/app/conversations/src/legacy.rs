@@ -2,13 +2,28 @@
 //! account's leaves stand on until one of its devices founds its group in identity, and only while
 //! identity counts no departure for it. Frozen rows, read here and never written again.
 use ::program::{Error, ProgramId, QueryCtx, wrong_state};
-pub(crate) use conversations_contract::{ACCOUNT_KEYS, ACCOUNT_UPLOADS, AccountKey, SWEPT};
+pub(crate) use conversations_contract::AccountKey;
 use std::collections::BTreeMap;
+
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use mls_groups::{Asked, Group, Offers, Registry};
 
+use store::{Item, Map};
+
 use crate::AccountNumber;
 use crate::state::{ARCHIVE_CHAINS, DEVICE_GENERATIONS};
+
+pub const ACCOUNT_KEYS: Map<(String, AccountNumber), AccountKey> = Map::new("mls-account-key/");
+pub const ACCOUNT_UPLOADS: Map<(String, AccountNumber, u64), (u64, Vec<u8>)> =
+    Map::new("mls-account-upload/");
+pub const SWEPT: Item<Swept> = Item::new("mls-swept");
+
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Swept {
+    pub seq: u64,
+    pub after_room: Option<String>,
+}
 
 pub(crate) struct Legacy;
 

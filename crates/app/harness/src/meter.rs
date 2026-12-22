@@ -1,10 +1,14 @@
 //! Tokens each conversation spent per UTC hour, added as each usage record is saved.
 use crate::{PageRequest, PageResponse, Usage, UsageKind, UsageRecord};
-pub(crate) use harness_contract::{HOURS, MeterRow};
+pub(crate) use harness_contract::MeterRow;
 
 use program::{Error, ExecCtx, QueryCtx};
 
+use store::Map;
+
 const HOUR_MS: u64 = 3_600_000;
+
+pub(crate) const HOURS: Map<(u64, u64, u64), Usage> = Map::new("meter/");
 
 fn spent(kind: &UsageKind) -> Option<&Usage> {
     match kind {

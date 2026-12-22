@@ -5,7 +5,7 @@ use view::prelude::*;
 
 use files_contract::BlobId;
 
-use crate::state::{Opened, Route, parent_of};
+use crate::state::{Folder, Opened, Route, parent_of};
 use crate::{Files, queries};
 
 const SETTLED: &str = "screens-settled";
@@ -21,15 +21,24 @@ impl Files {
 
     fn read(&mut self, all: bool, cx: &mut Context<Self>) {
         let page = self.page().clone();
-        if all
-            || page == Route::History
-            || matches!(*self.history, Loadable::Idle | Loadable::Failed(_))
-        {
-            self.read_history(cx);
+        match page {
+            Route::Places | Route::History | Route::Snapshot(_) => {
+                self.folder.rest();
+                self.file.rest();
+                self.read_history(cx);
+            }
+            Route::Folder(_) => {
+                self.history.rest();
+                self.names.rest();
+                self.file.rest();
+            }
+            Route::File(_) => {
+                self.history.rest();
+                self.names.rest();
+            }
         }
-        if matches!(self.roots, Loadable::Idle | Loadable::Failed(_)) {
-            let read = queries::roots(cx.host());
-            cx.load(self, read, |view| &mut view.roots);
+        if matches!(*self.roots, Loadable::Idle | Loadable::Failed(_)) {
+            self.read_roots(cx);
         }
         match page {
             Route::Places | Route::History => {}
@@ -46,6 +55,15 @@ impl Files {
         }
     }
 
+    fn read_roots(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |view| &mut view.roots,
+            |_, reading| queries::roots(reading.host()),
+            Self::read_roots,
+        );
+    }
+
     fn read_folder(&mut self, path: String, moved: bool, cx: &mut Context<Self>) {
         let clear = self.clear_to(&path);
         let another = match self.folder.ready() {
@@ -55,10 +73,19 @@ impl Files {
         if another {
             *self.folder = Loadable::Idle;
         }
-        cx.reread(
+        cx.reread_showing(
             self,
             |view| &mut view.folder,
-            |view, cx| queries::folder(cx.host(), path, clear, view.reader.account, view.device()),
+            |view| {
+                let slot = &view.folder;
+                let drawn = slot.ready().map(Folder::drawn);
+                let refused = (slot.failed().cloned(), slot.refused().cloned());
+                (slot.is_idle(), drawn, refused)
+            },
+            |view, reading| {
+                let (reader, device) = (view.reader.account, view.device());
+                queries::folder(reading.host(), path, clear, reader, device)
+            },
             Self::reread_folder,
         );
     }
@@ -84,10 +111,10 @@ impl Files {
         cx.reread(
             self,
             |view| &mut view.file,
-            move |view, cx| {
+            move |view, reading| {
                 let device = view.device();
                 queries::file(
-                    cx.host(),
+                    reading.host(),
                     (path, clear),
                     view.reader.account,
                     kept,
@@ -110,10 +137,10 @@ impl Files {
         cx.reread(
             self,
             |view| &mut view.history,
-            |_, cx| queries::history(cx.host()),
+            |_, reading| queries::history(reading.host()),
             Self::read_history,
         );
-        if self.names.is_idle() {
+        if self.names.rests() {
             self.read_names(cx);
         }
     }
@@ -125,7 +152,7 @@ impl Files {
         self.snapshot = Loadable::Idle;
         let read = queries::snapshot(cx.host(), id);
         cx.load(self, read, |view| &mut view.snapshot);
-        if self.names.is_idle() {
+        if self.names.rests() {
             self.read_names(cx);
         }
     }
@@ -134,7 +161,7 @@ impl Files {
         cx.reread(
             self,
             |view| &mut view.names,
-            |_, cx| queries::names(cx.host()),
+            |_, reading| queries::names(reading.host()),
             Self::read_names,
         );
     }
@@ -146,7 +173,7 @@ impl Files {
         cx.reread(
             self,
             |view| &mut view.reader.name,
-            move |_, cx| queries::name(cx.host(), account),
+            move |_, reading| queries::name(reading.host(), account),
             Self::read_reader,
         );
     }

@@ -186,18 +186,3 @@ fn an_offer_lists_on_both_sides_and_a_remove_drops_it_from_both() {
     assert_eq!(secret(&host, ALICE, "deploy"), None);
     assert_eq!(names(&host, ALICE), ["signing"]);
 }
-
-#[test]
-fn a_write_touches_the_owner_of_the_secret_and_the_accounts_it_is_offered_to() {
-    let host = MockHost::default();
-    create(&host, ALICE, "deploy").unwrap();
-    let offer = Op::Offer {
-        name: "deploy".into(),
-        accounts: vec![BOB],
-    };
-    send(&host, ALICE, offer).unwrap();
-    let keys: Vec<Vec<u8>> = host.borrow().state.keys().cloned().collect();
-    assert!(touches_account(ALICE, &keys));
-    assert!(touches_account(BOB, &keys));
-    assert!(!touches_account(CAROL, &keys));
-}

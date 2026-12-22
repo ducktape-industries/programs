@@ -116,7 +116,7 @@ fn rooms(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) ->
     }
     let list = chat.room_list();
     let count = |rows: usize| (rows > 0).then(|| rows.to_string());
-    let loading = matches!(chat.channels, Loadable::Idle | Loadable::Loading(_));
+    let loading = matches!(*chat.channels, Loadable::Idle | Loadable::Loading(_));
     // the empty state says the network holds no channel: keyed on every room, the ones left out
     // of the list too
     let mut every = chat.channels.ready().into_iter().flatten();

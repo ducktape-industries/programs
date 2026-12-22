@@ -6,7 +6,11 @@ mod tests;
 
 use program::tools::Tools;
 use program::{AccountNumber, Error, ExecCtx, Program, QueryCtx, invalid};
+use store::{Item, Map};
 pub use tally_contract::*;
+
+const TOTAL: Item<u64> = Item::new("total");
+const ADDED: Map<AccountNumber, u64> = Map::new("added/");
 
 pub struct Tally;
 

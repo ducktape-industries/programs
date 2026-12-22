@@ -1,8 +1,6 @@
 //! The reads a view makes of chat: the roster and the links its users of other networks come over
 //! into [`Names`], a channel's roots into one page. Each takes the asker (`|ask| host.query(ask)` in a view), so
 //! this crate links no view runtime. Names are display text, not identity.
-pub use crate::roster::Accounts;
-use crate::tables::{HEADS, LISTENING, MESSAGES, POSTED_IN, REACTIONS, REPLIES, ROOTS, SAVED};
 use crate::{
     Address, Kind, LinkId, MsgRow, Name, PageRequest, PageResponse, Principal, Profile, Resource,
     ask, is_foreign,
@@ -10,7 +8,6 @@ use crate::{
 use ::program::Error;
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
-use store::KeyCodec;
 
 pub async fn roster<F, G>(
     accounts: impl Fn(identity_contract::ask::List) -> F,
@@ -20,7 +17,23 @@ where
     F: Future<Output = Result<PageResponse<identity_contract::Account>, Error>>,
     G: Future<Output = Result<Option<crosspond_contract::Link>, Error>>,
 {
-    Ok(Accounts::read(accounts, link, None).await?.names())
+    let mut rows = Vec::new();
+    let mut after = None;
+    loop {
+        let page = accounts(identity_contract::ask::List {
+            page: PageRequest {
+                after,
+                ..PageRequest::every()
+            },
+        })
+        .await?;
+        rows.extend(page.items);
+        after = page.next;
+        if after.is_none() {
+            break;
+        }
+    }
+    named(rows, link).await
 }
 
 pub async fn named<G>(
@@ -30,7 +43,14 @@ pub async fn named<G>(
 where
     G: Future<Output = Result<Option<crosspond_contract::Link>, Error>>,
 {
-    Ok(Accounts::of(accounts).linked(link).await?.names())
+    let names = Names::from_accounts(accounts);
+    let mut links = BTreeMap::new();
+    for held in names.links() {
+        if let Some(row) = link(crosspond_contract::ask::Link { link: held }).await? {
+            links.insert(held, row.name);
+        }
+    }
+    Ok(names.with_links(&links))
 }
 
 pub async fn roots<F: Future<Output = Result<PageResponse<MsgRow>, Error>>>(
@@ -308,23 +328,6 @@ impl Stored {
     pub fn current_program<'a>(&'a self, program: &'a str) -> &'a str {
         self.now.get(program).map_or(program, String::as_str)
     }
-
-    fn current(&self, resource: Resource) -> Resource {
-        match self.now.get(&resource.program) {
-            Some(now) => Resource::new(now, &resource.kind, &resource.id),
-            None => resource,
-        }
-    }
-
-    fn current_key(&self, key: String) -> String {
-        let Some((program, rest)) = key.split_once(' ') else {
-            return key;
-        };
-        match self.now.get(program) {
-            Some(now) => format!("{now} {rest}"),
-            None => key,
-        }
-    }
 }
 
 pub async fn stored<F: Future<Output = Result<PageResponse<(String, Name)>, Error>>>(
@@ -347,137 +350,6 @@ pub async fn stored<F: Future<Output = Result<PageResponse<(String, Name)>, Erro
         }
     }
     Ok(Stored::of(names))
-}
-
-pub fn heads_written<'a>(
-    keys: impl IntoIterator<Item = &'a Vec<u8>>,
-    stored: &Stored,
-) -> BTreeSet<Resource> {
-    resources_under(HEADS.key(&()), keys, stored)
-}
-
-pub fn listening_written<'a>(
-    keys: impl IntoIterator<Item = &'a Vec<u8>>,
-    account: u64,
-    stored: &Stored,
-) -> BTreeSet<Resource> {
-    resources_under(LISTENING.key(&account), keys, stored)
-}
-
-pub fn posted_in_written<'a>(
-    keys: impl IntoIterator<Item = &'a Vec<u8>>,
-    account: u64,
-    stored: &Stored,
-) -> BTreeSet<Resource> {
-    resources_under(POSTED_IN.key(&account), keys, stored)
-}
-
-pub fn saves_written<'a>(
-    keys: impl IntoIterator<Item = &'a Vec<u8>>,
-    account: u64,
-    stored: &Stored,
-) -> Vec<(u64, Resource, u64)> {
-    let table = SAVED.key(&account);
-    keys.into_iter()
-        .filter_map(|key| {
-            let mut rest = key.strip_prefix(table.as_slice())?;
-            let (newest, root_key, seq) =
-                <(u64, String, u64)>::decode_key(&mut rest).filter(|_| rest.is_empty())?;
-            let resource = stored.current(Resource::of_key(&root_key)?);
-            Some((crate::state::newest_first(newest), resource, seq))
-        })
-        .collect()
-}
-
-pub fn rows_written<'a>(
-    keys: impl IntoIterator<Item = &'a Vec<u8>>,
-    stored: &Stored,
-) -> BTreeSet<(String, u64)> {
-    let tables = [MESSAGES.key(&()), REACTIONS.key(&())];
-    keys.into_iter()
-        .filter_map(|key| {
-            let mut rest = tables
-                .iter()
-                .find_map(|table| key.strip_prefix(table.as_slice()))?;
-            let root_key = String::decode_key(&mut rest)?;
-            Some((stored.current_key(root_key), u64::decode_key(&mut rest)?))
-        })
-        .collect()
-}
-
-fn resources_under<'a>(
-    table: Vec<u8>,
-    keys: impl IntoIterator<Item = &'a Vec<u8>>,
-    stored: &Stored,
-) -> BTreeSet<Resource> {
-    keys.into_iter()
-        .filter_map(|key| {
-            let mut rest = key.strip_prefix(table.as_slice())?;
-            let root_key = String::decode_key(&mut rest).filter(|_| rest.is_empty())?;
-            Some(stored.current(Resource::of_key(&root_key)?))
-        })
-        .collect()
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Written {
-    pub seqs: BTreeSet<u64>,
-    pub roots: bool,
-    pub replies: BTreeSet<(u64, u64)>,
-}
-
-impl Written {
-    pub fn merge(&mut self, other: Written) {
-        self.seqs.extend(other.seqs);
-        self.roots |= other.roots;
-        self.replies.extend(other.replies);
-    }
-}
-
-pub fn messages_written<'a>(
-    keys: impl IntoIterator<Item = &'a Vec<u8>>,
-    at: &crate::Address,
-    stored: &Stored,
-) -> Written {
-    let at = stored.address(at);
-    let (place, resource) = (at.root_key(), at.resource.key());
-    let rows = [MESSAGES.key(&place), REACTIONS.key(&resource)];
-    let (roots, replies) = (ROOTS.key(&place), REPLIES.key(&resource));
-    let mut written = Written::default();
-    for key in keys {
-        let row = rows
-            .iter()
-            .find_map(|table| key.strip_prefix(table.as_slice()));
-        if let Some(mut rest) = row {
-            written.seqs.extend(u64::decode_key(&mut rest));
-        } else if key.starts_with(&roots) {
-            written.roots = true;
-        } else if let Some(mut rest) = key.strip_prefix(replies.as_slice()) {
-            written.replies.extend(<(u64, u64)>::decode_key(&mut rest));
-        }
-    }
-    written
-}
-
-pub fn parts_written(
-    keys: &[Vec<u8>],
-    resource: &Resource,
-    stored: &Stored,
-) -> Vec<Vec<crate::Part>> {
-    let at = stored.resource(resource).key();
-    let mut parts: Vec<Vec<crate::Part>> = Vec::new();
-    for key in keys {
-        let Ok((root_key, anchor)) = crate::state::PART_HEADS.key_of(key) else {
-            continue;
-        };
-        let anchor = (root_key == at)
-            .then(|| crate::address::anchor_of(&anchor))
-            .flatten();
-        if let Some(anchor) = anchor.filter(|anchor| !parts.contains(anchor)) {
-            parts.push(anchor);
-        }
-    }
-    parts
 }
 
 #[cfg(test)]

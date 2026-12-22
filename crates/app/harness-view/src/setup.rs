@@ -173,9 +173,8 @@ impl Agents {
         match self.setup_draft.press(press) {
             Then::Stay => {}
             Then::Opened => {
-                let host = cx.host();
                 self.read_providers(cx);
-                let named = read::every_room(host, self.rooms.clone());
+                let named = read::every_room(cx.host(), self.rooms.clone());
                 cx.land(named, |_, named, cx| match named {
                     Ok(()) => cx.notify(),
                     Err(refusal) => cx.log_refused("chat's rooms", &refusal),

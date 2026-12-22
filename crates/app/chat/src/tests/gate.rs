@@ -219,3 +219,8 @@ fn a_rooms_owner_deletes_anothers_message_through_chat_and_no_one_else_does() {
     };
     assert!(row.deleted);
 }
+
+#[test]
+fn ownership_knows_a_room_by_the_key_it_always_had() {
+    assert_eq!(crate::owned_key("general"), b"channel/general\0\0");
+}

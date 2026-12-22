@@ -119,3 +119,8 @@ fn a_resource_its_program_does_not_name_takes_no_post() {
         Err(code::NOT_FOUND.to_owned())
     );
 }
+
+#[test]
+fn ownership_knows_a_message_by_the_key_it_always_had() {
+    assert_eq!(crate::owned_key("m1"), b"message-id/m1\0\0");
+}

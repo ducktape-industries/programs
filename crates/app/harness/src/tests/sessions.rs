@@ -280,3 +280,93 @@ fn session_rows_answer_a_list_as_sessions_do_with_what_is_bound_and_failing() {
         "in the order named, a closed one bound nowhere, one that is not there left out"
     );
 }
+
+fn numbers(world: &World, status: SessionStatus, request: PageRequest) -> PageRows<u64> {
+    let asked = Query::SessionNumbers {
+        agent: world.agent,
+        status,
+        page: request,
+    };
+    let Reply::SessionNumbers(page) = world.chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("session numbers answer as a page")
+    };
+    page
+}
+
+fn conversing(world: &World) -> Conversing {
+    let asked = Query::Conversing { agent: world.agent };
+    let Reply::Conversing(now) = world.chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("what an agent's conversations are doing answers as one")
+    };
+    now
+}
+
+fn conversations_opened(world: &World) -> u64 {
+    let asked = Query::ConversationsOpened { agent: world.agent };
+    let Reply::ConversationsOpened(opened) = world.chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("conversations opened answer as a count")
+    };
+    opened
+}
+
+#[test]
+fn the_numbers_of_a_status_are_the_sessions_it_pages_and_what_they_do_is_counted_apart() {
+    let world = world();
+    let nothing = Conversing {
+        open: 0,
+        asking: Vec::new(),
+        newest: None,
+        last_time: None,
+    };
+    assert_eq!(conversing(&world), nothing);
+    assert_eq!(conversations_opened(&world), 0);
+    let asking = world.opened("m1", "hello", Some(WINDOW));
+    let (idle, closed) = (bind(&world, "a"), bind(&world, "b"));
+    close(&world, closed);
+    let all = [
+        SessionStatus::Live,
+        SessionStatus::Running,
+        SessionStatus::Stuck,
+        SessionStatus::Idle,
+        SessionStatus::Closed,
+        SessionStatus::All,
+    ];
+    for status in all {
+        let mut after = None;
+        loop {
+            let request = PageRequest::resume(after, 2);
+            let sessions = page(&world, Some(status), request.clone());
+            let listed: Vec<u64> = sessions.items.iter().map(|each| each.row.id).collect();
+            let read = numbers(&world, status, request);
+            assert_eq!((read.items, &read.next), (listed, &sessions.next));
+            after = sessions.next;
+            if after.is_none() {
+                break;
+            }
+        }
+    }
+    let now = conversing(&world);
+    let last_time = [asking, idle, closed]
+        .into_iter()
+        .map(|thread| row(&world, thread).last_time);
+    assert_eq!(
+        now,
+        Conversing {
+            open: 2,
+            asking: vec![asking],
+            newest: Some(closed),
+            last_time: last_time.max(),
+        }
+    );
+    assert_eq!(conversations_opened(&world), 3);
+    let host = world.chain.host(PROGRAM);
+    let kept = crate::state::OPENED.key(&world.agent);
+    host.borrow_mut().state.remove(&kept);
+    assert_eq!(
+        conversations_opened(&world),
+        3,
+        "those opened before the count was kept"
+    );
+    bind(&world, "c");
+    assert_eq!(conversations_opened(&world), 4, "and one opened after them");
+}

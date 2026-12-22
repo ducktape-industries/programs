@@ -191,6 +191,16 @@ impl Program for Files {
             Query::Diff { from, to, prefix } => {
                 Ok(Reply::Diff(queries::diff(ctx, &from, &to, &prefix)?))
             }
+            Query::Entries { paths } => Ok(Reply::Entries(queries::entries(ctx, &paths)?)),
+            Query::Folder { path, page } => Ok(Reply::Rows(queries::folder(ctx, &path, &page)?)),
+            Query::WithExtension { extension, page } => {
+                let (_, found) = crate::extensions::find(ctx, &extension, &page)?;
+                Ok(Reply::Rows(queries::rows(found)))
+            }
+            Query::Spans { file, offset, len } => Ok(Reply::Spans(crate::objects::spans(
+                ctx, &file, offset, len,
+            )?)),
+            Query::LastChange { path } => Ok(Reply::LastChange(queries::last_change(ctx, &path)?)),
             Query::ChangedSince { path, snapshot } => Ok(Reply::ChangedSince(
                 queries::changed_since(ctx, &path, &snapshot)?,
             )),

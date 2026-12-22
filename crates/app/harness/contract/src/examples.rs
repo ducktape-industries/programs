@@ -723,6 +723,10 @@ pub(crate) fn standing_of() -> Query {
     }
 }
 
+pub(crate) fn agents() -> Query {
+    Query::Agents { page: page() }
+}
+
 pub(crate) fn standing_at() -> Query {
     Query::StandingAt {
         links: vec!["duck://example-0a1b2c3d/@ducktape-industries/task/1777".into()],
@@ -756,5 +760,32 @@ pub(crate) fn usage_sums() -> Query {
         }],
         spreads: None,
         page: page(),
+    }
+}
+
+pub(crate) fn conversing() -> Query {
+    Query::Conversing { agent: 21 }
+}
+
+pub(crate) fn conversations_opened() -> Query {
+    Query::ConversationsOpened { agent: 21 }
+}
+
+pub(crate) fn session_numbers() -> Query {
+    Query::SessionNumbers {
+        agent: 21,
+        status: crate::SessionStatus::Live,
+        page: page(),
+    }
+}
+
+pub(crate) fn usage_names() -> Query {
+    Query::UsageNames {
+        agent: 21,
+        from: 1_797_897_600_000,
+        to: 1_797_901_200_000,
+        facets: crate::UsageFacets::Tools,
+        after: None,
+        limit: None,
     }
 }

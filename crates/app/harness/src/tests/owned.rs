@@ -179,3 +179,9 @@ fn adopts_owners(mut world: World) {
     assert_eq!(refused.code, code::UNAUTHORIZED);
     chain.submit(signed(ADA), &id, &new).unwrap();
 }
+
+#[test]
+fn ownership_knows_an_agents_conversations_by_the_key_they_always_had() {
+    let kept = [b"conversations/".as_slice(), &8u64.to_be_bytes()].concat();
+    assert_eq!(crate::owned_key(8), kept);
+}

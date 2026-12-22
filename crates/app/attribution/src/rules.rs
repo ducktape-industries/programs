@@ -7,13 +7,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use ::program::{Error, ExecCtx, QueryCtx, Range, Reply, invalid, stale, unexpected_reply};
 
 use identity_contract::{Kind as Account, Profile, Standing};
-use notifications_contract::tables::{LIVE_NOTICES, NOTICES, RECEIVED, newest_first};
+use notifications_contract::tables::{NOTICES, RECEIVED};
 use programs_contract::renames::Renames;
 
 use crate::reader::Reader;
 use crate::state::{
-    CHANGES, FOLLOWS, LIVE, LIVE_WALK, NOTICE_WALK, NOTICES_SINCE, OBJECTS, OF, ObjectKey,
-    REGISTERED, SEQ, TO, Walk,
+    CHANGES, FOLLOWS, LIVE, LIVE_NOTICES, LIVE_WALK, NOTICE_WALK, NOTICES_SINCE, OBJECTS, OF,
+    ObjectKey, REGISTERED, SEQ, TO, Walk, newest_first,
 };
 use crate::{
     AccountNumber, Actor, Change, Kind, Notice, PageRequest, PageResponse, ProgramId, Reason,
@@ -604,7 +604,7 @@ pub(crate) fn changes_to_after(
         Some(_) => page.clone(),
         None => PageRequest {
             after: Some(::abi::encode(&::store::Cursor {
-                height: ctx.env().height,
+                pin: 0,
                 scope: TO.key(&recipient),
                 after: TO.key(&(recipient, after)),
             })),
@@ -651,7 +651,7 @@ pub(crate) fn notices(
         Some(_) => page.clone(),
         None => PageRequest {
             after: Some(::abi::encode(&::store::Cursor {
-                height: ctx.env().height,
+                pin: 0,
                 scope: NOTICES.key(&recipient),
                 after: NOTICES.key(&(recipient, after)),
             })),

@@ -127,7 +127,6 @@ impl Sketches {
             return;
         };
         e.cancel();
-        e.watch = None;
         e.jump = None;
         e.history = Default::default();
         e.notice = None;

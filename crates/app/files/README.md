@@ -96,7 +96,9 @@ read it from the head, where its objects stay held, when no link is on the way.
 `ChangedSince { path, snapshot }` answers by those same rows the newest commit after a
 snapshot that changed the path, something below it or a folder above it, or null: how
 anyone who read a path knows whether what it read still stands (a put of the same bytes
-counts, and no link is followed). A read follows symlinks: a target is
+counts, and no link is followed). `LastChange { path }` answers the commit since which a path
+stands as it does, the oldest recorded one when no recorded commit changed it: a base for a
+commit to that path, and an answer no commit elsewhere moves. A read follows symlinks: a target is
 absolute or relative to the link's folder, and a path follows at most 40 links, so a
 loop is refused. Stat, list and read answer what a path reaches, at its real path; a
 link that reaches nothing stats as itself and reads as `not_found`. A grep page (`Grep`, `GrepAny`) ends at its limit of hits, inside
@@ -106,10 +108,15 @@ prefix whose folders run through a link is read where they lead, its last part k
 written (so a trailing `/` follows a link it names), and a walk lists a link it meets
 without following it, so a folder moved with a link left at its old
 path keeps its old links working; a diff folds the recorded `diff/` rows,
-where a removed or moved folder is one entry. `files-view` browses it: a folder at the
-head (read at its first page's snapshot, and again from the head when a later page of it
-answers pruned), a file read as its object's blobs (the object `Stat` names, then its
-chunks by blob id, which never change; its first 64 KiB, or all of it where it draws as a
+where a removed or moved folder is one entry. What a screen keeps up to date
+it asks as rows (`Entries` for paths, `Folder` for a folder, `WithExtension` for a kind of
+file): they name no snapshot and no tree, so a commit elsewhere moves none of them, and a
+folder's page goes on by name whatever was committed since the page before it. A file's bytes
+are read by `Spans`, which says which blobs hold the range asked, so a reader counts no chunks.
+The blob a file's id names is a `FileObj` (kind `file`), which `ducktape blob read` decodes with no
+query, so its form is wire and only grows by a kind beside it. `files-view` browses it: a folder at the
+head, a file by the blobs its `Spans` name (which never change; its first 64 KiB, or all of
+it where it draws as a
 picture or a `.schema` record, read once while its content stays the same), a file's text (a
 `.md` file drawn as its document by the SDK's `markdown`, its relative links opening the
 files they name and its `mermaid` and `spec` blocks drawn by `fence-view` as the diagram and the
@@ -126,8 +133,8 @@ file may be narrowed to the writers its maker names: files-view sends its guard 
 one bulk, so the path is never there without it. Its notifier names the places Files starts from to the sidebar
 (`notify.lists`), and titles each path the sidebar asks about (`notify.titles`): a place as it
 lists it, an `.html` or `.htm` page by its `<title>` as the first 64 KiB the view reads of a file
-hold it, anything else by its name. It reads them again each time `files` writes, so a page
-rewritten at the same path is titled anew.
+hold it, anything else by its name. It keeps those answers standing, so a page
+rewritten at the same path is titled anew and a commit elsewhere reads nothing.
 
 ## The limit on a new file
 

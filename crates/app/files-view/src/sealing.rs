@@ -3,7 +3,7 @@
 //! leave it, and the presses that set the device up, add waiting devices and seal a folder.
 use std::sync::Arc;
 
-use files_contract::{BlobId, Change, EntryInfo, Layout, Node, SealedState};
+use files_contract::{BlobId, Change, EntryRow, Layout, NodeRow, SealedState};
 use ownership_contract::{Party, PolicyId};
 use policy_view::Holdings;
 use view::design::{Ladder, space};
@@ -117,16 +117,16 @@ async fn waiting(host: &Host, sealed: &SealedState) -> Result<Stands, Error> {
     )
 }
 
-fn shown(path: &str, named: &Named) -> EntryInfo {
+fn shown(path: &str, named: &Named) -> EntryRow {
     let node = match &named.entry.node {
-        Node::File { file, size, exec } => Node::File {
+        NodeRow::File { file, size, exec } => NodeRow::File {
             file: *file,
             size: sealed::crypt::plain_size(*size).unwrap_or_default(),
             exec: *exec,
         },
         other => other.clone(),
     };
-    EntryInfo {
+    EntryRow {
         path: format!("{}/{}", path.trim_end_matches('/'), named.name),
         node,
         meta: Default::default(),
@@ -134,8 +134,8 @@ fn shown(path: &str, named: &Named) -> EntryInfo {
 }
 
 pub(crate) struct Listed {
-    pub(crate) snapshot: Option<BlobId>,
-    pub(crate) entries: Vec<EntryInfo>,
+    pub(crate) base: Option<BlobId>,
+    pub(crate) entries: Vec<EntryRow>,
     pub(crate) seal: Seal,
 }
 
@@ -146,7 +146,7 @@ pub(crate) async fn folder(
     path: &str,
 ) -> Result<Listed, Error> {
     let closed = |stands| Listed {
-        snapshot: None,
+        base: None,
         entries: Vec::new(),
         seal: Seal {
             folder: sealed.folder().to_owned(),
@@ -159,9 +159,11 @@ pub(crate) async fn folder(
         Ok(writing) => writing,
         Err(stands) => return Ok(closed(stands)),
     };
-    let (snapshot, named) = writing.list(host, &below(sealed.folder(), path)).await?;
-    let mut entries: Vec<EntryInfo> = named.iter().map(|named| shown(path, named)).collect();
-    entries.sort_by_key(|entry| !matches!(entry.node, Node::Dir { .. }));
+    let below = below(sealed.folder(), path);
+    let base = crate::queries::base(host, &writing.path(&below)?).await?;
+    let named = writing.list(host, &below).await?;
+    let mut entries: Vec<EntryRow> = named.iter().map(|named| shown(path, named)).collect();
+    entries.sort_by_key(|entry| !matches!(entry.node, NodeRow::Dir { .. }));
     let stands = match sealed {
         Protection::Personal(_) => Stands::Open,
         Protection::Group(state) => match stands(state) {
@@ -170,7 +172,7 @@ pub(crate) async fn folder(
         },
     };
     Ok(Listed {
-        snapshot,
+        base,
         entries,
         seal: Seal {
             folder: sealed.folder().to_owned(),
@@ -182,7 +184,7 @@ pub(crate) async fn folder(
 
 pub(crate) enum At {
     Nothing,
-    Entry(EntryInfo),
+    Entry(EntryRow),
     Shut(String),
 }
 
@@ -200,7 +202,7 @@ pub(crate) async fn entry(
     let Ok(writing) = ready.open(host).await? else {
         return Ok(shut());
     };
-    let (_, named) = writing.list(host, &below).await?;
+    let named = writing.list(host, &below).await?;
     let found = named.iter().find(|named| named.name == name);
     Ok(match found {
         Some(found) => At::Entry(shown(parent_of(path), found)),
@@ -208,7 +210,7 @@ pub(crate) async fn entry(
     })
 }
 
-pub(crate) type Found = (Option<BlobId>, EntryInfo, Vec<u8>, bool, Option<Drawn>);
+pub(crate) type Found = (Option<BlobId>, EntryRow, Vec<u8>, bool, Option<Drawn>);
 
 pub(crate) async fn file(
     host: &Host,
@@ -225,21 +227,23 @@ pub(crate) async fn file(
     let Ok(writing) = ready.open(host).await? else {
         return Ok(None);
     };
-    let (snapshot, named) = writing.list(host, &below).await?;
+    let stored = format!("{}/{}", writing.path(&below)?, writing.id(&name)?);
+    let base = crate::queries::base(host, &stored).await?;
+    let named = writing.list(host, &below).await?;
     let Some(found) = named.iter().find(|named| named.name == name) else {
         return Ok(None);
     };
     let entry = shown(parent_of(path), found);
     let (bytes, whole, drawn) = match &found.entry.node {
-        Node::File { file, size, .. } => {
-            let (first, whole) = writing.read(host, snapshot, found, PREVIEW).await?;
+        NodeRow::File { file, size, .. } => {
+            let (first, whole) = writing.read(host, found, PREVIEW).await?;
             let wants_all = Drawn::wants_all(path, &first, whole, shows);
             let drawn = match (Drawn::kept_for(kept, file), wants_all, whole) {
                 (Some(kept), _, _) => Some(kept),
                 (None, false, _) => None,
                 (None, true, true) => Drawn::of(path, first.clone(), shows),
                 (None, true, false) => {
-                    let (all, _) = writing.read(host, snapshot, found, *size).await?;
+                    let (all, _) = writing.read(host, found, *size).await?;
                     Drawn::of(path, all, shows)
                 }
             };
@@ -247,7 +251,7 @@ pub(crate) async fn file(
         }
         _ => (Vec::new(), true, None),
     };
-    Ok(Some((snapshot, entry, bytes, whole, drawn)))
+    Ok(Some((base, entry, bytes, whole, drawn)))
 }
 
 async fn find(
@@ -258,7 +262,7 @@ async fn find(
 ) -> Result<(Vec<String>, Named), Error> {
     let (below, name) =
         split(folder, path).ok_or_else(|| Error::new("invalid", words::SEALED_ITSELF))?;
-    let (_, named) = writing.list(host, &below).await?;
+    let named = writing.list(host, &below).await?;
     let found = named.into_iter().find(|named| named.name == name);
     found
         .map(|named| (below, named))
@@ -296,7 +300,7 @@ pub(crate) async fn write(
             }
             Change::Remove { path } => {
                 let (below, named) = find(&host, &writing, &folder, &path).await?;
-                let dir = matches!(named.entry.node, Node::Dir { .. });
+                let dir = matches!(named.entry.node, NodeRow::Dir { .. });
                 sealed_changes.extend(writing.remove(&below, &named.name, dir)?);
             }
             Change::Move { from, to } => {

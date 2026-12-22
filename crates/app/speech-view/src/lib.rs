@@ -165,11 +165,13 @@ pub struct Voice {
     #[serde(skip)]
     work: Option<harness_contract::PageResponse<harness_contract::PostedWork>>,
     #[serde(skip)]
-    work_standing: Option<view::Standing>,
+    work_followed: Option<view::Standing>,
     #[serde(skip)]
-    work_reading: bool,
+    session_followed: Option<view::Standing>,
     #[serde(skip)]
-    work_again: bool,
+    replies_followed: Option<Task<()>>,
+    #[serde(skip)]
+    spent_followed: Option<view::Standing>,
     #[serde(skip)]
     words: Option<Track<Fragment>>,
     #[serde(skip)]
@@ -178,10 +180,6 @@ pub struct Voice {
     budget_field: Option<view::TextField>,
     #[serde(skip)]
     timeline: Option<(usize, view::ListState)>,
-    #[serde(skip)]
-    speech_feed: Option<Task<()>>,
-    #[serde(skip)]
-    chat_feed: Option<Task<()>>,
     #[serde(skip)]
     reconnecting: bool,
     /// What is wrong with the speaker now, as the host says it.
@@ -220,8 +218,7 @@ impl View for Voice {
             Err(refusal) => cx.log_refused("the route", &refusal),
         })
         .detach();
-        self.hear_speech(cx);
-        self.read_spent(cx);
+        self.follow_spent(cx);
     }
 }
 
@@ -477,20 +474,22 @@ impl Voice {
         .detach();
     }
 
-    fn read_spent(&mut self, cx: &mut Context<Self>) {
-        let reading = cx.host().query(speech_contract::ask::Spending);
-        cx.land(reading, |view, spent, cx| match spent {
-            Ok(spent) => {
-                view.spent = Some(Spent {
-                    owner: spent.owner,
-                    budget_cents: spent.budget_cents,
-                    billed_seconds: spent.billed_seconds,
-                });
-                cx.notify();
-            }
-            Err(refusal) => cx.log_refused("speech's spending", &refusal),
-        })
-        .detach();
+    fn follow_spent(&mut self, cx: &mut Context<Self>) {
+        let spent = cx.watch(
+            speech_contract::ask::Spending,
+            |view: &mut Self, spent, cx| match spent {
+                Ok(spent) => {
+                    view.spent = Some(Spent {
+                        owner: spent.owner,
+                        budget_cents: spent.budget_cents,
+                        billed_seconds: spent.billed_seconds,
+                    });
+                    cx.notify();
+                }
+                Err(refusal) => cx.log_refused("speech's spending", &refusal),
+            },
+        );
+        self.spent_followed = Some(spent);
     }
 
     pub fn owns_budget(&self) -> bool {
@@ -577,83 +576,10 @@ impl Voice {
         cx.notify();
     }
 
-    fn hear_speech(&mut self, cx: &mut Context<Self>) {
-        let feed = cx.follow_then::<Changes<SpeechProgram>>(
-            (),
-            |view, change, cx| match change {
-                Ok(_) => {
-                    view.read_session(cx);
-                    view.read_spent(cx);
-                }
-                Err(refusal) => cx.log_refused("speech's changes", &refusal),
-            },
-            |view, ended_on, cx| {
-                view.speech_feed = None;
-                let ended = because(ended_on);
-                match view.stage {
-                    Stage::Offering | Stage::Connecting => view.finish(
-                        format!("the app stopped hearing the speech program, so the call's answer can't reach it{ended}"),
-                        cx,
-                    ),
-                    Stage::Live | Stage::Ending => {
-                        let why = format!("The app lost touch with this call{ended}. Press Hang up when you are done.");
-                        view.problem(view.call, "Session", why, cx);
-                    }
-                    Stage::Idle | Stage::Ended(_) => {}
-                }
-            },
-        );
-        self.speech_feed = Some(feed);
-    }
-
-    fn hear_chat(&mut self, cx: &mut Context<Self>) {
-        let thread = conversations_contract::ask::Thread {
-            resource: chat_contract::room(""),
-            root_seq: 0,
-            viewer: Vec::new(),
-            page: PageRequest::every(),
-        };
-        let replies = (cx.host()).changes(conversations_contract::PROGRAM, &[&thread]);
-        let feed = cx.follow_items(
-            replies,
-            |view, change, cx| match change {
-                Ok(change) => {
-                    let touched = view.thread_ask().is_some_and(|ask| {
-                        change.is_none_or(|change| {
-                            change.touches::<conversations_contract::Contract, _>(&ask)
-                        })
-                    });
-                    if touched {
-                        view.read_replies(cx);
-                    }
-                }
-                Err(refusal) => cx.log_refused("chat's changes", &refusal),
-            },
-            |view, ended_on, cx| {
-                view.chat_feed = None;
-                let why = format!(
-                    "the app stopped hearing chat, so the agent's replies won't arrive{}",
-                    because(ended_on)
-                );
-                let ongoing = !matches!(view.stage, Stage::Idle | Stage::Ended(_));
-                if ongoing {
-                    view.problem(view.call, "Chat", why, cx);
-                }
-            },
-        );
-        self.chat_feed = Some(feed);
-    }
-
     pub(crate) fn start(&mut self, cx: &mut Context<Self>) {
         let ready = matches!(self.stage, Stage::Idle | Stage::Ended(_));
         if !ready {
             return;
-        }
-        if self.speech_feed.is_none() {
-            self.hear_speech(cx);
-        }
-        if self.chat_feed.is_none() {
-            self.hear_chat(cx);
         }
         let owed = self.rooting && self.root.is_none();
         if let (true, Some(room), Some(session)) = (owed, self.room.clone(), self.session.clone()) {
@@ -670,7 +596,7 @@ impl Voice {
         self.words = None;
         self.words_listening = 0;
         self.work = None;
-        self.work_standing = None;
+        self.let_go();
         self.session = None;
         self.live = None;
         self.answered = false;
@@ -848,7 +774,7 @@ impl Voice {
             Ok(Some(session)) => {
                 view.session = Some(session);
                 view.stage = Stage::Connecting;
-                view.read_session(cx);
+                view.follow_session(cx);
                 cx.notify();
             }
             Err(refusal) => {
@@ -908,28 +834,36 @@ impl Voice {
         .detach();
     }
 
-    fn read_session(&mut self, cx: &mut Context<Self>) {
+    fn let_go(&mut self) {
+        self.session_followed = None;
+        self.work_followed = None;
+        self.replies_followed = None;
+    }
+
+    fn follow_session(&mut self, cx: &mut Context<Self>) {
         let Some(id) = self.session.clone() else {
             return;
         };
-        let reading = cx.host().query(speech_contract::ask::Session { id });
         let call = self.call;
-        cx.land(reading, move |view, row, cx| match row {
-            Ok(Some(row)) => {
-                if view.on(call) {
-                    view.session_stands(row.standing, cx);
+        let session = cx.watch(
+            speech_contract::ask::Session { id },
+            move |view: &mut Self, row, cx| {
+                if !view.on(call) {
+                    return;
                 }
-            }
-            Ok(None) => {}
-            Err(refusal) => {
-                cx.log_refused("the voice session", &refusal);
-                if view.on(call) {
-                    let why = format!("the call's session wasn't read: {}", sentence(&refusal));
-                    view.problem(call, "Session", why, cx);
+                match row {
+                    Ok(Some(row)) => view.session_stands(row.standing, cx),
+                    Ok(None) => {}
+                    Err(refusal) => {
+                        cx.log_refused("the voice session", &refusal);
+                        let why =
+                            format!("The app lost touch with this call: {}", sentence(&refusal));
+                        view.problem(call, "Session", why, cx);
+                    }
                 }
-            }
-        })
-        .detach();
+            },
+        );
+        self.session_followed = Some(session);
     }
 
     fn session_stands(&mut self, standing: Standing, cx: &mut Context<Self>) {
@@ -1172,7 +1106,8 @@ impl Voice {
                 view.root = Some(root);
                 view.seen = header;
                 if view.on(call) {
-                    view.stand_work(cx);
+                    view.follow_work(cx);
+                    view.follow_replies(cx);
                 }
                 view.post_delegations(cx);
                 if let Some(text) = view.unposted_end.take() {
@@ -1245,56 +1180,17 @@ impl Voice {
         })
     }
 
-    fn stand_work(&mut self, cx: &mut Context<Self>) {
+    fn follow_work(&mut self, cx: &mut Context<Self>) {
         let Some(question) = self.work_ask() else {
             return;
         };
         let call = self.call;
-        let standing = cx.watch(question, move |view: &mut Voice, pushed, cx| {
-            if view.on(call) {
-                view.work_pushed(pushed, cx);
-            }
+        let work = cx.watch(question, move |view: &mut Self, work, cx| match work {
+            Ok(_) if !view.on(call) => {}
+            Ok(work) => view.work_landed(work, cx),
+            Err(refusal) => cx.log_refused("the agent's work", &refusal),
         });
-        self.work_standing = Some(standing);
-    }
-
-    fn work_pushed(
-        &mut self,
-        pushed: Pushed<harness_contract::PageResponse<harness_contract::PostedWork>>,
-        cx: &mut Context<Self>,
-    ) {
-        match pushed {
-            Pushed::Answer(work) => self.work_landed(work, cx),
-            Pushed::Moved | Pushed::Ended(_) => self.read_work(cx),
-            Pushed::Refused(refusal) => cx.log_refused("the agent's work", &refusal),
-        }
-    }
-
-    fn read_work(&mut self, cx: &mut Context<Self>) {
-        let Some(question) = self.work_ask() else {
-            return;
-        };
-        if self.work_reading {
-            self.work_again = true;
-            return;
-        }
-        self.work_reading = true;
-        let reading = cx.host().query(question);
-        let call = self.call;
-        cx.land(reading, move |view, read, cx| {
-            view.work_reading = false;
-            if !view.on(call) {
-                return;
-            }
-            match read {
-                Ok(work) => view.work_landed(work, cx),
-                Err(refusal) => cx.log_refused("the agent's work", &refusal),
-            }
-            if std::mem::take(&mut view.work_again) {
-                view.read_work(cx);
-            }
-        })
-        .detach();
+        self.work_followed = Some(work);
     }
 
     fn work_landed(
@@ -1302,12 +1198,9 @@ impl Voice {
         work: harness_contract::PageResponse<harness_contract::PostedWork>,
         cx: &mut Context<Self>,
     ) {
-        let moved = self.work.as_ref() != Some(&work);
         self.work = Some(work);
         self.follow_draft(cx);
-        if moved {
-            cx.notify();
-        }
+        cx.notify();
     }
 
     fn follow_draft(&mut self, cx: &mut Context<Self>) {
@@ -1378,64 +1271,58 @@ impl Voice {
         })
     }
 
-    fn thread_ask(&self) -> Option<conversations_contract::ask::Thread> {
-        let live = matches!(self.stage, Stage::Live | Stage::Ending);
-        let (Some(room), Some(root), Some(me), true) =
-            (self.room.clone(), self.root, self.account, live)
+    fn follow_replies(&mut self, cx: &mut Context<Self>) {
+        let (Some(room), Some(root), Some(me)) = (self.room.clone(), self.root, self.account)
         else {
-            return None;
-        };
-        Some(conversations_contract::ask::Thread {
-            resource: chat_contract::room(&room),
-            root_seq: root,
-            viewer: vec![Principal::Account(me)],
-            page: PageRequest {
-                after: None,
-                limit: Some(REPLIES_PAGE),
-            },
-        })
-    }
-
-    fn read_replies(&mut self, cx: &mut Context<Self>) {
-        let (Some(first), Some(agent)) = (self.thread_ask(), self.agent()) else {
             return;
         };
-        let host = cx.host();
-        let reading = async move {
-            let mut replies = Vec::new();
-            let mut page = first.page.clone();
-            loop {
-                let ask = conversations_contract::ask::Thread {
-                    resource: first.resource.clone(),
-                    root_seq: first.root_seq,
-                    viewer: first.viewer.clone(),
-                    page: page.clone(),
-                };
-                let (_, read) = host.query(ask).await?;
-                replies.extend(read.items);
-                let Some(next) = read.next else {
-                    return Ok(replies);
-                };
-                page.after = Some(next);
-            }
-        };
         let call = self.call;
-        cx.land(
-            reading,
-            move |view, replies: Result<Vec<MsgRow>, Error>, cx| match replies {
-                Ok(_) if !view.on(call) => {}
-                Ok(replies) => view.replied(replies, agent, cx),
-                Err(refusal) => {
-                    cx.log_refused("the call's thread", &refusal);
-                    let why = format!("the agent's replies weren't read: {}", sentence(&refusal));
-                    view.problem(call, "Chat", why, cx);
+        let replies = cx.keep(
+            move |_, reading| {
+                let (host, resource) = (reading.host(), chat_contract::room(&room));
+                async move {
+                    let (mut replies, mut after) = (Vec::new(), None);
+                    loop {
+                        let ask = conversations_contract::ask::Thread {
+                            resource: resource.clone(),
+                            root_seq: root,
+                            viewer: vec![Principal::Account(me)],
+                            page: PageRequest {
+                                after,
+                                limit: Some(REPLIES_PAGE),
+                            },
+                        };
+                        let (_, read) = host.query(ask).await?;
+                        replies.extend(read.items);
+                        if read.next.is_none() {
+                            return Ok(replies);
+                        }
+                        after = read.next;
+                    }
                 }
             },
-        )
-        .detach();
+            move |view: &mut Self, replies: Result<Vec<MsgRow>, Error>, cx| {
+                if !view.on(call) {
+                    return;
+                }
+                match replies {
+                    Ok(replies) => view.replied(replies, cx),
+                    Err(refusal) => {
+                        cx.log_refused("the call's thread", &refusal);
+                        let why =
+                            format!("the agent's replies weren't read: {}", sentence(&refusal));
+                        view.problem(call, "Chat", why, cx);
+                    }
+                }
+            },
+        );
+        self.replies_followed = Some(replies);
     }
 
-    fn replied(&mut self, replies: Vec<MsgRow>, agent: u64, cx: &mut Context<Self>) {
+    fn replied(&mut self, replies: Vec<MsgRow>, cx: &mut Context<Self>) {
+        let Some(agent) = self.agent() else {
+            return;
+        };
         let seen = self.seen;
         let from_the_agent: Vec<MsgRow> = replies
             .into_iter()
@@ -1545,8 +1432,7 @@ impl Voice {
         self.talk.ended(&reason);
         self.connection = None;
         self.words = None;
-        self.work_standing = None;
-        self.chat_feed = None;
+        self.let_go();
         match (self.root, self.session.clone()) {
             (Some(_), _) => self.post_ending(&reason, cx),
             (None, Some(session)) => {
@@ -1580,7 +1466,6 @@ impl Voice {
                     );
                     view.problem(call, "Closing", why, cx);
                 }
-                view.read_spent(cx);
             })
             .detach();
         }
@@ -1722,7 +1607,6 @@ impl Voice {
         cx.land(saving, |view, saved, cx| match applied(saved) {
             Ok(()) => {
                 view.budgeting = false;
-                view.read_spent(cx);
                 cx.notify();
             }
             Err(refusal) => {
@@ -1832,10 +1716,6 @@ fn applied(submitted: Result<Submitted, Error>) -> Result<(), Error> {
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
-fn because(ended_on: Option<Error>) -> String {
-    ended_on.map_or_else(String::new, |refusal| format!(": {}", sentence(&refusal)))
 }
 
 fn heard_on(

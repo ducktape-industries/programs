@@ -1,6 +1,6 @@
 //! The huddles a room shows: the call live in the open room and in each of its open threads, and
-//! the rooms of the list holding one, as huddle says them, read again when the asked places
-//! change or huddle writes. While the network does not run huddle, nothing of it shows.
+//! the rooms of the list holding one, as huddle says them, followed while those places are shown.
+//! While the network does not run huddle, nothing of it shows.
 use std::collections::{BTreeMap, BTreeSet};
 
 use huddle_contract::{Place, Placed};
@@ -17,7 +17,8 @@ pub(crate) struct Huddles {
     pub(crate) live: BTreeSet<String>,
     program: Running,
     asked: Option<Asked>,
-    following: Option<(String, Task<()>)>,
+    answers_as: Option<String>,
+    following: Option<Task<()>>,
 }
 
 impl Huddles {
@@ -32,6 +33,49 @@ struct Asked {
     room: Option<String>,
     threads: Vec<u64>,
     channels: Vec<String>,
+}
+
+/// The huddles live in the places asked.
+#[derive(Clone, PartialEq)]
+struct Live {
+    room: Option<Placed>,
+    threads: BTreeMap<u64, Placed>,
+    channels: BTreeSet<String>,
+}
+
+async fn live_in(host: Host, asked: Asked) -> Result<Live, Error> {
+    let mut room = None;
+    let mut threads = BTreeMap::new();
+    if let Some(channel) = asked.room {
+        let here = Place {
+            channel: channel.clone(),
+            thread: None,
+        };
+        room = host
+            .query(huddle_contract::ask::InPlace { place: here })
+            .await?;
+        for root in asked.threads {
+            let there = Place {
+                channel: channel.clone(),
+                thread: Some(root),
+            };
+            if let Some(placed) = host
+                .query(huddle_contract::ask::InPlace { place: there })
+                .await?
+            {
+                threads.insert(root, placed);
+            }
+        }
+    }
+    let channels = asked.channels;
+    let live = host
+        .query(huddle_contract::ask::InChannels { channels })
+        .await?;
+    Ok(Live {
+        room,
+        threads,
+        channels: live.into_iter().collect(),
+    })
 }
 
 /// The control that opens a place's huddle: start one, or join the one live.
@@ -53,33 +97,13 @@ impl Chat {
     }
 
     fn huddle_answered(&mut self, cx: &mut Context<Self>) {
-        let program = self.huddles.program.runs_as().map(str::to_owned);
-        let followed = self.huddles.following.as_ref().map(|(id, _)| id);
-        if program.as_ref() == followed {
+        let answers_as = self.huddles.program.runs_as().map(str::to_owned);
+        if answers_as == self.huddles.answers_as {
             return;
         }
-        let following = program.map(|program| {
-            let placed = huddle_contract::ask::InPlace {
-                place: Place {
-                    channel: String::new(),
-                    thread: None,
-                },
-            };
-            let live = huddle_contract::ask::InChannels {
-                channels: Vec::new(),
-            };
-            let follow = cx.follow_reads_of(&program, &[&placed, &live], |chat, change, cx| {
-                if change.is_ok() {
-                    chat.huddles.asked = None;
-                    chat.settle_huddles(cx);
-                    cx.notify();
-                }
-            });
-            (program, follow)
-        });
         self.huddles = Huddles {
             program: std::mem::take(&mut self.huddles.program),
-            following,
+            answers_as,
             ..Huddles::default()
         };
         self.settle_huddles(cx);
@@ -116,60 +140,19 @@ impl Chat {
             self.huddles.threads.clear();
         }
         self.huddles.asked = Some(asked.clone());
-        let host = cx.host();
-        let reading = asked.clone();
-        let read = async move {
-            let mut room = None;
-            let mut threads = BTreeMap::new();
-            if let Some(channel) = reading.room {
-                let here = Place {
-                    channel: channel.clone(),
-                    thread: None,
+        let following = cx.keep(
+            move |_, reading| live_in(reading.host(), asked.clone()),
+            |chat, live, cx| {
+                let Ok(live) = live else {
+                    return;
                 };
-                room = host
-                    .query(huddle_contract::ask::InPlace { place: here })
-                    .await?;
-                for root in reading.threads {
-                    let there = Place {
-                        channel: channel.clone(),
-                        thread: Some(root),
-                    };
-                    if let Some(placed) = host
-                        .query(huddle_contract::ask::InPlace { place: there })
-                        .await?
-                    {
-                        threads.insert(root, placed);
-                    }
-                }
-            }
-            let channels = reading.channels;
-            let live = host
-                .query(huddle_contract::ask::InChannels { channels })
-                .await?;
-            Ok::<_, Error>((room, threads, live))
-        };
-        cx.spawn(async move |chat, cx| {
-            let Ok((room, threads, live)) = read.await else {
-                return;
-            };
-            let _ = chat.update(cx, |chat, cx| {
-                if chat.huddles.asked.as_ref() != Some(&asked) {
-                    return;
-                }
-                let live: BTreeSet<String> = live.into_iter().collect();
-                let same = chat.huddles.room == room
-                    && chat.huddles.threads == threads
-                    && chat.huddles.live == live;
-                if same {
-                    return;
-                }
-                chat.huddles.room = room;
-                chat.huddles.threads = threads;
-                chat.huddles.live = live;
+                chat.huddles.room = live.room;
+                chat.huddles.threads = live.threads;
+                chat.huddles.live = live.channels;
                 cx.notify();
-            });
-        })
-        .detach();
+            },
+        );
+        self.huddles.following = Some(following);
     }
 
     /// The huddle of the open room, or of its thread under `root`, in a window of its own: huddle's

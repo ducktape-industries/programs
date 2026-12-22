@@ -216,7 +216,6 @@ fn labelled_unlabelled_and_failed_reads() {
     let mut cx = TestAppContext::new();
     let titled_answers = Rc::new(Cell::new(true));
     host_with_programs(&mut cx, titled_answers.clone());
-    let blocks = cx.host().stream::<NamedChanges>();
     let view = cx.open::<Linked>();
     cx.run_until_parked();
     view.read(|linked| {
@@ -237,16 +236,6 @@ fn labelled_unlabelled_and_failed_reads() {
         assert_eq!(standing("8"), Some(over()));
         assert_eq!(standings.answer(&link("plain", &["a", "b"])), None);
     });
-    titled_answers.set(false);
-    let asked = cx.host().requests::<NamedQuery>().len();
-    blocks.send(None);
-    cx.run_until_parked();
-    assert!(cx.host().requests::<NamedQuery>().len() > asked);
-    view.read(|linked| {
-        let title = link("titled", &["7"]);
-        assert_eq!(linked.labels.label(&title), Some("Roadmap"));
-        assert_eq!(linked.standings.answer(&title), Some(&held_by_a_person()));
-    });
 
     let mut cx = TestAppContext::new();
     let titled_answers = Rc::new(Cell::new(false));
@@ -260,4 +249,42 @@ fn labelled_unlabelled_and_failed_reads() {
             Some("plain · a/b")
         );
     });
+}
+
+#[test]
+fn a_program_the_reader_may_hear_nothing_of_is_not_asked_without_end() {
+    let mut cx = TestAppContext::new();
+    host_with_programs(&mut cx, Rc::new(Cell::new(true)));
+    let refusal = ("forbidden", "this account may not read titled");
+    cx.host().refuse::<NamedQuery>(refusal.0, refusal.1);
+    cx.host().refuse::<NamedChanges>(refusal.0, refusal.1);
+    let view = cx.open::<Linked>();
+    cx.run_until_parked();
+    let titled = link("titled", &["7"]);
+    view.read(|linked| assert_eq!(linked.labels.label(&titled), None));
+    let asked = cx.host().requests::<NamedQuery>();
+    let of_titled = asked.iter().filter(|call| call.target == "titled").count();
+    assert_eq!(of_titled, 4, "both questions, each once more");
+}
+
+#[test]
+fn an_interface_that_cannot_be_fetched_is_not_asked_without_end() {
+    let mut cx = TestAppContext::new();
+    host_with_programs(&mut cx, Rc::new(Cell::new(true)));
+    let refusal = ("unavailable", "no node holds the code");
+    cx.host().refuse::<BlobSection>(refusal.0, refusal.1);
+    cx.host().refuse::<NamedChanges>(refusal.0, refusal.1);
+    let view = cx.open::<Linked>();
+    cx.run_until_parked();
+    let titled = link("titled", &["7"]);
+    view.read(|linked| assert_eq!(linked.labels.label(&titled), None));
+    let asked = cx.host().requests::<BlobSection>();
+    let of_titled = asked
+        .iter()
+        .filter(|ask| ask.id.contains(&abi::hex(&[1; 32])));
+    assert_eq!(
+        of_titled.count(),
+        2,
+        "once for both questions, and once more"
+    );
 }

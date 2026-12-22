@@ -609,10 +609,7 @@ impl Conversation {
         cx.land(submit, |chat, result, cx| {
             cx.notify();
             match design::failure(&result) {
-                None => {
-                    chat.refresh(cx);
-                    landed(chat, cx);
-                }
+                None => landed(chat, cx),
                 Some(said) => {
                     chat.notice = said;
                     undo(chat, cx);

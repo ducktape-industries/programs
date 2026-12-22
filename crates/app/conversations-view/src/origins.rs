@@ -14,7 +14,7 @@ const INBOX: &str = "inbox";
 
 #[derive(Default)]
 pub(crate) struct Origins {
-    pub facts: view::Live<Facts>,
+    pub facts: Reread<Facts>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -62,32 +62,17 @@ impl Conversation {
         Some(harness_contract::ask::PostDetails { messages, page })
     }
 
-    pub(crate) fn stand_post_facts(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn follow_post_facts(&mut self, cx: &mut Context<Self>) {
         let Some(ask) = self.post_facts_ask() else {
             self.origins.facts = Default::default();
             return;
         };
-        cx.live(
+        cx.stand(
             self,
             |chat| &mut chat.origins.facts,
             ask,
-            |page| Some(Facts::from(page)),
-            Self::read_post_facts,
-        );
-    }
-
-    fn read_post_facts(&mut self, cx: &mut Context<Self>) {
-        let Some(ask) = self.post_facts_ask() else {
-            return;
-        };
-        cx.reread(
-            self,
-            |chat| &mut *chat.origins.facts,
-            move |_, cx| {
-                let read = cx.host().query(ask);
-                async move { read.await.map(Facts::from) }
-            },
-            Self::read_post_facts,
+            Facts::from,
+            |_, _| {},
         );
     }
 }

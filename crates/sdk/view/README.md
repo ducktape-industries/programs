@@ -76,11 +76,10 @@ with these; the rest of this page is reference.
 |---|---|---|
 | `impl View`: `NAME`, `CAPABILITIES`, `attach` | 6/6 | What the host reads before the view runs, and where what it follows starts ("The `View` trait"). |
 | `cx.follow::<D>(request, \|view, item, cx\| ..).detach()` | 6/6 | A host stream: the session, a program's blocks, the clock. One call a stream, in `attach`. |
-| `cx.follow_reads::<P>(&[&ask, ..], \|view, change, cx\| ..).detach()` | 6/6 | The blocks of program `P` that wrote what those questions read ("Hearing a program's blocks"). |
 | `cx.log_refused(what, &refusal)` | 6/6 | A refusal nothing on screen waits for, to the host's log under the view's `NAME`. It asks `host.log`, so the view declares `Capability::Host`. |
 | `Loadable<T>`; `cx.load(self, work, \|view\| &mut view.slot)` | 6/6; 5/6 | An answer and its states, and the read that fills it. |
-| `Reread<T>`; `cx.reread(self, \|view\| &mut view.slot, \|view, cx\| work, Self::read)` | 1/6 | A `Loadable` read again on every change heard: a read out lands, and one more follows it; a failure stays shown while it is read again, and a value shown stays when its read again is refused (`slot.refused()` holds the refusal until a read lands). `cx.reread_then(.., then)` runs `then` each time an answer lands; `cx.reread_showing(.., shows, ..)` draws only what `shows` says moved. |
-| `Live<T>`; `cx.live(self, \|view\| &mut view.slot, ask, land, Self::read)` | 0/6 | A `Reread` the node keeps current: the question stands (`program.watch`) and each answer a block moves lands, with no read; `Self::read` runs when the node can't answer; where the host or node stands nothing, it runs again on each block that wrote what the question reads, so the view follows nothing for it. `cx.live_then(.., then)` runs `then` each time a pushed answer lands; `cx.live_showing(.., shows, ..)` draws only what `shows` says moved. |
+| `Reread<T>`; `cx.reread(self, \|view\| &mut view.slot, \|view, reading\| work, Self::read)` | most | A `Loadable` that keeps itself current: every question `work` asks of `reading.host()` stands, and when an answer moves the work runs again ("What changed"). A value shown stays when its read again is refused (`slot.refused()` holds the refusal until a read lands). `cx.reread_then(.., then)` runs `then` each time an answer lands; `cx.reread_showing(.., shows, ..)` draws only what `shows` says moved. |
+| `cx.stand(self, \|view\| &mut view.slot, ask, \|reply\| shown, then)` | most | A `Reread` on one question, called as often as the view likes: the question it holds is not asked again, and another takes its place. |
 | `cx.land(work, \|view, answer, cx\| ..)` | 6/6 | The answer to your own closure: a write, or a read that does more than fill a slot. |
 | `host.query(ask)`, `host.query_all(\|after\| ask)` | 5/6 | A typed question to a program: one page, or the listing whole. |
 | `cx.notify()` | 6/6 | The view decides when it renders ("When a view renders"). |
@@ -469,62 +468,18 @@ A node program is addressed by its contract crate's `Contract`, the type that
 implements `program::Interface`, so a view links no program's code:
 `Query<P>`, `Submit<P>` and `Changes<P>` are its three methods, and
 `P::NAME` is the target they carry. A `Changes<P>` item is the block's
-`Change`: its height and the keys it wrote; `change.touches::<P, _>(&query)`
-says whether a read moved, from the tables the program's `Query` declares
-with `#[reads(..)]` (`program::Reads`; another program's tables it reads are
-declared with that program named first, and the program a field names when it
-is asked, a hook's, with `#[reads_every_block_of(field.program)]`), so a view re-reads what the block
-touched and maps no key itself (`None`: a block may have been missed, so read
-everything again; "Hearing a program's blocks"). Every refusal is the program SDK's `Error`
+`Change`: its height and the keys it wrote (`None` is a reopened link, or the
+view back on screen or its app back in front). The keys are the program's own:
+no view reads what they mean, and what a view shows it hears by the answers it
+asked for ("What changed"). `Changes<P>` is for a view that only needs to know
+that a block of `P` passed. The host follows
+the node only for a view on screen, a notifier always, of an app in front;
+off screen or behind another app a view hears no blocks, and nothing is
+asked of the node for its `Changes<P>`, its standing questions or `ChainHeads`. Every refusal is the program SDK's `Error`
 (`code` token, `message`), one type end to end: a program's codes are
 `error::code`, the host's own are `methods::refusal`. `Loadable<T>` + `cx.load`
 (`src/root.rs`) hold an ask's states and snapshot `Loading`
 as `Idle`.
-
-#### Hearing a program's blocks
-
-A view hears a program by the questions it asks of it:
-
-```rust
-let room = chat_contract::ask::Channel { channel_id: String::new() };
-let counts = chat_contract::ask::MemberCounts { channel_ids: Vec::new() };
-cx.follow_reads::<chat_contract::Contract>(&[&room, &counts], |view, change, cx| match change {
-    Ok(change) => view.chat_moved(change.as_ref(), cx),
-    Err(refusal) => cx.log_refused("chat's changes", &refusal),
-})
-.detach();
-```
-
-What those questions declare with `#[reads(..)]` becomes the tables the view
-hears of, so the list is never written twice. A
-`Map`, `Set` or `Item` of the program names itself the same way, for a read of
-its rows. A question stands for the whole of its tables, whatever its fields
-hold. Where a table is keyed by what the view shows, such as the open room, name
-those rows alone (`TABLE.under(&key)`), and follow again when that changes: of a
-whole table the view would hear everyone's. An item comes only for a block that wrote what is named, and carries
-those keys alone. What is left out is never heard, so name all that a read on
-screen stands on.
-`cx.follow_reads_of(program, ..)` takes the program by name, and `host.changes`
-is the stream itself.
-
-`cx.follow::<Changes<P>>` hears every key of every block that wrote `P`. The host
-hands a view all of them either way, and `follow_reads` drops the blocks that
-wrote nothing named before the view's code runs. Follow every key for a view that
-reads all a program holds, or a program that writes seldom. A question that
-declares no tables can be moved by any key, so it is heard this way too.
-
-A view hears the node as long as it is open, seen or not: a pane behind another
-keeps what it shows true, so what it names is also what it costs. Coming back on
-screen is therefore no reason to read (`host.visible` never is). Where the app
-itself had to stop a feed and start it again (its link reopened, a phone app back
-in front), the feed's first item is `None`, and that alone says to read again.
-
-`None` says what is on screen may be old, not that it is wrong. Read it again and
-replace it when the answer lands; never blank it first. The same holds for a
-session that says the link dropped or came back: `session.begins_after(&held)`
-is true only for another network, signer or account, or the first link, and
-only then does what is held belong to someone else. Nor does a view read again
-after its own op: the block that carried it is heard like any other.
 
 A program the view knows only by name when it runs (a chat widget's source)
 is asked with `NamedQuery`, a `Call { target, body }` answered with the
@@ -552,7 +507,7 @@ follows it to its end: the closure is handed each page's cursor (`None`
 first) and puts it in the question, and the rows of every page come back as
 one list. It is for a list that is whole by nature (a roster, a settings
 list), which a screen searches, counts or draws all of, and for an ask
-answered with a `PageResponse`; `host::all_pages` is the same walk over a
+answered with a `PageResponse` or `PageRows`; `host::all_pages` is the same walk over a
 page-asking closure of your own, for a listing in another shape. `Paged<T, V>` (`src/paged.rs`) holds it
 a page at a time: for a history. It is a slot of the view `V` that shows it,
 built from the same page-asking closure and an accessor that finds the slot in
@@ -561,16 +516,14 @@ notifies the view when its rows move and runs the view's `on_moved`, if given.
 The `uniform_list` that draws it (through the view's `cx.processor`) hands it
 the rows it lowers (`show`), and the next page is asked for when they reach past the rows
 held, one read out at a time. The list has `count()` rows: the rows held and,
-while the listing goes on, one more that the view draws as loading. When a
-`Change` touches the listing, `reread` reads the pages held again from the
-first (cursors do not outlive a write), not the whole listing. When a
-view knows which rows a block wrote, it reads each alone and hands it to
-`put(held, row, cx)` in place of a re-read: the row takes the place of the
-held row `held` finds, or, gone (`None`), is taken out; in a listing made
-`newest_first` a new row goes where its key orders it, unless it falls below
-the rows held while the listing goes on, where the next page reads it. A
-read still on its way is asked again, since it may have been answered before
-the row moved. Dropping or
+while the listing goes on, one more that the view draws as loading. The pages
+held stand ("What changed"): when one's answer moves, the pages held are read
+again from the first (cursors do not outlive a write), the ones that did not
+move served as they are. A read refused keeps the rows held and `refused()`
+says why: it is asked again after its program's next block, as the list is
+scrolled to where it goes on, or by `reread`, a person's Retry. `failed()` is a
+refusal with no rows to keep. A button that asks for the next page calls
+`more`, not `show`, which asks nothing twice for one drawing. Dropping or
 replacing the slot cancels the read on its way. Both follow one rule for a cursor the
 program refuses `stale` (it was handed out before a write): the read starts
 over from the first page, and the refusal is never shown. Any other refusal
@@ -846,75 +799,96 @@ with no test sending it one.
   read that must blank what is shown first says so in its own line,
   `self.slot = Loadable::Idle;`. The read lives in the slot: replacing or
   dropping the slot cancels it, so a newer read supersedes an older one.
-  `Reread<T>` is a `Loadable` for what a view reads again on every change it
-  hears: `cx.reread(self, |view| &mut view.slot, |view, cx| work, Self::read)`
-  reads it as `load` does, unless a read of it is out. Then the read out is
-  kept, and once it has landed `Self::read` runs once, however many changes
-  came in meanwhile. A read replaced for every write heard while it runs never
-  lands on a network that writes every block. A value on screen is never taken
-  away by a refused read again: it stays `Ready`, and `slot.refused()` holds
-  the refusal until the next answer lands, so one lost answer on a flaky link
-  blanks nothing. `slot.failed()` is only a read that never landed a value; a
-  view that says why its read was refused draws `slot.refused()` beside the
-  value it keeps, as the example view's agents do.
-- `cx.watch(ask, |view, pushed, cx| ..)` stands a typed question on the node
-  (`program.watch`, the bytes `host.query` sends): the node answers it at
-  once and again on each block that moves the answer, until the `Standing`
-  it returns is dropped. `pushed` is `Answer` (each new answer), `Refused` (the
-  program refused this block's run; it still stands), `Moved` (the node could
-  not run it: read it yourself) or `Ended` (nothing stands: read it where
-  `program.changes` says, as before). A host or node that stands no question
-  at all (`unsupported`, `unknown_request`) is remembered for the view's
-  session, and every later question ends at once without asking. `Live<T>` is
-  the slot form: `cx.live(self, |view| &mut view.slot, ask, land, Self::read)`
-  lands each answer `land` maps (`None`: the answer is not the whole value,
-  read it), leaves what is shown on a refused run
-  as `Reread` does (`Failed` where nothing was shown), and runs `Self::read`, the
-  slot's own `cx.reread`, on `Moved` and once it ended. Once it ended
-  the slot itself reads again on each block that wrote what `ask` reads. Asking the same
-  question again keeps it standing; another one lets go of the old.
-  A view that draws only part of an answer says which part:
-  `cx.live_showing(self, |view| &mut view.slot, shows, ask, land, Self::read)`,
-  its `Self::read` a `cx.reread_showing(self, |view| &mut view.slot, shows,
-  work, Self::read)` of the same `shows`. Every answer is kept in the slot, and
-  the view is notified only when `shows(&view)` differs across the landing, a
-  refusal's and a first `Loading`'s included. The slot is `#[serde(skip)]`: the
-  test host fails a saved field that moves with no `cx.notify()`. A view never keeps such a slot by
-  hand: which of a read and a pushed answer stands is decided here alone. A
-  listing is never stood: a view holds it in a `Paged` and reads only the
-  rows a block wrote (`put`). In tests,
-  `FakeHost` refuses `program.watch` `unsupported` unless the test calls
-  `host.stand::<P>()`, which answers each question from the `Query<P>`
-  handler and again on `moved()`, sending only answers whose bytes changed,
-  as the node does.
+  What a view shows it keeps in a `Reread<T>` instead, which reads itself again ("What
+  changed"); `cx.load` is for what is read once, such as the text a form opens with.
 - `Running` is whether the network runs a program this view can do without:
   `cx.follow_running(self, PROGRAM, |view| &mut view.field, then)` in `attach`
-  asks the programs role and asks again on each of its changes, running `then`
-  as each answer lands. `field.runs()` is false until the role says the program
-  runs, and a refused read again keeps the last answer. A view offers what that
-  program does only while it holds.
+  stands that question on the programs role, running `then` as each answer lands.
+  `field.runs()` is false until the role says the program runs, and a refused
+  read keeps the last answer. A view offers what that program does only while it
+  holds.
 - `cx.land(work, |view, answer, cx| ..)` hands the answer, the value or the
   refusal, to the closure and does nothing else; the closure notifies if it
-  moved anything: `if view.slot.arrived(answer) { cx.notify() }` lands it in a
-  `Loadable` and says whether the slot shows anything else for it. A read of
-  what the slot already shows lands with `view.slot.keep(answer)`: a refusal
-  leaves the value and comes back to be logged. It is for
-  a write, or a read that does more than fill a slot: in gpui's words,
-  `cx.spawn(async move |this, cx| { let answer = work.await;
-  this.update(cx, |view, cx| ..) })` in one line. `.detach()` the
+  moved anything. It is for a write, or a read that does more than fill a
+  slot: in gpui's words, `cx.spawn(async move |this, cx| { let answer =
+  work.await; this.update(cx, |view, cx| ..) })` in one line. `.detach()` the
   task it returns, or keep it beside what it reads: a newer one stored in its
   place cancels the older.
 - A list the host scrolls renders when it needs rows it does not hold.
 - A `Paged` notifies its view, and runs its `on_moved`, when a page lands, and
-  when a re-read lands rows that differ from the ones held, and when a `put`
-  moves its rows. A refused re-read leaves the rows held and is logged; only a
-  listing with no rows yet shows its refusal.
+  when an answer it follows lands rows that differ from the ones held or a refusal.
 
 Native tests catch the one-way mistake: a change to the view's serialized
 state without `cx.notify()` panics (debug builds). They cannot see a
 `#[serde(skip)]` field or a child entity's state: notify for those yourself.
 `TestAppContext::renders()` and `ticks()` count what the view did since it
 opened, so a test can pin that an event draws nothing.
+
+## What changed
+
+A view shows answers, and an answer is read from rows whose keys and tables are the answering
+program's own business: it may keep them otherwise from one version to the next, and say so to
+nobody. So a view never looks at a key to learn what moved. It lets its questions stand
+(`program.watch`): the node keeps what each answer was read from, whichever programs' rows those
+are, answers the question again at a block that writes any of it, and says so only when the answer's
+bytes differ. A program declares nothing for this, and moving a table changes nothing for any view.
+
+- `cx.reread(self, |view| &mut view.slot, |view, reading| work, Self::read)` reads `work` into a
+  `Reread<T>` slot. Each question `work` asks of `reading.host()` stands, `query`, `query_all`
+  and `NamedQuery` alike. When an answer moves, the work runs once more, `Self::read` that starts
+  it, with the answers that did not move served as they are, so a read of ten questions costs the
+  one that moved. While a read is out a second one waits for it to land: a read replaced at every
+  write would never land on a network that writes every block. A value on screen is never taken away
+  by a refused read: it stays `Ready`, and `slot.refused()` holds the refusal until the next answer
+  lands. `slot.failed()` is only a read that never landed a value. `cx.reread_then(.., then)` runs
+  `then` after each landing, a refused one included.
+- `cx.reread_showing(self, |view| &mut view.slot, shows, |view, reading| work, Self::read)` is for a
+  view that draws only part of an answer. Every answer is kept in the slot, and the view is notified
+  only when `shows(&view)` differs across the landing, a refusal's and a first `Loading`'s included.
+  The slot is `#[serde(skip)]`: the test host fails a saved field that moves with no `cx.notify()`.
+- `cx.stand(self, |view| &mut view.slot, ask, |reply| shown, then)` is the slot of one question. It
+  may be called from a render or from its own `then`: the question the slot holds is not asked again,
+  another one takes its place, and what is shown stays until the new answer lands. A question the
+  program refused is asked again by itself, as below; a person's Retry asks at once, and blanks the
+  slot first (`self.slot = Reread::default()`).
+- `cx.keep(|view, reading| work, |view, read, cx| ..)` runs `work` the same way and hands each
+  result that differs from the last to the closure, which draws nothing by itself: for what lands in
+  more than a slot, or shares one with other reads. It lives as long as the `Task` it returns.
+- `cx.watch(ask, |view, answer, cx| ..)` is one question for as long as the `Standing` it returns is
+  kept, each new answer handed over, drawing nothing by itself. `standing.asks(ask)` says whether it
+  is that question.
+- `slot.rest()` lets go of what stands and keeps what is shown, for what a view hides itself (a
+  closed pane); the next read of it asks again. A view wholly off screen needs none of this.
+- The clock moves no answer: a program that says what is due by now wrote nothing when it came due.
+  Ask it for the times and compare them with the head's (`ChainHeads`), or, at the head where a time
+  the view holds has passed, `slot.ask_anew()` and read again.
+- Only questions to programs stand. What a read asks of the host itself (`blob.get`, `store.get`) is
+  asked again when an answer beside it moves, or when the read is made anew.
+- What is written and then read back is read of `cx.host()`, never of `reading.host()`: a standing
+  question asked twice in one run is answered once, so the second would hold what the write replaced.
+- `reading.host().for_recipient(account)` stands a question in one recipient's name (a notifier run
+  for many accounts).
+
+A question that stands costs the node a run at each block that writes what it was read from, and the
+view a tick when its answer moves, so ask what is drawn and no more: a listing that carries a field
+nobody draws moves whenever that field does, and a slot is best filled with what the screen says of a
+row, not the row it was said from. The node sends an answer again when its bytes differ, so a program
+answers a listing readers follow with `store::PageRows`, which says no height: a `PageResponse` says
+the block it was read at and comes whole each time a row it was read from is written. A slot that
+holds one is still drawn only when the listing moved, since two are equal when they list the same rows
+and end at the same cursor. What `then` does after an answer runs at every landing, so it notifies
+only when it changed something drawn.
+
+A node or a host that stands no question refuses `program.watch`; the same calls then ask again after
+each block that writes the program asked, so a view is written once. A question the program refused
+outright is asked again after each block that program writes, until it is answered: nothing is known of
+what its answer would be read from. It is asked once more as its blocks begin to be followed, for what
+was written in between. A reader the node refuses the program's blocks too is not asked for again.
+
+In tests `host.stand::<P>()` makes the fake node stand the questions of `P`, each answered from the
+`Query<P>` handler; `.moved()` runs them again and says the answers whose bytes changed, as the node
+does at a block, `.could_not_answer()` says the node could not, and `.standing()` counts them. An
+answered `op.submit` does the same for every program that stands questions.
 
 ## The `View` trait
 
@@ -990,8 +964,9 @@ them may drop the words or the reason they were refused.
   program answers it once.
 - An edit is sent only while the account that wrote it is seated.
 
-`pages-view` (`src/unsent.rs`), `sketch-view` (`src/keep.rs`) and `quickchat-ask` do this for pages,
-boards and a question to an agent, `forge-view` (`src/drafts.rs`) for its forms, reviews and
+`pages-view` (`crates/app/pages-view/src/unsent.rs`), `sketch-view`
+(`crates/app/sketch-view/src/keep.rs`) and `quickchat-ask` do this for pages, boards and a question
+to an agent, `forge-view` (`crates/app/forge-view/src/drafts.rs`) for its forms, reviews and
 replies. A test for it types, sends, types again, leaves, and only then lets the host answer.
 
 ## Child entities

@@ -8,6 +8,7 @@ use std::rc::Rc;
 use view::prelude::*;
 
 use conversations_contract::view::Names;
+use view::Standing;
 use view::design::{Pages, SidePane};
 
 // Each account's picture by its card's blob (identity's), and the pictures
@@ -70,18 +71,12 @@ pub struct Chat {
     /// whom each agent of the roster answers besides its manager, by
     /// number, as identity keeps it
     #[serde(skip)]
-    pub(crate) ownerships: Loadable<BTreeMap<u64, identity_contract::Ownership>>,
+    pub(crate) ownerships: Reread<BTreeMap<u64, identity_contract::Ownership>>,
     #[serde(skip)]
     pub(crate) faces: Faces,
     #[serde(skip)]
-    pub(crate) roster: Reread<conversations_contract::view::Accounts>,
-    pub(crate) channels: Loadable<Vec<ChannelInfo>>,
-    #[serde(default)]
-    pub(crate) beside: crate::listed::Beside,
-    #[serde(skip)]
-    pub(crate) begun: crate::session::Begun,
-    /// what the reader chose for each room's notices, read while the
-    /// details are open; a room not named is at its default
+    pub(crate) roster: Reread<crate::queries::Accounts>,
+    pub(crate) channels: Reread<Vec<ChannelInfo>>,
     #[serde(skip)]
     pub(crate) choices: Reread<BTreeMap<String, crate::choices::Choice>>,
     #[serde(skip)]
@@ -107,41 +102,33 @@ pub struct Chat {
     pub(crate) layout: Layout,
     pub(crate) reads: Reads,
     #[serde(skip)]
-    pub(crate) stored: conversations_contract::view::Stored,
-    // the rooms the reader opened on this device (`kept.rs`) and the ones
-    // they listen to: the phone lists both as theirs
-    #[serde(skip)]
     pub(crate) opened: BTreeSet<String>,
     #[serde(skip)]
     pub(crate) opened_kept: Option<String>,
     #[serde(skip)]
-    pub(crate) listening: BTreeSet<String>,
-    // asked this session: both lists and `#` read them
-    #[serde(skip)]
-    pub(crate) listening_asked: bool,
-    #[serde(skip)]
     pub(crate) unsettled: crate::settle::Moved,
     #[serde(skip)]
     pub(crate) settling: bool,
-    // the rooms the reader has written in: the phone lists them as theirs
     #[serde(skip)]
-    pub(crate) posted: BTreeSet<String>,
+    pub(crate) named: crate::listed::Named,
+    #[serde(skip)]
+    pub(crate) spoken: Reread<BTreeMap<String, u64>>,
     // where the workspace files each room of the list, and each folder that holds one
     #[serde(skip)]
-    pub(crate) filed: Live<crate::filed::Placings>,
+    pub(crate) filed: Reread<crate::filed::Placings>,
     #[serde(skip)]
     pub(crate) top_positions: Reread<crate::filed::Positions>,
     #[serde(skip)]
-    pub(crate) folders: BTreeMap<u64, Live<Option<hierarchy_contract::Folder>>>,
+    pub(crate) folders: BTreeMap<u64, Reread<Option<hierarchy_contract::Folder>>>,
     // moves each time the rooms `#` names do: what the frame's `Given::rooms` says
     #[serde(skip)]
     pub(crate) rooms_named: u64,
     #[serde(skip)]
     pub(crate) grouped: crate::filed::Grouped,
-    // the block height each room's newest message last moved at, as this
-    // session heard it: what `#` offers first
     #[serde(skip)]
     pub(crate) active: BTreeMap<String, u64>,
+    #[serde(skip)]
+    pub(crate) reading_active: Option<Task<()>>,
     // the room list's workspace folders the reader closed, as the shared settings hold them
     #[serde(default)]
     pub(crate) folded: BTreeSet<u64>,
@@ -153,8 +140,6 @@ pub struct Chat {
     /// until they move.
     #[serde(skip)]
     pub(crate) rooms_cursor: Option<crate::room_list::Spot>,
-    #[serde(skip)]
-    pub(crate) dm_heads: crate::rooms::DmHeads,
     // the menu of a room in the sidebar, while one is open
     #[serde(skip)]
     pub(crate) room_menu: Option<RoomMenu>,
@@ -170,11 +155,6 @@ pub struct Chat {
     /// the room last named to the host as the one shown (`host.showing`)
     #[serde(skip)]
     pub(crate) showing: Option<String>,
-    // the rooms being read, the ones held shown meanwhile, and what moved since
-    #[serde(skip)]
-    pub(crate) reading_channels: Option<view::Task<()>>,
-    #[serde(skip)]
-    pub(crate) moved_channels: crate::listed::Moved,
     #[serde(skip)]
     pub(crate) visits: view::Visits,
     #[serde(default)]
@@ -210,12 +190,12 @@ pub struct Room {
     pub(crate) landing: Option<u64>,
     #[serde(default)]
     pub(crate) landing_untaken: Option<u64>,
-    /// the revision of the delivery lines conversations-view asks for: 0 once the room is
-    /// linked to no other network
     #[serde(skip)]
     pub(crate) notes: u64,
     #[serde(skip)]
-    pub(crate) linked: Option<bool>,
+    pub(crate) linked: bool,
+    #[serde(skip)]
+    pub(crate) _peer: Option<Standing>,
     #[serde(skip)]
     pub(crate) sent_on: crate::delivered::SentOn,
     #[serde(skip)]
@@ -350,6 +330,8 @@ impl Chat {
     /// The open room left: the list alone shows. Its reads were saved when it was chosen.
     pub(crate) fn close_room(&mut self) {
         self.room = None;
+        self.widgets.files.clear();
+        self.let_go_of_seals();
         self.visits.replaces();
         self.details = None;
         self.room_policy = Default::default();
@@ -427,7 +409,7 @@ impl DmPick {
 pub struct Browse {
     pub(crate) query: TextField,
     #[serde(skip)]
-    pub(crate) counts: BTreeMap<String, u64>,
+    pub(crate) counts: Reread<BTreeMap<String, u64>>,
 }
 
 #[derive(Serialize, Deserialize, Default)]

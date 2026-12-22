@@ -1,14 +1,12 @@
 //! The `release` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
 mod examples;
-mod state;
 
 pub use ::program::{AccountNumber, ProgramId};
 pub use abi::BlobId;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use crosspond_contract::{Carried, Delivery, LinkId};
 pub use release_protocol::{Code, Params, Platform, Released, What};
-pub use state::{ANSWERS, ARRIVALS, FOLLOWS, LATEST, NOTES, PUBLISHED, SOURCES, SUBSCRIBERS};
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/release";
@@ -239,46 +237,36 @@ pub enum Op {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Published(PageResponse<Published>))]
-    #[reads(state::PUBLISHED)]
     #[tool_query(description = "A page of channel's published releases, oldest first.", example = crate::examples::published)]
     Published { channel: String, page: PageRequest } = 0,
     #[ask(Reply::Release(Option<Published>))]
-    #[reads(state::PUBLISHED)]
     #[tool_query(description = "Release n of channel as this network published it; null for none.", example = crate::examples::release)]
     Release { channel: String, n: u64 } = 1,
     #[ask(Reply::Subscribers(PageResponse<LinkId>))]
-    #[reads(state::SUBSCRIBERS)]
     #[tool_query(description = "A page of the links that follow channel here.", example = crate::examples::subscribers)]
     Subscribers { channel: String, page: PageRequest } = 2,
     #[ask(Reply::Follows(PageResponse<Follow>))]
-    #[reads(state::FOLLOWS)]
     #[tool_query(description = "A page of the channels this network follows, each with its auto, ring account and state (LinkClosed once its link closed).", example = crate::examples::follows)]
     Follows { page: PageRequest } = 3,
     #[ask(Reply::Sources(PageResponse<Source>))]
-    #[reads(state::SOURCES)]
     #[tool_query(description = "A page of where each program, view, core or web app takes its releases from.", example = crate::examples::sources)]
     Sources { page: PageRequest } = 4,
     #[ask(Reply::Arrival(Option<Arrival>))]
-    #[reads(state::ARRIVALS)]
     #[tool_query(description = "Arrived release n: the release, its fetches and where it stands; null for none.", example = crate::examples::arrival)]
     Arrival { n: u64 } = 5,
     #[ask(Reply::Arrivals(PageResponse<Arrival>))]
-    #[reads(state::ARRIVALS)]
     #[tool_query(description = "A page of the releases that arrived here, oldest first.", example = crate::examples::arrivals)]
     Arrivals { page: PageRequest } = 6,
     #[ask(Reply::Notes(Vec<Option<Note>>))]
-    #[reads(state::NOTES)]
     #[tool_query(description = "For each code asked, in order, the note of the release that carried it, published here or arrived and held; null for none.", example = crate::examples::notes)]
     Notes { codes: Vec<BlobId> } = 7,
     #[ask(Reply::Latest(PageResponse<Newest>))]
-    #[reads(state::LATEST, state::ARRIVALS, state::FOLLOWS)]
     #[tool_query(description = "A page of the newest arrival of each program, view, core or web app, by subject (program:<name>, view:<name>, core, web): where the update each one has stands, whether it waits for a go (GoLatest applies it) and whether asker gives that go (its ring account or an account release's holder lists).", example = crate::examples::latest)]
     Latest {
         page: PageRequest,
         asker: Option<AccountNumber>,
     } = 8,
     #[ask(Reply::Answers(PageResponse<Answered>))]
-    #[reads(state::ANSWERS)]
     #[tool_query(description = "A page of what each network following channel last answered to a release of each program, view, core or web app: the release, and what it made of it (Announced, AlreadyHave, NotSource, NotRunning) or why it was refused or never delivered.", example = crate::examples::answers)]
     Answers { channel: String, page: PageRequest } = 9,
 }

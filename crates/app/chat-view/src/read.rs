@@ -1,6 +1,6 @@
 //! The centre owns positions. The room list supplies first display origins, never reads.
 //! Entry freezes the divider from the centre's first answer, independent of later advances.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use conversations_contract::ReadPosition;
 use view::methods::{
@@ -15,6 +15,7 @@ use crate::Chat;
 pub(crate) struct Places {
     pub(crate) positions: BTreeMap<String, ReadPosition>,
     listed: BTreeMap<String, u64>,
+    heading: Option<(Vec<String>, view::Task<()>)>,
     parts: BTreeMap<String, PartRead>,
     following: Option<view::Task<()>>,
     carrying: Option<view::Task<()>>,
@@ -101,26 +102,65 @@ impl Chat {
         if places.counting.is_none() {
             return;
         }
-        let mut listed = BTreeMap::new();
-        let mut starts = Vec::new();
-        for room in list {
-            let Some(head) = room.head_seq else { continue };
-            let id = &room.channel.id;
-            let first = places.listed.get(id).copied().unwrap_or_else(|| {
-                starts.push(ReadStart {
-                    conversation: place_key(id),
-                    display_after: head,
-                });
-                head
-            });
-            listed.insert(id.clone(), first);
+        let rooms: BTreeSet<&str> = list.iter().map(|room| room.channel.id.as_str()).collect();
+        let held = places.listed.len();
+        places.listed.retain(|id, _| rooms.contains(id.as_str()));
+        let left = places.listed.len() != held;
+        let unlisted: Vec<String> = (rooms.into_iter())
+            .filter(|id| !places.listed.contains_key(*id))
+            .map(str::to_owned)
+            .collect();
+        if left {
+            self.follow_listed(Vec::new(), cx);
         }
-        let same_rooms = starts.is_empty() && listed.len() == places.listed.len();
-        if same_rooms {
+        self.read_heads(unlisted, cx);
+    }
+
+    fn read_heads(&mut self, rooms: Vec<String>, cx: &mut Context<Self>) {
+        let places = &mut self.reads.places;
+        let out = places
+            .heading
+            .as_ref()
+            .is_some_and(|(asked, _)| *asked == rooms);
+        if out {
             return;
         }
-        places.listed = listed;
-        let ready = self.reads.scoped == Some(true) && places.carrying.is_none();
+        if rooms.is_empty() {
+            places.heading = None;
+            return;
+        }
+        let resources = rooms.iter().map(|id| crate::place::resource(id)).collect();
+        let read = cx
+            .host()
+            .query(conversations_contract::ask::Heads { resources });
+        let listing = rooms.clone();
+        let task = cx.land(read, move |chat, read, cx| {
+            chat.reads.places.heading = None;
+            let heads: BTreeMap<String, u64> = match read {
+                Ok(heads) => (heads.into_iter())
+                    .filter_map(|(room, head)| Some((chat_contract::room_of(&room.key())?, head)))
+                    .collect(),
+                Err(refusal) => {
+                    return cx.log_refused("the listed rooms' newest messages", &refusal);
+                }
+            };
+            let mut starts = Vec::new();
+            for id in listing {
+                let head = heads.get(&id).copied().unwrap_or_default();
+                starts.push(ReadStart {
+                    conversation: place_key(&id),
+                    display_after: head,
+                });
+                chat.reads.places.listed.insert(id, head);
+            }
+            chat.follow_listed(starts, cx);
+            chat.reads_changed(cx);
+        });
+        self.reads.places.heading = Some((rooms, task));
+    }
+
+    fn follow_listed(&mut self, starts: Vec<ReadStart>, cx: &mut Context<Self>) {
+        let ready = self.reads.scoped == Some(true) && self.reads.places.carrying.is_none();
         if ready {
             self.follow_list(starts, cx);
         }

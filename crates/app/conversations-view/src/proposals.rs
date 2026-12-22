@@ -223,7 +223,7 @@ impl Conversation {
         let unread = self.unread_files.get(&key).map(|(_, unread)| *unread);
         let read = match (self.proposals.read.get(&key), unread) {
             (Some(read), _) => read.clone(),
-            (None, Some(Unread::Absent | Unread::Refused)) => {
+            (None, Some(Unread::Absent | Unread::Failed)) => {
                 Read::Unread(words::PROPOSAL_ABSENT.to_owned())
             }
             (None, _) => Read::Reading,
@@ -337,10 +337,9 @@ impl Conversation {
             let mut answered: Vec<(u64, String)> = Vec::new();
             let mut after = None;
             loop {
-                let (host, channel, viewer) = (host.clone(), channel.clone(), viewer.clone());
-                let nothing = RowsHeld::default();
-                let page = queries::thread(host, channel, seq, viewer, after, nothing).await?;
-                answered.extend(page.replies.iter().filter_map(outcome));
+                let replies = queries::thread_page(&channel, seq, viewer.clone(), after);
+                let page = queries::once(host.clone(), replies, RowsHeld::default()).await?;
+                answered.extend(page.rows.iter().filter_map(outcome));
                 match page.next {
                     Some(next) => after = Some(next),
                     None => return Ok::<_, Error>(answered),
@@ -464,7 +463,6 @@ impl Conversation {
                 },
             };
             chat.set_mine(&place, mine);
-            chat.refresh(cx);
             cx.notify();
         })
         .detach();

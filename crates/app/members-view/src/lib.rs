@@ -37,14 +37,11 @@ use view::design::{self, Ladder, Pages};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use identity_contract::Contract as Identity;
-use valset_contract::Contract as Valset;
-
 pub use activity::Recent;
 
 #[derive(Serialize, Deserialize)]
 pub struct Members {
-    rows: Loadable<Vec<Row>>,
+    rows: Reread<Vec<Row>>,
     #[serde(skip)]
     status: status::State,
     /// what the reader typed into the filter; the rows are never refetched
@@ -89,9 +86,8 @@ pub struct Members {
     seen: std::collections::HashMap<u64, Recent>,
     #[serde(skip)]
     rereading: Option<Task<()>>,
-    /// the roster's re-read while the rows on screen stay
     #[serde(skip)]
-    rereading_rows: Option<Task<()>>,
+    signs: Option<Vec<Vec<u8>>>,
     /// the device's pointer is a finger, read from the window each render:
     /// a phone's activity rows are titled by what each transaction did
     #[serde(skip)]
@@ -109,7 +105,7 @@ pub struct Members {
 impl Default for Members {
     fn default() -> Self {
         Self {
-            rows: Loadable::default(),
+            rows: Reread::default(),
             status: status::State::default(),
             filter: TextField::default(),
             only: None,
@@ -124,7 +120,7 @@ impl Default for Members {
             activity: Loadable::default(),
             seen: Default::default(),
             rereading: None,
-            rereading_rows: None,
+            signs: None,
             touch: false,
             list: None,
             pictures: None,
@@ -454,29 +450,6 @@ impl View for Members {
             |view| &mut view.visits,
             |view, place, cx| view.return_to(&place, cx),
         );
-        // the roster joins two programs: a block of either re-reads it
-        let accounts = identity_contract::ask::List {
-            page: identity_contract::PageRequest::every(),
-        };
-        let status = identity_contract::ask::Status { account: 0 };
-        cx.follow_reads::<Identity>(&[&accounts, &status], |view, bump, cx| match bump {
-            Ok(_) => {
-                view.read(cx);
-                view.read_status(cx);
-            }
-            Err(refusal) => cx.log_refused("identity's live heads", &refusal),
-        })
-        .detach();
-        cx.follow::<Changes<Valset>>((), |view, bump, cx| match bump {
-            Ok(_) => view.read(cx),
-            Err(refusal) => cx.log_refused("valset's live heads", &refusal),
-        })
-        .detach();
-        owned::follow(cx, |view, change, cx| match change {
-            Ok(change) => view.ownership_moved(change, cx),
-            Err(refusal) => cx.log_refused("ownership's live heads", &refusal),
-        })
-        .detach();
         cx.follow_running(
             self,
             chat_contract::PROGRAM,
@@ -518,43 +491,29 @@ impl Members {
         pictures.update(cx, |pictures, cx| pictures.get(blob, cx))
     }
 
-    /// One read of both programs — the boot, a retry, a restore, a live
-    /// bump of either. Rows already on screen stay there while it runs, so a bump
-    /// never blinks the list back to "Loading", and a bump that changed no
-    /// row draws nothing; a refused bump is logged and leaves them. A newer
-    /// read cancels the one before.
     fn read(&mut self, cx: &mut Context<Self>) {
-        let task = cx.land(roster(cx.host()), |view, result, cx| {
-            let rescan = view.activity.is_idle();
-            match (result, view.rows.ready()) {
-                (Ok(rows), Some(old)) if *old == rows => {}
-                (Ok(rows), _) => {
-                    let keys_moved = view
-                        .selected()
-                        .is_some_and(|number| keys(view.all(), number) != keys(&rows, number));
-                    view.rows = Loadable::Ready(rows);
-                    cx.notify();
-                    if keys_moved {
-                        return view.read_activity(cx);
-                    }
+        cx.reread_then(
+            self,
+            |view| &mut view.rows,
+            |_, reading| roster(reading.host()),
+            Self::read,
+            |view, cx| {
+                let unread = view.activity.is_idle() || view.signs != view.selected_keys();
+                if unread {
+                    view.read_activity(cx);
                 }
-                (Err(refusal), Some(_)) => cx.log_refused("a refresh", &refusal),
-                (Err(refusal), None) => {
-                    view.rows = Loadable::Failed(refusal);
-                    cx.notify();
-                }
-            }
-            if rescan {
-                view.read_activity(cx);
-            }
-        });
-        match self.rows.ready() {
-            Some(_) => self.rereading_rows = Some(task),
-            None => {
-                self.rows = Loadable::Loading(task);
-                cx.notify();
-            }
-        }
+            },
+        );
+    }
+
+    fn selected_keys(&self) -> Option<Vec<Vec<u8>>> {
+        let row = self.selected_row()?;
+        Some(
+            row.devices
+                .iter()
+                .map(|device| device.key.to_vec())
+                .collect(),
+        )
     }
 
     /// Shows `number` in the detail, in place of the one shown: the list's
@@ -656,6 +615,7 @@ impl Members {
     /// Notifies when the detail's activity changes.
     fn read_activity(&mut self, cx: &mut Context<Self>) {
         self.rereading = None;
+        self.signs = self.selected_keys();
         let Some(row) = self.selected_row() else {
             return;
         };
@@ -709,7 +669,7 @@ impl Members {
     /// The roster's state: its rows, or why there are none to show (nobody
     /// on the network, or nobody the filter and the chip let through).
     fn roster(&self) -> Roster<'_> {
-        let all = match &self.rows {
+        let all = match &*self.rows {
             Loadable::Idle | Loadable::Loading(_) => return Roster::Reading,
             Loadable::Failed(refusal) => return Roster::Refused(refusal),
             Loadable::Ready(rows) | Loadable::Reloading(rows, _) => rows,
@@ -842,12 +802,6 @@ async fn roster(host: Host) -> Result<Vec<Row>, Error> {
         rows.push(row(account, &members, harnessed));
     }
     Ok(rows)
-}
-
-/// The keys account `number` holds in `rows`, if it is there.
-fn keys(rows: &[Row], number: u64) -> Option<Vec<&[u8]>> {
-    let row = rows.iter().find(|row| row.number == number)?;
-    Some(row.devices.iter().map(|device| &device.key[..]).collect())
 }
 
 fn row(

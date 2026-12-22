@@ -34,7 +34,7 @@ fn a_streaming_call_does_not_borrow_later_call_state() {
     };
     net.calls.push(call(CallState::Showing));
     let (mut cx, shared) = seated(net, EDDY);
-    let changes = cx.host().stream::<Changes<harness::Harness>>();
+    let changes = cx.host().stand::<harness::Harness>();
     cx.simulate_click("agent-12");
     cx.run_until_parked();
     cx.simulate_click("agent-tab-conversations");
@@ -44,19 +44,18 @@ fn a_streaming_call_does_not_borrow_later_call_state() {
     assert!(!cx.has_text("Showing"), "{:?}", cx.texts());
     assert!(!cx.has_text("Forming"), "{:?}", cx.texts());
     let steps = [
-        (CallState::Relaying, "Relaying", 10),
-        (CallState::Writing, "Writing", 11),
+        (CallState::Relaying, "Relaying"),
+        (CallState::Writing, "Writing"),
         (
             CallState::Done {
                 height: 8972,
                 failed: false,
             },
             "Done",
-            12,
         ),
-        (CallState::Voided { height: 8973 }, "Taken back", 13),
+        (CallState::Voided { height: 8973 }, "Taken back"),
     ];
-    for (state, words, height) in steps {
+    for (state, words) in steps {
         let formed = Partial {
             forming: Forming::Nothing,
             ..posting()
@@ -67,17 +66,7 @@ fn a_streaming_call_does_not_borrow_later_call_state() {
             net.calls.retain(|row| row.id != "toolu_03");
             net.calls.push(call(state));
         }
-        let written = [
-            Written::Partial(7),
-            Written::Call {
-                thread: 7,
-                call: "toolu_03".into(),
-            },
-        ];
-        changes.send(Some(Change {
-            height,
-            keys: written.iter().map(Written::key).collect(),
-        }));
+        changes.moved();
         cx.run_until_parked();
         assert!(!cx.has_text(words), "{words}: {:?}", cx.texts());
         assert!(!cx.has_text("Formed"), "{words}: {:?}", cx.texts());

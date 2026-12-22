@@ -1,23 +1,18 @@
-//! The rooms chat holds: the reader's list as chat answers it, each room with its head and the
-//! reader's seat, and beside it the rooms asked for by id that the list leaves out. What a block
-//! moved of them is read again by id, and the list whole only where a block may have been missed.
-//! A head is never kept: `None` until this run reads it.
+//! A room as chat answers it for the reader, and the rooms the screen names by id beside the list:
+//! the open one, which keeps its name as it leaves the list, and the inbox's the list leaves out.
 use std::collections::{BTreeMap, BTreeSet};
 
-use chat_contract::{PageRequest, Principal, ask};
-use conversations_contract::view::Stored;
+use chat_contract::{Principal, ask};
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
 
-use crate::heard::Heard;
+use crate::Chat;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChannelInfo {
     pub channel: chat_contract::ChannelRow,
     #[serde(default)]
     pub meta: BTreeMap<String, String>,
-    #[serde(skip)]
-    pub head_seq: Option<u64>,
     #[serde(default)]
     pub seated: bool,
 }
@@ -27,204 +22,89 @@ impl From<chat_contract::Room> for ChannelInfo {
         ChannelInfo {
             channel: room.info.channel,
             meta: room.info.meta,
-            head_seq: room.head,
             seated: room.seated,
         }
     }
 }
 
-impl ChannelInfo {
-    fn listed(&self) -> bool {
-        let others = chat_contract::is_direct(&self.channel.id) && !self.seated;
-        !self.channel.archived && !others
-    }
+pub(crate) fn rooms(answered: Vec<chat_contract::Room>) -> Vec<ChannelInfo> {
+    answered.into_iter().map(ChannelInfo::from).collect()
 }
 
-/// The rooms asked for by id that the list leaves out: archived, others' direct rooms, or `None`
-/// where chat has no such room.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub(crate) struct Beside(BTreeMap<String, Option<ChannelInfo>>);
+pub(crate) fn unlisted(
+    list: &[ChannelInfo],
+    wanted: impl IntoIterator<Item = String>,
+) -> BTreeSet<String> {
+    let listed: BTreeSet<&str> = list.iter().map(|info| info.channel.id.as_str()).collect();
+    (wanted.into_iter())
+        .filter(|id| crate::place::is_room(id) && !listed.contains(id.as_str()))
+        .collect()
+}
 
-impl Beside {
+#[derive(Default)]
+pub(crate) struct Named {
+    reader: Option<Principal>,
+    ids: BTreeSet<String>,
+    rooms: Vec<ChannelInfo>,
+    _following: Option<Task<()>>,
+}
+
+impl Named {
     pub(crate) fn get(&self, id: &str) -> Option<&ChannelInfo> {
-        self.0.get(id)?.as_ref()
+        self.rooms.iter().find(|info| info.channel.id == id)
     }
 
     pub(crate) fn rooms(&self) -> impl Iterator<Item = &ChannelInfo> {
-        self.0.values().flatten()
-    }
-
-    /// Keeps the rooms `wanted` names that `list` leaves out, and answers those not read yet.
-    pub(crate) fn want(
-        &mut self,
-        list: &[ChannelInfo],
-        wanted: impl IntoIterator<Item = String>,
-    ) -> BTreeSet<String> {
-        let listed: BTreeSet<&str> = list.iter().map(|info| info.channel.id.as_str()).collect();
-        let wanted: BTreeSet<String> = (wanted.into_iter())
-            .filter(|id| !listed.contains(id.as_str()))
-            .collect();
-        self.0.retain(|id, _| wanted.contains(id));
-        (wanted.into_iter())
-            .filter(|id| !self.0.contains_key(id))
-            .collect()
+        self.rooms.iter()
     }
 }
 
-/// What moved since the rooms were last asked for.
-#[derive(Default)]
-pub(crate) struct Moved {
-    every: bool,
-    rooms: BTreeSet<String>,
-    // moved where they are held alone: a post, or a direct room's row, lists no other room
-    where_held: BTreeSet<String>,
-}
-
-#[derive(Clone)]
-pub(crate) enum Asked {
-    Every,
-    Of(BTreeSet<String>),
-}
-
-pub(crate) enum Read {
-    Every(Vec<ChannelInfo>),
-    Of(BTreeSet<String>, Vec<ChannelInfo>),
-}
-
-impl Moved {
-    pub(crate) fn heard(&mut self, heard: Heard<'_>, reader: Option<&Principal>, stored: &Stored) {
-        self.every |= heard.chat_missed() || heard.talk_missed();
-        let (direct, rooms): (BTreeSet<String>, BTreeSet<String>) =
-            (chat_contract::view::channels_written(heard.chat_keys()).into_iter())
-                .partition(|id| chat_contract::is_direct(id));
-        self.rooms.extend(rooms);
-        if let Some(reader) = reader {
-            let seats = chat_contract::view::seats_written(heard.chat_keys(), reader);
-            self.rooms.extend(seats);
+impl Chat {
+    pub(crate) fn settle_named(&mut self, cx: &mut Context<Self>) {
+        let list = self.channels.ready().map(Vec::as_slice);
+        let shown = self.inbox.as_ref().filter(|_| self.inbox_open);
+        let saved = shown.map(|inbox| inbox.read(|inbox| inbox.saved_rooms()));
+        let open = (self.room.iter()).map(|room| room.id.clone());
+        let mut ids: BTreeSet<String> = open.filter(|id| crate::place::is_room(id)).collect();
+        if let Some(list) = list {
+            ids.extend(unlisted(list, saved.into_iter().flatten()));
         }
-        let heads = conversations_contract::view::heads_written(heard.talk_keys(), stored);
-        let heads = heads
-            .iter()
-            .filter_map(|room| chat_contract::room_of(&room.key()));
-        self.where_held.extend(direct.into_iter().chain(heads));
-    }
-
-    pub(crate) fn every(&mut self) {
-        self.every = true;
-    }
-
-    /// Asks for `rooms` by id; whether any was not asked for already.
-    pub(crate) fn ask(&mut self, rooms: BTreeSet<String>) -> bool {
-        let asked = self.rooms.len();
-        self.rooms.extend(rooms);
-        self.rooms.len() > asked
-    }
-
-    /// What to ask next of what moved, `list` being the rooms held; the rooms beside the list
-    /// follow a list read whole.
-    pub(crate) fn take(&mut self, list: Option<&[ChannelInfo]>, beside: &Beside) -> Option<Asked> {
-        let moved = std::mem::take(self);
-        let Some(list) = list.filter(|_| !moved.every) else {
-            self.rooms = beside.0.keys().cloned().collect();
-            return Some(Asked::Every);
+        let reader = self.me();
+        let asked = self.named.ids == ids && self.named.reader == reader;
+        if asked {
+            return;
+        }
+        let held = std::mem::take(&mut self.named.rooms);
+        let still = held
+            .into_iter()
+            .filter(|info| ids.contains(&info.channel.id));
+        self.named = Named {
+            rooms: still.collect(),
+            _following: (!ids.is_empty()).then(|| follow(&reader, &ids, cx)),
+            reader,
+            ids,
         };
-        let mut rooms = moved.rooms;
-        let held = (list.iter().map(|info| &info.channel.id)).chain(beside.0.keys());
-        rooms.extend(held.filter(|id| moved.where_held.contains(*id)).cloned());
-        (!rooms.is_empty()).then_some(Asked::Of(rooms))
-    }
-
-    pub(crate) fn put_back(&mut self, asked: Asked) {
-        match asked {
-            Asked::Every => self.every = true,
-            Asked::Of(rooms) => self.rooms.extend(rooms),
-        }
+        cx.notify();
     }
 }
 
-pub(crate) async fn read(
-    host: Host,
-    reader: Option<Principal>,
-    asked: Asked,
-) -> Result<Read, Error> {
-    let ids = match asked {
-        Asked::Every => {
-            let every = host.query_all(|after| ask::Rooms {
+fn follow(reader: &Option<Principal>, ids: &BTreeSet<String>, cx: &mut Context<Chat>) -> Task<()> {
+    let (reader, ids) = (reader.clone(), ids.clone());
+    cx.keep(
+        move |_, reading| {
+            let answer = reading.host().query(ask::RoomsOf {
                 reader: reader.clone(),
-                page: PageRequest {
-                    after,
-                    ..PageRequest::every()
-                },
-                heads: true,
+                ids: ids.iter().cloned().collect(),
             });
-            let rooms = every.await?.into_iter().map(ChannelInfo::from);
-            return Ok(Read::Every(rooms.collect()));
-        }
-        Asked::Of(ids) => ids,
-    };
-    let named = ask::RoomsOf {
-        reader,
-        ids: ids.iter().cloned().collect(),
-    };
-    let rooms = host.query(named).await?.into_iter().map(ChannelInfo::from);
-    Ok(Read::Of(ids, rooms.collect()))
-}
-
-fn same_room(held: &ChannelInfo, read: &ChannelInfo) -> bool {
-    let heard = held.head_seq.is_some() == read.head_seq.is_some();
-    let seat = held.seated == read.seated;
-    heard && seat && held.channel == read.channel && held.meta == read.meta
-}
-
-fn same_rooms(held: &[ChannelInfo], read: &[ChannelInfo]) -> bool {
-    let mut rooms = held.iter().zip(read);
-    held.len() == read.len() && rooms.all(|(held, read)| same_room(held, read))
-}
-
-/// Lands `read` in the `list`, what it answered of a room not listed going `beside` it; whether a
-/// room moved in more than its newest message.
-pub(crate) fn landed(list: &mut Vec<ChannelInfo>, beside: &mut Beside, read: Read) -> bool {
-    let (asked, rooms) = match read {
-        Read::Every(rooms) => {
-            let moved = !same_rooms(list, &rooms);
-            *list = rooms;
-            return moved;
-        }
-        Read::Of(asked, rooms) => (asked, rooms),
-    };
-    let mut moved = false;
-    let mut rooms: BTreeMap<String, ChannelInfo> = (rooms.into_iter())
-        .map(|info| (info.channel.id.clone(), info))
-        .collect();
-    for id in asked {
-        let at = list.iter().position(|held| held.channel.id == id);
-        let room = rooms.remove(&id);
-        let listed = room.as_ref().is_some_and(ChannelInfo::listed);
-        let held = match at {
-            Some(at) => Some(Some(&list[at])),
-            None => beside.0.get(&id).map(Option::as_ref),
-        };
-        let same = match (held, &room) {
-            (Some(Some(held)), Some(room)) => same_room(held, room),
-            (Some(None), None) => true,
-            _ => false,
-        };
-        moved |= !same || at.is_some() != listed;
-        match listed {
-            true => beside.0.remove(&id),
-            false => beside.0.insert(id.clone(), room.clone()),
-        };
-        match (at, room.filter(|_| listed)) {
-            (Some(at), Some(room)) => list[at] = room,
-            (None, Some(room)) => {
-                let after = list.iter().position(|held| held.channel.id > id);
-                list.insert(after.unwrap_or(list.len()), room);
+            async move { Ok(rooms(answer.await?)) }
+        },
+        |chat, read, cx| match read {
+            Ok(rooms) => {
+                chat.named.rooms = rooms;
+                cx.notify();
+                chat.settle(crate::settle::Moved::CHANNELS, cx);
             }
-            (Some(at), None) => {
-                list.remove(at);
-            }
-            (None, None) => {}
-        }
-    }
-    moved
+            Err(refusal) => cx.log_refused("the rooms the screen names", &refusal),
+        },
+    )
 }

@@ -394,7 +394,6 @@ impl Conversation {
                         Err(error) => Stage::Failed(design::sentence(&error)),
                     };
                     chat.project(cx);
-                    chat.refresh(cx);
                 },
             )
             .detach();
@@ -419,13 +418,8 @@ impl Conversation {
                 let carried =
                     matches!(&answer,Ok(Submitted::Refused{frame,..}) if Some(*frame)==witness);
                 post.stage = post.answer(&answer, authoritative || carried);
-                let done = post.stage == Stage::Registered;
                 chat.project(cx);
-                if done {
-                    chat.refresh(cx);
-                } else {
-                    chat.check_deliveries(cx);
-                }
+                chat.check_deliveries(cx);
             })
             .detach();
         }
@@ -434,14 +428,16 @@ impl Conversation {
 }
 
 impl Conversation {
-    pub(crate) fn retire_indexed(&mut self) {
+    pub(crate) fn retire_indexed(&mut self) -> bool {
         let Some(room) = &mut self.room else {
-            return;
+            return false;
         };
         if room.indexed.is_empty() {
-            return;
+            return false;
         }
+        let mut left = false;
         for draft in self.drafts.values_mut() {
+            let waited = draft.waiting.len();
             draft.waiting.retain(|post| {
                 let seen = post
                     .message_id
@@ -449,8 +445,10 @@ impl Conversation {
                     .is_some_and(|id| room.indexed.contains(id));
                 !(seen && post.here && post.target.channel() == room.id)
             });
+            left |= draft.waiting.len() != waited;
         }
         room.indexed.clear();
+        left
     }
 
     pub(crate) fn reader_changed(&mut self, cx: &mut Context<Self>) {
@@ -573,17 +571,25 @@ impl Conversation {
         }
         if changed {
             self.project(cx);
-            self.refresh(cx);
         }
     }
 
-    /// A block landed: what became of a post still unknown may be told in it, unless the last look
-    /// said which block to wait for.
-    pub(crate) fn deliveries_ticked(&mut self, height: u64, cx: &mut Context<Self>) {
-        let waits = self.due.is_some_and(|until| height <= until);
-        if !waits {
-            self.due = None;
-            self.check_deliveries(cx);
+    pub(crate) fn settle_deliveries(&mut self, cx: &mut Context<Self>) {
+        let unsure: std::collections::BTreeSet<String> = (self.drafts.values())
+            .flat_map(|draft| &draft.waiting)
+            .filter(|post| post.here && matches!(post.stage, Stage::Unknown(_)))
+            .filter_map(|post| post.message_id.clone())
+            .collect();
+        self.unsure.retain(|message, _| unsure.contains(message));
+        for message_id in unsure {
+            if self.unsure.contains_key(&message_id) {
+                continue;
+            }
+            let asked = conversations_contract::ask::MessageById {
+                message_id: message_id.clone(),
+            };
+            let watched = cx.watch(asked, |chat, _, cx| chat.check_deliveries(cx));
+            self.unsure.insert(message_id, watched);
         }
     }
 
@@ -591,7 +597,9 @@ impl Conversation {
         if !self.session.connected {
             return;
         }
-        self.retire_indexed();
+        if self.retire_indexed() {
+            cx.notify();
+        }
         for draft in self.drafts.values_mut() {
             for post in &mut draft.waiting {
                 let Stage::Unknown(frame) = post.stage else {
@@ -607,31 +615,32 @@ impl Conversation {
                 post.checking = true;
                 let attempt = post.attempt();
                 let host = cx.host();
-                let expiry = frame.filter(|_| self.outbox == Outbox::Once);
+                let is_the_only_try = self.outbox == Outbox::Once;
                 let owner = post.owner.clone();
                 cx.land(
                     async move {
-                        let through = if expiry.is_some() {
-                            host.ask::<methods::ChainStatus>(()).await.ok()
-                        } else {
-                            None
+                        let through = match frame {
+                            Some(_) => host.ask::<methods::ChainStatus>(()).await.ok(),
+                            None => None,
                         };
                         let message =
                             host.query(conversations_contract::ask::MessageById { message_id });
                         let tx = async {
-                            let frame = frame?.id;
+                            let sent = frame?.id;
                             let ask = TxAsk {
-                                tx: TxRef::Hash(frame),
+                                tx: TxRef::Hash(sent),
                                 most: 0,
                             };
                             let Some(found) = host.ask::<ChainTx>(ask).await.ok()? else {
-                                let last = expiry?;
-                                let head = through?;
+                                let (last, head) = (frame?, through?);
                                 if head.chain_id != owner.chain_id {
                                     return None;
                                 }
                                 if head.height <= last.until {
-                                    return Some(Evidence::Pending(last.until));
+                                    return Some(Evidence::Pending(head.height));
+                                }
+                                if !is_the_only_try {
+                                    return None;
                                 }
                                 let number = owner.account?;
                                 let account = host
@@ -645,7 +654,7 @@ impl Conversation {
                                 return domestic.then_some(Evidence::Expired);
                             };
                             let receipt = found.tx.receipt?;
-                            let ours = found.tx.hash == frame
+                            let ours = found.tx.hash == sent
                                 && found.tx.target == conversations_contract::PROGRAM
                                 && receipt.program == conversations_contract::PROGRAM;
                             ours.then_some(Evidence::Receipt(receipt.outcome))
@@ -677,17 +686,14 @@ impl Conversation {
                             (false, Some(Evidence::Expired)) if missing => {
                                 Stage::Failed(crate::words::NOT_REGISTERED.into())
                             }
-                            (false, Some(Evidence::Pending(until))) => {
-                                chat.due = Some(chat.due.map_or(until, |other| other.min(until)));
+                            (false, Some(Evidence::Pending(looked_at))) => {
+                                chat.due =
+                                    Some(chat.due.map_or(looked_at, |due| due.min(looked_at)));
                                 return;
                             }
                             (false, None | Some(Evidence::Expired)) => return,
                         };
-                        let registered = post.stage == Stage::Registered;
                         chat.project(cx);
-                        if registered {
-                            chat.refresh(cx);
-                        }
                     },
                 )
                 .detach();

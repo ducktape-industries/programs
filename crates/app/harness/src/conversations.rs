@@ -13,7 +13,7 @@ use crate::agents::{Agent, agent_named, managed, thread};
 use crate::gate::Act;
 use crate::state::{
     ALSO, BOUND, BY_AGENT, Binding, CONVERSATIONS, COUNT, CURRENT, Conversations, FRAMES, HEIRS,
-    PLACES, THREADS, TOPICS, VACATED, WITHHELD, WORK, newest_first,
+    PLACES, THREADS, TOPICS, VACATED, WITHHELD, WORK,
 };
 use crate::state::{ANSWERED, LANES};
 use crate::{Asking, Body, Context, Frame, Place, Said, ThreadRow};
@@ -249,8 +249,7 @@ pub(crate) fn open(
     if harness_runs_it {
         crate::kept::opened(ctx, agent, id)?;
     }
-    BY_AGENT.insert(ctx, &(agent.number, newest_first(id)));
-    crate::sessions::opened(ctx, agent.number, id);
+    crate::sessions::opened(ctx, agent.number, id)?;
     let predecessor = match opening {
         Opening::Fresh | Opening::Fork { .. } => {
             let replaced = CURRENT.get(ctx, &agent.number)?;

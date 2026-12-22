@@ -5,7 +5,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use pages_contract::{Event, PageId, Since};
-use view::Pushed;
 use view::methods::{Call, ChainHeads, Held, HeldEnd, OpHeld, Submitted};
 use view::prelude::*;
 
@@ -222,7 +221,7 @@ impl Pages {
         let stale = doc.stale;
         match (stale, refused) {
             (true, _) => self.read_again(key, cx),
-            (false, None) => self.catch_up(key, cx),
+            (false, None) => self.read_on(key, cx),
             (false, Some(_)) => {}
         }
         self.follow_heads(cx);
@@ -294,18 +293,6 @@ impl Pages {
             let title = words::shown_title(&doc.title().unwrap_or_default());
             self.note = Some(words::left_unsaved(&title, why));
         }
-    }
-
-    fn catch_up(&mut self, key: Key, cx: &mut Context<Self>) {
-        if self.is_open(key) {
-            self.read_cursor(cx);
-            let follows_history =
-                (self.side == crate::Side::History) | self.history.since.is_some();
-            if follows_history {
-                self.history_moved(cx);
-            }
-        }
-        self.read_on(key, cx);
     }
 
     fn read_on(&mut self, key: Key, cx: &mut Context<Self>) {
@@ -390,7 +377,7 @@ impl Pages {
         }
         self.made(key, cx);
         if more {
-            self.catch_up(key, cx);
+            self.read_on(key, cx);
         }
         if news {
             self.say_refused(key);
@@ -551,28 +538,23 @@ impl Pages {
             }
             let row = cx.watch(
                 pages_contract::ask::Page { page },
-                move |view, pushed, cx| match pushed {
-                    Pushed::Answer(row) => {
-                        let seq = row.map_or(0, |row| row.seq);
-                        view.page_moved(page, Some(seq), cx);
-                    }
-                    Pushed::Refused(refusal) => cx.log_refused("the page", &refusal),
-                    Pushed::Moved | Pushed::Ended(_) => view.page_moved(page, None, cx),
+                move |view, row, cx| match row {
+                    Ok(row) => view.page_moved(page, row.map_or(0, |row| row.seq), cx),
+                    Err(refusal) => cx.log_refused("the page", &refusal),
                 },
             );
             self.page_rows.insert(page, row);
         }
     }
 
-    fn page_moved(&mut self, page: PageId, seq: Option<u64>, cx: &mut Context<Self>) {
+    fn page_moved(&mut self, page: PageId, seq: u64, cx: &mut Context<Self>) {
         for key in self.held_keys() {
             let of_this_page = key.1 == page;
             let Some(doc) = self.held(key).filter(|_| of_this_page) else {
                 continue;
             };
-            let news = seq.is_none_or(|seq| seq > doc.sync.seq);
-            if news {
-                self.catch_up(key, cx);
+            if seq > doc.sync.seq {
+                self.read_on(key, cx);
             }
         }
     }

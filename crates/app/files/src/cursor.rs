@@ -34,7 +34,7 @@ impl Walk {
     pub(crate) fn page<T>(&self, items: Vec<T>, next: Option<String>) -> PageResponse<T> {
         let next = next.map(|after| {
             abi::encode(&Cursor {
-                height: self.height,
+                pin: 0,
                 scope: self.scope.clone(),
                 after: after.into_bytes(),
             })

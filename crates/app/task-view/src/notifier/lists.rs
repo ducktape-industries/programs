@@ -1,91 +1,57 @@
 //! Tasks' answer to `notify.lists`: the open tasks (active, waiting and to do) newest first, as many
-//! as the widest ask shows and one more, read again when a block of task moves a task between
-//! statuses or writes a listed task's row.
-use std::collections::BTreeSet;
-
-use ::task_contract::tables::{COUNTS, TASKS};
+//! as the widest ask shows and one more.
 use ::task_contract::{PageRequest, Status};
-use view::methods::{AnswerList, Change, ListAsked, ListAsks, ListRow};
+use view::methods::{AnswerList, ListAsked, ListAsks, ListRow};
 use view::prelude::*;
 
 use super::{TaskTitles, log_refused};
-use crate::words::{route_of, tab_title};
+use crate::words::tab_title;
 
 const OPEN: [Status; 3] = [Status::Active, Status::Waiting, Status::Todo];
 
-/// The open list asks, the open tasks last read or why they could not be, and the read in flight.
+/// The open list asks and the open tasks.
 #[derive(Default)]
 pub(super) struct OpenTasks {
     asks: ListAsks,
-    rows: Option<Result<Vec<ListRow>, String>>,
-    listed: BTreeSet<u32>,
-    reading: bool,
-    again: bool,
-}
-
-impl OpenTasks {
-    pub(super) fn moved(&self, change: &Change) -> bool {
-        (change.keys.iter()).any(|key| {
-            let counted = COUNTS.key_of(key).is_ok();
-            let listed = (TASKS.key_of(key)).is_ok_and(|task| self.listed.contains(&task));
-            counted | listed
-        })
-    }
+    rows: Reread<Vec<ListRow>>,
 }
 
 impl TaskTitles {
     pub(super) fn list_asked(&mut self, asked: ListAsked, cx: &mut Context<Self>) {
         self.open.asks.heard(asked);
+        self.answer_open(cx);
         self.read_open(cx);
     }
 
-    pub(super) fn read_open(&mut self, cx: &mut Context<Self>) {
-        let open = &mut self.open;
-        if open.asks.is_empty() {
+    fn read_open(&mut self, cx: &mut Context<Self>) {
+        if self.open.asks.is_empty() {
+            self.open.rows = Reread::default();
             return;
         }
-        if open.reading {
-            open.again = true;
-            return;
-        }
-        open.reading = true;
-        let limit = u64::from(open.asks.widest()) + 1;
-        let host = cx.host();
-        cx.spawn(async move |this, cx| {
-            let read = open_tasks(&host, limit).await;
-            let _ = this.update(cx, |titles, cx| titles.open_landed(read, cx));
-        })
-        .detach();
-    }
-
-    fn open_landed(&mut self, read: Result<Vec<ListRow>, Error>, cx: &mut Context<Self>) {
-        self.open.reading = false;
-        match read {
-            Ok(rows) => {
-                let listed = (rows.iter()).filter_map(|row| route_of(&row.item));
-                self.open.listed = listed.collect();
-                self.open.rows = Some(Ok(rows));
-            }
-            Err(refused) => {
-                log_refused(cx, "the open tasks", &refused);
-                let nothing_held = !matches!(self.open.rows, Some(Ok(_)));
-                if nothing_held {
-                    self.open.rows = Some(Err(refused.to_string()));
+        cx.reread_then(
+            self,
+            |titles| &mut titles.open.rows,
+            |titles, reading| {
+                let limit = u64::from(titles.open.asks.widest()) + 1;
+                open_tasks(reading.host(), limit)
+            },
+            Self::read_open,
+            |titles, cx| {
+                let rows = &titles.open.rows;
+                if let Some(refused) = rows.refused().or(rows.failed()).cloned() {
+                    log_refused(cx, "the open tasks", &refused);
                 }
-            }
-        }
-        self.answer_open(cx);
-        if std::mem::take(&mut self.open.again) {
-            self.read_open(cx);
-        }
+                titles.answer_open(cx);
+            },
+        );
     }
 
     fn answer_open(&mut self, cx: &mut Context<Self>) {
-        let OpenTasks { asks, rows, .. } = &mut self.open;
-        let answers = match rows {
-            Some(Ok(rows)) => asks.answers(Ok(rows.as_slice())),
-            Some(Err(why)) => asks.answers(Err(why.as_str())),
-            None => return,
+        let OpenTasks { asks, rows } = &mut self.open;
+        let answers = match (rows.ready(), rows.failed()) {
+            (Some(rows), _) => asks.answers(Ok(rows.as_slice())),
+            (None, Some(refused)) => asks.answers(Err(&refused.to_string())),
+            (None, None) => return,
         };
         let host = cx.host();
         for answer in answers {
@@ -94,7 +60,7 @@ impl TaskTitles {
     }
 }
 
-async fn open_tasks(host: &Host, limit: u64) -> Result<Vec<ListRow>, Error> {
+async fn open_tasks(host: Host, limit: u64) -> Result<Vec<ListRow>, Error> {
     let mut open = Vec::new();
     for status in OPEN {
         let page = PageRequest {

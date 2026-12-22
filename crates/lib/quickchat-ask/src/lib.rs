@@ -1,11 +1,13 @@
 //! A composer's question to an agent: sent as quickchat's Ask under one message id, and held whole
 //! with that id until it is known whether it was posted, so no other words ever go under it.
+use std::rc::Rc;
+
 use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use view::design::sentence;
 use view::methods::{HostRandom, Submitted};
 use view::prelude::*;
-use view::{AsyncApp, WeakEntity};
+use view::{AsyncApp, Standing, WeakEntity};
 
 /// A question and the message id it goes out with.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
@@ -26,7 +28,10 @@ pub enum Asking {
         question: Option<Question>,
         _landing: Task<()>,
     },
-    InDoubt(Question),
+    InDoubt {
+        question: Question,
+        looking: Option<Standing>,
+    },
     Refused(String),
 }
 
@@ -38,7 +43,7 @@ impl Asking {
     pub fn question(&self) -> Option<&Question> {
         match self {
             Self::Sending { question, .. } => question.as_ref(),
-            Self::InDoubt(question) => Some(question),
+            Self::InDoubt { question, .. } => Some(question),
             Self::Idle | Self::Refused(_) => None,
         }
     }
@@ -46,11 +51,24 @@ impl Asking {
     fn in_doubt(&self) -> Option<&Question> {
         self.question().filter(|_| !self.sending())
     }
+
+    fn unlooked(asking: &mut Self) -> Option<Question> {
+        match asking {
+            Self::InDoubt {
+                question,
+                looking: None,
+            } => Some(question.clone()),
+            _ => None,
+        }
+    }
 }
 
 impl From<Option<Question>> for Asking {
     fn from(question: Option<Question>) -> Self {
-        question.map_or(Self::Idle, Self::InDoubt)
+        question.map_or(Self::Idle, |question| Self::InDoubt {
+            question,
+            looking: None,
+        })
     }
 }
 
@@ -141,31 +159,39 @@ pub fn again<V: 'static>(
     cx.notify();
 }
 
-/// Looks for the question in doubt among the messages posted; it stays in doubt while it is not
-/// there.
 pub fn look<V: 'static>(
     view: &mut V,
     at: impl Fn(&mut V) -> Option<&mut Asking> + 'static,
     landed: impl FnOnce(&mut V, &str, Asked, &mut Context<V>) + 'static,
     cx: &mut Context<V>,
 ) {
-    let Some(question) = at(view).and_then(|asking| asking.in_doubt().cloned()) else {
+    let at = Rc::new(at);
+    let Some(question) = at(view).and_then(Asking::unlooked) else {
         return;
     };
-    let host = cx.host();
-    cx.spawn(async move |this, cx| {
-        let Ok(Some(quickchat)) = posted(&host, question.message_id.clone()).await else {
-            return;
-        };
-        let _ = this.update(cx, |view, cx| {
-            let still = at(view).filter(|asking| asking.in_doubt() == Some(&question));
-            let Some(asking) = still else { return };
+    let (asked, message_id) = (question.clone(), question.message_id.clone());
+    let (held, mut landed) = (at.clone(), Some(landed));
+    let standing = cx.watch(
+        conversations_contract::ask::MessageById { message_id },
+        move |view, row, cx| {
+            let Some(quickchat) = row.ok().and_then(posted_in) else {
+                return;
+            };
+            let still = held(view).filter(|asking| asking.in_doubt() == Some(&question));
+            let (Some(asking), Some(landed)) = (still, landed.take()) else {
+                return;
+            };
             *asking = Asking::Idle;
             landed(view, &question.text, Asked::Opened(quickchat), cx);
             cx.notify();
-        });
-    })
-    .detach();
+        },
+    );
+    if let Some(asking) = at(view) {
+        *asking = Asking::InDoubt {
+            question: asked,
+            looking: Some(standing),
+        };
+    }
 }
 
 async fn land<V: 'static>(
@@ -224,7 +250,11 @@ pub async fn posted(host: &Host, message_id: String) -> Result<Option<u64>, Erro
     let row = host
         .query(conversations_contract::ask::MessageById { message_id })
         .await?;
-    Ok(row.and_then(|row| quickchat_contract::view::of_conversation(&row.root_key)))
+    Ok(posted_in(row))
+}
+
+fn posted_in(row: Option<conversations_contract::MsgRow>) -> Option<u64> {
+    row.and_then(|row| quickchat_contract::view::of_conversation(&row.root_key))
 }
 
 fn message_id(bytes: &[u8]) -> String {

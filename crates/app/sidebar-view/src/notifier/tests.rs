@@ -4,9 +4,9 @@ use super::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use attribution::{Actor, Cause, Object, PageResponse, Source, Strength};
+use attribution::{Actor, Attribution, Cause, Object, Source, Strength};
 use conversations::Conversations;
-use view::methods::{Changes, HostSession, Query as Ask, Session, StoreGet, StoreSet};
+use view::methods::{HostSession, Query as Ask, Session, StoreGet, StoreSet};
 use view::testing::TestNotifier;
 
 const READER: u64 = 7;
@@ -109,6 +109,7 @@ struct World {
     refused: Rc<RefCell<BTreeMap<String, &'static str>>>,
     fanned: bool,
     paged: bool,
+    height: Rc<Cell<u64>>,
     received: Rc<Cell<Option<u64>>>,
     taken_back: Rc<RefCell<BTreeSet<u64>>>,
 }
@@ -153,28 +154,17 @@ impl World {
                     next,
                 }))
             }
+            attribution::Query::Notices { .. } if world.down.get() => Err(away()),
             attribution::Query::Notices { after, .. } => {
                 let changes = world.changes.borrow();
                 let newer = changes.range(after + 1..);
                 let newer = newer.map(|(_, change)| world.told(change.clone()));
                 Ok(attribution::Reply::Notices(PageResponse {
-                    height: 1,
+                    height: world.height.get(),
                     items: newer.collect(),
                     next: None,
                 }))
             }
-            attribution::Query::Notice { .. } if world.down.get() => Err(view::host::Error::new(
-                refusal::UNKNOWN_REQUEST,
-                "attribution is down",
-            )),
-            attribution::Query::Notice { seq } => Ok(attribution::Reply::Notice(
-                world
-                    .changes
-                    .borrow()
-                    .get(&seq)
-                    .cloned()
-                    .map(|change| world.told(change)),
-            )),
             attribution::Query::Received { .. } => {
                 Ok(attribution::Reply::Received(world.received.get()))
             }
@@ -235,6 +225,13 @@ impl World {
         self.changes.borrow_mut().insert(change.seq, change);
     }
 
+    fn makes(&self, cx: &mut TestNotifier<SidebarNotices>, change: Change) {
+        self.height.set(change.height);
+        self.heard(change);
+        cx.host().stand::<Attribution>().moved();
+        cx.run_until_parked();
+    }
+
     fn told(&self, change: Change) -> Notice {
         let strength = self.strengths.borrow().get(&change.seq).copied();
         let strength = strength.unwrap_or(Strength::Alert);
@@ -264,16 +261,6 @@ fn label(resource: &Resource) -> Option<conversations::Label> {
         },
     };
     Some(label)
-}
-
-fn heads_to(seqs: &[u64]) -> Option<Heads> {
-    let keys = seqs
-        .iter()
-        .map(|seq| attribution::tables::NOTICES.key(&(READER, *seq)));
-    Some(Heads {
-        height: 9,
-        keys: keys.collect(),
-    })
 }
 
 fn started(world: &World) -> TestNotifier<SidebarNotices> {
@@ -332,12 +319,8 @@ fn a_reply_in_a_thread_the_reader_took_part_in_is_no_notice() {
     let world = World::default();
     world.live.borrow_mut().push(assigned(4));
     let mut cx = started(&world);
-    world.heard(in_thread(5));
-    world.heard(mention(6, Actor::Account(8), Kind::Added));
-    cx.host()
-        .stream::<Changes<Attribution>>()
-        .send(heads_to(&[5, 6]));
-    cx.run_until_parked();
+    world.makes(&mut cx, in_thread(5));
+    world.makes(&mut cx, mention(6, Actor::Account(8), Kind::Added));
     let posted = cx.host().requests::<NotifyChange>();
     let seqs: Vec<u64> = posted.iter().map(|notice| notice.seq).collect();
     assert_eq!(seqs, [4, 6]);
@@ -425,11 +408,7 @@ fn a_sweep_page_the_node_did_not_answer_keeps_its_place_and_the_new_changes_go()
     assert_eq!(handed_seqs(&cx), [6]);
     assert!(!world.kept.borrow().contains_key(&swept_key(READER)));
     world.live_down.set(false);
-    world.heard(mention(7, Actor::Account(8), Kind::Added));
-    cx.host()
-        .stream::<Changes<Attribution>>()
-        .send(heads_to(&[7]));
-    cx.run_until_parked();
+    world.makes(&mut cx, mention(7, Actor::Account(8), Kind::Added));
     assert_eq!(handed_seqs(&cx), [6, 7, 2]);
     assert!(world.kept.borrow().contains_key(&swept_key(READER)));
 }
@@ -439,11 +418,7 @@ fn a_mention_is_worded_with_its_conversation_and_left_for_the_host_to_name() {
     let world = World::default();
     world.live.borrow_mut().push(assigned(4));
     let mut cx = started(&world);
-    world.heard(mention(5, Actor::Account(8), Kind::Added));
-    cx.host()
-        .stream::<Changes<Attribution>>()
-        .send(heads_to(&[5]));
-    cx.run_until_parked();
+    world.makes(&mut cx, mention(5, Actor::Account(8), Kind::Added));
     let posted = cx.host().requests::<NotifyChange>();
     let mention = posted.last().expect("the mention is posted");
     assert_eq!(mention.seq, 5);
@@ -459,11 +434,7 @@ fn what_a_programs_own_notifier_still_raises_is_not_raised_here_too() {
     let world = World::default();
     world.live.borrow_mut().push(assigned(4));
     let mut cx = started(&world);
-    world.heard(review_asked(5));
-    cx.host()
-        .stream::<Changes<Attribution>>()
-        .send(heads_to(&[5]));
-    cx.run_until_parked();
+    world.makes(&mut cx, review_asked(5));
     let posted = cx.host().requests::<NotifyChange>();
     let seqs: Vec<u64> = posted.iter().map(|notice| notice.seq).collect();
     assert_eq!(seqs, [4]);
@@ -474,11 +445,7 @@ fn a_change_to_a_part_of_an_item_is_filed_under_its_place() {
     let world = World::default();
     world.live.borrow_mut().push(assigned(4));
     let mut cx = started(&world);
-    world.heard(block_mention(5));
-    cx.host()
-        .stream::<Changes<Attribution>>()
-        .send(heads_to(&[5]));
-    cx.run_until_parked();
+    world.makes(&mut cx, block_mention(5));
     let posted = cx.host().requests::<NotifyChange>();
     let items: Vec<(u64, &str)> = (posted.iter())
         .map(|notice| (notice.seq, notice.item.as_str()))
@@ -499,17 +466,17 @@ fn a_notice_is_filed_only_where_its_strength_tells_the_person() {
         reason: Reason::Defined(conversations::attributed::HERE.into()),
         ..mention(7, Actor::Account(8), Kind::Added)
     };
-    world.heard(requested);
-    world.heard(mention(6, Actor::Account(8), Kind::Added));
-    world.heard(called_here);
     let mut strengths = world.strengths.borrow_mut();
     strengths.insert(5, Strength::Quiet);
     strengths.insert(7, Strength::Present);
     drop(strengths);
-    cx.host()
-        .stream::<Changes<Attribution>>()
-        .send(heads_to(&[5, 6, 7]));
-    cx.run_until_parked();
+    for change in [
+        requested,
+        mention(6, Actor::Account(8), Kind::Added),
+        called_here,
+    ] {
+        world.makes(&mut cx, change);
+    }
     let posted = cx.host().requests::<NotifyChange>();
     let seqs: Vec<(u64, bool)> = posted
         .iter()
@@ -530,12 +497,11 @@ fn a_withdrawal_goes_to_the_host_by_its_seq_whoever_made_it() {
         .borrow_mut()
         .push(mention(5, Actor::Account(8), Kind::Added));
     let mut cx = started(&world);
-    world.heard(mention(9, Actor::Account(8), Kind::Withdrawn));
-    world.heard(mention(10, Actor::Account(READER), Kind::Withdrawn));
-    cx.host()
-        .stream::<Changes<Attribution>>()
-        .send(heads_to(&[9, 10]));
-    cx.run_until_parked();
+    world.makes(&mut cx, mention(9, Actor::Account(8), Kind::Withdrawn));
+    world.makes(
+        &mut cx,
+        mention(10, Actor::Account(READER), Kind::Withdrawn),
+    );
     let posted = cx.host().requests::<NotifyChange>();
     let bare = |seq| NoticeOfChange {
         seq,
@@ -614,27 +580,46 @@ fn a_catch_up_raises_none_another_device_received() {
 }
 
 #[test]
-fn a_failed_read_keeps_its_place_and_the_next_move_reads_from_there() {
+fn a_page_the_node_did_not_answer_keeps_its_place_and_the_next_answer_goes_on_from_there() {
     let world = World::default();
     world.live.borrow_mut().push(assigned(4));
     let mut cx = started(&world);
     world.down.set(true);
-    world.heard(mention(5, Actor::Account(8), Kind::Added));
-    let heads = cx.host().stream::<Changes<Attribution>>();
-    heads.send(heads_to(&[5]));
-    cx.run_until_parked();
-    assert_eq!(cx.host().requests::<NotifyChange>().len(), 1);
+    world.makes(&mut cx, mention(5, Actor::Account(8), Kind::Added));
+    assert_eq!(handed_seqs(&cx), [4]);
     assert_eq!(
         world.kept.borrow().get(&since_key(READER)),
         Some(&borsh::to_vec(&4u64).unwrap())
     );
     world.down.set(false);
-    world.heard(mention(6, Actor::Account(8), Kind::Added));
-    heads.send(heads_to(&[6]));
+    world.makes(&mut cx, mention(6, Actor::Account(8), Kind::Added));
+    assert_eq!(handed_seqs(&cx), [4, 5, 6]);
+}
+
+#[test]
+fn a_device_cut_off_while_it_ran_catches_up_as_one_that_starts() {
+    let world = World::default();
+    world.live.borrow_mut().push(assigned(4));
+    let mut cx = started(&world);
+    for seq in [6, 7, 9] {
+        world.heard(mention(seq, Actor::Account(8), Kind::Added));
+    }
+    let called_here = Change {
+        reason: Reason::Defined(conversations::attributed::HERE.into()),
+        ..mention(10, Actor::Account(8), Kind::Added)
+    };
+    world.heard(called_here);
+    world.strengths.borrow_mut().insert(10, Strength::Present);
+    world.received.set(Some(6));
+    world.taken_back.borrow_mut().insert(7);
+    world.height.set(400);
+    cx.host().stand::<Attribution>().moved();
     cx.run_until_parked();
-    let posted = cx.host().requests::<NotifyChange>();
-    let seqs: Vec<u64> = posted.iter().map(|notice| notice.seq).collect();
-    assert_eq!(seqs, [4, 5, 6]);
+    assert_eq!(
+        raised(&cx),
+        [(4, false), (6, false), (7, false), (9, true)],
+        "only what still stands and no device received is new, and nobody was here to be called"
+    );
 }
 
 #[test]
@@ -643,12 +628,8 @@ fn a_change_its_program_will_not_word_for_the_reader_is_passed_and_the_next_rais
     world.live.borrow_mut().push(assigned(4));
     let mut cx = started(&world);
     (world.refused.borrow_mut()).insert("m5".into(), ::error::code::UNAUTHORIZED);
-    world.heard(mention(5, Actor::Account(8), Kind::Added));
-    world.heard(mention(6, Actor::Account(8), Kind::Added));
-    cx.host()
-        .stream::<Changes<Attribution>>()
-        .send(heads_to(&[5, 6]));
-    cx.run_until_parked();
+    world.makes(&mut cx, mention(5, Actor::Account(8), Kind::Added));
+    world.makes(&mut cx, mention(6, Actor::Account(8), Kind::Added));
     let posted = cx.host().requests::<NotifyChange>();
     let seqs: Vec<u64> = posted.iter().map(|notice| notice.seq).collect();
     assert_eq!(seqs, [4, 6]);
@@ -659,27 +640,26 @@ fn a_change_its_program_will_not_word_for_the_reader_is_passed_and_the_next_rais
 }
 
 #[test]
-fn a_change_the_node_did_not_answer_for_keeps_its_place() {
+fn a_change_the_node_did_not_answer_for_keeps_its_place_until_it_does() {
     let world = World::default();
     world.live.borrow_mut().push(assigned(4));
     let mut cx = started(&world);
     (world.refused.borrow_mut()).insert("m5".into(), refusal::NODE_FAILED);
-    world.heard(mention(5, Actor::Account(8), Kind::Added));
-    let heads = cx.host().stream::<Changes<Attribution>>();
-    heads.send(heads_to(&[5]));
-    cx.run_until_parked();
-    assert_eq!(cx.host().requests::<NotifyChange>().len(), 1);
+    world.makes(&mut cx, mention(5, Actor::Account(8), Kind::Added));
+    assert_eq!(handed_seqs(&cx), [4]);
     assert_eq!(
         world.kept.borrow().get(&since_key(READER)),
         Some(&borsh::to_vec(&4u64).unwrap())
     );
     world.refused.borrow_mut().clear();
-    world.heard(mention(6, Actor::Account(8), Kind::Added));
-    heads.send(heads_to(&[6]));
+    cx.host().stand::<Conversations>().moved();
     cx.run_until_parked();
-    let posted = cx.host().requests::<NotifyChange>();
-    let seqs: Vec<u64> = posted.iter().map(|notice| notice.seq).collect();
-    assert_eq!(seqs, [4, 5, 6]);
+    assert_eq!(handed_seqs(&cx), [4, 5], "with no notice made since");
+    (world.refused.borrow_mut()).insert("m6".into(), refusal::NODE_FAILED);
+    world.makes(&mut cx, mention(6, Actor::Account(8), Kind::Added));
+    world.refused.borrow_mut().clear();
+    world.makes(&mut cx, mention(7, Actor::Account(8), Kind::Added));
+    assert_eq!(handed_seqs(&cx), [4, 5, 6, 7]);
 }
 
 #[test]
@@ -712,12 +692,8 @@ fn a_message_says_who_sent_it_and_its_first_line_and_one_with_no_text_what_it_is
         .borrow_mut()
         .insert("m5".into(), said(5, "the build is green\nmore below"));
     world.messages.borrow_mut().insert("m6".into(), said(6, ""));
-    world.heard(mention(5, Actor::Account(8), Kind::Added));
-    world.heard(mention(6, Actor::Account(8), Kind::Added));
-    cx.host()
-        .stream::<Changes<Attribution>>()
-        .send(heads_to(&[5, 6]));
-    cx.run_until_parked();
+    world.makes(&mut cx, mention(5, Actor::Account(8), Kind::Added));
+    world.makes(&mut cx, mention(6, Actor::Account(8), Kind::Added));
     let posted = cx.host().requests::<NotifyChange>();
     let bodies: Vec<(u64, &str)> = posted
         .iter()
@@ -757,12 +733,8 @@ fn a_programs_notice_says_its_update_and_a_persons_notice_says_who_sent_it() {
     messages.insert("m5".into(), posted_by(5, 165, "status: Active\nmore below"));
     messages.insert("m6".into(), posted_by(6, 8, "status: Done"));
     drop(messages);
-    world.heard(mention(5, Actor::Account(8), Kind::Added));
-    world.heard(mention(6, Actor::Account(8), Kind::Added));
-    cx.host()
-        .stream::<Changes<Attribution>>()
-        .send(heads_to(&[5, 6]));
-    cx.run_until_parked();
+    world.makes(&mut cx, mention(5, Actor::Account(8), Kind::Added));
+    world.makes(&mut cx, mention(6, Actor::Account(8), Kind::Added));
     let posted = cx.host().requests::<NotifyChange>();
     let bodies: Vec<(u64, &str)> = posted
         .iter()

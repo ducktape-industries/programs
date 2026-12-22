@@ -130,7 +130,7 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
             .then(|| tree::hits(view, format!("{id}-hits"), mine, cx, k));
         let list = match (&folder, found.ready(), searching) {
             (Some(_), Some(found), false) => {
-                tree::list(view, format!("{id}-list"), found, false, cx, k)
+                tree::list(view, format!("{id}-list"), label, found, false, cx, k)
             }
             _ => None,
         };

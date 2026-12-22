@@ -69,7 +69,6 @@ pub(crate) const COMPARING: &str = "comparing";
 pub(crate) const COMPARING_BRANCHES: &str = "Comparing branches";
 
 pub(crate) const SUBMITTING: &str = "Submitting";
-pub(crate) const WAITING_FOR_BLOCK: &str = "Waiting for the next block";
 pub(crate) const REPLYING: &str = "Replying";
 
 pub(crate) const NO_REPOSITORIES_YET: &str = "No repositories yet";

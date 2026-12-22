@@ -3,7 +3,7 @@
 //! answering the ring, and withdrawn once speech says the ring ended.
 use std::collections::{BTreeMap, BTreeSet};
 
-use speech_contract::{Contract as Speech, Listed};
+use speech_contract::Listed;
 use view::methods::{
     HostSession, NoticeKind, Notification, NotifyPost, NotifySeen, RecipientList, Session, refusal,
 };
@@ -23,9 +23,10 @@ pub struct VoiceNotices {
 #[derive(Default)]
 pub struct Reader {
     host: Host,
+    recipient: Option<u64>,
     session: Session,
     posted: BTreeSet<String>,
-    settled_at: u64,
+    following: Option<(u64, Task<()>)>,
 }
 
 impl Notifier for VoiceNotices {
@@ -59,25 +60,14 @@ impl Notifier for VoiceNotices {
             Err(refused) => log_refused(cx, "the recipients", &refused),
         })
         .detach();
-        let ringing = speech_contract::ask::Ringing {
-            account: 0,
-            page: speech_contract::PageRequest::first(RINGS_PAGE),
-        };
-        cx.follow_reads::<Speech>(&[&ringing], |notices, change, cx| match change {
-            Ok(change) => {
-                let change = change.as_ref();
-                for reader in notices.readers.values() {
-                    reader.update(cx, |reader, cx| {
-                        if reader.rung(change) {
-                            reader.read(cx);
-                        }
-                    });
-                }
-            }
-            Err(refusal) => log_refused(cx, "speech's changes", &refusal),
-        })
-        .detach();
         Self::default()
+    }
+}
+
+fn named(host: Host, recipient: Option<u64>) -> Host {
+    match recipient {
+        Some(account) => host.for_recipient(account),
+        None => host,
     }
 }
 
@@ -119,12 +109,11 @@ impl VoiceNotices {
             let reader = match self.readers.get(&seat) {
                 Some(reader) => reader.clone(),
                 None => {
-                    let host = match (self.fanned, session.account) {
-                        (true, Some(account)) => cx.host().for_recipient(account),
-                        _ => cx.host(),
-                    };
+                    let recipient = session.account.filter(|_| self.fanned);
+                    let host = named(cx.host(), recipient);
                     let reader = cx.new(|_| Reader {
                         host,
+                        recipient,
                         ..Reader::default()
                     });
                     self.readers.insert(seat, reader.clone());
@@ -133,59 +122,38 @@ impl VoiceNotices {
             };
             reader.update(cx, |reader, cx| {
                 reader.session = session;
-                reader.read(cx);
+                reader.follow(cx);
             });
         }
     }
 }
 
 impl Reader {
-    fn rung(&self, change: Option<&Change>) -> bool {
-        let Some(account) = self.session.account else {
-            return false;
-        };
-        let asked = speech_contract::ask::Ringing {
-            account,
-            page: speech_contract::PageRequest::first(RINGS_PAGE),
-        };
-        change.is_none_or(|change| change.touches::<Speech, _>(&asked))
-    }
-
-    fn read(&mut self, cx: &mut Context<Self>) {
+    fn follow(&mut self, cx: &mut Context<Self>) {
         let Some(account) = self.session.account else {
             return;
         };
-        let host = self.host.clone();
-        let reading = async move {
-            let mut rings = Vec::new();
-            let mut height = None;
-            let mut page = speech_contract::PageRequest::first(RINGS_PAGE);
-            loop {
-                let asked = speech_contract::ask::Ringing {
-                    account,
-                    page: page.clone(),
-                };
-                let read = host.query(asked).await?;
-                let at = *height.get_or_insert(read.height);
-                rings.extend(read.items);
-                let Some(next) = read.next else {
-                    return Ok((at, rings));
-                };
-                page.after = Some(next);
-            }
-        };
-        cx.land(
-            reading,
-            |reader, rings: Result<(u64, Vec<Listed>), Error>, cx| match rings {
-                Ok((at, _)) if at < reader.settled_at => {}
-                Ok((at, rings)) => {
-                    reader.settled_at = at;
-                    reader.settle(rings);
+        if (self.following.as_ref()).is_some_and(|(followed, _)| *followed == account) {
+            return;
+        }
+        let recipient = self.recipient;
+        let rings = cx.keep(
+            move |_, reading| {
+                let host = named(reading.host(), recipient);
+                async move {
+                    let ringing = |after| speech_contract::ask::Ringing {
+                        account,
+                        page: speech_contract::PageRequest::resume(after, RINGS_PAGE),
+                    };
+                    host.query_all(ringing).await
                 }
+            },
+            |reader: &mut Self, rings: Result<Vec<Listed>, Error>, cx| match rings {
+                Ok(rings) => reader.settle(rings),
                 Err(refusal) => log_refused(cx, "the rings", &refusal),
             },
-        )
-        .detach();
+        );
+        self.following = Some((account, rings));
     }
 
     fn settle(&mut self, rings: Vec<Listed>) {

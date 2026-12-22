@@ -14,6 +14,7 @@ mod vault;
 #[cfg(test)]
 mod vault_tests;
 
+use crate::state::{ASKS, HELD_BY, SECRETS, STORED_FOR};
 use ::program::{Error, QueryCtx};
 pub use program::Secrets;
 pub use secrets_contract::*;
@@ -65,17 +66,6 @@ pub fn held_written(raw: &[u8]) -> Option<(AccountNumber, String)> {
 
 pub fn placed_ask(ctx: &QueryCtx, key: &[u8], id: u64) -> Result<Option<AskRow>, Error> {
     ASKS.row_of(ctx, PROGRAM, &(key.to_vec(), id))
-}
-
-pub fn touches_account(account: AccountNumber, keys: &[Vec<u8>]) -> bool {
-    let owned = SECRETS.key(&account);
-    let offered = OFFERS_TO_ACCOUNT.key(&account);
-    let asked = ASKS_OF_SECRET.key(&account);
-    keys.iter().any(|key| {
-        [&owned, &offered, &asked]
-            .iter()
-            .any(|prefix| key.starts_with(prefix))
-    })
 }
 
 pub fn describe(op: &Op) -> describe::Description {

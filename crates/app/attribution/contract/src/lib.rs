@@ -1,14 +1,12 @@
 //! The notifications role's interface: how a program reports whom one of its objects concerns and
 //! how strongly, how a reader follows one account's notices and how far it has received them, and
-//! the keys a reader watches. Whatever program a network seats at the role speaks it.
+//! the rows node code follows. Whatever program a network seats at the role speaks it.
 mod examples;
-mod state;
 
 pub use abi::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::Error;
 pub use program::{Cause, Env, ProgramId};
-pub use state::{LIVE, OBJECTS, OF, ObjectKey, REGISTERED};
 pub use store::{PageRequest, PageResponse};
 
 pub const ROLE: &str = "notifications";
@@ -194,20 +192,14 @@ pub struct Notice {
 }
 
 pub mod tables {
-    use store::{Item, Map, Set};
+    use store::{Item, Map, Shrunk};
 
     use crate::{AccountNumber, Change, Strength};
 
-    pub const TO: Set<(AccountNumber, u64)> = Set::new("to/");
     pub const SEQ: Item<u64> = Item::new("seq");
-    pub const CHANGES: Map<u64, Change> = Map::new("change/");
+    pub const CHANGES: Map<u64, Shrunk<Change>> = Map::new("change/");
     pub const NOTICES: Map<(AccountNumber, u64), Strength> = Map::new("notice/");
-    pub const LIVE_NOTICES: Set<(AccountNumber, u64)> = Set::new("live-notice/");
     pub const RECEIVED: Map<AccountNumber, u64> = Map::new("received/");
-
-    pub fn newest_first(seq: u64) -> u64 {
-        u64::MAX - seq
-    }
 }
 
 #[test]
@@ -286,41 +278,33 @@ pub enum Rows {
 #[ask(Contract)]
 pub enum Query {
     #[ask(Reply::Relations(Option<Relations>))]
-    #[reads(state::OBJECTS)]
     #[tool_query(description = "The accounts a program's object relates to at its latest revision, each with its reason and detail. Answered whole to the program whose object it is and to the chain; anyone else reads the relations to the account they read as alone (Notices says which key or program that is), and null where there is none, as for an object never reported.", example = crate::examples::relations)]
     Relations { source: Source },
     #[ask(Reply::Changes(PageResponse<Change>))]
-    #[reads(tables::CHANGES)]
     #[tool_query(description = "A page of every change to relations, oldest first: each with its object, revision, recipient, reason, kind (added, withdrawn, transferred in or out), actor, cause and height. A reader is shown the changes about the account they read as, a program also those about its own objects, the chain every one; the others are left out, so a page may hold few or none and still have next.", example = crate::examples::changes)]
     Changes { page: PageRequest },
     #[ask(Reply::Changes(PageResponse<Change>))]
-    #[reads(tables::TO, tables::CHANGES)]
     #[tool_query(description = "A page of the changes about one account, oldest first: what an account's inbox reads. Answered as Notices is.", example = crate::examples::changes_to)]
     ChangesTo {
         recipient: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::Changes(PageResponse<Change>))]
-    #[reads(state::OF, tables::CHANGES)]
     #[tool_query(description = "A page of the changes to one program's object, oldest first: every one to that program and to the chain, and to anyone else those about the account they read as, the others left out as in Changes.", example = crate::examples::changes_of)]
     ChangesOf { source: Source, page: PageRequest },
     #[ask(Reply::Registered(Vec<ProgramId>))]
-    #[reads(state::REGISTERED)]
     #[tool_query(description = "The programs registered to be handed changes.", example = crate::examples::registered)]
     Registered,
     #[ask(Reply::Change(Option<Change>))]
-    #[reads(tables::CHANGES)]
     #[tool_query(description = "One change by its number; null for none. Answered to the account it is about, as Notices is, to the program whose object it is about and to the chain; refused to anyone else.", example = crate::examples::change)]
     Change { seq: u64 },
     #[ask(Reply::Changes(PageResponse<Change>))]
-    #[reads(state::LIVE, tables::CHANGES)]
     #[tool_query(description = "A page of the relations one account holds now, newest first, each as the change that added it: one withdrawn or transferred out since is gone. Where a device that never read ChangesTo starts. Answered as Notices is.", example = crate::examples::live_to)]
     LiveTo {
         recipient: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::Changes(PageResponse<Change>))]
-    #[reads(tables::TO, tables::CHANGES)]
     #[tool_query(description = "A page of the changes about one account after change `after`, oldest first, withdrawals included: where a device that read them up to `after` catches up. A page's cursor resumes it. Answered as Notices is.", example = crate::examples::changes_to_after)]
     ChangesToAfter {
         recipient: AccountNumber,
@@ -328,7 +312,6 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Notices(PageResponse<Notice>))]
-    #[reads(tables::NOTICES, tables::CHANGES)]
     #[tool_query(description = "A page of one account's notices after change `after`, oldest first, each the change with the strength it is told at, withdrawals included: where a reader that read them up to `after` goes on. A page's cursor resumes it. Answered to a key identity says acts as the account or reads as it, to the account's own program and to the chain; refused to anyone else.", example = crate::examples::notices)]
     Notices {
         recipient: AccountNumber,
@@ -336,26 +319,21 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Notices(PageResponse<Notice>))]
-    #[reads(tables::LIVE_NOTICES, tables::NOTICES, tables::CHANGES)]
     #[tool_query(description = "A page of the notices one account holds now, newest first, each as the change that added it with its strength: one withdrawn since is gone. Where a reader that never read Notices starts. Answered as Notices is.", example = crate::examples::live_notices)]
     LiveNotices {
         recipient: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::Notice(Option<Notice>))]
-    #[reads(tables::NOTICES, tables::CHANGES)]
     #[tool_query(description = "One notice by its change's number; null for no such change and for a change that is no notice. Answered to its recipient as Notices is, and to the program whose object it is about.", example = crate::examples::notice)]
     Notice { seq: u64 },
     #[ask(Reply::Head(u64))]
-    #[reads(tables::SEQ)]
     #[tool_query(description = "The number of the newest change recorded, 0 for none: a reader that starts following an account's notices reads what stands now (LiveNotices) and goes on with Notices after this number, so it reads none of the account's past.", example = crate::examples::head)]
     Head,
     #[ask(Reply::Received(Option<u64>))]
-    #[reads(tables::RECEIVED)]
     #[tool_query(description = "The change number through which one account has received its notices; null for one that never recorded any. Answered as Notices is.", example = crate::examples::received)]
     Received { account: AccountNumber },
     #[ask(Reply::Standing(Vec<u64>))]
-    #[reads(tables::LIVE_NOTICES)]
     #[tool_query(description = "Which of the given notice numbers of one account still stand, in the order asked: each whose relation no later change withdrew or transferred out. A reader catching up on Notices raises only these, so a notice taken back while it was away never rings. Answered as Notices is.", example = crate::examples::standing)]
     Standing {
         recipient: AccountNumber,

@@ -29,3 +29,6 @@ valset = { path = "../../system/valset" }
 valset-contract = { path = "../../system/valset/contract" }
 view = { path = "../view" }
 view-wire = { path = "../view-wire" }
+
+[dev-dependencies]
+serde = { workspace = true }

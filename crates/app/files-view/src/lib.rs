@@ -51,6 +51,7 @@ impl View for Files {
         Capability::Blob,
         Capability::Key,
         Capability::File,
+        Capability::Link,
         Capability::Clipboard,
         Capability::Artifact,
         Capability::Lane,

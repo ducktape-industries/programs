@@ -9,8 +9,7 @@ use std::rc::Rc;
 use ::program::{Cause, Env, MockHost, Program};
 use huddle::{Huddle, Op};
 use view::methods::{
-    Change, Changes, HostSession, NoticeKind, NotifyPost, NotifySeen, Query as Ask, Session,
-    StoreGet, StoreSet,
+    HostSession, NoticeKind, NotifyPost, NotifySeen, Query as Ask, Session, StoreGet, StoreSet,
 };
 use view::testing::TestNotifier;
 
@@ -77,12 +76,10 @@ impl World {
         }
     }
 
-    /// The chain at `now`, each run-out booked for a moment up to it run at
-    /// it; the keys those runs wrote.
-    fn pass_to(&self, now: u64) -> Vec<Vec<u8>> {
+    fn pass_to(&self, now: u64) -> bool {
         self.now.set(now);
         let due_by = self.env().time;
-        let mut wrote = Vec::new();
+        let mut wrote = false;
         loop {
             let due = {
                 let mut booked = self.booked.borrow_mut();
@@ -95,10 +92,10 @@ impl World {
                 return wrote;
             };
             let op: Op = abi::decode(&payload).expect("a run-out");
-            let Op::RunOut { call, account, .. } = &op else {
+            let Op::RunOut { .. } = &op else {
                 panic!("huddle books only run-outs");
             };
-            wrote.push(huddle::state::ASKS.key(&(call.clone(), *account)));
+            wrote = true;
             let env = Env {
                 height: at / 1000 + 1,
                 time: at,
@@ -116,13 +113,8 @@ impl World {
 
     /// The chain at `now`, and the blocks whose run-outs wrote reaching the notifier.
     fn pass(&self, notifier: &mut TestNotifier<HuddleNotices>, now: u64) {
-        let keys = self.pass_to(now);
-        if !keys.is_empty() {
-            let height = self.env().height;
-            notifier
-                .host()
-                .stream::<Changes<Huddle>>()
-                .send(Some(Change { height, keys }));
+        if self.pass_to(now) {
+            notifier.host().stand::<Huddle>().moved();
         }
         notifier.run_until_parked();
     }
@@ -180,11 +172,7 @@ impl World {
     /// `op` as `who`, and the block that wrote it reaching the notifier.
     fn block(&self, notifier: &mut TestNotifier<HuddleNotices>, who: u64, op: Op) {
         self.send(who, op);
-        let keys = vec![huddle::state::CALLS.key(&"call-1".to_owned())];
-        notifier
-            .host()
-            .stream::<Changes<Huddle>>()
-            .send(Some(Change { height: 2, keys }));
+        notifier.host().stand::<Huddle>().moved();
         notifier.run_until_parked();
     }
 }
@@ -529,10 +517,7 @@ fn the_knocker_hears_only_that_they_were_let_in() {
         }]
     );
     // Bo, rung and not in: the ring alone
-    rung.host().stream::<Changes<Huddle>>().send(Some(Change {
-        height: 3,
-        keys: vec![huddle::state::CALLS.key(&"call-1".to_owned())],
-    }));
+    rung.host().stand::<Huddle>().moved();
     rung.run_until_parked();
     let posted = posts(&rung);
     assert_eq!(posted.len(), 1, "{posted:?}");

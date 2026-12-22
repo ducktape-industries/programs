@@ -1,17 +1,16 @@
 //! The quickchat view and its notifier against a fake host: the reader's quickchats beside the
-//! open one, read again only where a block wrote; the composer asking the agent kept on this device;
+//! open one, kept current as they move; the composer asking the agent kept on this device;
 //! a routed quickchat's header, renamed in place; and the notifier's list and titles.
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use quickchat::{PageResponse, Query, QuickchatRow, Reply, Stamp, Title, Titler};
-use store::KeyCodec;
 use view::methods::{
-    AnswerList, AnswerTitles, Change, HostRandom, HostRoute, HostSession, HostShowing, HostTitle,
+    AnswerList, AnswerTitles, HostRandom, HostRoute, HostSession, HostShowing, HostTitle,
     ListAsked, ListRow, Listing, Session, StoreGet, StoreSet, Submitted, TitleAnswer, TitleAsked,
     WatchListAsks, WatchTitleAsks,
 };
-use view::prelude::{Changes, Query as Asked, Submit};
+use view::prelude::{Query as Asked, Submit};
 use view::testing::{TestAppContext, TestNotifier};
 
 use super::*;
@@ -141,22 +140,8 @@ fn asked(cx: &TestAppContext) -> Vec<Query> {
     cx.host().requests::<Asked<quickchat::Quickchat>>()
 }
 
-fn row_key(quickchat: u64) -> Vec<u8> {
-    let mut key = b"q/".to_vec();
-    quickchat.encode_key(&mut key);
-    key
-}
-
-fn listed_key(account: u64, quickchat: u64) -> Vec<u8> {
-    let mut key = b"m/".to_vec();
-    (account, u64::MAX - quickchat).encode_key(&mut key);
-    key
-}
-
-fn block(cx: &mut TestAppContext, keys: Vec<Vec<u8>>) {
-    cx.host()
-        .stream::<Changes<quickchat::Quickchat>>()
-        .send(Some(Change { height: 9, keys }));
+fn block(cx: &mut TestAppContext) {
+    cx.host().stand::<quickchat::Quickchat>().moved();
     cx.run_until_parked();
 }
 
@@ -195,42 +180,19 @@ fn the_reader_s_quickchats_list_newest_first_and_a_press_opens_one() {
 }
 
 #[test]
-fn a_block_reads_again_only_the_quickchats_it_wrote_for_this_reader() {
+fn a_block_that_moved_the_list_shows_it_and_one_that_did_not_asks_nothing() {
     let held: Held = Rc::new(RefCell::new(vec![quickchat(7, None)]));
     let mut cx = routed(&held, "");
     let before = asked(&cx).len();
     held.borrow_mut().push(quickchat(8, Some("Build cache")));
     held.borrow_mut()[0] = quickchat(7, Some("Slow release build"));
-    block(
-        &mut cx,
-        vec![
-            row_key(8),
-            listed_key(ORTHORY, 8),
-            listed_key(TECH, 8),
-            row_key(7),
-        ],
-    );
+    block(&mut cx);
     assert!(cx.has_text("Build cache"), "{:?}", cx.texts());
     assert!(cx.has_text("Slow release build"), "{:?}", cx.texts());
-    let read: Vec<Query> = asked(&cx).split_off(before);
-    let rows: Vec<u64> = (read.iter())
-        .filter_map(|query| match query {
-            Query::Quickchat { quickchat } => Some(*quickchat),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(rows, [7, 8], "each row the block wrote, once: {read:?}");
-    let listings = read
-        .iter()
-        .filter(|query| matches!(query, Query::Mine { .. }));
-    assert_eq!(listings.count(), 0, "the list held is not read again");
-    let other = asked(&cx).len();
-    block(&mut cx, vec![row_key(40), listed_key(EDDY, 40)]);
-    assert_eq!(
-        asked(&cx).len(),
-        other,
-        "another reader's quickchat reads nothing"
-    );
+    let (asks, renders) = (asked(&cx).len(), cx.renders());
+    assert_eq!(asks, before, "what moved came without a question");
+    block(&mut cx);
+    assert_eq!((asked(&cx).len(), cx.renders()), (asks, renders));
 }
 
 #[test]
@@ -490,7 +452,7 @@ fn a_routed_quickchat_shows_its_title_and_agent_and_names_the_pane() {
         "{talk:?}"
     );
     held.borrow_mut()[0] = quickchat(7, Some("Slow release build"));
-    block(&mut cx, vec![row_key(7)]);
+    block(&mut cx);
     assert!(cx.has_text("Slow release build"), "{:?}", cx.texts());
     assert_eq!(
         cx.host().requests::<HostTitle>().last().map(String::as_str),
@@ -622,7 +584,6 @@ fn the_notifier_lists_one_page_newest_first_and_tells_each_title_that_moves() {
     host.handle::<view::methods::Query<quickchat::Quickchat>>(move |query| answer(&read, query));
     let list_asks = host.stream::<WatchListAsks>();
     let title_asks = host.stream::<WatchTitleAsks>();
-    let changes = host.stream::<Changes<quickchat::Quickchat>>();
     notifier.start();
     host.stream::<HostSession>().send(Session {
         account: Some(ORTHORY),
@@ -661,7 +622,7 @@ fn the_notifier_lists_one_page_newest_first_and_tells_each_title_that_moves() {
     );
 
     held.borrow_mut()[1] = quickchat(2, Some("Second"));
-    changes.send(None);
+    host.stand::<quickchat::Quickchat>().moved();
     notifier.run_until_parked();
     assert_eq!(
         host.requests::<AnswerTitles>().last(),

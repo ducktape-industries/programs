@@ -1,18 +1,15 @@
 pub(crate) mod egress;
-pub use egress::REQUESTS;
 pub(crate) mod hours;
-pub use hours::{BY_MODEL, BY_THREAD, PROVIDERS};
 pub(crate) mod stats;
 use crate::{PageResponse, Usage};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use egress::UsageEgress;
 pub use hours::{Summed, ThreadHour, UsageHour};
 pub use stats::{
-    AgentUsageStat, Timing, UsageByAgent, UsageCause, UsageFacet, UsageFacets, UsageStat,
-    UsageStatRow, UsageStats, UsageSum,
+    AgentUsageStat, Timing, UsageByAgent, UsageCause, UsageFacet, UsageFacets, UsageNames,
+    UsageStat, UsageStatRow, UsageStats, UsageSum,
 };
-pub use stats::{FILL_DONE, HOURLY, STATS, facet_of, facets, hour_key, hour_of, named};
-use store::{Item, Map};
+pub use stats::{FacetName, cause_code, facets, named};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct UsageRecord {
@@ -27,6 +24,15 @@ pub struct UsageRecord {
     pub kind: UsageKind,
     pub execution: Option<String>,
     pub attribution_known: bool,
+}
+
+impl UsageRecord {
+    pub fn is_final(&self) -> bool {
+        match &self.kind {
+            UsageKind::Tool { failed, .. } => failed.is_some() && self.frame.is_some(),
+            _ => true,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -68,13 +74,8 @@ pub enum UsageKind {
     },
 }
 
-pub const RECORDS: Map<(u64, u64, u64, u64), UsageRecord> = Map::new("usage/");
-pub const COMPLETE: Item<bool> = Item::new("usage-complete");
-
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct UsagePage {
     pub records: PageResponse<UsageRecord>,
     pub history_complete: bool,
 }
-
-pub type UsageKey = (u64, u64, u64, u64);

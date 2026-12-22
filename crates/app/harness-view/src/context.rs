@@ -66,10 +66,11 @@ impl Agents {
         let Some(thread) = self.context.asked.map(|(thread, _, _)| thread) else {
             return;
         };
+        let host = cx.host();
         cx.reread(
             self,
             |view| &mut view.context.report,
-            move |_, cx| report(cx.host(), thread),
+            move |_, _| report(host, thread),
             Self::read_context,
         );
     }

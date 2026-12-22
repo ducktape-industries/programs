@@ -1,17 +1,16 @@
 //! `#[derive(Ask)]` on a program's `Query`: one type per variant, asked alone, each knowing the
-//! reply that answers it (`program::Ask`) and the tables it reads (`program::Reads`); and
-//! `#[derive(Described)]` on its `Op` and `Query`: each variant as it tells an agent.
+//! reply that answers it (`program::Ask`); and `#[derive(Described)]` on its `Op` and `Query`: each
+//! variant as it tells an agent.
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as Tokens;
 use quote::{format_ident, quote};
 use syn::parse::{Parse, ParseStream};
-use syn::punctuated::Punctuated;
 use syn::{
     Attribute, Data, DeriveInput, Error, Expr, ExprLit, Fields, Ident, Lit, LitStr, Meta, Path,
-    Token, Type, Variant, braced, parenthesized, parse_macro_input,
+    Token, Type, braced, parenthesized, parse_macro_input,
 };
 
-#[proc_macro_derive(Ask, attributes(ask, answers, reads, reads_every_block_of))]
+#[proc_macro_derive(Ask, attributes(ask, answers))]
 pub fn derive_ask(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
     asks(&input)
@@ -55,128 +54,6 @@ fn ask_attr(attrs: &[Attribute]) -> Option<&Attribute> {
     attrs.iter().find(|attr| attr.path().is_ident("ask"))
 }
 
-struct ReadGroup {
-    program: Option<Path>,
-    tables: Vec<Path>,
-}
-
-impl Parse for ReadGroup {
-    fn parse(input: ParseStream) -> syn::Result<Self> {
-        let mut group = ReadGroup {
-            program: None,
-            tables: Vec::new(),
-        };
-        if input.is_empty() {
-            return Ok(group);
-        }
-        let first = Path::parse_mod_style(input)?;
-        if input.parse::<Option<Token![:]>>()?.is_some() {
-            group.program = Some(first);
-        } else {
-            group.tables.push(first);
-            if !input.is_empty() {
-                input.parse::<Token![,]>()?;
-            }
-        }
-        let rest = Punctuated::<Path, Token![,]>::parse_terminated(input)?;
-        group.tables.extend(rest);
-        Ok(group)
-    }
-}
-
-struct FieldPath {
-    field: Ident,
-    rest: Vec<Ident>,
-}
-
-impl Parse for FieldPath {
-    fn parse(input: ParseStream) -> syn::Result<Self> {
-        let field = input.parse()?;
-        let mut rest = Vec::new();
-        while input.parse::<Option<Token![.]>>()?.is_some() {
-            rest.push(input.parse()?);
-        }
-        Ok(FieldPath { field, rest })
-    }
-}
-
-struct ReadBy {
-    touched_by: Tokens,
-    read_under: Tokens,
-    bound: Vec<(Ident, Ident)>,
-}
-
-fn read_by(variant: &Variant, own: &Path) -> syn::Result<ReadBy> {
-    let attrs = &variant.attrs;
-    let mut groups = Vec::new();
-    let mut under = Vec::new();
-    for attr in attrs.iter().filter(|attr| attr.path().is_ident("reads")) {
-        let group: ReadGroup = attr.parse_args()?;
-        if group.tables.is_empty() {
-            groups.push(quote!(false));
-            continue;
-        }
-        let program = group.program.as_ref().unwrap_or(own);
-        let owns = group.tables.iter().map(|table| quote!(#table.owns(key)));
-        let prefixes = (group.tables.iter())
-            .map(|table| quote!(prefixes.extend(::program::Reads::read_under(&#table, program)?);));
-        under.push(quote! {
-            if program == <#program as ::program::Interface>::NAME {
-                #(#prefixes)*
-            }
-        });
-        groups.push(quote! {
-            (program == <#program as ::program::Interface>::NAME
-                && keys.iter().any(|key| #(#owns)||*))
-        });
-    }
-    let mut bound: Vec<(Ident, Ident)> = Vec::new();
-    let has_named_fields = matches!(variant.fields, Fields::Named(_));
-    for attr in (attrs.iter()).filter(|attr| attr.path().is_ident("reads_every_block_of")) {
-        if !has_named_fields {
-            return Err(Error::new_spanned(
-                attr,
-                "`#[reads_every_block_of(field.program)]` names a field, so its variant's fields \
-                 are named",
-            ));
-        }
-        let FieldPath { field, rest } = attr.parse_args()?;
-        let held = match bound.iter().find(|(named, _)| *named == field) {
-            Some((_, held)) => held.clone(),
-            None => {
-                let held = format_ident!("__reads_every_block_of_{}", bound.len());
-                bound.push((field, held.clone()));
-                held
-            }
-        };
-        groups.push(quote!((program == #held #(.#rest)*)));
-        under.push(quote! {
-            if program == #held #(.#rest)* {
-                return ::core::option::Option::None;
-            }
-        });
-    }
-    if groups.is_empty() {
-        return Ok(ReadBy {
-            touched_by: quote!(true),
-            read_under: quote!(::core::option::Option::None),
-            bound,
-        });
-    }
-    Ok(ReadBy {
-        touched_by: quote!(#(#groups)||*),
-        read_under: quote! {
-            {
-                #[allow(unused_mut)]
-                let mut prefixes = ::std::vec::Vec::new();
-                #(#under)*
-                ::core::option::Option::Some(prefixes)
-            }
-        },
-        bound,
-    })
-}
-
 fn docs(attrs: &[Attribute]) -> impl Iterator<Item = &Attribute> {
     attrs.iter().filter(|attr| attr.path().is_ident("doc"))
 }
@@ -199,22 +76,12 @@ fn asks(input: &DeriveInput) -> syn::Result<Tokens> {
         .parse_args()?;
     let mut types = Vec::new();
     let mut impls = Vec::new();
-    let mut touched = Vec::new();
-    let mut under = Vec::new();
     let typed = input.attrs.iter().any(|a| a.path().is_ident("answers"));
     let mut dispatch = Vec::new();
     let mut routes = String::new();
     let context = Ident::new("context", proc_macro2::Span::mixed_site());
     for variant in &data.variants {
         let name = &variant.ident;
-        let ReadBy {
-            touched_by,
-            read_under,
-            bound,
-        } = read_by(variant, &program)?;
-        let (fields, held): (Vec<Ident>, Vec<Ident>) = bound.into_iter().unzip();
-        touched.push(quote!(#query::#name { #(#fields: #held,)* .. } => #touched_by));
-        under.push(quote!(#query::#name { #(#fields: #held,)* .. } => #read_under));
         let Some(attr) = ask_attr(&variant.attrs) else {
             if typed {
                 return Err(Error::new_spanned(
@@ -320,24 +187,6 @@ fn asks(input: &DeriveInput) -> syn::Result<Tokens> {
                     }
                 }
             }
-
-            impl ::program::Reads for ask::#name {
-                // an undeclared variant answers `true` without reading either
-                #[allow(unused_variables)]
-                fn touched_by(&self, program: &str, keys: &[::std::vec::Vec<u8>]) -> bool {
-                    let ask::#name { #(#fields: #held,)* .. } = self;
-                    #touched_by
-                }
-
-                #[allow(unused_variables)]
-                fn read_under(
-                    &self,
-                    program: &str,
-                ) -> ::core::option::Option<::std::vec::Vec<::std::vec::Vec<u8>>> {
-                    let ask::#name { #(#fields: #held,)* .. } = self;
-                    #read_under
-                }
-            }
         });
     }
     let doc = format!(
@@ -377,26 +226,6 @@ fn asks(input: &DeriveInput) -> syn::Result<Tokens> {
     Ok(quote! {
         #asks
         #answers
-
-        impl ::program::Reads for #query {
-            // a `Query` with no `#[reads]` answers `true` without reading either
-            #[allow(unused_variables)]
-            fn touched_by(&self, program: &str, keys: &[::std::vec::Vec<u8>]) -> bool {
-                match self {
-                    #(#touched,)*
-                }
-            }
-
-            #[allow(unused_variables)]
-            fn read_under(
-                &self,
-                program: &str,
-            ) -> ::core::option::Option<::std::vec::Vec<::std::vec::Vec<u8>>> {
-                match self {
-                    #(#under,)*
-                }
-            }
-        }
 
         #(#impls)*
     })

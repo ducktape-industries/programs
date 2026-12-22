@@ -3551,6 +3551,25 @@
       }
     ],
     [
+      "PageRows<Titled>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Titled>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Part",
       {
         "struct": {
@@ -3843,6 +3862,11 @@
               33,
               "Alone",
               "Query__Alone"
+            ],
+            [
+              34,
+              "Titles",
+              "Query__Titles"
             ]
           ]
         }
@@ -4356,6 +4380,25 @@
       }
     ],
     [
+      "Query__Titles",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "place",
+                "Place"
+              ],
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Unseen",
       {
         "struct": {
@@ -4609,6 +4652,11 @@
               28,
               "Alone",
               "Reply__Alone"
+            ],
+            [
+              29,
+              "Titles",
+              "Reply__Titles"
             ]
           ]
         }
@@ -4873,6 +4921,18 @@
           "fields": {
             "unnamed_fields": [
               "Since"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Titles",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Titled>"
             ]
           }
         }
@@ -5709,6 +5769,25 @@
       }
     ],
     [
+      "Titled",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "title",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Unread",
       {
         "struct": {
@@ -6048,6 +6127,19 @@
       {
         "sequence": {
           "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Titled>",
+      {
+        "sequence": {
+          "elements": "Titled",
           "length_range": {
             "end": 4294967295,
             "start": 0

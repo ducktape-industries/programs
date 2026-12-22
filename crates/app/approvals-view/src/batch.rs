@@ -194,7 +194,6 @@ impl Requests {
         if let Some(batch) = self.batch.as_mut() {
             batch.out = None;
         }
-        self.changed(cx);
         cx.notify();
     }
 

@@ -3,14 +3,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pages_contract::{
-    After, Before, BlockId, FrozenBlock, Hash, Op, PageId, PageRequest, Run, RunState, Shape,
-    Version, shape_hash,
+    After, Before, BlockId, FrozenBlock, Hash, Op, PageId, PageRequest, Run, Shape, Version,
+    shape_hash,
 };
 use view::Paged;
 use view::design;
 use view::methods::Submit;
 use view::prelude::*;
-use view::{Pushed, Standing, TextField};
+use view::{Reading, TextField};
 
 use crate::sync::{Node, Tree};
 use crate::{Pages, Side};
@@ -233,37 +233,17 @@ impl Pages {
         };
         let page = doc.page.id;
         let asked = || pages_contract::ask::Cursor { account: me, page };
-        let held = self.cursor.as_ref().filter(|held| held.asks(asked()));
-        match held.map(Standing::stands) {
-            Some(true) => return,
-            Some(false) => return self.read_cursor_once(page, me, cx),
-            None => {}
+        if (self.cursor.as_ref()).is_some_and(|held| held.asks(asked())) {
+            return;
         }
-        let cursor = cx.watch(asked(), move |view, pushed, cx| match pushed {
-            Pushed::Answer(seq) => {
+        let cursor = cx.watch(asked(), move |view, answer, cx| match answer {
+            Ok(seq) => {
                 view.read_through(page, seq);
                 cx.notify();
             }
-            Pushed::Refused(refusal) => cx.log_refused("the page's read cursor", &refusal),
-            Pushed::Moved | Pushed::Ended(_) => view.read_cursor_once(page, me, cx),
+            Err(refusal) => cx.log_refused("the page's read cursor", &refusal),
         });
         self.cursor = Some(cursor);
-    }
-
-    fn read_cursor_once(&mut self, page: PageId, me: u64, cx: &mut Context<Self>) {
-        let host = cx.host();
-        let read = async move {
-            host.query(pages_contract::ask::Cursor { account: me, page })
-                .await
-        };
-        cx.land(read, move |view, answer, cx| {
-            match answer {
-                Ok(seq) => view.read_through(page, seq),
-                Err(refusal) => cx.log_refused("the page's read cursor", &refusal),
-            }
-            cx.notify();
-        })
-        .detach();
     }
 
     fn read_through(&mut self, page: PageId, seq: u64) {
@@ -276,22 +256,21 @@ impl Pages {
 
     pub(crate) fn open_history(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = &self.doc else { return };
+        if self.history.runs.is_some() {
+            return;
+        }
         let page = doc.page.id;
-        let host = cx.host();
-        let read_runs = move |after| {
-            let host = host.clone();
+        let read_runs = move |reading: &Reading, after| {
+            let host = reading.host();
             async move {
                 let list = PageRequest { after, limit: None };
                 let answered = host.query(pages_contract::ask::Runs { page, list }).await?;
                 Ok::<_, Error>((answered.items, answered.next))
             }
         };
-        let by_seq = |run: &Run| (run.to_seq, std::cmp::Reverse(run.run));
-        let runs = Paged::newest_first(read_runs, by_seq, Pages::runs_slot, cx)
-            .on_moved(Pages::reach_the_open_run);
-        let host = cx.host();
-        let read_versions = move |after| {
-            let host = host.clone();
+        let runs = Paged::new(read_runs, Pages::runs_slot, cx).on_moved(Pages::reach_the_open_run);
+        let read_versions = move |reading: &Reading, after| {
+            let host = reading.host();
             async move {
                 let list = PageRequest {
                     after,
@@ -303,9 +282,8 @@ impl Pages {
                 Ok::<_, Error>((answered.items, answered.next))
             }
         };
-        let by_number = |version: &Version| version.n;
-        let versions = Paged::newest_first(read_versions, by_number, Pages::versions_slot, cx)
-            .on_moved(Pages::read_every_version);
+        let versions =
+            Paged::new(read_versions, Pages::versions_slot, cx).on_moved(Pages::read_every_version);
         self.history.runs = Some(runs);
         self.history.versions = Some(versions);
         if let Some(n) = self.history.since {
@@ -314,22 +292,11 @@ impl Pages {
         }
     }
 
-    pub(crate) fn history_moved(&mut self, cx: &mut Context<Self>) {
-        let (Some(runs), Some(versions)) = (&mut self.history.runs, &mut self.history.versions)
-        else {
-            return self.open_history(cx);
-        };
-        let open = (runs.rows().iter()).rposition(|run| run.state == RunState::Open);
-        runs.read_top(open.map_or(1, |deepest| deepest + 1), cx);
-        versions.read_top(1, cx);
-    }
-
     pub(crate) fn more_runs(&mut self, cx: &mut Context<Self>) {
         let Some(runs) = &mut self.history.runs else {
             return;
         };
-        let held = runs.rows().len();
-        runs.show(held..held + 1, cx);
+        runs.more(cx);
     }
 
     fn runs_slot(&mut self) -> Option<&mut Paged<Run, Pages>> {
@@ -344,8 +311,7 @@ impl Pages {
         let Some(versions) = &mut self.history.versions else {
             return;
         };
-        let held = versions.rows().len();
-        versions.show(held..held + 1, cx);
+        versions.more(cx);
     }
 
     pub(crate) fn history_runs(&self) -> Vec<Run> {
@@ -365,7 +331,7 @@ impl Pages {
         let opening = self.side != Side::History;
         self.show_side(Side::History, cx);
         if opening {
-            self.history_moved(cx);
+            self.open_history(cx);
             self.mark_read(cx);
         }
     }
@@ -567,7 +533,6 @@ impl Pages {
                 Ok(_) => view.history.note.reset(""),
                 Err(refusal) => view.note = Some(design::sentence(&refusal)),
             }
-            view.history_moved(cx);
             cx.notify();
         })
         .detach();

@@ -466,3 +466,8 @@ fn a_failed_frame_restores_content_lines_and_the_readable_head() {
     };
     assert_eq!(contents.bytes, ADA);
 }
+
+#[test]
+fn ownership_knows_a_guarded_path_by_the_key_it_always_had() {
+    assert_eq!(guard_key("/docs"), b"guarded//docs\0\0");
+}

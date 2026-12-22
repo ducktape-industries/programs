@@ -185,15 +185,11 @@ nothing, so a node account that suspended itself never makes halo's call refuse.
 manager, only a key already on the account adds another, by its own consent. It answers the
 account halo manages for the key, or null.
 
-## Reading what a block wrote
+## Hearing that an account changed
 
-The contract's `tables` names the rows `Get`, `List`, `Profile`, `Answers`, `Narrowed`, `Being`
-and `HomeCard` read (`ACCOUNTS`, `ANSWERS`, `HOMES`), and each declares them in `#[reads]`, so a view hears which identity
-blocks moved them. `written::accounts(keys)` names the accounts whose record a block wrote, each
-read again by `Get`; `written::answers(keys)` names the program accounts whose narrowing it set
-or dropped, each read again by `Answers` (no row answers anyone). `Departed` and `Departures` read `DEPARTED`, one
-row an account, and declare it the same way: a reader of one account's number names that row by
-`tables::DEPARTED` and reads the number again when a block wrote it.
+A reader lets its question stand (`Get`, `List`, `Profile`, `Answers`, `Narrowed`, `Being`,
+`HomeCard`, `Departed`) and hears each answer that moved. The contract's `tables` are for this
+program's own crates: no other names them.
 
 ## Link previews
 

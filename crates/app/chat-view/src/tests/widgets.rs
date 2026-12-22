@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use view::methods::Method;
-use view::methods::{BlobGet, BlobSection, Call, NamedChanges, NamedQuery, Sectioned};
+use view::methods::{BlobGet, BlobSection, Call, NamedQuery, Sectioned};
 
 const ROOMS: &str = "/shared/widgets/rooms.toml";
 const COUNT: &str = "/shared/widgets/count.toml";
@@ -146,23 +146,36 @@ fn serve(cx: &TestAppContext, rooms: Rooms, held: Held) {
         .handle::<BlobSection>(move |ask| Ok((ask.id == code).then(chat_section)));
     let blobs = held.clone();
     cx.host().handle::<Ask<files::Files>>(move |query| {
-        let snapshot = BlobId::Sha256([9; 32]);
         Ok(match query {
-            files::Query::Stat { path, .. } => {
+            files::Query::Entries { paths } => {
                 let held = held.borrow();
-                let entry = held.get(&path).map(|(object, text)| files::EntryInfo {
-                    path: path.clone(),
-                    node: files::Node::File {
-                        file: blob_of(&path, *object, false),
-                        size: text.len() as u64,
-                        exec: false,
-                    },
+                let row = |path: String| {
+                    let (object, text) = held.get(&path)?;
+                    Some(files::EntryRow {
+                        node: files::NodeRow::File {
+                            file: blob_of(&path, *object, false),
+                            size: text.len() as u64,
+                            exec: false,
+                        },
+                        path,
+                        meta: Default::default(),
+                    })
+                };
+                files::Reply::Entries(paths.into_iter().map(row).collect())
+            }
+            files::Query::Spans { file, .. } => {
+                let held = held.borrow();
+                let mut named = held.iter();
+                let found = named.find(|(path, (object, _))| blob_of(path, *object, false) == file);
+                files::Reply::Spans(found.map(|(path, (object, text))| files::Spans {
+                    size: text.len() as u64,
                     meta: Default::default(),
-                });
-                files::Reply::Stat {
-                    snapshot: Some(snapshot),
-                    entry,
-                }
+                    spans: vec![files::Span {
+                        blob: blob_of(path, *object, true),
+                        from: 0,
+                        len: text.len() as u64,
+                    }],
+                }))
             }
             files::Query::ProgramPersonalOf { .. } => files::Reply::PersonalFolder(None),
             query => panic!("unexpected files query: {query:?}"),
@@ -171,16 +184,9 @@ fn serve(cx: &TestAppContext, rooms: Rooms, held: Held) {
     cx.host().handle::<BlobGet>(move |id| {
         let named = |blob: BlobId| view::pictures::blob_get_id(&blob) == id;
         let held = blobs.borrow();
-        let found = held.iter().find_map(|(path, (object, text))| match () {
-            () if named(blob_of(path, *object, false)) => Some(abi::encode(&files::FileObj {
-                size: text.len() as u64,
-                chunks: vec![blob_of(path, *object, true)],
-                meta: Default::default(),
-            })),
-            () if named(blob_of(path, *object, true)) => Some(text.as_bytes().to_vec()),
-            () => None,
-        });
-        Ok(found)
+        let mut texts = held.iter();
+        let found = texts.find(|(path, (object, _))| named(blob_of(path, *object, true)));
+        Ok(found.map(|(_, (_, text))| text.as_bytes().to_vec()))
     });
 }
 
@@ -299,7 +305,7 @@ fn rows_naming_no_part_of_the_reply_say_which_parts_there_are() {
 }
 
 #[test]
-fn a_failed_read_says_which_and_asks_again_on_the_next_block() {
+fn a_failed_read_says_which_and_asks_again_as_the_room_opens_again() {
     let (rooms, held) = (rooms(&[("widget.pinned", ROOMS)]), held(&[(ROOMS, LISTED)]));
     let mut cx = TestAppContext::new();
     configure(&mut cx);
@@ -314,14 +320,14 @@ fn a_failed_read_says_which_and_asks_again_on_the_next_block() {
             }
             ours => Ok(ours.then(chat_section)),
         });
-    let _view = cx.open::<Chat>();
+    let view = cx.open::<Chat>();
     seat(&mut cx);
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
     let said = "Reading ducktape-industries/chat’s code: no answer came back: error decoding response body";
     assert!(cx.has_text(said), "{:?}", cx.texts());
-    let files = cx.host().stream::<Changes<files::Files>>();
-    files.send(block(10, Vec::new()));
+    home(&mut cx, &view);
+    cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
     assert!(cx.has_text("#General at 3"), "{:?}", cx.texts());
 }
@@ -423,25 +429,23 @@ fn the_pinned_card_folds_and_unfolds() {
 }
 
 #[test]
-fn a_block_of_the_source_asks_again_and_a_moved_file_is_read_again() {
+fn a_widget_follows_its_source_and_its_file() {
     let (rooms, held) = (rooms(&[("widget.pinned", ROOMS)]), held(&[(ROOMS, LISTED)]));
     let (mut cx, _) = desk(rooms.clone(), held.clone());
     assert!(cx.has_text("#Ops at 5"));
     rooms.borrow_mut()[2].channel.created_at = 6;
-    let chat = cx.host().stream::<Changes<::chat::Chat>>();
-    chat.send(block(9, Vec::new()));
+    cx.host().stand::<::chat::Chat>().moved();
     cx.run_until_parked();
     assert!(cx.has_text("#Ops at 6"), "{:?}", cx.texts());
     let asked = asked_chat(&cx);
-    let files = cx.host().stream::<Changes<files::Files>>();
-    files.send(block(10, Vec::new()));
+    cx.host().stand::<files::Files>().moved();
     cx.run_until_parked();
-    assert_eq!(asked_chat(&cx), asked);
+    assert_eq!(asked_chat(&cx), asked, "the file is as it was");
     held.borrow_mut().insert(
         ROOMS.into(),
         (2, LISTED.replace("#{channel.name} at", "{channel.name}:")),
     );
-    files.send(block(11, Vec::new()));
+    cx.host().stand::<files::Files>().moved();
     cx.run_until_parked();
     assert!(cx.has_text("Ops: 6"), "{:?}", cx.texts());
 }
@@ -508,9 +512,8 @@ fn what_does_not_read_is_said_in_the_widgets_place() {
         cx.texts()
     );
     assert!(cx.has_text("Rooms: This network runs no program called nowhere."));
-    let followed = cx.host().requests::<NamedChanges>();
-    assert!(followed.contains(&"programs".to_owned()), "{followed:?}");
-    assert!(!followed.contains(&"nowhere".to_owned()));
+    let asked = cx.host().requests::<NamedQuery>();
+    assert!(asked.iter().all(|call| call.target != "nowhere"));
     cx.simulate_click("chat-room-widget");
     cx.run_until_parked();
     assert!(cx.has_text("No widget file at /shared/widgets/none.toml."));
@@ -555,11 +558,6 @@ fn a_named_method_puts_the_same_bytes_on_the_wire_as_the_typed_one() {
         Ask::<::chat::Chat>::encode_request(&query)
     );
     assert_eq!(NamedQuery::KIND, Ask::<::chat::Chat>::KIND);
-    assert_eq!(
-        NamedChanges::encode_request(&chat::PROGRAM.to_owned()),
-        Changes::<::chat::Chat>::encode_request(&())
-    );
-    assert_eq!(NamedChanges::KIND, Changes::<::chat::Chat>::KIND);
 }
 
 #[test]
@@ -1026,11 +1024,9 @@ fn a_text_widget_draws_the_file_its_row_names_as_markdown_for_the_open_room() {
     let blocks = cx.find("chat-widget-side-text-5").is_some();
     assert!(blocks, "a line is a block: {:?}", cx.texts());
 
-    // the file moved: the next files block reads it again
     let moved = SUMMARY.replace("Waiting on:** nothing.", "Waiting on:** chief's merge.");
     held.borrow_mut().insert(NOTES.into(), (2, moved));
-    let files = cx.host().stream::<Changes<files::Files>>();
-    files.send(block(12, Vec::new()));
+    cx.host().stand::<files::Files>().moved();
     cx.run_until_parked();
     assert!(
         cx.has_text("Waiting on: chief's merge."),

@@ -1,17 +1,11 @@
+mod directory;
 mod navigation;
 mod phaser;
 mod resident;
-mod resident_live;
-mod resident_parent;
 mod resident_seats;
-mod resident_storage;
-mod town_asset_changes;
-mod town_assets;
-mod town_read_budget;
+mod residents;
 mod village;
-mod village_data;
 mod village_live;
-mod village_refresh;
 mod village_ui;
 
 use serde::{Deserialize, Serialize};
@@ -30,10 +24,6 @@ struct Runtime {
     residents: Vec<village_ui::Resident>,
     proximity: village::Proximity,
     village: village_live::Live,
-    resident_scope: Option<resident_live::Scope>,
-    resident_watch: Option<Task<()>>,
-    resident_epoch: u64,
-    resident_metadata: resident_live::Live,
     identity_epoch: u64,
     session: Session,
     visible: bool,
@@ -79,7 +69,6 @@ impl View for Town {
         self.runtime.touch = window.touch();
         self.runtime.status = "Connecting to Town…".into();
         self.check_phaser_host(cx);
-        self.runtime.village.status = "Village directory not yet loaded".into();
         self.runtime.facts = Some(cx.follow::<HostSession>((), |this, item, cx| match item {
             Ok(session) => this.session_changed(session, cx),
             Err(e) => this.fail(format!("Connection: {e}"), cx),
@@ -110,7 +99,6 @@ impl Town {
     fn fail(&mut self, reason: String, cx: &mut Context<Self>) {
         self.close_watch();
         self.runtime.failed = true;
-        self.clear_residents();
         self.runtime.proximity.clear();
         self.runtime.status = reason;
         cx.notify();
@@ -122,13 +110,10 @@ impl Town {
             || old.signer != session.signer;
         if identity_changed {
             Self::bump(&mut self.runtime.identity_epoch);
-            self.clear_residents();
             self.clear_village();
             self.close_watch();
             self.runtime.controller = None;
             self.runtime.poses.clear();
-            self.runtime.residents.clear();
-            self.runtime.proximity.clear();
             self.runtime.failed = false;
         }
         self.runtime.session = session;
@@ -144,8 +129,7 @@ impl Town {
         } else {
             self.open_watch(cx);
         }
-        self.watch_village(cx);
-        self.watch_residents(cx);
+        self.follow_village(cx);
         cx.notify();
     }
     fn open_watch(&mut self, cx: &mut Context<Self>) {
@@ -247,9 +231,6 @@ impl Town {
                     self.dispatch(send, cx);
                 }
                 self.refresh(self.runtime.last_at, cx);
-                if matches!(item, SessionItem::Reset { .. } | SessionItem::Reopening) {
-                    self.watch_residents(cx);
-                }
             }
             Err(e) => self.fail(format!("Town paused: {e:?}"), cx),
         }
@@ -304,7 +285,7 @@ impl Town {
             Ok(poses) => {
                 if poses != self.runtime.poses {
                     self.runtime.poses = poses;
-                    self.refresh_proximity();
+                    self.refresh_proximity(cx);
                     cx.notify();
                 }
             }
@@ -374,7 +355,9 @@ impl Town {
         self.close_watch();
         self.runtime.failed = false;
         self.open_watch(cx);
-        self.watch_residents(cx);
+        if self.runtime.session.account.is_some() {
+            self.read_agents(cx);
+        }
         cx.notify();
     }
 }

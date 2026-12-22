@@ -19,6 +19,14 @@ folders this device is a member of. See the [files contract](../files/README.md)
   from the node itself, which holds only ciphertext, so a sealed `.html` shows its text; a sealed
   markdown file's links keep their addresses and are not looked up.
 
+## A write is based on what its page read
+
+The read that fills a page asks `LastChange` of what it shows before it reads the rows or the bytes,
+below a seal by the stored name, and keeps the answer as the page's `base` (`queries::base`). A form
+takes its text and its base from the same page, so files refuses the write as stale when anyone has
+since changed what it touches, a removal included. A base asked for later, as a form opens or is
+sent, names a commit the reader never saw, and the write would go over it.
+
 ## A new file and its list are one act
 
 A new file or folder with a list of its own is one `op.bulk`: the commit, then the list on the

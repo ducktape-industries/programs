@@ -314,19 +314,19 @@ impl Conversation {
             .frequent(&self.recent_emoji)
     }
 
-    pub(crate) fn load_emojis(&mut self, cx: &mut Context<Self>) {
-        let read = crate::queries::emojis(cx.host());
-        cx.land(read, |chat, read, cx| match read {
-            Ok(rows) => {
-                let custom = Custom::new(rows);
-                if chat.custom != custom {
+    pub(crate) fn follow_emojis(&mut self, cx: &mut Context<Self>) {
+        let read = cx.keep(
+            |_, reading| crate::queries::emojis(reading.host()),
+            |chat, read, cx| match read.map(Custom::new) {
+                Ok(custom) if chat.custom != custom => {
                     chat.custom = custom;
                     cx.notify();
                 }
-            }
-            Err(refusal) => cx.log_refused("the custom emoji", &refusal),
-        })
-        .detach();
+                Ok(_) => {}
+                Err(refusal) => cx.log_refused("the custom emoji", &refusal),
+            },
+        );
+        self.custom_followed = Some(read);
     }
 
     pub(crate) fn pick_reaction(
@@ -420,10 +420,7 @@ impl Conversation {
         };
         cx.land(add, |chat, result, cx| {
             match design::failure(&result) {
-                None => {
-                    chat.adding = None;
-                    chat.load_emojis(cx);
-                }
+                None => chat.adding = None,
                 Some(said) => {
                     if let Some(adding) = &mut chat.adding {
                         adding.busy = false;

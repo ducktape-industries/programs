@@ -341,18 +341,17 @@ fn a_sealed_schema_on_screen_is_not_read_whole_again_by_a_commit_that_leaves_it(
     let mut cx = sealed_finance(&net);
     open_sealed_schema(&mut cx);
     let sealed_path = listed(&net, FOLDER)[0].path.clone();
-    let reads = Rc::new(Cell::new(0));
-    let counted = reads.clone();
-    let chain = net.clone();
-    cx.host().handle::<Ask<files::Files>>(move |query| {
-        let reads_it = matches!(&query, Query::Read { path, .. } if *path == sealed_path);
-        counted.set(counted.get() + usize::from(reads_it));
-        chain.query(files::PROGRAM, &query)
-    });
+    let reads = |cx: &TestAppContext| {
+        let asked = cx.host().requests::<Ask<files::Files>>();
+        let of_it =
+            |query: &&Query| matches!(query, Query::Read { path, .. } if *path == sealed_path);
+        asked.iter().filter(of_it).count()
+    };
+    let before = reads(&cx);
     let other = put(&net, "/shared/other.txt", b"other");
     commit(&net, net.me(), "Another file", vec![other]);
     cx.run_until_parked();
-    assert_eq!(reads.get(), 1, "its first segment again, no more");
+    assert_eq!(reads(&cx), before, "no segment of it is read again");
     assert!(cx.find("files-schema-Op/Post").is_some());
 }
 
@@ -518,6 +517,54 @@ fn what_a_sealed_folder_holds_is_in_no_snapshot() {
     cx.host().stream::<HostSession>().send(net.session());
     cx.run_until_parked();
     assert!(cx.has_text("salaries.md"), "{:?}", cx.texts());
+}
+
+fn written_elsewhere(net: &Network, change: Change) {
+    let op = Op::SealedCommit {
+        folder: FOLDER.into(),
+        epoch: sealed_state(net, FOLDER).group.epoch,
+        base: head(net),
+        message: "Elsewhere".into(),
+        changes: vec![change],
+    };
+    net.submit(net.me(), files::PROGRAM, &op).unwrap();
+}
+
+#[test]
+fn a_save_in_a_sealed_folder_writes_over_nobody_and_brings_no_file_back() {
+    let theirs = |net: &Network| {
+        let entry = listed(net, FOLDER).remove(0);
+        let Change::Put { exec, content, .. } = put(net, &entry.path, &[9; 64]) else {
+            panic!("a put");
+        };
+        Change::Put {
+            path: entry.path,
+            exec,
+            meta: entry.meta,
+            content,
+        }
+    };
+    let removed = |net: &Network| Change::Remove {
+        path: listed(net, FOLDER).remove(0).path,
+    };
+    for change in [theirs as fn(&Network) -> Change, removed] {
+        let net = seeded();
+        let mut cx = sealed_finance(&net);
+        written_in(&mut cx, "plan.txt", "first");
+        press(&mut cx, "files/entry/plan.txt");
+        written_elsewhere(&net, change(&net));
+        let elsewhere = head(&net);
+        assert!(cx.has_text("first"), "this device has not heard of it");
+        press(&mut cx, "files/begin/edit");
+        cx.simulate_input("files/write/text", "mine");
+        press(&mut cx, "files/write/submit");
+        assert!(
+            shows(&cx, "changed since the base snapshot"),
+            "{:?}",
+            cx.texts()
+        );
+        assert_eq!(head(&net), elsewhere, "nothing was written");
+    }
 }
 
 #[test]

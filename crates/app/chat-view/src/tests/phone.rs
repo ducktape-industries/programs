@@ -539,14 +539,16 @@ fn details_say_they_are_loading_until_the_channel_and_members_land() {
     let (mut cx, view) = in_general();
     cx.simulate_click("Channel details");
     cx.update(&view, |chat, _, cx| {
-        *chat.room.as_mut().expect("a room is open").members = Loadable::Idle;
+        chat.room.as_mut().expect("a room is open").members = Default::default();
         chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
     cx.run_until_parked();
     assert!(cx.has_text("Loading members"));
+    cx.host().never::<Ask<::chat::Chat>>();
     cx.update(&view, |chat, _, cx| {
-        chat.channels = Loadable::Idle;
+        chat.channels = Default::default();
+        chat.named = Default::default();
         chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
@@ -558,11 +560,12 @@ fn details_say_they_are_loading_until_the_channel_and_members_land() {
 fn the_owner_removes_a_member_from_their_sheet() {
     let (mut cx, view) = in_general();
     cx.update(&view, |chat, _, cx| {
-        *chat.room.as_mut().unwrap().members = Loadable::Ready(vec![::chat::MemberRow {
+        chat.room.as_mut().unwrap().members = Loadable::Ready(vec![::chat::MemberRow {
             principal: Principal::Account(10),
             height: 1,
             time: 0,
-        }]);
+        }])
+        .into();
         chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
@@ -582,11 +585,12 @@ fn the_owner_removes_a_member_from_their_sheet() {
 fn the_owner_removes_themselves_from_their_own_row() {
     let (mut cx, view) = in_general();
     cx.update(&view, |chat, _, cx| {
-        *chat.room.as_mut().unwrap().members = Loadable::Ready(vec![::chat::MemberRow {
+        chat.room.as_mut().unwrap().members = Loadable::Ready(vec![::chat::MemberRow {
             principal: Principal::Account(7),
             height: 1,
             time: 0,
-        }]);
+        }])
+        .into();
         chat.settle(crate::settle::Moved::ALL, cx);
         cx.notify();
     });
@@ -635,7 +639,7 @@ fn a_reader_a_channels_policy_lists_has_its_actions_and_its_row_says_whose_it_is
         "Team",
         ownership::Writers::Listed(vec![ownership::Party::Account(7)]),
     );
-    let general = chat::tables::CHANNELS.key(&"general".to_owned());
+    let general = chat::owned_key("general");
     owned(&cx, general, 9, team.clone(), vec![team]);
     cx.simulate_click("Channel details");
     cx.run_until_parked();
@@ -649,7 +653,7 @@ fn a_reader_a_channels_policy_lists_has_its_actions_and_its_row_says_whose_it_is
 fn the_channels_owner_on_record_decides_not_the_owner_the_row_names() {
     let (mut cx, _) = in_general();
     let close = a_policy(4, 9, "Close", ownership::Writers::Owner);
-    let general = chat::tables::CHANNELS.key(&"general".to_owned());
+    let general = chat::owned_key("general");
     owned(&cx, general, 9, close.clone(), vec![close]);
     cx.simulate_click("Channel details");
     cx.run_until_parked();

@@ -43,7 +43,6 @@ pub(super) fn prepare_host(host: &FakeHost) {
         "directory not in this fixture",
     );
     host.refuse::<Query<harness::Harness>>("fixture_unavailable", "directory not in this fixture");
-    host.refuse::<Query<compute::Compute>>("fixture_unavailable", "directory not in this fixture");
     let next = Rc::new(Cell::new(0));
     host.handle::<SessionSendInput>(move |_| {
         let seq = next.get();
@@ -63,7 +62,6 @@ pub(super) fn residents_at(cx: &mut TestAppContext, town: &Entity<Town>, at: &[(
                 key: village::Key::Agent(account),
                 feet: village::Point::new(x, y),
                 name: format!("agent · #{account}"),
-                actions: vec![("Talk".into(), navigation::Talk::Direct(account))],
             })
             .collect();
         cx.notify();

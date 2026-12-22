@@ -9,10 +9,10 @@ use std::rc::Rc;
 use ::program::{Cause, Env, MockHost, Program};
 use huddle::{Huddle as Calls, Op};
 use view::methods::{
-    Change, Changes, HostId, HostRoute, HostSession, HostUnfloat, LiveAnnounce, LiveMode,
-    LiveTrack, LiveTracks, Query as Ask, Session, Submit, Watching,
+    HostId, HostRoute, HostSession, HostUnfloat, LiveAnnounce, LiveMode, LiveTrack, LiveTracks,
+    Query as Ask, Session, Submit, Watching,
 };
-use view::testing::{Relay, StreamSender, TestAppContext};
+use view::testing::{Relay, Standings, StreamSender, TestAppContext};
 use view::wire::{MediaState, MediaStatus, Node, RemoteMedia, TrackState};
 
 use super::{hosted, is_camera, is_microphone, path_to, walk};
@@ -39,7 +39,7 @@ struct Line {
     now: Rc<Cell<u64>>,
     sent: Rc<RefCell<Vec<Op>>>,
     posted: Rc<RefCell<Vec<conversations::Op>>>,
-    changes: StreamSender<Changes<Calls>>,
+    moves: Standings<Calls>,
     route: StreamSender<HostRoute>,
     ticks: StreamSender<view::methods::ClockTicks>,
     booked: Vec<(u64, Vec<u8>)>,
@@ -191,7 +191,7 @@ fn seated(me: u64, chain: MockHost, now: Rc<Cell<u64>>, touch: bool) -> Line {
     });
     cx.host().handle::<HostId>(|_| Ok(MINTED.into()));
     let sessions = cx.host().stream::<HostSession>();
-    let changes = cx.host().stream::<Changes<Calls>>();
+    let moves = cx.host().stand::<Calls>();
     let route = cx.host().stream::<HostRoute>();
     cx.host().runs(&[speech::PROGRAM]);
     let view = cx.open::<Huddle>();
@@ -217,7 +217,7 @@ fn seated(me: u64, chain: MockHost, now: Rc<Cell<u64>>, touch: bool) -> Line {
         now,
         sent,
         posted,
-        changes,
+        moves,
         route,
         ticks,
         booked: Vec::new(),
@@ -235,8 +235,7 @@ impl Line {
 
     /// A block that wrote the calls reaching the view.
     fn wrote(&mut self) {
-        let keys = vec![huddle::state::CALLS.key(&String::new())];
-        self.changes.send(Some(Change { height: 2, keys }));
+        self.moves.moved();
         self.cx.run_until_parked();
     }
 
@@ -453,47 +452,6 @@ fn a_ring_is_a_card_on_the_check_and_answer_joins_at_once() {
         Some((track(ADAS, "mic/1".into()), false))
     );
     assert!(!line.cx.has_text("ada is calling"));
-}
-
-#[test]
-fn a_ring_and_the_public_rooms_stay_while_the_node_cannot_be_read() {
-    let mut line = line(false);
-    line.cx
-        .update(&line.view, |view, _, cx| view.leave_room(cx));
-    line.block(
-        ADA,
-        Op::StartPublic {
-            call: "open-room".into(),
-            title: Some("Open room".into()),
-        },
-    );
-    line.block(
-        ADA,
-        Op::Start {
-            call: ADAS.into(),
-            invited: vec![ME],
-        },
-    );
-    let shown = |line: &Line| {
-        let ringing = line.cx.has_text("ada is calling");
-        (ringing, line.cx.has_text("Open room"))
-    };
-    line.cx.update(&line.view, |view, _, cx| {
-        view.read_public(true, cx);
-        view.read_calls(cx);
-    });
-    line.cx.run_until_parked();
-    assert_eq!(shown(&line), (true, true), "{:?}", line.cx.texts());
-    line.cx
-        .host()
-        .refuse::<Ask<Calls>>("unreachable", "the node is away");
-    line.wrote();
-    line.cx.update(&line.view, |view, _, cx| {
-        view.read_public(true, cx);
-        view.read_calls(cx);
-    });
-    line.cx.run_until_parked();
-    assert_eq!(shown(&line), (true, true), "{:?}", line.cx.texts());
 }
 
 /// Decline takes the ring away at once and tells the program.
@@ -2013,7 +1971,8 @@ fn changing_principal_cancels_pending_start_without_using_the_new_signer() {
 fn empty_directory_pages_keep_the_cursor_through_a_failed_more() {
     let mut line = line(false);
     let seen = Rc::new(RefCell::new(Vec::new()));
-    let log = seen.clone();
+    let (log, failing) = (seen.clone(), Rc::new(Cell::new(true)));
+    let fails = failing.clone();
     let chain = line.chain.clone();
     line.cx.host().handle::<Ask<Calls>>(move |query| {
         let baseline = match &query {
@@ -2025,16 +1984,17 @@ fn empty_directory_pages_keep_the_cursor_through_a_failed_more() {
         let mut reply = Calls::query(&chain.query(env(1_000)), baseline)
             .map_err(|error| view::host::Error::new(error.code, error.message))?;
         if let huddle::Query::PublicRooms { page } = query {
+            let first = page.after.is_none();
             log.borrow_mut().push(page.after);
-            let count = log.borrow().len();
-            if count == 2 {
+            let refused = !first && fails.get();
+            if refused {
                 return Err(view::host::Error::new(
                     "directory_failed",
                     "Directory unavailable",
                 ));
             }
             if let huddle::Reply::PublicRooms(page) = &mut reply {
-                if count == 1 {
+                if first {
                     page.next = Some(vec![7, 9]);
                 } else {
                     page.items = vec![huddle::PublicRoom {
@@ -2056,6 +2016,7 @@ fn empty_directory_pages_keep_the_cursor_through_a_failed_more() {
     line.cx.simulate_click("huddle-public-more");
     line.cx.run_until_parked();
     assert!(line.cx.find("huddle-public-status").is_some());
+    failing.set(false);
     line.cx.simulate_click("huddle-public-more");
     line.cx.run_until_parked();
     assert!(
@@ -2064,10 +2025,8 @@ fn empty_directory_pages_keep_the_cursor_through_a_failed_more() {
             .is_some()
     );
     assert!(line.cx.find("huddle-public-more").is_none());
-    assert_eq!(
-        *seen.borrow(),
-        vec![None, Some(vec![7, 9]), Some(vec![7, 9])]
-    );
+    let next = Some(vec![7, 9]);
+    assert_eq!(*seen.borrow(), [None, next.clone(), next.clone(), next]);
     assert_eq!(line.pieces().camera, None);
     assert_eq!(line.pieces().microphone, None);
 }

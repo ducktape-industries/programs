@@ -20,6 +20,13 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use store::{Map, Set};
 
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct OwnersOffer {
+    pub owner: AccountNumber,
+    pub offer: Offer,
+}
+
+pub const OFFERS: Map<Vec<u8>, OwnersOffer> = Map::new("offers/");
 pub const STOPPING: Set<u64> = Set::new("stopping/");
 pub const AT_ONCE_SAID: Map<Vec<u8>, OwnersAtOnce> = Map::new("at_once/");
 pub const WAITING: Set<(Vec<u8>, u64)> = Set::new("waiting/");

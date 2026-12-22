@@ -9,8 +9,8 @@ use view::prelude::*;
 use crate::Chat;
 use crate::filed::Place;
 use crate::names::NO_NAMES;
+use crate::rooms::held;
 pub(crate) use crate::rooms::{DmEntry, RoomList};
-use crate::rooms::{held, newest};
 
 // A row of the desktop's list the arrows stand on: a room, or a workspace folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -70,7 +70,7 @@ impl DmChoice {
 impl Chat {
     pub(crate) fn room_list(&self) -> RoomList<'_> {
         let mut list = self.held_rooms();
-        self.dm_heads.newest_first(&mut list.dms);
+        list.newest_first(self.spoken.ready());
         list
     }
 
@@ -168,29 +168,25 @@ impl Chat {
         )
     }
 
-    pub(crate) fn settle_dm_heads(&mut self, cx: &mut Context<Self>) {
-        let Some(mine) = self.my_account() else {
+    pub(crate) fn settle_spoken(&mut self, cx: &mut Context<Self>) {
+        let (Some(mine), Some(channels)) = (self.my_account(), self.channels.ready()) else {
             return;
         };
-        let channels = self.channels.ready().into_iter().flatten();
-        let moved = self.dm_heads.moved(mine, channels);
-        let viewer = self.viewer();
-        for (id, seq) in moved {
-            let read = newest(cx.host(), id.clone(), seq, viewer.clone());
-            let landing = id.clone();
-            let task = cx.land(read, move |chat, time, cx| match time {
-                Ok(time) => {
-                    if chat.dm_heads.landed(&landing, seq, time) {
-                        cx.notify();
-                    }
+        let Some(asked) = crate::rooms::spoken_ask(mine, channels) else {
+            self.spoken = Reread::default();
+            return;
+        };
+        cx.stand(
+            self,
+            |chat| &mut chat.spoken,
+            asked,
+            crate::queries::spoken_by_room,
+            |chat, cx| {
+                if let Some(refusal) = chat.spoken.failed().or(chat.spoken.refused()) {
+                    cx.log_refused("when each direct room was last spoken in", refusal);
                 }
-                Err(refusal) => {
-                    chat.dm_heads.landed(&landing, seq, None);
-                    cx.log_refused("a direct room's newest message", &refusal);
-                }
-            });
-            self.dm_heads.reading(&id, seq, task);
-        }
+            },
+        );
     }
 
     pub(crate) fn dm_choices(&self, query: &str) -> Vec<DmChoice> {
@@ -272,6 +268,9 @@ impl Chat {
     // next listed channel after it in the program's order, else to the last
     // one before it.
     fn in_place_of(&self, id: &str, at: &impl Fn(&str) -> Option<usize>) -> Option<usize> {
+        if chat_contract::is_direct(id) {
+            return None;
+        }
         let channels: Vec<&str> = self
             .channels
             .ready()?
@@ -279,9 +278,6 @@ impl Chat {
             .map(|info| info.channel.id.as_str())
             .filter(|room| !chat_contract::is_direct(room))
             .collect();
-        if chat_contract::is_direct(id) {
-            return None;
-        }
         let place = channels.partition_point(|room| *room < id);
         let (before, after) = channels.split_at(place);
         let next = after.iter().copied().find_map(at);

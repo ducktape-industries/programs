@@ -14,7 +14,6 @@ impl Moved {
     pub(crate) const NAMES: Moved = Moved(1 << 3);
     pub(crate) const SESSION: Moved = Moved(1 << 4);
     pub(crate) const READS: Moved = Moved(1 << 5);
-    pub(crate) const HEADS: Moved = Moved(1 << 6);
     pub(crate) const ALL: Moved = Moved(u16::MAX);
 
     fn meets(self, inputs: Moved) -> bool {
@@ -46,8 +45,10 @@ impl Chat {
     fn run_passes(&mut self, moved: Moved, cx: &mut Context<Self>) {
         use Moved as M;
         let at = |inputs: Moved| moved.meets(inputs);
+        if at(M::PLACE | M::CHANNELS | M::SESSION) {
+            self.settle_named(cx);
+        }
         if at(M::PLACE | M::CHANNELS) {
-            self.read_beside(cx);
             self.settle_huddles(cx);
         }
         if at(M::PLACE | M::CHANNELS | M::NAMES | M::SESSION) {
@@ -63,8 +64,8 @@ impl Chat {
             self.take_entry(cx);
             self.settle_showing(cx);
         }
-        if at(M::HEADS | M::CHANNELS | M::SESSION) {
-            self.settle_dm_heads(cx);
+        if at(M::CHANNELS | M::SESSION) {
+            self.settle_spoken(cx);
         }
         if at(M::PLACE | M::CHANNELS | M::SESSION | M::READS) {
             self.settle_filed(cx);
@@ -79,8 +80,11 @@ impl Chat {
         if at(M::CHANNELS | M::NAMES) {
             self.settle_inbox(cx);
         }
-        if at(M::SESSION) && !self.listening_asked {
-            self.load_listening(cx);
+        if at(M::PLACE | M::NAMES | M::SESSION) {
+            self.settle_choices(cx);
+        }
+        if at(M::PLACE | M::CHANNELS) {
+            self.settle_member_counts(cx);
         }
     }
 }

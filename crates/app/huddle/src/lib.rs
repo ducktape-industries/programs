@@ -27,6 +27,7 @@ pub mod told;
 
 use ::program::Env;
 use ::program::live::Grant;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use huddle_contract::*;
 pub use program::Huddle;
 
@@ -64,6 +65,13 @@ pub fn seat() -> Grant {
 /// block time is in milliseconds, and a notice's `until` is in seconds.
 pub fn seconds(env: &Env) -> u64 {
     env.time / 1000
+}
+
+/// An ask as `ask/<call>/<account>` keeps it: what, and the block it was asked at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Ask {
+    pub asking: Asking,
+    pub height: u64,
 }
 
 /// An op as a person reads it: a title and its fields. The source of the

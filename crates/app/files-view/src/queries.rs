@@ -1,7 +1,9 @@
 //! Typed reads of `files`, its roots (its entry's params in the programs role), ownership and
-//! identity. A folder is read at the snapshot its first answer names and restarts at the head when
-//! that is pruned; a file is read as its object's blobs, which never change.
-use files_contract::{BlobId, PageRequest};
+//! identity. A folder and a path are read at the head by the queries that name no snapshot, so a
+//! commit elsewhere moves nothing here; a file is read as its object's blobs, which never change.
+use std::sync::Arc;
+
+use files_contract::{BlobId, EntryRow, PageRequest};
 use policy_view::item;
 use view::prelude::*;
 
@@ -25,63 +27,31 @@ pub(crate) async fn folder(
         let guard = guard(&host, sealed.folder(), reader).await?;
         return Ok(Folder {
             path,
-            snapshot: listed.snapshot,
-            entries: listed.entries,
+            base: listed.base,
+            entries: Arc::new(listed.entries),
             guard,
             sealed: Some(listed.seal),
         });
     }
-    let (snapshot, mut entries) = loop {
-        if let Ok(read) = listing(&host, &path).await? {
-            break read;
-        }
-    };
-    entries.sort_by_key(|entry| !matches!(entry.node, files_contract::Node::Dir { .. }));
+    let base = base(&host, &path).await?;
+    let mut entries = host
+        .query_all(|after| files_contract::ask::Folder {
+            path: path.clone(),
+            page: PageRequest {
+                after,
+                ..PageRequest::every()
+            },
+        })
+        .await?;
+    entries.sort_by_key(|entry| !matches!(entry.node, files_contract::NodeRow::Dir { .. }));
     let guard = guard(&host, &path, reader).await?;
     Ok(Folder {
         path,
-        snapshot,
-        entries,
+        base,
+        entries: Arc::new(entries),
         guard,
         sealed: None,
     })
-}
-
-struct Pruned;
-
-type Listed = (Option<BlobId>, Vec<files_contract::EntryInfo>);
-
-async fn listing(host: &Host, path: &str) -> Result<Result<Listed, Pruned>, Error> {
-    let mut snapshot = None;
-    let mut entries = Vec::new();
-    let mut after = None;
-    loop {
-        let asked = host
-            .query(files_contract::ask::List {
-                path: path.to_owned(),
-                at: snapshot,
-                page: PageRequest {
-                    after,
-                    ..PageRequest::every()
-                },
-            })
-            .await;
-        let read_at_a_pruned_snapshot = snapshot.is_some() && asked.as_ref().is_err_and(pruned);
-        if read_at_a_pruned_snapshot {
-            return Ok(Err(Pruned));
-        }
-        let (at, page) = asked?;
-        snapshot = at;
-        entries.extend(page.items);
-        match page.next {
-            Some(next) => after = Some(next),
-            None => return Ok(Ok((snapshot, entries))),
-        }
-    }
-}
-
-fn pruned(refusal: &Error) -> bool {
-    refusal.code == files_contract::code::NOT_FOUND
 }
 
 async fn guard(host: &Host, path: &str, reader: Option<u64>) -> Result<Option<Guard>, Error> {
@@ -119,10 +89,23 @@ pub(crate) async fn entry(
     if let Some(sealed) = Protection::at(&host, reader, &path, &clear).await? {
         return crate::sealing::entry(&host, device.as_ref(), &sealed, &path).await;
     }
-    let (_, entry) = host
-        .query(files_contract::ask::Stat { path, at: None })
-        .await?;
+    let entry = open_entry(&host, path).await?;
     Ok(entry.map_or(At::Nothing, At::Entry))
+}
+
+async fn open_entry(host: &Host, path: String) -> Result<Option<EntryRow>, Error> {
+    let paths = vec![path];
+    let entries = host.query(files_contract::ask::Entries { paths }).await?;
+    Ok(entries.into_iter().next().flatten())
+}
+
+pub(crate) async fn base(host: &Host, stored: &str) -> Result<Option<BlobId>, Error> {
+    if stored == ROOT {
+        return Ok(None);
+    }
+    let path = stored.to_owned();
+    let commit = host.query(files_contract::ask::LastChange { path }).await?;
+    Ok(commit.map(|commit| commit.id))
 }
 
 pub(crate) async fn file(
@@ -149,10 +132,8 @@ async fn sealed_file(
     shows: Shows,
 ) -> Result<Opened, Error> {
     let found = crate::sealing::file(host, device.as_ref(), sealed, &path, kept, shows).await?;
-    let (snapshot, entry, bytes, whole, drawn) = match found {
-        Some((snapshot, entry, bytes, whole, drawn)) => {
-            (snapshot, Some(entry), bytes, whole, drawn)
-        }
+    let (base, entry, bytes, whole, drawn) = match found {
+        Some((base, entry, bytes, whole, drawn)) => (base, Some(entry), bytes, whole, drawn),
         None => (None, None, Vec::new(), true, None),
     };
     let guard = match entry {
@@ -161,7 +142,7 @@ async fn sealed_file(
     };
     let mut opened = Opened {
         path,
-        snapshot,
+        base,
         entry,
         bytes,
         whole,
@@ -186,22 +167,18 @@ async fn open_file(
     kept: Option<(BlobId, Drawn)>,
     shows: Shows,
 ) -> Result<Opened, Error> {
-    let (snapshot, entry) = host
-        .query(files_contract::ask::Stat {
-            path: path.to_owned(),
-            at: None,
-        })
-        .await?;
+    let base = base(host, path).await?;
+    let entry = open_entry(host, path.to_owned()).await?;
     let (bytes, whole, drawn, chunks) = match entry.as_ref().map(|entry| &entry.node) {
-        Some(files_contract::Node::File { file, .. }) => {
-            let object = file_object(host, file).await?;
-            let first = range(host, &object, 0, PREVIEW.min(object.size)).await?;
-            let whole = first.len() as u64 == object.size;
+        Some(files_contract::NodeRow::File { file, .. }) => {
+            let held = file_reads::whole(host, file).await?;
+            let first = file_reads::range(host, file, 0, PREVIEW).await?;
+            let whole = first.len() as u64 == held.size;
             let drawn = match Drawn::kept_for(kept, file) {
                 Some(kept) => Some(kept),
-                None => drawn_of(host, &object, path, &first, whole, shows).await?,
+                None => drawn_of(host, file, path, &first, whole, shows).await?,
             };
-            (first, whole, drawn, chunks_of(&object))
+            (first, whole, drawn, chunks_of(&held))
         }
         _ => (Vec::new(), true, None, None),
     };
@@ -211,7 +188,7 @@ async fn open_file(
     };
     let mut opened = Opened {
         path: path.to_owned(),
-        snapshot,
+        base,
         entry,
         bytes,
         whole,
@@ -226,41 +203,24 @@ async fn open_file(
 }
 
 pub(crate) async fn head(host: &Host, file: &BlobId) -> Result<(Vec<u8>, bool), Error> {
-    let object = file_object(host, file).await?;
-    let first = range(host, &object, 0, PREVIEW.min(object.size)).await?;
-    let whole = first.len() as u64 == object.size;
+    let held = file_reads::spans(host, file, 0, PREVIEW).await?;
+    let first = file_reads::held(host, &held).await?;
+    let whole = first.len() as u64 == held.size;
     Ok((first, whole))
 }
 
-async fn file_object(host: &Host, file: &BlobId) -> Result<files_contract::FileObj, Error> {
-    let bytes = view::pictures::read_blob(host, file).await?;
-    abi::decode(&bytes).map_err(|refusal| view::host::malformed(refusal.sentence))
-}
-
-fn chunks_of(object: &files_contract::FileObj) -> Option<Vec<[u8; 32]>> {
-    (object.chunks.iter())
-        .map(|chunk| match chunk {
-            BlobId::Sha256(digest) => Some(*digest),
+fn chunks_of(held: &files_contract::Spans) -> Option<Vec<[u8; 32]>> {
+    (held.spans.iter())
+        .map(|span| match span.blob {
+            BlobId::Sha256(digest) => Some(digest),
             BlobId::Sha1(_) => None,
         })
         .collect()
 }
 
-async fn range(
-    host: &Host,
-    object: &files_contract::FileObj,
-    offset: u64,
-    len: u64,
-) -> Result<Vec<u8>, Error> {
-    let pieces = (object.pieces(offset, len))
-        .map_err(|index| view::host::malformed(format!("the file lacks chunk {index}")))?;
-    let pieces = (pieces.into_iter()).map(|piece| (piece.chunk, piece.within, piece.take));
-    view::pictures::read_pieces(host, pieces).await
-}
-
 async fn drawn_of(
     host: &Host,
-    object: &files_contract::FileObj,
+    file: &BlobId,
     path: &str,
     first: &[u8],
     whole: bool,
@@ -273,7 +233,7 @@ async fn drawn_of(
     let read = first.len() as u64;
     let rest = match whole {
         true => Vec::new(),
-        false => range(host, object, read, object.size - read).await?,
+        false => file_reads::range(host, file, read, u64::MAX).await?,
     };
     Ok(Drawn::of(path, [first, rest.as_slice()].concat(), shows))
 }

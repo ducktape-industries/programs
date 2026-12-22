@@ -28,8 +28,9 @@ impl Members {
         cx.reread(
             self,
             |view| &mut view.status.value,
-            move |_, cx| {
-                cx.host()
+            move |_, reading| {
+                reading
+                    .host()
                     .query(identity_contract::ask::Status { account: number })
             },
             Self::read_status,

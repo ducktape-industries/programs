@@ -8,9 +8,9 @@ use abi::{BlobId, NetworkId};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as URL;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use devices::{DEVICES, Device, Registration, Retired};
+use devices::{Device, Registration, Retired};
 use sha2::{Digest as _, Sha256};
-use store::{Item, Map, PageRequest, PageResponse};
+use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/push";
 pub const PURPOSE: &str = "push-batch/v1";
@@ -219,10 +219,6 @@ mod tests {
 
 pub const ROLE: &str = "push";
 
-pub const ROUTE: Item<Route> = Item::new("route");
-
-pub const PEERS: Map<LinkId, Key> = Map::new("peer/");
-
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Route {
     pub link: Option<LinkId>,
@@ -267,23 +263,18 @@ pub enum Op {
 #[ask(Contract)]
 pub enum Query {
     #[ask(Reply::Route(Option<Route>))]
-    #[reads(ROUTE)]
     #[tool_query(description = "The home network's selected relay and sending key, if set.", example = route_example)]
     Route,
     #[ask(Reply::Authority(Option<Authority>))]
-    #[reads(ROUTE, PEERS)]
     #[tool_query(description = "The effective sender and path here, for an open peer link or null for local delivery. Null answer means no permission.", example = sender_example)]
     Sender { link: Option<LinkId> },
     #[ask(Reply::Authority(Option<Authority>))]
-    #[reads(ROUTE)]
     #[tool_query(description = "The path and key the home sender signs with, or null if there is no active route.", example = outbound_example)]
     Outbound,
     #[ask(Reply::Devices(PageResponse<Device>))]
-    #[reads(ROUTE, DEVICES)]
     #[tool_query(description = "A page of the account's sealed registrations still active for the home sender. Follow next even after an empty page.", example = devices_example)]
     Devices { account: u64, page: PageRequest },
     #[ask(Reply::Registration(Option<Registration>))]
-    #[reads(DEVICES)]
     #[tool_query(description = "One device key's sealed registration on an account as it is kept, or null. A device reads its own to see whether its enrollment still stands: null once the sender retired it, and another sender or generation than the current ones once the route or the key's membership moved.", example = registration_example)]
     Registration { account: u64, key: Vec<u8> },
 }

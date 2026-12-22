@@ -15,7 +15,6 @@ mod emoji;
 mod fences;
 mod find;
 mod folds;
-mod heard;
 mod hosted;
 mod kept;
 mod kept_drafts;
@@ -115,14 +114,11 @@ impl View for Conversation {
         self.faces.pictures = Some(cx.new(|_| view::pictures::Pictures::default()));
         self.seed_names(cx);
         self.begin_reads(cx);
-        self.follow_room(cx);
         if let Some(room) = &self.room {
             let id = room.id.clone();
             let threads: Vec<u64> = room.threads.keys().copied().collect();
-            self.read_room_gates(cx);
-            match self.alone() {
-                Some(_) => self.read_saved(cx),
-                None => self.open(id, cx),
+            if self.alone().is_none() {
+                self.open(id, cx);
             }
             for root in threads {
                 self.reply_in_thread(root, cx);
@@ -139,10 +135,11 @@ impl Render for Conversation {
         self.seat_drafts(cx);
         self.settle_kept_drafts(cx);
         self.settle_keyboard(window);
+        self.settle_gates(cx);
         self.settle_quotes(cx);
         self.settle_previews(cx);
         self.settle_place_names(cx);
-        self.stand_post_facts(cx);
+        self.follow_post_facts(cx);
         // names land async: the frame is the one place that sees each
         self.settle_title(cx);
         self.settle_reads(cx);
@@ -153,6 +150,7 @@ impl Render for Conversation {
         self.settle_accessories(cx);
         self.settle_named(cx);
         self.settle_files(cx);
+        self.settle_deliveries(cx);
         self.settle_proposals(cx);
         self.settle_opening();
         self.settle_policies(cx);

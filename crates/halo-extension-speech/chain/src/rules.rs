@@ -4,23 +4,28 @@ use ::program::{
     AccountNumber, Cause, Ctx, Error, ExecCtx, QueryCtx, corrupt, decoded, invalid, not_found,
     unauthorized, unexpected_reply, wrong_state,
 };
-pub(crate) use speech_contract::{
-    BILLED_TOTAL, BUDGET, CONFIG, OPENERS, RINGS, RUNG, SERVING, SESSIONS, SETUP,
-};
-
 use abi::role::halo::MAX_PAGE;
 use halo_queue::Delivery;
 use scheduler_contract::Schedule as _;
 use serde_json::{Map as Object, Value, json};
+use store::{Item, Map, Set};
 
 use crate::{
     AGENT, Asked, CLIENT_EVENTS, Config, Created, Endpoint, FIRST_SETUP, Listed, Op, PROGRAM,
     PageRequest, PageResponse, RECIPIENT, RESPONSE_EVENTS, RING_MS, Ring, RingAnswer, SEALED,
     SERVER_EVENTS, Served, Session, Spending, Standing, seconds,
 };
-use store::Map;
 
+pub(crate) const CONFIG: Item<Config> = Item::new("config");
+pub(crate) const SETUP: Item<String> = Item::new("setup");
+pub(crate) const SESSIONS: Map<String, Session> = Map::new("session/");
+pub(crate) const RINGS: Map<String, Ring> = Map::new("ring/");
 pub(crate) const BILLED: Map<String, u64> = Map::new("billed/");
+pub(crate) const BILLED_TOTAL: Item<u64> = Item::new("billed");
+pub(crate) const BUDGET: Item<Option<u64>> = Item::new("budget");
+pub(crate) const RUNG: Set<(AccountNumber, u64, String)> = Set::new("ringing/");
+pub(crate) const OPENERS: Item<Vec<AccountNumber>> = Item::new("openers");
+pub(crate) const SERVING: Map<Vec<u8>, Endpoint> = Map::new("serving/");
 pub(crate) const ASKED: Map<String, u64> = Map::new("asked/");
 
 pub(crate) fn init(ctx: &ExecCtx, config: Config) -> Result<(), Error> {

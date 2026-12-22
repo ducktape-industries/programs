@@ -20,6 +20,7 @@ serde.workspace = true
 borsh.workspace = true
 pages-contract = { path = "../pages/contract" }
 files-contract = { path = "../files/contract" }
+file-reads = { path = "../../lib/file-reads" }
 # whether an embed names a canvas, which a page opens at first
 canvas-files = { path = "../../lib/canvas-files" }
 abi.workspace = true

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use forge::{ChangeState, ChangeSummary, PageResponse, ReviewCounts, Revision};
-use view::methods::{Changes, HostScreen, HostSession, StoreGet, StoreSet};
+use view::methods::{HostScreen, HostSession, StoreGet, StoreSet};
 
 use view::testing::TestNotifier;
 
@@ -102,7 +102,7 @@ impl World {
 
     fn block(&self, notifier: &mut TestNotifier<ForgeNotices>, owed: Vec<Owed>) {
         *self.owed.borrow_mut() = owed;
-        notifier.host().stream::<Changes<forge::Forge>>().send(None);
+        notifier.host().stand::<forge::Forge>().moved();
         notifier.run_until_parked();
     }
 }
@@ -180,11 +180,9 @@ fn the_notifier_follows_forge_and_never_chat() {
     let world = World::default();
     let notifier = world.start();
     let host = notifier.host();
-    assert!(host.stream::<Changes<forge::Forge>>().subscribed());
-    let chat = host
-        .stream::<Changes<::conversations::Conversations>>()
-        .subscribed();
-    assert!(!chat, "replies are chat's to tell");
+    assert_eq!(host.stand::<forge::Forge>().standing(), 1);
+    let chat = host.stand::<::conversations::Conversations>().standing();
+    assert_eq!(chat, 0, "replies are chat's to tell");
 }
 
 #[test]

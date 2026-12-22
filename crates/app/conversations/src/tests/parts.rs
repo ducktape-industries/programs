@@ -290,20 +290,10 @@ fn a_part_id_holding_a_separator_is_refused() {
 }
 
 #[test]
-fn part_heads_read_the_parts_a_block_wrote_alone() {
+fn part_heads_answer_the_parts_asked_alone() {
     let mut talk = Talk::with_room(Posting::Anyone);
     talk.ok(&BO, post(at_block("5", None), "five", "on block five"));
     talk.ok(&CY, post(at_block("6", None), "six", "on block six"));
-    let head_key = |resource: Resource, part: &str| {
-        let anchor = crate::address::anchor_key(&[block(part)]);
-        crate::state::PART_HEADS.key(&(resource.key(), anchor))
-    };
-    let written = vec![head_key(room(GENERAL), "6"), head_key(room("random"), "5")];
-    assert_eq!(
-        crate::view::parts_written(&written, &room(GENERAL), &crate::view::Stored::default()),
-        vec![vec![block("6")]],
-        "a part of another resource is not this one's"
-    );
     let asked = vec![vec![block("6")], vec![block("7")], vec![block("5")]];
     let reply = talk.ask(Query::PartHeads {
         resource: room(GENERAL),

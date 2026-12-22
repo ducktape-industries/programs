@@ -18,6 +18,7 @@ use pending::{Paper, Settlement, Status};
 use scene::{Camera, Selection};
 use sketch_contract::{Board, Change, Field, Head, Kind, PageRequest, Point, Value, ask};
 use std::collections::BTreeMap;
+use view::Paged;
 use view::prelude::*;
 
 #[derive(Default, Clone, Copy, PartialEq, Debug)]
@@ -117,7 +118,7 @@ pub struct Sketches {
     editor: Editor,
     left: BTreeMap<Place, Editor>,
     elsewhere: Option<Elsewhere>,
-    mine: Listing<Board>,
+    mine: Option<Paged<Board, Sketches>>,
     creating: Option<String>,
     copied: Option<String>,
     quickchat: view::Running,
@@ -199,12 +200,10 @@ impl View for Sketches {
                 v.session.ready = true;
                 v.session.account = s.account;
                 v.session.chain = s.chain_id;
-                v.mine = Listing::default();
+                v.mine = None;
                 v.creating = None;
                 v.enter(cx);
-                for place in v.left_here() {
-                    v.refresh(place, cx);
-                }
+                v.follow_left(cx);
             }
             Err(e) => v.failure(e, cx),
         })
@@ -227,34 +226,6 @@ impl View for Sketches {
         })
         .detach();
         self.seed(cx);
-        let board = sketch_contract::ask::Board {
-            board: 0,
-            account: 0,
-        };
-        let mine = sketch_contract::ask::Mine {
-            account: 0,
-            page: sketch_contract::PageRequest::every(),
-        };
-        cx.follow_reads::<sketch_contract::Contract>(&[&board, &mine], |v, event, cx| {
-            let Ok(change) = event else { return };
-            let wrote = |board| {
-                let keys = change.as_ref().map(|c| &c.keys);
-                keys.is_none_or(|keys| sketch_contract::written(keys, board))
-            };
-            for place in v.left_here().into_iter().filter(|p| wrote(p.1)) {
-                v.refresh(place, cx);
-            }
-            if let Some(place) = v.editor.place {
-                let watching = v.editor.watch.as_ref().is_some_and(Standing::stands);
-                let refresh = change.is_none() || (!watching && wrote(place.1));
-                if refresh {
-                    v.refresh(place, cx);
-                }
-            } else if v.session.ready {
-                v.list(true, cx);
-            }
-        })
-        .detach();
     }
 }
 export_view!(Sketches);
@@ -317,33 +288,60 @@ impl Sketches {
     }
     fn enter(&mut self, cx: &mut Context<Self>) {
         self.put_by(cx);
+        if let Some(mine) = &mut self.mine {
+            mine.rest();
+        }
         self.session.showing = None;
         cx.notify();
         if !self.session.ready {
             return;
         }
         let Some(board) = self.session.route.board else {
-            return self.list(true, cx);
+            return self.list(cx);
         };
         let account = self.session.account.unwrap_or_default();
         let place = (account, board);
         self.editor = self.take_up(place);
         self.editor.visit = self.session.route.change;
-        let watch = cx.watch(ask::Board { board, account }, move |v, event, cx| {
-            let held = v.editor.head.as_ref().map(|h| h.board.change);
-            match event {
-                Pushed::Answer(Some(head)) => {
+        self.follow(place, cx);
+        self.refresh(place, cx);
+    }
+    fn follow_left(&mut self, cx: &mut Context<Self>) {
+        let account = self.session.account;
+        for (_, e) in self.left.iter_mut().filter(|(p, _)| Some(p.0) != account) {
+            e.watch = None;
+        }
+        for place in self.left_here() {
+            self.follow(place, cx);
+            self.refresh(place, cx);
+        }
+    }
+    fn follow(&mut self, place: Place, cx: &mut Context<Self>) {
+        let followed = self.at(place).is_none_or(|e| e.watch.is_some());
+        if followed {
+            return;
+        }
+        let (account, board) = place;
+        let watch = cx.watch(ask::Board { board, account }, move |v, head, cx| {
+            let Some(e) = v.at(place) else { return };
+            let held = e.head.as_ref().map(|h| h.board.change);
+            match head {
+                Ok(Some(head)) => {
                     let behind = held.is_none_or(|held| held < head.board.change);
                     if behind {
                         v.refresh(place, cx);
                     }
                 }
-                Pushed::Answer(None) | Pushed::Moved | Pushed::Ended(_) => v.refresh(place, cx),
-                Pushed::Refused(refused) => v.failure(refused, cx),
+                Ok(None) => v.refresh(place, cx),
+                Err(refused) => {
+                    e.failed = Some(refused.message);
+                    cx.notify();
+                }
             }
         });
-        self.editor.watch = Some(watch);
-        self.refresh(place, cx);
+        if let Some(e) = self.at(place) {
+            e.watch = Some(watch);
+        }
     }
     fn refresh_here(&mut self, cx: &mut Context<Self>) {
         if let Some(place) = self.editor.place {
@@ -409,29 +407,21 @@ impl Sketches {
         self.let_go(place);
         cx.notify();
     }
-    fn list(&mut self, reset: bool, cx: &mut Context<Self>) {
+    fn list(&mut self, cx: &mut Context<Self>) {
         let Some(account) = self.session.account else {
             return;
         };
-        let after = if reset { None } else { self.mine.next.clone() };
-        let work = cx.host().query(ask::Mine {
-            account,
-            page: PageRequest { after, limit: None },
-        });
-        self.mine.reading = Some(cx.land(work, move |v, rows, cx| {
-            v.mine.reading = None;
-            match rows {
-                Ok(page) => {
-                    if reset {
-                        v.mine.items.clear();
-                    }
-                    v.mine.items.extend(page.items);
-                    v.mine.next = page.next;
-                }
-                Err(e) => v.failure(e, cx),
+        match &mut self.mine {
+            Some(mine) => mine.reread(cx),
+            None => {
+                let mine = move |reading: &Reading, after| {
+                    let page = PageRequest { after, limit: None };
+                    let mine = reading.host().query(ask::Mine { account, page });
+                    async move { mine.await.map(|page| (page.items, page.next)) }
+                };
+                self.mine = Some(Paged::new(mine, |v: &mut Sketches| v.mine.as_mut(), cx));
             }
-            cx.notify();
-        }));
+        }
         cx.notify();
     }
     fn showing(&mut self, cx: &mut Context<Self>) {

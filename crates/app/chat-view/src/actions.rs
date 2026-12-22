@@ -225,7 +225,6 @@ impl Chat {
                     notices_at: None,
                     sheet: None,
                 });
-                self.load_choices(cx);
             }
         }
         self.settle(crate::settle::Moved::PLACE, cx);
@@ -264,9 +263,12 @@ impl Chat {
         let submit = cx.host().ask::<Submit<O::To>>(op);
         cx.land(submit, |chat, result, cx| {
             cx.notify();
-            if let Some(said) = design::failure(&result) {
-                chat.notice = said;
-                undo(chat, cx);
+            match design::failure(&result) {
+                None => {}
+                Some(said) => {
+                    chat.notice = said;
+                    undo(chat, cx);
+                }
             }
         })
         .detach();

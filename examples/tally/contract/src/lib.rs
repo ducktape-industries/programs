@@ -3,12 +3,8 @@ mod examples;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{AccountNumber, Interface};
-use store::{Item, Map};
 
 pub const PROGRAM: &str = "tally";
-
-pub const TOTAL: Item<u64> = Item::new("total");
-pub const ADDED: Map<AccountNumber, u64> = Map::new("added/");
 
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
@@ -38,11 +34,9 @@ pub enum Op {
 #[ask(Contract)]
 pub enum Query {
     #[ask(Reply::Total(u64))]
-    #[reads(TOTAL)]
     #[tool_query(description = "The total of every Add.", example = examples::total)]
     Total,
     #[ask(Reply::Added(u64))]
-    #[reads(ADDED)]
     #[tool_query(description = "What one account has added in all.", example = examples::added)]
     Added { account: AccountNumber },
 }

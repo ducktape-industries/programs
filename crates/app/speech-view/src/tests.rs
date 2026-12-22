@@ -423,6 +423,18 @@ fn with_no_route_the_view_offers_the_agents_the_person_writes_to_on_every_page()
 #[test]
 fn a_call_relays_its_offer_posts_the_ask_to_the_agent_and_speaks_its_first_paragraph() {
     let mut cx = rigged();
+    let replied = Rc::new(Cell::new(false));
+    let so_far = replied.clone();
+    cx.host()
+        .handle::<Asked<conversations::Conversations>>(move |query| {
+            Ok(match chat_reply(query) {
+                conversations::Reply::Thread { root, mut replies } if !so_far.get() => {
+                    replies.items.truncate(1);
+                    conversations::Reply::Thread { root, replies }
+                }
+                reply => reply,
+            })
+        });
     live(&mut cx);
     let [opened] = cx
         .host()
@@ -484,17 +496,15 @@ fn a_call_relays_its_offer_posts_the_ask_to_the_agent_and_speaks_its_first_parag
             Some(5)
         )
     );
-    cx.host()
-        .stream::<Changes<conversations::Conversations>>()
-        .send(None);
+    assert!(spoken(&cx).is_empty());
+    replied.set(true);
+    cx.host().stand::<conversations::Conversations>().moved();
     cx.run_until_parked();
     let [said] = spoken(&cx).try_into().expect("one spoken reply");
     assert_eq!(said["delegation_id"], serde_json::Value::Null);
     let content = said["content"].as_str().unwrap();
     assert!(content.ends_with(": It shipped this morning."), "{content}");
-    cx.host()
-        .stream::<Changes<conversations::Conversations>>()
-        .send(None);
+    cx.host().stand::<conversations::Conversations>().moved();
     cx.run_until_parked();
     assert_eq!(spoken(&cx).len(), 1);
 }
@@ -523,14 +533,15 @@ fn a_session_opened_after_its_call_was_hung_up_is_closed_not_answered() {
 }
 
 #[test]
-fn a_reply_read_for_a_call_that_ended_is_not_spoken_into_the_next() {
+fn a_reply_that_lands_after_its_call_ended_is_not_spoken_into_the_next() {
     let mut cx = rigged();
-    live(&mut cx);
-    cx.host().never::<Asked<conversations::Conversations>>();
     cx.host()
-        .stream::<Changes<conversations::Conversations>>()
-        .send(None);
-    cx.run_until_parked();
+        .handle::<Asked<conversations::Conversations>>(|query| match query {
+            conversations::Query::Thread { .. } => Err(Error::new("later", "not yet")),
+            query => Ok(chat_reply(query)),
+        });
+    live(&mut cx);
+    cx.host().never::<Submit<conversations::Conversations>>();
     cx.simulate_click("hang-up");
     cx.run_until_parked();
     cx.host().stream::<VoiceConnect>().send(VoiceItem::Closed {
@@ -545,8 +556,7 @@ fn a_reply_read_for_a_call_that_ended_is_not_spoken_into_the_next() {
     cx.run_until_parked();
     cx.host()
         .handle::<Asked<conversations::Conversations>>(|query| Ok(chat_reply(query)));
-    cx.host()
-        .answer_held::<Asked<conversations::Conversations>>();
+    cx.host().stand::<conversations::Conversations>().moved();
     cx.run_until_parked();
     assert!(spoken(&cx).is_empty());
 }
@@ -600,49 +610,17 @@ fn a_notifier_that_starts_with_more_rings_than_a_page_posts_every_one_and_withdr
         .collect();
     assert_eq!(posted.len(), 17);
     assert!(posted.contains(&"ring/r00".to_owned()));
-    cx.host().stream::<Changes<SpeechProgram>>().send(None);
+    cx.host().stand::<SpeechProgram>().moved();
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<NotifyPost>().len(), 17);
     assert!(cx.host().requests::<NotifySeen>().is_empty());
     declined.set(true);
-    cx.host().stream::<Changes<SpeechProgram>>().send(None);
+    cx.host().stand::<SpeechProgram>().moved();
     cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<NotifySeen>(),
         vec!["ring/r00".to_owned()]
     );
-}
-
-#[test]
-fn a_read_of_the_rings_that_lands_after_a_newer_one_changes_nothing() {
-    let height = Rc::new(Cell::new(1u64));
-    let mut cx = TestNotifier::<VoiceNotices>::new();
-    cx.host().never::<Asked<SpeechProgram>>();
-    let sessions = cx.host().stream::<HostSession>();
-    cx.start();
-    sessions.send(session());
-    cx.run_until_parked();
-    let at = height.clone();
-    cx.host().handle::<Asked<SpeechProgram>>(move |query| {
-        let speech::Query::Ringing { .. } = query else {
-            panic!("the notifier reads rings alone: {query:?}");
-        };
-        let rings = (0..at.get()).map(|n| listed(n, None)).collect();
-        Ok(speech::Reply::Rings(speech::PageResponse {
-            height: at.get(),
-            items: rings,
-            next: None,
-        }))
-    });
-    height.set(2);
-    cx.host().stream::<Changes<SpeechProgram>>().send(None);
-    cx.run_until_parked();
-    assert_eq!(cx.host().requests::<NotifyPost>().len(), 2);
-    height.set(1);
-    cx.host().answer_held::<Asked<SpeechProgram>>();
-    cx.run_until_parked();
-    assert!(cx.host().requests::<NotifySeen>().is_empty());
-    assert_eq!(cx.host().requests::<NotifyPost>().len(), 2);
 }
 
 #[test]
@@ -737,7 +715,7 @@ fn the_cost_line_shows_this_call_what_voice_spent_and_what_is_left_of_the_top_up
         r#"{"type":"session.usage.updated","usage":{"seconds":61.25}}"#.into(),
     ));
     cx.run_until_parked();
-    cx.host().stream::<Changes<SpeechProgram>>().send(None);
+    cx.host().stand::<SpeechProgram>().moved();
     cx.run_until_parked();
     for line in [
         "This call (voice audio)",
@@ -896,22 +874,48 @@ fn a_live_call_ends_when_the_agent_closes_its_session() {
             }))),
             query => Ok(open_row(query)),
         });
-    cx.host().stream::<Changes<SpeechProgram>>().send(None);
+    cx.host().stand::<SpeechProgram>().moved();
     cx.run_until_parked();
     assert!(cx.has_text("Call ended"), "{:?}", cx.texts());
     assert!(cx.has_text("the call was closed"), "{:?}", cx.texts());
 }
 
 #[test]
-fn a_speech_feed_the_node_refuses_mid_call_says_so_and_the_next_call_follows_it_again() {
+fn a_session_read_refused_mid_call_says_why_once_and_a_close_still_ends_the_call() {
     let mut cx = rigged();
     live(&mut cx);
-    let changes = cx.host().stream::<Changes<SpeechProgram>>();
-    changes.end_refused("refused", "the node refused the watch");
-    cx.run_until_parked();
+    let speech = cx.host().stand::<SpeechProgram>();
+    cx.host()
+        .handle::<Asked<SpeechProgram>>(|query| match query {
+            speech::Query::Session { .. } => Err(Error::new("busy", "the node is catching up")),
+            query => Ok(open_row(query)),
+        });
+    for _ in 0..3 {
+        speech.moved();
+        cx.run_until_parked();
+    }
     assert!(!cx.has_text("Call ended"), "{:?}", cx.texts());
-    assert!(shows(&cx, "the node refused the watch"), "{:?}", cx.texts());
-    assert_eq!(changes.subscriptions(), 0);
+    let told = cx
+        .texts()
+        .iter()
+        .filter(|text| text.contains("the node is catching up"))
+        .count();
+    assert_eq!(told, 1, "{:?}", cx.texts());
+    cx.host()
+        .handle::<Asked<SpeechProgram>>(|query| match query {
+            speech::Query::Session { .. } => Ok(speech::Reply::Session(Some(Row {
+                by: ME,
+                room: ROOM.into(),
+                with: AGENT,
+                answers: None,
+                opened: 1,
+                standing: Standing::Closed { at: 2 },
+            }))),
+            query => Ok(open_row(query)),
+        });
+    speech.moved();
+    cx.run_until_parked();
+    assert!(cx.has_text("Call ended"), "{:?}", cx.texts());
 }
 
 #[test]
@@ -1177,18 +1181,11 @@ fn a_live_call_hands_its_farewell_and_bills_each_usage_update() {
 }
 
 #[test]
-fn a_connecting_call_whose_speech_feed_ends_says_why_and_the_next_talk_hears_again() {
+fn a_connecting_call_whose_session_is_refused_says_why_and_connects_once_it_answers() {
     let mut cx = rigged();
     cx.host()
         .handle::<Asked<SpeechProgram>>(|query| match query {
-            speech::Query::Session { .. } => Ok(speech::Reply::Session(Some(Row {
-                by: ME,
-                room: ROOM.into(),
-                with: AGENT,
-                answers: None,
-                opened: 1,
-                standing: Standing::Connecting,
-            }))),
+            speech::Query::Session { .. } => Err(Error::new("busy", "the node is catching up")),
             query => Ok(open_row(query)),
         });
     cx.simulate_click("talk");
@@ -1197,97 +1194,52 @@ fn a_connecting_call_whose_speech_feed_ends_says_why_and_the_next_talk_hears_aga
         sdp: "v=0 offer".into(),
     });
     cx.run_until_parked();
-    let changes = cx.host().stream::<Changes<SpeechProgram>>();
-    changes.end_refused(
-        "anchor",
-        "the frame's anchor is not one of the 256 blocks before block 9",
-    );
-    cx.run_until_parked();
-    assert!(cx.has_text("Call ended"), "{:?}", cx.texts());
+    assert!(!cx.has_text("Call ended"), "{:?}", cx.texts());
     assert!(
-        shows(&cx, "the app stopped hearing the speech program"),
+        shows(
+            &cx,
+            "The app lost touch with this call: busy: the node is catching up"
+        ),
         "{:?}",
         cx.texts()
     );
     assert!(cx.host().requests::<VoiceAcceptAnswer>().is_empty());
-    cx.simulate_click("talk");
+    cx.host()
+        .handle::<Asked<SpeechProgram>>(|query| Ok(open_row(query)));
+    cx.host().stand::<SpeechProgram>().moved();
     cx.run_until_parked();
-    assert_eq!(changes.subscriptions(), 1);
+    assert_eq!(cx.host().requests::<VoiceAcceptAnswer>().len(), 1);
 }
 
 #[test]
-fn a_refusal_the_speech_feed_outlives_leaves_the_connecting_call_and_its_one_feed() {
+fn a_live_call_whose_thread_is_refused_says_so_and_speaks_the_reply_once_it_is_read() {
     let mut cx = rigged();
     cx.host()
-        .handle::<Asked<SpeechProgram>>(|query| match query {
-            speech::Query::Session { .. } => Ok(speech::Reply::Session(Some(Row {
-                by: ME,
-                room: ROOM.into(),
-                with: AGENT,
-                answers: None,
-                opened: 1,
-                standing: Standing::Connecting,
-            }))),
-            query => Ok(open_row(query)),
+        .handle::<Asked<conversations::Conversations>>(|query| match query {
+            conversations::Query::Thread { .. } => {
+                Err(Error::new("busy", "the node is catching up"))
+            }
+            query => Ok(chat_reply(query)),
         });
-    cx.simulate_click("talk");
-    cx.run_until_parked();
-    cx.host().stream::<VoiceConnect>().send(VoiceItem::Offer {
-        sdp: "v=0 offer".into(),
-    });
-    cx.run_until_parked();
-    let changes = cx.host().stream::<Changes<SpeechProgram>>();
-    changes.refuse("unexpected_reply", "one change did not decode");
-    cx.run_until_parked();
-    assert!(!cx.has_text("Call ended"), "{:?}", cx.texts());
-    assert!(!shows(&cx, "the app stopped hearing"), "{:?}", cx.texts());
-    assert_eq!(changes.subscriptions(), 1);
-}
-
-#[test]
-fn a_live_call_whose_chat_feed_closes_without_a_word_says_the_agents_replies_wont_arrive() {
-    let mut cx = rigged();
     live(&mut cx);
     cx.host()
-        .stream::<Changes<conversations::Conversations>>()
-        .close();
+        .stream::<VoiceConnect>()
+        .send(VoiceItem::Event(delegated("c1", "What shipped?")));
     cx.run_until_parked();
     assert!(
-        shows(&cx, "the app stopped hearing chat"),
+        shows(
+            &cx,
+            "the agent's replies weren't read: busy: the node is catching up"
+        ),
         "{:?}",
         cx.texts()
     );
-}
-
-#[test]
-fn a_live_call_whose_chat_feed_ends_says_the_agents_replies_wont_arrive() {
-    let mut cx = rigged();
-    live(&mut cx);
+    assert!(spoken(&cx).is_empty());
     cx.host()
-        .stream::<Changes<conversations::Conversations>>()
-        .end_refused("anchor", "the frame's anchor aged out");
+        .handle::<Asked<conversations::Conversations>>(|query| Ok(chat_reply(query)));
+    cx.host().stand::<conversations::Conversations>().moved();
     cx.run_until_parked();
-    assert!(
-        shows(&cx, "the app stopped hearing chat"),
-        "{:?}",
-        cx.texts()
-    );
-}
-
-#[test]
-fn a_live_call_whose_speech_feed_ends_says_so_and_goes_on() {
-    let mut cx = rigged();
-    live(&mut cx);
-    cx.host()
-        .stream::<Changes<SpeechProgram>>()
-        .end_refused("anchor", "the frame's anchor aged out");
-    cx.run_until_parked();
-    assert!(
-        shows(&cx, "The app lost touch with this call"),
-        "{:?}",
-        cx.texts()
-    );
-    assert!(!cx.has_text("Call ended"), "{:?}", cx.texts());
+    assert_eq!(spoken(&cx).len(), 1);
 }
 
 #[test]
@@ -1589,15 +1541,15 @@ fn a_huddle_in_a_room_that_hasnt_seated_the_agent_offers_no_talk() {
 #[test]
 fn conversations_are_heard_only_while_a_call_stands() {
     let mut cx = rigged();
-    let changes = cx.host().stream::<Changes<conversations::Conversations>>();
-    assert!(!changes.subscribed(), "no call has a thread to hear");
+    let asked = cx.host().stand::<conversations::Conversations>();
+    assert_eq!(asked.standing(), 0, "no call has a thread to hear");
     live(&mut cx);
-    assert!(changes.subscribed());
+    assert!(asked.standing() > 0);
     cx.simulate_click("hang-up");
     cx.run_until_parked();
     cx.host().stream::<VoiceConnect>().send(VoiceItem::Closed {
         reason: "hung up".into(),
     });
     cx.run_until_parked();
-    assert!(!changes.subscribed());
+    assert_eq!(asked.standing(), 0);
 }

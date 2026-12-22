@@ -4,8 +4,7 @@ use crate::state::{
     CALLS, FINAL_ERRORS, POST_PLACES, RETRIES, THREADS,
 };
 pub(crate) use harness_contract::{
-    Activity, ActivityState, ActivityTool, Mark, PostedWork, TurnSoFar, Working, WorkingTurn,
-    marked_row,
+    Activity, ActivityState, ActivityTool, Mark, PostedWork, Working, WorkingTurn,
 };
 
 use crate::tools::Destination;
@@ -13,10 +12,18 @@ use crate::{
     Asking, CallState, Forming, PageRequest, PageResponse, Partial, Place, Said, ThreadRow,
 };
 
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+
 use program::{Error, ExecCtx, QueryCtx, corrupt};
 
 use std::collections::BTreeSet;
-use store::KeyCodec;
+
+/// How far a conversation's current turn has got: the tools it has called and what the last one does, in its own words, or its name when it says none.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct TurnSoFar {
+    pub tools: u64,
+    pub latest: String,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Text {
@@ -656,35 +663,6 @@ fn of_rows(
         }
     }
     Ok(rows)
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct MarksWritten {
-    pub placed: BTreeSet<u64>,
-    pub own: BTreeSet<u64>,
-    pub bound: bool,
-}
-
-pub fn marks_written<'a>(
-    keys: impl IntoIterator<Item = &'a Vec<u8>>,
-    at: &::conversations_contract::Address,
-) -> MarksWritten {
-    let placed = ACTIVITY_PLACES.key(&working_room(at));
-    let held = crate::state::HELD_MARKS.key(&working_room(at));
-    let bound = crate::state::BOUND.key(&());
-    let mut written = MarksWritten::default();
-    for key in keys {
-        let at_place =
-            (key.strip_prefix(placed.as_slice())).or_else(|| key.strip_prefix(held.as_slice()));
-        if let Some(mut rest) = at_place {
-            written.placed.extend(u64::decode_key(&mut rest));
-        } else if let Some(conversation) = marked_row(key) {
-            written.own.insert(conversation);
-        } else if key.starts_with(&bound) {
-            written.bound = true;
-        }
-    }
-    written
 }
 
 pub(crate) fn working_in_parts(

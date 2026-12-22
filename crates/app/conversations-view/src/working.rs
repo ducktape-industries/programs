@@ -7,31 +7,20 @@ use view::design::Ladder;
 use view::prelude::*;
 use working_view::{Doing, Shown, Spot};
 
-#[derive(Clone, Debug)]
-pub(crate) struct Work(pub(crate) PageResponse<Mark>);
-
-impl PartialEq for Work {
-    fn eq(&self, other: &Self) -> bool {
-        same_page(&self.0, &other.0, PartialEq::eq)
-    }
+/// The first marks of the conversation, and whether more follow them.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Work {
+    marks: Vec<Mark>,
+    more: bool,
 }
 
-pub(crate) fn same_page<T>(
-    one: &PageResponse<T>,
-    two: &PageResponse<T>,
-    same: impl Fn(&T, &T) -> bool,
-) -> bool {
-    let PageResponse {
-        height: _,
-        items,
-        next,
-    } = one;
-    *next == two.next
-        && items.len() == two.items.len()
-        && items
-            .iter()
-            .zip(&two.items)
-            .all(|(one, two)| same(one, two))
+impl From<PageResponse<Mark>> for Work {
+    fn from(page: PageResponse<Mark>) -> Self {
+        Work {
+            marks: page.items,
+            more: page.next.is_some(),
+        }
+    }
 }
 
 impl Conversation {
@@ -56,33 +45,16 @@ impl Conversation {
         })
     }
 
-    pub(crate) fn stand_working(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn follow_working(&mut self, cx: &mut Context<Self>) {
         let Some(question) = self.working_ask(cx) else {
             return;
         };
-        cx.live_then(
+        cx.stand(
             self,
             |chat| &mut crate::room::room_of(chat).working,
             question,
-            |page| Some(Work(page)),
-            |chat, cx| chat.read_working(cx),
-            |chat, cx| chat.follow_turns(cx),
-        );
-    }
-
-    pub(crate) fn read_working(&mut self, cx: &mut Context<Self>) {
-        let Some(question) = self.working_ask(cx) else {
-            return;
-        };
-        cx.reread_then(
-            self,
-            |chat| &mut *crate::room::room_of(chat).working,
-            move |_, cx| {
-                let read = cx.host().query(question);
-                async move { read.await.map(Work) }
-            },
-            |chat, cx| chat.read_working(cx),
-            |chat, cx| chat.follow_turns(cx),
+            Work::from,
+            Self::follow_turns,
         );
     }
 
@@ -108,7 +80,7 @@ impl Conversation {
 
 fn works(chat: &Conversation) -> &[Mark] {
     let page = chat.room.as_ref().and_then(|room| room.working.ready());
-    page.map_or(&[], |work| &work.0.items)
+    page.map_or(&[], |work| &work.marks)
 }
 
 fn doings(chat: &Conversation) -> Vec<Doing> {
@@ -120,7 +92,7 @@ fn doings(chat: &Conversation) -> Vec<Doing> {
 
 fn more(chat: &Conversation) -> bool {
     let page = chat.room.as_ref().and_then(|room| room.working.ready());
-    page.is_some_and(|work| work.0.next.is_some())
+    page.is_some_and(|work| work.more)
 }
 
 fn shown(chat: &Conversation, work: &Mark) -> Shown {
@@ -194,8 +166,7 @@ pub(crate) fn draw_end(
         let Some(room) = &mut chat.room else { return };
         let limit = room.working_limit.unwrap_or(rows_per_page);
         room.working_limit = Some(limit.saturating_add(rows_per_page));
-        chat.stand_working(cx);
-        chat.read_working(cx);
+        cx.notify();
     });
     frame(
         div()

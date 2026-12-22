@@ -4646,6 +4646,16 @@
               82,
               "Reread",
               "Query__Reread"
+            ],
+            [
+              83,
+              "SpokenAt",
+              "Query__SpokenAt"
+            ],
+            [
+              84,
+              "RootsBetween",
+              "Query__RootsBetween"
             ]
           ]
         }
@@ -5818,6 +5828,37 @@
       }
     ],
     [
+      "Query__RootsBetween",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "viewer",
+                "Vec<Principal>"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "before",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Saved",
       {
         "struct": {
@@ -5880,6 +5921,21 @@
     ],
     [
       "Query__Sealing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resources",
+                "Vec<Resource>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__SpokenAt",
       {
         "struct": {
           "fields": {
@@ -6551,6 +6607,11 @@
               74,
               "Reread",
               "Reply__Reread"
+            ],
+            [
+              75,
+              "SpokenAt",
+              "Reply__SpokenAt"
             ]
           ]
         }
@@ -7250,6 +7311,18 @@
       }
     ],
     [
+      "Reply__SpokenAt",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(Resource, u64)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Swept",
       {
         "struct": {
@@ -7570,6 +7643,11 @@
               2,
               "Around",
               "Rows__Around"
+            ],
+            [
+              3,
+              "Between",
+              "Rows__Between"
             ]
           ]
         }
@@ -7596,6 +7674,37 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Rows__Between",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "viewer",
+                "Vec<Principal>"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "before",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "u64"
               ]
             ]
           }

@@ -3,11 +3,10 @@
 //! network's name once it was taken there, a line under a refused post, and what a press opens.
 use std::collections::{BTreeMap, BTreeSet};
 
-use chat_contract::LinkId;
 use conversations_contract::frame::{Accessory, Piece, Slot, Tone};
+use view::prelude::*;
 
-use crate::queries::Deliveries;
-use crate::words;
+use crate::{Chat, words};
 
 pub(crate) const DETAIL: &str = "delivery.detail";
 
@@ -18,15 +17,37 @@ pub(crate) struct Outcome {
     pub(crate) over: Option<String>,
 }
 
+/// Which ask of which screen named a batch of messages: the room's or a thread's, by its kind.
+pub(crate) type Screen = (Option<u64>, &'static str);
+
+type Told = Vec<(String, Outcome)>;
+
+type Answered = Box<dyn FnOnce(&Chat, Told) -> Vec<u8>>;
+
+/// An ask of the frame for messages whose deliveries are being read.
+pub(crate) struct Waiting {
+    pub(crate) ask: u64,
+    pub(crate) messages: Vec<String>,
+    pub(crate) answered: Answered,
+}
+
+impl Waiting {
+    pub(crate) fn answer(self, chat: &Chat, told: Told, cx: &mut Context<Chat>) {
+        let body = (self.answered)(chat, told);
+        crate::frame::answer(cx.host(), self.ask, body, cx);
+    }
+}
+
 /// What chat read of the open room's deliveries, each screen's batch, and the details left open.
 #[derive(Default)]
 pub(crate) struct SentOn {
     room: Option<u64>,
     thread: Option<(u64, u64)>,
     details_open: BTreeSet<String>,
-    written: u64,
+    screens: BTreeMap<Screen, Vec<String>>,
     read: BTreeMap<String, Option<Outcome>>,
-    named: BTreeMap<LinkId, String>,
+    waiting: Vec<Waiting>,
+    following: Option<Task<()>>,
 }
 
 impl SentOn {
@@ -55,53 +76,86 @@ impl SentOn {
         }
     }
 
-    pub(crate) fn written(&self) -> u64 {
-        self.written
+    pub(crate) fn waiting(self) -> Vec<Waiting> {
+        self.waiting
     }
 
-    pub(crate) fn written_again(&mut self) {
-        self.written += 1;
-        self.read.clear();
+    pub(crate) fn shown(&mut self, screen: Screen, messages: &[String]) -> bool {
+        self.screens.insert(screen, messages.to_vec());
+        messages
+            .iter()
+            .all(|message| self.read.contains_key(message))
     }
 
-    pub(crate) fn unlinked(&mut self) {
-        self.written_again();
-        self.room = None;
-        self.thread = None;
-        self.details_open.clear();
+    fn followed(&self) -> Vec<String> {
+        let messages: BTreeSet<&String> = self.screens.values().flatten().collect();
+        messages.into_iter().cloned().collect()
     }
 
-    pub(crate) fn unread(&self, messages: &[String]) -> Vec<String> {
-        let unread = (messages.iter()).filter(|message| !self.read.contains_key(*message));
-        unread.cloned().collect()
+    pub(crate) fn learn(&mut self, asked: &[String], mut read: BTreeMap<String, Outcome>) -> bool {
+        let learned: BTreeMap<String, Option<Outcome>> = (asked.iter())
+            .map(|message| (message.clone(), read.remove(message)))
+            .collect();
+        let moved = (learned.iter())
+            .any(|(message, told)| self.read.get(message).is_some_and(|before| before != told));
+        self.read = learned;
+        moved
     }
 
-    pub(crate) fn named(&self) -> BTreeSet<LinkId> {
-        self.named.keys().copied().collect()
-    }
-
-    pub(crate) fn learn(&mut self, written: u64, asked: &[String], read: Deliveries) {
-        if self.written != written {
-            return;
-        }
-        self.named.extend(read.named);
-        let links: BTreeMap<String, LinkId> = read.over.into_iter().collect();
-        for message in asked {
-            self.read.insert(message.clone(), None);
-        }
-        for (message, delivery) in read.told {
-            let link = links.get(&message);
-            let over = link.and_then(|link| self.named.get(link)).cloned();
-            self.read.insert(message, Some(Outcome { delivery, over }));
-        }
-    }
-
-    pub(crate) fn told(&self, messages: &[String]) -> Vec<(String, Outcome)> {
+    pub(crate) fn told(&self, messages: &[String]) -> Told {
         let told = messages.iter().filter_map(|message| {
             let outcome = self.read.get(message)?.as_ref()?;
             Some((message.clone(), outcome.clone()))
         });
         told.collect()
+    }
+}
+
+impl Chat {
+    pub(crate) fn await_deliveries(&mut self, waiting: Waiting, cx: &mut Context<Self>) {
+        let Some(room) = &mut self.room else { return };
+        room.sent_on.waiting.push(waiting);
+        let (id, messages) = (room.id.clone(), room.sent_on.followed());
+        let (place, asked) = (id.clone(), messages.clone());
+        let following = cx.keep(
+            move |_, reading| {
+                crate::queries::deliveries(reading.host(), id.clone(), messages.clone())
+            },
+            move |chat, read, cx| chat.deliveries_landed(&place, &asked, read, cx),
+        );
+        if let Some(room) = &mut self.room {
+            room.sent_on.following = Some(following);
+        }
+    }
+
+    fn deliveries_landed(
+        &mut self,
+        id: &str,
+        asked: &[String],
+        read: Result<BTreeMap<String, Outcome>, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(room) = self.room.as_mut().filter(|room| room.id == id) else {
+            return;
+        };
+        let read = read.unwrap_or_else(|refusal| {
+            cx.log_refused("the deliveries", &refusal);
+            BTreeMap::new()
+        });
+        let moved = room.sent_on.learn(asked, read);
+        let waiting: Vec<(Waiting, Told)> = std::mem::take(&mut room.sent_on.waiting)
+            .into_iter()
+            .map(|waiting| {
+                let told = room.sent_on.told(&waiting.messages);
+                (waiting, told)
+            })
+            .collect();
+        for (waiting, told) in waiting {
+            waiting.answer(self, told, cx);
+        }
+        if moved {
+            self.deliveries_moved(cx);
+        }
     }
 }
 

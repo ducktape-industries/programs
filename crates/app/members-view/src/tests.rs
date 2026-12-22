@@ -1,11 +1,12 @@
 use super::*;
 use ::activity::Activity;
 use abi::Scheme;
+use identity::Identity;
 use valset::Valset;
 use view::methods::Query;
 use view::methods::{
-    Block, BlockList, BlockPage, ChainBlock, ChainBlocks, ChainTx, Change, Located,
-    ProgramDescribe, Session, Tx, TxAsk, TxRef,
+    Block, BlockList, BlockPage, ChainBlock, ChainBlocks, ChainTx, Located, ProgramDescribe,
+    Session, Tx, TxAsk, TxRef,
 };
 use view::testing::TestAppContext;
 use view::wire::{ContainerNode, Node};
@@ -169,6 +170,30 @@ fn chain(cx: &mut TestAppContext, blocks: Vec<Block>) {
     });
 }
 
+fn listed() -> identity::Reply {
+    identity::Reply::Accounts(page(vec![
+        program(8, "chat"),
+        person(7, "eddy", vec![key(EDDY, "laptop")]),
+        agent(
+            9,
+            "scout",
+            7,
+            identity::Life::Active {
+                keys: vec![key(SCOUT, "sandbox")],
+            },
+        ),
+        agent(
+            10,
+            "relay",
+            7,
+            identity::Life::Suspended { keys: Vec::new() },
+        ),
+        agent(13, "gone", 7, identity::Life::Revoked),
+        person(14, "j733-we", Vec::new()),
+        person(11, "ada", vec![key(b"\x0b", "phone")]),
+    ]))
+}
+
 fn respond(cx: &mut TestAppContext) {
     cx.host().runs(&[chat::PROGRAM]);
     cx.host().handle::<Query<Identity>>(|query| {
@@ -176,27 +201,7 @@ fn respond(cx: &mut TestAppContext) {
             return Ok(identity::Reply::Status(None));
         }
         assert!(matches!(query, identity::Query::List { .. }));
-        Ok(identity::Reply::Accounts(page(vec![
-            program(8, "chat"),
-            person(7, "eddy", vec![key(EDDY, "laptop")]),
-            agent(
-                9,
-                "scout",
-                7,
-                identity::Life::Active {
-                    keys: vec![key(SCOUT, "sandbox")],
-                },
-            ),
-            agent(
-                10,
-                "relay",
-                7,
-                identity::Life::Suspended { keys: Vec::new() },
-            ),
-            agent(13, "gone", 7, identity::Life::Revoked),
-            person(14, "j733-we", Vec::new()),
-            person(11, "ada", vec![key(b"\x0b", "phone")]),
-        ])))
+        Ok(listed())
     });
     cx.host().handle::<Query<Valset>>(|query| {
         assert!(matches!(query, valset::Query::Memberships { .. }));
@@ -269,9 +274,7 @@ fn the_list_groups_people_then_agents_then_programs_and_chooses_no_one() {
         assert!(cx.has_text(text), "{text}: {texts:?}");
     }
     assert!(cx.host().requests::<Query<Activity>>().is_empty());
-    let followed = cx.host().requests::<NamedChanges>().into_iter();
-    let of_identity = followed.filter(|program| program == identity::PROGRAM);
-    assert_eq!(of_identity.count(), 1);
+    assert_ne!(cx.host().stand::<Identity>().standing(), 0);
 }
 
 #[test]
@@ -463,19 +466,20 @@ fn a_refusal_shows_its_sentence_and_retry_asks_again() {
             .iter()
             .filter(|query| matches!(query, identity::Query::List { .. }))
             .count(),
-        2
+        3,
+        "refused, asked once more as identity's blocks are followed, and by the press"
     );
 }
 
 #[test]
 fn a_live_bump_re_reads_and_a_snapshot_restores_the_choice() {
     let (mut cx, _) = ready();
-    let feed = cx.host().stream::<Changes<Identity>>();
+    let feed = cx.host().stand::<Identity>();
     cx.simulate_click("members-row-9");
     cx.run_until_parked();
     cx.host()
         .refuse::<Query<Identity>>("unavailable", "refresh temporarily unavailable");
-    feed.send(None);
+    feed.moved();
     cx.run_until_parked();
     assert!(cx.has_text("scout's bio"));
     assert_eq!(
@@ -484,7 +488,7 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_choice() {
             .iter()
             .filter(|query| matches!(query, identity::Query::List { .. }))
             .count(),
-        2
+        1
     );
     cx.host().handle::<Query<Identity>>(|query| {
         if matches!(query, identity::Query::Status { .. }) {
@@ -502,7 +506,7 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_choice() {
             ),
         ])))
     });
-    feed.send(None);
+    feed.moved();
     cx.run_until_parked();
     assert!(cx.has_text("suspended") && !cx.has_text("ada"));
     cx.simulate_input("members-filter", "sc");
@@ -512,7 +516,7 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_choice() {
     restored.host().never::<Query<Identity>>();
     restored.host().never::<ChainBlocks>();
     restored.host().never::<Query<ownership::Ownership>>();
-    restored.host().runs(&[]);
+    restored.host().runs(&[chat::PROGRAM]);
     let view = restored.restore::<Members>(&bytes).unwrap();
     restored.run_until_parked();
     assert!(restored.has_text("scout's bio"));
@@ -528,16 +532,13 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_choice() {
 #[test]
 fn a_live_bump_that_lands_the_same_roster_draws_nothing() {
     let (mut cx, _) = ready();
-    let feed = cx.host().stream::<Changes<Identity>>();
+    let feed = cx.host().stand::<Identity>();
     cx.simulate_click("members-row-9");
     cx.run_until_parked();
     let (asked, renders) = (cx.host().requests::<Query<Identity>>().len(), cx.renders());
-    feed.send(Some(Change {
-        height: 13,
-        keys: vec![identity::tables::ACCOUNTS.key(&3u64)],
-    }));
+    feed.moved();
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<Query<Identity>>().len(), asked + 2);
+    assert_eq!(cx.host().requests::<Query<Identity>>().len(), asked);
     assert_eq!(cx.renders(), renders, "the same roster drew nothing");
     assert!(cx.has_text("scout's bio"));
 }
@@ -545,7 +546,7 @@ fn a_live_bump_that_lands_the_same_roster_draws_nothing() {
 #[test]
 fn a_valset_block_reaches_the_standing_without_an_identity_bump() {
     let (mut cx, _) = ready();
-    let standing = cx.host().stream::<Changes<Valset>>();
+    let standing = cx.host().stand::<Valset>();
     cx.simulate_click("members-row-7");
     cx.run_until_parked();
     assert!(cx.has_text("Validator"), "{:?}", cx.texts());
@@ -557,10 +558,7 @@ fn a_valset_block_reaches_the_standing_without_an_identity_bump() {
             role: valset::Role::Resident,
         }])))
     });
-    standing.send(Some(Change {
-        height: 13,
-        keys: Vec::new(),
-    }));
+    standing.moved();
     cx.run_until_parked();
     assert!(
         cx.has_text("Resident") && !cx.has_text("Validator"),
@@ -584,19 +582,6 @@ fn an_activity_read_anew_that_lands_the_same_draws_nothing() {
         "read anew"
     );
     assert_eq!(cx.renders(), renders, "the same activity drew nothing");
-}
-
-#[test]
-fn an_activity_read_anew_that_is_refused_leaves_the_activity_shown() {
-    let (mut cx, view) = ready();
-    cx.simulate_click("members-row-7");
-    cx.run_until_parked();
-    assert!(cx.has_text("block 12 · 0"), "{:?}", cx.texts());
-    cx.host()
-        .refuse::<Query<Activity>>("unreachable", "the node is away");
-    cx.update(&view, |members, _, cx| members.read_activity(cx));
-    cx.run_until_parked();
-    assert!(cx.has_text("block 12 · 0"), "{:?}", cx.texts());
 }
 
 #[test]

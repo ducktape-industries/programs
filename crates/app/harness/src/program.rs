@@ -271,6 +271,7 @@ impl Program for Harness {
             Query::Wakes { thread } => Ok(Reply::Wakes(crate::wakes::wakes(ctx, thread)?)),
             Query::AgentTools { agent } => Ok(Reply::AgentTools(tools::of_agent(ctx, agent)?)),
             Query::Cards { page } => Ok(Reply::Cards(crate::cards::cards(ctx, &page)?)),
+            Query::Agents { page } => Ok(Reply::Agents(crate::cards::agents(ctx, &page)?)),
             Query::Askable { account, page } => Ok(Reply::Askable(crate::askable::askable(
                 ctx, account, &page,
             )?)),
@@ -336,6 +337,35 @@ impl Program for Harness {
             } => Ok(Reply::UsageStats(
                 crate::usage::stats::asked(ctx, &sums, &page)?.kept(spreads.unwrap_or(false)),
             )),
+            Query::Conversing { agent } => {
+                Ok(Reply::Conversing(crate::sessions::conversing(ctx, agent)?))
+            }
+            Query::ConversationsOpened { agent } => Ok(Reply::ConversationsOpened(
+                crate::sessions::opened_by(ctx, agent)?,
+            )),
+            Query::SessionNumbers {
+                agent,
+                status,
+                page,
+            } => {
+                let numbers = crate::sessions::numbers(ctx, agent, status, &page)?;
+                Ok(Reply::SessionNumbers(numbers.into()))
+            }
+            Query::UsageNames {
+                agent,
+                from,
+                to,
+                facets,
+                after,
+                limit,
+            } => Ok(Reply::UsageNames(crate::usage::stats::names(
+                ctx,
+                agent,
+                (from, to),
+                facets,
+                after.as_ref(),
+                limit,
+            )?)),
             Query::Tool { .. } | Query::Replied { .. } | Query::Look { .. } => Err(Error::new(
                 ::program::code::UNSUPPORTED,
                 "harness answers Tool, Replied and Look with bytes of their own, not with a Reply",

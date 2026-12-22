@@ -1,5 +1,5 @@
 //! The headless half of the view supplies the mark even when no profile pane is open.
-use profile_contract::{BlobId, Contract as Profile, Value};
+use profile_contract::{BlobId, Value};
 use view::Notifier;
 use view::prelude::*;
 
@@ -34,7 +34,7 @@ impl Notifier for Mark {
     fn new(cx: &mut Context<Self>) -> Self {
         cx.land(cx.host().ask::<HostMethods>(()), |mark, host, cx| {
             if host.is_ok_and(|host| host.has(HostNetworkMark::KIND)) {
-                mark.follow(cx);
+                mark.read(cx);
             }
         })
         .detach();
@@ -43,21 +43,11 @@ impl Notifier for Mark {
 }
 
 impl Mark {
-    fn follow(&mut self, cx: &mut Context<Self>) {
-        let logo = profile_contract::ask::Entries { names: Vec::new() };
-        cx.follow_reads::<Profile>(&[&logo], |mark, change, cx| match change {
-            Ok(_) => mark.read(cx),
-            Err(error) => cx.host().log(format!("Profile changes: {error}")),
-        })
-        .detach();
-        self.read(cx);
-    }
-
     fn read(&mut self, cx: &mut Context<Self>) {
         cx.reread_then(
             self,
             |mark| &mut mark.logo,
-            |_, cx| logo(cx.host()),
+            |_, reading| logo(reading.host()),
             Self::read,
             |mark, cx| {
                 if let Some(digest) = mark.logo.ready() {

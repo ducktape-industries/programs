@@ -328,21 +328,25 @@ impl Sketches {
                     .child("Anyone on this network can see and edit these boards."),
             );
         pane = pane.child(k.button("create", "New board", self.can_create(), cx, Self::create));
-        if let Some(error) = &self.editor.failed {
-            pane =
-                pane.child(error.clone())
-                    .child(k.button("retry", "Retry", true, cx, |v, cx| {
-                        v.editor.failed = None;
-                        if v.session.seed.is_empty() {
-                            v.seed(cx);
-                        }
-                        v.list(true, cx)
-                    }));
+        let mine = self.mine.as_ref();
+        let refused = mine
+            .and_then(Paged::failed)
+            .map(|refused| refused.message.clone());
+        if let Some(error) = self.editor.failed.clone().or(refused) {
+            pane = pane
+                .child(error)
+                .child(k.button("retry", "Retry", true, cx, |v, cx| {
+                    v.editor.failed = None;
+                    if v.session.seed.is_empty() {
+                        v.seed(cx);
+                    }
+                    v.list(cx)
+                }));
         }
         if let Some((_, text)) = &self.elsewhere {
             pane = pane.child(self.elsewhere_line(text, k, cx));
         }
-        for board in &self.mine.items {
+        for board in mine.map_or(&[][..], Paged::rows) {
             let n = board.id;
             pane = pane.child(k.button(
                 format!("board-{n}"),
@@ -360,13 +364,17 @@ impl Sketches {
                 },
             ));
         }
-        if self.mine.next.is_some() {
+        if let Some(mine) = mine.filter(|mine| mine.goes_on()) {
             pane = pane.child(k.button(
                 "more-boards",
                 "More boards",
-                self.mine.reading.is_none(),
+                !mine.is_reading_more(),
                 cx,
-                |v, cx| v.list(false, cx),
+                |v, cx| {
+                    if let Some(mine) = &mut v.mine {
+                        mine.more(cx);
+                    }
+                },
             ));
         }
         pane

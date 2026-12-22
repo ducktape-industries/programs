@@ -88,16 +88,20 @@ impl View for Counter {
         &[Capability::Host, Capability::Program, Capability::Op];
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        cx.follow_reads::<Tally>(&[&tally_contract::ask::Total], |view, change, cx| match change {
-            Ok(_) => view.reread(cx),
-            Err(refusal) => cx.log_refused("the changes", &refusal),
-        })
-        .detach();
-        self.reread(cx);
+        self.read(cx);
     }
 }
 
 impl Counter {
+    fn read(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |view| &mut view.total,
+            |_, reading| reading.host().query(tally_contract::ask::Total),
+            Self::read,
+        );
+    }
+
     fn add(&mut self, cx: &mut Context<Self>) {
         let submit = cx.host().ask::<Submit<Tally>>(Op::Add { by: 1 });
         self.adding = Some(cx.land(submit, |view, answer, cx| {
@@ -107,10 +111,6 @@ impl Counter {
         }));
     }
 }
-
-async fn total(host: Host) -> Result<u64, Error> {
-    host.query(tally_contract::ask::Total).await
-}
 ```
 
 | | Program | View |
@@ -118,12 +118,12 @@ async fn total(host: Host) -> Result<u64, Error> {
 | Runs | on every node, inside consensus, the same bytes everywhere | on one device, in the app, for one person |
 | Holds | consensus state: its own key space, replicated to every node | serde UI state, and the device's own store |
 | Entry points | `execute(op)`, `query(q)` (and `init`, `reply`, `access`, `resource`) | `attach`, `render`, listeners |
-| Talks to | other programs: `ctx.query`, `ctx.emit`, `ctx.call` | programs, through the host only: queries, ops (`Submit`), change streams (`Changes`) |
+| Talks to | other programs: `ctx.query`, `ctx.emit`, `ctx.call` | programs, through the host only: queries, which stand while the view shows their answers, and ops (`Submit`) |
 | Identity | `ctx.sender()`: the account the frame acts as | the reader's session (`HostSession`); its ops are signed by the reader's key |
 | Updated by | programs `Set` under the same id: state, account and id stay | packed into its program's code, or listed alone with `SetView` |
 | Wrong here | a clock, randomness, a network call (egress answers in a later block) | a fetch, a timer, a direct read of a node |
 
-**How they talk.** The view links the program's contract crate, so it gets the program's types and nothing else, never its code: another program that honours the same contract could stand behind it. `Query<Tally>` and `Submit<Tally>` are typed by them (`Tally` is `tally_contract::Contract`). A query is answered at the node the view is connected to, from the state at that block. An op is signed by the reader's key and lands as a frame in a later block. `follow_reads::<Tally>` tells the view each block that wrote a table its question reads, and the view reads again (`Reread` makes sure a read in flight still lands).
+**How they talk.** The view links the program's contract crate, so it gets the program's types and nothing else, never its code: another program that honours the same contract could stand behind it. `Query<Tally>` and `Submit<Tally>` are typed by them (`Tally` is `tally_contract::Contract`). A query is answered at the node the view is connected to, from the state at that block. An op is signed by the reader's key and lands as a frame in a later block. A question asked in `cx.reread` stands: the node answers it again when a block moves the answer, and the view draws the new one. The view never names a table of the program, so the program may move its rows without telling anyone.
 
 **When to write which.**
 
@@ -236,6 +236,7 @@ publish = false
 [dependencies]
 describe = { workspace = true }
 program = { workspace = true }
+store = { workspace = true }
 tally-contract = { workspace = true }
 
 [dev-dependencies]
@@ -244,7 +245,7 @@ borsh-json = { workspace = true }
 
 What others speak to it by is a crate of its own, [`tally/contract`](../examples/tally/contract/src/lib.rs) (`tally-contract`): the program's name, `Op`, `Query`, `Reply` and `Contract`, which implements `program::Interface` with them. A view and other programs link that crate alone. Also beside the program are its two wasm crates, each one line: [`tally/program`](../examples/tally/program/src/lib.rs) (`tally-program`) holds the two wasm exports (`program::export!(tally::Tally);`), and [`tally/describe`](../examples/tally/describe/src/lib.rs) (`tally-describe`) is the `ducktape.describe` module (`describe::export!(tally::Op, tally::describe);`): an op's bytes in, what a person reads out. A program whose ops can take something away adds a third, `warning/`, that says what ([the programs guide](../crates/system/programs/README.md) §7). `tools/pack.sh` builds both in one cargo invocation. The rest of the program is [`examples/tally/src/lib.rs`](../examples/tally/src/lib.rs). What each part of it is:
 
-- **The interface.** `Op`, `Query` and `Reply` are borsh enums that derive `BorshSchema`. `#[derive(program::Ask)]` with `#[ask(Reply::Total(u64))]` on a query names its reply, so a view asks `tally_contract::ask::Total` and gets a `u64`. `#[reads(TOTAL)]` names the tables it reads, so a view asks again only after a block that wrote one. ([the programs guide](../crates/system/programs/README.md) §2)
+- **The interface.** `Op`, `Query` and `Reply` are borsh enums that derive `BorshSchema`. `#[derive(program::Ask)]` with `#[ask(Reply::Total(u64))]` on a query names its reply, so a view asks `tally_contract::ask::Total` and gets a `u64`. A view lets the question stand and hears each answer that moved; the program declares nothing for it. ([the programs guide](../crates/system/programs/README.md) §2)
 - **What it tells an agent.** `#[derive(program::Described)]`: `#[tool_about]` on each enum, and `#[tool_op]` or `#[tool_query]` on each variant, with a description, a `returns` type and an example. `network_schema` reads these back. A program that leaves them out reads as undescribed. ([the programs guide](../crates/system/programs/README.md) §2)
 - **State.** `Item` and `Map` from `store`, each one prefix in the program's own key space. ([the programs guide](../crates/system/programs/README.md) §3)
 - **Rules.** Check, then write. A refusal is an `Error` whose code tells the caller what to do (`invalid`, `not_found`, `unauthorized`, …). ([the programs guide](../crates/system/programs/README.md) §4)
@@ -308,7 +309,7 @@ and its test, from [`examples/tally-view/src/tests.rs`](../examples/tally-view/s
 
 ```rust
 #[test]
-fn add_one_sends_add_and_a_change_reads_the_total_again() {
+fn add_one_sends_add_and_the_total_that_moved_is_drawn() {
     let mut cx = seated(4);
     assert!(cx.has_text("Total: 4"), "{:?}", cx.texts());
     cx.host()
@@ -321,7 +322,7 @@ fn add_one_sends_add_and_a_change_reads_the_total_again() {
     );
     cx.host()
         .handle::<Query<Tally>>(|_| Ok(tally_contract::Reply::Total(5)));
-    cx.host().stream::<Changes<Tally>>().send(None);
+    cx.host().stand::<Tally>().moved();
     cx.run_until_parked();
     assert!(cx.has_text("Total: 5"), "{:?}", cx.texts());
 }
@@ -331,8 +332,7 @@ A view is a wasm cdylib on `view`. It keeps serde state (the host saves it acros
 
 What the example uses, and where each is explained in the [view README](../crates/sdk/view/README.md):
 
-- `cx.follow_reads::<Tally>(&[&tally_contract::ask::Total], ..)`: a stream, one item per block that wrote what `Total` reads ("Hearing a program's blocks").
-- `Reread<u64>` and `cx.reread(..)`: a read that lands even while blocks keep arriving, then reads once more.
+- `Reread<u64>` and `cx.reread(..)`: a read that keeps itself current. What it asks stands on the node while the view is open, and a block that moves the answer runs it again ("What changed").
 - `cx.host().ask::<Submit<Tally>>(op)` and `cx.land(..)`: a write and its answer. `design::failure` words a refusal the way every screen does.
 - `design::button`, `design::refused`, `design::quiet`, `design::space`, `Theme`: the design kit. Use it and every screen reads the same on a desktop and under a finger.
 - No timers and no polling. A state changes because an event arrived.
@@ -491,8 +491,7 @@ MockHost::default()    .exec(env)   .query(env)   .refused(|| ..)
 
 impl View for V { const NAME; const DESCRIPTION; const CAPABILITIES; fn attach(&mut self, &mut Window, &mut Context<Self>); }
 export_view!(V);
-cx.follow_reads::<P>(&[&p::ask::Variant { .. }], |view, change, cx| ..).detach()
-cx.reread(self, |view| &mut view.slot, |view, cx| work, Self::reread)
+cx.reread(self, |view| &mut view.slot, |view, reading| reading.host().query(p::ask::Variant { .. }), Self::read)
 cx.host().query(p::ask::Variant { .. }).await -> Result<Reply, Error>
 cx.host().ask::<Submit<P>>(op)   cx.land(work, |view, answer, cx| ..)
 

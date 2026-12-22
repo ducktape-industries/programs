@@ -1,66 +1,14 @@
 //! Recorded public diagnostics for successful chat posts, with where each post's conversation is.
 pub(crate) use harness_contract::{PostFacts, PostTurn};
-use std::collections::{BTreeMap, BTreeSet};
-
 use identity_contract::AccountNumber;
 use program::{Error, ExecCtx, QueryCtx};
+use std::collections::BTreeMap;
 
 use crate::conversations::{binding, current};
-use store::KeyCodec;
 
-use crate::state::{
-    BOUND, BY_AGENT, POST_ORIGINS, POST_THINKING, POST_TURNS, THREADS, TOPICS, Written,
-};
+use crate::state::{POST_ORIGINS, POST_THINKING, POST_TURNS, THREADS, TOPICS};
 
 use crate::{PageRequest, PageResponse, Said};
-
-/// What a block's keys may have moved of `PostFacts`: the posts whose origin it noted, the
-/// conversations whose row, topic, turn or external mark it wrote, the agents whose current
-/// conversation it may have moved, and whether it wrote a binding, which moves any post's place.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct FactsWritten {
-    pub messages: BTreeSet<String>,
-    pub conversations: BTreeSet<u64>,
-    pub agents: BTreeSet<AccountNumber>,
-    pub bound: bool,
-}
-
-pub fn post_facts_written<'a>(keys: impl IntoIterator<Item = &'a Vec<u8>>) -> FactsWritten {
-    let origins = POST_ORIGINS.key(&());
-    let of_conversation = [POST_TURNS.key(&()), crate::external::EXTERNAL.key(&())];
-    let by_agent = BY_AGENT.key(&());
-    let bound = BOUND.key(&());
-    let mut written = FactsWritten::default();
-    for key in keys {
-        let conversation_row =
-            (of_conversation.iter()).find_map(|table| key.strip_prefix(table.as_slice()));
-        if let Some(mut rest) = key.strip_prefix(origins.as_slice()) {
-            written.messages.extend(String::decode_key(&mut rest));
-        } else if let Some(mut rest) = conversation_row {
-            written.conversations.extend(u64::decode_key(&mut rest));
-        } else if let Some(mut rest) = key.strip_prefix(by_agent.as_slice()) {
-            written.agents.extend(u64::decode_key(&mut rest));
-        } else if key.starts_with(&bound) {
-            written.bound = true;
-        } else {
-            match crate::state::written(key) {
-                Some(Written::Thread(thread) | Written::Topic(thread)) => {
-                    written.conversations.insert(thread);
-                }
-                Some(
-                    Written::Agent(agent)
-                    | Written::Heard(agent)
-                    | Written::Listed(agent)
-                    | Written::Bound(agent),
-                ) => {
-                    written.agents.insert(agent);
-                }
-                _ => {}
-            }
-        }
-    }
-    written
-}
 
 pub(crate) fn recorded(
     ctx: &ExecCtx,

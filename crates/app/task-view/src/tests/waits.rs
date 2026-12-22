@@ -217,13 +217,7 @@ fn the_block_that_ends_a_wait_takes_its_task_out_of_the_section() {
     open_task(&mut cx, ASKS_EDDY);
     has(&cx, &["Waiting on you", "eddy’s answer in"]);
     answered.store(true, Ordering::SeqCst);
-    let change = view::methods::Change {
-        height: 9,
-        keys: vec![::task::tables::WAITS.key(&ASKS_EDDY)],
-    };
-    cx.host()
-        .stream::<Changes<::task::Task>>()
-        .send(Some(change));
+    cx.host().stand::<::task::Task>().moved();
     cx.run_until_parked();
     lacks(&cx, &["Waiting on you", ANSWER, "eddy’s answer in"]);
     assert!(cx.find("task-wait").is_none());

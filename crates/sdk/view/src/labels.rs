@@ -5,8 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::de::DeserializeOwned;
 
-use crate::methods::{Call, NamedChanges, NamedQuery};
-use crate::schema;
+use crate::asks::{Asks, Blocks, is_stale};
+use crate::methods::{Call, NamedQuery};
+use crate::schema::{self, Unread};
 use crate::{Context, Host, Task};
 
 type Path = Vec<String>;
@@ -59,28 +60,16 @@ pub enum Read<T> {
     Answered(BTreeMap<Path, T>),
     /// It has no such query.
     Unasked,
-    /// The read failed; it is asked again once the program changes or the reader does.
-    Failed,
+    /// An answer it is made of was refused or did not read; it is read again when that answer moves.
+    Refused,
+    /// What refused it stands for nothing: its interface was not fetched, or a write outran its cursor. It is asked again at the program's next block.
+    Unstood,
 }
 
 struct Source<T> {
     paths: Vec<Path>,
     answers: BTreeMap<Path, T>,
-    reading: Option<Task<()>>,
-    refresh: bool,
-    revision: u64,
-}
-
-impl<T> Default for Source<T> {
-    fn default() -> Self {
-        Source {
-            paths: Vec::new(),
-            answers: BTreeMap::new(),
-            reading: None,
-            refresh: false,
-            revision: 0,
-        }
-    }
+    _kept: Task<()>,
 }
 
 /// What the links one view shows on one chain read as, by program.
@@ -88,7 +77,6 @@ pub struct Links<Q: Question> {
     chain: String,
     limit: u64,
     sources: BTreeMap<String, Source<Q::Answer>>,
-    following: BTreeMap<String, Task<()>>,
 }
 
 impl<Q: Question> Default for Links<Q> {
@@ -97,7 +85,6 @@ impl<Q: Question> Default for Links<Q> {
             chain: String::new(),
             limit: 0,
             sources: BTreeMap::new(),
-            following: BTreeMap::new(),
         }
     }
 }
@@ -152,7 +139,6 @@ impl<Q: Question> Links<Q> {
     ) {
         if self.chain != chain {
             self.sources.clear();
-            self.following.clear();
             self.chain = chain.to_owned();
         }
         self.limit = limit.max(1);
@@ -169,151 +155,118 @@ impl<Q: Question> Links<Q> {
         }
         self.sources
             .retain(|program, _| wanted.contains_key(program));
-        let mut follows: BTreeSet<_> = wanted.keys().cloned().collect();
-        if !follows.is_empty() {
-            follows.insert(programs_contract::PROGRAM.to_owned());
-        }
-        self.following
-            .retain(|program, _| follows.contains(program));
         for (program, paths) in wanted {
             let paths: Vec<Path> = paths.into_iter().collect();
-            let source = self.sources.entry(program).or_default();
-            if source.paths != paths {
-                source
-                    .answers
-                    .retain(|path, _| paths.binary_search(path).is_ok());
-                source.paths = paths;
-                source.reading = None;
-                source.refresh = true;
-                source.revision = source.revision.wrapping_add(1);
-            }
-        }
-        for program in follows {
-            if self.following.contains_key(&program) {
-                continue;
-            }
-            let each = program.clone();
-            let follow = cx.follow::<NamedChanges>(program.clone(), move |view, change, cx| {
-                let Ok(change) = change else { return };
-                let redeployed = change.is_some() && each == programs_contract::PROGRAM;
-                let links = of(view);
-                let affected: Vec<String> = links
-                    .sources
-                    .keys()
-                    .filter(|program| redeployed || **program == each)
-                    .cloned()
-                    .collect();
-                for program in affected {
-                    links.refresh(program, cx, of);
+            let held = self.sources.remove(&program);
+            let source = match held {
+                Some(held) if held.paths == paths => held,
+                held => {
+                    let mut answers = held.map_or(BTreeMap::new(), |held| held.answers);
+                    answers.retain(|path, _| paths.binary_search(path).is_ok());
+                    let kept = keep(program.clone(), paths.clone(), self.limit, cx, of);
+                    Source {
+                        paths,
+                        answers,
+                        _kept: kept,
+                    }
                 }
-            });
-            self.following.insert(program, follow);
-        }
-        let unread: Vec<_> = self
-            .sources
-            .iter()
-            .filter(|(_, source)| source.refresh && source.reading.is_none())
-            .map(|(program, _)| program.clone())
-            .collect();
-        for program in unread {
-            self.read(program, cx, of);
+            };
+            self.sources.insert(program, source);
         }
     }
 
-    fn refresh<V: 'static>(&mut self, program: String, cx: &mut Context<V>, of: Of<V, Q>) {
-        let Some(source) = self.sources.get_mut(&program) else {
-            return;
+    fn landed(&mut self, program: &str, read: Read<Q::Answer>) -> bool {
+        let Some(source) = self.sources.get_mut(program) else {
+            return false;
         };
-        source.refresh = true;
-        if source.reading.is_none() {
-            self.read(program, cx, of);
-        }
-    }
-
-    fn read<V: 'static>(&mut self, program: String, cx: &mut Context<V>, of: Of<V, Q>) {
-        let Some(source) = self.sources.get_mut(&program) else {
-            return;
-        };
-        source.refresh = false;
-        let paths = source.paths.clone();
-        let revision = source.revision;
-        let host = cx.host();
-        let target = program.clone();
-        let limit = self.limit;
-        let landing = program.clone();
-        let task = cx.land(
-            async move { Ok(read::<Q>(host, target, paths, limit).await) },
-            move |view, read, cx| of(view).landed(landing, revision, read, cx, of),
-        );
-        if let Some(source) = self.sources.get_mut(&program) {
-            source.reading = Some(task);
-        }
-    }
-
-    fn landed<V: 'static>(
-        &mut self,
-        program: String,
-        revision: u64,
-        read: Result<Read<Q::Answer>, crate::host::Error>,
-        cx: &mut Context<V>,
-        of: Of<V, Q>,
-    ) {
-        let Some(source) = self.sources.get_mut(&program) else {
-            return;
-        };
-        if source.revision != revision {
-            return;
-        }
-        source.reading = None;
         let answers = match read {
-            Ok(Read::Answered(answers)) => Some(answers),
-            Ok(Read::Unasked) => Some(unasked::<Q>(&program, &source.paths)),
-            Ok(Read::Failed) | Err(_) => None,
+            Read::Answered(answers) => answers,
+            Read::Unasked => unasked::<Q>(program, &source.paths),
+            Read::Refused | Read::Unstood => return false,
         };
-        let answers_moved = (answers.as_ref()).is_some_and(|answers| source.answers != *answers);
-        if let Some(answers) = answers {
-            source.answers = answers;
-        }
-        let written_while_reading = source.refresh;
-        if written_while_reading {
-            self.read(program, cx, of);
-        }
-        if answers_moved {
-            cx.notify();
-        }
+        let moved = source.answers != answers;
+        source.answers = answers;
+        moved
     }
 }
 
-async fn read<Q: Question>(
-    host: Host,
-    target: String,
+fn keep<V: 'static, Q: Question>(
+    program: String,
     paths: Vec<Path>,
     limit: u64,
+    cx: &mut Context<V>,
+    of: Of<V, Q>,
+) -> Task<()> {
+    let asks = Asks::new(cx);
+    cx.spawn(async move |this, cx| {
+        let host = asks.host();
+        let mut blocks = Blocks::default();
+        loop {
+            asks.begin();
+            let read = read::<Q>(&host, &program, &paths, limit).await;
+            asks.landed();
+            let unstood = matches!(read, Read::Unstood);
+            let landed = this.update(cx, |view, cx| {
+                if of(view).landed(&program, read) {
+                    cx.notify();
+                }
+            });
+            if landed.is_err() {
+                return;
+            }
+            match unstood {
+                true => {
+                    let next_block = async {
+                        let reached = blocks.reached(&host, &program).await;
+                        if !reached {
+                            std::future::pending::<()>().await;
+                        }
+                    };
+                    futures::future::select(asks.moved(), Box::pin(next_block)).await;
+                }
+                false => {
+                    blocks = Blocks::default();
+                    asks.moved().await;
+                }
+            }
+        }
+    })
+}
+
+async fn read<Q: Question>(
+    host: &Host,
+    target: &str,
+    paths: &[Path],
+    limit: u64,
 ) -> Read<Q::Answer> {
-    let Ok(interface) = schema::read(&host, &target).await else {
-        return Read::Failed;
+    let interface = match schema::read(host, target).await {
+        Ok(interface) => interface,
+        Err(Unread::Refused(_) | Unread::NoCode) => return Read::Unstood,
+        Err(_) => return Read::Refused,
     };
     let mut after = serde_json::Value::Null;
     let mut answers = BTreeMap::new();
     let mut cursors = BTreeSet::new();
     loop {
-        let query = ::store::labels::query(Q::QUERY, &paths, &after, limit);
+        let query = ::store::labels::query(Q::QUERY, paths, &after, limit);
         let Ok(body) = interface.encode_query(&query) else {
             return Read::Unasked;
         };
         let asked = host.ask::<NamedQuery>(Call {
-            target: target.clone(),
+            target: target.to_owned(),
             body,
         });
-        let Ok(bytes) = asked.await else {
-            return Read::Failed;
+        let bytes = match asked.await {
+            Ok(bytes) => bytes,
+            Err(refusal) if is_stale(&refusal) => return Read::Unstood,
+            Err(_) => return Read::Refused,
         };
         let Some((items, next)) = interface
             .decode_reply(&bytes)
             .ok()
             .and_then(|reply| ::store::labels::page::<Q::Answer>(Q::QUERY, &reply))
         else {
-            return Read::Failed;
+            return Read::Refused;
         };
         answers.extend(
             items
@@ -324,7 +277,7 @@ async fn read<Q: Question>(
             return Read::Answered(answers);
         }
         if !cursors.insert(next.to_string()) {
-            return Read::Failed;
+            return Read::Refused;
         }
         after = next;
     }

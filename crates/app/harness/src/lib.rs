@@ -65,7 +65,6 @@ mod retired;
 mod room_rules;
 mod rooms;
 mod routes;
-mod rows;
 mod schema;
 mod sessions;
 mod state;
@@ -88,9 +87,10 @@ mod woken;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use gate::{agent_key, conversation_key, kept_key, thread_key};
 pub use harness_contract::*;
-pub use post_facts::{FactsWritten, post_facts_written};
 pub use program::Harness;
-pub use public_activity::{MarksWritten, marks_written};
+pub use public_activity::TurnSoFar;
+
+pub const OWNED: [&str; 1] = [<state::Conversations as store::Kind>::KIND];
 
 pub const PART: &str = "part";
 

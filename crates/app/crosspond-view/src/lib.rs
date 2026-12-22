@@ -59,11 +59,6 @@ impl View for Links {
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
         })
         .detach();
-        cx.follow::<Changes<crosspond_contract::Contract>>((), |links, change, cx| match change {
-            Ok(_) => links.read_crossing(cx),
-            Err(refusal) => cx.log_refused("crosspond's changes", &refusal),
-        })
-        .detach();
         self.read_crossing(cx);
     }
 }

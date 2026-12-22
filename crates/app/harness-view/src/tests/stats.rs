@@ -88,15 +88,8 @@ fn the_desktop_home_follows_failures_without_opening_a_tab() {
     let (mut cx, shared) = seated(Net::default(), EDDY);
     assert!(cx.has_text("Failing now · 0"));
     shared.borrow_mut().failing.push(failing(7));
-    let failed = Written::FinalError {
-        agent: SCOUT,
-        thread: 7,
-    };
-    let changes = cx.host().stream::<Changes<harness::Harness>>();
-    changes.send(Some(Change {
-        height: 9011,
-        keys: vec![failed.key()],
-    }));
+    let changes = cx.host().stand::<harness::Harness>();
+    changes.moved();
     cx.run_until_parked();
     assert!(cx.find("stats-failing-7").is_some());
 }

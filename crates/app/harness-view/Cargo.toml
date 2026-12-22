@@ -21,6 +21,7 @@ model-contract = { package = "halo-extension-model-contract", path = "../../halo
 abi.workspace = true
 identity-contract = { path = "../../system/identity/contract" }
 files-contract = { path = "../files/contract" }
+file-reads = { path = "../../lib/file-reads" }
 ownership-contract = { path = "../../system/ownership/contract" }
 policy-view = { path = "../../sdk/policy-view" }
 program = { path = "../../sdk/program" }

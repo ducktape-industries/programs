@@ -1,6 +1,6 @@
-//! Which page sits under which, as the workspace files them: one standing `Where` over the listed
-//! pages' addresses names each one's parent, and a standing `Level` under each unfolded page with
-//! pages under it gives their order. A sub-page is moved by filing it there.
+//! Which page sits under which, as the workspace files them: one `Where` over the listed pages'
+//! addresses names each one's parent, and a `Level` under each unfolded page with pages under it
+//! gives their order. A sub-page is moved by filing it there.
 use std::collections::BTreeSet;
 
 use hierarchy_contract::{Child, Filing, Parent, Placed, Spot};
@@ -43,10 +43,10 @@ impl Pages {
     }
 
     fn listed_pages(&self) -> Vec<PageId> {
-        let home = self.places.1.iter();
-        (std::iter::once(&self.places.0).chain(home))
-            .filter_map(|held| held.listed()?.ok())
-            .flat_map(|listed| listed.iter().map(|listed| listed.page.id))
+        [&self.places.shared, &self.places.home]
+            .into_iter()
+            .filter_map(|place| place.ready())
+            .flat_map(|titled| titled.iter().map(|titled| titled.page))
             .collect()
     }
 
@@ -59,39 +59,20 @@ impl Pages {
         (!addresses.is_empty()).then_some(hierarchy_contract::ask::Where { addresses })
     }
 
-    /// The places' pages moved: where the workspace files them is asked, standing.
     pub(crate) fn settle_filed(&mut self, cx: Cx) {
         let Some(ask) = self.filed_ask() else {
-            self.filed = Live::default();
+            self.filed = Reread::default();
             return;
         };
-        cx.live_then(
+        cx.stand(
             self,
             |view| &mut view.filed,
             ask,
-            Some,
-            |view, cx| view.read_filed(cx),
-            |view, cx| view.tree_moved(cx),
+            |placings| placings,
+            Self::tree_moved,
         );
     }
 
-    fn read_filed(&mut self, cx: Cx) {
-        let Some(ask) = self.filed_ask() else {
-            return;
-        };
-        cx.reread_then(
-            self,
-            |view| &mut *view.filed,
-            move |_, cx| {
-                let host = cx.host().clone();
-                async move { host.query(ask).await }
-            },
-            |view, cx| view.read_filed(cx),
-            |view, cx| view.tree_moved(cx),
-        );
-    }
-
-    /// Each unfolded page with pages under it has their order read, standing; any other is let go.
     pub(crate) fn settle_orders(&mut self, cx: Cx) {
         let holding: BTreeSet<PageId> = (self.listed_pages().into_iter())
             .filter_map(|page| self.parent_of(page))
@@ -102,31 +83,14 @@ impl Pages {
             let Some(ask) = level_ask(page) else {
                 continue;
             };
-            cx.live_then(
+            cx.stand(
                 self,
                 move |view| view.orders.entry(page).or_default(),
                 ask,
-                |level| Some(ordered(level)),
-                move |view, cx| view.read_order(page, cx),
-                |view, cx| view.tree_moved(cx),
+                ordered,
+                Self::tree_moved,
             );
         }
-    }
-
-    fn read_order(&mut self, page: PageId, cx: Cx) {
-        let Some(ask) = level_ask(page) else {
-            return;
-        };
-        cx.reread_then(
-            self,
-            move |view| &mut **view.orders.entry(page).or_default(),
-            move |_, cx| {
-                let host = cx.host().clone();
-                async move { host.query(ask).await.map(ordered) }
-            },
-            move |view, cx| view.read_order(page, cx),
-            |view, cx| view.tree_moved(cx),
-        );
     }
 
     /// `page` put where `to` says: under a page, filed there after the page `to` names, else first;

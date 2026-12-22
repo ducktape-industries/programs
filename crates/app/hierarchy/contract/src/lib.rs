@@ -6,10 +6,6 @@ mod state;
 
 pub use ::program::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use state::{
-    ARRIVED, ENDED_KEPT, ENTRIES, ENTRY, FOLDERS, Holder, KEPT_FOLDERS, LAST_ARRIVAL, ORDER,
-    PERSONAL, UNGROUPED,
-};
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/hierarchy";
@@ -221,42 +217,33 @@ pub enum Op {
 #[ask(Contract)]
 pub enum Query {
     #[ask(Reply::Level(PageResponse<Placed>))]
-    #[reads(state::ORDER, state::FOLDERS, state::ENTRIES)]
     #[tool_query(description = "A page of what sits under the top, a folder or an entry, in its one order of folders and entries. A folder that does not exist is refused, and so is a level within another account's kept folder; at the top, another account's kept folders are left out.", example = crate::examples::level)]
     Level { parent: Parent, page: PageRequest },
     #[ask(Reply::Where(Vec<(String, Option<Parent>)>))]
-    #[reads(state::ENTRIES, state::FOLDERS)]
     #[tool_query(description = "Where each address asked is filed, in the order asked: what it sits under, or null for one that is Ungrouped (never filed, unfiled, or in a folder since deleted), and for one within another account's kept folder.", example = crate::examples::where_filed)]
     Where { addresses: Vec<String> },
     #[ask(Reply::Folder(Option<Folder>))]
-    #[reads(state::FOLDERS)]
     #[tool_query(description = "One folder by number; null for none, and for one within another account's kept folder.", example = crate::examples::folder)]
     Folder { folder: FolderId },
     #[ask(Reply::Holds(Vec<(String, bool)>))]
-    #[reads(state::ORDER)]
     #[tool_query(description = "Whether each address asked holds entries under it, in the order asked: a page with sub-pages does, a resource nothing is filed under does not. One within another account's kept folder answers false.", example = crate::examples::holds)]
     Holds { addresses: Vec<String> },
     #[ask(Reply::Arrivals(Arrivals))]
-    #[reads(state::ARRIVED, state::LAST_ARRIVAL)]
     #[tool_query(description = "The entries filed since arrival number after, oldest first, at most limit of them (the store's page if omitted), and last, the number the newest arrival took. An entry's first filing takes the next number; moving keeps it; unfiling drops it, and filing again takes a new one. limit 0 answers last alone. Entries within another account's kept folder are left out.", example = crate::examples::arrivals)]
     Arrivals { after: u64, limit: Option<u64> },
     #[ask(Reply::Trails(Vec<(String, Option<Vec<Step>>)>))]
-    #[reads(state::ENTRIES, state::FOLDERS)]
     #[tool_query(description = "Where each address asked sits, in the order asked: every folder (with its name) and entry it is within, from the top down, the one it sits right under last; empty for one filed at the top, null for one that is Ungrouped. An entry filed under an Ungrouped entry answers from that entry down. Null for one within another account's kept folder.", example = crate::examples::trails)]
     Trails { addresses: Vec<String> },
     #[ask(Reply::Ungrouped(PageResponse<String>))]
-    #[reads(state::UNGROUPED)]
     #[tool_query(description = "A page of a program's resources that it registered for everyone and that are filed nowhere, by address in order.", example = crate::examples::ungrouped)]
     Ungrouped { program: String, page: PageRequest },
     #[ask(Reply::Personal(PageResponse<String>))]
-    #[reads(state::PERSONAL)]
     #[tool_query(description = "A page of the resources registered for an account among their few members alone (a direct room), newest registered first, by address.", example = crate::examples::personal)]
     Personal {
         account: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::Kept(Vec<(Child, Option<AccountNumber>)>))]
-    #[reads(state::KEPT_FOLDERS, state::FOLDERS, state::ENTRIES, state::ENDED_KEPT)]
     #[tool_query(description = "For each folder or entry asked, in the order asked, the account whose kept folder (Personal Workspace) it sits within, or sat within as its program ended it, or null: what that account alone reads and changes. Answered for anyone.", example = crate::examples::kept)]
     Kept { children: Vec<Child> },
 }

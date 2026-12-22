@@ -2,7 +2,7 @@
 //! among their siblings and the folders that hold listed rooms.
 use std::collections::{BTreeMap, BTreeSet};
 
-use hierarchy_contract::{Contract as Hierarchy, Folder, Parent, Placed, ask};
+use hierarchy_contract::{Folder, Parent, Placed, ask};
 use view::prelude::*;
 
 use crate::Chat;
@@ -21,7 +21,7 @@ pub(crate) enum Place<'a> {
     Folder(u64),
 }
 
-pub(crate) fn top_level(after: Option<Vec<u8>>) -> ask::Level {
+fn top_level(after: Option<Vec<u8>>) -> ask::Level {
     ask::Level {
         parent: Parent::Top,
         page: hierarchy_contract::PageRequest { after, limit: None },
@@ -110,46 +110,19 @@ impl Chat {
     /// The list's rooms moved: where the workspace files them is asked, standing.
     pub(crate) fn settle_filed(&mut self, cx: &mut Context<Self>) {
         let Some(ask) = self.filed_ask() else {
-            self.filed = Live::default();
+            self.filed = Reread::default();
             self.top_positions = Reread::default();
             self.folders.clear();
             self.group(Default::default(), cx);
             return;
         };
-        cx.live_then(
+        cx.stand(
             self,
             |chat| &mut chat.filed,
             ask,
-            |rows| Some(rows.into_iter().collect()),
-            |chat, cx| chat.read_filed(cx),
+            Placings::from_iter,
             |chat, cx| chat.settle_folders(cx),
         );
-    }
-
-    fn read_filed(&mut self, cx: &mut Context<Self>) {
-        let Some(ask) = self.filed_ask() else {
-            return;
-        };
-        cx.reread_then(
-            self,
-            |chat| &mut *chat.filed,
-            move |_, cx| {
-                let host = cx.host().clone();
-                async move { host.query(ask).await.map(Placings::from_iter) }
-            },
-            |chat, cx| chat.read_filed(cx),
-            |chat, cx| chat.settle_folders(cx),
-        );
-    }
-
-    pub(crate) fn workspace_changed(&mut self, change: Option<&Change>, cx: &mut Context<Self>) {
-        let touches = |read: &dyn program::Reads| {
-            change.is_none_or(|change| change.touches::<Hierarchy, _>(read))
-        };
-        let top_moved = self.filed.stands() && touches(&top_level(None));
-        if top_moved {
-            self.read_top(cx);
-        }
     }
 
     fn read_top(&mut self, cx: &mut Context<Self>) {
@@ -168,7 +141,7 @@ impl Chat {
         cx.reread(
             self,
             |chat| &mut chat.top_positions,
-            move |_, cx| positions(cx.host(), wanted),
+            move |_, reading| positions(reading.host(), wanted),
             Self::read_top,
         );
     }
@@ -186,12 +159,11 @@ impl Chat {
         self.group(filed, cx);
         self.folders.retain(|folder, _| held.contains(folder));
         for folder in held {
-            cx.live_then(
+            cx.stand(
                 self,
                 move |chat| chat.folders.entry(folder).or_default(),
-                hierarchy_contract::ask::Folder { folder },
-                Some,
-                move |chat, cx| chat.read_folder(folder, cx),
+                ask::Folder { folder },
+                |folder| folder,
                 move |chat, cx| chat.name_folder(folder, cx),
             );
         }
@@ -217,18 +189,5 @@ impl Chat {
             None => self.grouped.names.remove(&folder),
         };
         self.rooms_moved(cx);
-    }
-
-    fn read_folder(&mut self, folder: u64, cx: &mut Context<Self>) {
-        cx.reread_then(
-            self,
-            move |chat| &mut **chat.folders.entry(folder).or_default(),
-            move |_, cx| {
-                let host = cx.host().clone();
-                async move { host.query(hierarchy_contract::ask::Folder { folder }).await }
-            },
-            move |chat, cx| chat.read_folder(folder, cx),
-            move |chat, cx| chat.name_folder(folder, cx),
-        );
     }
 }

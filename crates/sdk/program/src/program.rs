@@ -1,7 +1,6 @@
 //! What a program is ([`Program`]): its name, the three borsh types it
 //! speaks and what it does with each; the questions a caller asks it
-//! ([`Ask`], [`Reads`]); the plain functions that decode an invocation and
-//! answer it; and [`export!`](crate::export), which only points the two
+//! ([`Ask`]); the plain functions that decode an invocation and answer it; and [`export!`](crate::export), which only points the two
 //! wasm exports at them.
 
 use std::fmt::Debug;
@@ -153,34 +152,6 @@ impl<P: Program> Interface for P {
     type Op = <P as Program>::Op;
     type Query = <P as Program>::Query;
     type Reply = <P as Program>::Reply;
-}
-
-/// Which tables a query reads, so a follower re-reads it only when a block
-/// wrote to one of them: a view asks a block's change whether it touches
-/// the query (`change.touches::<P, _>(&query)`, `P` the program whose
-/// block it is) and never maps keys to queries itself.
-///
-/// `#[derive(Ask)]` writes it from `#[reads(TABLE, ..)]` on each variant:
-/// the `Map`/`Set`/`Item` consts the program answers that question from
-/// (`#[reads(MESSAGES, REACTIONS)]`), each asked `owns(&key)`. A question
-/// answered partly from another program's tables names them in a second
-/// attribute, that program's contract first (`#[reads(chat_contract::Contract:
-/// chat_contract::tables::ANSWERED, chat_contract::tables::MESSAGES)]`), so a follower of
-/// that program's blocks re-reads the question too. One answered by a
-/// program that one of its fields names, known only when it is asked (a
-/// hook), says `#[reads_every_block_of(resource.program)]`: every block of
-/// that program touches it. The program states it,
-/// since only the program knows what it reads. A variant with no `#[reads]`
-/// is touched by every block of every program a follower asks about, which
-/// is what a follower did before, so a program adopts this one query at a
-/// time. A variant with ask types ([`Ask`]) gives them the same answer.
-pub trait Reads {
-    /// Whether a block of `program` (its [`Program::NAME`]) that wrote
-    /// `keys` can have changed this query's answer.
-    fn touched_by(&self, program: &str, keys: &[Vec<u8>]) -> bool;
-
-    /// The prefixes of the keys of `program` that can touch this query; `None` when any key can.
-    fn read_under(&self, program: &str) -> Option<Vec<Vec<u8>>>;
 }
 
 pub const fn is_name(name: &str) -> bool {

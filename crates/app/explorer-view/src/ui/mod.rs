@@ -673,7 +673,7 @@ fn frame_rows(
         let Some(listing) = view.acted(number) else {
             return Vec::new();
         };
-        let picked = frames_once(select(listing.rows.rows()));
+        let picked = frames_once(select(listing.rows()));
         let rows = picked.get(range.start..range.end.min(picked.len()));
         let rows = rows.unwrap_or_default().iter();
         rows.map(|frame| frame_row(view, frame, cx, theme))
@@ -708,8 +708,7 @@ fn read_older(view: &mut Explorer, cx: &mut Context<Explorer>) {
     let Some(listing) = crate::state::acted_listing(view) else {
         return;
     };
-    let held = listing.rows().len();
-    listing.show(held..held + 1, cx);
+    listing.more(cx);
 }
 
 fn frame_route(frame: &activity_contract::Frame) -> Route {

@@ -19,7 +19,6 @@ fn document(clock: u64, nodes: Value) -> Document {
 
 fn at(object: u8, document: Document) -> Found {
     Found {
-        base: Some(BlobId::Sha256([object; 32])),
         object: Some(BlobId::Sha256([object; 32])),
         document,
     }
@@ -70,11 +69,11 @@ fn patch(socket: u32, server_clock: u64, value: Value) -> Command {
     Command::Send(socket, Outbound::Patch { server_clock, diff })
 }
 
-fn write(write: u64, base: u8, document: Document) -> Command {
+fn write(write: u64, over: u8, document: Document) -> Command {
     Command::Write {
         write,
         document,
-        base: Some(BlobId::Sha256([base; 32])),
+        over: Some(BlobId::Sha256([over; 32])),
     }
 }
 
@@ -138,6 +137,27 @@ fn a_write_refused_over_a_file_others_moved_is_written_again_over_theirs() {
         room.step(Input::Read(Ok(at(2, theirs)))),
         [patch(PAGE, 4, added), write(2, 2, ours)]
     );
+}
+
+#[test]
+fn a_write_the_file_moved_before_is_written_again_over_it() {
+    let mut room = joined();
+    push(&mut room, 1, moves_x(2));
+    let overtaken = room.step(Input::Written {
+        write: 1,
+        written: Written::Overtaken,
+    });
+    assert_eq!(overtaken, [Command::Read]);
+    let theirs = document(
+        4,
+        json!({"a": {"type": "rect", "x": 1}, "b": {"type": "text"}}),
+    );
+    let ours = document(
+        5,
+        json!({"a": {"type": "rect", "x": 2}, "b": {"type": "text"}}),
+    );
+    let landed = room.step(Input::Read(Ok(at(2, theirs))));
+    assert_eq!(landed.last(), Some(&write(2, 2, ours)));
 }
 
 #[test]
@@ -207,12 +227,10 @@ fn a_push_while_one_is_written_waits_its_turn() {
 #[test]
 fn what_others_write_reaches_every_joined_page() {
     let mut room = joined();
-    assert_eq!(room.step(Input::FilesChanged), [Command::Read]);
-    assert_eq!(room.step(Input::FilesChanged), []);
     let theirs = document(4, json!({"a": {"type": "rect", "x": 5}}));
     assert_eq!(
         room.step(Input::Read(Ok(at(2, theirs)))),
-        [patch(PAGE, 4, moves_x(5)), Command::Read]
+        [patch(PAGE, 4, moves_x(5))]
     );
 }
 
@@ -249,7 +267,6 @@ fn a_viewer_is_shown_each_change() {
         room.step(Input::Viewed(OTHER)),
         [Command::Show(OTHER, start().document)]
     );
-    assert_eq!(room.step(Input::FilesChanged), [Command::Read]);
     let theirs = document(4, json!({"a": {"type": "rect", "x": 5}}));
     let read = room.step(Input::Read(Ok(at(2, theirs.clone()))));
     assert!(read.contains(&Command::Show(OTHER, theirs)));
@@ -258,7 +275,6 @@ fn a_viewer_is_shown_each_change() {
 #[test]
 fn a_viewer_of_a_path_that_holds_nothing_is_told_so_until_a_canvas_is_there() {
     let none = Found {
-        base: None,
         object: None,
         document: Document::default(),
     };
@@ -269,10 +285,8 @@ fn a_viewer_of_a_path_that_holds_nothing_is_told_so_until_a_canvas_is_there() {
     assert_eq!(read, [gone()]);
     room.step(Input::Closed(OTHER));
     assert_eq!(room.step(Input::Viewed(OTHER)), [gone()]);
-    room.step(Input::FilesChanged);
     let read = room.step(Input::Read(Ok(start())));
     assert_eq!(read, [Command::Show(OTHER, start().document)]);
-    room.step(Input::FilesChanged);
     assert_eq!(room.step(Input::Read(Ok(none))), [gone()]);
 }
 
@@ -288,13 +302,11 @@ fn an_empty_canvas_is_shown_as_one_and_not_as_a_path_that_holds_nothing() {
 fn a_file_that_turned_into_no_canvas_is_said_to_every_viewer_and_the_same_canvas_back_is_shown() {
     let mut room = joined();
     room.step(Input::Viewed(OTHER));
-    room.step(Input::FilesChanged);
     let none = Unread::NoDocument("no canvas document".into());
     let told = |socket| Command::Refuse(socket, Unshown::NoDocument);
     assert_eq!(room.step(Input::Read(Err(none))), [told(OTHER)]);
     assert_eq!(room.step(Input::Viewed(LATER)), [told(LATER)]);
     assert_eq!(room.document(), None);
-    room.step(Input::FilesChanged);
     let shown = |socket| Command::Show(socket, start().document);
     let read = room.step(Input::Read(Ok(start())));
     assert_eq!(read, [shown(OTHER), shown(LATER)]);
@@ -320,7 +332,6 @@ fn a_viewer_with_nothing_shown_is_told_why_a_read_failed() {
     assert_eq!(room.step(Input::Again), [Command::Read]);
     let read = room.step(Input::Read(Ok(start())));
     assert_eq!(read, [Command::Show(OTHER, start().document)]);
-    room.step(Input::FilesChanged);
     assert_eq!(room.step(failed()), [], "the canvas stays shown");
     assert!(!room.never_read());
     assert_eq!(room.kept(), Some(Kept::Unread("pruned")));

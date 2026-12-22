@@ -72,63 +72,22 @@ fn a_part_opened_by_its_chat_link_fills_chat_s_pane_under_its_resource_s_title_a
     }
 }
 
-struct PagesProgram;
-impl program::Program for PagesProgram {
-    const NAME: &'static str = "ducktape-industries/pages";
-    type Op = ();
-    type Query = ();
-    type Reply = ();
-
-    fn execute(_: &program::ExecCtx, _: Self::Op) -> Result<(), program::Error> {
-        unreachable!()
-    }
-
-    fn query(_: &program::QueryCtx, _: Self::Query) -> Result<Self::Reply, program::Error> {
-        unreachable!()
-    }
-}
-
 #[test]
-fn a_block_of_the_resource_s_program_shows_its_new_title_in_chat_s_pane() {
+fn a_resource_titled_anew_shows_its_new_title_in_chat_s_pane() {
     let (mut cx, _view) = opened_by(IN_CHAT, false);
     assert!(cx.has_text("Page 7"), "{:?}", cx.texts());
-    let asked = labels_asked(&cx).len();
-    cx.host()
-        .handle::<Ask<::conversations::Conversations>>(|query| match query {
-            conversations::Query::Label { resource } => {
-                Ok(conversations::Reply::Label(Some(conversations::Label {
+    answer_both(&cx.host(), |query| {
+        Ok(match query {
+            Asked::Talk(conversations::Query::Label { resource }) => {
+                Answer::Talk(conversations::Reply::Label(Some(conversations::Label {
                     title: "Renamed page".into(),
                     path: vec![resource.id],
                 })))
             }
-            query => panic!("only the title is read again: {query:?}"),
-        });
-    let change = view::methods::Change {
-        height: 9,
-        keys: vec![b"page/7".to_vec()],
-    };
-    (cx.host().stream::<view::methods::Changes<PagesProgram>>()).send(Some(change));
+            query => chat_reply(query),
+        })
+    });
+    cx.host().stand::<::conversations::Conversations>().moved();
     cx.run_until_parked();
-    assert_eq!(
-        labels_asked(&cx).len(),
-        asked + 1,
-        "its title is read again, once"
-    );
     assert!(cx.has_text("Renamed page"), "{:?}", cx.texts());
-}
-
-#[test]
-fn a_block_of_conversations_that_touches_no_hook_reads_no_title_again_in_chat_s_pane() {
-    let (mut cx, _view) = opened_by(IN_CHAT, false);
-    let asked = labels_asked(&cx).len();
-    let change = view::methods::Change {
-        height: 9,
-        keys: vec![b"unrelated".to_vec()],
-    };
-    let conversations = cx
-        .host()
-        .stream::<view::methods::Changes<::conversations::Conversations>>();
-    conversations.send(Some(change));
-    cx.run_until_parked();
-    assert_eq!(labels_asked(&cx).len(), asked);
 }

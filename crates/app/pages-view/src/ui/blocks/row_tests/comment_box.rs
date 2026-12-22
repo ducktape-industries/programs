@@ -11,7 +11,7 @@ fn the_frame_has_the_whole_width_and_its_close_returns_focus_to_the_block() {
     for (width, touch) in [(390., true), (2000., false)] {
         for count in [0, 1, 4] {
             let mut cx = discussed_on(width, touch, |view| {
-                view.talk.parts = Loadable::Ready(vec![heard(6, 2), heard(5, count)]);
+                *view.talk.parts = Loadable::Ready(vec![heard(6, 2), heard(5, count)]);
                 view.show_comments(5);
             });
             assert!(!cx.has_text(words::COMMENTS));
@@ -47,7 +47,7 @@ fn the_first_comment_keeps_the_frame_in_place_and_toggle_and_escape_still_close(
     cx.run_until_parked();
     assert_eq!(cx.node(BOX).children()[0].key(), Some(FRAME));
     cx.update(&pages, |view, _, cx| {
-        view.talk.parts = Loadable::Ready(vec![heard(5, 1)]);
+        *view.talk.parts = Loadable::Ready(vec![heard(5, 1)]);
         cx.notify();
     });
     cx.run_until_parked();
@@ -71,7 +71,7 @@ fn a_box_that_cannot_report_a_press_still_closes() {
         cx.update(&pages, |view, _, cx| {
             view.chain = CHAIN.into();
             view.host_frames_hear = hears;
-            view.talk.parts = Loadable::Ready(vec![heard(5, 1)]);
+            *view.talk.parts = Loadable::Ready(vec![heard(5, 1)]);
             view.show_comments(5);
             cx.notify();
         });

@@ -34,36 +34,16 @@ impl Sidebar {
 
     pub(crate) fn follow_trails(&mut self, cx: &mut Context<Self>) {
         match self.trails_ask() {
-            Some(ask) => cx.live_then(
+            Some(ask) => cx.stand(
                 self,
                 |view| &mut view.trails,
                 ask,
-                |answers| Some(answers.into_iter().collect()),
-                |view, cx| view.read_trails(cx),
+                |answers| answers.into_iter().collect(),
                 |view, cx| view.trails_landed(cx),
             ),
-            None => self.trails = Live::default(),
+            None => self.trails = Reread::default(),
         }
         self.hand_trails(cx);
-    }
-
-    fn read_trails(&mut self, cx: &mut Context<Self>) {
-        let Some(ask) = self.trails_ask() else {
-            return;
-        };
-        cx.reread_then(
-            self,
-            |view| &mut *view.trails,
-            move |_, cx| {
-                let host = cx.host().clone();
-                async move {
-                    let answers = host.query(ask).await?;
-                    Ok(answers.into_iter().collect())
-                }
-            },
-            |view, cx| view.read_trails(cx),
-            |view, cx| view.trails_landed(cx),
-        );
     }
 
     fn trails_landed(&mut self, cx: &mut Context<Self>) {

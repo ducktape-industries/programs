@@ -8,24 +8,23 @@ fn draft(nodes: &[u8], accounts: Vec<model::Account>) -> AccountsDraft {
         label: TextField::new("Work Claude".to_owned()),
         held: Loadable::Ready(Held {
             accounts: accounts.into_iter().map(held).collect(),
-            limits: BTreeMap::new(),
             orders: false,
         })
         .into(),
-        model_nodes: Loadable::Ready(ModelNodes {
+        model_nodes: Reread::from(Loadable::Ready(ModelNodes {
             nodes,
             owners: BTreeMap::new(),
             here: None,
             runs_as: Some(model::PROGRAM.to_owned()),
             catches: true,
             ways: offered_ways(),
-        }),
+        })),
         ..AccountsDraft::default()
     }
 }
 
-fn held(account: model::Account) -> model::AccountStatus {
-    model::AccountStatus {
+fn held(account: model::Account) -> Told {
+    let status = model::AccountStatus {
         account,
         registration: Some(1),
         label: None,
@@ -37,7 +36,8 @@ fn held(account: model::Account) -> model::AccountStatus {
         checking: false,
         answered: 0,
         limited: 0,
-    }
+    };
+    Told::of(status, None)
 }
 
 fn sent(then: Then) -> Step {
@@ -288,7 +288,7 @@ fn a_sign_in_that_comes_back_to_this_computer_is_caught_by_a_host_that_catches()
         Step::Make { given: Given::Code { returned: ref sent, .. }, .. } if *sent == returned
     ));
     let mut older = self::draft(&[1], Vec::new());
-    if let Loadable::Ready(placed) = &mut older.model_nodes {
+    if let Loadable::Ready(placed) = &mut *older.model_nodes {
         placed.catches = false;
     }
     older.press(Press::Done(Ok(Some(begun.clone()))), Some(31));
@@ -369,7 +369,7 @@ fn an_account_signed_in_again_moves_to_the_node_chosen() {
 #[test]
 fn continue_before_the_nodes_are_read_says_so_and_sends_nothing() {
     let mut draft = draft(&[1], Vec::new());
-    draft.model_nodes = Loadable::Idle;
+    draft.model_nodes = Reread::default();
     let then = draft.press(Press::Add, Some(15));
     assert!(matches!(then, Then::Stay));
     let reading = Some("Still reading which nodes run model.");

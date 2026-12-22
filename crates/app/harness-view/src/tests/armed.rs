@@ -35,19 +35,13 @@ fn a_conversation_says_what_its_agent_waits_for_and_reads_it_again_when_it_chang
     assert!(cx.has_text(WAITS), "{:?}", cx.texts());
     let height = harness::WaitFor::Height { height: 12_000 };
     shared.borrow_mut().armed.push(waiting(2, 9003, height));
-    let changes = cx.host().stream::<Changes<harness::Harness>>();
-    changes.send(Some(Change {
-        height: 12,
-        keys: vec![Written::Armed(7).key()],
-    }));
+    let changes = cx.host().stand::<harness::Harness>();
+    changes.moved();
     cx.run_until_parked();
     let both = format!("{WAITS} · block 12,000 (since block 9,003)");
     assert!(cx.has_text(&both), "{:?}", cx.texts());
     shared.borrow_mut().armed.clear();
-    changes.send(Some(Change {
-        height: 13,
-        keys: vec![Written::Armed(7).key()],
-    }));
+    changes.moved();
     cx.run_until_parked();
     assert!(cx.find("thread-armed").is_none(), "{:?}", cx.texts());
 }
@@ -87,11 +81,8 @@ fn an_agents_row_says_what_it_waits_for_and_follows_a_new_wait() {
     assert!(cx.has_text(&row), "{row}: {:?}", cx.texts());
     let height = harness::WaitFor::Height { height: 12_000 };
     shared.borrow_mut().armed.push(waiting(2, 9003, height));
-    let changes = cx.host().stream::<Changes<harness::Harness>>();
-    changes.send(Some(Change {
-        height: 12,
-        keys: vec![Written::Armed(7).key()],
-    }));
+    let changes = cx.host().stand::<harness::Harness>();
+    changes.moved();
     cx.run_until_parked();
     let both = format!("{working} · waits for block 12,000 and 1 more");
     assert!(cx.has_text(&both), "{both}: {:?}", cx.texts());

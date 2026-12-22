@@ -13,27 +13,20 @@ fn frames_asked(cx: &TestAppContext) -> Vec<harness::Query> {
         .collect()
 }
 
-fn wrote(height: u64, written: &[Written]) -> Option<Change> {
-    Some(Change {
-        height,
-        keys: written.iter().map(Written::key).collect(),
-    })
-}
-
 fn roster_reads(cx: &TestAppContext) -> [usize; 3] {
     let harness = cx.host().requests::<Query<harness::Harness>>();
     let identity = cx.host().requests::<Query<Identity>>();
     let chat = cx.host().requests::<Query<chat::Chat>>();
-    let cards = harness
+    let agents = harness
         .iter()
-        .filter(|query| matches!(query, harness::Query::Cards { .. }));
+        .filter(|query| matches!(query, harness::Query::Agents { .. }));
     let accounts = identity
         .iter()
         .filter(|query| matches!(query, identity::Query::List { .. }));
     let names = chat
         .iter()
         .filter(|query| matches!(query, chat::Query::Names { .. }));
-    [cards.count(), accounts.count(), names.count()]
+    [agents.count(), accounts.count(), names.count()]
 }
 
 fn open_thread(cx: &mut TestAppContext) {
@@ -56,7 +49,7 @@ fn the_agent_screen_reads_interval_usage_instead_of_loaded_thread_tallies() {
     let asked = cx.host().requests::<Query<harness::Harness>>();
     let listed = asked
         .iter()
-        .filter(|query| matches!(query, harness::Query::SessionRows { .. }));
+        .filter(|query| matches!(query, harness::Query::SessionNumbers { agent: SCOUT, .. }));
     assert!(listed.count() > 0, "{asked:?}");
     let each = asked.iter().filter(|query| {
         matches!(
@@ -69,7 +62,7 @@ fn the_agent_screen_reads_interval_usage_instead_of_loaded_thread_tallies() {
     assert_eq!(
         each.count(),
         0,
-        "one read, never one per conversation: {asked:?}"
+        "a conversation is read in one question: {asked:?}"
     );
 }
 
@@ -100,15 +93,14 @@ fn a_conversation_reads_frames_without_associating_call_state() {
 #[test]
 fn a_new_frame_reads_only_the_frame_the_list_draws_after_those_held() {
     let (mut cx, shared) = seated(Net::default(), EDDY);
-    let changes = cx.host().stream::<Changes<harness::Harness>>();
+    let changes = cx.host().stand::<harness::Harness>();
     open_thread(&mut cx);
     {
         let mut net = shared.borrow_mut();
         net.threads[0].frames = 4;
         net.frames.push((7, post(4, "Is it fixed?")));
     }
-    let new = [Written::Thread(7), Written::Frame { thread: 7, seq: 4 }];
-    changes.send(wrote(10, &new));
+    changes.moved();
     cx.run_until_parked();
     assert!(cx.has_text("Is it fixed?"), "{:?}", cx.texts());
     let after = harness::Query::FramesFrom {
@@ -123,77 +115,59 @@ fn a_new_frame_reads_only_the_frame_the_list_draws_after_those_held() {
 }
 
 #[test]
-fn a_block_that_writes_another_conversation_reads_nothing() {
+fn a_block_that_moves_no_answer_asks_nothing() {
     let (mut cx, _) = seated(Net::default(), EDDY);
-    let changes = cx.host().stream::<Changes<harness::Harness>>();
+    let changes = cx.host().stand::<harness::Harness>();
     open_thread(&mut cx);
     let before = cx.host().requests::<Query<harness::Harness>>().len();
-    let elsewhere = [
-        Written::Frame { thread: 9, seq: 1 },
-        Written::Partial(9),
-        Written::Call {
-            thread: 9,
-            call: "toolu_09".into(),
-        },
-    ];
-    changes.send(wrote(10, &elsewhere));
+    changes.moved();
     cx.run_until_parked();
     let asked = cx.host().requests::<Query<harness::Harness>>();
     assert_eq!(asked.len(), before, "{:?}", &asked[before..]);
 }
 
 #[test]
-fn a_configuration_file_that_moved_reads_the_setup_and_no_frames() {
-    let (mut cx, shared) = seated(Net::default(), EDDY);
-    let changes = cx.host().stream::<Changes<files::Files>>();
-    open_thread(&mut cx);
-    let frames = frames_asked(&cx).len();
-    let setups = |cx: &TestAppContext| {
-        let asked = cx.host().requests::<Query<harness::Harness>>();
-        let setup = harness::Query::ThreadCard { thread: 7 };
-        asked.iter().filter(|query| **query == setup).count()
-    };
-    let read = setups(&cx);
-    let block = |height| {
-        Some(Change {
-            height,
-            keys: vec![files::tables::HEAD.key()],
-        })
-    };
-    changes.send(block(10));
-    cx.run_until_parked();
-    assert_eq!(setups(&cx), read, "the configuration file stayed");
-    let path = shared.borrow().setups[0].path.clone();
-    shared.borrow_mut().rewritten.push(path);
-    changes.send(block(11));
-    cx.run_until_parked();
-    assert_eq!(frames_asked(&cx).len(), frames);
-    assert_eq!(setups(&cx), read + 1, "the configuration file moved");
-}
-
-#[test]
-fn a_files_block_stats_each_config_and_reads_no_card_whose_file_stayed() {
+fn a_files_block_asks_harness_nothing() {
     let (mut cx, _) = seated(Net::default(), EDDY);
-    let opened = cards_read(&cx);
-    let changes = cx.host().stream::<Changes<files::Files>>();
-    changes.send(Some(Change {
-        height: 10,
-        keys: vec![files::tables::HEAD.key()],
-    }));
+    open_thread(&mut cx);
+    let before = cx.host().requests::<Query<harness::Harness>>().len();
+    cx.host().stand::<files::Files>().moved();
     cx.run_until_parked();
     let asked = cx.host().requests::<Query<harness::Harness>>();
-    let prompt = |query: &harness::Query| matches!(query, harness::Query::Agent { .. });
-    assert!(!asked.iter().any(prompt), "{asked:?}");
-    let stats = cx.host().requests::<Query<files::Files>>();
-    let stat = |query: &files::Query| matches!(query, files::Query::Stat { .. });
-    assert!(stats.iter().any(stat), "{stats:?}");
-    assert_eq!(cards_read(&cx), opened);
+    assert_eq!(asked.len(), before, "{:?}", &asked[before..]);
 }
 
 #[test]
-fn the_list_reads_three_things_and_a_write_one_card() {
+fn a_reply_that_grows_is_asked_for_from_after_the_pieces_held() {
+    let net = Net {
+        partials: vec![(7, streaming())],
+        pieces: vec![harness::Piece {
+            block: 0,
+            seq: 13,
+            text: "The log names the deploy".into(),
+            starts: true,
+        }],
+        ..Net::default()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    open_thread(&mut cx);
+    let asked = cx.host().requests::<Query<harness::Harness>>();
+    let since: Vec<Option<u64>> = asked
+        .iter()
+        .filter_map(|query| match query {
+            harness::Query::PartialSince { after, .. } => {
+                Some(after.as_ref().map(|piece| piece.seq))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(since, [None, Some(13)], "{asked:?}");
+}
+
+#[test]
+fn the_list_asks_each_agent_once_and_a_write_asks_none() {
     let (mut cx, shared) = seated(Net::default(), EDDY);
-    let changes = cx.host().stream::<Changes<harness::Harness>>();
+    let changes = cx.host().stand::<harness::Harness>();
     cx.run_until_parked();
     assert!(cx.has_text("1 open · 1 closed"), "{:?}", cx.texts());
     let names = chat::Query::Names {
@@ -201,9 +175,9 @@ fn the_list_reads_three_things_and_a_write_one_card() {
     };
     let asked = cx.host().requests::<Query<chat::Chat>>();
     assert_eq!(asked.last(), Some(&names), "{asked:?}");
-    let cold = roster_reads(&cx);
+    let (cold, cards) = (roster_reads(&cx), cards_read(&cx));
     shared.borrow_mut().threads[0].closed = true;
-    changes.send(wrote(10, &[Written::Thread(7), Written::Listed(SCOUT)]));
+    changes.moved();
     cx.run_until_parked();
     assert!(cx.has_text("0 open · 2 closed"), "{:?}", cx.texts());
     let warm = roster_reads(&cx);
@@ -213,13 +187,12 @@ fn the_list_reads_three_things_and_a_write_one_card() {
         .map(|(warm, cold)| warm - cold)
         .collect();
     assert_eq!(moved, [0, 0, 0]);
-    assert_eq!(cards_read(&cx).1, [SCOUT], "conversation 7's agent, alone");
+    assert_eq!(cards_read(&cx), cards, "each card's answer came by itself");
     let asked = cx.host().requests::<Query<harness::Harness>>();
     let each = asked.iter().filter(|query| {
         matches!(
             query,
-            harness::Query::Card { .. }
-                | harness::Query::Threads { .. }
+            harness::Query::Threads { .. }
                 | harness::Query::Thread { .. }
                 | harness::Query::Topic { .. }
         )
@@ -227,26 +200,26 @@ fn the_list_reads_three_things_and_a_write_one_card() {
     assert_eq!(each.count(), 0, "{asked:?}");
 }
 
-// duckpond writes harness in every block: a roster read that a write overtakes lands what it
-// read, and the write reads once more after it. Thrown away for each write instead, the list
-// stayed on its first read forever.
 #[test]
 fn a_roster_read_lands_though_a_write_comes_in_every_block() {
     let (mut cx, shared) = seated(Net::default(), EDDY);
-    let changes = cx.host().stream::<Changes<harness::Harness>>();
+    let changes = cx.host().stand::<harness::Harness>();
     cx.run_until_parked();
-    changes.send(wrote(10, &[Written::Agent(SCOUT)]));
+    let opens = |id: u64, place: &str| {
+        let opened = thread(id, SCOUT, EDDY, place);
+        shared.borrow_mut().threads.push(opened);
+        changes.moved();
+    };
+    opens(11, "chat/ops");
     cx.run_until_parked();
+    assert!(cx.has_text("2 open · 1 closed"), "{:?}", cx.texts());
     let one_read = cx.reports().len();
-    shared
-        .borrow_mut()
-        .threads
-        .push(thread(11, SCOUT, EDDY, "chat/ops"));
-    for height in 11..11 + 2 * one_read as u64 {
-        changes.send(wrote(height, &[Written::Agent(SCOUT)]));
+    opens(13, "chat/general");
+    for _ in 0..2 * one_read {
+        changes.moved();
         cx.tick(Vec::new());
     }
-    assert!(cx.has_text("2 open · 1 closed"), "{:?}", cx.texts());
+    assert!(cx.has_text("3 open · 1 closed"), "{:?}", cx.texts());
 }
 
 #[test]
@@ -267,7 +240,7 @@ fn agent_queries_do_not_wait_for_the_setup_answer() {
     assert!(
         asked
             .iter()
-            .any(|q| matches!(q, harness::Query::SessionRows { .. }))
+            .any(|q| matches!(q, harness::Query::SessionNumbers { agent: 12, .. }))
     );
     assert!(asked.iter().any(|q| matches!(q, harness::Query::Tools)));
 }
@@ -298,42 +271,34 @@ fn transcript_queries_do_not_wait_for_service_metadata() {
 }
 
 #[test]
-fn the_list_and_a_conversation_take_serving_from_harness_and_ask_model_nothing() {
+fn the_list_asks_model_once_for_each_provider_and_a_conversation_asks_it_nothing_of_serving() {
     let net = Net {
         serving: Vec::new(),
         ..Net::default()
     };
     let (mut cx, _) = seated(net, EDDY);
+    let ready = |cx: &TestAppContext| -> Vec<String> {
+        let asked = cx.host().requests::<Query<model::Model>>().into_iter();
+        let providers = asked.filter_map(|query| match query {
+            model::Query::Ready { provider } => Some(provider),
+            _ => None,
+        });
+        providers.collect()
+    };
+    let asked = ready(&cx);
+    let named: std::collections::BTreeSet<&String> = asked.iter().collect();
+    assert!(!named.is_empty());
+    assert_eq!(named.len(), asked.len(), "{asked:?}");
     open_thread(&mut cx);
-    let asked = cx.host().requests::<Query<model::Model>>();
-    let ready = asked
-        .iter()
-        .filter(|query| matches!(query, model::Query::Ready { .. }));
-    assert_eq!(ready.count(), 0, "{asked:?}");
+    assert_eq!(ready(&cx), asked);
     assert!(cx.has_text("No node"), "{:?}", cx.texts());
 }
 
-fn cards_read(cx: &TestAppContext) -> (usize, Vec<u64>) {
+fn cards_read(cx: &TestAppContext) -> Vec<u64> {
     let asked = cx.host().requests::<Query<harness::Harness>>();
-    let whole = (asked.iter())
-        .filter(|query| matches!(query, harness::Query::Cards { .. }))
-        .count();
     let alone = asked.iter().filter_map(|query| match query {
-        harness::Query::AgentCard { agent } => Some(*agent),
+        harness::Query::Card { agent } => Some(*agent),
         _ => None,
     });
-    (whole, alone.collect())
-}
-
-#[test]
-fn a_block_that_writes_nothing_the_roster_shows_reads_no_card() {
-    let (mut cx, _) = seated(Net::default(), EDDY);
-    let opened = cards_read(&cx);
-    let changes = cx.host().stream::<Changes<harness::Harness>>();
-    changes.send(Some(Change {
-        height: 12,
-        keys: vec![Written::Partial(7).key()],
-    }));
-    cx.run_until_parked();
-    assert_eq!(cards_read(&cx), opened);
+    alone.collect()
 }

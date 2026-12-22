@@ -3,7 +3,6 @@
 //! flat or a level at a time, each asked room's title, which are archived, and each address's room.
 use std::collections::{BTreeMap, BTreeSet};
 
-use chat_contract::Principal;
 use view::methods::{
     AnswerEnded, AnswerFolderList, AnswerItemsOf, AnswerList, AnswerTitles, EndingAsks, FolderAsks,
     FolderRow, ItemsOfAnswer, ListAsks, ListRow, TitleAsks, WatchEndingAsks, WatchFolderAsks,
@@ -14,7 +13,7 @@ use view::prelude::*;
 use super::{ChatNotices, log_refused};
 use crate::ChannelInfo;
 use crate::names::{direct_peer_of, room_title};
-use crate::rooms::{DmHeads, held, newest};
+use crate::rooms::held;
 use conversations_contract::view::Names;
 
 // The open asks, and what the session account's list is read from beside the names and rooms.
@@ -24,8 +23,8 @@ pub(super) struct Lists {
     folder_asks: FolderAsks,
     title_asks: TitleAsks,
     ending_asks: EndingAsks,
-    heads: DmHeads,
-    failed: BTreeMap<&'static str, String>,
+    unlisted: Reread<Vec<ChannelInfo>>,
+    spoken: Reread<BTreeMap<String, u64>>,
 }
 
 impl Lists {
@@ -40,17 +39,14 @@ impl Lists {
         }
     }
 
-    pub(super) fn rooms_named(&self) -> Vec<String> {
-        let mut items = self.title_asks.items();
-        items.extend(self.ending_asks.items());
-        (items.iter())
-            .map(|item| room_of(item).to_owned())
-            .filter(|room| crate::place::is_room(room))
-            .collect()
-    }
-
     fn asked(&self) -> bool {
         !self.asks.is_empty() || !self.folder_asks.is_empty()
+    }
+
+    fn rooms_named(&self) -> BTreeSet<String> {
+        let mut items = self.title_asks.items();
+        items.extend(self.ending_asks.items());
+        items.iter().map(|item| room_of(item).to_owned()).collect()
     }
 }
 
@@ -98,7 +94,7 @@ impl ChatNotices {
         cx.follow::<WatchTitleAsks>((), |notices, asked, cx| match asked {
             Ok(asked) => {
                 notices.lists.title_asks.heard(asked);
-                notices.read_beside(cx);
+                notices.follow_unlisted(cx);
                 notices.answer_titles(cx);
             }
             Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
@@ -118,7 +114,7 @@ impl ChatNotices {
         cx.follow::<WatchEndingAsks>((), |notices, asked, cx| match asked {
             Ok(asked) => {
                 notices.lists.ending_asks.heard(asked);
-                notices.read_beside(cx);
+                notices.follow_unlisted(cx);
                 notices.answer_endings(cx);
             }
             Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
@@ -127,38 +123,15 @@ impl ChatNotices {
         .detach();
     }
 
-    pub(super) fn lists_landed(&mut self, what: &'static str, cx: &mut Context<Self>) {
-        self.lists.failed.remove(what);
-        self.lists_moved(cx);
-    }
-
-    pub(super) fn rooms_landed(&mut self, moved: bool, cx: &mut Context<Self>) {
-        let answers_again = self.lists.failed.remove("the rooms").is_some();
-        if moved || answers_again {
-            self.lists_moved(cx);
-        } else if self.lists.asked() {
-            self.read_dm_heads(cx);
-        }
-    }
-
-    pub(super) fn lists_refused(
-        &mut self,
-        what: &'static str,
-        refused: &Error,
-        cx: &mut Context<Self>,
-    ) {
-        (self.lists.failed).insert(what, format!("{what}: {refused}"));
-        self.answer_lists(cx);
-    }
-
     pub(super) fn lists_moved(&mut self, cx: &mut Context<Self>) {
-        self.read_beside(cx);
+        self.follow_unlisted(cx);
         self.answer_titles(cx);
         self.answer_endings(cx);
         if !self.lists.asked() {
+            self.lists.spoken.rest();
             return;
         }
-        self.read_dm_heads(cx);
+        self.follow_spoken(cx);
         self.answer_lists(cx);
     }
 
@@ -188,15 +161,14 @@ impl ChatNotices {
     }
 
     fn answer_titles(&mut self, cx: &mut Context<Self>) {
-        if self.rooms.is_none() {
+        if self.rooms.ready().is_none() {
             return;
         }
         let Some(names) = self.names.clone() else {
             return;
         };
         let me = self.session.account;
-        let named: BTreeMap<String, String> = (self.lists.title_asks.items().iter())
-            .filter_map(|item| self.room(room_of(item)))
+        let named: BTreeMap<String, String> = (self.rooms_asked())
             .map(|info| (info.channel.id.clone(), info.channel.name.clone()))
             .collect();
         let title = |item: &str| {
@@ -212,13 +184,14 @@ impl ChatNotices {
     }
 
     fn answer_endings(&mut self, cx: &mut Context<Self>) {
-        let ended: BTreeSet<String> = (self.lists.ending_asks.items().into_iter())
-            .filter(|item| {
-                let room = self.room(room_of(item));
-                room.is_some_and(|info| info.channel.archived)
-            })
+        if self.rooms.ready().is_none() {
+            return;
+        }
+        let ended: BTreeSet<String> = (self.rooms_asked())
+            .filter(|info| info.channel.archived)
+            .map(|info| info.channel.id.clone())
             .collect();
-        let has_ended = |item: &str| ended.contains(item);
+        let has_ended = |item: &str| ended.contains(room_of(item));
         let answers = self.lists.ending_asks.answers(&has_ended);
         let host = cx.host();
         for answer in answers {
@@ -226,18 +199,20 @@ impl ChatNotices {
         }
     }
 
-    // The list as it stands, or why it cannot be read; none while a part is still to come.
     fn levels(&self) -> Option<Result<Levels, String>> {
         let Some(me) = self.session.account else {
             return Some(Ok(Levels::default()));
         };
         let lists = &self.lists;
-        let (Some(names), Some(rooms)) = (&self.names, &self.rooms) else {
-            return lists.failed.values().next().cloned().map(Err);
+        let (Some(names), Some(rooms)) = (&self.names, self.rooms.ready()) else {
+            return self.unread().map(Err);
         };
-        let listed = |info: &ChannelInfo| info.seated;
-        let mut list = held(rooms.iter(), listed, Some(me), names);
-        lists.heads.newest_first(&mut list.dms);
+        let order_unread = lists.spoken.is_loading();
+        if order_unread {
+            return None;
+        }
+        let mut list = held(rooms.iter(), |info| info.seated, Some(me), names);
+        list.newest_first(lists.spoken.ready());
         let row = |info: &ChannelInfo| ListRow {
             item: info.channel.id.clone(),
             title: tag(me, &info.channel.id, &info.channel.name, names),
@@ -250,26 +225,71 @@ impl ChatNotices {
         Some(Ok(Levels { flat, top }))
     }
 
-    fn read_dm_heads(&mut self, cx: &mut Context<Self>) {
-        let (Some(me), Some(rooms)) = (self.session.account, &self.rooms) else {
+    fn unread(&self) -> Option<String> {
+        let parts = [
+            ("the names", self.roster.failed()),
+            ("the rooms", self.rooms.failed()),
+        ];
+        (parts.into_iter()).find_map(|(what, refused)| Some(format!("{what}: {}", refused?)))
+    }
+
+    fn rooms_asked(&self) -> impl Iterator<Item = &ChannelInfo> {
+        let asked = self.lists.rooms_named();
+        let listed = self.rooms.ready().into_iter().flatten();
+        (listed.chain(self.lists.unlisted.ready().into_iter().flatten()))
+            .filter(move |info| asked.contains(&info.channel.id))
+    }
+
+    fn follow_unlisted(&mut self, cx: &mut Context<Self>) {
+        let Some(rooms) = self.rooms.ready() else {
             return;
         };
-        let moved = self.lists.heads.moved(me, rooms);
-        let viewer: Vec<Principal> = Principal::writer(Some(me)).into_iter().collect();
-        for (id, seq) in moved {
-            let read = newest(cx.host(), id.clone(), seq, viewer.clone());
-            let landing = id.clone();
-            let task = cx.land(read, move |notices, time, cx| {
-                let time = time.unwrap_or_else(|refused| {
-                    log_refused(cx, "a direct room's newest message", &refused);
-                    None
-                });
-                if notices.lists.heads.landed(&landing, seq, time) {
-                    notices.answer_lists(cx);
-                }
-            });
-            self.lists.heads.reading(&id, seq, task);
+        let ids = crate::listed::unlisted(rooms, self.lists.rooms_named());
+        if ids.is_empty() {
+            self.lists.unlisted = Reread::default();
+            return;
         }
+        let asked = chat_contract::ask::RoomsOf {
+            reader: self.reader(),
+            ids: ids.into_iter().collect(),
+        };
+        cx.stand(
+            self,
+            |notices| &mut notices.lists.unlisted,
+            asked,
+            crate::listed::rooms,
+            |notices, cx| {
+                let unlisted = &notices.lists.unlisted;
+                if let Some(refusal) = unlisted.failed().or(unlisted.refused()) {
+                    log_refused(cx, "the rooms the asks name", refusal);
+                }
+                notices.answer_titles(cx);
+                notices.answer_endings(cx);
+            },
+        );
+    }
+
+    fn follow_spoken(&mut self, cx: &mut Context<Self>) {
+        let (Some(me), Some(rooms)) = (self.session.account, self.rooms.ready()) else {
+            return;
+        };
+        let Some(asked) = crate::rooms::spoken_ask(me, rooms) else {
+            self.lists.spoken = Reread::default();
+            return;
+        };
+        cx.stand(
+            self,
+            |notices| &mut notices.lists.spoken,
+            asked,
+            crate::queries::spoken_by_room,
+            |notices, cx| {
+                let spoken = &notices.lists.spoken;
+                if let Some(refusal) = spoken.failed().or(spoken.refused()) {
+                    log_refused(cx, "when each direct room was last spoken in", refusal);
+                }
+                notices.answer_lists(cx);
+            },
+        );
     }
 }
 

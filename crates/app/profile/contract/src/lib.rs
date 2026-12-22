@@ -1,12 +1,10 @@
 //! The `profile` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
 mod examples;
-mod state;
 
 pub use ::program::{AccountNumber, BlobId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use ownership_contract::GroupId;
-pub use state::{ENTRIES, OWNERS};
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/profile";
@@ -78,15 +76,12 @@ pub enum Op {
 #[ask(Contract)]
 pub enum Query {
     #[ask(Reply::Entries(Vec<(String, Option<Entry>)>))]
-    #[reads(state::ENTRIES)]
     #[tool_query(description = "The entries asked, in the order asked: null for a name with no value, and for a name this network's profile does not take.", example = crate::examples::entries)]
     Entries { names: Vec<String> },
     #[ask(Reply::Names(PageResponse<String>))]
-    #[reads(state::ENTRIES)]
     #[tool_query(description = "A page of the names that hold a value, in name order.", example = crate::examples::names)]
     Names { page: PageRequest },
     #[ask(Reply::Owners(Option<GroupId>))]
-    #[reads(state::OWNERS)]
     #[tool_query(description = "The ownership group whose members write the profile; null until the validators' vote names one.", example = crate::examples::owners)]
     Owners,
     #[ask(Reply::Kinds(Vec<(String, Kind)>))]

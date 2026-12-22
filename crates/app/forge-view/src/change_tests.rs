@@ -148,6 +148,7 @@ fn a_diverged_comparison_says_why_it_cannot_merge() {
 #[test]
 fn merging_submits_the_client_computed_fast_forward() {
     let (mut cx, _) = change_screen_as("default", ChangeTab::Conversation, 9);
+    cx.host().never::<SubmitForge>();
     cx.simulate_click("forge-merge");
     cx.run_until_parked();
     assert!(
@@ -194,12 +195,9 @@ fn an_operation_shows_its_submission_then_a_refusal_reverts_it_with_the_reason()
 }
 
 #[test]
-fn an_op_whose_block_lands_before_its_receipt_leaves_the_screen() {
-    use super::{Changes, block, ref_key};
+fn an_op_its_block_applied_leaves_the_screen() {
     let (mut cx, view) = change_screen_as("default", ChangeTab::Conversation, 9);
-    let heads = cx.host().stream::<Changes<forge::Forge>>();
     cx.update(&view, |forge, _, cx| forge.merge(cx));
-    heads.send(block(200, vec![ref_key()]));
     cx.run_until_parked();
     assert!(
         !cx.has_text("Merging this change"),
@@ -931,7 +929,6 @@ fn a_review_batches_every_anchor_into_exactly_one_operation() {
             },
         ]
     );
-    assert!(cx.has_text("Submitting this review"), "{:?}", cx.texts());
     view.read(|forge| {
         assert!(
             forge.review().is_none(),

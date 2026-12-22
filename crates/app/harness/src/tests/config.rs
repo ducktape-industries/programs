@@ -391,3 +391,44 @@ fn askable_lists_the_agents_harness_runs_that_hear_the_account() {
     let for_ada = askable(chain, world.ada, PageRequest::every());
     assert_eq!(numbers(&for_ada), [world.agent]);
 }
+
+#[test]
+fn a_commit_elsewhere_in_files_moves_no_agents_setup_and_a_save_names_the_snapshot_it_answers() {
+    let world = world();
+    let chain = &world.chain;
+    let write = |path: &str, text: &[u8], base: Option<BlobId>| {
+        let commit = files::Op::Commit {
+            base,
+            message: String::new(),
+            changes: vec![files::Change::Put {
+                path: path.into(),
+                content: files::Content::Chunks {
+                    size: text.len() as u64,
+                    chunks: vec![chain.put_blob(files::CHUNK, text.to_vec()).unwrap()],
+                },
+                exec: false,
+                meta: Default::default(),
+            }],
+        };
+        chain.submit(signed(ADA), files::PROGRAM, &commit).unwrap();
+    };
+    let before = setup(chain, world.agent).unwrap();
+    write("/shared/notes/other.md", b"nothing of it", None);
+    assert_eq!(setup(chain, world.agent).unwrap(), before);
+    let (snapshot, _) = before.configured.config().unwrap();
+    let read = files::Query::Read {
+        path: before.path.clone(),
+        at: Some(snapshot),
+        offset: 0,
+        len: u64::MAX,
+    };
+    let files::Reply::Contents(held) = chain.query(files::PROGRAM, &read).unwrap() else {
+        panic!("a read answers contents")
+    };
+    let edited = [&held.bytes[..], b"\nAnd reread them."].concat();
+    write(&before.path, &edited, Some(snapshot));
+    let after = setup(chain, world.agent).unwrap();
+    let (moved, config) = after.configured.config().unwrap();
+    assert_ne!(moved, snapshot, "the file itself changed");
+    assert!(config.system.ends_with("And reread them."));
+}

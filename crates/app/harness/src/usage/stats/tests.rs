@@ -375,7 +375,7 @@ fn calls_walk_newest_first_and_keep_one_facet() {
 }
 
 #[test]
-fn a_sum_named_alone_equals_the_row_of_its_range_and_a_written_hour_names_it() {
+fn a_sum_named_alone_equals_the_row_of_its_range_and_its_hours_name_what_was_used() {
     let host = MockHost::default();
     let ctx = host.exec(MockHost::env(crate::PROGRAM));
     for (conversation, time) in [
@@ -420,10 +420,20 @@ fn a_sum_named_alone_equals_the_row_of_its_range_and_a_written_hour_names_it() {
     }
     assert_eq!(read, expected);
 
-    let key = hour_key(21, &conversation(7), HOUR);
-    assert!(STATS.scan(&ctx, Range::prefix(key.clone())).unwrap().len() == 1);
-    assert_eq!(hour_of(&key), Some((21, conversation(7), HOUR)));
-    let (family, name) = super::named(&UsageFacet::Whole);
-    let day = STATS.key(&(21u64, (DAILY, family.family()), 0u64, name));
-    assert_eq!(hour_of(&day), None, "a day's sum moves with its hours'");
+    let names = |after: Option<&UsageFacet>, limit| {
+        names(
+            &ctx,
+            21,
+            (from, to),
+            UsageFacets::Conversations,
+            after,
+            limit,
+        )
+        .unwrap()
+    };
+    let first = names(None, Some(2));
+    assert_eq!(first.facets, [conversation(7), conversation(8)]);
+    assert_eq!(first.next, Some(conversation(8)));
+    let rest = names(first.next.as_ref(), Some(2));
+    assert_eq!((rest.facets, rest.next), (vec![conversation(9)], None));
 }

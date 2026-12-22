@@ -184,23 +184,6 @@ fn a_model_that_429s_forever_is_listed_and_explicit_retry_preserves_its_context(
 }
 
 #[test]
-fn a_final_error_key_names_its_conversation() {
-    let key = crate::state::FINAL_ERRORS.key(&(12u64, 7u64));
-    assert_eq!(
-        written(&key),
-        Some(Written::FinalError {
-            agent: 12,
-            thread: 7
-        })
-    );
-    let wrote = Written::FinalError {
-        agent: 12,
-        thread: 7,
-    };
-    assert_eq!(written(&wrote.key()), Some(wrote));
-}
-
-#[test]
 fn model_usage_outcomes_follow_the_actual_failure_decision_not_error_prose() {
     for message in ["ordinary failure", "terminal failure (attempt 9)"] {
         for (status, error_type, terminal) in [

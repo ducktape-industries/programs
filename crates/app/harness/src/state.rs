@@ -1,43 +1,79 @@
 //! Everything harness keeps: provider windows and models, threads by agent, current and bound threads, each place's
 //! last thread, frames, held input, sealed parts, tool and live calls, withheld frames, streaming
 //! replies, each thread's topic and tally, booked runs, watched streams, what a written key names.
-use ::program::BlobId;
+use ::program::{BlobId, EntryId};
+pub(crate) use harness_contract::{CONVERSATIONS, Conversations};
+
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub(crate) use harness_contract::{
-    ACTIVITY_CALLS, ACTIVITY_ORIGINS, ACTIVITY_PARTS, ACTIVITY_PLACES, ACTIVITY_POSTS,
-    ACTIVITY_TURNS, ALSO, ANSWERED, ARMED, BOOKED, BOOKINGS, BOUND, BY_AGENT, Binding,
-    CALL_POSITIONS, CALLS, CARRIED, CONVERSATIONS, CURRENT, Conversations, EXTENSIONS,
-    FINAL_ERRORS, FLIGHTS, FRAMES, Flight, GATEWAYS, HELD, HELD_PARTS, HELD_ROOMS,
-    INHERITED_THROUGH, LAST, LAST_TURNS, MODEL_ASKS, MODEL_KEPT, ModelAsk, NOT_OVER, OPEN_BY_AGENT,
-    OWNERS, PARTIALS, PIECES, PLACES, POST_ORIGINS, POST_PLACES, POST_THINKING, POST_TURNS,
-    PROVIDER_MODELS, PROVIDER_WINDOWS, REPLIES, RETRIES, ROUTES, Retry, SEALED_ANSWERS, STREAMING,
-    TALLIES, THREADS, TOPICS, WAITING, WAITS, WITHHELD, Written, written,
-};
 
 use identity_contract::AccountNumber;
+use notifications_contract::Source;
 use store::{Item, Map, Set, Shrunk};
 
 use crate::pictures::{Hidden, Picture, PicturePart, PictureWords};
 
-use crate::{Body, Place, Sealed};
+use crate::{
+    Body, Booking, CallRow, Extension, FinalError, Frame, Gateway, Partial, Place, ProviderModel,
+    Sealed, SealedAnswer, Tally, ThreadRow, WaitRow, Window,
+};
 
+pub(crate) const POST_ORIGINS: Map<String, (u64, String)> = Map::new("post-origin/");
+pub(crate) const POST_TURNS: Map<(u64, String), crate::post_facts::PostTurn> =
+    Map::new("post-turn/");
+pub(crate) const POST_THINKING: Map<(u64, String), crate::Thinking> = Map::new("post-thinking/");
 pub(crate) const ASKED_THINKING: Map<u64, crate::Thinking> = Map::new("asked-thinking/");
+
+pub(crate) const ACTIVITY_POSTS: Map<(u64, String), String> = Map::new("activity-post/");
 pub(crate) const ACTIVITY_INPUTS: Map<u64, (u64, Place)> = Map::new("activity-input/");
+pub(crate) const ACTIVITY_ORIGINS: Map<u64, Place> = Map::new("activity-origin/");
+pub(crate) const ACTIVITY_PLACES: Map<(String, u64), Place> = Map::new("activity-place/");
+pub(crate) const ACTIVITY_CALLS: Set<(u64, String)> = Set::new("activity-call/");
+pub(crate) const ACTIVITY_TURNS: Map<u64, crate::public_activity::TurnSoFar> =
+    Map::new("activity-turn/");
 pub(crate) const ACTIVITY_CHANNELS: Set<(u64, String)> = Set::new("activity-channel/");
+pub(crate) const ACTIVITY_PARTS: Set<(String, String, u64)> = Set::new("activity-part/");
+pub const PROVIDER_WINDOWS: Map<(String, String), Window> = Map::new("provider-window/");
+pub const PROVIDER_MODELS: Map<(String, String), ProviderModel> = Map::new("provider-model/");
+pub const GATEWAYS: Map<String, Gateway> = Map::new("gateway/");
+pub const EXTENSIONS: Item<Vec<Extension>> = Item::new("extensions");
+pub const OWNERS: Item<u64> = Item::new("owners");
+pub const SEALED_ANSWERS: Map<u64, SealedAnswer> = Map::new("sealed-answer/");
+pub const LAST: Map<AccountNumber, (Source, u64)> = Map::new("last/");
+pub const THREADS: Map<u64, ThreadRow> = Map::new("thread/");
+pub const BY_AGENT: Set<(AccountNumber, u64)> = Set::new("by-agent/");
+pub const OPEN_BY_AGENT: Set<(AccountNumber, u64)> = Set::new("open-by-agent/");
+pub const OPENED: Map<AccountNumber, u64> = Map::new("opened-by-agent/");
+pub const PLACES: Map<(AccountNumber, String), u64> = Map::new("place/");
+pub const BOUND: Map<(AccountNumber, String), Binding> = Map::new("bound/");
+pub const CURRENT: Map<AccountNumber, u64> = Map::new("current/");
 pub const HEIRS: Map<u64, u64> = Map::new("heir/");
 // each work conversation (`OpenWork`) and the conversation it tells when it closes
 pub const WORK: Map<u64, u64> = Map::new("work/");
 pub const VACATED: Map<(AccountNumber, String), u64> = Map::new("vacated/");
+pub const ALSO: Map<(u64, String), Place> = Map::new("also/");
+pub const FRAMES: crate::payloads::Payloads<Frame> =
+    crate::payloads::Payloads::new("frame-blob/", "frame/");
+pub const HELD: crate::payloads::Payloads<Body> =
+    crate::payloads::Payloads::new("held-blob/", "held/");
 pub(crate) const HELD_CONTINUATIONS: Set<(u64, u64)> = Set::new("held-continuation/");
 pub(crate) const HELD_ACTIVITY: Map<(u64, u64), String> = Map::new("held-activity/");
 pub(crate) const HELD_MARKS: Map<(String, u64, String), Place> = Map::new("held-mark/");
+pub(crate) const HELD_PARTS: Map<(String, String, u64, String), Place> = Map::new("held-part/");
+pub(crate) const HELD_ROOMS: Set<(u64, String)> = Set::new("held-room/");
 pub const SEALED: Map<(u64, u64), Sealed> = Map::new("sealed/");
 pub const SEALED_PARTS: Map<(u64, u64), Vec<BlobId>> = Map::new("sealed-parts/");
 pub const RELINED: Item<u64> = Item::new("relined/next");
 pub const LANES: Map<(u64, u64), Lane> = Map::new("lane/");
 pub const ASKED: Map<u64, Lane> = Map::new("asked-lane/");
+pub(crate) const CALL_POSITIONS: Map<(u64, String), (u64, u64)> = Map::new("call-position/");
+pub(crate) const POST_PLACES: Map<(u64, String), Option<Place>> = Map::new("post-place/");
+pub(crate) const REPLIES: Map<u64, u64> = Map::new("reply-number/");
+pub const CALLS: Map<(u64, String), CallRow> = Map::new("call/");
+pub const WITHHELD: Set<(u64, u64)> = Set::new("withheld/");
+pub const PARTIALS: Map<u64, Partial> = Map::new("partial/");
 pub const PASSES: Map<u64, u64> = Map::new("last-pass/");
 pub(crate) const COMPACTION_NOTED: Set<u64> = Set::new("compaction-noted/");
+pub const PIECES: Map<(u64, u64, u64), String> = Map::new("piece/");
 pub const LIVE: crate::payloads::Payloads<Live> =
     crate::payloads::Payloads::new("live-blob/", "live/");
 pub const SHOWN: Map<(u64, String), String> = Map::new("shown/");
@@ -50,8 +86,17 @@ pub const PICTURE_PARTS: Map<(u64, u64), Vec<PicturePart>> = Map::new("picture-p
 pub const PICTURE_WORDS: Map<(u64, u64), Vec<PictureWords>> = Map::new("picture-words/");
 pub const LOOKING: Map<u64, u64> = Map::new("looking/");
 pub const HIDDEN: Map<u64, Hidden> = Map::new("hidden/");
+/// a thread's topic: the one line its agent last set with `thread_topic`
+pub const TOPICS: Map<u64, String> = Map::new("topic/");
+pub const LAST_TURNS: Map<u64, u64> = Map::new("last-turn/");
+pub const TALLIES: Map<u64, Tally> = Map::new("tally/");
+pub const BOOKINGS: Map<u64, Booking> = Map::new("booking/");
+pub const BOOKED: Set<(AccountNumber, u64)> = Set::new("booked/");
 pub const WAIT_WAKES: Map<u64, u64> = Map::new("wait-wake/");
 pub const WAKE_WAITS: Map<u64, u64> = Map::new("wake-wait/");
+pub const FLIGHTS: Map<u64, Flight> = Map::new("flight/");
+pub const MODEL_ASKS: Map<u64, ModelAsk> = Map::new("model_ask/");
+pub const RETRIES: Map<u64, Retry> = Map::new("retry/");
 pub const MODEL_FAILURES: Map<u64, u32> = Map::new("model-failures/");
 pub(crate) const COMPACTION_GAVE_UP: Set<u64> = Set::new("compaction-gave-up/");
 pub const RETRY_SINCE: Map<u64, u64> = Map::new("retry-since/");
@@ -63,6 +108,10 @@ pub const COUNT: Item<u64> = Item::new("count");
 pub const WATCHES: crate::recode::Watches = crate::recode::Watches::new("watched/");
 pub const CUT_WATCHES: Map<u64, Shrunk<WatchHead>> = Map::new("watch/");
 pub const WATCH_COUNT: Item<u64> = Item::new("watch-count");
+pub const WAITS: Map<u64, WaitRow> = Map::new("wait/");
+pub const WAITING: Set<(AccountNumber, u64)> = Set::new("waiting/");
+pub const ARMED: Set<(u64, u64)> = Set::new("armed/");
+pub const NOT_OVER: Set<(AccountNumber, u64)> = Set::new("not-over/");
 pub const NOT_OVER_FILLED: Item<Vec<u8>> = Item::new("not-over-filled");
 pub const NOT_OVER_FILL_DONE: Item<bool> = Item::new("not-over-fill-done");
 pub const PAIRED_WITH_SETTLED_RECEIPTS: Set<u64> = Set::new("paired-with-settled-receipts/");
@@ -74,15 +123,18 @@ pub const MESSAGE_WAITS_AT: Set<(String, AccountNumber, u64)> = Set::new("wait-m
 // each tool call whose write awaits its answer, and each stream a watch listens to, by thread:
 // what tells a later run that the frame awaiting it is gone
 pub const AWAITED: Map<(u64, String), Awaited> = Map::new("awaited/");
+pub const STREAMING: Map<(u64, u64), Flight> = Map::new("streaming/");
 // the harness code that runs, and the block harness first ran it at (`resume::switched`)
 pub const RUNNING: Item<(BlobId, u64)> = Item::new("running");
 pub const EVERY_THREAD_SWEPT: Item<bool> = Item::new("every-thread-swept");
 pub const WITH_OPEN_CALLS: Set<u64> = Set::new("with-open-calls/");
+pub const ROUTES: Map<u64, crate::Route> = Map::new("route/");
 // the account each thread's latest model call went to, and who answered it
 pub const PICKS: Map<u64, Pick> = Map::new("picked/");
 // the services a thread's failed calls passed over, until it is answered (`routes::pass_over`)
 // the service and account that last answered each thread: its next call there names it first
 pub const PREFERRED: Map<u64, (String, String)> = Map::new("preferred-account/");
+pub const ANSWERED: Map<(u64, u64), crate::Answerer> = Map::new("answered/");
 // the rooms harness seeded from an agent's `listen` (`listening::seed`): chat's choice stands after
 pub const SEEDED: Set<(AccountNumber, String)> = Set::new("seeded/");
 // message waits that watch their room (`Op::Watch`); one armed before that listened instead
@@ -90,6 +142,8 @@ pub const WATCHED: Set<u64> = Set::new("wait-watched/");
 // what each conversation was last told of each chat room's rules (`room_rules.rs`)
 pub const RULES_TOLD: Map<(u64, String), crate::room_rules::Told> = Map::new("rules-told/");
 pub const SEALED_FOR: Map<u64, (String, Option<String>)> = Map::new("sealed-for/");
+pub const FINAL_ERRORS: Map<(AccountNumber, u64), FinalError> = Map::new("final-error/");
+pub const MODEL_KEPT: Map<u64, crate::ModelKept> = Map::new("model-kept/");
 
 pub const SECTIONS: Map<(String, String), SectionRow> = Map::new("code-section/");
 
@@ -111,6 +165,27 @@ pub struct Live {
     pub outcome: Option<Body>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Binding {
+    pub thread: u64,
+    pub place: Place,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Flight {
+    pub made: u64,
+    pub moved: u64,
+    pub wait: u64,
+    pub config: Option<BlobId>,
+    pub watch: Option<EntryId>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ModelAsk {
+    pub made: u64,
+    pub config: BlobId,
+}
+
 // a tool call's write awaiting its answer since block `height`: harness's code then, as a code
 // change cancels the frame that awaits it; `deadline` held the block egress answered by
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -118,6 +193,16 @@ pub struct Awaited {
     pub height: u64,
     pub code: Option<BlobId>,
     pub deadline: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Retry {
+    pub attempt: u32,
+    pub at: u64,
+    pub until: Option<u64>,
+    pub since: u64,
+    pub since_time: u64,
+    pub entry: Option<EntryId>,
 }
 
 // what a watched call streams from: an egress request, a workspace tool call routed by
@@ -182,6 +267,10 @@ pub struct Pick {
 pub(crate) fn newest_first(id: u64) -> u64 {
     u64::MAX - id
 }
+
+pub(crate) const INHERITED_THROUGH: Map<u64, u64> = Map::new("inherited-through/");
+
+pub(crate) const CARRIED: Map<(u64, String, u64), crate::CarriedOp> = Map::new("carried/");
 pub(crate) const CARRIED_COUNT: Map<(u64, String), u64> = Map::new("carried-count/");
 pub(crate) const CARRIED_ASKS: Map<(u64, String, String), u64> = Map::new("carried-asks/");
 
@@ -210,6 +299,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     SEALED_ANSWERS.table(),
     LAST.table(),
     THREADS.table(),
+    OPENED.table(),
     PLACES.table(),
     BOUND.table(),
     CURRENT.table(),

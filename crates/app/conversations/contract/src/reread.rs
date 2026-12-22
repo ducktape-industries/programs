@@ -25,6 +25,13 @@ pub enum Rows {
         viewer: Vec<Principal>,
         page: PageRequest,
     } = 2,
+    Between {
+        at: Address,
+        viewer: Vec<Principal>,
+        from: u64,
+        before: Option<u64>,
+        limit: u64,
+    } = 3,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,6 +73,19 @@ impl From<Rows> for Query {
                 seq,
                 viewer,
                 page,
+            },
+            Rows::Between {
+                at,
+                viewer,
+                from,
+                before,
+                limit,
+            } => Query::RootsBetween {
+                at,
+                viewer,
+                from,
+                before,
+                limit,
             },
         }
     }

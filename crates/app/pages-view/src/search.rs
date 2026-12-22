@@ -154,7 +154,7 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    use pages::{Hit, Kind, Page, PageBlock, PageResponse, Place, Query, Reply};
+    use pages::{Hit, Kind, Page, PageBlock, PageResponse, PageRows, Place, Query, Reply};
     use view::prelude::*;
     use view::testing::TestAppContext;
 
@@ -211,8 +211,7 @@ mod tests {
                     next,
                 }))
             }
-            Query::Placed { .. } => Ok(Reply::Pages(PageResponse {
-                height: 3,
+            Query::Titles { .. } => Ok(Reply::Titles(PageRows {
                 items: Vec::new(),
                 next: None,
             })),
