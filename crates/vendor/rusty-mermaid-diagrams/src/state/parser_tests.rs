@@ -228,30 +228,14 @@ fn reject_wrong_diagram_type() {
 
 #[test]
 fn malformed_transition_no_source() {
-    // `--> B` on its own line. The body parser is lenient: it tries each
-    // statement type, none match, and it skips the unrecognized chars.
-    let d = parse("stateDiagram-v2\n    --> B").unwrap();
-    // The `-->` is not a valid state ID, so no transition is created.
-    // The lenient parser skips chars until it can parse something.
-    assert_eq!(
-        d.transitions.len(),
-        0,
-        "malformed transition with no source is silently skipped"
-    );
+    let error = parse("stateDiagram-v2\n    --> B").unwrap_err();
+    assert_eq!(error.line, 2, "{error}");
 }
 
 #[test]
 fn malformed_transition_no_destination() {
-    // `A -->` with no destination. The transition parser fails,
-    // and the body falls through to parse_state_label or skip.
-    let d = parse("stateDiagram-v2\n    A -->").unwrap();
-    // `A` gets created as a state (via state_label or bare reference),
-    // but no transition is produced.
-    assert_eq!(
-        d.transitions.len(),
-        0,
-        "malformed transition with no destination is silently skipped"
-    );
+    let error = parse("stateDiagram-v2\n    A -->").unwrap_err();
+    assert_eq!(error.line, 2, "{error}");
 }
 
 #[test]
@@ -276,30 +260,16 @@ fn unclosed_composite_state_at_eof() {
 }
 
 #[test]
-fn invalid_state_id_special_chars_skipped() {
-    // `@State --> B`: the `@` is not valid for identifier, so all statement
-    // parsers fail. The lenient body parser skips `@` (one char at a time),
-    // then on the next iteration `State --> B` is a valid transition.
-    let d = parse("stateDiagram-v2\n    @State --> B").unwrap();
-    assert_eq!(
-        d.transitions.len(),
-        1,
-        "after skipping '@', 'State --> B' parses as valid transition"
-    );
-    assert_eq!(d.transitions[0].src, "State");
-    assert_eq!(d.transitions[0].dst, "B");
+fn a_state_id_is_any_run_of_letters_no_token_starts_with() {
+    let d = parse("stateDiagram-v2\n    @State --> 한쪽").unwrap();
+    assert_eq!(d.transitions[0].src, "@State");
+    assert_eq!(d.transitions[0].dst, "한쪽");
 }
 
 #[test]
-fn invalid_state_id_starts_with_digit() {
-    // `123` starts with a digit — identifier requires alpha or underscore first.
-    // Transition parser fails, falls through to skip.
+fn a_state_id_may_start_with_a_digit() {
     let d = parse("stateDiagram-v2\n    123 --> B").unwrap();
-    assert_eq!(
-        d.transitions.len(),
-        0,
-        "state ID starting with digit is skipped"
-    );
+    assert_eq!(d.transitions[0].src, "123");
 }
 
 #[test]
@@ -359,18 +329,8 @@ fn only_header_no_body() {
 
 #[test]
 fn invalid_stereotype() {
-    // `<<invalid>>` is not a recognized stereotype.
-    // parse_state_decl fails, falls through to other parsers.
-    let d = parse("stateDiagram-v2\n    state Foo <<invalid>>").unwrap();
-    // `Foo` may be created as a bare state (via state_label fallback or skip),
-    // but it should NOT have a stereotype kind.
-    let foo = d.state("Foo");
-    if let Some(f) = foo {
-        assert!(
-            matches!(f.kind, StateKind::Normal),
-            "unrecognized stereotype falls back to Normal"
-        );
-    }
+    let error = parse("stateDiagram-v2\n    state Foo <<invalid>>").unwrap_err();
+    assert_eq!(error.line, 2, "{error}");
 }
 
 #[test]
@@ -401,12 +361,6 @@ fn deeply_nested_unclosed_composites() {
 
 #[test]
 fn transition_arrow_without_dashes() {
-    // `A -> B` is not valid state syntax (needs `-->`).
-    // Parser skips it.
-    let d = parse("stateDiagram-v2\n    A -> B").unwrap();
-    assert_eq!(
-        d.transitions.len(),
-        0,
-        "single-dash arrow is not valid state transition syntax"
-    );
+    let error = parse("stateDiagram-v2\n    A -> B").unwrap_err();
+    assert_eq!(error.line, 2, "{error}");
 }

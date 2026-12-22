@@ -1,11 +1,15 @@
 use super::ir::{Graticule, RadarAxis, RadarChart, RadarCurve};
 use crate::common::error::{ParseError, ParseErrorKind};
+use crate::common::tokens::{comma_list, number};
 
 pub fn parse(input: &str) -> Result<RadarChart, ParseError> {
     let mut chart = RadarChart::default();
     let mut header_found = false;
 
-    for (line_no, raw_line) in input.lines().enumerate() {
+    // Read once every axis is known: a curve may stand above the axes it names
+    let mut curves = Vec::new();
+    let mut lines = input.lines().enumerate();
+    while let Some((line_no, raw_line)) = lines.next() {
         let line = raw_line.trim();
         if line.is_empty() || line.starts_with("%%") {
             continue;
@@ -16,7 +20,7 @@ pub fn parse(input: &str) -> Result<RadarChart, ParseError> {
                 header_found = true;
                 continue;
             }
-            return Err(make_err(input, line_no));
+            return Err(ParseError::on_line(input, line_no));
         }
 
         if let Some(rest) = line.strip_prefix("title") {
@@ -25,30 +29,34 @@ pub fn parse(input: &str) -> Result<RadarChart, ParseError> {
         }
 
         if let Some(rest) = line.strip_prefix("ticks") {
-            if let Ok(n) = rest.trim().parse::<usize>() {
-                chart.ticks = n.max(1);
-            }
+            let Ok(n) = rest.trim().parse::<usize>() else {
+                return Err(ParseError::on_line(input, line_no));
+            };
+            chart.ticks = n.max(1);
             continue;
         }
 
         if let Some(rest) = line.strip_prefix("min") {
-            if let Ok(v) = rest.trim().parse::<f64>() {
-                chart.min = v;
-            }
+            let Some(v) = number(rest) else {
+                return Err(ParseError::on_line(input, line_no));
+            };
+            chart.min = v;
             continue;
         }
 
         if let Some(rest) = line.strip_prefix("max") {
-            if let Ok(v) = rest.trim().parse::<f64>() {
-                chart.max = Some(v);
-            }
+            let Some(v) = number(rest) else {
+                return Err(ParseError::on_line(input, line_no));
+            };
+            chart.max = Some(v);
             continue;
         }
 
         if let Some(rest) = line.strip_prefix("graticule") {
             chart.graticule = match rest.trim() {
                 "circle" => Graticule::Circle,
-                _ => Graticule::Polygon,
+                "polygon" => Graticule::Polygon,
+                _ => return Err(ParseError::on_line(input, line_no)),
             };
             continue;
         }
@@ -58,16 +66,27 @@ pub fn parse(input: &str) -> Result<RadarChart, ParseError> {
         }
 
         if let Some(rest) = line.strip_prefix("axis") {
-            chart.axes = parse_axes(rest.trim());
+            let Some(axes) = parse_axes(rest) else {
+                return Err(ParseError::on_line(input, line_no));
+            };
+            chart.axes.extend(axes);
             continue;
         }
 
         if let Some(rest) = line.strip_prefix("curve") {
-            if let Some(curve) = parse_curve(rest.trim(), &chart.axes) {
-                chart.curves.push(curve);
+            // A curve's values may run over several lines, to the brace that closes them
+            let mut text = rest.to_string();
+            while text.matches('{').count() > text.matches('}').count()
+                && let Some((_, more)) = lines.next()
+            {
+                text.push(' ');
+                text.push_str(more.trim());
             }
+            curves.push((line_no, text));
             continue;
         }
+
+        return Err(ParseError::on_line(input, line_no));
     }
 
     if !header_found {
@@ -78,80 +97,68 @@ pub fn parse(input: &str) -> Result<RadarChart, ParseError> {
         ));
     }
 
+    for (line_no, text) in curves {
+        let Some(read) = parse_curves(&text, &chart.axes) else {
+            return Err(ParseError::on_line(input, line_no));
+        };
+        chart.curves.extend(read);
+    }
+
     Ok(chart)
 }
 
 /// Parse "A,B,C" or "A[\"Label A\"], B[\"Label B\"]"
-fn parse_axes(s: &str) -> Vec<RadarAxis> {
-    s.split(',')
-        .map(|part| {
-            let part = part.trim();
-            if let Some(bracket) = part.find('[') {
-                let id = part[..bracket].trim().to_string();
-                let label = part[bracket..]
-                    .trim_start_matches('[')
-                    .trim_end_matches(']')
-                    .trim()
-                    .trim_matches('"')
-                    .to_string();
-                RadarAxis { id, label }
-            } else {
-                RadarAxis {
-                    id: part.to_string(),
-                    label: part.to_string(),
-                }
-            }
-        })
-        .filter(|a| !a.id.is_empty())
+fn parse_axes(s: &str) -> Option<Vec<RadarAxis>> {
+    comma_list(s)
+        .into_iter()
+        .map(|axis| parse_name(axis).map(|(id, label)| RadarAxis { id, label }))
         .collect()
 }
 
-/// Parse "name{1,2,3}" or "name[\"Label\"]{A: 1, B: 2}"
-fn parse_curve(s: &str, axes: &[RadarAxis]) -> Option<RadarCurve> {
-    let brace_start = s.find('{')?;
-    let brace_end = s.rfind('}')?;
-
-    let header = s[..brace_start].trim();
-    let data = &s[brace_start + 1..brace_end];
-
-    let (id, label) = if let Some(bracket) = header.find('[') {
-        let id = header[..bracket].trim().to_string();
-        let label = header[bracket..]
-            .trim_start_matches('[')
-            .trim_end_matches(']')
-            .trim()
-            .trim_matches('"')
-            .to_string();
-        (id, label)
-    } else {
-        (header.to_string(), header.to_string())
+/// Parse "name" or "name[\"Label\"]": the name and the label it is drawn with.
+fn parse_name(s: &str) -> Option<(String, String)> {
+    let (id, label) = match s.split_once('[') {
+        Some((id, label)) => (id.trim(), label.strip_suffix(']')?.trim().trim_matches('"')),
+        None => (s, s),
     };
+    (!id.is_empty()).then(|| (id.to_string(), label.to_string()))
+}
+
+/// Parse one curve or several: "a{1,2,3}, b{3,2,1}"
+fn parse_curves(s: &str, axes: &[RadarAxis]) -> Option<Vec<RadarCurve>> {
+    let (curves, rest) = s.rsplit_once('}')?;
+    if !rest.trim().is_empty() {
+        return None;
+    }
+    curves
+        .split('}')
+        .map(|curve| parse_curve(curve.trim().trim_start_matches(','), axes))
+        .collect()
+}
+
+/// Parse "name{1,2,3" or "name[\"Label\"]{A: 1, B: 2}"
+fn parse_curve(s: &str, axes: &[RadarAxis]) -> Option<RadarCurve> {
+    let (header, data) = s.split_once('{')?;
+    let header = header.trim();
+
+    let (id, label) = parse_name(header)?;
 
     // Try named values first: "A: 1, B: 2"
     let values = if data.contains(':') {
-        let mut vals = vec![0.0f64; axes.len()];
+        let mut vals = vec![None; axes.len()];
         for pair in data.split(',') {
             let (name, val) = pair.split_once(':')?;
             let name = name.trim();
-            let val: f64 = val.trim().parse().ok()?;
-            if let Some(idx) = axes.iter().position(|a| a.id == name) {
-                vals[idx] = val;
-            }
+            let idx = axes.iter().position(|a| a.id == name)?;
+            vals[idx] = Some(number(val)?);
         }
-        vals
+        vals.into_iter().collect::<Option<_>>()?
     } else {
         // Positional: "1,2,3"
-        data.split(',')
-            .map(|v| v.trim().parse::<f64>().unwrap_or(0.0))
-            .collect()
+        data.split(',').map(number).collect::<Option<_>>()?
     };
 
     Some(RadarCurve { id, label, values })
-}
-
-fn make_err(input: &str, line_no: usize) -> ParseError {
-    let offset: usize = input.lines().take(line_no).map(|l| l.len() + 1).sum();
-    ParseError::new(ParseErrorKind::UnexpectedToken, offset..offset + 1, input)
 }
 
 #[cfg(test)]

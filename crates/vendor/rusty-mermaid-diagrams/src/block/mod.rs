@@ -40,7 +40,7 @@ pub fn to_scene_with(diagram: &BlockDiagram, theme: &Theme, measurer: &impl Text
     let cols = diagram.columns.max(1);
     let (positions, grid_pos) = compute_block_positions(&diagram.blocks, cols);
 
-    let total_rows = (grid_pos + cols - 1) / cols;
+    let total_rows = grid_pos.div_ceil(cols);
     let grid_w = cols as f64 * (CELL_W + GAP) - GAP;
     let grid_h = total_rows as f64 * (CELL_H + GAP) - GAP;
     let mut scene = Scene::new(grid_w + SCENE_PAD * 2.0, grid_h + SCENE_PAD * 2.0);
@@ -74,10 +74,15 @@ fn compute_block_positions(
     let mut positions = HashMap::new();
     let mut grid_pos: usize = 0;
     for block in blocks {
+        // Empty cells: they run on over the rows
+        if block.shape == BlockShape::Space {
+            grid_pos = grid_pos.saturating_add(block.span);
+            continue;
+        }
         let span = block.span.min(cols);
         let col = grid_pos % cols;
         if col + span > cols {
-            grid_pos += cols - col;
+            grid_pos = grid_pos.saturating_add(cols - col);
         }
         let col = grid_pos % cols;
         let row = grid_pos / cols;
@@ -85,7 +90,7 @@ fn compute_block_positions(
         let cx = SCENE_PAD + col as f64 * (CELL_W + GAP) + block_w / 2.0;
         let cy = SCENE_PAD + row as f64 * (CELL_H + GAP) + CELL_H / 2.0;
         positions.insert(block.id.clone(), (cx, cy, block_w));
-        grid_pos += span;
+        grid_pos = grid_pos.saturating_add(span);
     }
     (positions, grid_pos)
 }
@@ -132,7 +137,7 @@ fn render_block_edges(
             segments: vec![PathSegment::MoveTo(start), PathSegment::LineTo(end)],
             style,
             marker_start: None,
-            marker_end: Some(rusty_mermaid_core::MarkerType::ArrowPoint),
+            marker_end: edge.head,
         });
         if let Some(label) = &edge.label {
             scene.push(Primitive::Text {

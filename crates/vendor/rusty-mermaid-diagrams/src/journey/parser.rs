@@ -8,7 +8,7 @@ pub fn parse(input: &str) -> Result<JourneyDiagram, ParseError> {
 
     for (line_no, raw_line) in input.lines().enumerate() {
         let line = raw_line.trim();
-        if line.is_empty() || line.starts_with("%%") {
+        if line.is_empty() || line.starts_with("%%") || line.starts_with('#') {
             continue;
         }
 
@@ -17,7 +17,7 @@ pub fn parse(input: &str) -> Result<JourneyDiagram, ParseError> {
                 header_found = true;
                 continue;
             }
-            return Err(make_err(input, line_no));
+            return Err(ParseError::on_line(input, line_no));
         }
 
         if let Some(rest) = line.strip_prefix("title") {
@@ -59,6 +59,8 @@ pub fn parse(input: &str) -> Result<JourneyDiagram, ParseError> {
             }
             continue;
         }
+
+        return Err(ParseError::on_line(input, line_no));
     }
 
     // Flush last section
@@ -90,11 +92,6 @@ fn parse_task_rest(rest: &str) -> (u8, Vec<String>) {
         Vec::new()
     };
     (score, actors)
-}
-
-fn make_err(input: &str, line_no: usize) -> ParseError {
-    let offset: usize = input.lines().take(line_no).map(|l| l.len() + 1).sum();
-    ParseError::new(ParseErrorKind::UnexpectedToken, offset..offset + 1, input)
 }
 
 #[cfg(test)]

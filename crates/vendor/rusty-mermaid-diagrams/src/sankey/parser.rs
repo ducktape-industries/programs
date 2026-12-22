@@ -24,37 +24,21 @@ pub fn parse(input: &str) -> Result<SankeyDiagram, ParseError> {
                 header_found = true;
                 continue;
             }
-            return Err(ParseError::new(
-                ParseErrorKind::UnexpectedToken,
-                0..line.len().min(10),
-                input,
-            ));
+            return Err(ParseError::on_line(input, line_no));
         }
 
         // Parse CSV line: source, target, value
         let fields = parse_csv_line(line);
         if fields.len() != 3 {
-            return Err(ParseError::new(
-                ParseErrorKind::UnexpectedToken,
-                byte_offset(input, line_no)..byte_offset(input, line_no) + line.len(),
-                input,
-            ));
+            return Err(ParseError::on_line(input, line_no));
         }
 
-        let value: f64 = fields[2].parse().map_err(|_| {
-            ParseError::new(
-                ParseErrorKind::UnexpectedToken,
-                byte_offset(input, line_no)..byte_offset(input, line_no) + line.len(),
-                input,
-            )
-        })?;
+        let value: f64 = fields[2]
+            .parse()
+            .map_err(|_| ParseError::on_line(input, line_no))?;
 
         if value < 0.0 {
-            return Err(ParseError::new(
-                ParseErrorKind::UnexpectedToken,
-                byte_offset(input, line_no)..byte_offset(input, line_no) + line.len(),
-                input,
-            ));
+            return Err(ParseError::on_line(input, line_no));
         }
 
         links.push(SankeyLink {
@@ -124,10 +108,6 @@ fn parse_csv_line(line: &str) -> Vec<String> {
 
     fields.push(field.trim().to_string());
     fields
-}
-
-fn byte_offset(input: &str, line_no: usize) -> usize {
-    input.lines().take(line_no).map(|l| l.len() + 1).sum()
 }
 
 #[cfg(test)]

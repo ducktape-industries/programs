@@ -23,8 +23,8 @@ fn page() -> pages::Page {
     }
 }
 
-fn blocks(lang: &str, first: &str) -> Tree {
-    let block = |id, kind, text: &str, pos| pages::PageBlock {
+fn block(id: u64, kind: pages::Kind, text: &str, pos: u8) -> pages::PageBlock {
+    pages::PageBlock {
         id,
         parent: None,
         pos: vec![pos],
@@ -34,7 +34,10 @@ fn blocks(lang: &str, first: &str) -> Tree {
         checked: false,
         rev: 1,
         by: 15,
-    };
+    }
+}
+
+fn blocks(lang: &str, first: &str) -> Tree {
     let code = || pages::Kind::Code { lang: lang.into() };
     Tree::of(vec![
         block(pages::TITLE, pages::Kind::Title, "T", 1),
@@ -204,6 +207,33 @@ fn a_source_it_cannot_read_shows_its_source_and_why_and_no_other_block_changes()
     assert!(!drawn(&cx, 6));
     assert!(failed(&cx, 6));
     assert!(cx.find("pages-diagram-6-switch").is_some());
+    assert!(drawn(&cx, 7), "the next diagram still draws");
+}
+
+#[test]
+fn a_diagram_it_cannot_read_leaves_the_paragraphs_around_it_drawn() {
+    let broken = "stateDiagram-v2\n  대기 --> 진행\n  대기 -- 진행";
+    let (mut cx, pages) = opened("mermaid");
+    let mermaid = || pages::Kind::Code {
+        lang: "mermaid".into(),
+    };
+    let page = Tree::of(vec![
+        block(pages::TITLE, pages::Kind::Title, "T", 1),
+        block(8, pages::Kind::Paragraph, "앞 문단", 2),
+        block(6, mermaid(), broken, 3),
+        block(9, pages::Kind::Paragraph, "뒤 문단", 4),
+        block(7, mermaid(), OTHER, 5),
+    ]);
+    shown(&mut cx, &pages, page, 2);
+    every_room_heard(&mut cx);
+    assert!(cx.has_text("앞 문단") && cx.has_text("뒤 문단"));
+    assert!(failed(&cx, 6) && !drawn(&cx, 6));
+    let texts = cx.texts();
+    assert!(
+        texts.iter().any(|text| text.contains("line 3")),
+        "the block says which line: {texts:?}"
+    );
+    assert!(cx.has_text(broken), "and keeps its source: {texts:?}");
     assert!(drawn(&cx, 7), "the next diagram still draws");
 }
 

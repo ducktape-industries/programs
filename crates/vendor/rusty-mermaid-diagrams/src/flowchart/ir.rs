@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use rusty_mermaid_core::{Direction, Shape};
 
 use crate::common::styling::{ClassDef, StyleProperty};
@@ -80,6 +82,28 @@ impl FlowDiagram {
     /// Find a vertex by ID.
     pub fn vertex(&self, id: &str) -> Option<&FlowVertex> {
         self.vertices.iter().find(|v| v.id == id)
+    }
+
+    /// Which subgraph holds each node and subgraph: the first that names it.
+    pub fn holders(&self) -> BTreeMap<&str, &str> {
+        let mut holders = BTreeMap::new();
+        for sg in &self.subgraphs {
+            for held in sg.node_ids.iter().chain(&sg.subgraph_ids) {
+                holders.entry(held.as_str()).or_insert(sg.id.as_str());
+            }
+        }
+        holders
+    }
+
+    /// A subgraph that is, at any depth, inside itself: nothing can be laid out so.
+    pub fn holds_itself(&self) -> Option<&str> {
+        let holders = self.holders();
+        let mut groups = self.subgraphs.iter().map(|sg| sg.id.as_str());
+        groups.find(|id| {
+            std::iter::successors(holders.get(id), |held| holders.get(*held))
+                .take(holders.len())
+                .any(|holder| holder == id)
+        })
     }
 
     /// Find the subgraph containing a given node ID (if any).

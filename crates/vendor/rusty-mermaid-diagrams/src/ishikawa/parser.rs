@@ -1,11 +1,12 @@
 use super::ir::{Category, Cause, IshikawaDiagram};
 use crate::common::error::{ParseError, ParseErrorKind};
+use crate::common::tokens::depths;
 
 pub fn parse(input: &str) -> Result<IshikawaDiagram, ParseError> {
     let mut header_found = false;
     let mut entries: Vec<(usize, String)> = Vec::new();
 
-    for (_line_no, raw_line) in input.lines().enumerate() {
+    for (line_no, raw_line) in input.lines().enumerate() {
         let trimmed = raw_line.trim();
         if trimmed.is_empty() || trimmed.starts_with("%%") {
             continue;
@@ -15,11 +16,7 @@ pub fn parse(input: &str) -> Result<IshikawaDiagram, ParseError> {
                 header_found = true;
                 continue;
             }
-            return Err(ParseError::new(
-                ParseErrorKind::UnexpectedToken,
-                0..1,
-                input,
-            ));
+            return Err(ParseError::on_line(input, line_no));
         }
         let indent = raw_line.len() - raw_line.trim_start().len();
         entries.push((indent, trimmed.trim_matches('"').to_string()));
@@ -40,25 +37,17 @@ pub fn parse(input: &str) -> Result<IshikawaDiagram, ParseError> {
         ));
     }
 
-    // Normalize indents
-    let min_indent = entries
-        .iter()
-        .map(|(i, _)| *i)
-        .filter(|&i| i > 0)
-        .min()
-        .unwrap_or(4);
-    let entries: Vec<(usize, String)> = entries
-        .into_iter()
-        .map(|(indent, name)| (indent / min_indent.max(1), name))
-        .collect();
-
-    // First entry at minimum depth = effect
-    let min_depth = entries.iter().map(|(d, _)| *d).min().unwrap_or(0);
-    let effect = entries[0].1.clone();
+    // The first entry is the effect; the rest is a tree of its own, whether it stands under the
+    // effect or beside it
+    let (_, effect) = entries.remove(0);
+    let depths = depths(entries.iter().map(|(indent, _)| *indent));
+    let names = entries.into_iter().map(|(_, name)| name);
+    let entries: Vec<(usize, String)> = depths.into_iter().zip(names).collect();
+    let min_depth = 0;
 
     // Remaining entries at min_depth = categories, deeper = causes
     let mut categories = Vec::new();
-    let mut i = 1;
+    let mut i = 0;
     while i < entries.len() {
         if entries[i].0 == min_depth {
             let cat_name = entries[i].1.clone();
@@ -153,8 +142,7 @@ mod tests {
 
     #[test]
     fn special_chars_in_names() {
-        let d = parse("ishikawa-beta\n    Bug #42\n    Cat & Dog\n        Cause: yes")
-            .unwrap();
+        let d = parse("ishikawa-beta\n    Bug #42\n    Cat & Dog\n        Cause: yes").unwrap();
         assert_eq!(d.effect, "Bug #42");
         assert_eq!(d.categories[0].name, "Cat & Dog");
         assert_eq!(d.categories[0].causes[0].name, "Cause: yes");

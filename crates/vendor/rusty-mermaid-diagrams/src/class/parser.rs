@@ -1,4 +1,4 @@
-use winnow::combinator::{alt, opt};
+use winnow::combinator::{alt, delimited, opt};
 use winnow::prelude::*;
 use winnow::token::take_while;
 
@@ -6,7 +6,10 @@ use rusty_mermaid_core::Direction;
 
 use crate::common::error::{ParseError, ParseErrorKind};
 use crate::common::styling::{class_apply_body, class_def_body, style_stmt_body};
-use crate::common::tokens::{identifier, skip, ws};
+use crate::common::tokens::{
+    at_end, attempt, direction, id_of, ignored_line, keyword, read_or_stop, skip, style_class,
+    unclosed, unfit, ws,
+};
 
 use super::ir::*;
 use super::parse_relations::parse_relationship;
@@ -27,6 +30,9 @@ fn parse_class_diagram(input: &mut &str) -> ModalResult<ClassDiagram> {
 
     let mut diagram = ClassDiagram::new(Direction::TB);
     parse_statements(input, &mut diagram, None)?;
+    if !input.is_empty() {
+        return unfit();
+    }
     Ok(diagram)
 }
 
@@ -45,144 +51,116 @@ fn parse_statements(
         if input.is_empty() || input.starts_with('}') {
             break;
         }
-        if !try_parse_statement(input, diagram, namespace)? {
-            if !input.is_empty() {
-                *input = &input[1..];
-            }
-        }
+        read_or_stop(input, |input| {
+            try_parse_statement(input, diagram, namespace)
+        })?;
     }
     Ok(())
 }
+
+/// Lines a drawing has no use for: what a click on a class does, and the page's CSS.
+const IGNORED: [&str; 4] = ["click", "callback", "link", "cssClass"];
 
 fn try_parse_statement(
     input: &mut &str,
     diagram: &mut ClassDiagram,
     namespace: Option<&str>,
 ) -> ModalResult<bool> {
-    // classDef
-    if input.starts_with("classDef") {
-        let cp = *input;
-        *input = &input[8..];
-        if let Ok(cd) = class_def_body.parse_next(input) {
-            diagram.class_defs.push(cd);
-            return Ok(true);
-        }
-        *input = cp;
+    if let Some(defs) = attempt(input, |input| {
+        keyword(input, "classDef")?;
+        class_def_body(input)
+    })? {
+        diagram.class_defs.extend(defs);
+        return Ok(true);
     }
 
-    // style statement
-    if input.starts_with("style ") {
-        let cp = *input;
-        *input = &input[5..];
-        if let Ok(ss) = style_stmt_body.parse_next(input) {
-            diagram.style_stmts.push(ss);
-            return Ok(true);
-        }
-        *input = cp;
+    if let Some(style) = attempt(input, |input| {
+        keyword(input, "style")?;
+        style_stmt_body(input)
+    })? {
+        diagram.style_stmts.push(style);
+        return Ok(true);
     }
 
     // class apply (cssClass)
-    if input.starts_with("class ") && !peek_class_declaration(input) {
-        let cp = *input;
-        *input = &input[5..];
-        if let Ok(ca) = class_apply_body.parse_next(input) {
-            for id in &ca.ids {
-                ensure_class(&mut diagram.classes, id, namespace);
-                if let Some(c) = diagram.classes.iter_mut().find(|c| c.id == *id) {
-                    c.css_classes.push(ca.class_name.clone());
-                }
-            }
-            return Ok(true);
+    if !peek_class_declaration(input)
+        && let Some(applied) = attempt(input, |input| {
+            keyword(input, "class")?;
+            class_apply_body(input)
+        })?
+    {
+        for id in &applied.ids {
+            named_class(diagram, ClassNode::new(id), namespace)
+                .css_classes
+                .push(applied.class_name.clone());
         }
-        *input = cp;
+        return Ok(true);
     }
 
-    // direction
-    if input.starts_with("direction") {
-        let cp = *input;
-        *input = &input[9..];
-        if let Ok(_) = ws.parse_next(input) {
-            if let Ok(dir) = parse_direction(input) {
-                diagram.direction = dir;
-                return Ok(true);
-            }
-        }
-        *input = cp;
+    if let Some(dir) = attempt(input, |input| {
+        keyword(input, "direction")?;
+        ws.parse_next(input)?;
+        direction(input)
+    })? {
+        diagram.direction = dir;
+        return Ok(true);
     }
 
-    // namespace
-    if input.starts_with("namespace") {
-        let cp = *input;
-        if let Ok(()) = parse_namespace(input, diagram) {
-            return Ok(true);
-        }
-        *input = cp;
+    if attempt(input, |input| parse_namespace(input, diagram))?.is_some() {
+        return Ok(true);
     }
 
-    // note
-    if input.starts_with("note") {
-        let cp = *input;
-        if let Ok(note) = parse_note(input) {
-            diagram.notes.push(note);
-            return Ok(true);
-        }
-        *input = cp;
+    if let Some(note) = attempt(input, parse_note)? {
+        diagram.notes.push(note);
+        return Ok(true);
     }
 
     // annotation: <<interface>> ClassName
-    if input.starts_with("<<") {
-        let cp = *input;
-        if let Ok((annotation, class_id)) = parse_annotation(input) {
-            ensure_class(&mut diagram.classes, &class_id, namespace);
-            if let Some(c) = diagram.classes.iter_mut().find(|c| c.id == class_id) {
-                c.annotations.push(annotation);
-            }
-            return Ok(true);
-        }
-        *input = cp;
+    if let Some((annotation, class)) = attempt(input, parse_annotation)? {
+        named_class(diagram, class, namespace)
+            .annotations
+            .push(annotation);
+        return Ok(true);
     }
 
     // class declaration: `class Name ...`
-    if input.starts_with("class ") {
-        let cp = *input;
-        if let Ok(mut node) = parse_class_declaration(input) {
-            node.namespace = namespace.map(String::from);
-            upsert_class(&mut diagram.classes, node);
-            return Ok(true);
-        }
-        *input = cp;
+    if let Some(mut node) = attempt(input, parse_class_declaration)? {
+        node.namespace = namespace.map(String::from);
+        upsert_class(&mut diagram.classes, node);
+        return Ok(true);
     }
 
     // relationship: A <|-- B : label
-    {
-        let cp = *input;
-        if let Ok(rel) = parse_relationship(input) {
-            ensure_class(&mut diagram.classes, &rel.from_id, namespace);
-            ensure_class(&mut diagram.classes, &rel.to_id, namespace);
-            diagram.relationships.push(rel);
-            return Ok(true);
+    if let Some((rel, ends)) = attempt(input, parse_relationship)? {
+        for end in ends {
+            named_class(diagram, end, namespace);
         }
-        *input = cp;
+        diagram.relationships.push(rel);
+        return Ok(true);
     }
 
     // colon member: ClassName : member
-    {
-        let cp = *input;
-        if let Ok((class_id, member)) = parse_colon_member(input) {
-            ensure_class(&mut diagram.classes, &class_id, namespace);
-            if let Some(c) = diagram.classes.iter_mut().find(|c| c.id == class_id) {
-                if member.is_method() {
-                    c.methods.push(member);
-                } else {
-                    c.members.push(member);
-                }
-            }
-            return Ok(true);
+    if let Some((class, member)) = attempt(input, parse_colon_member)? {
+        let class = named_class(diagram, class, namespace);
+        if member.is_method() {
+            class.methods.push(member);
+        } else {
+            class.members.push(member);
         }
-        *input = cp;
+        return Ok(true);
     }
 
-    Ok(false)
+    if attempt(input, |input| ignored_line(input, &IGNORED))?.is_some() {
+        return Ok(true);
+    }
+
+    // A class named alone on its line
+    let class = class_ref(input)?;
+    if !at_end(input) {
+        return Ok(false);
+    }
+    named_class(diagram, class, namespace);
+    Ok(true)
 }
 
 /// Peek: is this `class Name` (declaration) vs `class id1,id2 className` (apply)?
@@ -193,7 +171,7 @@ fn peek_class_declaration(input: &str) -> bool {
     // Apply starts with identifier(s) followed by a class name (no special chars)
     // Heuristic: if after first identifier there's ~, [, {, <<, newline, or EOF → declaration
     let end = rest
-        .find(|c: char| !c.is_alphanumeric() && c != '_' && c != '-')
+        .find(|c: char| !c.is_alphanumeric() && c != '_' && c != '-' && c != '`')
         .unwrap_or(rest.len());
     if end >= rest.len() {
         return true;
@@ -212,19 +190,11 @@ fn peek_class_declaration(input: &str) -> bool {
 // ── Class declaration ──
 
 fn parse_class_declaration(input: &mut &str) -> ModalResult<ClassNode> {
-    "class".parse_next(input)?;
+    keyword(input, "class")?;
     ws.parse_next(input)?;
 
-    let id = class_identifier(input)?;
-    let mut node = ClassNode::new(id);
-
     // Optional generic: ~T~ or ~KeyType, ValueType~
-    if input.starts_with('~') {
-        '~'.parse_next(input)?;
-        let generic = take_while(1.., |c: char| c != '~').parse_next(input)?;
-        '~'.parse_next(input)?;
-        node.generic_type = Some(generic.to_string());
-    }
+    let mut node = class_ref(input)?;
 
     // Optional label: ["Display Label"]
     skip_horizontal_ws(input);
@@ -246,10 +216,8 @@ fn parse_class_declaration(input: &mut &str) -> ModalResult<ClassNode> {
 
     // Optional :::cssClass
     skip_horizontal_ws(input);
-    if input.starts_with(":::") {
-        ":::".parse_next(input)?;
-        let cls = identifier.parse_next(input)?;
-        node.css_classes.push(cls.to_string());
+    if let Some(class) = attempt(input, style_class)? {
+        node.css_classes.push(class.to_string());
     }
 
     // Optional body block: { ... }
@@ -257,48 +225,53 @@ fn parse_class_declaration(input: &mut &str) -> ModalResult<ClassNode> {
     if input.starts_with('{') {
         '{'.parse_next(input)?;
         parse_class_body(input, &mut node)?;
-        skip.parse_next(input)?;
-        opt('}').parse_next(input)?;
     }
 
     Ok(node)
 }
 
+/// Read a class's members up to the `}` that closes it. Each ends at its line's end or at that `}`.
 fn parse_class_body(input: &mut &str, node: &mut ClassNode) -> ModalResult<()> {
+    let opened = *input;
     loop {
         skip.parse_next(input)?;
-        if input.is_empty() || input.starts_with('}') {
-            break;
+        if input.is_empty() {
+            return unclosed(input, opened);
         }
-
-        // Annotation inside body
-        if input.starts_with("<<") {
-            "<<".parse_next(input)?;
-            let ann = take_while(1.., |c: char| c != '>').parse_next(input)?;
-            ">>".parse_next(input)?;
-            node.annotations.push(ann.to_string());
-            continue;
+        if opt('}').parse_next(input)?.is_some() {
+            return Ok(());
         }
-
-        // Separator lines: --, .., ==, __
-        if is_separator_line(input) {
-            skip_to_eol(input);
-            continue;
-        }
-
-        // Member line
-        let line = take_line(input);
-        if line.is_empty() {
-            continue;
-        }
-        let member = parse_member_string(line);
-        if member.is_method() {
-            node.methods.push(member);
-        } else {
-            node.members.push(member);
-        }
+        read_or_stop(input, |input| parse_body_line(input, node))?;
     }
-    Ok(())
+}
+
+fn parse_body_line(input: &mut &str, node: &mut ClassNode) -> ModalResult<bool> {
+    // Annotation inside body
+    if input.starts_with("<<") {
+        "<<".parse_next(input)?;
+        let ann = take_while(1.., |c: char| c != '>').parse_next(input)?;
+        ">>".parse_next(input)?;
+        node.annotations.push(ann.to_string());
+        return Ok(true);
+    }
+
+    let line = take_while(1.., |c: char| !"{}\r\n".contains(c)).parse_next(input)?;
+    if input.starts_with('{') {
+        return Ok(false);
+    }
+
+    // Separator lines: --, .., ==, __
+    if is_separator_line(line) {
+        return Ok(true);
+    }
+
+    let member = parse_member_string(line);
+    if member.is_method() {
+        node.methods.push(member);
+    } else {
+        node.members.push(member);
+    }
+    Ok(true)
 }
 
 fn is_separator_line(input: &str) -> bool {
@@ -378,8 +351,8 @@ pub fn parse_member_string(raw: &str) -> ClassMember {
 
 // ── Colon member ──
 
-fn parse_colon_member(input: &mut &str) -> ModalResult<(String, ClassMember)> {
-    let id = class_identifier(input)?;
+fn parse_colon_member(input: &mut &str) -> ModalResult<(ClassNode, ClassMember)> {
+    let class = class_ref(input)?;
     skip_horizontal_ws(input);
     ':'.parse_next(input)?;
     skip_horizontal_ws(input);
@@ -390,24 +363,23 @@ fn parse_colon_member(input: &mut &str) -> ModalResult<(String, ClassMember)> {
         ));
     }
     let member = parse_member_string(line);
-    Ok((id.to_string(), member))
+    Ok((class, member))
 }
 
 // ── Annotation ──
 
-fn parse_annotation(input: &mut &str) -> ModalResult<(String, String)> {
+fn parse_annotation(input: &mut &str) -> ModalResult<(String, ClassNode)> {
     "<<".parse_next(input)?;
     let ann = take_while(1.., |c: char| c != '>').parse_next(input)?;
     ">>".parse_next(input)?;
     skip_horizontal_ws(input);
-    let id = class_identifier(input)?;
-    Ok((ann.to_string(), id.to_string()))
+    Ok((ann.to_string(), class_ref(input)?))
 }
 
 // ── Namespace ──
 
 fn parse_namespace(input: &mut &str, diagram: &mut ClassDiagram) -> ModalResult<()> {
-    "namespace".parse_next(input)?;
+    keyword(input, "namespace")?;
     ws.parse_next(input)?;
     let ns_id = take_while(1.., |c: char| {
         c.is_alphanumeric() || c == '_' || c == '-' || c == '.'
@@ -440,7 +412,7 @@ fn parse_namespace(input: &mut &str, diagram: &mut ClassDiagram) -> ModalResult<
 // ── Note ──
 
 fn parse_note(input: &mut &str) -> ModalResult<ClassNote> {
-    "note".parse_next(input)?;
+    keyword(input, "note")?;
     ws.parse_next(input)?;
 
     let class_id = if input.starts_with("for ") {
@@ -463,23 +435,27 @@ fn parse_note(input: &mut &str) -> ModalResult<ClassNote> {
     })
 }
 
-// ── Direction ──
-
-fn parse_direction(input: &mut &str) -> ModalResult<Direction> {
-    alt((
-        "TB".value(Direction::TB),
-        "TD".value(Direction::TB),
-        "BT".value(Direction::BT),
-        "LR".value(Direction::LR),
-        "RL".value(Direction::RL),
-    ))
-    .parse_next(input)
-}
-
 // ── Helpers ──
 
+/// Parse a class's name: letters and digits of any script, `_` and `-`, or anything between
+/// backticks.
 pub(super) fn class_identifier<'i>(input: &mut &'i str) -> ModalResult<&'i str> {
-    take_while(1.., |c: char| c.is_alphanumeric() || c == '_' || c == '-').parse_next(input)
+    if input.starts_with('`') {
+        return delimited('`', take_while(1.., |c: char| c != '`' && c != '\n'), '`')
+            .parse_next(input);
+    }
+    id_of(input, |c| c.is_alphanumeric() || c == '_')
+}
+
+/// Parse a class where a statement names it: `Name` or `Name~Type~`.
+pub(super) fn class_ref(input: &mut &str) -> ModalResult<ClassNode> {
+    let mut node = ClassNode::new(class_identifier(input)?);
+    if input.starts_with('~') {
+        let generic = delimited('~', take_while(1.., |c: char| c != '~' && c != '\n'), '~')
+            .parse_next(input)?;
+        node.generic_type = Some(generic.to_string());
+    }
+    Ok(node)
 }
 
 pub(super) fn skip_horizontal_ws(input: &mut &str) {
@@ -493,32 +469,24 @@ pub(super) fn take_to_eol<'i>(input: &mut &'i str) -> &'i str {
     line.trim()
 }
 
-fn take_line<'i>(input: &mut &'i str) -> &'i str {
-    let end = input.find('\n').unwrap_or(input.len());
-    let line = input[..end].trim();
-    *input = if end < input.len() {
-        &input[end + 1..]
-    } else {
-        ""
-    };
-    line
-}
-
-fn skip_to_eol(input: &mut &str) {
-    let end = input.find('\n').unwrap_or(input.len());
-    *input = if end < input.len() {
-        &input[end + 1..]
-    } else {
-        ""
-    };
-}
-
-fn ensure_class(classes: &mut Vec<ClassNode>, id: &str, namespace: Option<&str>) {
-    if !classes.iter().any(|c| c.id == id) {
-        let mut node = ClassNode::new(id);
+/// The class a statement names, made if the diagram does not hold it yet.
+fn named_class<'d>(
+    diagram: &'d mut ClassDiagram,
+    class: ClassNode,
+    namespace: Option<&str>,
+) -> &'d mut ClassNode {
+    let at = diagram.classes.iter().position(|c| c.id == class.id);
+    let at = at.unwrap_or_else(|| {
+        let mut node = ClassNode::new(&class.id);
         node.namespace = namespace.map(String::from);
-        classes.push(node);
+        diagram.classes.push(node);
+        diagram.classes.len() - 1
+    });
+    let held = &mut diagram.classes[at];
+    if class.generic_type.is_some() {
+        held.generic_type = class.generic_type;
     }
+    held
 }
 
 fn upsert_class(classes: &mut Vec<ClassNode>, node: ClassNode) {

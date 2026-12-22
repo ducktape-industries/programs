@@ -568,10 +568,12 @@ sequenceDiagram
 // ── Edge cases / negative tests ────────────────────────
 
 #[test]
-fn garbage_between_statements_skipped() {
-    let d = parse("sequenceDiagram\n    Alice->>Bob: hi\n    $$$ garbage\n    Bob-->>Alice: bye")
-        .unwrap();
-    assert_eq!(d.items.len(), 2);
+fn garbage_between_statements_names_its_line() {
+    let error = parse(
+        "sequenceDiagram\n    Alice->>Bob: hi\n    $$$ garbage\n    Bob-->>Alice: bye",
+    )
+    .unwrap_err();
+    assert_eq!(error.line, 3, "{error}");
 }
 
 #[test]
@@ -629,15 +631,10 @@ fn message_after_fragment() {
 }
 
 #[test]
-fn note_invalid_position_skipped() {
-    let d = parse("sequenceDiagram\n    Note above Alice: bad\n    Alice->>Bob: hi").unwrap();
-    // The invalid note is skipped, message still parses
-    let msg_count = d
-        .items
-        .iter()
-        .filter(|i| matches!(i, SequenceItem::Message(_)))
-        .count();
-    assert_eq!(msg_count, 1);
+fn note_invalid_position_names_its_line() {
+    let error =
+        parse("sequenceDiagram\n    Note above Alice: bad\n    Alice->>Bob: hi").unwrap_err();
+    assert_eq!(error.line, 2, "{error}");
 }
 
 #[test]

@@ -1,5 +1,6 @@
 use super::ir::{QuadrantChart, QuadrantPoint};
 use crate::common::error::{ParseError, ParseErrorKind};
+use crate::common::tokens::bracketed;
 
 pub fn parse(input: &str) -> Result<QuadrantChart, ParseError> {
     let mut chart = QuadrantChart::default();
@@ -17,7 +18,7 @@ pub fn parse(input: &str) -> Result<QuadrantChart, ParseError> {
                 header_found = true;
                 continue;
             }
-            return Err(make_err(input, line_no));
+            return Err(ParseError::on_line(input, line_no));
         }
 
         // Title
@@ -64,7 +65,7 @@ pub fn parse(input: &str) -> Result<QuadrantChart, ParseError> {
                     }
                 }
             }
-            return Err(make_err(input, line_no));
+            return Err(ParseError::on_line(input, line_no));
         }
 
         // classDef — skip (styling not implemented yet)
@@ -72,35 +73,10 @@ pub fn parse(input: &str) -> Result<QuadrantChart, ParseError> {
             continue;
         }
 
-        // Point: "Label: [x, y]" or "Label:::class: [x, y]"
-        if let Some((label_part, coord_part)) = line.split_once(':') {
-            // Strip :::className if present
-            let label = label_part
-                .split(":::")
-                .next()
-                .unwrap_or(label_part)
-                .trim()
-                .trim_matches('"')
-                .to_string();
-
-            // Find [x, y] in the rest (skip second colon for :::class)
-            let coord_str = if coord_part.starts_with("::") {
-                // "::className: [x, y]" — find the actual coordinates after the second colon
-                coord_part
-                    .split_once(':')
-                    .map(|(_, c)| c)
-                    .unwrap_or(coord_part)
-            } else {
-                coord_part
-            };
-
-            if let Some((x, y)) = parse_coords(coord_str.trim()) {
-                chart.points.push(QuadrantPoint { label, x, y });
-                continue;
-            }
-        }
-
-        // Unknown line — skip silently for forward compatibility
+        let Some(point) = parse_point(line) else {
+            return Err(ParseError::on_line(input, line_no));
+        };
+        chart.points.push(point);
     }
 
     if !header_found {
@@ -114,22 +90,21 @@ pub fn parse(input: &str) -> Result<QuadrantChart, ParseError> {
     Ok(chart)
 }
 
-fn parse_coords(s: &str) -> Option<(f64, f64)> {
-    let s = s.trim();
-    let inner = s.strip_prefix('[')?.strip_suffix(']')?;
-    let (x_str, y_str) = inner.split_once(',')?;
-    let x: f64 = x_str.trim().parse().ok()?;
-    let y: f64 = y_str.trim().parse().ok()?;
-    if (0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y) {
-        Some((x, y))
-    } else {
-        None
-    }
-}
-
-fn make_err(input: &str, line_no: usize) -> ParseError {
-    let offset: usize = input.lines().take(line_no).map(|l| l.len() + 1).sum();
-    ParseError::new(ParseErrorKind::UnexpectedToken, offset..offset + 1, input)
+/// Parse "Label: [x, y]" or "Label:::class: [x, y]". The point's own style after the brackets is
+/// read past.
+fn parse_point(line: &str) -> Option<QuadrantPoint> {
+    let (label, coords, _) = bracketed(line, '[', ']')?;
+    let label = label.trim().strip_suffix(':')?;
+    let label = label.split(":::").next().unwrap_or(label).trim();
+    let (x, y) = coords.split_once(',')?;
+    let x: f64 = x.trim().parse().ok()?;
+    let y: f64 = y.trim().parse().ok()?;
+    let inside = (0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y);
+    inside.then(|| QuadrantPoint {
+        label: label.trim_matches('"').to_string(),
+        x,
+        y,
+    })
 }
 
 #[cfg(test)]
@@ -187,8 +162,8 @@ mod tests {
 
     #[test]
     fn coords_out_of_range() {
-        let c = parse("quadrantChart\n  A: [1.5, 0.5]").unwrap();
-        assert!(c.points.is_empty(), "out of range coords should be skipped");
+        let error = parse("quadrantChart\n  A: [1.5, 0.5]").unwrap_err();
+        assert_eq!(error.line, 2, "{error}");
     }
 
     #[test]
@@ -199,14 +174,12 @@ mod tests {
 
     #[test]
     fn reject_invalid_coords_format() {
-        let c = parse("quadrantChart\n  A: 0.5, 0.5").unwrap(); // no brackets
-        assert!(c.points.is_empty(), "missing brackets should skip point");
+        assert!(parse("quadrantChart\n  A: 0.5, 0.5").is_err(), "no brackets");
     }
 
     #[test]
     fn reject_negative_coords() {
-        let c = parse("quadrantChart\n  A: [-0.1, 0.5]").unwrap();
-        assert!(c.points.is_empty(), "negative coords should be skipped");
+        assert!(parse("quadrantChart\n  A: [-0.1, 0.5]").is_err());
     }
 
     #[test]

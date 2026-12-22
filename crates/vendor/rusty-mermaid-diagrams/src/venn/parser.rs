@@ -1,5 +1,6 @@
 use super::ir::{VennDiagram, VennSet, VennUnion};
 use crate::common::error::{ParseError, ParseErrorKind};
+use crate::common::tokens::{line_ends, number};
 
 /// Parse a venn diagram.
 ///
@@ -25,7 +26,7 @@ pub fn parse(input: &str) -> Result<VennDiagram, ParseError> {
                 header_found = true;
                 continue;
             }
-            return Err(make_err(input, line_no));
+            return Err(ParseError::on_line(input, line_no));
         }
 
         if let Some(rest) = line.strip_prefix("title") {
@@ -40,7 +41,9 @@ pub fn parse(input: &str) -> Result<VennDiagram, ParseError> {
 
         if let Some(rest) = line.strip_prefix("set") {
             let rest = rest.trim();
-            let (id, label, size) = parse_set_def(rest);
+            let Some((id, label, size)) = parse_set_def(rest) else {
+                return Err(ParseError::on_line(input, line_no));
+            };
             diagram.sets.push(VennSet {
                 id: id.clone(),
                 label: label.unwrap_or(id),
@@ -54,7 +57,9 @@ pub fn parse(input: &str) -> Result<VennDiagram, ParseError> {
             if let Some((ids_part, remainder)) = split_at_bracket_or_colon(rest) {
                 let set_ids: Vec<String> =
                     ids_part.split(',').map(|s| s.trim().to_string()).collect();
-                let (label, size) = parse_label_size(remainder);
+                let Some((label, size)) = parse_label_size(remainder) else {
+                    return Err(ParseError::on_line(input, line_no));
+                };
                 let default_size = 10.0 / (set_ids.len() as f64).powi(2);
                 diagram.unions.push(VennUnion {
                     set_ids,
@@ -65,7 +70,7 @@ pub fn parse(input: &str) -> Result<VennDiagram, ParseError> {
             continue;
         }
 
-        // Unknown lines silently skipped
+        return Err(ParseError::on_line(input, line_no));
     }
 
     if !header_found {
@@ -80,7 +85,7 @@ pub fn parse(input: &str) -> Result<VennDiagram, ParseError> {
 }
 
 /// Parse "ID[\"Label\"]:size" or "ID:size" or "ID[\"Label\"]" or "ID"
-fn parse_set_def(s: &str) -> (String, Option<String>, Option<f64>) {
+fn parse_set_def(s: &str) -> Option<(String, Option<String>, Option<f64>)> {
     let (id_part, rest) = if let Some(bracket) = s.find('[') {
         (&s[..bracket], &s[bracket..])
     } else if let Some(colon) = s.find(':') {
@@ -90,30 +95,26 @@ fn parse_set_def(s: &str) -> (String, Option<String>, Option<f64>) {
     };
 
     let id = id_part.trim().trim_matches('"').to_string();
-    let (label, size) = parse_label_size(rest);
-    (id, label, size)
+    let (label, size) = parse_label_size(rest)?;
+    (!id.is_empty()).then_some((id, label, size))
 }
 
 /// Parse "[\"Label\"]:size" or ":size" or "[\"Label\"]" or ""
-fn parse_label_size(s: &str) -> (Option<String>, Option<f64>) {
+fn parse_label_size(s: &str) -> Option<(Option<String>, Option<f64>)> {
     let s = s.trim();
-    let mut label = None;
-    let mut rest = s;
-
-    if rest.starts_with('[') {
-        if let Some(end) = rest.find(']') {
-            label = Some(rest[1..end].trim().trim_matches('"').to_string());
-            rest = &rest[end + 1..];
+    let (label, rest) = match s.strip_prefix('[') {
+        Some(s) => {
+            let (label, rest) = s.split_once(']')?;
+            (Some(label.trim().trim_matches('"').to_string()), rest)
         }
-    }
-
-    let size = if let Some(size_str) = rest.strip_prefix(':') {
-        size_str.trim().parse::<f64>().ok()
-    } else {
-        None
+        None => (None, s),
     };
-
-    (label, size)
+    let size = match rest.trim_start().strip_prefix(':') {
+        Some(size) => Some(number(size.split("%%").next()?)?),
+        None if line_ends(rest) => None,
+        None => return None,
+    };
+    Some((label, size))
 }
 
 /// Split at the first '[' or ':' that follows comma-separated IDs
@@ -126,11 +127,6 @@ fn split_at_bracket_or_colon(s: &str) -> Option<(&str, &str)> {
     }
     // All IDs, no label/size
     Some((s, ""))
-}
-
-fn make_err(input: &str, line_no: usize) -> ParseError {
-    let offset: usize = input.lines().take(line_no).map(|l| l.len() + 1).sum();
-    ParseError::new(ParseErrorKind::UnexpectedToken, offset..offset + 1, input)
 }
 
 #[cfg(test)]

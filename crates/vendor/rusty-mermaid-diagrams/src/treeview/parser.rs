@@ -1,5 +1,6 @@
 use super::ir::{TreeNode, TreeView};
 use crate::common::error::{ParseError, ParseErrorKind};
+use crate::common::tokens::depths;
 
 pub fn parse(input: &str) -> Result<TreeView, ParseError> {
     let mut header_found = false;
@@ -16,7 +17,7 @@ pub fn parse(input: &str) -> Result<TreeView, ParseError> {
                 header_found = true;
                 continue;
             }
-            return Err(make_err(input, line_no));
+            return Err(ParseError::on_line(input, line_no));
         }
 
         // Count leading spaces for indentation level
@@ -35,17 +36,9 @@ pub fn parse(input: &str) -> Result<TreeView, ParseError> {
         ));
     }
 
-    // Normalize indents to levels (find the indent unit)
-    let min_indent = entries
-        .iter()
-        .map(|(i, _)| *i)
-        .filter(|&i| i > 0)
-        .min()
-        .unwrap_or(4);
-    let entries: Vec<(usize, String)> = entries
-        .into_iter()
-        .map(|(indent, name)| (indent / min_indent.max(1), name))
-        .collect();
+    let depths = depths(entries.iter().map(|(indent, _)| *indent));
+    let names = entries.into_iter().map(|(_, name)| name);
+    let entries: Vec<(usize, String)> = depths.into_iter().zip(names).collect();
 
     let roots = build_tree(&entries);
     Ok(TreeView { roots })
@@ -72,11 +65,6 @@ fn build_children(entries: &[(usize, String)], pos: &mut usize, depth: usize) ->
         }
     }
     nodes
-}
-
-fn make_err(input: &str, line_no: usize) -> ParseError {
-    let offset: usize = input.lines().take(line_no).map(|l| l.len() + 1).sum();
-    ParseError::new(ParseErrorKind::UnexpectedToken, offset..offset + 1, input)
 }
 
 #[cfg(test)]
@@ -162,10 +150,8 @@ mod tests {
 
     #[test]
     fn siblings_at_same_depth() {
-        let t = parse(
-            "treeView-beta\n    root\n        child1\n        child2\n        child3",
-        )
-        .unwrap();
+        let t = parse("treeView-beta\n    root\n        child1\n        child2\n        child3")
+            .unwrap();
         assert_eq!(t.roots[0].children.len(), 3);
         assert_eq!(t.roots[0].children[2].name, "child3");
     }
@@ -183,10 +169,7 @@ mod tests {
 
     #[test]
     fn node_count_complex_tree() {
-        let t = parse(
-            "treeView-beta\n    r\n        a\n            a1\n        b",
-        )
-        .unwrap();
+        let t = parse("treeView-beta\n    r\n        a\n            a1\n        b").unwrap();
         assert_eq!(t.node_count(), 4);
     }
 }

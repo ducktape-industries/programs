@@ -15,6 +15,7 @@ pub enum C4Level {
     Container,
     Component,
     Dynamic,
+    Deployment,
 }
 
 #[derive(Debug, Clone)]

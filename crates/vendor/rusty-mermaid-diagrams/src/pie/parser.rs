@@ -1,5 +1,5 @@
 use crate::common::error::{ParseError, ParseErrorKind};
-use crate::common::tokens::skip;
+use crate::common::tokens::{at_end, read_or_stop, rest_of_line, skip};
 use winnow::prelude::*;
 
 use super::ir::*;
@@ -30,7 +30,7 @@ fn parse_pie(input: &mut &str) -> ModalResult<PieChart> {
     if input.starts_with("title") {
         *input = &input[5..];
         skip_horizontal_ws(input);
-        let title = take_to_eol(input);
+        let title = rest_of_line(input);
         if !title.is_empty() {
             chart.title = Some(title.to_string());
         }
@@ -43,42 +43,29 @@ fn parse_pie(input: &mut &str) -> ModalResult<PieChart> {
             break;
         }
 
-        // title on its own line
-        if input.starts_with("title") {
-            *input = &input[5..];
-            skip_horizontal_ws(input);
-            let title = take_to_eol(input);
-            if !title.is_empty() {
-                chart.title = Some(title.to_string());
+        read_or_stop(input, |input| {
+            if let Some(title) = input.strip_prefix("title") {
+                *input = title;
+                let title = rest_of_line(input);
+                if !title.is_empty() {
+                    chart.title = Some(title.to_string());
+                }
+                return Ok(true);
             }
-            continue;
-        }
-
-        // "label" : value
-        if input.starts_with('"') {
-            let cp = *input;
-            if let Some(slice) = parse_slice(input) {
-                chart.slices.push(slice);
-                continue;
-            }
-            *input = cp;
-        }
-
-        // Skip unrecognized
-        if !input.is_empty() {
-            skip_to_eol(input);
-        }
+            let slice = parse_slice(input).filter(|_| at_end(input));
+            let read = slice.is_some();
+            chart.slices.extend(slice);
+            Ok(read)
+        })?;
     }
 
     Ok(chart)
 }
 
 fn parse_slice(input: &mut &str) -> Option<PieSlice> {
-    if !input.starts_with('"') {
-        return None;
-    }
+    let quote = input.chars().next().filter(|c| matches!(c, '"' | '\''))?;
     *input = &input[1..];
-    let end = input.find('"')?;
+    let end = input.find(quote)?;
     let label = input[..end].to_string();
     *input = &input[end + 1..];
 
@@ -104,22 +91,6 @@ fn parse_slice(input: &mut &str) -> Option<PieSlice> {
 
 fn skip_horizontal_ws(input: &mut &str) {
     *input = input.trim_start_matches(|c: char| c == ' ' || c == '\t');
-}
-
-fn take_to_eol<'i>(input: &mut &'i str) -> &'i str {
-    let end = input.find('\n').unwrap_or(input.len());
-    let line = &input[..end];
-    *input = &input[end..];
-    line.trim()
-}
-
-fn skip_to_eol(input: &mut &str) {
-    let end = input.find('\n').unwrap_or(input.len());
-    *input = if end < input.len() {
-        &input[end + 1..]
-    } else {
-        ""
-    };
 }
 
 #[cfg(test)]

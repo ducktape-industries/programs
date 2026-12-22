@@ -131,7 +131,8 @@ fn render_sections(
 
     for (si, section) in diagram.sections.iter().enumerate() {
         let color = SECTION_COLORS[si % SECTION_COLORS.len()];
-        let section_w = section.tasks.len() as f64 * (TASK_W + TASK_GAP) - TASK_GAP;
+        // A section with no task in it has no width
+        let section_w = (section.tasks.len() as f64 * (TASK_W + TASK_GAP) - TASK_GAP).max(0.0);
 
         let fill = tint_color(color, TINT);
         scene.push(Primitive::Rect {

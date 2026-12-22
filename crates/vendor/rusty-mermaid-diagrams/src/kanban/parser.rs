@@ -1,5 +1,5 @@
 use crate::common::error::{ParseError, ParseErrorKind};
-use crate::common::tokens::skip;
+use crate::common::tokens::{bracketed, line_ends, skip, unfit};
 use winnow::prelude::*;
 
 use super::ir::*;
@@ -25,6 +25,7 @@ fn parse_kanban(input: &mut &str) -> ModalResult<KanbanBoard> {
             break;
         }
 
+        let start = *input;
         let line = take_line(input);
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed.starts_with("%%") {
@@ -32,6 +33,10 @@ fn parse_kanban(input: &mut &str) -> ModalResult<KanbanBoard> {
         }
 
         let indent = count_indent(line);
+        let Some((id, label, meta)) = parse_node(trimmed) else {
+            *input = start;
+            return unfit();
+        };
 
         // First non-empty line sets the column indent level
         let col_level = *col_indent.get_or_insert(indent);
@@ -42,7 +47,6 @@ fn parse_kanban(input: &mut &str) -> ModalResult<KanbanBoard> {
             if let Some(col) = current_column.take() {
                 board.columns.push(col);
             }
-            let (id, label) = parse_node_id_label(trimmed);
             current_column = Some(KanbanColumn {
                 id,
                 label,
@@ -50,16 +54,8 @@ fn parse_kanban(input: &mut &str) -> ModalResult<KanbanBoard> {
             });
         } else {
             // Card within current column
-            let (id, label) = parse_node_id_label(trimmed);
             let mut card = KanbanCard::new(id, label);
-
-            // Check for inline metadata @{ ... }
-            if let Some(meta_start) = trimmed.find("@{") {
-                if let Some(meta_end) = trimmed[meta_start..].find('}') {
-                    let meta = &trimmed[meta_start + 2..meta_start + meta_end];
-                    parse_metadata(meta, &mut card);
-                }
-            }
+            parse_metadata(meta, &mut card);
 
             if let Some(col) = &mut current_column {
                 col.cards.push(card);
@@ -75,32 +71,25 @@ fn parse_kanban(input: &mut &str) -> ModalResult<KanbanBoard> {
     Ok(board)
 }
 
-fn parse_node_id_label(content: &str) -> (String, String) {
-    // Remove metadata @{...} if present
-    let content = if let Some(idx) = content.find("@{") {
-        content[..idx].trim()
-    } else {
-        content
+/// Parse `id[label]@{ metadata }`, the label in either bracket, or plain words: the id, the label and
+/// the metadata, or `None` where words stand after the label or the metadata is left open.
+fn parse_node(content: &str) -> Option<(String, String, &str)> {
+    let (content, meta) = match content.split_once("@{") {
+        Some((content, rest)) => {
+            let (meta, after) = rest.split_once('}')?;
+            line_ends(after).then_some((content.trim(), meta))?
+        }
+        None => (content, ""),
     };
 
-    // id[label] or id(label) or just id
-    if let Some(bracket_start) = content.find('[') {
-        if let Some(bracket_end) = content.rfind(']') {
-            let id = content[..bracket_start].trim();
-            let label = &content[bracket_start + 1..bracket_end];
-            return (id.to_string(), label.to_string());
-        }
-    }
-    if let Some(paren_start) = content.find('(') {
-        if let Some(paren_end) = content.rfind(')') {
-            let id = content[..paren_start].trim();
-            let label = &content[paren_start + 1..paren_end];
-            return (id.to_string(), label.to_string());
+    for (open, close) in [('[', ']'), ('(', ')')] {
+        if let Some((id, label, after)) = bracketed(content, open, close) {
+            return line_ends(after).then(|| (id.trim().to_string(), label.to_string(), meta));
         }
     }
     // Plain text: id = label
     let id = content.split_whitespace().next().unwrap_or(content);
-    (id.to_string(), content.to_string())
+    Some((id.to_string(), content.to_string(), meta))
 }
 
 fn parse_metadata(meta: &str, card: &mut KanbanCard) {

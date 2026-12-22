@@ -1,5 +1,7 @@
 use crate::common::error::{ParseError, ParseErrorKind};
-use crate::common::tokens::skip;
+use crate::common::tokens::{
+    bracketed, comma_list, line_ends, number, read_or_stop, rest_of_line, skip,
+};
 use winnow::prelude::*;
 
 use super::ir::*;
@@ -35,172 +37,104 @@ fn parse_xychart(input: &mut &str) -> ModalResult<XyChart> {
             break;
         }
 
-        let line = take_line(input);
-        if line.is_empty() {
-            continue;
-        }
-
-        if let Some(rest) = line.strip_prefix("title") {
-            chart.title = Some(rest.trim().trim_matches('"').to_string());
-            continue;
-        }
-
-        if line.starts_with("x-axis") {
-            chart.x_axis = parse_axis_def(&line[6..]);
-            continue;
-        }
-
-        if line.starts_with("y-axis") {
-            chart.y_axis = parse_axis_def(&line[6..]);
-            continue;
-        }
-
-        if line.starts_with("line") {
-            if let Some(plot) = parse_plot_data(&line[4..], PlotType::Line) {
-                chart.plots.push(plot);
-            }
-            continue;
-        }
-
-        if line.starts_with("bar") {
-            if let Some(plot) = parse_plot_data(&line[3..], PlotType::Bar) {
-                chart.plots.push(plot);
-            }
-            continue;
-        }
+        read_or_stop(input, |input| {
+            Ok(read_line(rest_of_line(input), &mut chart).is_some())
+        })?;
     }
 
     Ok(chart)
 }
 
-fn parse_axis_def(rest: &str) -> AxisDef {
+/// Read one line into the chart, or answer `None` for one with a word or a value nothing reads.
+fn read_line(line: &str, chart: &mut XyChart) -> Option<()> {
+    if let Some(rest) = line.strip_prefix("title") {
+        chart.title = Some(rest.trim().trim_matches('"').to_string());
+    } else if let Some(rest) = line.strip_prefix("x-axis") {
+        chart.x_axis = parse_axis_def(rest)?;
+    } else if let Some(rest) = line.strip_prefix("y-axis") {
+        chart.y_axis = parse_axis_def(rest)?;
+    } else if let Some(rest) = line.strip_prefix("line") {
+        chart.plots.push(parse_plot_data(rest, PlotType::Line)?);
+    } else {
+        let rest = line.strip_prefix("bar")?;
+        chart.plots.push(parse_plot_data(rest, PlotType::Bar)?);
+    }
+    Some(())
+}
+
+/// Parse a title and the list in brackets after it: `"Title" [a, b]`, `Title [a, b]` or `[a, b]`.
+fn titled_list(s: &str) -> Option<(Option<String>, Vec<&str>)> {
+    let (title, rest) = match s.trim().strip_prefix('"') {
+        Some(quoted) => quoted.split_once('"')?,
+        None => s.split_at(s.find('[')?),
+    };
+    let (before, items, after) = bracketed(rest, '[', ']')?;
+    if !before.trim().is_empty() || !line_ends(after) {
+        return None;
+    }
+    let title = title.trim();
+    Some((
+        (!title.is_empty()).then(|| title.to_string()),
+        comma_list(items),
+    ))
+}
+
+fn parse_axis_def(rest: &str) -> Option<AxisDef> {
     let rest = rest.trim();
 
-    // Check for categories: [cat1, cat2, ...]
-    if let Some(bracket_start) = rest.find('[') {
-        let title = if bracket_start > 0 {
-            let t = rest[..bracket_start].trim().trim_matches('"');
-            if t.is_empty() {
-                None
-            } else {
-                Some(t.to_string())
-            }
-        } else {
-            None
-        };
-        if let Some(bracket_end) = rest.rfind(']') {
-            let cats: Vec<String> = rest[bracket_start + 1..bracket_end]
-                .split(',')
-                .map(|s| s.trim().trim_matches('"').to_string())
-                .filter(|s| !s.is_empty())
-                .collect();
-            return AxisDef::Band {
-                title,
-                categories: cats,
-            };
-        }
-    }
-
     // Check for range: title min --> max or just min --> max
-    if let Some(arrow_pos) = rest.find("-->") {
-        let before = rest[..arrow_pos].trim();
-        let after = rest[arrow_pos + 3..].trim();
-
-        // Try to parse min from end of before, title from beginning
-        let (title, min_str) = split_title_and_number(before);
-        let min: Option<f64> = min_str.and_then(|s| s.parse().ok());
-        let max: Option<f64> = after.parse().ok();
-
-        return AxisDef::Linear { title, min, max };
+    if let Some((before, max)) = rest.split_once("-->") {
+        let max = number(max.split("%%").next()?)?;
+        let before = before.trim();
+        let min_at = before
+            .char_indices()
+            .rfind(|(_, c)| *c == '"' || c.is_whitespace())
+            .map_or(0, |(at, c)| at + c.len_utf8());
+        let (title, min) = before.split_at(min_at);
+        let title = title.trim().trim_matches('"');
+        return Some(AxisDef::Linear {
+            title: (!title.is_empty()).then(|| title.to_string()),
+            min: Some(number(min)?),
+            max: Some(max),
+        });
     }
 
     // Just a title
-    let title = rest.trim_matches('"');
-    if title.is_empty() {
-        AxisDef::Linear {
-            title: None,
+    let title = match rest.strip_prefix('"') {
+        Some(quoted) => quoted.split_once('"').filter(|(_, after)| line_ends(after)),
+        None => (!rest.contains('[')).then_some((rest, "")),
+    };
+    if let Some((title, _)) = title {
+        return Some(AxisDef::Linear {
+            title: (!title.is_empty()).then(|| title.to_string()),
             min: None,
             max: None,
-        }
-    } else {
-        AxisDef::Linear {
-            title: Some(title.to_string()),
-            min: None,
-            max: None,
-        }
+        });
     }
-}
 
-fn split_title_and_number(s: &str) -> (Option<String>, Option<&str>) {
-    let s = s.trim();
-    // Try: "Title" number or just number
-    if let Some(q_end) = s.rfind('"') {
-        let title = s[..=q_end].trim().trim_matches('"');
-        let num = s[q_end + 1..].trim();
-        let title = if title.is_empty() {
-            None
-        } else {
-            Some(title.to_string())
-        };
-        let num = if num.is_empty() { None } else { Some(num) };
-        (title, num)
-    } else {
-        // Could be "number" or "title number"
-        let parts: Vec<&str> = s.rsplitn(2, ' ').collect();
-        if parts.len() == 2 && parts[0].parse::<f64>().is_ok() {
-            (Some(parts[1].trim_matches('"').to_string()), Some(parts[0]))
-        } else if s.parse::<f64>().is_ok() {
-            (None, Some(s))
-        } else {
-            (Some(s.trim_matches('"').to_string()), None)
-        }
-    }
+    // Categories: [cat1, cat2, ...]
+    let (title, categories) = titled_list(rest)?;
+    let categories = categories.iter().map(|name| name.trim_matches('"'));
+    Some(AxisDef::Band {
+        title,
+        categories: categories
+            .filter(|name| !name.is_empty())
+            .map(str::to_string)
+            .collect(),
+    })
 }
 
 fn parse_plot_data(rest: &str, plot_type: PlotType) -> Option<PlotData> {
-    let rest = rest.trim();
-
-    let (label, values_str) = if let Some(bracket_start) = rest.find('[') {
-        let label_part = rest[..bracket_start].trim().trim_matches('"');
-        let label = if label_part.is_empty() {
-            None
-        } else {
-            Some(label_part.to_string())
-        };
-        if let Some(bracket_end) = rest.rfind(']') {
-            (label, &rest[bracket_start + 1..bracket_end])
-        } else {
-            return None;
-        }
-    } else {
-        return None;
-    };
-
-    let values: Vec<f64> = values_str
-        .split(',')
-        .filter_map(|s| s.trim().parse().ok())
-        .collect();
-
+    let (label, values) = titled_list(rest)?;
     Some(PlotData {
         plot_type,
         label,
-        values,
+        values: values.into_iter().map(number).collect::<Option<_>>()?,
     })
 }
 
 fn skip_horizontal_ws(input: &mut &str) {
     *input = input.trim_start_matches(|c: char| c == ' ' || c == '\t');
-}
-
-fn take_line<'i>(input: &mut &'i str) -> &'i str {
-    let end = input.find('\n').unwrap_or(input.len());
-    let line = input[..end].trim();
-    *input = if end < input.len() {
-        &input[end + 1..]
-    } else {
-        ""
-    };
-    line
 }
 
 #[cfg(test)]
@@ -290,10 +224,9 @@ mod tests {
 
     #[test]
     fn mixed_bar_and_line() {
-        let c = parse(
-            "xychart-beta\n    x-axis [A, B, C]\n    bar [10, 20, 30]\n    line [5, 15, 25]",
-        )
-        .unwrap();
+        let c =
+            parse("xychart-beta\n    x-axis [A, B, C]\n    bar [10, 20, 30]\n    line [5, 15, 25]")
+                .unwrap();
         assert_eq!(c.plots.len(), 2);
         assert_eq!(c.plots[0].plot_type, PlotType::Bar);
         assert_eq!(c.plots[1].plot_type, PlotType::Line);

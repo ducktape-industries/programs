@@ -31,7 +31,12 @@ pub fn to_scene_with(
     scene
 }
 
-fn render_layout(l: &SequenceLayout, scene: &mut Scene, theme: &Theme, measurer: &impl TextMeasure) {
+fn render_layout(
+    l: &SequenceLayout,
+    scene: &mut Scene,
+    theme: &Theme,
+    measurer: &impl TextMeasure,
+) {
     // Z-order: back → front
     render_fragments(l, scene, theme, measurer);
     render_lifelines(l, scene, theme);
@@ -220,15 +225,16 @@ fn render_regular_message(msg: &MessageLayout, scene: &mut Scene, theme: &Theme)
         style.stroke_dasharray = Some(DOTTED_PATTERN.to_vec());
     }
     let marker_end = arrow_marker(msg.arrow.head);
+    let marker_start = marker_end.filter(|_| msg.arrow.head == ArrowHead::Both);
     let mut segments = vec![
         PathSegment::MoveTo(Point::new(msg.from_x, msg.y)),
         PathSegment::LineTo(Point::new(msg.to_x, msg.y)),
     ];
-    shorten_path_for_markers(&mut segments, None, marker_end, sw);
+    shorten_path_for_markers(&mut segments, marker_start, marker_end, sw);
     scene.push(Primitive::Path {
         segments,
         style,
-        marker_start: None,
+        marker_start,
         marker_end,
     });
 
@@ -264,6 +270,7 @@ fn render_self_message(msg: &MessageLayout, scene: &mut Scene, theme: &Theme) {
 
     // Cubic bezier loop-back, matching mermaid.js self-message curve.
     let marker_end = arrow_marker(msg.arrow.head);
+    let marker_start = marker_end.filter(|_| msg.arrow.head == ArrowHead::Both);
     let mut segments = vec![
         PathSegment::MoveTo(Point::new(x, msg.y)),
         PathSegment::CubicTo {
@@ -272,11 +279,11 @@ fn render_self_message(msg: &MessageLayout, scene: &mut Scene, theme: &Theme) {
             to: Point::new(x, msg.y + h),
         },
     ];
-    shorten_path_for_markers(&mut segments, None, marker_end, sw);
+    shorten_path_for_markers(&mut segments, marker_start, marker_end, sw);
     scene.push(Primitive::Path {
         segments,
         style,
-        marker_start: None,
+        marker_start,
         marker_end,
     });
 
@@ -327,7 +334,7 @@ fn render_msg_number(msg: &MessageLayout, n: u32, scene: &mut Scene, theme: &The
 
 fn arrow_marker(head: ArrowHead) -> Option<MarkerType> {
     match head {
-        ArrowHead::Filled => Some(MarkerType::ArrowPoint),
+        ArrowHead::Filled | ArrowHead::Both => Some(MarkerType::ArrowPoint),
         ArrowHead::Open => Some(MarkerType::ArrowOpen),
         ArrowHead::Cross => Some(MarkerType::Cross),
         ArrowHead::None => None,

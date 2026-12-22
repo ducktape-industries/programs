@@ -1,272 +1,320 @@
+use winnow::prelude::*;
+use winnow::token::take_while;
+
 use super::ir::*;
 use crate::common::error::{ParseError, ParseErrorKind};
+use crate::common::tokens::{
+    attempt, id_of, keyword, quoted_string, read_or_stop, rest_of_line, skip, unfit, ws,
+};
+use rusty_mermaid_core::MarkerType;
 
 pub fn parse(input: &str) -> Result<BlockDiagram, ParseError> {
-    let mut diagram = BlockDiagram::default();
-    let mut header_found = false;
+    let mut rest = input;
+    parse_blocks(&mut rest).map_err(|_| {
+        let offset = input.len() - rest.len();
+        ParseError::new(ParseErrorKind::UnexpectedToken, offset..offset, input)
+    })
+}
 
-    for (_line_no, raw_line) in input.lines().enumerate() {
-        let line = raw_line.trim();
-        if line.is_empty() || line.starts_with("%%") {
-            continue;
-        }
-
-        if !header_found {
-            if line.starts_with("block-beta") || line == "block" {
-                header_found = true;
-                continue;
-            }
-            return Err(ParseError::new(
-                ParseErrorKind::UnexpectedToken,
-                0..1,
-                input,
-            ));
-        }
-
-        // Skip styling lines
-        if line.starts_with("classDef") || line.starts_with("class ") || line.starts_with("style ")
-        {
-            continue;
-        }
-
-        // Columns
-        if let Some(rest) = line.strip_prefix("columns") {
-            let rest = rest.trim();
-            diagram.columns = if rest == "auto" {
-                0
-            } else {
-                rest.parse().unwrap_or(0)
-            };
-            continue;
-        }
-
-        // Space
-        if line.starts_with("space") {
-            let span = line
-                .strip_prefix("space")
-                .unwrap_or("")
-                .trim_start_matches(':')
-                .trim()
-                .parse()
-                .unwrap_or(1usize);
-            for _ in 0..span {
-                diagram.blocks.push(Block {
-                    id: format!("__space_{}", diagram.blocks.len()),
-                    label: String::new(),
-                    shape: BlockShape::Space,
-                    children: Vec::new(),
-                    span: 1,
-                });
-            }
-            continue;
-        }
-
-        // Edge: id1 --> id2 or id1 -- "label" --> id2
-        if let Some(edge) = try_parse_edge(line) {
-            diagram.edges.push(edge);
-            continue;
-        }
-
-        // Block node
-        if let Some(block) = parse_block(line) {
-            diagram.blocks.push(block);
-        }
+fn parse_blocks(input: &mut &str) -> ModalResult<BlockDiagram> {
+    skip.parse_next(input)?;
+    if attempt(input, |input| keyword(input, "block-beta"))?.is_none() {
+        keyword(input, "block")?;
     }
 
-    if !header_found {
-        return Err(ParseError::new(
-            ParseErrorKind::UnexpectedToken,
-            0..input.len().min(10),
-            input,
-        ));
+    let mut diagram = BlockDiagram::default();
+    let mut groups = 0usize;
+    loop {
+        skip.parse_next(input)?;
+        if input.is_empty() {
+            break;
+        }
+        read_or_stop(input, |input| {
+            parse_statement(input, &mut diagram, &mut groups).map(|()| true)
+        })?;
     }
 
     // Default columns if not specified
     if diagram.columns == 0 {
-        diagram.columns = diagram.blocks.len().min(4).max(1);
+        let cells = diagram.blocks.iter().map(|block| match block.shape {
+            BlockShape::Space => block.span,
+            _ => 1,
+        });
+        diagram.columns = cells.fold(0, usize::saturating_add).clamp(1, 4);
     }
 
     Ok(diagram)
 }
 
-fn parse_block(s: &str) -> Option<Block> {
-    let s = s.trim();
-    if s.is_empty() || s == "end" || s == "block" {
-        return None;
+/// Read one statement; several may stand on a line. `groups` counts the `block` groups open: what
+/// they hold is drawn in the one grid, the group itself and its own columns are not.
+fn parse_statement(
+    input: &mut &str,
+    diagram: &mut BlockDiagram,
+    groups: &mut usize,
+) -> ModalResult<()> {
+    for word in ["classDef", "class", "style"] {
+        let styles = attempt(input, |input| {
+            keyword(input, word)?;
+            take_while(1.., |c: char| c == ' ' || c == '\t').parse_next(input)
+        })?;
+        if styles.is_some() {
+            rest_of_line(input);
+            return Ok(());
+        }
     }
 
-    // Extract ":N" span suffix from the very end before any other parsing.
-    // e.g. a["Wide"]:2 → main="a[\"Wide\"]", span=2
-    let (main, span) = {
-        if let Some(colon) = s.rfind(':') {
-            let after = s[colon + 1..].trim();
-            if let Ok(n) = after.parse::<usize>() {
-                (&s[..colon], n.max(1))
-            } else {
-                (s, 1)
-            }
-        } else {
-            (s, 1)
-        }
-    };
-
-    let (id, label, shape) = if let Some(bracket) = main.find('[') {
-        let id = main[..bracket].trim().to_string();
-        let rest = &main[bracket..];
-        let (label, shape) = parse_shape_label(rest);
-        (id, label, shape)
-    } else if let Some(paren) = main.find('(') {
-        let id = main[..paren].trim().to_string();
-        let rest = &main[paren..];
-        let (label, shape) = parse_shape_label(rest);
-        (id, label, shape)
-    } else if let Some(brace) = main.find('{') {
-        let id = main[..brace].trim().to_string();
-        let rest = &main[brace..];
-        let (label, shape) = parse_shape_label(rest);
-        (id, label, shape)
-    } else {
-        let id = main.to_string();
-        (id.clone(), id, BlockShape::Rect)
-    };
-
-    Some(Block {
-        id,
-        label,
-        shape,
-        children: Vec::new(),
-        span,
-    })
-}
-
-fn parse_shape_label(s: &str) -> (String, BlockShape) {
-    if s.starts_with("[\"") || s.starts_with("['") || s.starts_with('[') {
-        let label = s
-            .trim_start_matches('[')
-            .trim_end_matches(']')
-            .trim_matches('"')
-            .trim_matches('\'')
-            .to_string();
-        (label, BlockShape::Rect)
-    } else if s.starts_with("((") {
-        let label = s
-            .trim_start_matches('(')
-            .trim_end_matches(')')
-            .trim_matches('"')
-            .to_string();
-        (label, BlockShape::Circle)
-    } else if s.starts_with("([") {
-        let label = s
-            .trim_start_matches("([")
-            .trim_end_matches("])")
-            .trim_matches('"')
-            .to_string();
-        (label, BlockShape::Stadium)
-    } else if s.starts_with('(') {
-        let label = s
-            .trim_start_matches('(')
-            .trim_end_matches(')')
-            .trim_matches('"')
-            .to_string();
-        (label, BlockShape::Round)
-    } else if s.starts_with("{{") {
-        let label = s
-            .trim_start_matches('{')
-            .trim_end_matches('}')
-            .trim_matches('"')
-            .to_string();
-        (label, BlockShape::Hexagon)
-    } else if s.starts_with('{') {
-        let label = s
-            .trim_start_matches('{')
-            .trim_end_matches('}')
-            .trim_matches('"')
-            .to_string();
-        (label, BlockShape::Diamond)
-    } else if s.starts_with("[(") {
-        let label = s
-            .trim_start_matches("[(")
-            .trim_end_matches(")]")
-            .trim_matches('"')
-            .to_string();
-        (label, BlockShape::Cylinder)
-    } else {
-        (s.trim_matches('"').to_string(), BlockShape::Rect)
-    }
-}
-
-fn try_parse_edge(line: &str) -> Option<BlockEdge> {
-    // Patterns: id1 --> id2, id1 -.-> id2, id1 ==> id2, id1 -- "label" --> id2
-    let (style, _arrow) = if line.contains("-.->") || line.contains("-..->") {
-        (EdgeStyle::Dotted, "-.")
-    } else if line.contains("==>") {
-        (EdgeStyle::Thick, "==")
-    } else if line.contains("-->") {
-        (EdgeStyle::Arrow, "--")
-    } else {
-        return None;
-    };
-
-    // Split on arrow pattern
-    let (left, right) = if style == EdgeStyle::Dotted {
-        let parts: Vec<&str> = line.splitn(2, "-.").collect();
-        if parts.len() != 2 {
-            return None;
-        }
-        (
-            parts[0],
-            parts[1].trim_start_matches(['-', '.', '>']).trim(),
-        )
-    } else {
-        let sep = if style == EdgeStyle::Thick {
-            "==>"
-        } else {
-            "-->"
+    if attempt(input, |input| keyword(input, "columns"))?.is_some() {
+        ws.parse_next(input)?;
+        let columns = match attempt(input, |input| keyword(input, "auto"))? {
+            Some(_) => 0,
+            None => count(input)?,
         };
-        let parts: Vec<&str> = line.splitn(2, sep).collect();
-        if parts.len() != 2 {
-            return None;
+        if *groups == 0 {
+            diagram.columns = columns;
         }
-        (parts[0], parts[1].trim())
-    };
-
-    let from = left
-        .split("--")
-        .next()
-        .unwrap_or(left)
-        .split("==")
-        .next()
-        .unwrap_or(left)
-        .trim();
-    let label = if left.contains('"') {
-        left.split('"').nth(1).map(|s| s.to_string())
-    } else {
-        None
-    };
-
-    // Target might have a shape definition: id2["Label"]
-    let to = right
-        .split('[')
-        .next()
-        .unwrap_or(right)
-        .split('(')
-        .next()
-        .unwrap_or(right)
-        .split('{')
-        .next()
-        .unwrap_or(right)
-        .trim();
-
-    if from.is_empty() || to.is_empty() {
-        return None;
+        return Ok(());
     }
 
-    Some(BlockEdge {
-        from: from.to_string(),
-        to: to.to_string(),
-        label,
-        style,
+    if attempt(input, |input| keyword(input, "space"))?.is_some() {
+        let span = parse_span(input)?.unwrap_or(1);
+        diagram.blocks.push(Block {
+            id: format!("__space_{}", diagram.blocks.len()),
+            label: String::new(),
+            shape: BlockShape::Space,
+            children: Vec::new(),
+            span,
+        });
+        return Ok(());
+    }
+
+    if let Some(rest) = input.strip_prefix("block:") {
+        *input = rest;
+        parse_node(input)?;
+        parse_span(input)?;
+        *groups += 1;
+        return Ok(());
+    }
+    if attempt(input, |input| keyword(input, "block"))?.is_some() {
+        *groups += 1;
+        return Ok(());
+    }
+    if attempt(input, |input| keyword(input, "end"))?.is_some() {
+        let Some(outer) = groups.checked_sub(1) else {
+            return unfit();
+        };
+        *groups = outer;
+        return Ok(());
+    }
+
+    // `a`, `a["Label"]:2` or `a --> b -- "label" --> c`
+    let mut from = add_node(input, diagram)?;
+    if let Some(span) = parse_span(input)? {
+        if let Some(block) = diagram.blocks.iter_mut().find(|block| block.id == from) {
+            block.span = span;
+        }
+        return Ok(());
+    }
+    while let Some(link) = attempt(input, parse_link)? {
+        ws.parse_next(input)?;
+        let to = add_node(input, diagram)?;
+        if let Some((style, head)) = link.line {
+            diagram.edges.push(BlockEdge {
+                from,
+                to: to.clone(),
+                label: link.label,
+                style,
+                head,
+            });
+        }
+        from = to;
+    }
+    Ok(())
+}
+
+fn count(input: &mut &str) -> ModalResult<usize> {
+    let digits = take_while(1.., |c: char| c.is_ascii_digit()).parse_next(input)?;
+    if input.starts_with(char::is_alphanumeric) {
+        return unfit();
+    }
+    digits.parse().or_else(|_| unfit())
+}
+
+/// Parse `:N`, the columns a block is wide.
+fn parse_span(input: &mut &str) -> ModalResult<Option<usize>> {
+    match input.strip_prefix(':') {
+        Some(rest) => {
+            *input = rest;
+            Ok(Some(count(input)?.max(1)))
+        }
+        None => Ok(None),
+    }
+}
+
+/// Read a block where a statement names it: made if the diagram does not hold it yet, and drawn with
+/// the label and the shape it was given last.
+fn add_node(input: &mut &str, diagram: &mut BlockDiagram) -> ModalResult<String> {
+    let (id, shaped) = parse_node(input)?;
+    let at = diagram.blocks.iter().position(|block| block.id == id);
+    let at = at.unwrap_or_else(|| {
+        diagram.blocks.push(Block {
+            id: id.clone(),
+            label: id.clone(),
+            shape: BlockShape::Rect,
+            children: Vec::new(),
+            span: 1,
+        });
+        diagram.blocks.len() - 1
+    });
+    if let Some((label, shape)) = shaped {
+        diagram.blocks[at].label = label;
+        diagram.blocks[at].shape = shape;
+    }
+    Ok(id)
+}
+
+type Shaped = Option<(String, BlockShape)>;
+
+/// Each shape's opening and what may close it, the longer openings first.
+const SHAPES: &[(&str, &[&str], BlockShape)] = &[
+    ("(((", &[")))"], BlockShape::Circle),
+    ("((", &["))"], BlockShape::Circle),
+    ("([", &["])"], BlockShape::Stadium),
+    ("(", &[")"], BlockShape::Round),
+    ("[[", &["]]"], BlockShape::Rect),
+    ("[(", &[")]"], BlockShape::Cylinder),
+    ("[/", &["/]", "\\]"], BlockShape::Rect),
+    ("[\\", &["/]", "\\]"], BlockShape::Rect),
+    ("[", &["]"], BlockShape::Rect),
+    ("{{", &["}}"], BlockShape::Hexagon),
+    ("{", &["}"], BlockShape::Diamond),
+    (">", &["]"], BlockShape::Rect),
+];
+
+fn parse_node(input: &mut &str) -> ModalResult<(String, Shaped)> {
+    let id = id_of(input, |c| {
+        !c.is_whitespace() && !"()[]{}<>:;~\"-".contains(c)
+    })?;
+    let id = id.to_string();
+
+    // An arrow of a block: `id<["Label"]>(right, down)`, drawn as a box
+    if let Some(rest) = input.strip_prefix("<[") {
+        *input = rest;
+        let label = parse_label(input, &["]>"])?;
+        ws.parse_next(input)?;
+        ('(', take_while(1.., |c: char| c != ')' && c != '\n'), ')').parse_next(input)?;
+        return Ok((id, Some((label, BlockShape::Rect))));
+    }
+
+    for (open, closes, shape) in SHAPES {
+        if let Some(rest) = input.strip_prefix(open) {
+            *input = rest;
+            let label = parse_label(input, closes)?;
+            return Ok((id, Some((label, *shape))));
+        }
+    }
+    Ok((id, None))
+}
+
+/// Read a label, between quotes or up to the first of `closes` on its line, and what closes it.
+fn parse_label(input: &mut &str, closes: &[&str]) -> ModalResult<String> {
+    ws.parse_next(input)?;
+    let label = if input.starts_with('"') {
+        quoted_string(input)?
+    } else {
+        let line = input.lines().next().unwrap_or_default();
+        let Some(end) = closes.iter().filter_map(|close| line.find(close)).min() else {
+            return unfit();
+        };
+        let (label, rest) = input.split_at(end);
+        *input = rest;
+        label.trim().trim_matches('\'')
+    };
+    ws.parse_next(input)?;
+    let Some(rest) = closes.iter().find_map(|close| input.strip_prefix(close)) else {
+        return unfit();
+    };
+    *input = rest;
+    Ok(label.to_string())
+}
+
+struct Link {
+    label: Option<String>,
+    /// How its line and its head are drawn; `None` for `~~~`, which only orders its blocks.
+    line: Option<(EdgeStyle, Option<MarkerType>)>,
+}
+
+/// Parse `-->`, `---`, `==>`, `-.->`, `~~~`, or `-- "label" -->` in any of the three lines.
+fn parse_link(input: &mut &str) -> ModalResult<Link> {
+    ws.parse_next(input)?;
+    if input.starts_with("~~~") {
+        take_while(3.., '~').parse_next(input)?;
+        return Ok(Link {
+            label: None,
+            line: None,
+        });
+    }
+
+    // Mermaid draws no head where a link starts
+    if let Some(rest) = input.strip_prefix(['x', 'o', '<']) {
+        *input = rest;
+    }
+    let (style, start, part, close) = if input.starts_with("--") {
+        (EdgeStyle::Arrow, "--", "-", "--")
+    } else if input.starts_with("==") {
+        (EdgeStyle::Thick, "==", "=", "==")
+    } else if input.starts_with("-.") {
+        (EdgeStyle::Dotted, "-.", "-.", ".-")
+    } else {
+        return unfit();
+    };
+
+    let line = take_while(2.., |c| part.contains(c)).parse_next(input)?;
+    if let Some(head) = parse_head(input) {
+        return Ok(Link {
+            label: None,
+            line: Some((style, Some(head))),
+        });
+    }
+    if line != start {
+        return Ok(Link {
+            label: None,
+            line: Some((style, None)),
+        });
+    }
+
+    ws.parse_next(input)?;
+    let label = if input.starts_with('"') {
+        quoted_string(input)?.to_string()
+    } else {
+        let line = input.lines().next().unwrap_or_default();
+        let Some(end) = line.find(close) else {
+            return unfit();
+        };
+        let (label, rest) = input.split_at(end);
+        *input = rest;
+        label.trim().to_string()
+    };
+    ws.parse_next(input)?;
+    if !input.starts_with(close) {
+        return unfit();
+    }
+    take_while(2.., |c| part.contains(c)).parse_next(input)?;
+    Ok(Link {
+        label: (!label.is_empty()).then_some(label),
+        line: Some((style, parse_head(input))),
     })
+}
+
+fn parse_head(input: &mut &str) -> Option<MarkerType> {
+    let head = match input.chars().next()? {
+        '>' => MarkerType::ArrowPoint,
+        'x' => MarkerType::Cross,
+        'o' => MarkerType::Circle,
+        _ => return None,
+    };
+    *input = &input[1..];
+    Some(head)
 }
 
 #[cfg(test)]
@@ -342,5 +390,38 @@ mod tests {
         let d = parse("block-beta\n  mynode").unwrap();
         assert_eq!(d.blocks[0].id, "mynode");
         assert_eq!(d.blocks[0].shape, BlockShape::Rect);
+    }
+
+    #[test]
+    fn several_blocks_and_links_on_one_line() {
+        let d = parse("block-beta columns 3\n  a b[\"B\"]:2 space:2 c((\"C\"))\n  a -- \"to\" --> b ~~~ c --- d").unwrap();
+        assert_eq!(d.columns, 3);
+        let drawn: Vec<(&str, usize)> = d.blocks.iter().map(|b| (b.id.as_str(), b.span)).collect();
+        assert_eq!(
+            drawn,
+            [("a", 1), ("b", 2), ("__space_2", 2), ("c", 1), ("d", 1)]
+        );
+        assert_eq!(d.blocks[3].shape, BlockShape::Circle);
+        assert_eq!(d.edges.len(), 2);
+        assert_eq!(d.edges[0].label.as_deref(), Some("to"));
+        assert_eq!(d.edges[0].head, Some(MarkerType::ArrowPoint));
+        assert_eq!((d.edges[1].from.as_str(), d.edges[1].head), ("c", None));
+    }
+
+    #[test]
+    fn what_a_group_holds_is_in_the_one_grid() {
+        let d =
+            parse("block-beta\n  columns 2\n  a\n  block:g:2\n    columns 1\n    b\n  end\n  c")
+                .unwrap();
+        let ids: Vec<&str> = d.blocks.iter().map(|b| b.id.as_str()).collect();
+        assert_eq!((d.columns, ids), (2, vec!["a", "b", "c"]));
+        assert!(parse("block-beta\n  a\n  end").is_err());
+    }
+
+    #[test]
+    fn a_count_that_is_no_number_is_an_error() {
+        for line in ["columns two", "space:many", "a:wide", "columns 2x"] {
+            assert!(parse(&format!("block-beta\n  {line}")).is_err(), "{line}");
+        }
     }
 }

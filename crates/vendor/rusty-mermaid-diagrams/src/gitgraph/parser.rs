@@ -1,5 +1,5 @@
 use crate::common::error::{ParseError, ParseErrorKind};
-use crate::common::tokens::skip;
+use crate::common::tokens::{line_ends, read_or_stop, rest_of_line, skip};
 use winnow::prelude::*;
 
 use super::ir::*;
@@ -30,6 +30,10 @@ fn parse_gitgraph(input: &mut &str) -> ModalResult<GitGraph> {
         *input = &input[2..];
         graph.direction = GitDirection::BT;
     }
+    skip_horizontal_ws(input);
+    if input.starts_with(':') {
+        *input = &input[1..];
+    }
 
     loop {
         skip.parse_next(input)?;
@@ -37,122 +41,127 @@ fn parse_gitgraph(input: &mut &str) -> ModalResult<GitGraph> {
             break;
         }
 
-        let line = take_line(input);
-        if line.is_empty() {
-            continue;
-        }
-
-        if let Some(stmt) = parse_statement(line) {
-            graph.statements.push(stmt);
-        }
+        read_or_stop(input, |input| {
+            let line = rest_of_line(input);
+            // The title mermaid reads here is drawn by neither
+            if line.starts_with("title") {
+                return Ok(true);
+            }
+            let statement = parse_statement(line);
+            let read = statement.is_some();
+            graph.statements.extend(statement);
+            Ok(read)
+        })?;
     }
 
     Ok(graph)
 }
 
+/// Parse a commit, a branch, a checkout, a merge or a cherry-pick; `None` where a word or an option of
+/// it is none mermaid has.
 fn parse_statement(line: &str) -> Option<GitStatement> {
-    let line = line.trim();
-
-    if line.starts_with("commit") {
-        let rest = line.strip_prefix("commit").unwrap_or("").trim();
-        let id = extract_option(rest, "id:");
-        let tag = extract_option(rest, "tag:");
-        let commit_type = extract_commit_type(rest);
-        return Some(GitStatement::Commit {
-            id,
-            tag,
-            commit_type,
-        });
-    }
-
-    if line.starts_with("branch") {
-        let rest = line
-            .strip_prefix("branch")
-            .expect("guarded by starts_with")
-            .trim();
-        let parts: Vec<&str> = rest.splitn(2, |c: char| c == ' ' || c == '\t').collect();
-        let name = parts[0].to_string();
-        let order = parts
-            .get(1)
-            .and_then(|r| extract_option(r, "order:").and_then(|o| o.parse().ok()));
-        return Some(GitStatement::Branch { name, order });
-    }
-
-    if line.starts_with("checkout") || line.starts_with("switch") {
-        let keyword_len = if line.starts_with("checkout") { 8 } else { 6 };
-        let name = line[keyword_len..].trim().to_string();
-        return Some(GitStatement::Checkout(name));
-    }
-
-    if line.starts_with("merge") {
-        let rest = line
-            .strip_prefix("merge")
-            .expect("guarded by starts_with")
-            .trim();
-        let parts: Vec<&str> = rest.splitn(2, |c: char| c == ' ' || c == '\t').collect();
-        let branch = parts[0].to_string();
-        let opts = parts.get(1).copied().unwrap_or("");
-        let id = extract_option(opts, "id:");
-        let tag = extract_option(opts, "tag:");
-        let commit_type = extract_commit_type(opts);
-        return Some(GitStatement::Merge {
-            branch,
-            id,
-            tag,
-            commit_type,
-        });
-    }
-
-    if line.starts_with("cherry-pick") {
-        let rest = line
-            .strip_prefix("cherry-pick")
-            .expect("guarded by starts_with")
-            .trim();
-        let id = extract_option(rest, "id:").unwrap_or_default();
-        let tag = extract_option(rest, "tag:");
-        return Some(GitStatement::CherryPick { id, tag });
-    }
-
-    None
-}
-
-fn extract_option(text: &str, key: &str) -> Option<String> {
-    let idx = text.find(key)?;
-    let rest = text[idx + key.len()..].trim();
-    if rest.starts_with('"') {
-        let end = rest[1..].find('"')?;
-        Some(rest[1..1 + end].to_string())
-    } else {
-        let end = rest
-            .find(|c: char| c == ' ' || c == '\t')
-            .unwrap_or(rest.len());
-        Some(rest[..end].to_string())
+    let (word, rest) = line.split_at(line.find(char::is_whitespace).unwrap_or(line.len()));
+    match word {
+        "commit" => {
+            let options = Options::read(rest, &["id", "msg", "tag", "type"])?;
+            Some(GitStatement::Commit {
+                id: options.get("id"),
+                tag: options.get("tag"),
+                commit_type: options.commit_type()?,
+            })
+        }
+        "branch" => {
+            let (name, rest) = branch_name(rest)?;
+            let order = Options::read(rest, &["order"])?.get("order");
+            Some(GitStatement::Branch {
+                name,
+                order: order.map(|order| order.parse()).transpose().ok()?,
+            })
+        }
+        "checkout" | "switch" => {
+            let (name, rest) = branch_name(rest)?;
+            line_ends(rest).then_some(GitStatement::Checkout(name))
+        }
+        "merge" => {
+            let (branch, rest) = branch_name(rest)?;
+            let options = Options::read(rest, &["id", "tag", "type"])?;
+            Some(GitStatement::Merge {
+                branch,
+                id: options.get("id"),
+                tag: options.get("tag"),
+                commit_type: options.commit_type()?,
+            })
+        }
+        "cherry-pick" => {
+            let options = Options::read(rest, &["id", "tag", "parent"])?;
+            Some(GitStatement::CherryPick {
+                id: options.get("id")?,
+                tag: options.get("tag"),
+            })
+        }
+        _ => None,
     }
 }
 
-fn extract_commit_type(text: &str) -> CommitType {
-    if text.contains("type: REVERSE") || text.contains("type:REVERSE") {
-        CommitType::Reverse
-    } else if text.contains("type: HIGHLIGHT") || text.contains("type:HIGHLIGHT") {
-        CommitType::Highlight
-    } else {
-        CommitType::Normal
+/// A word, or what stands between quotes, and what follows it.
+fn value(s: &str) -> Option<(&str, &str)> {
+    let s = s.trim_start();
+    for quote in ['"', '\''] {
+        if let Some(quoted) = s.strip_prefix(quote) {
+            return quoted.split_once(quote);
+        }
+    }
+    let (word, rest) = s.split_at(s.find(char::is_whitespace).unwrap_or(s.len()));
+    (!word.is_empty()).then_some((word, rest))
+}
+
+/// A branch's name, between quotes where it holds spaces, and what follows it.
+fn branch_name(s: &str) -> Option<(String, &str)> {
+    value(s).map(|(name, rest)| (name.to_string(), rest))
+}
+
+/// What follows a statement: `id: "a" tag: "b"`.
+struct Options<'l>(Vec<(&'l str, &'l str)>);
+
+impl<'l> Options<'l> {
+    /// Read them all, each a key of `keys`; words between quotes alone are the commit's message.
+    fn read(mut rest: &'l str, keys: &[&str]) -> Option<Self> {
+        let mut options = Vec::new();
+        while !line_ends(rest) {
+            rest = rest.trim_start();
+            let (key, after) = if rest.starts_with(['"', '\'']) {
+                ("msg", rest)
+            } else {
+                rest.split_once(':')?
+            };
+            let key = key.trim_end();
+            if !keys.contains(&key) {
+                return None;
+            }
+            let (value, after) = value(after)?;
+            options.push((key, value));
+            rest = after;
+        }
+        Some(Self(options))
+    }
+
+    fn get(&self, key: &str) -> Option<String> {
+        let option = self.0.iter().find(|(held, _)| *held == key);
+        option.map(|(_, value)| value.to_string())
+    }
+
+    fn commit_type(&self) -> Option<CommitType> {
+        match self.get("type").as_deref() {
+            None | Some("NORMAL") => Some(CommitType::Normal),
+            Some("REVERSE") => Some(CommitType::Reverse),
+            Some("HIGHLIGHT") => Some(CommitType::Highlight),
+            Some(_) => None,
+        }
     }
 }
 
 fn skip_horizontal_ws(input: &mut &str) {
     *input = input.trim_start_matches(|c: char| c == ' ' || c == '\t');
-}
-
-fn take_line<'i>(input: &mut &'i str) -> &'i str {
-    let end = input.find('\n').unwrap_or(input.len());
-    let line = input[..end].trim();
-    *input = if end < input.len() {
-        &input[end + 1..]
-    } else {
-        ""
-    };
-    line
 }
 
 #[cfg(test)]

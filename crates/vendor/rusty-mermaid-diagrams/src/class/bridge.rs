@@ -72,7 +72,8 @@ pub fn layout(diagram: &ClassDiagram) -> LayoutResult {
 pub fn layout_with_measurer(diagram: &ClassDiagram, measurer: &impl TextMeasure) -> LayoutResult {
     let style = TextStyle::default();
     let line_height = measurer.measure("X", &style).height;
-    let (mut graph, id_map, class_dims) = build_class_graph(diagram, measurer, &style, line_height);
+    let (mut graph, id_map, namespace_nids, class_dims) =
+        build_class_graph(diagram, measurer, &style, line_height);
 
     let config = DagreConfig {
         rankdir: diagram.direction,
@@ -89,7 +90,8 @@ pub fn layout_with_measurer(diagram: &ClassDiagram, measurer: &impl TextMeasure)
     let (classes, mut max_x, mut max_y) =
         extract_class_layouts(diagram, &graph, &id_map, &class_dims, &node_styles);
     let edges = extract_class_edges(diagram, &graph, &id_map, measurer, &style);
-    let (namespaces, ns_max_x, ns_max_y) = extract_namespace_layouts(diagram, &graph, &id_map);
+    let (namespaces, ns_max_x, ns_max_y) =
+        extract_namespace_layouts(diagram, &graph, &namespace_nids);
     max_x = max_x.max(ns_max_x);
     max_y = max_y.max(ns_max_y);
 
@@ -110,6 +112,7 @@ fn build_class_graph(
 ) -> (
     Graph<NodeLabel, EdgeLabel>,
     BTreeMap<String, NodeId>,
+    Vec<NodeId>,
     BTreeMap<String, ClassDims>,
 ) {
     let mut graph: Graph<NodeLabel, EdgeLabel> = Graph::new();
@@ -123,10 +126,11 @@ fn build_class_graph(
         class_dims.insert(class.id.clone(), dims);
     }
 
-    // Namespaces as compound nodes
+    // Namespaces as compound nodes, apart from the classes: one may have a class's name
+    let mut namespace_nids = Vec::new();
     for ns in &diagram.namespaces {
         let nid = graph.add_node(NodeLabel::new(0.0, 0.0));
-        id_map.insert(ns.id.clone(), nid);
+        namespace_nids.push(nid);
         for cid in &ns.class_ids {
             if let Some(&child_nid) = id_map.get(cid.as_str()) {
                 graph.set_parent(child_nid, nid);
@@ -150,7 +154,7 @@ fn build_class_graph(
         graph.add_edge(src, dst, label);
     }
 
-    (graph, id_map, class_dims)
+    (graph, id_map, namespace_nids, class_dims)
 }
 
 fn extract_class_layouts(
@@ -262,26 +266,24 @@ fn extract_class_edges(
 fn extract_namespace_layouts(
     diagram: &ClassDiagram,
     graph: &Graph<NodeLabel, EdgeLabel>,
-    id_map: &BTreeMap<String, NodeId>,
+    namespace_nids: &[NodeId],
 ) -> (Vec<NamespaceLayout>, f64, f64) {
     let mut namespaces = Vec::new();
     let mut max_x: f64 = 0.0;
     let mut max_y: f64 = 0.0;
 
-    for ns in &diagram.namespaces {
-        if let Some(&nid) = id_map.get(&ns.id) {
-            if let Some(n) = graph.node(nid) {
-                if n.width > 0.0 && n.height > 0.0 {
-                    namespaces.push(NamespaceLayout {
-                        id: ns.id.clone(),
-                        x: n.x,
-                        y: n.y,
-                        width: n.width,
-                        height: n.height,
-                    });
-                    max_x = max_x.max(n.x + n.width / 2.0);
-                    max_y = max_y.max(n.y + n.height / 2.0);
-                }
+    for (ns, &nid) in diagram.namespaces.iter().zip(namespace_nids) {
+        if let Some(n) = graph.node(nid) {
+            if n.width > 0.0 && n.height > 0.0 {
+                namespaces.push(NamespaceLayout {
+                    id: ns.id.clone(),
+                    x: n.x,
+                    y: n.y,
+                    width: n.width,
+                    height: n.height,
+                });
+                max_x = max_x.max(n.x + n.width / 2.0);
+                max_y = max_y.max(n.y + n.height / 2.0);
             }
         }
     }

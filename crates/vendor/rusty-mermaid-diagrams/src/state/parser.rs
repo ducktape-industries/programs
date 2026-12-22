@@ -1,4 +1,5 @@
-use winnow::combinator::{alt, opt};
+use winnow::ascii::Caseless;
+use winnow::combinator::alt;
 use winnow::prelude::*;
 use winnow::token::take_while;
 
@@ -6,7 +7,10 @@ use rusty_mermaid_core::Direction;
 
 use crate::common::error::{ParseError, ParseErrorKind};
 use crate::common::styling::{ClassDef, class_apply_body, class_def_body, style_stmt_body};
-use crate::common::tokens::{identifier, skip, unescape_unicode, ws};
+use crate::common::tokens::{
+    attempt, direction, ignored_line, keyword, quoted_string, read_or_stop, rest_of_line, skip,
+    style_class, unescape_unicode, ws,
+};
 
 use super::ir::*;
 
@@ -42,7 +46,13 @@ fn parse_state_diagram(input: &mut &str) -> ModalResult<StateDiagram> {
         style_stmts: Vec::new(),
         direction: Direction::TB,
     };
-    parse_body(input, &mut ctx, true)?;
+    loop {
+        skip.parse_next(input)?;
+        if input.is_empty() {
+            break;
+        }
+        read_or_stop(input, |input| try_parse_statement(input, &mut ctx, true))?;
+    }
 
     Ok(StateDiagram {
         states: ctx.states,
@@ -58,21 +68,8 @@ fn header(input: &mut &str) -> ModalResult<()> {
     alt(("stateDiagram-v2".void(), "stateDiagram".void())).parse_next(input)
 }
 
-/// Parse statements in the current scope (top-level or inside a composite state).
-fn parse_body(input: &mut &str, ctx: &mut ParseCtx, is_top_level: bool) -> ModalResult<()> {
-    loop {
-        skip.parse_next(input)?;
-        if input.is_empty() || input.starts_with('}') {
-            break;
-        }
-        if !try_parse_statement(input, ctx, is_top_level)? {
-            if !input.is_empty() {
-                *input = &input[1..];
-            }
-        }
-    }
-    Ok(())
-}
+/// Lines a drawing has no use for: they name clicks, the page's size and what mermaid itself hides.
+const IGNORED: [&str; 3] = ["click", "scale", "hide empty description"];
 
 /// Try to parse a single statement. Returns true if something was parsed.
 fn try_parse_statement(
@@ -80,157 +77,176 @@ fn try_parse_statement(
     ctx: &mut ParseCtx,
     update_direction: bool,
 ) -> ModalResult<bool> {
-    if input.starts_with("classDef") {
-        let checkpoint = *input;
-        *input = &input[8..];
-        if let Ok(cd) = class_def_body.parse_next(input) {
-            ctx.class_defs.push(cd);
-            return Ok(true);
-        }
-        *input = checkpoint;
+    if let Some(defs) = attempt(input, |input| {
+        keyword(input, "classDef")?;
+        class_def_body(input)
+    })? {
+        ctx.class_defs.extend(defs);
+        return Ok(true);
     }
 
-    if input.starts_with("style ") {
-        let checkpoint = *input;
-        *input = &input[5..];
-        if let Ok(ss) = style_stmt_body.parse_next(input) {
-            ctx.style_stmts.push(ss);
-            return Ok(true);
-        }
-        *input = checkpoint;
+    if let Some(style) = attempt(input, |input| {
+        keyword(input, "style")?;
+        style_stmt_body(input)
+    })? {
+        ctx.style_stmts.push(style);
+        return Ok(true);
     }
 
-    if input.starts_with("class ") {
-        let checkpoint = *input;
-        *input = &input[5..];
-        if let Ok(ca) = class_apply_body.parse_next(input) {
-            for id in &ca.ids {
-                if let Some(s) = ctx.states.iter_mut().find(|s| s.id == *id) {
-                    s.classes.push(ca.class_name.clone());
-                }
+    if let Some(applied) = attempt(input, |input| {
+        keyword(input, "class")?;
+        class_apply_body(input)
+    })? {
+        for id in &applied.ids {
+            if let Some(s) = ctx.states.iter_mut().find(|s| s.id == *id) {
+                s.classes.push(applied.class_name.clone());
             }
-            return Ok(true);
         }
-        *input = checkpoint;
+        return Ok(true);
     }
 
-    if let Some(dir) = opt(parse_direction_stmt).parse_next(input)? {
+    if let Some(dir) = attempt(input, parse_direction_stmt)? {
         if update_direction {
             ctx.direction = dir;
         }
         return Ok(true);
     }
 
-    if let Some(note) = opt(parse_note).parse_next(input)? {
+    if let Some(note) = attempt(input, parse_note)? {
         ctx.notes.push(note);
         return Ok(true);
     }
 
-    {
-        let checkpoint = *input;
-        if let Ok(node) = parse_composite_state(input, ctx) {
-            upsert_state_full(&mut ctx.states, node);
-            return Ok(true);
-        }
-        *input = checkpoint;
-    }
-
-    if let Some(node) = opt(parse_state_decl).parse_next(input)? {
+    if let Some(node) = attempt(input, |input| parse_composite_state(input, ctx))? {
         upsert_state_full(&mut ctx.states, node);
         return Ok(true);
     }
 
-    if let Some(trans) = opt(parse_transition).parse_next(input)? {
-        ensure_state(&mut ctx.states, &trans.src);
-        ensure_state(&mut ctx.states, &trans.dst);
+    if let Some(node) = attempt(input, parse_state_decl)? {
+        match node.kind {
+            StateKind::Normal => upsert_state(&mut ctx.states, node),
+            _ => upsert_state_full(&mut ctx.states, node),
+        }
+        return Ok(true);
+    }
+
+    if let Some((trans, ends)) = attempt(input, parse_transition)? {
+        for end in ends {
+            upsert_state(&mut ctx.states, end);
+        }
         ctx.transitions.push(trans);
         return Ok(true);
     }
 
-    if let Some(node) = opt(parse_state_label).parse_next(input)? {
+    if let Some(node) = attempt(input, parse_state_label)? {
         upsert_state(&mut ctx.states, node);
         return Ok(true);
     }
 
-    Ok(false)
-}
+    if input.starts_with('#') {
+        rest_of_line(input);
+        return Ok(true);
+    }
+    if attempt(input, |input| ignored_line(input, &IGNORED))?.is_some()
+        || attempt(input, parse_floating_note)?.is_some()
+    {
+        return Ok(true);
+    }
 
-/// Ensure a state exists in the list (auto-create from transitions).
-fn ensure_state(states: &mut Vec<StateNode>, id: &str) {
-    if id == "[*]" {
-        return; // pseudo-states don't need explicit nodes
-    }
-    if !states.iter().any(|s| s.id == id) {
-        states.push(StateNode::new(id, StateKind::Normal));
-    }
+    // A state named alone: mermaid reads several on one line too
+    let node = state_ref(input)?;
+    upsert_state(&mut ctx.states, node);
+    Ok(true)
 }
 
 /// Replace an existing placeholder state with a fully-defined one (composite, stereotype),
-/// or insert if new. This upgrades auto-created Normal states from transitions.
+/// or insert if new. This upgrades auto-created Normal states from transitions, and keeps the
+/// label `state "Label" as Name` gave it before `state Name {` opened it.
 fn upsert_state_full(states: &mut Vec<StateNode>, node: StateNode) {
     if let Some(existing) = states.iter_mut().find(|s| s.id == node.id) {
-        *existing = node;
+        let label = node.label.or_else(|| existing.label.take());
+        let mut classes = std::mem::take(&mut existing.classes);
+        classes.extend(node.classes);
+        *existing = StateNode {
+            id: node.id,
+            label,
+            kind: node.kind,
+            classes,
+        };
     } else {
         states.push(node);
     }
 }
 
-/// Insert or update a state (e.g., when a label is assigned after first reference).
+/// Insert or update a state (e.g., when a label is assigned after first reference). The `[*]`
+/// pseudo-states need no node.
 fn upsert_state(states: &mut Vec<StateNode>, node: StateNode) {
+    if node.id == "[*]" {
+        return;
+    }
     if let Some(existing) = states.iter_mut().find(|s| s.id == node.id) {
         if node.label.is_some() {
             existing.label = node.label;
         }
+        existing.classes.extend(node.classes);
     } else {
         states.push(node);
     }
 }
 
-/// Parse a state ID — either `[*]` or an identifier.
+/// Parse a state ID, as mermaid reads one: any run of letters but the ones that start another
+/// token. `[*]` is one too.
 fn state_id<'i>(input: &mut &'i str) -> ModalResult<&'i str> {
-    alt(("[*]", identifier)).parse_next(input)
+    take_while(1.., |c: char| {
+        !c.is_whitespace() && !":-{};<>\"".contains(c)
+    })
+    .parse_next(input)
+}
+
+/// Parse a state's name where it stands in a statement: `Name` or `Name:::class`.
+fn state_ref(input: &mut &str) -> ModalResult<StateNode> {
+    let mut node = StateNode::new(state_id(input)?, StateKind::Normal);
+    if let Some(class) = attempt(input, style_class)? {
+        node.classes.push(class.to_string());
+    }
+    Ok(node)
 }
 
 /// Parse `direction LR` / `direction TB` etc.
 fn parse_direction_stmt(input: &mut &str) -> ModalResult<Direction> {
-    ("direction", ws, parse_direction_keyword)
-        .map(|(_, _, d)| d)
-        .parse_next(input)
+    keyword(input, "direction")?;
+    ws.parse_next(input)?;
+    direction(input)
 }
 
-fn parse_direction_keyword(input: &mut &str) -> ModalResult<Direction> {
-    alt((
-        "TB".value(Direction::TB),
-        "TD".value(Direction::TB),
-        "BT".value(Direction::BT),
-        "LR".value(Direction::LR),
-        "RL".value(Direction::RL),
-    ))
-    .parse_next(input)
+/// Parse `note "text" as Name`, a note mermaid reads and draws nowhere.
+fn parse_floating_note(input: &mut &str) -> ModalResult<()> {
+    keyword(input, "note")?;
+    (ws, quoted_string, ws, "as", ws, state_id)
+        .void()
+        .parse_next(input)
 }
 
 /// Parse `note right of StateId : text` or `note left of StateId : text`.
 /// Also handles multi-line notes: `note right of StateId\n  text\nend note`.
 fn parse_note(input: &mut &str) -> ModalResult<StateNote> {
-    "note".parse_next(input)?;
+    keyword(input, "note")?;
     ws.parse_next(input)?;
     let position = alt((
-        "right".value(NotePosition::Right),
-        "left".value(NotePosition::Left),
+        Caseless("right").value(NotePosition::Right),
+        Caseless("left").value(NotePosition::Left),
     ))
     .parse_next(input)?;
     ws.parse_next(input)?;
-    "of".parse_next(input)?;
+    Caseless("of").parse_next(input)?;
     ws.parse_next(input)?;
     let state_id = state_id.parse_next(input)?;
     ws.parse_next(input)?;
 
     // Inline note: `: text`
     // Multi-line note: newline ... end note
-    let text = if opt(":").parse_next(input)?.is_some() {
-        ws.parse_next(input)?;
-        let t = take_while(1.., |c: char| c != '\n' && c != '\r').parse_next(input)?;
-        t.trim().to_string()
+    let text = if attempt(input, |input| ":".parse_next(input))?.is_some() {
+        rest_of_line(input).to_string()
     } else {
         // Multi-line: consume until "end note"
         parse_multiline_note_body(input)?
@@ -264,25 +280,26 @@ fn parse_multiline_note_body(input: &mut &str) -> ModalResult<String> {
     Ok(lines.join("\n"))
 }
 
+/// Parse `state "Label" as Name` or `state Name`, the start of every declaration.
+fn parse_state_head(input: &mut &str) -> ModalResult<StateNode> {
+    keyword(input, "state")?;
+    ws.parse_next(input)?;
+    let label = if input.starts_with('"') {
+        let label = quoted_string(input)?;
+        ws.parse_next(input)?;
+        keyword(input, "as")?;
+        ws.parse_next(input)?;
+        Some(unescape_unicode(label))
+    } else {
+        None
+    };
+    let node = state_ref(input)?;
+    Ok(StateNode { label, ..node })
+}
+
 /// Parse `state "Label" as Name {` or `state Name {`.
 fn parse_composite_state(input: &mut &str, outer_ctx: &mut ParseCtx) -> ModalResult<StateNode> {
-    "state".parse_next(input)?;
-    ws.parse_next(input)?;
-
-    let (label, id) = if input.starts_with('"') {
-        '"'.parse_next(input)?;
-        let label = take_while(1.., |c: char| c != '"').parse_next(input)?;
-        '"'.parse_next(input)?;
-        ws.parse_next(input)?;
-        "as".parse_next(input)?;
-        ws.parse_next(input)?;
-        let id = identifier.parse_next(input)?;
-        (Some(unescape_unicode(label)), id.to_string())
-    } else {
-        let id = identifier.parse_next(input)?;
-        (None, id.to_string())
-    };
-
+    let head = parse_state_head(input)?;
     ws.parse_next(input)?;
     '{'.parse_next(input)?;
 
@@ -307,7 +324,7 @@ fn parse_composite_state(input: &mut &str, outer_ctx: &mut ParseCtx) -> ModalRes
         if input.is_empty() {
             break;
         }
-        if opt('}').parse_next(input)?.is_some() {
+        if attempt(input, |input| '}'.parse_next(input))?.is_some() {
             break;
         }
 
@@ -322,7 +339,7 @@ fn parse_composite_state(input: &mut &str, outer_ctx: &mut ParseCtx) -> ModalRes
             continue;
         }
 
-        if let Some(dir) = opt(parse_direction_stmt).parse_next(input)? {
+        if let Some(dir) = attempt(input, parse_direction_stmt)? {
             composite_direction = Some(dir);
             continue;
         }
@@ -330,9 +347,9 @@ fn parse_composite_state(input: &mut &str, outer_ctx: &mut ParseCtx) -> ModalRes
         // Parse into region buffers via inner ctx
         inner_ctx.states = std::mem::take(&mut region_children);
         inner_ctx.transitions = std::mem::take(&mut region_trans);
-        if !try_parse_statement(input, &mut inner_ctx, false)? && !input.is_empty() {
-            *input = &input[1..];
-        }
+        read_or_stop(input, |input| {
+            try_parse_statement(input, &mut inner_ctx, false)
+        })?;
         region_children = std::mem::take(&mut inner_ctx.states);
         region_trans = std::mem::take(&mut inner_ctx.transitions);
     }
@@ -362,92 +379,69 @@ fn parse_composite_state(input: &mut &str, outer_ctx: &mut ParseCtx) -> ModalRes
         notes = inner_ctx.notes;
     }
 
-    let node = StateNode {
-        label,
-        ..StateNode::new(
-            id,
-            StateKind::Composite {
-                direction: composite_direction,
-                children,
-                transitions: trans,
-                notes,
-                regions,
-            },
-        )
-    };
-    Ok(node)
+    Ok(StateNode {
+        kind: StateKind::Composite {
+            direction: composite_direction,
+            children,
+            transitions: trans,
+            notes,
+            regions,
+        },
+        ..head
+    })
 }
 
-/// Parse `state Name <<fork>>`, `state Name <<join>>`, `state Name <<choice>>`.
+/// Parse `state Name`, `state "Label" as Name`, `state Name : description`, or a declaration with
+/// a stereotype: `state Name <<fork>>`, `state Name [[fork]]`.
 fn parse_state_decl(input: &mut &str) -> ModalResult<StateNode> {
-    "state".parse_next(input)?;
+    let mut node = parse_state_head(input)?;
     ws.parse_next(input)?;
 
-    // Optional quoted label + "as"
-    let (label, id) = if input.starts_with('"') {
-        '"'.parse_next(input)?;
-        let label = take_while(1.., |c: char| c != '"').parse_next(input)?;
-        '"'.parse_next(input)?;
-        ws.parse_next(input)?;
-        "as".parse_next(input)?;
-        ws.parse_next(input)?;
-        let id = identifier.parse_next(input)?;
-        (Some(unescape_unicode(label)), id.to_string())
-    } else {
-        let id = identifier.parse_next(input)?;
-        (None, id.to_string())
-    };
-
-    ws.parse_next(input)?;
-
-    let kind = alt((
-        "<<fork>>".value(StateKind::Fork),
-        "<<join>>".value(StateKind::Join),
-        "<<choice>>".value(StateKind::Choice),
-        "<<history>>".value(StateKind::History),
-    ))
-    .parse_next(input)?;
-
-    let node = StateNode {
-        label,
-        ..StateNode::new(id, kind)
-    };
+    if let Some(kind) = attempt(input, |input| {
+        alt((
+            alt(("<<fork>>", "[[fork]]")).value(StateKind::Fork),
+            alt(("<<join>>", "[[join]]")).value(StateKind::Join),
+            alt(("<<choice>>", "[[choice]]")).value(StateKind::Choice),
+            "<<history>>".value(StateKind::History),
+        ))
+        .parse_next(input)
+    })? {
+        node.kind = kind;
+    } else if let Some(label) = attempt(input, parse_description)? {
+        node.label = Some(label);
+    }
     Ok(node)
 }
 
 /// Parse `Name : description`.
 fn parse_state_label(input: &mut &str) -> ModalResult<StateNode> {
-    let id = identifier.parse_next(input)?;
-    ws.parse_next(input)?;
-    ':'.parse_next(input)?;
-    ws.parse_next(input)?;
-    let label = take_while(1.., |c: char| c != '\n' && c != '\r').parse_next(input)?;
-    Ok(StateNode::new(id, StateKind::Normal).with_label(unescape_unicode(label.trim())))
+    let node = state_ref(input)?;
+    let label = parse_description(input)?;
+    Ok(node.with_label(label))
 }
 
-/// Parse `A --> B` or `A --> B : label`.
-fn parse_transition(input: &mut &str) -> ModalResult<StateTransition> {
-    let src = state_id.parse_next(input)?;
+/// Parse `A --> B` or `A --> B : label`, and the two states it names.
+fn parse_transition(input: &mut &str) -> ModalResult<(StateTransition, [StateNode; 2])> {
+    let src = state_ref(input)?;
     ws.parse_next(input)?;
     "-->".parse_next(input)?;
     ws.parse_next(input)?;
-    let dst = state_id.parse_next(input)?;
+    let dst = state_ref(input)?;
+    let label = attempt(input, parse_description)?;
 
-    let label = opt(parse_transition_label).parse_next(input)?;
-
-    Ok(StateTransition {
-        src: src.to_string(),
-        dst: dst.to_string(),
-        label: label.map(unescape_unicode),
-    })
+    let transition = StateTransition {
+        src: src.id.clone(),
+        dst: dst.id.clone(),
+        label: label.filter(|label| !label.is_empty()),
+    };
+    Ok((transition, [src, dst]))
 }
 
-fn parse_transition_label<'i>(input: &mut &'i str) -> ModalResult<&'i str> {
+/// Parse `: text`, to the end of the line.
+fn parse_description(input: &mut &str) -> ModalResult<String> {
     ws.parse_next(input)?;
     ':'.parse_next(input)?;
-    ws.parse_next(input)?;
-    let label = take_while(1.., |c: char| c != '\n' && c != '\r').parse_next(input)?;
-    Ok(label.trim())
+    Ok(unescape_unicode(rest_of_line(input)))
 }
 
 #[cfg(test)]

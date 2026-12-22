@@ -431,8 +431,8 @@ fn resolve_tasks(chart: &GanttChart) -> Vec<ResolvedTask> {
             };
 
             let end = match &task.end {
-                TaskEnd::Date(d) => parse_date_to_day(d, &chart.date_format),
-                TaskEnd::Duration(dur) => start + parse_duration(dur),
+                TaskEnd::Date(d) => parser::read_day(d, &chart.date_format).unwrap_or(start),
+                TaskEnd::Duration(dur) => start.saturating_add(parse_duration(dur)),
                 TaskEnd::Auto => start + 1,
             };
 
@@ -448,18 +448,9 @@ fn resolve_tasks(chart: &GanttChart) -> Vec<ResolvedTask> {
     resolved
 }
 
-/// Convert YYYY-MM-DD to a day number. Uses 0-indexed day-of-month internally.
-fn parse_date_to_day(date: &str, _format: &str) -> i32 {
-    let parts: Vec<&str> = date.split('-').collect();
-    if parts.len() >= 3 {
-        let y: i32 = parts[0].parse().unwrap_or(2024);
-        let m: i32 = parts[1].parse().unwrap_or(1);
-        let d: i32 = parts[2].parse().unwrap_or(1);
-        // Approximate: each month = 30 days, day is 0-indexed for consistency
-        (y - 2000) * 365 + (m - 1) * 30 + (d - 1)
-    } else {
-        0
-    }
+/// Convert a date to a day number.
+fn parse_date_to_day(date: &str, format: &str) -> i32 {
+    parser::read_day(date, format).unwrap_or(0)
 }
 
 fn parse_duration(dur: &str) -> i32 {
@@ -468,11 +459,11 @@ fn parse_duration(dur: &str) -> i32 {
         return 1;
     }
     let unit = s.chars().last().unwrap_or('d');
-    let num: i32 = s[..s.len() - 1].parse().unwrap_or(1);
+    let num: i32 = s.strip_suffix(unit).unwrap_or(s).parse().unwrap_or(1);
     match unit {
         'd' => num,
-        'w' => num * 7,
-        'h' => (num + 23) / 24,
+        'w' => num.saturating_mul(7),
+        'h' => num.saturating_add(23) / 24,
         'm' => 1,
         _ => num,
     }

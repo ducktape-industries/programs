@@ -1,4 +1,5 @@
 /// Block diagram: grid-based layout with shapes and edges.
+use rusty_mermaid_core::MarkerType;
 
 #[derive(Debug, Clone)]
 pub struct BlockDiagram {
@@ -34,6 +35,7 @@ pub struct BlockEdge {
     pub to: String,
     pub label: Option<String>,
     pub style: EdgeStyle,
+    pub head: Option<MarkerType>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

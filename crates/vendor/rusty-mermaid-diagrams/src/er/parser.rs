@@ -1,12 +1,15 @@
-use winnow::combinator::{alt, opt};
+use winnow::combinator::{delimited, opt};
 use winnow::prelude::*;
 use winnow::token::take_while;
 
 use rusty_mermaid_core::Direction;
 
 use crate::common::error::{ParseError, ParseErrorKind};
-use crate::common::styling::{class_def_body, style_stmt_body};
-use crate::common::tokens::{identifier, skip, ws};
+use crate::common::styling::{class_apply_body, class_def_body, style_stmt_body};
+use crate::common::tokens::{
+    at_end, attempt, direction, ignored_line, keyword, quoted_string, read_or_stop, rest_of_line,
+    skip, style_class, unclosed, unfit, ws,
+};
 
 use super::ir::*;
 
@@ -35,201 +38,185 @@ fn parse_statements(input: &mut &str, diagram: &mut ErDiagram) -> ModalResult<()
         if input.is_empty() {
             break;
         }
-        if !try_parse_statement(input, diagram)? {
-            if !input.is_empty() {
-                *input = &input[1..];
-            }
-        }
+        read_or_stop(input, |input| try_parse_statement(input, diagram))?;
     }
     Ok(())
 }
 
 fn try_parse_statement(input: &mut &str, diagram: &mut ErDiagram) -> ModalResult<bool> {
-    // classDef
-    if input.starts_with("classDef") {
-        let cp = *input;
-        *input = &input[8..];
-        if let Ok(cd) = class_def_body.parse_next(input) {
-            diagram.class_defs.push(cd);
-            return Ok(true);
-        }
-        *input = cp;
+    if let Some(defs) = attempt(input, |input| {
+        keyword(input, "classDef")?;
+        class_def_body(input)
+    })? {
+        diagram.class_defs.extend(defs);
+        return Ok(true);
     }
 
-    // style statement
-    if input.starts_with("style ") {
-        let cp = *input;
-        *input = &input[5..];
-        if let Ok(ss) = style_stmt_body.parse_next(input) {
-            diagram.style_stmts.push(ss);
-            return Ok(true);
-        }
-        *input = cp;
+    if let Some(style) = attempt(input, |input| {
+        keyword(input, "style")?;
+        style_stmt_body(input)
+    })? {
+        diagram.style_stmts.push(style);
+        return Ok(true);
     }
 
-    // direction
-    if input.starts_with("direction") {
-        let cp = *input;
-        *input = &input[9..];
-        if let Ok(_) = ws.parse_next(input) {
-            if let Ok(dir) = parse_direction(input) {
-                diagram.direction = dir;
-                return Ok(true);
-            }
-        }
-        *input = cp;
-    }
-
-    // Try relationship first (entity CARD -- CARD entity : label)
-    {
-        let cp = *input;
-        if let Ok(rel) = parse_relationship(input) {
-            ensure_entity(&mut diagram.entities, &rel.entity_a);
-            ensure_entity(&mut diagram.entities, &rel.entity_b);
-            diagram.relationships.push(rel);
-            return Ok(true);
-        }
-        *input = cp;
-    }
-
-    // Entity with attributes: ENTITY { ... }
-    {
-        let cp = *input;
-        if let Ok(entity) = parse_entity_block(input) {
+    if let Some(applied) = attempt(input, |input| {
+        keyword(input, "class")?;
+        class_apply_body(input)
+    })? {
+        for id in applied.ids {
+            let mut entity = Entity::new(id);
+            entity.css_classes.push(applied.class_name.clone());
             upsert_entity(&mut diagram.entities, entity);
-            return Ok(true);
         }
-        *input = cp;
+        return Ok(true);
     }
 
-    // Bare entity name (just declares it exists)
-    {
-        let cp = *input;
-        if let Ok(id) = entity_identifier(input) {
-            // Check it's followed by newline/EOF (not a relationship)
-            let rest_trimmed = input.trim_start_matches(|c: char| c == ' ' || c == '\t');
-            if rest_trimmed.is_empty()
-                || rest_trimmed.starts_with('\n')
-                || rest_trimmed.starts_with("%%")
-            {
-                ensure_entity(&mut diagram.entities, id);
-                return Ok(true);
-            }
-        }
-        *input = cp;
+    if let Some(dir) = attempt(input, |input| {
+        keyword(input, "direction")?;
+        ws.parse_next(input)?;
+        direction(input)
+    })? {
+        diagram.direction = dir;
+        return Ok(true);
     }
 
-    Ok(false)
+    // Relationship first (entity CARD -- CARD entity : label)
+    if let Some((rel, ends)) = attempt(input, parse_relationship)? {
+        for end in ends {
+            upsert_entity(&mut diagram.entities, end);
+        }
+        diagram.relationships.push(rel);
+        return Ok(true);
+    }
+
+    if let Some(entity) = attempt(input, parse_entity)? {
+        upsert_entity(&mut diagram.entities, entity);
+        return Ok(true);
+    }
+
+    Ok(attempt(input, |input| ignored_line(input, &["title"]))?.is_some())
 }
 
 // ── Entity block ──
 
-fn parse_entity_block(input: &mut &str) -> ModalResult<Entity> {
-    let id = entity_identifier(input)?;
-    let mut entity = Entity::new(id);
+/// Parse `ENTITY`, `ENTITY[Display Name]` or `ENTITY:::class`, with or without its attributes in
+/// `{ … }`.
+fn parse_entity(input: &mut &str) -> ModalResult<Entity> {
+    let mut entity = Entity::new(entity_identifier(input)?);
 
-    // Optional alias: [Display Name]
     skip_horizontal_ws(input);
     if input.starts_with('[') {
         *input = &input[1..];
         let alias = take_while(0.., |c: char| c != ']').parse_next(input)?;
         ']'.parse_next(input)?;
-        entity.alias = Some(alias.to_string());
-    }
-
-    // Optional :::cssClass
-    skip_horizontal_ws(input);
-    if input.starts_with(":::") {
-        *input = &input[3..];
-        let cls = identifier.parse_next(input)?;
-        entity.css_classes.push(cls.to_string());
+        entity.alias = Some(strip_quotes(alias));
     }
 
     skip_horizontal_ws(input);
-    '{'.parse_next(input)?;
+    if let Some(class) = attempt(input, style_class)? {
+        entity.css_classes.push(class.to_string());
+    }
 
-    // Parse attributes
+    skip_horizontal_ws(input);
+    if !input.starts_with('{') {
+        return if at_end(input) { Ok(entity) } else { unfit() };
+    }
+    *input = &input[1..];
+
+    let opened = *input;
+
+    // Attributes, each on its own line or several on one
     loop {
         skip.parse_next(input)?;
-        if input.is_empty() || input.starts_with('}') {
-            break;
+        if input.is_empty() {
+            return unclosed(input, opened);
         }
-        if let Some(attr) = parse_attribute(input) {
-            entity.attributes.push(attr);
-        } else {
-            skip_to_eol(input);
+        if opt('}').parse_next(input)?.is_some() {
+            return Ok(entity);
         }
+        read_or_stop(input, |input| {
+            entity.attributes.push(parse_attribute(input)?);
+            while !at_end(input) {
+                let next = parse_attribute(input)?;
+                if next.name.is_empty() {
+                    return Ok(false);
+                }
+                entity.attributes.push(next);
+            }
+            Ok(true)
+        })?;
     }
-    opt('}').parse_next(input)?;
-
-    Ok(entity)
 }
 
-fn parse_attribute(input: &mut &str) -> Option<Attribute> {
-    let line = take_line(input);
-    let line = line.trim();
-    if line.is_empty() {
-        return None;
-    }
-
-    let mut parts = line.splitn(2, |c: char| c == ' ' || c == '\t');
-    let attr_type = parts.next()?.trim().to_string();
-    let rest = parts.next().unwrap_or("").trim();
-
-    if rest.is_empty() {
-        return Some(Attribute {
-            attr_type,
-            name: String::new(),
-            keys: Vec::new(),
-            comment: None,
-        });
-    }
-
-    // Parse: name [PK[,FK[,UK]]] ["comment"]
-    let mut tokens: Vec<&str> = Vec::new();
-    // Extract quoted comment first
-    let (main_part, cmt) = if let Some(q_start) = rest.find('"') {
-        let after = &rest[q_start + 1..];
-        if let Some(q_end) = after.find('"') {
-            let comment = Some(after[..q_end].to_string());
-            (rest[..q_start].trim(), comment)
-        } else {
-            (rest, None)
-        }
+/// Parse `type name PK, FK "comment"`: all but the type may be left out.
+fn parse_attribute(input: &mut &str) -> ModalResult<Attribute> {
+    skip_horizontal_ws(input);
+    let attr_type = attribute_word(input)?.to_string();
+    skip_horizontal_ws(input);
+    let name = if at_end(input) {
+        ""
     } else {
-        (rest, None)
+        attempt(input, attribute_word)?.unwrap_or_default()
     };
 
-    tokens.extend(main_part.split_whitespace());
-
-    let name = tokens.first().map(|s| s.to_string()).unwrap_or_default();
-
-    // Parse keys from remaining tokens
     let mut keys = Vec::new();
-    for token in &tokens[1..] {
-        for part in token.split(',') {
-            let part = part.trim();
-            match part {
-                "PK" => keys.push(KeyType::PrimaryKey),
-                "FK" => keys.push(KeyType::ForeignKey),
-                "UK" => keys.push(KeyType::UniqueKey),
-                _ => {}
-            }
+    skip_horizontal_ws(input);
+    while let Some(key) = attempt(input, parse_key)? {
+        keys.push(key);
+        skip_horizontal_ws(input);
+        if opt(',').parse_next(input)?.is_none() {
+            break;
+        }
+        skip_horizontal_ws(input);
+        if attempt(&mut { *input }, parse_key)?.is_none() {
+            return unfit();
         }
     }
 
-    Some(Attribute {
+    let comment = if input.starts_with('"') {
+        Some(quoted_string(input)?.to_string())
+    } else {
+        None
+    };
+    Ok(Attribute {
         attr_type,
-        name,
+        name: name.to_string(),
         keys,
-        comment: cmt,
+        comment,
     })
+}
+
+fn attribute_word<'i>(input: &mut &'i str) -> ModalResult<&'i str> {
+    take_while(1.., |c: char| !c.is_whitespace() && !"{}\"".contains(c)).parse_next(input)
+}
+
+fn parse_key(input: &mut &str) -> ModalResult<KeyType> {
+    for (word, key) in [
+        ("PK", KeyType::PrimaryKey),
+        ("FK", KeyType::ForeignKey),
+        ("UK", KeyType::UniqueKey),
+    ] {
+        if attempt(input, |input| keyword(input, word))?.is_some() {
+            return Ok(key);
+        }
+    }
+    unfit()
 }
 
 // ── Relationship ──
 
-fn parse_relationship(input: &mut &str) -> ModalResult<ErRelation> {
-    let entity_a = entity_identifier(input)?;
+/// The entity at one end of a relationship: `ENTITY` or `ENTITY:::class`.
+fn parse_end(input: &mut &str) -> ModalResult<Entity> {
+    let mut entity = Entity::new(entity_identifier(input)?);
+    if let Some(class) = attempt(input, style_class)? {
+        entity.css_classes.push(class.to_string());
+    }
+    Ok(entity)
+}
+
+fn parse_relationship(input: &mut &str) -> ModalResult<(ErRelation, [Entity; 2])> {
+    let entity_a = parse_end(input)?;
     skip_horizontal_ws(input);
 
     let cardinality_a = parse_cardinality_left(input)?;
@@ -237,14 +224,14 @@ fn parse_relationship(input: &mut &str) -> ModalResult<ErRelation> {
     let cardinality_b = parse_cardinality_right(input)?;
 
     skip_horizontal_ws(input);
-    let entity_b = entity_identifier(input)?;
+    let entity_b = parse_end(input)?;
 
     // Optional label after colon
     skip_horizontal_ws(input);
     let label = if input.starts_with(':') {
         *input = &input[1..];
         skip_horizontal_ws(input);
-        let text = take_to_eol(input);
+        let text = rest_of_line(input);
         if text.is_empty() {
             None
         } else {
@@ -254,14 +241,15 @@ fn parse_relationship(input: &mut &str) -> ModalResult<ErRelation> {
         None
     };
 
-    Ok(ErRelation {
-        entity_a: entity_a.to_string(),
-        entity_b: entity_b.to_string(),
+    let relation = ErRelation {
+        entity_a: entity_a.id.clone(),
+        entity_b: entity_b.id.clone(),
         cardinality_a,
         cardinality_b,
         identification,
         label,
-    })
+    };
+    Ok((relation, [entity_a, entity_b]))
 }
 
 fn parse_cardinality_left(input: &mut &str) -> ModalResult<Cardinality> {
@@ -269,7 +257,7 @@ fn parse_cardinality_left(input: &mut &str) -> ModalResult<Cardinality> {
     if let Some(card) = try_text_cardinality(input) {
         return Ok(card);
     }
-    // Symbol syntax (left side): }|, }o, ||, o|
+    // Symbol syntax (left side): }|, }o, ||, |o, o|
     if input.starts_with("}|") {
         *input = &input[2..];
         Ok(Cardinality::OneOrMore)
@@ -279,7 +267,7 @@ fn parse_cardinality_left(input: &mut &str) -> ModalResult<Cardinality> {
     } else if input.starts_with("||") {
         *input = &input[2..];
         Ok(Cardinality::ExactlyOne)
-    } else if input.starts_with("o|") {
+    } else if input.starts_with("|o") || input.starts_with("o|") {
         *input = &input[2..];
         Ok(Cardinality::ZeroOrOne)
     } else {
@@ -327,8 +315,10 @@ fn try_text_cardinality(input: &mut &str) -> Option<Cardinality> {
         ("many(1)", Cardinality::OneOrMore),
         ("many(0)", Cardinality::ZeroOrMore),
         ("many", Cardinality::ZeroOrMore),
+        ("one", Cardinality::ExactlyOne),
         ("1+", Cardinality::OneOrMore),
         ("0+", Cardinality::ZeroOrMore),
+        ("1", Cardinality::ExactlyOne),
     ] {
         if trimmed.starts_with(prefix) {
             let after = &trimmed[prefix.len()..];
@@ -371,64 +361,27 @@ fn parse_identification(input: &mut &str) -> ModalResult<Identification> {
     }
 }
 
-// ── Direction ──
-
-fn parse_direction(input: &mut &str) -> ModalResult<Direction> {
-    alt((
-        "TB".value(Direction::TB),
-        "TD".value(Direction::TB),
-        "BT".value(Direction::BT),
-        "LR".value(Direction::LR),
-        "RL".value(Direction::RL),
-    ))
-    .parse_next(input)
-}
-
 // ── Helpers ──
 
+/// Parse an entity's name as mermaid reads one: word characters, `-`, `*` and any letter past
+/// ASCII, or anything between quotes.
 fn entity_identifier<'i>(input: &mut &'i str) -> ModalResult<&'i str> {
-    take_while(1.., |c: char| c.is_alphanumeric() || c == '_' || c == '-').parse_next(input)
+    if input.starts_with('"') {
+        return delimited('"', take_while(1.., |c: char| c != '"' && c != '\n'), '"')
+            .parse_next(input);
+    }
+    take_while(1.., |c: char| {
+        c.is_ascii_alphanumeric() || "_-*".contains(c) || (!c.is_ascii() && !c.is_whitespace())
+    })
+    .parse_next(input)
 }
 
 fn skip_horizontal_ws(input: &mut &str) {
     *input = input.trim_start_matches(|c: char| c == ' ' || c == '\t');
 }
 
-fn take_to_eol<'i>(input: &mut &'i str) -> &'i str {
-    let end = input.find('\n').unwrap_or(input.len());
-    let line = &input[..end];
-    *input = &input[end..];
-    line.trim()
-}
-
-fn take_line<'i>(input: &mut &'i str) -> &'i str {
-    let end = input.find('\n').unwrap_or(input.len());
-    let line = input[..end].trim();
-    *input = if end < input.len() {
-        &input[end + 1..]
-    } else {
-        ""
-    };
-    line
-}
-
-fn skip_to_eol(input: &mut &str) {
-    let end = input.find('\n').unwrap_or(input.len());
-    *input = if end < input.len() {
-        &input[end + 1..]
-    } else {
-        ""
-    };
-}
-
 fn strip_quotes(s: &str) -> String {
     s.trim_matches('"').to_string()
-}
-
-fn ensure_entity(entities: &mut Vec<Entity>, id: &str) {
-    if !entities.iter().any(|e| e.id == id) {
-        entities.push(Entity::new(id));
-    }
 }
 
 fn upsert_entity(entities: &mut Vec<Entity>, entity: Entity) {

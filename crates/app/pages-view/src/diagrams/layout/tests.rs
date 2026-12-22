@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "tests/korean.rs"]
+mod korean;
+
 const EXAMPLES: &[(&str, &str)] = &[
     (
         "flowchart",
@@ -94,7 +97,8 @@ const EXAMPLES: &[(&str, &str)] = &[
 fn told_sizes(runs: &[Run], sizes: &mut Sizes) {
     for run in runs {
         let lines = run.text.split('\n').count() as f32;
-        let widest = run.text.split('\n').map(str::len).max().unwrap_or(0) as f32;
+        let letters = run.text.split('\n').map(|line| line.chars().count());
+        let widest = letters.max().unwrap_or(0) as f32;
         sizes.insert(
             run.clone(),
             TextSize {
@@ -102,6 +106,18 @@ fn told_sizes(runs: &[Run], sizes: &mut Sizes) {
                 height: lines * f32::from_bits(run.size_bits) * 1.6,
             },
         );
+    }
+}
+
+fn measured(source: &str) -> Laid {
+    let theme = mermaid::Theme::light();
+    let mut sizes = Sizes::new();
+    match lay_out(source, &theme, &sizes) {
+        Laid::Missing(runs) => {
+            told_sizes(&runs, &mut sizes);
+            lay_out(source, &theme, &sizes)
+        }
+        laid => laid,
     }
 }
 

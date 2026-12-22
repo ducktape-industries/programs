@@ -1,5 +1,5 @@
 use crate::common::error::{ParseError, ParseErrorKind};
-use crate::common::tokens::skip;
+use crate::common::tokens::{skip, unfit};
 use winnow::prelude::*;
 
 use super::ir::*;
@@ -18,6 +18,7 @@ fn parse_mindmap(input: &mut &str) -> ModalResult<MindmapDiagram> {
 
     // Collect all lines with their indentation
     let mut lines: Vec<(usize, MindmapNode)> = Vec::new();
+    let mut root: Option<usize> = None;
 
     loop {
         // Don't use skip — we need to preserve indentation
@@ -26,11 +27,17 @@ fn parse_mindmap(input: &mut &str) -> ModalResult<MindmapDiagram> {
             break;
         }
 
+        let start = *input;
         let raw_line = take_raw_line(input);
         let indent = count_indent(raw_line);
         let content = raw_line.trim();
         if content.is_empty() || content.starts_with("%%") {
             continue;
+        }
+        // Every line but the first stands under the first: there is one root
+        if indent <= *root.get_or_insert(indent) && !lines.is_empty() {
+            *input = start;
+            return unfit();
         }
 
         let mut node = parse_node_content(content);
@@ -75,8 +82,8 @@ fn parse_mindmap(input: &mut &str) -> ModalResult<MindmapDiagram> {
     }
 
     // Build tree from indentation levels
-    let (_, root) = lines.remove(0);
-    let root = build_tree(root, &mut lines, 0);
+    let (indent, root) = lines.remove(0);
+    let root = build_tree(root, &mut lines, indent);
 
     Ok(MindmapDiagram { root })
 }

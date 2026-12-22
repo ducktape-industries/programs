@@ -1,11 +1,12 @@
 use super::ir::*;
 use crate::common::error::{ParseError, ParseErrorKind};
+use crate::common::tokens::bracketed;
 
 pub fn parse(input: &str) -> Result<ArchDiagram, ParseError> {
     let mut diagram = ArchDiagram::default();
     let mut header_found = false;
 
-    for (_line_no, raw_line) in input.lines().enumerate() {
+    for (line_no, raw_line) in input.lines().enumerate() {
         let line = raw_line.trim();
         if line.is_empty() || line.starts_with("%%") {
             continue;
@@ -16,39 +17,11 @@ pub fn parse(input: &str) -> Result<ArchDiagram, ParseError> {
                 header_found = true;
                 continue;
             }
-            return Err(ParseError::new(
-                ParseErrorKind::UnexpectedToken,
-                0..1,
-                input,
-            ));
+            return Err(ParseError::on_line(input, line_no));
         }
 
-        if let Some(rest) = line.strip_prefix("group ") {
-            if let Some(g) = parse_group(rest) {
-                diagram.groups.push(g);
-            }
-            continue;
-        }
-
-        if let Some(rest) = line.strip_prefix("service ") {
-            if let Some(s) = parse_service(rest) {
-                diagram.services.push(s);
-            }
-            continue;
-        }
-
-        if let Some(rest) = line.strip_prefix("junction ") {
-            if let Some(j) = parse_junction(rest) {
-                diagram.junctions.push(j);
-            }
-            continue;
-        }
-
-        // Edge: id:DIR <--/--> DIR:id
-        if line.contains("--") {
-            if let Some(e) = parse_edge(line) {
-                diagram.edges.push(e);
-            }
+        if !read_line(line, &mut diagram) {
+            return Err(ParseError::on_line(input, line_no));
         }
     }
 
@@ -63,79 +36,113 @@ pub fn parse(input: &str) -> Result<ArchDiagram, ParseError> {
     Ok(diagram)
 }
 
-/// Parse "id(icon)[label] in parent"
-fn parse_group(s: &str) -> Option<ArchGroup> {
-    let (id, rest) = s.split_once('(')?;
-    let (icon, rest) = rest.split_once(')')?;
-    let label = rest
-        .trim()
-        .strip_prefix('[')
-        .and_then(|r| r.split_once(']'))
-        .map(|(l, r)| (l.to_string(), r))
-        .unwrap_or_else(|| (id.trim().to_string(), rest));
-    let parent = label
-        .1
-        .trim()
-        .strip_prefix("in ")
-        .map(|p| p.trim().to_string());
-    Some(ArchGroup {
-        id: id.trim().to_string(),
-        icon: icon.trim().to_string(),
-        label: label.0,
-        parent,
-    })
+/// Read one line into the diagram, or answer that nothing reads it.
+fn read_line(line: &str, diagram: &mut ArchDiagram) -> bool {
+    if let Some(rest) = line.strip_prefix("group ") {
+        let group = parse_block(rest).map(|block| ArchGroup {
+            id: block.id,
+            icon: block.icon,
+            label: block.label,
+            parent: block.parent,
+        });
+        let read = group.is_some();
+        diagram.groups.extend(group);
+        return read;
+    }
+    if let Some(rest) = line.strip_prefix("service ") {
+        let service = parse_block(rest).map(|block| ArchService {
+            id: block.id,
+            icon: block.icon,
+            label: block.label,
+            group: block.parent,
+        });
+        let read = service.is_some();
+        diagram.services.extend(service);
+        return read;
+    }
+    if let Some(rest) = line.strip_prefix("junction ") {
+        let junction = parse_junction(rest);
+        let read = junction.is_some();
+        diagram.junctions.extend(junction);
+        return read;
+    }
+    // The title mermaid reads here is drawn by neither
+    if line.starts_with("title") {
+        return true;
+    }
+    let edge = parse_edge(line);
+    let read = edge.is_some();
+    diagram.edges.extend(edge);
+    read
 }
 
-/// Parse "id(icon)[label] in group"
-fn parse_service(s: &str) -> Option<ArchService> {
-    let (id, rest) = s.split_once('(')?;
-    let (icon, rest) = rest.split_once(')')?;
-    let label = rest
-        .trim()
-        .strip_prefix('[')
-        .and_then(|r| r.split_once(']'))
-        .map(|(l, r)| (l.to_string(), r))
-        .unwrap_or_else(|| (id.trim().to_string(), rest));
-    let group = label
-        .1
-        .trim()
-        .strip_prefix("in ")
-        .map(|p| p.trim().to_string());
-    Some(ArchService {
-        id: id.trim().to_string(),
+struct Block {
+    id: String,
+    icon: String,
+    label: String,
+    parent: Option<String>,
+}
+
+/// Parse "id(icon)[label] in parent", a group's or a service's: all but the id may be left out.
+fn parse_block(s: &str) -> Option<Block> {
+    let s = s.trim();
+    let id_end = s.find(['(', '[', ' ', '\t']).unwrap_or(s.len());
+    let (id, rest) = s.split_at(id_end);
+    if id.is_empty() {
+        return None;
+    }
+    let rest = rest.trim_start();
+    let (icon, rest) = match rest.strip_prefix('(') {
+        Some(rest) => rest.split_once(')')?,
+        None => ("", rest),
+    };
+    let (label, rest) = match rest.trim_start().strip_prefix('[') {
+        Some(rest) => rest.split_once(']')?,
+        None => (id, rest),
+    };
+    let rest = rest.trim();
+    let parent = match rest.strip_prefix("in ") {
+        Some(parent) => Some(parent.trim().to_string()),
+        None if rest.is_empty() => None,
+        None => return None,
+    };
+    Some(Block {
+        id: id.to_string(),
         icon: icon.trim().to_string(),
-        label: label.0,
-        group,
+        label: label.to_string(),
+        parent,
     })
 }
 
 /// Parse "id in group" or just "id"
 fn parse_junction(s: &str) -> Option<ArchJunction> {
-    let parts: Vec<&str> = s.splitn(3, ' ').collect();
-    let id = parts[0].trim().to_string();
-    let group = if parts.len() >= 3 && parts[1] == "in" {
-        Some(parts[2].trim().to_string())
-    } else {
-        None
+    let words: Vec<&str> = s.split_whitespace().collect();
+    let (id, group) = match words[..] {
+        [id] => (id, None),
+        [id, "in", group] => (id, Some(group.to_string())),
+        _ => return None,
     };
-    Some(ArchJunction { id, group })
+    Some(ArchJunction {
+        id: id.to_string(),
+        group,
+    })
 }
 
-/// Parse "from:DIR <--/--> DIR:to" or "from:DIR -- DIR:to"
+/// Parse "from:DIR -- DIR:to", with `<` and `>` at either end of the line. The label in
+/// "from:DIR -[label]- DIR:to" is read past.
 fn parse_edge(line: &str) -> Option<ArchEdge> {
-    // Split on the arrow pattern
-    let (left, arrow, right) = if let Some(i) = line.find("-->") {
-        (&line[..i], &line[i..i + 3], &line[i + 3..])
-    } else if let Some(i) = line.find("<--") {
-        (&line[..i], &line[i..i + 3], &line[i + 3..])
-    } else if let Some(i) = line.find("--") {
-        (&line[..i], &line[i..i + 2], &line[i + 2..])
-    } else {
-        return None;
+    let (left, right) = match line.split_once("-[") {
+        Some((left, rest)) => (left, rest.split_once("]-")?.1),
+        None => line.split_once("--")?,
     };
-
-    let arrow_right = arrow.contains('>');
-    let arrow_left = arrow.contains('<');
+    let (left, arrow_left) = match left.trim().strip_suffix('<') {
+        Some(left) => (left, true),
+        None => (left, false),
+    };
+    let (right, arrow_right) = match right.trim().strip_prefix('>') {
+        Some(right) => (right, true),
+        None => (right, false),
+    };
 
     let (from_id, from_dir) = parse_endpoint(left.trim())?;
     let (to_id, to_dir) = parse_endpoint(right.trim())?;
@@ -154,11 +161,9 @@ fn parse_edge(line: &str) -> Option<ArchEdge> {
 fn parse_endpoint(s: &str) -> Option<(String, Dir)> {
     let s = s.trim();
     // Strip {group} modifier
-    let s = if let Some(brace) = s.find('{') {
-        let end = s.find('}').unwrap_or(s.len());
-        format!("{}{}", &s[..brace], &s[end + 1..])
-    } else {
-        s.to_string()
+    let s = match bracketed(s, '{', '}') {
+        Some((before, _, after)) => format!("{before}{after}"),
+        None => s.to_string(),
     };
 
     let parts: Vec<&str> = s.split(':').collect();
@@ -297,8 +302,7 @@ mod tests {
 
     #[test]
     fn comments_ignored() {
-        let d = parse("architecture-beta\n  %% this is a comment\n  service s(server)[S]")
-            .unwrap();
+        let d = parse("architecture-beta\n  %% this is a comment\n  service s(server)[S]").unwrap();
         assert_eq!(d.services.len(), 1);
     }
 

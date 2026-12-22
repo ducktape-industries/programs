@@ -258,24 +258,9 @@ fn reject_missing_direction_after_graph() {
 }
 
 #[test]
-fn unclosed_bracket_in_node_shape_is_lenient() {
-    // `A[text` has no closing `]`. text_until fails and backtracks, so
-    // parse_node_shape returns Err. parse_node_ref then creates `A` as a
-    // bare node (default Rect with ID as label). The remaining `[text` is
-    // consumed character-by-character by subsequent parse_node_edge_statement
-    // attempts which also backtrack. The parser is lenient — it does NOT
-    // return an error.
-    let d = parse("graph TD\n    A[text").unwrap();
-    let a = d.vertex("A").unwrap();
-    assert_eq!(
-        a.shape,
-        Shape::Rect,
-        "unclosed bracket falls back to bare node"
-    );
-    assert_eq!(
-        a.label, "A",
-        "label defaults to node ID when shape parse fails"
-    );
+fn unclosed_bracket_in_node_shape_names_its_line() {
+    let error = parse("graph TD\n    A[text --> B\n    B --> C").unwrap_err();
+    assert_eq!(error.line, 2, "{error}");
 }
 
 #[test]
@@ -303,10 +288,10 @@ fn invalid_chars_in_node_id() {
 }
 
 #[test]
-fn invalid_special_chars_in_node_id() {
-    // `$A` starts with `$` which is not alphanumeric/underscore.
-    let result = parse("graph TD\n    $A --> B");
-    assert!(result.is_err(), "node ID starting with '$' must fail");
+fn punctuation_no_edge_starts_with_is_of_a_node_id() {
+    let d = parse("graph TD\n    $A --> v1.0/b").unwrap();
+    assert_eq!((d.edges[0].src.as_str(), d.edges[0].dst.as_str()), ("$A", "v1.0/b"));
+    assert!(parse("graph TD\n    ^A --> B").is_err());
 }
 
 #[test]
@@ -356,31 +341,15 @@ fn edge_with_no_source() {
 }
 
 #[test]
-fn unclosed_parenthesis_in_node_is_lenient() {
-    // Same lenient behavior as unclosed bracket: parse_node_shape fails,
-    // `A` becomes a bare node, remaining `(text` is skipped.
-    let d = parse("graph TD\n    A(text").unwrap();
-    let a = d.vertex("A").unwrap();
-    assert_eq!(
-        a.shape,
-        Shape::Rect,
-        "unclosed paren falls back to bare node"
-    );
-    assert_eq!(a.label, "A");
+fn unclosed_parenthesis_in_node_names_its_line() {
+    let error = parse("graph TD\n    A(text --> B\n    B --> C").unwrap_err();
+    assert_eq!(error.line, 2, "{error}");
 }
 
 #[test]
-fn unclosed_curly_in_node_is_lenient() {
-    // Same lenient behavior: parse_node_shape fails on unclosed `{`,
-    // `A` becomes a bare node.
-    let d = parse("graph TD\n    A{text").unwrap();
-    let a = d.vertex("A").unwrap();
-    assert_eq!(
-        a.shape,
-        Shape::Rect,
-        "unclosed curly falls back to bare node"
-    );
-    assert_eq!(a.label, "A");
+fn unclosed_curly_in_node_names_its_line() {
+    let error = parse("graph TD\n    A{text --> B\n    B --> C").unwrap_err();
+    assert_eq!(error.line, 2, "{error}");
 }
 
 #[test]

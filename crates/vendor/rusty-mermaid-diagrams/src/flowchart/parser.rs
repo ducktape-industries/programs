@@ -1,12 +1,13 @@
 use rusty_mermaid_core::{Direction, Shape};
-use winnow::combinator::{alt, opt};
+use winnow::combinator::{alt, eof, opt, peek};
 use winnow::prelude::*;
-use winnow::token::{any, take_while};
+use winnow::token::{one_of, take_while};
 
 use crate::common::error::{ParseError, ParseErrorKind};
 use crate::common::styling::{class_apply_body, class_def_body, style_properties, style_stmt_body};
 use crate::common::tokens::{
-    direction, node_id, quoted_string, skip, style_class, text_until, unescape_unicode, ws,
+    at_end, attempt, direction, keyword, node_id, quoted_string, read_or_stop, skip, style_class,
+    rest_of_line, text_until, unescape_unicode, unfit, ws,
 };
 
 use super::ir::*;
@@ -14,10 +15,23 @@ use super::ir::*;
 /// Parse a complete flowchart from mermaid text.
 pub fn parse(input: &str) -> Result<FlowDiagram, ParseError> {
     let mut rest = input;
-    parse_flowchart(&mut rest).map_err(|_| {
+    let diagram = parse_flowchart(&mut rest).map_err(|_| {
         let offset = input.len() - rest.len();
         ParseError::new(ParseErrorKind::UnexpectedToken, offset..offset, input)
-    })
+    })?;
+    if let Some(id) = diagram.holds_itself() {
+        let opens = |line: &str| {
+            let mut header = line.trim_start().strip_prefix("subgraph")?.trim_start();
+            parse_subgraph_header(&mut header).ok()
+        };
+        let line = input
+            .lines()
+            .position(|line| opens(line).is_some_and(|(opened, _)| opened == id));
+        let mut error = ParseError::on_line(input, line.unwrap_or(0));
+        error.kind = ParseErrorKind::HoldsItself { id: id.to_string() };
+        return Err(error);
+    }
+    Ok(diagram)
 }
 
 /// Top-level: `graph DIR` or `flowchart DIR`, then statements.
@@ -52,61 +66,94 @@ fn parse_statements(
             return Ok(());
         }
 
-        // Check for `end` keyword (closes subgraph)
-        if subgraph_id.is_some() && input.starts_with("end") {
-            let after = &input[3..];
-            // `end` must be followed by whitespace, newline, EOF, or comment
-            if after.is_empty()
-                || after.starts_with(|c: char| c.is_ascii_whitespace())
-                || after.starts_with("%%")
-            {
-                *input = after;
-                return Ok(());
-            }
+        // `end` closes the subgraph
+        if subgraph_id.is_some()
+            && attempt(input, |input| {
+                keyword(input, "end")?;
+                peek(alt((
+                    eof.void(),
+                    one_of(char::is_whitespace).void(),
+                    ";".void(),
+                    "%%".void(),
+                )))
+                .parse_next(input)
+            })?
+            .is_some()
+        {
+            return Ok(());
         }
 
-        // Try each statement type
-        if input.starts_with("subgraph") {
-            parse_subgraph(input, diagram, subgraph_id)?;
-        } else if input.starts_with("classDef") {
-            *input = &input[8..];
-            let cd = class_def_body.parse_next(input)?;
-            diagram.class_defs.push(cd);
-        } else if input.starts_with("style ") {
-            *input = &input[5..];
-            let ss = style_stmt_body.parse_next(input)?;
-            diagram.style_stmts.push(FlowStyleStmt {
-                ids: ss.ids,
-                styles: ss.styles,
-            });
-        } else if input.starts_with("class ") {
-            *input = &input[5..];
-            let ca = class_apply_body.parse_next(input)?;
-            // Apply classes to vertices
-            for id in &ca.ids {
-                if let Some(v) = diagram.vertices.iter_mut().find(|v| v.id == *id) {
-                    v.classes.push(ca.class_name.clone());
-                }
+        read_or_stop(input, |input| {
+            parse_statement(input, diagram, subgraph_id).map(|()| true)
+        })?;
+    }
+}
+
+fn parse_statement(
+    input: &mut &str,
+    diagram: &mut FlowDiagram,
+    subgraph_id: Option<&str>,
+) -> ModalResult<()> {
+    if input.starts_with("subgraph") {
+        parse_subgraph(input, diagram, subgraph_id)?;
+    } else if input.starts_with("classDef") {
+        *input = &input[8..];
+        diagram.class_defs.extend(class_def_body.parse_next(input)?);
+    } else if input.starts_with("style ") {
+        *input = &input[5..];
+        let ss = style_stmt_body.parse_next(input)?;
+        diagram.style_stmts.push(FlowStyleStmt {
+            ids: ss.ids,
+            styles: ss.styles,
+        });
+    } else if input.starts_with("class ") {
+        *input = &input[5..];
+        let ca = class_apply_body.parse_next(input)?;
+        // Apply classes to vertices
+        for id in &ca.ids {
+            if let Some(v) = diagram.vertices.iter_mut().find(|v| v.id == *id) {
+                v.classes.push(ca.class_name.clone());
             }
-        } else if input.starts_with("linkStyle") {
-            *input = &input[9..];
-            ws.parse_next(input)?;
-            let ls = parse_link_style_body(input)?;
-            diagram.link_styles.push(ls);
-        } else if input.starts_with("direction") {
-            *input = &input[9..];
-            ws.parse_next(input)?;
-            let dir = direction(input)?;
-            if let Some(sg_id) = subgraph_id
-                && let Some(sg) = diagram.subgraphs.iter_mut().find(|s| s.id == sg_id)
-            {
-                sg.direction = Some(dir);
-            }
-        } else {
-            // Must be a node/edge statement
-            parse_node_edge_statement(input, diagram, subgraph_id)?;
+        }
+    } else if attempt(input, click_line)?.is_some() {
+        rest_of_line(input);
+    } else if input.starts_with("linkStyle") {
+        *input = &input[9..];
+        ws.parse_next(input)?;
+        let ls = parse_link_style_body(input)?;
+        diagram.link_styles.push(ls);
+    } else if let Some(dir) = attempt(input, |input| {
+        keyword(input, "direction")?;
+        ws.parse_next(input)?;
+        direction(input)
+    })? {
+        if let Some(sg_id) = subgraph_id
+            && let Some(sg) = diagram.subgraphs.iter_mut().find(|s| s.id == sg_id)
+        {
+            sg.direction = Some(dir);
+        }
+    } else {
+        // Must be a node/edge statement, and all of it: words left over are no edge
+        parse_node_edge_statement(input, diagram, subgraph_id)?;
+        if !at_end(input) {
+            return unfit();
         }
     }
+    Ok(())
+}
+
+/// What a `click` line opens with: the word, a node, and what a click on it does. The line is read
+/// past; a statement about a node named `click` is not one.
+fn click_line(input: &mut &str) -> ModalResult<()> {
+    keyword(input, "click")?;
+    let space = |c: char| c == ' ' || c == '\t';
+    take_while(1.., space).parse_next(input)?;
+    node_id(input)?;
+    take_while(1.., space).parse_next(input)?;
+    if at_end(input) {
+        return unfit();
+    }
+    Ok(())
 }
 
 /// Parse `subgraph id[Label] ... end` or `subgraph Title ... end`.
@@ -154,14 +201,7 @@ fn parse_subgraph_header(input: &mut &str) -> ModalResult<(String, Option<String
             *input = &input[1..];
             let label = text_until(']', input)?;
             ']'.parse_next(input)?;
-            return Ok((id.to_string(), Some(label.to_string())));
-        }
-        // Check for ["label"]
-        if input.starts_with("[\"") {
-            *input = &input[1..];
-            let label = quoted_string(input)?;
-            ']'.parse_next(input)?;
-            return Ok((id.to_string(), Some(label.to_string())));
+            return Ok((id.to_string(), Some(unquoted(label).to_string())));
         }
         // No bracket — could be `subgraph Title Text`
         // Check if the rest of the line (before newline) is more text
@@ -257,14 +297,18 @@ fn parse_node_ref(
     let id = node_id(input)?;
     let id_str = id.to_string();
 
-    // Try to parse a shape+label
-    let shape_label = parse_node_shape(input);
+    // A shape and its label, whole: one left open is no node
+    let shape_label = if input.starts_with(['[', '(', '{', '>']) {
+        Some(parse_node_shape(input)?)
+    } else {
+        None
+    };
 
     // Parse optional :::className
     let class = opt(style_class).parse_next(input)?;
 
-    if let Ok((shape, raw_label)) = shape_label {
-        let label = unescape_unicode(&raw_label);
+    if let Some((shape, raw_label)) = shape_label {
+        let label = unescape_unicode(unquoted(&raw_label));
         // Add or update vertex
         if let Some(v) = diagram.vertices.iter_mut().find(|v| v.id == id_str) {
             // Update label/shape if redefined
@@ -398,12 +442,25 @@ fn parse_node_shape(input: &mut &str) -> ModalResult<(Shape, String)> {
     }
 }
 
-/// Parse trapezoid label text until `\]` or `/]`.
+/// Parse trapezoid label text, between quotes or up to the first `\]` or `/]`, and that closing.
 fn text_until_trap(input: &mut &str) -> ModalResult<String> {
-    let content = take_while(0.., |c: char| c != '\\' && c != '/' && c != ']').parse_next(input)?;
-    // Consume closing: `\]` or `/]`
-    any.parse_next(input)?; // `\` or `/`
-    ']'.parse_next(input)?;
+    ws.parse_next(input)?;
+    let content = if input.starts_with('"') {
+        quoted_string(input)?
+    } else {
+        let ends = [input.find("/]"), input.find("\\]")];
+        let Some(end) = ends.into_iter().flatten().min() else {
+            return unfit();
+        };
+        let (content, rest) = input.split_at(end);
+        if content.contains(['[', ']', '(', ')', '{', '}']) {
+            return unfit();
+        }
+        *input = rest;
+        content
+    };
+    ws.parse_next(input)?;
+    alt(("/]", "\\]")).parse_next(input)?;
     Ok(content.to_string())
 }
 
@@ -437,7 +494,7 @@ fn parse_edge_operator(
     } else if input.starts_with("==") {
         // Thick: `==>` or `== text ==>`
         *input = &input[2..];
-        let label = parse_inline_edge_label(input, "=")?;
+        let label = parse_inline_edge_label(input, "==")?;
         let tail: &str = take_while(0.., |c: char| c == '=').parse_next(input)?;
         let minlen = if label.is_some() {
             1 + (tail.len() as i32 - 2).max(0)
@@ -448,7 +505,7 @@ fn parse_edge_operator(
     } else if input.starts_with("--") {
         // Normal: `-->` or `-- text -->` or `---`
         *input = &input[2..];
-        let label = parse_inline_edge_label(input, "-")?;
+        let label = parse_inline_edge_label(input, "--")?;
         let tail: &str = take_while(0.., |c: char| c == '-').parse_next(input)?;
         let minlen = if label.is_some() {
             // Labeled: closing `--` is 2 chars, extras add length
@@ -478,7 +535,7 @@ fn parse_edge_operator(
         None
     };
 
-    let label = label.map(|l| unescape_unicode(&l));
+    let label = label.map(|l| unescape_unicode(unquoted(&l)));
 
     Ok((label, stroke, start_arrow, end_arrow, minlen))
 }
@@ -513,38 +570,36 @@ fn parse_end_arrow(input: &mut &str) -> ArrowEnd {
     }
 }
 
-/// Try to parse an inline edge label: `-- text -->` (text between dashes).
-/// Returns None if there's no label (just more dashes/dots/equals).
-/// `stop_chars` contains characters that signal "no label, continue to arrow".
-fn parse_inline_edge_label(input: &mut &str, stop_chars: &str) -> ModalResult<Option<String>> {
-    if input.is_empty() {
-        return Ok(None);
-    }
+/// Try to parse an inline edge label: `-- text -->`, up to `close`, which the edge goes on with.
+/// A single `-` is of the text, and anything is between quotes. Answers None if there's no label
+/// (just more dashes/dots/equals).
+fn parse_inline_edge_label(input: &mut &str, close: &str) -> ModalResult<Option<String>> {
     let Some(next) = input.chars().next() else {
         return Ok(None);
     };
-    // If next char is a stop char or arrow endpoint, no label
-    if stop_chars.contains(next) || next == '>' || next == 'x' || next == 'o' {
+    if close.contains(next) || matches!(next, '>' | 'x' | 'o') {
         return Ok(None);
     }
 
-    // There's a label: consume until we hit a stop char
     ws.parse_next(input)?;
-    let mut label = String::new();
-    while !input.is_empty() {
-        let Some(c) = input.chars().next() else { break };
-        if stop_chars.contains(c) {
-            break;
-        }
-        label.push(c);
-        *input = &input[c.len_utf8()..];
-    }
-    let label = label.trim().to_string();
-    if label.is_empty() {
-        Ok(None)
+    let label = if input.starts_with('"') {
+        quoted_string(input)?
     } else {
-        Ok(Some(label))
+        let (label, rest) = input.split_at(input.find(close).unwrap_or(input.len()));
+        *input = rest;
+        label.trim()
+    };
+    ws.parse_next(input)?;
+    if !input.starts_with(close) {
+        return unfit();
     }
+    Ok((!label.is_empty()).then(|| label.to_string()))
+}
+
+/// A label as it is drawn: the quotes mermaid lets it stand between are not of it.
+fn unquoted(label: &str) -> &str {
+    let inner = label.trim().strip_prefix('"');
+    inner.and_then(|label| label.strip_suffix('"')).unwrap_or(label)
 }
 
 /// Parse `linkStyle` body: `default stroke:green` or `0,1,2 stroke:#f00`.
@@ -563,10 +618,9 @@ fn parse_link_style_body(input: &mut &str) -> ModalResult<FlowLinkStyle> {
         // Parse comma-separated indices
         let idx_str: &str =
             take_while(1.., |c: char| c.is_ascii_digit() || c == ',').parse_next(input)?;
-        let indices: Vec<usize> = idx_str
-            .split(',')
-            .filter_map(|s| s.trim().parse().ok())
-            .collect();
+        let Ok(indices) = idx_str.split(',').map(str::parse).collect() else {
+            return unfit();
+        };
         ws.parse_next(input)?;
         let styles = style_properties(input)?;
         Ok(FlowLinkStyle {

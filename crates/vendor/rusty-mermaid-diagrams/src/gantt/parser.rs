@@ -1,5 +1,5 @@
 use crate::common::error::{ParseError, ParseErrorKind};
-use crate::common::tokens::skip;
+use crate::common::tokens::{skip, unfit};
 use winnow::prelude::*;
 
 use super::ir::*;
@@ -17,6 +17,13 @@ fn parse_gantt(input: &mut &str) -> ModalResult<GanttChart> {
     "gantt".parse_next(input)?;
 
     let mut chart = GanttChart::new();
+    // How a date is written is known before the tasks above the line that says it are read
+    if let Some(format) = input
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("dateFormat"))
+    {
+        chart.date_format = format.trim().to_string();
+    }
     let mut current_section = GanttSection {
         name: None,
         tasks: Vec::new(),
@@ -28,6 +35,7 @@ fn parse_gantt(input: &mut &str) -> ModalResult<GanttChart> {
             break;
         }
 
+        let start = *input;
         let line = take_line(input);
         if line.is_empty() {
             continue;
@@ -38,8 +46,7 @@ fn parse_gantt(input: &mut &str) -> ModalResult<GanttChart> {
             chart.title = Some(rest.trim().to_string());
             continue;
         }
-        if let Some(rest) = line.strip_prefix("dateFormat") {
-            chart.date_format = rest.trim().to_string();
+        if line.starts_with("dateFormat") {
             continue;
         }
         if let Some(rest) = line.strip_prefix("axisFormat") {
@@ -67,14 +74,17 @@ fn parse_gantt(input: &mut &str) -> ModalResult<GanttChart> {
             || line.starts_with("weekday")
             || line.starts_with("weekend")
             || line.starts_with("tickInterval")
+            || line.starts_with("click ")
         {
             continue;
         }
 
         // Task line: name :tags, id, start, end
-        if let Some(task) = parse_task_line(line) {
-            current_section.tasks.push(task);
-        }
+        let Some(task) = parse_task_line(line, &chart.date_format) else {
+            *input = start;
+            return unfit();
+        };
+        current_section.tasks.push(task);
     }
 
     if !current_section.tasks.is_empty() || current_section.name.is_some() {
@@ -84,7 +94,7 @@ fn parse_gantt(input: &mut &str) -> ModalResult<GanttChart> {
     Ok(chart)
 }
 
-fn parse_task_line(line: &str) -> Option<GanttTask> {
+fn parse_task_line(line: &str, format: &str) -> Option<GanttTask> {
     // Split on first colon: "Task Name :spec1, spec2, ..."
     let (name, specs) = if let Some(colon_pos) = line.find(':') {
         let name = line[..colon_pos].trim();
@@ -124,7 +134,7 @@ fn parse_task_line(line: &str) -> Option<GanttTask> {
         }
     }
 
-    let (parsed_id, parsed_start, parsed_end) = interpret_date_parts(&date_parts, start);
+    let (parsed_id, parsed_start, parsed_end) = interpret_date_parts(&date_parts, start, format)?;
 
     Some(GanttTask {
         name: name.to_string(),
@@ -135,73 +145,84 @@ fn parse_task_line(line: &str) -> Option<GanttTask> {
     })
 }
 
+/// What a task's parts say, its id first, then its start, then its end; `None` where they say nothing
+/// or its start is no date. An end that is neither a date nor a length is none, as mermaid has it.
 fn interpret_date_parts(
-    date_parts: &[&str],
-    current_start: TaskStart,
-) -> (Option<String>, TaskStart, TaskEnd) {
-    let mut id = None;
-    let mut start = current_start;
-    let mut end = TaskEnd::Auto;
+    parts: &[&str],
+    start: TaskStart,
+    format: &str,
+) -> Option<(Option<String>, TaskStart, TaskEnd)> {
+    let is_date = |s: &str| read_day(s, format).is_some() || looks_like_date(s);
+    let is_id = |s: &str| !is_date(s) && !is_duration(s);
+    let (id, dates) = match parts {
+        [id, dates @ ..] if dates.len() == 2 || is_id(id) => (Some(id.to_string()), dates),
+        dates => (None, dates),
+    };
 
-    match date_parts.len() {
-        0 => {}
-        1 => {
-            let p = date_parts[0];
-            if is_duration(p) {
-                end = TaskEnd::Duration(p.to_string());
-            } else if looks_like_date(p) {
-                if matches!(start, TaskStart::Auto) {
-                    start = TaskStart::Date(p.to_string());
-                } else {
-                    end = TaskEnd::Date(p.to_string());
-                }
-            } else {
-                id = Some(p.to_string());
+    let end_of = |s: &str| {
+        if is_duration(s) {
+            TaskEnd::Duration(s.to_string())
+        } else {
+            TaskEnd::Date(s.to_string())
+        }
+    };
+    let start_of = |s: &str| {
+        let readable = read_day(s, format).is_some() || !knows(format);
+        readable.then(|| TaskStart::Date(s.to_string()))
+    };
+    let (start, end) = match (dates, start) {
+        ([], start) => (start, TaskEnd::Auto),
+        ([one], TaskStart::Auto) if is_date(one) => (start_of(one)?, TaskEnd::Auto),
+        ([one], start) if !is_id(one) => (start, end_of(one)),
+        ([start, end], TaskStart::Auto) => (start_of(start)?, end_of(end)),
+        _ => return None,
+    };
+    Some((id, start, end))
+}
+
+/// Whether every part of a date format is one `read_day` reads.
+fn knows(format: &str) -> bool {
+    !format.contains("MMM")
+        && format
+            .chars()
+            .all(|c| !c.is_alphabetic() || "YMDHhmsS".contains(c))
+}
+
+/// A date as a count of days, written in `format` or as mermaid's default: each month is 30 days,
+/// and the day is 0-indexed for consistency.
+pub(super) fn read_day(date: &str, format: &str) -> Option<i32> {
+    [format, "YYYY-MM-DD"].into_iter().find_map(|format| {
+        let mut rest = date.trim();
+        let mut form = format.trim();
+        let (mut year, mut month, mut day) = (2000, 1, 1);
+        while let Some(part) = form.chars().next() {
+            let wide = form.chars().take_while(|c| *c == part).count();
+            if !"YMDHhmsS".contains(part) {
+                rest = rest.strip_prefix(part)?;
+                form = &form[part.len_utf8()..];
+                continue;
+            }
+            form = &form[wide..];
+            let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+            let (digits, after) = rest.split_at(digits.min(wide.max(2)));
+            let read: i32 = digits.parse().ok()?;
+            rest = after;
+            match part {
+                'Y' if wide == 2 => year = 2000 + read,
+                'Y' => year = read,
+                'M' => month = read,
+                'D' => day = read,
+                _ => {}
             }
         }
-        2 => {
-            let (a, b) = (date_parts[0], date_parts[1]);
-            if looks_like_date(a) && (looks_like_date(b) || is_duration(b)) {
-                start = TaskStart::Date(a.to_string());
-                end = if is_duration(b) {
-                    TaskEnd::Duration(b.to_string())
-                } else {
-                    TaskEnd::Date(b.to_string())
-                };
-            } else if !looks_like_date(a) && !is_duration(a) {
-                id = Some(a.to_string());
-                if is_duration(b) {
-                    end = TaskEnd::Duration(b.to_string());
-                } else if looks_like_date(b) {
-                    if matches!(start, TaskStart::Auto) {
-                        start = TaskStart::Date(b.to_string());
-                    } else {
-                        end = TaskEnd::Date(b.to_string());
-                    }
-                }
-            }
-        }
-        _ => {
-            id = Some(date_parts[0].to_string());
-            start = TaskStart::Date(date_parts[1].to_string());
-            end = if date_parts.len() >= 3 && is_duration(date_parts[2]) {
-                TaskEnd::Duration(date_parts[2].to_string())
-            } else if date_parts.len() >= 3 {
-                TaskEnd::Date(date_parts[2].to_string())
-            } else {
-                TaskEnd::Auto
-            };
-        }
-    }
-
-    (id, start, end)
+        let real = rest.is_empty() && (1..=12).contains(&month) && (1..=31).contains(&day);
+        real.then_some((year - 2000) * 365 + (month - 1) * 30 + (day - 1))
+    })
 }
 
 fn is_duration(s: &str) -> bool {
-    let s = s.trim();
-    s.len() >= 2
-        && s[..s.len() - 1].chars().all(|c| c.is_ascii_digit())
-        && matches!(s.chars().last(), Some('d' | 'w' | 'h' | 'm'))
+    let count = s.trim().strip_suffix(['d', 'w', 'h', 'm']);
+    count.is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
 }
 
 fn looks_like_date(s: &str) -> bool {

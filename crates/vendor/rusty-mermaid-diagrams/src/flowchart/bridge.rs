@@ -368,23 +368,9 @@ fn build_flow_graph<'a>(
         let sg_nid = graph.add_node(NodeLabel::new(0.0, 0.0));
         id_map.insert(&sg.id, sg_nid);
     }
-    for sg in &diagram.subgraphs {
-        let Some(&sg_nid) = id_map.get(sg.id.as_str()) else {
-            continue;
-        };
-        for child_id in &sg.node_ids {
-            if let Some(&child_nid) = id_map.get(child_id.as_str())
-                && graph.parent(child_nid).is_none()
-            {
-                graph.set_parent(child_nid, sg_nid);
-            }
-        }
-        for child_sg_id in &sg.subgraph_ids {
-            if let Some(&child_nid) = id_map.get(child_sg_id.as_str())
-                && graph.parent(child_nid).is_none()
-            {
-                graph.set_parent(child_nid, sg_nid);
-            }
+    for (held, holder) in diagram.holders() {
+        if let (Some(&held), Some(&holder)) = (id_map.get(held), id_map.get(holder)) {
+            graph.set_parent(held, holder);
         }
     }
 

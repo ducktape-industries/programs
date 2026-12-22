@@ -190,6 +190,8 @@ pub fn detect(input: &str) -> Option<DiagramKind> {
 /// - `accTitle: ...` accessibility title
 /// - `accDescr: ...` or `accDescr { ... }` accessibility description
 /// - `%%` comment lines before the diagram keyword
+///
+/// A line it takes out stays as an empty one, so an error names the line its writer sees.
 fn preprocess(input: &str) -> String {
     let mut lines: Vec<&str> = Vec::new();
     let mut in_acc_block = false;
@@ -199,23 +201,27 @@ fn preprocess(input: &str) -> String {
 
         // Skip %%{...}%% directives
         if trimmed.starts_with("%%{") && trimmed.ends_with("}%%") {
+            lines.push("");
             continue;
         }
 
         // Skip accTitle / accDescr single-line
         if trimmed.starts_with("accTitle:") || trimmed.starts_with("accDescr:") {
+            lines.push("");
             continue;
         }
 
         // Handle accDescr { ... } multi-line block
         if trimmed.starts_with("accDescr") && trimmed.contains('{') {
-            in_acc_block = true;
+            in_acc_block = !trimmed.contains('}');
+            lines.push("");
             continue;
         }
         if in_acc_block {
             if trimmed.contains('}') {
                 in_acc_block = false;
             }
+            lines.push("");
             continue;
         }
 
@@ -257,7 +263,11 @@ pub fn render_to_scene(
     input: &str,
     theme: &rusty_mermaid_core::Theme,
 ) -> Result<rusty_mermaid_core::Scene, ParseError> {
-    render_to_scene_with(input, theme, &rusty_mermaid_core::SimpleTextMeasure::default())
+    render_to_scene_with(
+        input,
+        theme,
+        &rusty_mermaid_core::SimpleTextMeasure::default(),
+    )
 }
 
 /// Unified entry with the caller's text measurer: parse + layout → Scene.
@@ -297,7 +307,10 @@ pub fn render_to_scene_with(
     let input = &cleaned;
 
     let kind = detect(input).ok_or_else(|| {
-        ParseError::new(common::error::ParseErrorKind::UnexpectedToken, 0..0, input)
+        let first = input
+            .lines()
+            .position(|line| !line.trim().is_empty() && !line.trim().starts_with("%%"));
+        ParseError::on_line(input, first.unwrap_or(0))
     })?;
 
     match kind {

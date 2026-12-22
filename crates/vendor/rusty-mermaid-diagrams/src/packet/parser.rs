@@ -27,7 +27,7 @@ pub fn parse(input: &str) -> Result<PacketDiagram, ParseError> {
                 header_found = true;
                 continue;
             }
-            return Err(make_err(input, line_no, raw_line.len()));
+            return Err(ParseError::on_line(input, line_no));
         }
 
         // Title
@@ -41,7 +41,7 @@ pub fn parse(input: &str) -> Result<PacketDiagram, ParseError> {
 
         // Field: "start-end: label" or "+bits: label" or "bit: label"
         let Some((range_part, label)) = line.split_once(':') else {
-            return Err(make_err(input, line_no, raw_line.len()));
+            return Err(ParseError::on_line(input, line_no));
         };
 
         let range_part = range_part.trim();
@@ -52,9 +52,9 @@ pub fn parse(input: &str) -> Result<PacketDiagram, ParseError> {
             let bits: usize = bits_str
                 .trim()
                 .parse()
-                .map_err(|_| make_err(input, line_no, raw_line.len()))?;
+                .map_err(|_| ParseError::on_line(input, line_no))?;
             if bits == 0 {
-                return Err(make_err(input, line_no, raw_line.len()));
+                return Err(ParseError::on_line(input, line_no));
             }
             let s = next_bit;
             (s, s + bits - 1)
@@ -63,26 +63,26 @@ pub fn parse(input: &str) -> Result<PacketDiagram, ParseError> {
             let s: usize = s_str
                 .trim()
                 .parse()
-                .map_err(|_| make_err(input, line_no, raw_line.len()))?;
+                .map_err(|_| ParseError::on_line(input, line_no))?;
             let e: usize = e_str
                 .trim()
                 .parse()
-                .map_err(|_| make_err(input, line_no, raw_line.len()))?;
+                .map_err(|_| ParseError::on_line(input, line_no))?;
             if e < s {
-                return Err(make_err(input, line_no, raw_line.len()));
+                return Err(ParseError::on_line(input, line_no));
             }
             (s, e)
         } else {
             // Single bit: N
             let b: usize = range_part
                 .parse()
-                .map_err(|_| make_err(input, line_no, raw_line.len()))?;
+                .map_err(|_| ParseError::on_line(input, line_no))?;
             (b, b)
         };
 
         // Contiguity check
         if start != next_bit && !diagram.fields.is_empty() {
-            return Err(make_err(input, line_no, raw_line.len()));
+            return Err(ParseError::on_line(input, line_no));
         }
 
         next_bit = end + 1;
@@ -105,11 +105,6 @@ pub fn parse(input: &str) -> Result<PacketDiagram, ParseError> {
     }
 
     Ok(diagram)
-}
-
-fn make_err(input: &str, line_no: usize, _line_len: usize) -> ParseError {
-    let offset: usize = input.lines().take(line_no).map(|l| l.len() + 1).sum();
-    ParseError::new(ParseErrorKind::UnexpectedToken, offset..offset + 1, input)
 }
 
 #[cfg(test)]

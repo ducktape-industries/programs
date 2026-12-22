@@ -112,3 +112,22 @@ fn unescape_cjk_and_symbols() {
     assert_eq!(unescape_unicode(r"\u4f60\u597d"), "你好");
     assert_eq!(unescape_unicode(r"\u03b1 + \u03b2"), "α + β");
 }
+
+#[test]
+fn a_value_that_is_no_number_is_none() {
+    assert_eq!(number(" 1.5 "), Some(1.5));
+    for other in ["5O", "", "nan", "inf", "3일"] {
+        assert_eq!(number(other), None, "{other}");
+    }
+}
+
+#[test]
+fn a_comma_between_quotes_is_of_its_item() {
+    assert_eq!(comma_list("a, \"나, 다\" ,b"), ["a", "\"나, 다\"", "b"]);
+}
+
+#[test]
+fn a_line_stands_under_the_nearest_above_indented_less() {
+    assert_eq!(depths([0, 4, 12, 6, 4, 0]), [0, 1, 2, 2, 1, 0]);
+    assert_eq!(depths([4, 0, 2]), [0, 0, 1]);
+}

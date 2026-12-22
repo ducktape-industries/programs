@@ -2,7 +2,7 @@ use winnow::combinator::{opt, separated};
 use winnow::prelude::*;
 use winnow::token::take_while;
 
-use super::tokens::{identifier, ws};
+use super::tokens::{node_id, ws};
 
 /// A single CSS-like style property, e.g. `fill:#f9f` or `stroke-width:4px`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,36 +62,43 @@ fn style_property(input: &mut &str) -> ModalResult<StyleProperty> {
 
 /// Parse comma-separated style properties: `fill:#f9f,stroke:#333,stroke-width:4px`.
 pub fn style_properties(input: &mut &str) -> ModalResult<Vec<StyleProperty>> {
-    separated(1.., style_property, (opt(ws), ',', opt(ws))).parse_next(input)
+    let read = separated(1.., style_property, (opt(ws), ',', opt(ws))).parse_next(input)?;
+    // The rest of a value that holds commas, as `stroke-dasharray:5,5` does.
+    take_while(0.., |c: char| c != ';' && c != '\n' && c != '\r').parse_next(input)?;
+    Ok(read)
 }
 
 /// Parse comma-separated identifiers: `nodeId1,nodeId2`.
 fn id_list(input: &mut &str) -> ModalResult<Vec<String>> {
     separated(
         1..,
-        identifier.map(|s: &str| s.to_string()),
+        node_id.map(|s: &str| s.to_string()),
         (opt(ws), ',', opt(ws)),
     )
     .parse_next(input)
 }
 
-/// Parse `classDef className fill:#f9f,stroke:#333`.
-/// The `classDef` keyword should already be consumed.
-pub fn class_def_body(input: &mut &str) -> ModalResult<ClassDef> {
-    (
-        ws,
-        // "default" is a valid class name in mermaid
-        take_while(1.., |c: char| {
-            c.is_ascii_alphanumeric() || c == '_' || c == '-'
-        }),
-        ws,
-        style_properties,
-    )
-        .map(|(_, name, _, styles): (_, &str, _, _)| ClassDef {
-            name: name.to_string(),
-            styles,
-        })
+/// Parse a class name: letters and digits of any script, `_` and `-`.
+fn class_name(input: &mut &str) -> ModalResult<String> {
+    take_while(1.., |c: char| c.is_alphanumeric() || c == '_' || c == '-')
+        .map(|name: &str| name.to_string())
         .parse_next(input)
+}
+
+/// Parse `classDef className fill:#f9f,stroke:#333`, or `classDef a,b fill:#f9f` naming several.
+/// The `classDef` keyword should already be consumed.
+pub fn class_def_body(input: &mut &str) -> ModalResult<Vec<ClassDef>> {
+    let names: Vec<String> = (ws, separated(1.., class_name, (opt(ws), ',', opt(ws))), ws)
+        .map(|(_, names, _)| names)
+        .parse_next(input)?;
+    let styles = style_properties.parse_next(input)?;
+    Ok(names
+        .into_iter()
+        .map(|name| ClassDef {
+            name,
+            styles: styles.clone(),
+        })
+        .collect())
 }
 
 /// Parse `style nodeId1,nodeId2 fill:#f9f`.
@@ -105,11 +112,8 @@ pub fn style_stmt_body(input: &mut &str) -> ModalResult<StyleStmt> {
 /// Parse `class nodeId1,nodeId2 className`.
 /// The `class` keyword should already be consumed.
 pub fn class_apply_body(input: &mut &str) -> ModalResult<ClassApply> {
-    (ws, id_list, ws, identifier)
-        .map(|(_, ids, _, class_name): (_, _, _, &str)| ClassApply {
-            ids,
-            class_name: class_name.to_string(),
-        })
+    (ws, id_list, ws, class_name)
+        .map(|(_, ids, _, class_name)| ClassApply { ids, class_name })
         .parse_next(input)
 }
 
@@ -138,7 +142,7 @@ mod tests {
     #[test]
     fn parse_class_def() {
         let mut input = " myClass fill:#f9f,stroke:#333";
-        let cd = class_def_body.parse_next(&mut input).unwrap();
+        let cd = class_def_body.parse_next(&mut input).unwrap().remove(0);
         assert_eq!(cd.name, "myClass");
         assert_eq!(cd.styles.len(), 2);
     }
@@ -146,7 +150,7 @@ mod tests {
     #[test]
     fn parse_class_def_default() {
         let mut input = " default fill:#aaa";
-        let cd = class_def_body.parse_next(&mut input).unwrap();
+        let cd = class_def_body.parse_next(&mut input).unwrap().remove(0);
         assert_eq!(cd.name, "default");
     }
 

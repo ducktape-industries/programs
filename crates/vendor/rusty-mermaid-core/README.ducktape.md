@@ -16,5 +16,8 @@ the app host draws (`text.measure`), so raw measuring goes through the `TextMeas
 - `src/text.rs`, `src/lib.rs`: `strip_markup` is public and re-exported, so the view draws a label
   as the same stripped text it was measured as.
 
+- `src/types.rs`: a hex colour that holds a letter past ASCII is no colour. The published
+  `Color::from_hex` counts bytes and slices two at a time, so `fill:#가` ends in a panic.
+
 No other file differs. On a bump, reapply the delta and check that rusty-mermaid-diagrams calls no
 inherent `SimpleTextMeasure::measure_raw` outside `to_scene` defaults.

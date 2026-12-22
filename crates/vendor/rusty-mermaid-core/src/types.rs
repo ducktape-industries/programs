@@ -158,6 +158,10 @@ impl Color {
 
     fn from_hex(hex: &str) -> Option<Self> {
         let hex = hex.trim();
+        // Two bytes are two digits only where every letter is a byte
+        if !hex.is_ascii() {
+            return None;
+        }
         match hex.len() {
             3 => {
                 let r = u8::from_str_radix(&hex[0..1], 16).ok()?;

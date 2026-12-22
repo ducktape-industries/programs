@@ -1,12 +1,13 @@
 use super::ir::*;
 use crate::common::error::{ParseError, ParseErrorKind};
+use crate::common::tokens::{bracketed, comma_list, line_ends};
 
 pub fn parse(input: &str) -> Result<C4Diagram, ParseError> {
     let mut diagram = C4Diagram::default();
     let mut header_found = false;
     let mut boundary_stack: Vec<String> = Vec::new();
 
-    for (_line_no, raw_line) in input.lines().enumerate() {
+    for (line_no, raw_line) in input.lines().enumerate() {
         let line = raw_line.trim();
         if line.is_empty() || line.starts_with("%%") {
             continue;
@@ -18,13 +19,8 @@ pub fn parse(input: &str) -> Result<C4Diagram, ParseError> {
                 l if l.starts_with("C4Container") => C4Level::Container,
                 l if l.starts_with("C4Component") => C4Level::Component,
                 l if l.starts_with("C4Dynamic") => C4Level::Dynamic,
-                _ => {
-                    return Err(ParseError::new(
-                        ParseErrorKind::UnexpectedToken,
-                        0..1,
-                        input,
-                    ));
-                }
+                l if l.starts_with("C4Deployment") => C4Level::Deployment,
+                _ => return Err(ParseError::on_line(input, line_no)),
             };
             header_found = true;
             continue;
@@ -36,7 +32,12 @@ pub fn parse(input: &str) -> Result<C4Diagram, ParseError> {
         }
 
         // Skip styling commands
-        if line.starts_with("Update") || line.starts_with("AddProperty") {
+        if line.starts_with("Update")
+            || line.starts_with("AddProperty")
+            || line.starts_with("accDescription")
+            || line.starts_with("direction")
+            || line == "{"
+        {
             continue;
         }
 
@@ -65,6 +66,8 @@ pub fn parse(input: &str) -> Result<C4Diagram, ParseError> {
             diagram.elements.push(elem);
             continue;
         }
+
+        return Err(ParseError::on_line(input, line_no));
     }
 
     if !header_found {
@@ -84,12 +87,16 @@ fn try_parse_boundary(line: &str) -> Option<C4Boundary> {
         "Enterprise_Boundary",
         "Container_Boundary",
         "Boundary",
+        "Deployment_Node",
+        "Node_L",
+        "Node_R",
+        "Node",
     ];
     for prefix in prefixes {
         if let Some(rest) = line.strip_prefix(prefix) {
             let args = extract_args(rest.trim())?;
-            let alias = args.first()?.clone();
-            let label = args.get(1).cloned().unwrap_or_else(|| alias.clone());
+            let alias = arg(&args, 0)?;
+            let label = arg(&args, 1).unwrap_or_else(|| alias.clone());
             return Some(C4Boundary { alias, label });
         }
     }
@@ -97,21 +104,26 @@ fn try_parse_boundary(line: &str) -> Option<C4Boundary> {
 }
 
 fn try_parse_rel(line: &str) -> Option<C4Rel> {
-    let prefixes = ["BiRel", "Rel_U", "Rel_D", "Rel_L", "Rel_R", "Rel_B", "Rel"];
+    let prefixes = [
+        "RelIndex", "BiRel", "Rel_U", "Rel_D", "Rel_L", "Rel_R", "Rel_B", "Rel",
+    ];
     for prefix in prefixes {
         if let Some(rest) = line.strip_prefix(prefix) {
             if rest.starts_with('(') || rest.starts_with('_') {
                 // Rel_Back etc — skip the suffix
                 let paren_rest = rest.find('(').map(|i| &rest[i..])?;
                 let args = extract_args(paren_rest)?;
-                if args.len() >= 3 {
-                    return Some(C4Rel {
-                        from: args[0].clone(),
-                        to: args[1].clone(),
-                        label: args[2].clone(),
-                        technology: args.get(3).cloned(),
-                    });
-                }
+                // RelIndex numbers its relation first
+                let args = match prefix {
+                    "RelIndex" => args.get(1..)?,
+                    _ => &args[..],
+                };
+                return Some(C4Rel {
+                    from: arg(args, 0)?,
+                    to: arg(args, 1)?,
+                    label: arg(args, 2).unwrap_or_default(),
+                    technology: arg(args, 3),
+                });
             }
         }
     }
@@ -147,10 +159,10 @@ fn try_parse_element(line: &str) -> Option<C4Element> {
             let rest = rest.trim();
             if rest.starts_with('(') {
                 let args = extract_args(rest)?;
-                let alias = args.first()?.clone();
-                let label = args.get(1).cloned().unwrap_or_else(|| alias.clone());
-                let technology = args.get(2).cloned();
-                let description = args.get(3).cloned();
+                let alias = arg(&args, 0)?;
+                let label = arg(&args, 1).unwrap_or_else(|| alias.clone());
+                let technology = arg(&args, 2);
+                let description = arg(&args, 3);
                 return Some(C4Element {
                     alias,
                     label,
@@ -166,22 +178,24 @@ fn try_parse_element(line: &str) -> Option<C4Element> {
     None
 }
 
-/// Extract comma-separated args from "(arg1, arg2, ...)" or "(arg1, arg2, ...) {"
+/// The args of "(arg1, arg2, ...)" or "(arg1, arg2, ...) {", each at its place: one left empty keeps
+/// it, and a `$name="value"` has none, since what it sets is not drawn.
 fn extract_args(s: &str) -> Option<Vec<String>> {
-    let s = s.trim();
-    let open = s.find('(')?;
-    let close = s.rfind(')')?;
-    if close <= open {
+    let (before, inner, after) = bracketed(s, '(', ')')?;
+    if !before.trim().is_empty() || !line_ends(after.trim().trim_start_matches('{')) {
         return None;
     }
-    let inner = &s[open + 1..close];
+    let args = comma_list(inner).into_iter();
     Some(
-        inner
-            .split(',')
-            .map(|a| a.trim().trim_matches('"').to_string())
-            .filter(|a| !a.is_empty())
+        args.filter(|arg| !arg.starts_with('$'))
+            .map(|arg| arg.trim_matches('"').to_string())
             .collect(),
     )
+}
+
+/// The arg at a place, unless it is left empty.
+fn arg(args: &[String], at: usize) -> Option<String> {
+    args.get(at).filter(|arg| !arg.is_empty()).cloned()
 }
 
 #[cfg(test)]
@@ -276,9 +290,10 @@ mod tests {
 
     #[test]
     fn element_with_technology() {
-        let d =
-            parse("C4Container\n  Container(web, \"Web App\", \"React\", \"User-facing frontend\")")
-                .unwrap();
+        let d = parse(
+            "C4Container\n  Container(web, \"Web App\", \"React\", \"User-facing frontend\")",
+        )
+        .unwrap();
         assert_eq!(d.elements[0].technology.as_deref(), Some("React"));
         assert_eq!(
             d.elements[0].description.as_deref(),

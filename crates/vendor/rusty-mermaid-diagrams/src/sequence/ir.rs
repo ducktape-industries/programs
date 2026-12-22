@@ -68,6 +68,8 @@ pub enum ArrowHead {
     Open,
     Cross,
     None,
+    /// Filled at each end: `<<->>`.
+    Both,
 }
 
 /// A note placed near one or more participants.

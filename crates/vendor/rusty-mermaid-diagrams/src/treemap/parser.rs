@@ -1,11 +1,12 @@
 use super::ir::{TreemapDiagram, TreemapNode};
 use crate::common::error::{ParseError, ParseErrorKind};
+use crate::common::tokens::{depths, number};
 
 pub fn parse(input: &str) -> Result<TreemapDiagram, ParseError> {
     let mut header_found = false;
     let mut entries: Vec<(usize, String, Option<f64>)> = Vec::new();
 
-    for (_line_no, raw_line) in input.lines().enumerate() {
+    for (line_no, raw_line) in input.lines().enumerate() {
         let trimmed = raw_line.trim();
         if trimmed.is_empty() || trimmed.starts_with("%%") || trimmed.starts_with("classDef") {
             continue;
@@ -15,15 +16,13 @@ pub fn parse(input: &str) -> Result<TreemapDiagram, ParseError> {
                 header_found = true;
                 continue;
             }
-            return Err(ParseError::new(
-                ParseErrorKind::UnexpectedToken,
-                0..1,
-                input,
-            ));
+            return Err(ParseError::on_line(input, line_no));
         }
 
         let indent = raw_line.len() - raw_line.trim_start().len();
-        let (name, value) = parse_name_value(trimmed);
+        let Some((name, value)) = parse_name_value(trimmed) else {
+            return Err(ParseError::on_line(input, line_no));
+        };
         entries.push((indent, name, value));
     }
 
@@ -35,38 +34,39 @@ pub fn parse(input: &str) -> Result<TreemapDiagram, ParseError> {
         ));
     }
 
-    // Normalize indents
-    let min_indent = entries
-        .iter()
-        .map(|(i, _, _)| *i)
-        .filter(|&i| i > 0)
-        .min()
-        .unwrap_or(4);
-    let entries: Vec<(usize, String, Option<f64>)> = entries
+    let depths = depths(entries.iter().map(|(indent, _, _)| *indent));
+    let entries: Vec<(usize, String, Option<f64>)> = depths
         .into_iter()
-        .map(|(indent, name, val)| (indent / min_indent.max(1), name, val))
+        .zip(entries)
+        .map(|(depth, (_, name, val))| (depth, name, val))
         .collect();
 
-    let min_depth = entries.iter().map(|(d, _, _)| *d).min().unwrap_or(0);
-    let roots = build_children(&entries, &mut 0, min_depth);
+    let roots = build_children(&entries, &mut 0, 0);
     Ok(TreemapDiagram { roots })
 }
 
-fn parse_name_value(s: &str) -> (String, Option<f64>) {
-    // Strip :::className
-    let s = s.split(":::").next().unwrap_or(s).trim();
-
-    // Try "name": value or "name", value or name: value
-    if let Some((name_part, val_part)) = s.rsplit_once(':').or_else(|| s.rsplit_once(',')) {
-        let name = name_part.trim().trim_matches('"').to_string();
-        if let Ok(v) = val_part.trim().parse::<f64>() {
-            return (name, Some(v));
-        }
-        // Colon was part of name, not a separator
-        (s.trim_matches('"').to_string(), None)
-    } else {
-        (s.trim_matches('"').to_string(), None)
+/// Parse `"name"`, `"name": value` or `"name", value`, whose value is a number; between no quotes,
+/// a colon with no number after it is of the name.
+fn parse_name_value(s: &str) -> Option<(String, Option<f64>)> {
+    if let Some(quoted) = s.strip_prefix('"') {
+        let (name, rest) = quoted.split_once('"')?;
+        // Strip :::className
+        let rest = rest.split(":::").next()?.trim();
+        let value = match rest.strip_prefix([':', ',']) {
+            Some(value) => Some(number(value)?),
+            None if rest.is_empty() => None,
+            None => return None,
+        };
+        return Some((name.to_string(), value));
     }
+
+    let s = s.split(":::").next()?.trim();
+    let split = s.rsplit_once(':').or_else(|| s.rsplit_once(','));
+    let valued = split.and_then(|(name, value)| Some((name, number(value)?)));
+    Some(match valued {
+        Some((name, value)) => (name.trim().to_string(), Some(value)),
+        None => (s.to_string(), None),
+    })
 }
 
 fn build_children(

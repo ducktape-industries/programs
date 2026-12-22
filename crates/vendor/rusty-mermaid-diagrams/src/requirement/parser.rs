@@ -1,12 +1,15 @@
-use winnow::combinator::{alt, opt};
+use winnow::combinator::{delimited, opt};
 use winnow::prelude::*;
 use winnow::token::take_while;
 
 use rusty_mermaid_core::Direction;
 
 use crate::common::error::{ParseError, ParseErrorKind};
-use crate::common::styling::{class_def_body, style_stmt_body};
-use crate::common::tokens::{identifier, skip, ws};
+use crate::common::styling::{class_apply_body, class_def_body, style_stmt_body};
+use crate::common::tokens::{
+    at_end, attempt, direction, ignored_line, keyword, read_or_stop, rest_of_line, skip,
+    style_class, unfit, ws,
+};
 
 use super::ir::*;
 
@@ -35,186 +38,179 @@ fn parse_statements(input: &mut &str, diagram: &mut RequirementDiagram) -> Modal
         if input.is_empty() {
             break;
         }
-        if !try_parse_statement(input, diagram)? {
-            if !input.is_empty() {
-                *input = &input[1..];
-            }
-        }
+        read_or_stop(input, |input| try_parse_statement(input, diagram))?;
     }
     Ok(())
 }
 
 fn try_parse_statement(input: &mut &str, diagram: &mut RequirementDiagram) -> ModalResult<bool> {
-    // classDef
-    if input.starts_with("classDef") {
-        let cp = *input;
-        *input = &input[8..];
-        if let Ok(cd) = class_def_body.parse_next(input) {
-            diagram.class_defs.push(cd);
-            return Ok(true);
-        }
-        *input = cp;
+    if let Some(defs) = attempt(input, |input| {
+        keyword(input, "classDef")?;
+        class_def_body(input)
+    })? {
+        diagram.class_defs.extend(defs);
+        return Ok(true);
     }
 
-    // style
-    if input.starts_with("style ") {
-        let cp = *input;
-        *input = &input[5..];
-        if let Ok(ss) = style_stmt_body.parse_next(input) {
-            diagram.style_stmts.push(ss);
-            return Ok(true);
-        }
-        *input = cp;
+    if let Some(style) = attempt(input, |input| {
+        keyword(input, "style")?;
+        style_stmt_body(input)
+    })? {
+        diagram.style_stmts.push(style);
+        return Ok(true);
     }
 
-    // direction
-    if input.starts_with("direction") {
-        let cp = *input;
-        *input = &input[9..];
-        if let Ok(_) = ws.parse_next(input) {
-            if let Ok(dir) = parse_direction(input) {
-                diagram.direction = dir;
-                return Ok(true);
-            }
+    if let Some(applied) = attempt(input, |input| {
+        keyword(input, "class")?;
+        class_apply_body(input)
+    })? {
+        for id in &applied.ids {
+            apply_class(diagram, id, &applied.class_name);
         }
-        *input = cp;
+        return Ok(true);
     }
 
-    // requirement/element block
-    if let Some(req_type) = try_parse_req_type(input) {
-        let cp = *input;
-        if let Ok(req) = parse_requirement_block(input, req_type) {
-            diagram.requirements.push(req);
-            return Ok(true);
-        }
-        *input = cp;
+    if let Some(dir) = attempt(input, |input| {
+        keyword(input, "direction")?;
+        ws.parse_next(input)?;
+        direction(input)
+    })? {
+        diagram.direction = dir;
+        return Ok(true);
     }
 
-    if input.starts_with("element") {
-        let cp = *input;
-        *input = &input[7..];
-        if let Ok(elem) = parse_element_block(input) {
-            diagram.elements.push(elem);
-            return Ok(true);
-        }
-        *input = cp;
+    if let Some(req) = attempt(input, parse_requirement_block)? {
+        diagram.requirements.push(req);
+        return Ok(true);
+    }
+
+    if let Some(elem) = attempt(input, parse_element_block)? {
+        diagram.elements.push(elem);
+        return Ok(true);
     }
 
     // relationship: A - type -> B  or  B <- type - A
-    {
-        let cp = *input;
-        if let Ok(rel) = parse_relationship(input) {
-            diagram.relationships.push(rel);
-            return Ok(true);
-        }
-        *input = cp;
+    if let Some(rel) = attempt(input, parse_relationship)? {
+        diagram.relationships.push(rel);
+        return Ok(true);
     }
 
-    Ok(false)
+    // class on a block already named: A:::cssClass
+    if let Some((id, class)) = attempt(input, |input| {
+        Ok((req_identifier(input)?, style_class.parse_next(input)?))
+    })? {
+        apply_class(diagram, id, class);
+        return Ok(true);
+    }
+
+    Ok(attempt(input, |input| ignored_line(input, &["title"]))?.is_some())
 }
 
-fn try_parse_req_type(input: &mut &str) -> Option<RequirementType> {
-    for (prefix, rt) in [
-        (
-            "functionalRequirement",
-            RequirementType::FunctionalRequirement,
-        ),
-        (
-            "interfaceRequirement",
-            RequirementType::InterfaceRequirement,
-        ),
-        (
-            "performanceRequirement",
-            RequirementType::PerformanceRequirement,
-        ),
-        ("physicalRequirement", RequirementType::PhysicalRequirement),
-        ("designConstraint", RequirementType::DesignConstraint),
-        ("requirement", RequirementType::Requirement),
-    ] {
-        if input.starts_with(prefix) {
-            let after = &input[prefix.len()..];
-            if after.starts_with(|c: char| c == ' ' || c == '\t' || c == ':') {
-                *input = &input[prefix.len()..];
-                return Some(rt);
-            }
+fn apply_class(diagram: &mut RequirementDiagram, id: &str, class: &str) {
+    for req in diagram.requirements.iter_mut().filter(|r| r.name == id) {
+        req.css_classes.push(class.to_string());
+    }
+    for elem in diagram.elements.iter_mut().filter(|e| e.name == id) {
+        elem.css_classes.push(class.to_string());
+    }
+}
+
+const TYPES: [(&str, RequirementType); 6] = [
+    (
+        "functionalRequirement",
+        RequirementType::FunctionalRequirement,
+    ),
+    (
+        "interfaceRequirement",
+        RequirementType::InterfaceRequirement,
+    ),
+    (
+        "performanceRequirement",
+        RequirementType::PerformanceRequirement,
+    ),
+    ("physicalRequirement", RequirementType::PhysicalRequirement),
+    ("designConstraint", RequirementType::DesignConstraint),
+    ("requirement", RequirementType::Requirement),
+];
+
+fn parse_req_type(input: &mut &str) -> ModalResult<RequirementType> {
+    for (word, kind) in TYPES {
+        if attempt(input, |input| keyword(input, word))?.is_some() {
+            return Ok(kind);
         }
     }
-    None
+    unfit()
 }
 
-fn parse_requirement_block(
-    input: &mut &str,
-    req_type: RequirementType,
-) -> ModalResult<Requirement> {
+/// Parse a block's `Name:::class {`, and answer the two.
+fn parse_block_head(input: &mut &str) -> ModalResult<(String, Option<String>)> {
     ws.parse_next(input)?;
-    let name = req_identifier(input)?;
-    let mut req = Requirement::new(name, req_type);
-
-    // Optional :::cssClass
+    let name = req_identifier(input)?.to_string();
     skip_horizontal_ws(input);
-    if input.starts_with(":::") {
-        *input = &input[3..];
-        let cls = identifier.parse_next(input)?;
-        req.css_classes.push(cls.to_string());
-    }
-
+    let class = attempt(input, style_class)?.map(str::to_string);
     skip.parse_next(input)?;
     '{'.parse_next(input)?;
+    // What the block holds starts on the next line, so a `}` after a value would be of the value
+    if !at_end(input) {
+        return unfit();
+    }
+    Ok((name, class))
+}
 
+/// Read a block's `key: value` lines up to its `}`, each key as mermaid knows it, in any case.
+fn parse_block_lines(
+    input: &mut &str,
+    mut take: impl FnMut(&str, &str) -> bool,
+) -> ModalResult<()> {
     loop {
         skip.parse_next(input)?;
-        if input.is_empty() || input.starts_with('}') {
-            break;
+        if input.is_empty() || opt('}').parse_next(input)?.is_some() {
+            return Ok(());
         }
-
-        let line = take_line(input);
-        if let Some((key, val)) = parse_kv(line) {
-            match key {
-                "id" => req.id = Some(val.to_string()),
-                "text" => req.text = Some(strip_quotes(val)),
-                "risk" => req.risk = parse_risk(val),
-                "verifymethod" => req.verify_method = parse_verify(val),
-                _ => {}
-            }
-        }
+        read_or_stop(input, |input| {
+            let line = rest_of_line(input);
+            Ok(parse_kv(line).is_some_and(|(key, val)| take(&key.to_ascii_lowercase(), val)))
+        })?;
     }
-    opt('}').parse_next(input)?;
+}
 
+fn parse_requirement_block(input: &mut &str) -> ModalResult<Requirement> {
+    let req_type = parse_req_type(input)?;
+    let (name, class) = parse_block_head(input)?;
+    let mut req = Requirement::new(name, req_type);
+    req.css_classes.extend(class);
+    parse_block_lines(input, |key, val| {
+        match key {
+            "id" => req.id = Some(strip_quotes(val)),
+            "text" => req.text = Some(strip_quotes(val)),
+            "risk" => {
+                req.risk = parse_risk(val);
+                return req.risk.is_some();
+            }
+            "verifymethod" => {
+                req.verify_method = parse_verify(val);
+                return req.verify_method.is_some();
+            }
+            _ => return false,
+        }
+        true
+    })?;
     Ok(req)
 }
 
 fn parse_element_block(input: &mut &str) -> ModalResult<DesignElement> {
-    ws.parse_next(input)?;
-    let name = req_identifier(input)?;
+    keyword(input, "element")?;
+    let (name, class) = parse_block_head(input)?;
     let mut elem = DesignElement::new(name);
-
-    skip_horizontal_ws(input);
-    if input.starts_with(":::") {
-        *input = &input[3..];
-        let cls = identifier.parse_next(input)?;
-        elem.css_classes.push(cls.to_string());
-    }
-
-    skip.parse_next(input)?;
-    '{'.parse_next(input)?;
-
-    loop {
-        skip.parse_next(input)?;
-        if input.is_empty() || input.starts_with('}') {
-            break;
+    elem.css_classes.extend(class);
+    parse_block_lines(input, |key, val| {
+        match key {
+            "type" => elem.elem_type = Some(strip_quotes(val)),
+            "docref" => elem.docref = Some(strip_quotes(val)),
+            _ => return false,
         }
-
-        let line = take_line(input);
-        if let Some((key, val)) = parse_kv(line) {
-            match key {
-                "type" => elem.elem_type = Some(val.to_string()),
-                "docref" => elem.docref = Some(strip_quotes(val)),
-                _ => {}
-            }
-        }
-    }
-    opt('}').parse_next(input)?;
-
+        true
+    })?;
     Ok(elem)
 }
 
@@ -260,7 +256,7 @@ fn parse_relationship(input: &mut &str) -> ModalResult<ReqRelation> {
 }
 
 fn parse_rel_type(input: &mut &str) -> ModalResult<RelationshipType> {
-    for (keyword, rt) in [
+    for (word, rt) in [
         ("contains", RelationshipType::Contains),
         ("copies", RelationshipType::Copies),
         ("derives", RelationshipType::Derives),
@@ -269,12 +265,8 @@ fn parse_rel_type(input: &mut &str) -> ModalResult<RelationshipType> {
         ("refines", RelationshipType::Refines),
         ("traces", RelationshipType::Traces),
     ] {
-        if input.starts_with(keyword) {
-            let after = &input[keyword.len()..];
-            if after.is_empty() || after.starts_with(|c: char| c == ' ' || c == '\t' || c == '-') {
-                *input = &input[keyword.len()..];
-                return Ok(rt);
-            }
+        if attempt(input, |input| keyword(input, word))?.is_some() {
+            return Ok(rt);
         }
     }
     Err(winnow::error::ErrMode::Backtrack(
@@ -283,17 +275,6 @@ fn parse_rel_type(input: &mut &str) -> ModalResult<RelationshipType> {
 }
 
 // ── Helpers ──
-
-fn parse_direction(input: &mut &str) -> ModalResult<Direction> {
-    alt((
-        "TB".value(Direction::TB),
-        "TD".value(Direction::TB),
-        "BT".value(Direction::BT),
-        "LR".value(Direction::LR),
-        "RL".value(Direction::RL),
-    ))
-    .parse_next(input)
-}
 
 fn parse_kv(line: &str) -> Option<(&str, &str)> {
     let (key, rest) = line.split_once(':')?;
@@ -323,23 +304,32 @@ fn strip_quotes(s: &str) -> String {
     s.trim().trim_matches('"').to_string()
 }
 
+/// Parse a requirement's or an element's name: between quotes, or as mermaid reads one bare, words
+/// and spaces up to the next `:`, `,`, `{`, `<`, `>`, `=` or ` -`.
 fn req_identifier<'i>(input: &mut &'i str) -> ModalResult<&'i str> {
-    take_while(1.., |c: char| c.is_alphanumeric() || c == '_' || c == '-').parse_next(input)
+    if input.starts_with('"') {
+        return delimited('"', take_while(1.., |c: char| c != '"' && c != '\n'), '"')
+            .parse_next(input);
+    }
+    let mut end = 0;
+    let mut spaced = true;
+    for (at, c) in input.char_indices() {
+        if ":,{}<>=;\"\r\n".contains(c) || (c == '-' && spaced) {
+            break;
+        }
+        spaced = c.is_whitespace();
+        end = at + c.len_utf8();
+    }
+    let name = input[..end].trim();
+    if name.is_empty() {
+        return unfit();
+    }
+    *input = &input[end..];
+    Ok(name)
 }
 
 fn skip_horizontal_ws(input: &mut &str) {
     *input = input.trim_start_matches(|c: char| c == ' ' || c == '\t');
-}
-
-fn take_line<'i>(input: &mut &'i str) -> &'i str {
-    let end = input.find('\n').unwrap_or(input.len());
-    let line = input[..end].trim();
-    *input = if end < input.len() {
-        &input[end + 1..]
-    } else {
-        ""
-    };
-    line
 }
 
 #[cfg(test)]

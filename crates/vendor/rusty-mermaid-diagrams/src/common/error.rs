@@ -11,6 +11,7 @@ pub enum ParseErrorKind {
     UnclosedString,
     UnclosedDelimiter { open: char },
     InvalidStyle,
+    HoldsItself { id: String },
 }
 
 impl std::fmt::Display for ParseErrorKind {
@@ -26,6 +27,7 @@ impl std::fmt::Display for ParseErrorKind {
             Self::UnclosedString => write!(f, "unclosed string"),
             Self::UnclosedDelimiter { open } => write!(f, "unclosed delimiter '{open}'"),
             Self::InvalidStyle => write!(f, "malformed style property"),
+            Self::HoldsItself { id } => write!(f, "\"{id}\" is inside itself"),
         }
     }
 }
@@ -35,19 +37,32 @@ impl std::fmt::Display for ParseErrorKind {
 pub struct ParseError {
     pub kind: ParseErrorKind,
     pub span: Range<usize>,
+    /// The line the span starts on, counted from 1.
+    pub line: usize,
     snippet: String,
 }
 
 impl ParseError {
     pub fn new(kind: ParseErrorKind, span: Range<usize>, input: &str) -> Self {
-        let start = snap_to_char_boundary(input, span.start.min(input.len()));
-        let end = snap_to_char_boundary(input, (start + 40).min(input.len()));
-        let snippet = input[start..end].to_string();
+        let at = snap_to_char_boundary(input, span.start);
+        let line_start = input[..at].rfind('\n').map_or(0, |newline| newline + 1);
+        let line_end = input[at..].find('\n').map_or(input.len(), |end| at + end);
         Self {
             kind,
             span,
-            snippet,
+            line: input[..at].matches('\n').count() + 1,
+            snippet: input[line_start..line_end].trim().to_string(),
         }
+    }
+
+    /// The line numbered `line_no` from 0, which its parser could not read.
+    pub fn on_line(input: &str, line_no: usize) -> Self {
+        let offset = input
+            .split_inclusive('\n')
+            .take(line_no)
+            .map(str::len)
+            .sum();
+        Self::new(ParseErrorKind::UnexpectedToken, offset..offset, input)
     }
 
     /// Build from a winnow error and the full original input.
@@ -63,7 +78,7 @@ impl ParseError {
 
 impl std::fmt::Display for ParseError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} at byte {}", self.kind, self.span.start)?;
+        write!(f, "{} on line {}", self.kind, self.line)?;
         if !self.snippet.is_empty() {
             write!(f, ": \"{}\"", self.snippet)?;
         }
@@ -91,9 +106,9 @@ mod tests {
 
     #[test]
     fn display_with_snippet() {
-        let err = ParseError::new(ParseErrorKind::UnclosedString, 5..10, "hello\"world");
+        let err = ParseError::new(ParseErrorKind::UnclosedString, 5..10, "one\n  hello\"world");
         assert!(err.to_string().contains("unclosed string"));
-        assert!(err.to_string().contains("at byte 5"));
+        assert!(err.to_string().contains("on line 2: \"hello\"world\""));
     }
 
     #[test]
@@ -103,10 +118,12 @@ mod tests {
     }
 
     #[test]
-    fn snippet_truncated_to_40_chars() {
-        let long_input = "x".repeat(100);
-        let err = ParseError::new(ParseErrorKind::UnexpectedToken, 0..0, &long_input);
-        assert!(err.snippet.len() <= 40);
+    fn an_unread_line_is_named_whole() {
+        let err = ParseError::on_line("pie\r\n\r\n  한글 줄 하나  \r\n\"a\": 1", 2);
+        assert_eq!(
+            err.to_string(),
+            "unexpected token on line 3: \"한글 줄 하나\""
+        );
     }
 
     #[test]

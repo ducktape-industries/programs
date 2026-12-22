@@ -1,10 +1,10 @@
 use winnow::prelude::*;
 
 use super::ir::*;
-use super::parser::{class_identifier, skip_horizontal_ws, take_to_eol};
+use super::parser::{class_ref, skip_horizontal_ws, take_to_eol};
 
-pub(super) fn parse_relationship(input: &mut &str) -> ModalResult<ClassRelation> {
-    let from_id = class_identifier(input)?;
+pub(super) fn parse_relationship(input: &mut &str) -> ModalResult<(ClassRelation, [ClassNode; 2])> {
+    let from = class_ref(input)?;
 
     // Optional cardinality before operator: "1"
     skip_horizontal_ws(input);
@@ -19,7 +19,7 @@ pub(super) fn parse_relationship(input: &mut &str) -> ModalResult<ClassRelation>
     let card_to = parse_opt_cardinality(input);
     skip_horizontal_ws(input);
 
-    let to_id = class_identifier(input)?;
+    let to = class_ref(input)?;
 
     // Optional label after colon
     skip_horizontal_ws(input);
@@ -36,16 +36,17 @@ pub(super) fn parse_relationship(input: &mut &str) -> ModalResult<ClassRelation>
         None
     };
 
-    Ok(ClassRelation {
-        from_id: from_id.to_string(),
-        to_id: to_id.to_string(),
+    let relation = ClassRelation {
+        from_id: from.id.clone(),
+        to_id: to.id.clone(),
         from_type: left_type,
         to_type: right_type,
         line_type,
         label,
         cardinality_from: card_from,
         cardinality_to: card_to,
-    })
+    };
+    Ok((relation, [from, to]))
 }
 
 fn parse_rel_operator(
