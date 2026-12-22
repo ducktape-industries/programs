@@ -1,4 +1,4 @@
-//! Programs whose execute awaits other programs: [`Awaiting`], the owned [`Ctx`] it runs with,
+//! Programs whose execute awaits other programs: [`Awaiting`], [`Placed`], the owned [`Ctx`],
 //! the [`Call`] future a call is, [`all`] for calls awaited together, and the executor that polls
 //! a frame and parks it while it waits.
 use std::cell::RefCell;
@@ -9,6 +9,7 @@ use std::pin::Pin;
 use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
+use abi::role::halo::{Event, Heads};
 use abi::{HostOp, HostReply};
 use borsh::{BorshDeserialize, BorshSerialize};
 
@@ -19,6 +20,10 @@ pub type Answer = Result<Vec<u8>, Error>;
 
 pub trait Awaiting: Program<Op: 'static> {
     fn execute(ctx: Ctx, op: Self::Op) -> impl Future<Output = Result<(), Error>> + 'static;
+}
+
+pub trait Placed: Awaiting + Program<Op = Event> {
+    const HEADS: Heads;
 }
 
 type Answers = Rc<RefCell<BTreeMap<Ticket, Answer>>>;
@@ -327,5 +332,11 @@ macro_rules! export_halo {
         pub extern "C" fn halo_call(ptr: u32, len: u32) -> u64 {
             $crate::awaiting::exports::call::<$program>(ptr, len)
         }
+
+        const _: () = {
+            #[cfg_attr(target_arch = "wasm32", unsafe(link_section = "ducktape.halo.heads"))]
+            #[used]
+            static HEADS: [u8; 1] = [<$program as $crate::Placed>::HEADS as u8];
+        };
     };
 }

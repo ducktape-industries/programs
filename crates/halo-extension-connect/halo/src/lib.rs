@@ -8,9 +8,9 @@ mod oauth;
 mod tests;
 mod wire;
 
-use abi::role::halo::{Arrived, Event};
+use abi::role::halo::{Arrived, Event, Heads};
 use connect::{LANE, PROGRAM};
-use program::{Awaiting, Ctx, Error, Program, QueryCtx};
+use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
 use serde_json::json;
 
 use wire::{Answer, Asked};
@@ -31,6 +31,10 @@ impl Program for Door {
     fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
         Ok(())
     }
+}
+
+impl Placed for Door {
+    const HEADS: Heads = Heads::None;
 }
 
 impl Awaiting for Door {

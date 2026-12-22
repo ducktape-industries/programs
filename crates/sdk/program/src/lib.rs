@@ -27,7 +27,7 @@ pub use abi::kernel::access::{Action, Need, Ownership, Party, Resource};
 pub use abi::{
     Blob, BlobHeader, BlobId, CryptoOp, CryptoReply, Entry, HashKind, Message, Root, Scheme,
 };
-pub use awaiting::{Awaiting, Ctx, all};
+pub use awaiting::{Awaiting, Ctx, Placed, all};
 #[cfg(not(target_arch = "wasm32"))]
 pub use chain::{Acts, Book, IdentityAnswers, MAX_DEPTH, MockChain, OpenPreparation, OpenRead};
 pub use ctx::{ExecCtx, QueryCtx, Reply};

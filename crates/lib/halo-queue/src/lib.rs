@@ -487,19 +487,20 @@ pub async fn placed_follow_terms(ctx: &Ctx, id: abi::role::halo::PlacementId) ->
 }
 
 pub fn terms_read(event: &Handed) -> bool {
-    matches!(
-        event,
-        Handed::Seeded {
-            id: TERMS_FOLLOWED,
-            ..
-        } | Handed::Changed {
-            id: TERMS_FOLLOWED,
-            ..
-        } | Handed::Unanswered {
-            id: TERMS_FOLLOWED,
-            ..
+    followed_read(event, TERMS_FOLLOWED)
+}
+
+pub fn followed_read(event: &Handed, followed: u32) -> bool {
+    match event {
+        Handed::Seeded { id, .. } | Handed::Changed { id, .. } | Handed::Unanswered { id, .. } => {
+            *id == followed
         }
-    )
+        Handed::Placed { .. }
+        | Handed::Head { .. }
+        | Handed::Lane { .. }
+        | Handed::Unfinished { .. }
+        | Handed::Cut { .. } => false,
+    }
 }
 
 pub fn hear_lost(ctx: &ExecCtx, lost: &impl BorshSerialize) -> Result<(), Error> {
@@ -686,17 +687,50 @@ fn calls_assigned(ctx: &QueryCtx, program: &str, keys: Vec<Vec<u8>>) -> Result<V
     Ok(calls)
 }
 
-pub fn placed_queued(ctx: &QueryCtx, after: Option<u64>, limit: u64) -> Result<Vec<Queued>, Error> {
+pub fn placed_queued(ctx: &QueryCtx) -> Result<Vec<Queued>, Error> {
     let program = &ctx.env().program;
     let mut range = QUEUED.prefix_of(&());
-    if let Some(after) = after {
-        range = range.after(QUEUED.key(&after));
+    let mut every = Vec::new();
+    loop {
+        let page = range.clone().limit(u64::from(MAX_PAGE));
+        let rows = QUEUED.rows_of(ctx, program, page)?;
+        let Some((last, _)) = rows.last() else {
+            return Ok(every);
+        };
+        range = range.after(QUEUED.key(last));
+        every.extend(rows.into_iter().map(|(_, waiting)| waiting.queued));
     }
-    let rows = QUEUED.rows_of(ctx, program, range.limit(limit))?;
-    Ok(rows
-        .into_iter()
-        .map(|(_, waiting)| waiting.queued)
-        .collect())
+}
+
+pub fn placed_queued_in(
+    ctx: &QueryCtx,
+    event: &Handed,
+    followed: u32,
+) -> Result<Vec<Queued>, Error> {
+    let program = &ctx.env().program;
+    let mut rows = Vec::new();
+    for id in queued_ids(event, followed)? {
+        let waiting = QUEUED.row_of(ctx, program, &id)?;
+        rows.extend(waiting.map(|waiting| waiting.queued));
+    }
+    Ok(rows)
+}
+
+fn queued_ids(event: &Handed, followed: u32) -> Result<Vec<u64>, Error> {
+    let written: Vec<&Vec<u8>> = match event {
+        Handed::Seeded { id, entries, .. } if *id == followed => {
+            entries.iter().map(|(key, _)| key).collect()
+        }
+        Handed::Changed { id, writes, .. } | Handed::Unanswered { id, writes, .. }
+            if *id == followed =>
+        {
+            let put = writes.iter().filter(|(_, value)| value.is_some());
+            put.map(|(key, _)| key).collect()
+        }
+        _ => Vec::new(),
+    };
+    let queued = written.into_iter().filter(|key| QUEUED.owns(key));
+    queued.map(|key| QUEUED.key_of(key)).collect()
 }
 
 pub fn queued_after(ctx: &QueryCtx, after: Option<u64>, limit: u64) -> Result<Vec<Queued>, Error> {

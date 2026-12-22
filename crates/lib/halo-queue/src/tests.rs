@@ -739,6 +739,47 @@ fn the_calls_a_follow_names_are_the_assigned_keys_its_writes_add() {
 }
 
 #[test]
+fn the_calls_a_follow_of_the_queue_names_are_the_rows_it_put_and_never_one_that_left() {
+    use abi::role::halo::{Event as Handed, Seeding};
+    const QUEUE: u32 = 3;
+    let key = |id: u64| crate::state::QUEUED.key(&id);
+    assert!(key(4).starts_with(&queued_rows()));
+    let writes = || {
+        vec![
+            (key(4), Some(Vec::new())),
+            (key(5), None),
+            (b"routed/x".to_vec(), Some(Vec::new())),
+        ]
+    };
+    let changed = |id| Handed::Changed {
+        id,
+        since: 5,
+        height: 6,
+        writes: writes(),
+    };
+    let unanswered = Handed::Unanswered {
+        id: QUEUE,
+        since: 5,
+        height: 6,
+        why: "the node stopped".to_owned(),
+        writes: writes(),
+    };
+    let seeded = Handed::Seeded {
+        id: QUEUE,
+        since: 5,
+        height: 6,
+        entries: vec![(key(4), Vec::new()), (key(6), Vec::new())],
+        after: Seeding::Load,
+    };
+    let ids = |event: &Handed| crate::queued_ids(event, QUEUE).unwrap();
+    assert_eq!(ids(&changed(QUEUE)), [4]);
+    assert_eq!(ids(&unanswered), [4]);
+    assert_eq!(ids(&seeded), [4, 6]);
+    assert!(ids(&changed(TERMS_FOLLOWED)).is_empty());
+    assert!(ids(&Handed::Placed { id: 5 }).is_empty());
+}
+
+#[test]
 fn a_slots_terms_are_followed_apart_from_its_assigned_calls_and_each_read_of_them_is_told() {
     use abi::role::halo::{Event as Handed, Seeding};
     let followed = terms_followed("halo", 5);

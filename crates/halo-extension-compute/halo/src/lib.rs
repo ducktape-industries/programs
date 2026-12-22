@@ -6,10 +6,10 @@ mod ran;
 mod steps;
 mod times;
 
-use abi::role::halo::{Event, LAND, PLACEMENT, PROCESS, Placement, ProcessAsk, SUBMIT};
+use abi::role::halo::{Event, Heads, LAND, PLACEMENT, PROCESS, Placement, ProcessAsk, SUBMIT};
 use borsh::BorshDeserialize;
 use compute::{Call, End, Offer, Op};
-use program::{Awaiting, Ctx, Error, Program, QueryCtx};
+use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
 
 pub const RESTARTED: &str =
     "this node's halo holds this run no more: the halo restarted while it ran";
@@ -80,6 +80,10 @@ pub(crate) async fn requeue(ctx: &Ctx, id: u64, why: String) -> Result<(), Error
 
 fn first_refusal(ran: Vec<Result<(), Error>>) -> Result<(), Error> {
     ran.into_iter().collect()
+}
+
+impl Placed for ComputeHalo {
+    const HEADS: Heads = Heads::None;
 }
 
 impl Awaiting for ComputeHalo {

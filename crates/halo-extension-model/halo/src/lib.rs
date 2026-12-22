@@ -14,10 +14,10 @@ mod split;
 mod taking;
 mod usage;
 
-use abi::role::halo::{Arrived, Event};
+use abi::role::halo::{Arrived, Event, Heads};
 use contract::{Ask, Call, Delivery};
 use halo_queue::Assigned;
-use program::{Awaiting, Ctx, Error, Program, QueryCtx};
+use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
 
 use reply::Replying;
 
@@ -122,6 +122,10 @@ async fn answered(ctx: &Ctx, assigned: Assigned<Call>) -> Result<(), Error> {
     let lost = program::all(lost).await;
     let ran = program::all(due.into_iter().map(|row| handled(ctx, row))).await;
     first_refusal([lost, ran].concat())
+}
+
+impl Placed for ModelHalo {
+    const HEADS: Heads = Heads::Each;
 }
 
 impl Awaiting for ModelHalo {

@@ -5,8 +5,8 @@ mod hosted;
 #[cfg(test)]
 mod tests;
 
-use abi::role::halo::{Arrived, Event};
-use program::{Awaiting, Ctx, Error, Program, QueryCtx, invalid, unauthorized};
+use abi::role::halo::{Arrived, Event, Heads};
+use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx, invalid, unauthorized};
 use secrets::lane::{Handed, Hello, LANE, Stream, batches};
 use secrets::{
     AccountNumber, AskRow, AskState, Op, PROGRAM, PageRequest, Query, Reply, SecretRef, StoredRow,
@@ -323,6 +323,10 @@ async fn removed(ctx: &Ctx, event: &Event) -> Result<(), Error> {
         remove(ctx, &file_of(owner, &name)).await?;
     }
     Ok(())
+}
+
+impl Placed for Vault {
+    const HEADS: Heads = Heads::None;
 }
 
 impl Awaiting for Vault {

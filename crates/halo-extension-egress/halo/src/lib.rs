@@ -7,9 +7,9 @@ mod stream;
 use std::future::Future;
 use std::pin::Pin;
 
-use abi::role::halo::{Event, PLACEMENT, Placement, SUBMIT};
+use abi::role::halo::{Event, Heads, PLACEMENT, Placement, SUBMIT};
 use egress_contract::{Answer, Op, RequestRow};
-use program::{Awaiting, Ctx, Error, Program, QueryCtx};
+use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
 
 pub const RESTARTED: &str = "the halo restarted while this request ran";
 
@@ -49,6 +49,10 @@ async fn cut(ctx: &Ctx, row: RequestRow, reason: String) -> Result<(), Error> {
 
 fn first_refusal(ran: Vec<Result<(), Error>>) -> Result<(), Error> {
     ran.into_iter().collect()
+}
+
+impl Placed for EgressHalo {
+    const HEADS: Heads = Heads::None;
 }
 
 impl Awaiting for EgressHalo {

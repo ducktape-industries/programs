@@ -16,8 +16,8 @@ pub mod versions {
     include!(concat!(env!("OUT_DIR"), "/versions.rs"));
 }
 
-use abi::role::halo::{Arrived, Event, HOLD};
-use program::{Awaiting, Ctx, Error, Program, QueryCtx};
+use abi::role::halo::{Arrived, Event, HOLD, Heads};
+use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
 
 pub const LANE: &str = "crosspond/relay";
 
@@ -43,6 +43,10 @@ async fn arrived(ctx: &Ctx, lane: &str, arrived: Arrived) -> Result<(), Error> {
         Arrived::Opened { stream, from, meta } => served::serve(ctx, stream, &from, &meta).await,
         Arrived::Datagrams { .. } | Arrived::Http { .. } => Ok(()),
     }
+}
+
+impl Placed for CrosspondHalo {
+    const HEADS: Heads = Heads::Each;
 }
 
 impl Awaiting for CrosspondHalo {

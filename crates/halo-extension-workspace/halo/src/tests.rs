@@ -1,5 +1,8 @@
 //! The workspace extension's placed code without a halo: each tool's reading and printing.
-use abi::role::halo::{Ended, Found};
+use abi::BlobId;
+use abi::role::halo::{Ended, Event, FOLLOW, FollowAsk, Found, Heads, PLACEMENT, Placement};
+use program::awaiting::{Step, resume, start};
+use program::{MockHost, Placed as _};
 use regex::RegexBuilder;
 use serde_json::json;
 
@@ -9,6 +12,7 @@ use crate::files;
 use crate::hosted::Shell;
 use crate::runs;
 use crate::search::{self, Around, Mode};
+use crate::{WorkspaceHalo, claims_followed, claims_moved};
 
 #[test]
 fn a_whole_answer_streamed_says_ended_or_refused_as_event_stream_lines() {
@@ -410,4 +414,59 @@ fn an_unconfined_agent_on_an_env_halo_runs_in_the_placements_folder_and_reads_pl
         }
     );
     assert_eq!(open.read("a".into()), WorkdirAsk::Read { path: "a".into() });
+}
+
+fn placement() -> Placement {
+    Placement {
+        id: 4,
+        node: vec![7; 32],
+        program: contract::PROGRAM.to_owned(),
+        code: BlobId::Sha256([1; 32]),
+        grants: Vec::new(),
+        folder: None,
+        by: 1,
+        since: 1,
+    }
+}
+
+#[test]
+fn a_placement_takes_no_heads_and_follows_the_queue_and_its_terms_to_claim() {
+    assert_eq!(WorkspaceHalo::HEADS, Heads::None);
+    let host = MockHost::placed();
+    let env = || MockHost::env(contract::PROGRAM);
+    let left = Event::Unfinished {
+        since: 3,
+        height: 5,
+        why: "the node stopped".to_owned(),
+    };
+    let mut step = start::<WorkspaceHalo>(host.exec(env()), &abi::encode(&left));
+    let mut follows: Vec<FollowAsk> = Vec::new();
+    while let Step::Parked(parked) = step {
+        let calls = host.take_calls();
+        assert_eq!(calls.len(), 1);
+        let answer = match calls[0].target.as_str() {
+            PLACEMENT => abi::encode(&placement()),
+            FOLLOW => {
+                follows.push(abi::decode(&calls[0].payload).unwrap());
+                Vec::new()
+            }
+            other => panic!("a placement that opens its follows asks no {other}"),
+        };
+        step = resume(parked, env(), calls[0].ticket, Ok(answer));
+    }
+    assert!(matches!(step, Step::Done(Ok(()))));
+    let queue = claims_followed(contract::PROGRAM);
+    let terms = halo_queue::terms_followed("halo", 4);
+    assert!(follows.contains(&queue));
+    assert!(follows.contains(&terms));
+    assert_eq!(follows.len(), 3);
+    let changed = |id| Event::Changed {
+        id,
+        since: 5,
+        height: 6,
+        writes: Vec::new(),
+    };
+    assert!(claims_moved(&changed(queue.id)));
+    assert!(claims_moved(&changed(terms.id)));
+    assert!(!claims_moved(&changed(halo_queue::FOLLOWED)));
 }

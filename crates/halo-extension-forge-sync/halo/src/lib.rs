@@ -1,15 +1,15 @@
-//! forge-sync's placed code: on each event it takes up each pack a linked network asked of this forge
-//! and no node builds, lands it part by part, and tells it built or not; a pack this node began and
-//! no run of it builds any more is told not built.
+//! forge-sync's placed code: as a pack opens or a node it is placed on leaves, it takes up each pack
+//! asked of this forge that no node builds, lands it part by part, and tells it built or not; a pack
+//! this node began and no run of it builds any more is told not built.
 mod hosted;
 mod objects;
 mod order;
 #[cfg(test)]
 mod tests;
 
-use abi::role::halo::{Event, Lock, LockAsk};
+use abi::role::halo::{Event, FollowAsk, Heads, Lock, LockAsk};
 use forge_sync::{Code, OPEN, Op, PACKS, Pack, Packing};
-use program::{Awaiting, Ctx, Error, Program, QueryCtx};
+use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
 
 use objects::Source;
 
@@ -30,14 +30,36 @@ impl Program for ForgeSyncHalo {
     }
 }
 
+impl Placed for ForgeSyncHalo {
+    const HEADS: Heads = Heads::None;
+}
+
 impl Awaiting for ForgeSyncHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
         match event {
-            Event::Placed { .. } | Event::Head { .. } => open(&ctx, RESTARTED).await,
-            Event::Unfinished { why, .. } => open(&ctx, &why).await,
-            _ => Ok(()),
+            Event::Placed { .. } | Event::Unfinished { .. } => followed(&ctx).await,
+            Event::Seeded { .. } | Event::Changed { .. } => open(&ctx, RESTARTED).await,
+            Event::Unanswered { why, .. } => open(&ctx, &why).await,
+            Event::Head { .. } | Event::Lane { .. } | Event::Cut { .. } => Ok(()),
         }
     }
+}
+
+const SLOTS_FOLLOWED: u32 = 1;
+
+pub(crate) fn slots_followed(halo: &str, program: &str) -> FollowAsk {
+    FollowAsk {
+        id: SLOTS_FOLLOWED,
+        program: halo.to_owned(),
+        prefixes: vec![halo_contract::slots_key(program)],
+    }
+}
+
+async fn followed(ctx: &Ctx) -> Result<(), Error> {
+    let open = vec![OPEN.prefix().as_bytes().to_vec()];
+    halo_queue::placed_follow(ctx, &halo_queue::following(&ctx.env().program, open)).await?;
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    halo_queue::placed_follow(ctx, &slots_followed(&halo, &ctx.env().program)).await
 }
 
 async fn open(ctx: &Ctx, ended: &str) -> Result<(), Error> {

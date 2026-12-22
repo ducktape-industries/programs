@@ -1,6 +1,6 @@
-//! The workspace extension's placed code: each head claims the routed calls its placement takes; it
-//! runs each request made for or claimed by this node here (shell tools as far as the agent reaches,
-//! the screen, mouse and keyboard), answering as the node; a load takes up the commands left to it.
+//! The workspace extension's placed code: it claims each routed call its placement takes as it
+//! queues, and all still waiting when its terms move, and runs each request its node is handed (shell
+//! tools as far as the agent reaches, screen, mouse, keyboard); a load takes up what was left to it.
 mod answer;
 mod ask;
 mod desktop;
@@ -9,9 +9,10 @@ mod hosted;
 mod runs;
 mod search;
 
-use abi::role::halo::{Event, MAX_PAGE, Placement, ProcessAsk, Started};
+use abi::role::halo::{Event, FollowAsk, Heads, Placement, ProcessAsk, Started};
 use contract::{Answer, Call, Calling, Delivery, End, Op, Row, Tool};
-use program::{Awaiting, Ctx, Error, Program, QueryCtx};
+use halo_queue::Queued;
+use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
 
 use answer::{Answering, Refused, Whole};
 use hosted::Shell;
@@ -210,10 +211,20 @@ fn first_refusal(ran: Vec<Result<(), Error>>) -> Result<(), Error> {
     ran.into_iter().collect()
 }
 
-async fn claims(ctx: &Ctx) -> Result<(), Error> {
+fn claimable(ctx: &Ctx, event: &Event) -> Result<Vec<Queued>, Error> {
+    match halo_queue::terms_read(event) {
+        true => halo_queue::placed_queued(ctx),
+        false => halo_queue::placed_queued_in(ctx, event, CLAIMS_FOLLOWED),
+    }
+}
+
+async fn claims(ctx: &Ctx, event: &Event) -> Result<(), Error> {
+    let queued = claimable(ctx, event)?;
+    if queued.is_empty() {
+        return Ok(());
+    }
     let placement: Placement = hosted::placement(ctx).await?;
     let terms = halo_queue::placed_terms(ctx, placement.id)?;
-    let queued = halo_queue::placed_queued(ctx, None, u64::from(MAX_PAGE))?;
     let mut taken = Vec::new();
     for queued in queued {
         let Some(want) = workspace::ROUTED.row_of(ctx, &ctx.env().program, &queued.id)? else {
@@ -229,17 +240,41 @@ async fn claims(ctx: &Ctx) -> Result<(), Error> {
     first_refusal(program::all(taken.iter().map(|claim| hosted::submit(ctx, claim))).await)
 }
 
+const CLAIMS_FOLLOWED: u32 = 3;
+
+pub(crate) fn claims_followed(program: &str) -> FollowAsk {
+    FollowAsk {
+        id: CLAIMS_FOLLOWED,
+        program: program.to_owned(),
+        prefixes: vec![halo_queue::queued_rows()],
+    }
+}
+
+async fn followed(ctx: &Ctx) -> Result<(), Error> {
+    let placement: Placement = hosted::placement(ctx).await?;
+    halo_queue::placed_follow_assigned(ctx, &placement.node).await?;
+    halo_queue::placed_follow_terms(ctx, placement.id).await?;
+    halo_queue::placed_follow(ctx, &claims_followed(&ctx.env().program)).await
+}
+
+fn claims_moved(event: &Event) -> bool {
+    halo_queue::terms_read(event) || halo_queue::followed_read(event, CLAIMS_FOLLOWED)
+}
+
+impl Placed for WorkspaceHalo {
+    const HEADS: Heads = Heads::None;
+}
+
 impl Awaiting for WorkspaceHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
         if let Event::Placed { .. } = event {
             desktop::let_go_every(&ctx).await?;
         }
         if let Event::Placed { .. } | Event::Unfinished { .. } = event {
-            let placement: Placement = hosted::placement(&ctx).await?;
-            return halo_queue::placed_follow_assigned(&ctx, &placement.node).await;
+            return followed(&ctx).await;
         }
-        if let Event::Head { .. } = event {
-            return claims(&ctx).await;
+        if claims_moved(&event) {
+            return claims(&ctx, &event).await;
         }
         let assigned = halo_queue::placed_assigned(&ctx, event)?;
         let Some(assigned) = assigned else {

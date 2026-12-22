@@ -7,7 +7,7 @@ mod tests;
 
 use abi::BLOCK_BYTES;
 use abi::Scheme;
-use abi::role::halo::{Arrived, Event, LANE, LaneAsk, StreamId};
+use abi::role::halo::{Arrived, Event, Heads, LANE, LaneAsk, StreamId};
 use error::Error;
 use files_contract::Layout;
 use files_sealed::asking::{self, Answer, Asking, HITS, PURPOSE, QUERY, Request, Sealed};
@@ -15,7 +15,9 @@ use files_sealed::{Slot, index, opened, readers, state};
 use identity_contract::Account;
 use program::kernel::error_from;
 use program::view_sign::{VIEW_SIGN, statement};
-use program::{Awaiting, Ctx, Program, QueryCtx, invalid, not_found, unauthorized, wrong_state};
+use program::{
+    Awaiting, Ctx, Placed, Program, QueryCtx, invalid, not_found, unauthorized, wrong_state,
+};
 
 pub use hosted::{Node, secret_name};
 
@@ -181,6 +183,10 @@ async fn search(node: &Node, stream: StreamId) -> Result<(), Error> {
     let bytes = abi::encode(&answer(answered(node, stream).await));
     lane(node, &LaneAsk::Write { stream, bytes }).await?;
     lane(node, &LaneAsk::Finish { stream }).await.map(drop)
+}
+
+impl Placed for FilesHalo {
+    const HEADS: Heads = Heads::Each;
 }
 
 impl Awaiting for FilesHalo {

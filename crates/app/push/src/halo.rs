@@ -4,8 +4,8 @@ mod hosted;
 mod sender;
 mod stream;
 
-use abi::role::halo::Event;
-use program::{Awaiting, Ctx, Error, Program, QueryCtx};
+use abi::role::halo::{Event, Heads};
+use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
 
 pub struct PushHalo;
 
@@ -18,6 +18,10 @@ impl Program for PushHalo {
     fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
         Ok(())
     }
+}
+
+impl Placed for PushHalo {
+    const HEADS: Heads = Heads::None;
 }
 
 impl Awaiting for PushHalo {

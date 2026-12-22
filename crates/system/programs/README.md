@@ -738,11 +738,23 @@ still fetches a blob the chain names. Ask blobs whether a blob is held (`Held`, 
 before reading one that may not be here. The tests of placed code run over `MockHost::placed()`,
 which refuses what a halo's host refuses; `MockHost::default()` answers as the chain's does.
 
-A halo hands its placement a run for every new head without waiting for the last one to end;
-only a run that takes the `HOLD` host call makes the next head wait. Work that must not overlap
+Placed code says whether it is handed heads: `Placed::HEADS`, which `export_halo!` writes into the
+wasm's `ducktape.halo.heads` section and the halo reads once, as it loads the code. `Heads::None` is
+the choice for work the chain's rows announce: follow those rows (the `FOLLOW` host call, asked at
+`Placed` and again at `Unfinished`) and act on `Seeded`, `Changed` and `Unanswered`, so a quiet
+network starts no run. Work a run left open is handed again to either kind (below).
+`Heads::Each` costs a run and a pin at the node every block on every node the program is placed on,
+and is for work no row's change announces: a clock (model renews its grants by block time), another
+program's answer to a query whose rows are its own (files keeps its device live by what identity
+answers), or another network's peers (crosspond's relay).
+
+A halo hands a placement that takes them a run for every new head without waiting for the last one
+to end; only a run that takes the `HOLD` host call makes the next head wait. Work that must not overlap
 itself, such as one conversation with a linked network's relay, takes the `LOCK` host call with a
 name for that work (`relay/<link>`), and a run that finds it `Busy` leaves the work to a later
-head. A lock is this placement's alone and is given back at the latest when its run ends.
+head. `None` code has no later head, so it may leave `Busy` work only where the run holding the lock
+does that same work, as forge-sync's run holding a pack's lock builds that pack. A lock
+is this placement's alone and is given back at the latest when its run ends.
 The serving end keeps the same rule for a peer whose code it does not control: crosspond serves a
 linked network's relay conversation under `served/<link>`, and a stream that finds it `Busy` is
 finished at once, so a peer that dials on every head holds one run here, not one per head.

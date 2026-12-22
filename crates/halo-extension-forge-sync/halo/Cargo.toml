@@ -15,5 +15,6 @@ forge-contract = { path = "../../app/forge/contract" }
 forge-sync = { path = "../../app/forge-sync" }
 gitcore = { path = "../../lib/gitcore" }
 halo-contract = { path = "../../system/halo/contract" }
+halo-queue = { path = "../../lib/halo-queue" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }

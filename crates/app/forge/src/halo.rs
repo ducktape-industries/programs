@@ -2,10 +2,10 @@
 //! opens a collection once a root went, walks every root off chain keeping its walk in its own
 //! folder, has forge let go of the objects no root reaches, then closes the collection.
 use abi::role::halo::{
-    Contents, Event, FollowAsk, HOLD, QUERY, QueryAsk, SUBMIT, WORKDIR, WorkdirAsk,
+    Contents, Event, FollowAsk, HOLD, Heads, QUERY, QueryAsk, SUBMIT, WORKDIR, WorkdirAsk,
 };
 use gitcore::Oid;
-use program::{Awaiting, Ctx, Error, Program, QueryCtx, Range, code};
+use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx, Range, code};
 
 use crate::collect::{change_roots, hex_roots, oid_from, review_roots, staged_rooted};
 use crate::reach::{Next, Reach, Round};
@@ -30,6 +30,10 @@ impl Program for ForgeHalo {
     fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
         Ok(())
     }
+}
+
+impl Placed for ForgeHalo {
+    const HEADS: Heads = Heads::None;
 }
 
 impl Awaiting for ForgeHalo {

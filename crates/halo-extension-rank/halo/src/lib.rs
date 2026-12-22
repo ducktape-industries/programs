@@ -8,9 +8,9 @@ mod taking;
 #[cfg(test)]
 mod tests;
 
-use abi::role::halo::{Event, Placement};
+use abi::role::halo::{Event, Heads, Placement};
 use contract::{Answer, Asked, Op, Ranked, Row};
-use program::{Awaiting, Ctx, Error, Program, QueryCtx};
+use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
 
 use jev::{Scoring, Unranked};
 
@@ -78,6 +78,10 @@ async fn followed(ctx: &Ctx) -> Result<(), Error> {
     halo_queue::placed_follow_assigned(ctx, &placement.node).await?;
     halo_queue::placed_follow(ctx, &taking::following(&ctx.env().program, &placement.node)).await?;
     hosted::submit(ctx, &Op::Serving).await
+}
+
+impl Placed for RankHalo {
+    const HEADS: Heads = Heads::None;
 }
 
 impl Awaiting for RankHalo {

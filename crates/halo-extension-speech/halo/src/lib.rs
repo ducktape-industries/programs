@@ -6,9 +6,9 @@ mod hosted;
 mod tests;
 
 use abi::role::halo::http::{Head, Method};
-use abi::role::halo::{Event, Placement};
+use abi::role::halo::{Event, Heads, Placement};
 use halo_queue::{Answer, Row};
-use program::{Awaiting, Ctx, Error, Program, QueryCtx};
+use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
 use speech::{Asked, Created, Op};
 
 pub const RESTARTED: &str = "the halo restarted while this session was opened";
@@ -72,6 +72,10 @@ async fn handled(ctx: &Ctx, row: Row) -> Result<(), Error> {
         Err(why) => Answer::Failed(why),
     };
     answered(ctx, row.id, answer).await
+}
+
+impl Placed for SpeechHalo {
+    const HEADS: Heads = Heads::None;
 }
 
 impl Awaiting for SpeechHalo {
