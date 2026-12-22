@@ -1,13 +1,15 @@
-//! A run's body read as the Steps its halo runs: its files and blobs placed, each forge input fetched
-//! by its own step through a git line no other step sees, the times its build line kept given back,
-//! the requester's command, the times kept again, then a step packing `out/commits`' commits.
+//! A run's body read as the Steps its halo runs: its files and blobs placed, each forge input fetched by
+//! its own step through a git line no other step sees, what earlier runs kept (`times`, `sources`) given
+//! to its build line, the requester's command, that kept again, then `out/commits`' commits packed.
+use std::collections::BTreeSet;
+
 use abi::role::halo::{Content, Keep, KeptAs, Line, LineUse, Place, Step, Steps};
 use compute::Offer;
 use program::BlobId;
 use serde_json::Value;
 
 use crate::inputs::blob_of;
-use crate::times;
+use crate::{sources, times};
 
 pub const OUTPUT: &str = "output";
 pub const LENT: &str = "git-remote-duck";
@@ -18,6 +20,7 @@ const WORK: &str = "work";
 const OUT: &str = "out";
 const PACKS: &str = "packs";
 const TIMES: &str = "times";
+const SOURCES: &str = "sources";
 const CACHE: &str = "cache";
 const GIT: &str = "git";
 const HANDED: &str = "handed";
@@ -189,14 +192,32 @@ pub fn steps(name: String, run: &Workload, requester: u64, offer: &Offer) -> Res
             }
         }
     }
-    if !fetched.is_empty() {
+    let has_forge_inputs = !fetched.is_empty();
+    if has_forge_inputs {
         lines.push(Line {
             name: GIT_LINE.into(),
             at: GIT.into(),
         });
+        lines.push(Line {
+            name: format!("{SOURCES} {requester} {}", repos(&run.inputs)),
+            at: SOURCES.into(),
+        });
     }
+    let by_its_toolchain = |script| Step {
+        toolchain: run.toolchain.clone(),
+        env: run.env.clone(),
+        ..shell(
+            script,
+            SOURCES,
+            Vec::new(),
+            vec![build, LineUse { line: 2, writes }],
+        )
+    };
     let given = shell(times::GIVE_BACK, TIMES, fetched.clone(), vec![build]);
     steps.push(given);
+    if has_forge_inputs {
+        steps.push(by_its_toolchain(sources::START));
+    }
     let mut env = run.env.clone();
     for (name, folder) in [("OUT", OUT), ("WORK", WORK), ("CACHE", CACHE)] {
         env.push((name.into(), format!("${{TREE}}/{folder}")));
@@ -211,6 +232,9 @@ pub fn steps(name: String, run: &Workload, requester: u64, offer: &Offer) -> Res
     });
     if writes {
         steps.push(shell(times::KEEP, TIMES, fetched, vec![build]));
+    }
+    if writes && has_forge_inputs {
+        steps.push(by_its_toolchain(sources::KEEP));
     }
     steps.push(shell(PACK, "pack", Vec::new(), Vec::new()));
     Ok(Steps {
@@ -295,6 +319,17 @@ fn fetch(at: &str, url: &str, asked: &Forge, pack: &str) -> Step {
         env: vec![(URL.into(), url.to_owned())],
         ..shell(FETCH, "fetch", args, vec![git])
     }
+}
+
+fn repos(inputs: &[Input]) -> String {
+    let named: BTreeSet<&str> = inputs
+        .iter()
+        .filter_map(|input| match &input.source {
+            Source::Forge(asked) => Some(asked.repo.as_str()),
+            Source::Chunks(_) | Source::Blob(_) => None,
+        })
+        .collect();
+    named.into_iter().collect::<Vec<_>>().join(" ")
 }
 
 fn env_pair(name: &str, value: &Value) -> Result<(String, String), String> {

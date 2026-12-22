@@ -124,6 +124,13 @@ it ships as a Set of compute.
   Every run that writes a line passes this step, one with no forge input too, so the times are never
   of another checkout than the builds beside them. A compute that lacks the step breaks that, so the
   code Set after such a rollback keeps its times in a folder of another name.
+- The git dependencies a build fetches, which cargo keeps in the build line where the toolchain's
+  `CARGO_HOME` points into it, are kept in a line of their own as well, one for each requester and
+  the forge repositories its inputs name. cargo fetches a dependency's every branch with its whole
+  history to find the one commit a build names, so a build line that holds none, new or emptied to
+  make room, gets them from there before the command. A run that writes its build line puts back
+  what it fetched later than what is kept there. No command sees that line, and a run with no
+  forge input has none.
 - `ahead` (`true`) puts the run before its account's other queued runs when a place comes to that
   account; how many places each account holds is shared out the same with it or without it.
 - `keep.outputs` `files` (the default) commits each file of `out` under the run's keep folder's

@@ -11,6 +11,7 @@ use crate::inputs::blob_of;
 use crate::ran::{Left, alive, kept_of, left, line, put_here};
 use crate::steps::{self, GIT_LINE, LENT, OUTPUT, Workload, kept_at, output_at};
 
+mod sources;
 mod times;
 
 #[test]
@@ -121,7 +122,7 @@ fn read(body: serde_json::Value) -> Result<Workload, String> {
 }
 
 #[test]
-fn a_body_reads_as_places_a_fetch_per_forge_input_their_times_its_command_and_a_pack_step() {
+fn a_body_reads_as_places_a_fetch_per_forge_input_what_was_kept_its_command_and_a_pack_step() {
     let chunk = "ab".repeat(32);
     let body = json!({
         "command": ["cargo", "test"],
@@ -141,7 +142,14 @@ fn a_body_reads_as_places_a_fetch_per_forge_input_their_times_its_command_and_a_
     let lines: Vec<(&str, &str)> = (steps.lines.iter())
         .map(|line| (line.name.as_str(), line.at.as_str()))
         .collect();
-    assert_eq!(lines, [("7 core", "cache"), (GIT_LINE, "git")]);
+    assert_eq!(
+        lines,
+        [
+            ("7 core", "cache"),
+            (GIT_LINE, "git"),
+            ("sources 7 core", "sources")
+        ]
+    );
     let places: Vec<&str> = steps
         .places
         .iter()
@@ -149,7 +157,7 @@ fn a_body_reads_as_places_a_fetch_per_forge_input_their_times_its_command_and_a_
         .collect();
     assert_eq!(places, ["handed/0.pack", "work/notes/a.md"]);
     assert!(matches!(steps.places[1].content, Content::Chunks(_)));
-    let [fetch, times, main, pack] = &steps.steps[..] else {
+    let [fetch, times, sources, main, pack] = &steps.steps[..] else {
         panic!("{:?}", steps.steps);
     };
     let tail = [
@@ -176,15 +184,20 @@ fn a_body_reads_as_places_a_fetch_per_forge_input_their_times_its_command_and_a_
     );
     assert_eq!(times.argv[4..], ["work/core"]);
     assert_eq!(times.lines, main.lines);
+    assert_eq!(sources.toolchain.as_deref(), Some("rust"));
+    assert_eq!(sources.env, [("A".to_owned(), "1".to_owned())]);
+    let only_read = |line| LineUse {
+        line,
+        writes: false,
+    };
+    assert_eq!(sources.lines, [only_read(0), only_read(2)]);
     assert_eq!(main.argv, ["cargo", "test"]);
     assert_eq!(main.workdir.as_deref(), Some("work/core"));
     assert_eq!(main.toolchain.as_deref(), Some("rust"));
     assert_eq!(
         main.lines,
-        [LineUse {
-            line: 0,
-            writes: false
-        }]
+        [only_read(0)],
+        "a command sees its build line alone"
     );
     let env: Vec<(&str, &str)> = (main.env.iter())
         .map(|(name, value)| (name.as_str(), value.as_str()))
@@ -200,7 +213,7 @@ fn a_body_reads_as_places_a_fetch_per_forge_input_their_times_its_command_and_a_
         pack.lines.is_empty(),
         "no step but a fetch sees the git line"
     );
-    for step in [fetch, times, main, pack] {
+    for step in [fetch, times, sources, main, pack] {
         assert_eq!(step.lend, [LENT]);
     }
     let keep: Vec<(&str, &KeptAs)> = (steps.keep.iter())
@@ -217,8 +230,7 @@ fn a_body_reads_as_places_a_fetch_per_forge_input_their_times_its_command_and_a_
 }
 
 #[test]
-fn a_run_with_no_cache_writes_its_requesters_own_line_and_one_with_no_forge_input_sees_no_git_line()
-{
+fn a_run_with_no_cache_writes_its_requesters_own_line_and_one_with_no_forge_input_sees_no_other() {
     let run = read(json!({"command": ["true"]})).unwrap();
     let steps = steps::steps("1-1".into(), &run, 12, &offer()).unwrap();
     let names: Vec<&str> = steps.lines.iter().map(|line| line.name.as_str()).collect();

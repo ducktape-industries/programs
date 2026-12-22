@@ -11,14 +11,15 @@ use tempfile::TempDir;
 use super::{offer, read};
 use crate::steps;
 
-const BUILD: &str = r#""$CARGO" build --offline --workspace --message-format=json > "$OUT/built""#;
+pub(super) const BUILD: &str =
+    r#""$CARGO" build --offline --workspace --message-format=json > "$OUT/built""#;
 
-struct Machine {
+pub(super) struct Machine {
     folder: TempDir,
 }
 
 impl Machine {
-    fn new() -> Machine {
+    pub(super) fn new() -> Machine {
         let machine = Machine {
             folder: tempfile::tempdir().unwrap(),
         };
@@ -37,8 +38,16 @@ impl Machine {
         machine
     }
 
-    fn origin(&self) -> PathBuf {
+    pub(super) fn origin(&self) -> PathBuf {
         self.folder.path().join("origin")
+    }
+
+    fn tree(&self) -> PathBuf {
+        self.folder.path().join("tree")
+    }
+
+    pub(super) fn empties(&self) {
+        fs::remove_dir_all(self.tree().join("cache")).unwrap();
     }
 
     fn git(&self, args: &[&str]) -> String {
@@ -49,13 +58,13 @@ impl Machine {
         String::from_utf8(ran.stdout).unwrap().trim().to_owned()
     }
 
-    fn writes(&self, path: &str, text: &str) {
+    pub(super) fn writes(&self, path: &str, text: &str) {
         let at = self.origin().join(path);
         fs::create_dir_all(at.parent().unwrap()).unwrap();
         fs::write(at, text).unwrap();
     }
 
-    fn commit(&self) -> String {
+    pub(super) fn commit(&self) -> String {
         self.git(&["add", "--all"]);
         let author = ["-c", "user.name=a", "-c", "user.email=a@b"];
         let commit = ["commit", "--quiet", "--message", "a change"];
@@ -63,7 +72,7 @@ impl Machine {
         self.git(&["rev-parse", "HEAD"])
     }
 
-    fn built(&self, commit: &str, command: &str) -> BTreeSet<String> {
+    pub(super) fn built(&self, commit: &str, command: &str) -> BTreeSet<String> {
         self.ran(json!({
             "command": ["sh", "-ec", command],
             "workdir": "app",
@@ -72,14 +81,19 @@ impl Machine {
     }
 
     fn ran(&self, mut body: Value) -> BTreeSet<String> {
-        let tree = self.folder.path().join("tree");
+        let tree = self.tree();
         for folder in ["work", "out"] {
             let _ = fs::remove_dir_all(tree.join(folder));
         }
-        for folder in ["work", "out", "cache", "git"] {
+        for folder in ["work", "out", "cache", "git", "sources"] {
             fs::create_dir_all(tree.join(folder)).unwrap();
         }
-        body["env"] = json!({"CARGO": env!("CARGO"), "CARGO_TARGET_DIR": "${TREE}/cache/target"});
+        body["env"] = json!({
+            "CARGO": env!("CARGO"),
+            "CARGO_HOME": "${TREE}/cache/cargo",
+            "CARGO_NET_GIT_FETCH_WITH_CLI": "true",
+            "CARGO_TARGET_DIR": "${TREE}/cache/target",
+        });
         let run = steps::steps("1-1".into(), &read(body).unwrap(), 7, &offer()).unwrap();
         for step in &run.steps {
             let env = step.env.iter().map(|(name, value)| {
@@ -107,7 +121,7 @@ impl Machine {
     }
 }
 
-fn crates(names: &[&str]) -> BTreeSet<String> {
+pub(super) fn crates(names: &[&str]) -> BTreeSet<String> {
     names.iter().map(|name| (*name).to_owned()).collect()
 }
 
