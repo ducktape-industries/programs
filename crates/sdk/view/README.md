@@ -820,7 +820,8 @@ built and how it joins the host: `NAME` (the tab and catalog name), `DESCRIPTION
 catalog line, `""` by default), `ICON` (its icon where the app shows it
 small, named as `svg().path(..)` names one the app bundles, the Lucide set
 as `"icons/<lucide name>.svg"`; `""` by default, and then, or for a name the
-app lacks, the app shows the name's initial), `TINT` (the colour of its tile
+app lacks, the app shows the name's initial; the test host refuses a view
+naming one the app lacks), `TINT` (the colour of its tile
 where the app lists it, a phone's Home: a `Tint` by name, `Tint::Blue`, whose
 light and dark values are the app's; `Tint::None` by default, the neutral
 tile), `CAPABILITIES` (the `methods::Capability`

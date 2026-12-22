@@ -122,7 +122,7 @@ impl TestAppContext {
         self.host.clone()
     }
     pub fn open<V: View>(&mut self) -> Entity<V> {
-        self.host.declare(V::CAPABILITIES);
+        self.declare::<V>();
         let driver = Driver::<V>::initialize_in(self.fresh_app(), None);
         let entity = driver.entity();
         self.mount(Box::new(driver));
@@ -134,11 +134,20 @@ impl TestAppContext {
     /// A redeploy: the view restored from `bytes` in a fresh instance, as
     /// the app swaps it in. The host keeps its focus where it was.
     pub fn restore<V: View>(&mut self, bytes: &[u8]) -> Result<Entity<V>, String> {
-        self.host.declare(V::CAPABILITIES);
+        self.declare::<V>();
         let driver = Driver::<V>::from_snapshot_in(self.fresh_app(), bytes)?;
         let entity = driver.entity();
         self.mount(Box::new(driver));
         Ok(entity)
+    }
+    fn declare<V: View>(&self) {
+        assert!(
+            V::ICON.is_empty() || super::bundled(V::ICON),
+            "{}: the app bundles no such icon (gpui-kit's AllAssets), so it lists {} by its initial",
+            V::ICON,
+            V::NAME
+        );
+        self.host.declare(V::CAPABILITIES);
     }
     fn mount(&mut self, driver: Box<dyn TestDriver>) {
         self.host.reset_connection();

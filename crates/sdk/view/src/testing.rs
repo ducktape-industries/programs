@@ -173,9 +173,13 @@ fn unbundled_here(node: &Node) -> Option<&str> {
     else {
         return None;
     };
-    let name = path.strip_prefix("icons/")?.strip_suffix(".svg")?;
-    let bundled = BUNDLED_ICONS.lines().any(|icon| icon == name);
-    (!bundled).then_some(path.as_str())
+    (!bundled(path)).then_some(path.as_str())
+}
+
+pub(crate) fn bundled(path: &str) -> bool {
+    path.strip_prefix("icons/")
+        .and_then(|name| name.strip_suffix(".svg"))
+        .is_some_and(|name| BUNDLED_ICONS.lines().any(|icon| icon == name))
 }
 
 pub(crate) fn unbundled_icon(root: &Node) -> Option<&str> {
