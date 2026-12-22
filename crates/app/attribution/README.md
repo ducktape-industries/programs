@@ -11,7 +11,7 @@ one and refuses any other, so a program that names its objects badly fails its o
 attribution holds what it decodes to the same `well_named`.
 
 A program reports an object of its own (`Report`: its relations as of a revision that only
-grows; a mention, an author, an owner, an assignee, or a reason it names, each with the
+grows, one no later than the last reported being refused; a mention, an author, an owner, an assignee, or a reason it names, each with the
 strength it is told at, or none for a relation that is no notice) and attribution records what
 was added, withdrawn or transferred, indexed by recipient and by object. `Attribute` is the
 same report naming no strength. Each change is handed to one program at most: when its

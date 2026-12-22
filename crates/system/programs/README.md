@@ -785,7 +785,10 @@ the target's refusal does is `reply`:
   awaiting program that parked, in the submission that finishes it. Return Ok to absorb the
   refusal, Err to fail the frame after all. The default `reply` absorbs an
   applied outcome and returns a refusal, so a program that never wants a
-  reply leaves it alone.
+  reply leaves it alone. The reply, and all it emits, runs before the next
+  message your handler emitted, so a message that must come before what the
+  reply sends is emitted before this one: two reports of one object reach
+  attribution in rising revision only so.
 
 `ctx.emit_as(account, target, &op, reply)` (and `emit_raw_as`) sends the
 same message as `account` instead of this program's own account. The host

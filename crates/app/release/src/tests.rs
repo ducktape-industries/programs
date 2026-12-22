@@ -18,6 +18,8 @@ use crate::{
     What,
 };
 
+mod chain;
+
 const HOLDER: AccountNumber = 21;
 const RING: AccountNumber = 15;
 const STRANGER: AccountNumber = 99;
@@ -181,6 +183,11 @@ fn module_declaring(
 
 fn host() -> MockHost {
     let host = MockHost::default();
+    scripted(&host);
+    host
+}
+
+fn scripted(host: &MockHost) {
     host.identity(vec![Profile {
         number: OWN,
         name: "release".to_owned(),
@@ -221,7 +228,6 @@ fn host() -> MockHost {
             mock.blobs.insert(blob, abi::Blob { kind, body });
         }
     }
-    host
 }
 
 fn run(host: &MockHost, env: Env, op: Op) -> Result<(), Error> {

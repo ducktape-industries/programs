@@ -93,6 +93,11 @@ stateDiagram-v2
 - release retries nothing. Each state the ring account must act on rings it through the
   notifications role, as object `arrival/<n>`: `Announced`, `Failed`, `SetRefused` and `Review` ring,
   `ReadyToSet` alerts, and `Scheduled` is present.
+- Each state is reported before release sends the message whose answer moves the arrival on (a
+  `Request`, a `ScheduleOverIn`), since that answer runs before anything release emits after the
+  message and attribution refuses a revision no later than the last it took.
+- Only crosspond knows whether a request has ended, so an arrival that ends while one is
+  unanswered sends `Cancel` and takes a refusal for a request that ended already.
 
 ## Who may call each op
 

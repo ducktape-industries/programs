@@ -673,6 +673,9 @@ fn request_bytes(
     let crosspond = crosspond(ctx)?;
     for fetch in arrived.fetches.iter_mut().filter(|fetch| !fetch.held) {
         fetch.request = None;
+    }
+    move_to(ctx, arrived, State::Requesting, ring)?;
+    for fetch in arrived.fetches.iter().filter(|fetch| !fetch.held) {
         let request = crosspond_contract::Op::Request {
             link: arrived.link,
             port: <release_protocol::Release as protocol::Protocol>::ROLE.to_owned(),
@@ -687,20 +690,24 @@ fn request_bytes(
         };
         PENDING.put(ctx, &id.seq, &pending);
     }
-    move_to(ctx, arrived, State::Requesting, ring)
+    Ok(())
 }
 
 fn end_fetches(ctx: &ExecCtx, arrived: &mut Arrival) -> Result<(), Error> {
-    let crosspond = crosspond(ctx)?;
     for fetch in arrived.fetches.iter_mut().filter(|fetch| !fetch.held) {
         if let Some(request) = fetch.request.take() {
-            ctx.emit(
-                crosspond.clone(),
-                &crosspond_contract::Op::Cancel { request },
-                Wanted::None,
-            );
+            cancel_unless_ended(ctx, request)?;
         }
     }
+    Ok(())
+}
+
+fn cancel_unless_ended(ctx: &ExecCtx, request: u64) -> Result<(), Error> {
+    ctx.emit(
+        crosspond(ctx)?,
+        &crosspond_contract::Op::Cancel { request },
+        Wanted::Wanted,
+    );
     Ok(())
 }
 
@@ -722,12 +729,7 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
                 return Ok(());
             };
             if !open {
-                ctx.emit(
-                    crosspond(ctx)?,
-                    &crosspond_contract::Op::Cancel { request },
-                    Wanted::None,
-                );
-                return Ok(());
+                return cancel_unless_ended(ctx, request);
             }
             fetch.request = Some(request);
             ARRIVALS.put(ctx, &n, &arrived);
@@ -735,7 +737,7 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
         }
         (Pending::Request { arrival: n, .. }, Outcome::Rejected(refused)) => fail(
             ctx,
-            n,
+            arrival(ctx, n)?,
             format!("crosspond refused the request: {}", refused.message),
         ),
         (Pending::Set { arrival: n }, outcome) => set_ended(ctx, n, outcome),
@@ -764,8 +766,7 @@ fn set_ended(ctx: &ExecCtx, n: u64, outcome: &Outcome) -> Result<(), Error> {
     Ok(())
 }
 
-fn fail(ctx: &ExecCtx, n: u64, why: String) -> Result<(), Error> {
-    let mut arrived = arrival(ctx, n)?;
+fn fail(ctx: &ExecCtx, mut arrived: Arrival, why: String) -> Result<(), Error> {
     if arrived.state != State::Requesting {
         return Ok(());
     }
@@ -780,15 +781,15 @@ pub(crate) fn carried(ctx: &ExecCtx, n: u64, carried: Carried) -> Result<(), Err
     if arrived.state != State::Requesting {
         return Ok(());
     }
+    let Some(fetch) = arrived
+        .fetches
+        .iter_mut()
+        .find(|fetch| fetch.code.blob == carried.blob)
+    else {
+        return Ok(());
+    };
     match carried.state {
         Carrying::Received => {
-            let Some(fetch) = arrived
-                .fetches
-                .iter_mut()
-                .find(|fetch| fetch.code.blob == carried.blob)
-            else {
-                return Ok(());
-            };
             fetch.held = true;
             fetch.request = None;
             ctx.blob_hold_on(carried.blob, blob_line(arrival_line(n), &carried.blob))?;
@@ -799,7 +800,10 @@ pub(crate) fn carried(ctx: &ExecCtx, n: u64, carried: Carried) -> Result<(), Err
             }
             held(ctx, arrived)
         }
-        Carrying::Failed { why } => fail(ctx, n, why),
+        Carrying::Failed { why } => {
+            fetch.request = None;
+            fail(ctx, arrived, why)
+        }
         Carrying::Open | Carrying::Claimed { .. } | Carrying::Cancelled => Ok(()),
     }
 }
@@ -922,9 +926,10 @@ fn apply(
         change,
         expected: Some(over.unwrap_or(expected)),
     };
+    move_to(ctx, &mut arrived, State::Held, ring)?;
     let id = ctx.emit(programs, &scheduled, Wanted::Wanted);
     PENDING.put(ctx, &id.seq, &Pending::Set { arrival: arrived.n });
-    move_to(ctx, &mut arrived, State::Held, ring)
+    Ok(())
 }
 
 fn may_answer(ctx: &QueryCtx, arrived: &Arrival, what: &str) -> Result<(), Error> {
