@@ -7,8 +7,8 @@ mod state;
 pub use ::program::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use state::{
-    ARRIVED, ENTRIES, ENTRY, FOLDERS, Holder, KEPT_FOLDERS, LAST_ARRIVAL, ORDER, PERSONAL,
-    UNGROUPED,
+    ARRIVED, ENDED_KEPT, ENTRIES, ENTRY, FOLDERS, Holder, KEPT_FOLDERS, LAST_ARRIVAL, ORDER,
+    PERSONAL, UNGROUPED,
 };
 pub use store::{PageRequest, PageResponse};
 
@@ -183,7 +183,7 @@ pub enum Op {
     MigrateOrder,
     #[tool_op(description = "Register resources of the sending program's own as it makes them: each address names that program, and members are the accounts a resource is for alone (none: it is everyone's). One for everyone and filed nowhere is Ungrouped; one for its members alone is never placed in the shared hierarchy, is taken out if it was, and is listed by personal for each member. Registering again replaces the members. under, when given, files a resource for everyone that is filed nowhere last under that parent where File would take it; where File would refuse (a deleted folder, a parent for its members alone, of a program that registers every resource a parent no registration covers, an account of a linked network), it stays Ungrouped and the registration still stands. An under entry not in its one spelling refuses the whole. Only the program each address names.", example = crate::examples::register)]
     Register { resources: Vec<Registration> },
-    #[tool_op(description = "End resources of the sending program's own as it removes them: each address and every address under it (its path followed by /) is no longer registered, each filed one among them is taken out, and the entries filed right under them are Ungrouped, keeping what sits under those. Only the program each address names.", example = crate::examples::end)]
+    #[tool_op(description = "End resources of the sending program's own as it removes them: each address and every address under it (its path followed by /) is no longer registered, each filed one among them is taken out, and the entries filed right under them are Ungrouped, keeping what sits under those; one within a kept folder stays kept for its owner alone though it is gone, and what it held takes its place there, so ending shows nothing to others. Only the program each address names.", example = crate::examples::end)]
     End { addresses: Vec<String> },
     #[tool_op(description = "Say the sending program registers every resource of its own, the ones made before included: from then on an address of it, or an entry parent of it, is filed only while a registration for everyone covers it (its own, or one of an address above it), and sweep ends its entries no registration covers. Only a program, for itself.", example = crate::examples::registers_all)]
     RegistersAll,
@@ -256,8 +256,8 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Kept(Vec<(Child, Option<AccountNumber>)>))]
-    #[reads(state::KEPT_FOLDERS, state::FOLDERS, state::ENTRIES)]
-    #[tool_query(description = "For each folder or entry asked, in the order asked, the account whose kept folder (Personal Workspace) it sits within, or null: what that account alone reads and changes. Answered for anyone.", example = crate::examples::kept)]
+    #[reads(state::KEPT_FOLDERS, state::FOLDERS, state::ENTRIES, state::ENDED_KEPT)]
+    #[tool_query(description = "For each folder or entry asked, in the order asked, the account whose kept folder (Personal Workspace) it sits within, or sat within as its program ended it, or null: what that account alone reads and changes. Answered for anyone.", example = crate::examples::kept)]
     Kept { children: Vec<Child> },
 }
 

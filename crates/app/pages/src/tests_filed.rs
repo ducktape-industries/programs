@@ -63,9 +63,38 @@ fn keep_alone(chain: &MockChain, by: u64, page: PageId) {
 }
 
 fn reads(chain: &MockChain, account: u64, page: PageId) -> bool {
-    chain
-        .query_as::<_, Reply>(signed(account), PROGRAM, &Query::Page { page })
-        .is_ok()
+    let list = PageRequest {
+        after: None,
+        limit: Some(20),
+    };
+    let is_answered = |query: Query| {
+        chain
+            .query_as::<_, Reply>(signed(account), PROGRAM, &query)
+            .is_ok()
+    };
+    let its_row = is_answered(Query::Page { page });
+    let its_text = is_answered(Query::Blocks { page, list });
+    assert_eq!(its_row, its_text, "one reader of all of page {page}");
+    its_text
+}
+
+fn discussed_by(chain: &MockChain, page: PageId) -> conversations::Readers {
+    let asked = Query::Discussable {
+        kind: "page".into(),
+        id: page.to_string(),
+    };
+    match chain.query_as(signed(ORTHORY), PROGRAM, &asked).unwrap() {
+        Reply::Discussable(Some(access)) => access.readers,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn as_a_build_before_kept_rows_left_it(chain: &MockChain, pages: &[PageId]) {
+    let state = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    crate::state::KEEPERS.learned.remove(&state);
+    for page in pages {
+        crate::state::KEEPERS.kept.remove(&state, page);
+    }
 }
 
 fn kept_for(chain: &MockChain, page: PageId) -> Option<u64> {
@@ -87,6 +116,33 @@ fn a_page_made_under_a_private_page_is_its_makers_alone_from_the_first() {
     assert!(reads(&chain, ORTHORY, 9));
     assert!(!reads(&chain, TECH, 9), "read by someone else");
     assert_eq!(kept_for(&chain, 9), Some(ORTHORY));
+}
+
+#[test]
+fn a_deleted_private_page_and_the_pages_under_it_stay_their_makers_alone() {
+    let chain = chain();
+    make(&chain, ORTHORY, 7, None).unwrap();
+    keep_alone(&chain, ORTHORY, 7);
+    make(&chain, ORTHORY, 9, Some(7)).unwrap();
+    make(&chain, ORTHORY, 11, Some(9)).unwrap();
+
+    let remove = Op::RemovePage { page: 7 };
+    chain.submit(signed(ORTHORY), PROGRAM, &remove).unwrap();
+
+    let all_stay_orthorys = |when: &str| {
+        for page in [7, 9, 11] {
+            assert!(reads(&chain, ORTHORY, page), "{page} {when}");
+            assert!(!reads(&chain, TECH, page), "{page} {when}");
+            assert_eq!(kept_for(&chain, page), Some(ORTHORY), "{page} {when}");
+            let its_makers = conversations::Readers::Peers(vec![ORTHORY]);
+            assert_eq!(discussed_by(&chain, page), its_makers, "{page} {when}");
+        }
+    };
+    all_stay_orthorys("once deleted");
+    as_a_build_before_kept_rows_left_it(&chain, &[7, 9, 11]);
+    all_stay_orthorys("while not learned");
+    make(&chain, TECH, 30, None).unwrap();
+    all_stay_orthorys("once learned");
 }
 
 #[test]

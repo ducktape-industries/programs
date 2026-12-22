@@ -164,8 +164,10 @@ this one.
   workspace files under it stay), `Page` answers null for it, `Edit` and `Freeze` on it are
   refused, conversations is told to read the page's access again,
   which closes its conversation to posts, and the program filling the hierarchy role is told it
-  ended, so it leaves the workspace and the entries filed under it are Ungrouped. There is no
-  restore, and nothing is erased: blocks, threads and history still read, and the chain keeps
+  ended, so it leaves the workspace; the entries filed under it are Ungrouped, or, under a page in a
+  Personal Workspace, take its place there and stay its owner's alone. There is no
+  restore, and nothing is erased: blocks, threads and history still read, by whoever read the page
+  as it was removed (a page kept in a Personal Workspace, its owner alone), and the chain keeps
   every write.
 - `IndexHistory { list }` — anyone. Walks every page's runs (`latest/` from its last key, so a
   page's runs oldest first), `list.limit` a call, and writes each run's `blockrun/` row for each of

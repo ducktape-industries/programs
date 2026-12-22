@@ -10,6 +10,7 @@ pub const ORDER: Set<(Holder, Vec<u8>, Child)> = Set::new("o/");
 pub const UNGROUPED: Set<(String, String)> = Set::new("u/");
 pub const PERSONAL: Set<(AccountNumber, u64, String)> = Set::new("p/");
 pub const KEPT_FOLDERS: Map<FolderId, AccountNumber> = Map::new("k/");
+pub const ENDED_KEPT: Map<(String, String), AccountNumber> = Map::new("x/");
 
 pub const FOLDER_ROW: u8 = 0;
 pub const ENTRY_ROW: u8 = 1;

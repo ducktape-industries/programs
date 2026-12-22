@@ -11,7 +11,7 @@ use identity_contract::{Reading, ReadingAccount as _};
 
 use crate::address;
 use crate::rules::{filed_under, holds_entries, under};
-use crate::state::{FOLDERS, KEEPING, KEPT_FOLDERS};
+use crate::state::{ENDED_KEPT, FOLDERS, KEEPING, KEPT_FOLDERS};
 use crate::{Child, Filing, Hooks, Parent};
 
 pub(crate) fn keeper(ctx: &QueryCtx, parent: &Parent) -> Result<Option<AccountNumber>, Error> {
@@ -30,7 +30,7 @@ pub(crate) fn keeper(ctx: &QueryCtx, parent: &Parent) -> Result<Option<AccountNu
             }
             Parent::Entry(address) => match filed_under(ctx, &address)? {
                 Some(above) => above,
-                None => return Ok(None),
+                None => return ended_for(ctx, &address),
             },
         };
     }
@@ -39,11 +39,27 @@ pub(crate) fn keeper(ctx: &QueryCtx, parent: &Parent) -> Result<Option<AccountNu
 pub(crate) fn kept(ctx: &QueryCtx, child: &Child) -> Result<Option<AccountNumber>, Error> {
     match child {
         Child::Folder(folder) => keeper(ctx, &Parent::Folder(*folder)),
-        Child::Entry(address) => match filed_under(ctx, address)? {
-            Some(parent) => keeper(ctx, &parent),
-            None => Ok(None),
-        },
+        Child::Entry(address) => keeper(ctx, &Parent::Entry(address.clone())),
     }
+}
+
+fn ended_for(ctx: &QueryCtx, address: &str) -> Result<Option<AccountNumber>, Error> {
+    match address::read(address) {
+        Ok(read) => ENDED_KEPT.get(ctx, &read.key()),
+        Err(_) => Ok(None),
+    }
+}
+
+pub(crate) fn begins_again(
+    ctx: &ExecCtx,
+    key: &(String, String),
+    address: &str,
+) -> Result<(), Error> {
+    if !ENDED_KEPT.has(ctx, key) {
+        return Ok(());
+    }
+    ENDED_KEPT.remove(ctx, key);
+    tell(ctx, address)
 }
 
 pub(crate) fn kept_for(

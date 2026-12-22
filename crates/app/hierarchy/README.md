@@ -78,7 +78,8 @@ Every op but `keep` is for any account of this network, and within a kept folder
   `members`.
 - `end {addresses}`: sent by the program each address names as it removes the resource. The
   address and every address under its path stop being registered and are taken out, and the
-  entries filed right under them are Ungrouped, keeping what sits under those.
+  entries filed right under them are Ungrouped, keeping what sits under those. One within a kept
+  folder is gone and still its owner's alone (Kept folders, below).
 - `moved {moves}`: each `(from, to)`, both naming the sending program and sent by it alone, as it
   moves a resource. Whatever was at `to` and under its path is ended first, as `end` ends it; then
   `from` and every address under its path take the new path, keeping where each is filed, its
@@ -122,11 +123,16 @@ whose resources go in, not secrecy: a node that reads the chain's blocks reads i
   names, as itself, with `keep {hooks}`, a query of its own the workspace asks as
   `[alone.query] ++ borsh((rest, account))`, answered `[alone.reply] ++ borsh(bool)`, where `rest`
   is the address after the program's id. A program that names none keeps its resources out.
-- **Told.** When an entry goes in or comes out (`file`, `unfile`, or a program's `end` or
-  members-only `register` taking it out), the workspace sends its program the op
+- **Told.** When whom an entry is kept for changes (`file`, `unfile`, or a program's members-only
+  `register` taking it out), the workspace sends its program the op
   `[kept] ++ borsh(rest)`, so the program reads `kept` for who reads it now, keeps that as a row of
-  its own and tells conversations. An entry taken out is read by everyone again. A kept page its program ends while
-  pages sit under it leaves those pages Ungrouped, read by everyone: `end` never refuses.
+  its own and tells conversations. An entry its owner takes out is read by
+  everyone again.
+- **Ended.** A resource its program ends is gone; no one shared it. **So `kept` goes on answering
+  the account it was kept for**, and its program, which may still hold what was written there, shows
+  that to no one else. What it held takes its place, in its order and still its owner's alone.
+  Deleting a private page therefore shows no one anything. Only its program registering or moving a
+  resource to that address again ends this.
 - **One boundary.** `hierarchy::keeping` (`contract/src/keeping.rs`) is the boundary every program
   whose resources go in uses: it keeps each kept resource's one reader in that program's own table
   (`keeper/`, a `Keepers` the program names in its state and declares in `TABLES`), decides whether
@@ -199,4 +205,5 @@ level's rows in one order (holder, position, child), `n/` folders by parent and 
 arrival number taken, `a/` each arrival's address by number, `r/` each filed entry's arrival
 number by program and rest of path, `g/` registrations by program and rest of path, `registered`
 the last registration number, `u/` Ungrouped by program and rest of path, `p/` each member's
-resources by account and newest number, `s/` the programs that register every resource, `k/` each kept folder's owner by folder number, `h/` each program's keep hooks by its id.
+resources by account and newest number, `s/` the programs that register every resource, `k/` each kept folder's owner by folder number, `h/` each program's keep hooks by its id,
+`x/` whom each resource that ended in a kept folder is still kept for, by program and rest of path.

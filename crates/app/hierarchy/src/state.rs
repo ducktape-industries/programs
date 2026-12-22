@@ -1,10 +1,10 @@
 //! Every table the workspace keeps: folders, entries and each level's order, folders by name, each
 //! filed entry's arrival, what programs register (by address, Ungrouped, per member, which register
-//! every resource), each kept folder's owner and each program's keep hooks.
+//! every resource), each kept folder's owner, whom what ended in one is kept for, and keep hooks.
 use ::program::Range;
 pub(crate) use hierarchy_contract::{
-    ARRIVED, ENTRIES, ENTRY, FOLDERS, Holder, KEPT_FOLDERS, LAST_ARRIVAL, ORDER, PERSONAL,
-    UNGROUPED,
+    ARRIVED, ENDED_KEPT, ENTRIES, ENTRY, FOLDERS, Holder, KEPT_FOLDERS, LAST_ARRIVAL, ORDER,
+    PERSONAL, UNGROUPED,
 };
 use store::{Item, Map, Set};
 
@@ -34,6 +34,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     REGISTERS.table(),
     KEPT_FOLDERS.table(),
     KEEPING.table(),
+    ENDED_KEPT.table(),
 ];
 
 pub(crate) fn held_by_entries_of(program: &str) -> Range {

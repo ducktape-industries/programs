@@ -4,11 +4,13 @@
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid, unauthorized, wrong_state};
 
 use crate::address::{self, Address};
+use crate::keep::{begins_again, kept};
 use crate::rules::{
     file_as_it_is_made, file_where_it_may, filed_under, holder, move_entries, take_out,
 };
 use crate::state::{
-    ENTRIES, LAST_REGISTERED, ORDER, PERSONAL, REGISTERED, REGISTERS, UNGROUPED, beneath,
+    ENDED_KEPT, ENTRIES, LAST_REGISTERED, ORDER, PERSONAL, REGISTERED, REGISTERS, UNGROUPED,
+    beneath,
 };
 use crate::{Child, Filing, PageRequest, PageResponse, Parent, Registered, Registration, Spot};
 
@@ -44,6 +46,7 @@ pub(crate) fn register(ctx: &ExecCtx, resources: &[Registration]) -> Result<(), 
         let address = &registration.address;
         let key = of_its_program(ctx, address)?.key();
         forget(ctx, &key, address)?;
+        begins_again(ctx, &key, address)?;
         let number = LAST_REGISTERED.get(ctx)?.unwrap_or(0) + 1;
         LAST_REGISTERED.put(ctx, &number);
         let mut members = registration.members.clone();
@@ -103,9 +106,13 @@ fn release_what_it_holds(ctx: &ExecCtx, address: &str) -> Result<(), Error> {
 
 fn end_one(ctx: &ExecCtx, address: &str) -> Result<(), Error> {
     let key = address::read(address)?.key();
+    let kept_for = kept(ctx, &Child::Entry(address.to_owned()))?;
+    if let Some(owner) = kept_for {
+        ENDED_KEPT.put(ctx, &key, &owner);
+    }
     forget(ctx, &key, address)?;
-    release_what_it_holds(ctx, address)?;
-    take_out(ctx, address)
+    take_out(ctx, address)?;
+    release_what_it_holds(ctx, address)
 }
 
 fn end_at(ctx: &ExecCtx, at: &Address, ended: &str) -> Result<(), Error> {
@@ -162,6 +169,7 @@ fn move_registrations(ctx: &ExecCtx, program: &str, from: &str, to: &str) -> Res
         let after = (program.to_owned(), rest);
         REGISTERED.remove(ctx, &before);
         REGISTERED.put(ctx, &after, &row);
+        begins_again(ctx, &after, &now)?;
         if UNGROUPED.has(ctx, &before) {
             UNGROUPED.remove(ctx, &before);
             UNGROUPED.insert(ctx, &after);
@@ -271,6 +279,10 @@ pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> 
             PERSONAL.remove(ctx, &personal_row(*member, row.number, &was));
             PERSONAL.insert(ctx, &personal_row(*member, row.number, &now));
         }
+    }
+    for ((_, rest), owner) in ENDED_KEPT.scan(ctx, ENDED_KEPT.prefix_of(&from.to_owned()))? {
+        ENDED_KEPT.remove(ctx, &(from.to_owned(), rest.clone()));
+        ENDED_KEPT.put(ctx, &(to.to_owned(), rest), &owner);
     }
     if REGISTERS.has(ctx, &from.to_owned()) {
         REGISTERS.remove(ctx, &from.to_owned());

@@ -14,6 +14,10 @@ const TECH: u64 = 21;
 const PAGES: &str = "ducktape-industries/pages";
 const MINE: &str = "@ducktape-industries/pages/7";
 const SHARED: &str = "@ducktape-industries/pages/8";
+const UNDER_MINE: &str = "@ducktape-industries/pages/71";
+const BESIDE_IT: &str = "@ducktape-industries/pages/72";
+const UNDER_THAT: &str = "@ducktape-industries/pages/711";
+const AFTER_MINE: &str = "@ducktape-industries/pages/79";
 const ROOM: &str = "chat/general";
 const ALONE: Tags = Tags {
     query: 31,
@@ -29,9 +33,9 @@ fn orthorys_page_alone(request: &[u8]) -> Result<Vec<u8>, Error> {
     let (tag, fields) = request.split_first().unwrap();
     assert_eq!(*tag, ALONE.query);
     let (rest, account): (String, u64) = abi::decode(fields).unwrap();
-    let is_orthorys_page_seven = rest == "7" && account == ORTHORY;
+    let is_orthorys = rest.starts_with('7') && account == ORTHORY;
     let mut answer = vec![ALONE.reply];
-    answer.extend(abi::encode(&is_orthorys_page_seven));
+    answer.extend(abi::encode(&is_orthorys));
     Ok(answer)
 }
 
@@ -102,14 +106,31 @@ fn file(host: &MockHost, account: u64, address: &str, parent: Parent) -> Result<
     send(host, account, Op::File { filings })
 }
 
-fn pages_made(host: &MockHost, address: &str, by: u64, parent: Parent) -> Result<(), Error> {
+fn from_pages(host: &MockHost, op: Op) -> Result<(), Error> {
     let env = MockHost::env(PROGRAM).from_program(PAGES, None);
+    host.attempt(|| Hierarchy::execute(&host.exec(env), op))
+}
+
+fn pages_made(host: &MockHost, address: &str, by: u64, parent: Parent) -> Result<(), Error> {
     let op = Op::RegisterMade {
         address: address.into(),
         by,
         parent,
     };
-    host.attempt(|| Hierarchy::execute(&host.exec(env), op))
+    from_pages(host, op)
+}
+
+fn pages_ended(host: &MockHost, address: &str) -> Result<(), Error> {
+    let addresses = vec![address.into()];
+    from_pages(host, Op::End { addresses })
+}
+
+fn kept_for(host: &MockHost, address: &str) -> Option<u64> {
+    let children = vec![Child::Entry(address.into())];
+    match ask(host, TECH, Query::Kept { children }).unwrap() {
+        Reply::Kept(answers) => answers.into_iter().next().unwrap().1,
+        other => panic!("{other:?}"),
+    }
 }
 
 fn unfile(host: &MockHost, account: u64, address: &str) -> Result<(), Error> {
@@ -126,7 +147,11 @@ fn level(parent: Parent) -> Query {
 }
 
 fn top(host: &MockHost, account: u64) -> Vec<Child> {
-    match ask(host, account, level(Parent::Top)).unwrap() {
+    held_by(host, account, Parent::Top)
+}
+
+fn held_by(host: &MockHost, account: u64, parent: Parent) -> Vec<Child> {
+    match ask(host, account, level(parent)).unwrap() {
         Reply::Level(rows) => rows
             .items
             .into_iter()
@@ -322,6 +347,95 @@ fn taking_an_entry_out_shows_it_again_and_tells_its_program() {
     unfile(&host, ORTHORY, MINE).unwrap();
     assert_eq!(told(&host), ["7", "7"]);
     assert!(send(&host, ORTHORY, Op::DeleteFolder { folder }).is_ok());
+}
+
+#[test]
+fn an_ended_private_page_and_what_it_held_stay_their_owners_alone() {
+    let host = host();
+    pages_keeps(&host);
+    let mine = Parent::Folder(kept_folder(&host, ORTHORY));
+    let under = |address: &str| Parent::Entry(address.into());
+    for (page, parent) in [
+        (MINE, mine.clone()),
+        (AFTER_MINE, mine.clone()),
+        (UNDER_MINE, under(MINE)),
+        (BESIDE_IT, under(MINE)),
+        (UNDER_THAT, under(UNDER_MINE)),
+    ] {
+        pages_made(&host, page, ORTHORY, parent).unwrap();
+    }
+    host.take_emitted();
+
+    pages_ended(&host, MINE).unwrap();
+
+    let entry = |address: &str| Child::Entry(address.into());
+    assert_eq!(
+        held_by(&host, ORTHORY, mine),
+        [entry(UNDER_MINE), entry(BESIDE_IT), entry(AFTER_MINE)]
+    );
+    assert_eq!(filed(&host, ORTHORY, UNDER_THAT), Some(under(UNDER_MINE)));
+    assert_eq!(filed(&host, ORTHORY, MINE), None, "it is gone");
+    for page in [MINE, UNDER_MINE, BESIDE_IT, UNDER_THAT] {
+        assert_eq!(kept_for(&host, page), Some(ORTHORY), "{page}");
+        assert_eq!(filed(&host, TECH, page), None, "{page}");
+    }
+    assert!(told(&host).is_empty(), "no page changed hands");
+}
+
+#[test]
+fn a_private_page_the_sweep_ends_stays_its_owners_alone_through_its_programs_rename() {
+    let host = host();
+    pages_keeps(&host);
+    let mine = Parent::Folder(kept_folder(&host, ORTHORY));
+    file(&host, ORTHORY, MINE, mine).unwrap();
+    from_pages(&host, Op::RegistersAll).unwrap();
+    host.take_emitted();
+
+    let page = PageRequest {
+        after: None,
+        limit: Some(50),
+    };
+    let sweep = Op::Sweep {
+        program: PAGES.into(),
+        page,
+    };
+    send(&host, TECH, sweep).unwrap();
+    assert_eq!(filed(&host, ORTHORY, MINE), None, "it is gone");
+    assert_eq!(kept_for(&host, MINE), Some(ORTHORY));
+    assert!(told(&host).is_empty());
+
+    let env = MockHost::env(PROGRAM);
+    host.attempt(|| Hierarchy::renamed(&host.exec(env), PAGES, "pages"))
+        .unwrap();
+    assert_eq!(kept_for(&host, "pages/7"), Some(ORTHORY));
+}
+
+#[test]
+fn an_address_that_ended_private_is_shared_only_once_its_program_puts_a_resource_there_again() {
+    let host = host();
+    pages_keeps(&host);
+    let mine = Parent::Folder(kept_folder(&host, ORTHORY));
+    for page in [MINE, UNDER_MINE] {
+        pages_made(&host, page, ORTHORY, mine.clone()).unwrap();
+        pages_ended(&host, page).unwrap();
+    }
+    host.take_emitted();
+    let shared = |address: &str| Registration {
+        address: address.into(),
+        members: Vec::new(),
+        under: None,
+    };
+
+    let resources = vec![shared(MINE), shared(SHARED)];
+    from_pages(&host, Op::Register { resources }).unwrap();
+    assert_eq!(kept_for(&host, MINE), None);
+    assert_eq!(kept_for(&host, UNDER_MINE), Some(ORTHORY));
+    assert_eq!(told(&host), ["7"]);
+
+    let moves = vec![(SHARED.into(), UNDER_MINE.into())];
+    from_pages(&host, Op::Moved { moves }).unwrap();
+    assert_eq!(kept_for(&host, UNDER_MINE), None);
+    assert_eq!(told(&host), ["71"]);
 }
 
 #[test]

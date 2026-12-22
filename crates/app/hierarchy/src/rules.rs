@@ -6,12 +6,12 @@ use ::program::{
 };
 
 use crate::address::{self, Address};
-use crate::keep::{self, Reader, keeper, taking_out, tell, writes_in};
+use crate::keep::{self, Reader, begins_again, keeper, kept, taking_out, tell, writes_in};
 use crate::order::between;
 use crate::registered::{self, moved_rest, unplaceable};
 use crate::state::{
-    ARRIVAL, ARRIVED, ENTRIES, FOLDERS, Holder, KEPT_FOLDERS, LAST_ARRIVAL, NAMED, NEXT, ORDER,
-    REGISTERED, UNGROUPED, beneath, held_by_entries_of,
+    ARRIVAL, ARRIVED, ENDED_KEPT, ENTRIES, FOLDERS, Holder, KEPT_FOLDERS, LAST_ARRIVAL, NAMED,
+    NEXT, ORDER, REGISTERED, UNGROUPED, beneath, held_by_entries_of,
 };
 use crate::{
     Arrival, Arrivals, Child, Entry, Filing, Folder, FolderId, PageRequest, PageResponse, Parent,
@@ -423,11 +423,7 @@ fn put_in_place(ctx: &ExecCtx, by: AccountNumber, filing: &Filing) -> Result<(),
     let key = address::read(&filing.address)?.key();
     let child = Child::Entry(filing.address.clone());
     let was = ENTRIES.get(ctx, &key)?;
-    let kept_before = match &was {
-        Some(was) => keeper(ctx, &was.parent)?,
-        None => None,
-    };
-    let crosses = kept_before != keeper(ctx, &filing.parent)?;
+    let crosses = kept(ctx, &child)? != keeper(ctx, &filing.parent)?;
     if let Some(was) = &was {
         lift(ctx, &was.parent, &was.position, &child)?;
     }
@@ -439,6 +435,7 @@ fn put_in_place(ctx: &ExecCtx, by: AccountNumber, filing: &Filing) -> Result<(),
         changed: stamp(ctx, by),
     };
     ENTRIES.put(ctx, &key, &row);
+    ENDED_KEPT.remove(ctx, &key);
     UNGROUPED.remove(ctx, &key);
     if crosses {
         tell(ctx, &filing.address)?;
@@ -469,13 +466,12 @@ pub(crate) fn take_out(ctx: &ExecCtx, filed: &str) -> Result<(), Error> {
     let Some(was) = ENTRIES.get(ctx, &key)? else {
         return Ok(());
     };
-    let was_kept = keeper(ctx, &was.parent)?.is_some();
-    lift(
-        ctx,
-        &was.parent,
-        &was.position,
-        &Child::Entry(was.address.clone()),
-    )?;
+    let child = Child::Entry(was.address.clone());
+    let kept_before = kept(ctx, &child)?;
+    if kept_before.is_some() {
+        leave_what_it_holds_in_its_place(ctx, &was)?;
+    }
+    lift(ctx, &was.parent, &was.position, &child)?;
     ENTRIES.remove(ctx, &key);
     depart(ctx, &key)?;
     let registered_for_everyone =
@@ -483,8 +479,31 @@ pub(crate) fn take_out(ctx: &ExecCtx, filed: &str) -> Result<(), Error> {
     if registered_for_everyone {
         UNGROUPED.insert(ctx, &key);
     }
-    if was_kept {
+    let crosses = kept(ctx, &child)? != kept_before;
+    if crosses {
         tell(ctx, filed)?;
+    }
+    Ok(())
+}
+
+fn leave_what_it_holds_in_its_place(ctx: &ExecCtx, going: &Entry) -> Result<(), Error> {
+    let held_by_it = holder(&Parent::Entry(going.address.clone()))?;
+    let its_place = Spot::Before(Child::Entry(going.address.clone()));
+    for (_, position, child) in ORDER.scan(ctx, ORDER.prefix_of(&held_by_it))? {
+        let Child::Entry(held) = &child else {
+            continue;
+        };
+        let key = address::read(held)?.key();
+        let Some(row) = ENTRIES.get(ctx, &key)? else {
+            continue;
+        };
+        lift(ctx, &row.parent, &position, &child)?;
+        let row = Entry {
+            parent: going.parent.clone(),
+            position: place(ctx, &going.parent, &its_place, &child)?,
+            ..row
+        };
+        ENTRIES.put(ctx, &key, &row);
     }
     Ok(())
 }
@@ -646,6 +665,7 @@ pub(crate) fn move_entries(
             ARRIVED.put(ctx, &number, &now);
         }
         ENTRIES.remove(ctx, &before);
+        begins_again(ctx, &after, &now)?;
         let row = Entry {
             address: now,
             ..row
