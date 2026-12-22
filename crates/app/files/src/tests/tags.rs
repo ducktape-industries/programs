@@ -4,13 +4,11 @@ use ::program::{HashKind, MockHost, code};
 use borsh::BorshSerialize;
 use borsh::schema::Definition;
 
-use super::{ada, ask, head, host, text};
+use super::{ada, head, host, text};
 use crate::*;
 
-const LIVE_OPS: [(&str, i64); 10] = [
+const LIVE_OPS: [(&str, i64); 8] = [
     ("Commit", 1),
-    ("Pin", 2),
-    ("Unpin", 3),
     ("Watch", 4),
     ("Guard", 5),
     ("Unguard", 6),
@@ -30,9 +28,10 @@ const LIVE_CHANGES: [(&str, i64); 6] = [
 ];
 
 const STAGE_TAG: u8 = 0;
+const PIN_TAG: u8 = 2;
+const UNPIN_TAG: u8 = 3;
 const INLINE_TAG: u8 = 0;
 const COMMIT_TAG: u8 = 1;
-const PIN_TAG: u8 = 2;
 const PUT_TAG: u8 = 0;
 const CHUNKS_TAG: u8 = 1;
 
@@ -111,7 +110,7 @@ fn each_live_op_change_and_content_keeps_its_tag_in_the_schema() {
 }
 
 #[test]
-fn a_commit_and_a_pin_written_as_bytes_land_and_read_back() {
+fn a_commit_written_as_bytes_lands_and_reads_back() {
     let host = host();
     let chunk = host
         .exec(ada())
@@ -120,28 +119,18 @@ fn a_commit_and_a_pin_written_as_bytes_land_and_read_back() {
     let content = tagged(CHUNKS_TAG, &[encoded(&2u64), encoded(&vec![chunk])]);
     sent(&host, &commit_bytes(put_bytes("/shared/hi", content))).unwrap();
     assert_eq!(text(&host, "/shared/hi", None).unwrap(), "hi");
-    let snapshot = head(&host).unwrap();
-    let pin = tagged(
-        PIN_TAG,
-        &[encoded(&"by-hand".to_owned()), encoded(&snapshot)],
-    );
-    sent(&host, &pin).unwrap();
-    let asked = Query::Pin {
-        name: "by-hand".into(),
-    };
-    let Reply::Pin(Some(row)) = ask(&host, asked).unwrap() else {
-        panic!("the pin reads back");
-    };
-    assert_eq!(row.snapshot, snapshot);
 }
 
 #[test]
-fn a_stage_or_an_inline_content_is_refused_and_writes_nothing() {
+fn a_retired_op_or_an_inline_content_is_refused_and_writes_nothing() {
     let host = host();
     let stage = tagged(STAGE_TAG, &[encoded(&b"x".to_vec())]);
+    let name = encoded(&"release".to_owned());
+    let pin = tagged(PIN_TAG, &[name.clone(), encoded(&BlobId::Sha256([3; 32]))]);
+    let unpin = tagged(UNPIN_TAG, &[name]);
     let inline_content = tagged(INLINE_TAG, &[encoded(&b"x".to_vec())]);
     let inline = commit_bytes(put_bytes("/shared/x", inline_content));
-    for bytes in [stage, inline] {
+    for bytes in [stage, pin, unpin, inline] {
         let refused = host.refused(|| ::program::execute::<Files>(&host.exec(ada()), &bytes));
         assert_eq!(refused.code, code::INVALID_INPUT, "{refused}");
         let undecoded =

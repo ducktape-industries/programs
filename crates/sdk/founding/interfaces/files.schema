@@ -833,16 +833,6 @@
               "Op__Commit"
             ],
             [
-              2,
-              "Pin",
-              "Op__Pin"
-            ],
-            [
-              3,
-              "Unpin",
-              "Op__Unpin"
-            ],
-            [
               4,
               "Watch",
               "Op__Watch"
@@ -1111,25 +1101,6 @@
       }
     ],
     [
-      "Op__Pin",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "name",
-                "String"
-              ],
-              [
-                "snapshot",
-                "BlobId"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__PublishKeyPackages",
       {
         "struct": {
@@ -1371,21 +1342,6 @@
       }
     ],
     [
-      "Op__Unpin",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "name",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Vacate",
       {
         "struct": {
@@ -1530,26 +1486,6 @@
               1,
               "Some",
               "Party"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<PinRow>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "PinRow"
             ]
           ]
         }
@@ -1949,29 +1885,6 @@
       }
     ],
     [
-      "PageResponse<PinRow>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<PinRow>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "PageResponse<Request>",
       {
         "struct": {
@@ -2128,33 +2041,6 @@
               [
                 "entry",
                 "Option<EntryInfo>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PinRow",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "name",
-                "String"
-              ],
-              [
-                "snapshot",
-                "BlobId"
-              ],
-              [
-                "owner",
-                "Principal"
-              ],
-              [
-                "height",
-                "u64"
               ]
             ]
           }
@@ -2375,16 +2261,6 @@
               8,
               "Diff",
               "Query__Diff"
-            ],
-            [
-              9,
-              "Pins",
-              "Query__Pins"
-            ],
-            [
-              10,
-              "Pin",
-              "Query__Pin"
             ],
             [
               11,
@@ -3007,36 +2883,6 @@
       }
     ],
     [
-      "Query__Pin",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "name",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Pins",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__ProgramPersonalOf",
       {
         "struct": {
@@ -3226,16 +3072,6 @@
               7,
               "Diff",
               "Reply__Diff"
-            ],
-            [
-              8,
-              "Pins",
-              "Reply__Pins"
-            ],
-            [
-              9,
-              "Pin",
-              "Reply__Pin"
             ],
             [
               10,
@@ -3628,30 +3464,6 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<PersonalUpdate>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Pin",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Option<PinRow>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Pins",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<PinRow>"
             ]
           }
         }
@@ -4172,19 +3984,6 @@
       {
         "sequence": {
           "elements": "PersonalUpdate",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<PinRow>",
-      {
-        "sequence": {
-          "elements": "PinRow",
           "length_range": {
             "end": 4294967295,
             "start": 0

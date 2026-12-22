@@ -336,7 +336,7 @@ fn an_unknown_program_or_input_that_fits_no_shape_fails_with_its_reason() {
         (
             "m_missing",
             "network_call",
-            json!({ "program": files::PROGRAM, "op": { "pin": { "name": "v1" } } }),
+            json!({ "program": files::PROGRAM, "op": { "commit": { "message": "v1" } } }),
         ),
     ];
     let thread = called(&world, &calls);
@@ -355,7 +355,7 @@ fn an_unknown_program_or_input_that_fits_no_shape_fails_with_its_reason() {
     let field = refusal(chain, thread, "m_field");
     assert!(field.contains("op.react.seq"), "{field}");
     let missing = refusal(chain, thread, "m_missing");
-    assert!(missing.contains("snapshot"), "{missing}");
+    assert!(missing.contains("changes"), "{missing}");
 }
 
 #[test]

@@ -1,5 +1,5 @@
 //! The program natively over `MockHost`: commits, reads at the head and pruned answers at
-//! older snapshots, chunked files, paging, diffs and pins.
+//! older snapshots, chunked files, paging and diffs.
 use identity_contract::mock::HostIdentity as _;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -806,61 +806,21 @@ fn a_diff_names_what_was_added_removed_and_modified_under_a_prefix() {
 }
 
 #[test]
-fn a_pin_names_a_minted_snapshot_and_its_unpin_needs_its_key() {
+fn an_overwritten_version_stays_only_at_a_path_of_its_own() {
     let host = host();
-    let id = commit(&host, ada(), None, vec![put(&host, "/shared/x", "x")]).unwrap();
-    Files::execute(
-        &host.exec(ada()),
-        Op::Pin {
-            name: "release".into(),
-            snapshot: id,
-        },
-    )
-    .unwrap();
-    let again = Op::Pin {
-        name: "release".into(),
-        snapshot: id,
+    let first = commit(&host, ada(), None, vec![put(&host, "/shared/x", "one")]).unwrap();
+    let copy = vec![put(&host, "/shared/x-1", "one")];
+    commit(&host, ada(), Some(first), copy).unwrap();
+    let base = head(&host);
+    commit(&host, ada(), base, vec![put(&host, "/shared/x", "two")]).unwrap();
+    assert_eq!(text(&host, "/shared/x", None).unwrap(), "two");
+    assert_eq!(text(&host, "/shared/x-1", None).unwrap(), "one");
+    let old = text(&host, "/shared/x", Some(first)).unwrap_err();
+    assert_eq!(old.code, code::NOT_FOUND);
+    let Reply::Snapshot(row) = ask(&host, Query::Snapshot { id: first }).unwrap() else {
+        panic!("a snapshot answers its record");
     };
-    assert_eq!(refused(&host, bo(), again).code, code::ALREADY_EXISTS);
-    let unminted = Op::Pin {
-        name: "other".into(),
-        snapshot: BlobId::Sha256([3; 32]),
-    };
-    assert_eq!(refused(&host, ada(), unminted).code, code::NOT_FOUND);
-    let Reply::Pin(Some(pin)) = ask(
-        &host,
-        Query::Pin {
-            name: "release".into(),
-        },
-    )
-    .unwrap() else {
-        panic!()
-    };
-    assert_eq!((pin.snapshot, pin.owner), (id, Principal::Account(1)));
-    let unpin = Op::Unpin {
-        name: "release".into(),
-    };
-    assert_eq!(
-        Files::access(&host.query(bo()), &unpin).unwrap(),
-        [::program::Need::delete(crate::gate::pin_key("release"))]
-    );
-    Files::execute(
-        &host.exec(ada()),
-        Op::Unpin {
-            name: "release".into(),
-        },
-    )
-    .unwrap();
-    let Reply::Pins(pins) = ask(
-        &host,
-        Query::Pins {
-            page: PageRequest::default(),
-        },
-    )
-    .unwrap() else {
-        panic!()
-    };
-    assert!(pins.items.is_empty());
+    assert_eq!(row.map(|row| row.author), Some(Principal::Account(1)));
 }
 
 #[test]

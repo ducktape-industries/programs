@@ -23,7 +23,6 @@ pub const HOME: &str = "Home";
 pub const SHARED: &str = "Shared";
 pub const EVERYTHING: &str = "Everything";
 pub const HISTORY: &str = "History";
-pub const PINS: &str = "Pins";
 pub const CHANGES: &str = "Changes";
 pub const LATEST: &str = "Latest snapshots";
 pub const CHAIN: &str = "the chain";
@@ -63,9 +62,7 @@ pub const EMPTY_WRITABLE: &str = "Make a folder or a text file here, or upload f
 pub const EMPTY_READ_ONLY: &str = "Its writers have put nothing here.";
 pub const NO_SNAPSHOTS: &str = "No snapshot yet";
 pub const NO_SNAPSHOTS_DETAIL: &str = "The first commit to files makes one.";
-pub const NO_PINS: &str = "No snapshot is pinned.";
 pub const OLDER: &str = "Older snapshots are not shown.";
-pub const OLDER_SNAPSHOT: &str = "an older snapshot";
 pub const NO_SUCH_SNAPSHOT: &str =
     "Files names no such snapshot: choose a snapshot from the history list";
 pub const FIRST_SNAPSHOT: &str = "The first snapshot: everything in it is new.";
@@ -124,7 +121,7 @@ pub fn account(number: u64, name: Option<&str>) -> String {
     }
 }
 
-/// Who made a snapshot or a pin: an account's name (once `names` is
+/// Who made a snapshot: an account's name (once `names` is
 /// read), else its number; the chain itself.
 pub fn author(principal: &Principal, names: Option<&Names>) -> String {
     match principal {
@@ -136,13 +133,6 @@ pub fn author(principal: &Principal, names: Option<&Names>) -> String {
 /// Who made a snapshot, and when.
 pub fn byline(author: String, time_ms: u64) -> String {
     format!("{author} · {}", date(time_ms))
-}
-
-/// What a pin's row says under its name: the snapshot it names (its place
-/// in the history, when the history lists it), and who pinned it.
-pub fn pin_caption(seq: Option<u64>, owner: String) -> String {
-    let named = seq.map_or_else(|| OLDER_SNAPSHOT.to_owned(), snapshot);
-    format!("{named} · {owner}")
 }
 
 pub fn list_choice(choice: ListChoice) -> &'static str {

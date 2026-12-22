@@ -1,5 +1,5 @@
-//! Files: duckfs (the `files` program) as a file browser: folders, files, the snapshot history and
-//! its pins, and the writes a path's guard lets the reader make (`policies.rs`). State `state.rs`,
+//! Files: duckfs (the `files` program) as a file browser: folders, files, the snapshot history,
+//! and the writes a path's guard lets the reader make (`policies.rs`). State `state.rs`,
 //! reads `queries.rs`/`load.rs`/`watch.rs`, writes `write.rs`, words `words.rs`, pages `ui/`.
 mod actions;
 mod labels;

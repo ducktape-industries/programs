@@ -280,7 +280,6 @@ fn the_history_opens_a_snapshot_with_what_it_changed() {
     let mut cx = phone(&net);
     tap(&mut cx, "files/place/history");
     assert!(cx.has_text("Share the readme"), "{:?}", cx.texts());
-    assert!(cx.has_text("v1"));
     tap(&mut cx, "files/snapshot/3");
     assert!(cx.has_text("Say more"));
     assert!(cx.has_text("/home/dev/notes.txt"), "{:?}", cx.texts());

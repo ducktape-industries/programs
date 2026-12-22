@@ -24,7 +24,7 @@ const HARNESS: &str = "ducktape-industries/harness";
 const EGRESS: &str = "ducktape-industries/egress";
 const FILES: &str = "ducktape-industries/files";
 
-pub static KINDS: [Kind; 10] = [
+pub static KINDS: [Kind; 9] = [
     of("chat.channel", CHAT, "Chat channels"),
     of("chat.message", CONVERSATIONS, "Chat messages"),
     of("forge.repo", FORGE, "Forge repositories"),
@@ -38,7 +38,6 @@ pub static KINDS: [Kind; 10] = [
     ),
     of("egress.service", EGRESS, "Egress services"),
     of("files.path", FILES, "Files and folders"),
-    of("files.pin", FILES, "Pinned snapshots"),
 ];
 
 // The programs that keep owned items, each once, in the order `KINDS` names them.

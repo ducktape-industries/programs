@@ -11,13 +11,13 @@ use crate::objects::{At, digest, file_at, read as read_file, tree_at};
 use crate::paths::{Roots, join, segments};
 use crate::sight::Sight;
 use crate::state::{
-    DIFFS, HEAD, HISTORY, PINS, RECORDED_FROM, SNAPSHOTS, changed_after, minted, newest_first,
+    DIFFS, HEAD, HISTORY, RECORDED_FROM, SNAPSHOTS, changed_after, minted, newest_first,
     recorded_since, resolve,
 };
 use crate::tree::{Followed, follow};
 use crate::{
     CHUNK_SIZE, Contents, DiffEntry, DiffKind, EntryInfo, Fold, Hit, Matched, Node, PageRequest,
-    PageResponse, PatternHit, PinRow, SnapshotRow,
+    PageResponse, PatternHit, SnapshotRow,
 };
 
 pub(crate) fn head(ctx: &QueryCtx) -> Result<Option<SnapshotRow>, Error> {
@@ -44,14 +44,6 @@ pub(crate) fn history(
     let mut rows = HISTORY.range(ctx, page)?.map(|(_, row)| row);
     rows.items = Sight::of(ctx).rows(rows.items)?;
     Ok(rows)
-}
-
-pub(crate) fn pins(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<PinRow>, Error> {
-    Ok(PINS.range(ctx, page)?.map(|(_, row)| row))
-}
-
-pub(crate) fn pin(ctx: &QueryCtx, name: &str) -> Result<Option<PinRow>, Error> {
-    PINS.get(ctx, &name.to_owned())
 }
 
 fn age(ctx: &QueryCtx, row: &SnapshotRow) -> Result<At, Error> {

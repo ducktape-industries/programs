@@ -149,7 +149,9 @@ fn files_round_trips() {
         commit["commit"]["changes"][1]["mkdir"]["path"],
         json!("/shared/b")
     );
-    files.op(&files::Op::Unpin { name: "v1".into() });
+    files.op(&files::Op::Guard {
+        path: "/shared/a.md".into(),
+    });
     files.query(&files::Query::Read {
         path: "/shared/a.md".into(),
         at: None,
@@ -157,7 +159,7 @@ fn files_round_trips() {
         len: 5,
     });
     files.query(&files::Query::Head);
-    files.reply(&files::Reply::Pin(None));
+    files.reply(&files::Reply::Guarded(None));
     files.reply(&files::Reply::Diff(Vec::new()));
     files.shapes();
 }

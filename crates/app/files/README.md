@@ -7,9 +7,8 @@ that write made); a move carries it with the entry and a remove drops it. Who wr
 path is the access program's to decide, with the path as the key: files answers a path's
 owner, its creator in the head tree, and for a home folder `/home/<name>` the one
 account the identity role names `<name>` (`Profiles`). `Put`, `Mkdir` and `Symlink`
-write their path, `Remove` deletes it, `Move` writes both ends and moves the lists at
-and below the old path to the new one (`access::Op::Move`), and `Unpin` deletes the
-pin's key (`files::pin_key(name)`, owned by the account that made the pin). A program
+write their path, `Remove` deletes it, and `Move` writes both ends and moves the lists at
+and below the old path to the new one (`access::Op::Move`). A program
 that sends `Watch { deliver }` hears every commit, each as `deliver ++
 borsh(SnapshotRow)` (an empty `deliver` stops it); its refusal never fails the commit. A
 write is allowed by the nearest list at or above the path, which its owner sets with
@@ -41,8 +40,10 @@ has installed its final path holds, it releases temporary custody in
 the same atomic execution. No content payload is copied or rehashed. `HoldHead` also
 attaches each file's chunks. Remove releases the path's content holds, not another
 path, program or upload bundle's custody; existing upload bundles are not retired by
-Files. Its state
-keeps the head, the history, a snapshot's place in it, the named pins, and for each
+Files. files keeps the newest contents of each path and, for good, the record of every commit: nothing
+holds an earlier version, so whoever wants one puts it at a path of its own before writing over
+it. Its state
+keeps the head, the history, a snapshot's place in it, and for each
 commit the paths it changed (`changed/`: each path it names and their ancestors), the
 paths it names (`touched/`) and its own diff (`diff/<seq>`). A commit on a base is stale
 when a path it touches changed since, or a folder above that path was itself written
@@ -107,7 +108,7 @@ a field's type opening beneath it when pressed, and a `.spec.json` file drawn by
 `json-render` as the screen it describes,
 its state kept per path and any op it asks sent as the reader once they approve it (the ops
 settled kept on this device per reader), each with Preview and Code to show what it
-is written as), the history and its pins, who writes a path (the access program's
+is written as), the history, who writes a path (the access program's
 `Writers`), and the writes the reader may make there (a new folder or a new text file,
 an edit, a rename or move, a removal), each one commit with a message; a new folder or
 file may carry a write list of its own, which files-view sets in the access program once

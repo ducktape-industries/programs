@@ -1,18 +1,14 @@
 //! What each files op needs of the access program, and who owns each key: a path by the account
-//! that created it (alone beneath a program's root), a root's folders as files' params name them
-//! (`paths.rs`), and a pin (`pins/<name>`) by its maker, alone unless listed.
+//! that created it (alone beneath a program's root), and a root's folders as files' params name
+//! them (`paths.rs`).
 use ::program::{Error, Need, Ownership, Party, QueryCtx, Resource};
 use store::PageRequest;
 
 use crate::commit::needs as commit_needs;
 use crate::paths::{Keeper, Roots, change_path};
-use crate::state::{HEAD, PINS};
+use crate::state::HEAD;
 use crate::tree::TreeEdit;
 use crate::{AccountNumber, Op};
-
-pub fn pin_key(name: &str) -> String {
-    format!("pins/{name}")
-}
 
 pub(crate) fn needs(op: &Op) -> Vec<Need> {
     match op {
@@ -21,9 +17,7 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
             vec![Need::write(path.clone())]
         }
         Op::PublishPersonal { changes, .. } => commit_needs(changes),
-        Op::Unpin { name } => vec![Need::delete(pin_key(name))],
-        Op::Pin { .. }
-        | Op::Watch { .. }
+        Op::Watch { .. }
         | Op::Guard { .. }
         | Op::Unguard { .. }
         | Op::AdoptOwners { .. }
@@ -43,15 +37,6 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
 }
 
 pub(crate) fn resource(ctx: &QueryCtx, key: &str) -> Result<Resource, Error> {
-    if let Some(name) = key.strip_prefix("pins/") {
-        let owner = PINS
-            .get(ctx, &name.to_owned())?
-            .and_then(|row| row.owner.account());
-        return Ok(Resource {
-            owner: owner.map(Party::Account),
-            default: Some(Ownership::Owner),
-        });
-    }
     let Ok(segments) = change_path(key) else {
         return Ok(Resource::default());
     };

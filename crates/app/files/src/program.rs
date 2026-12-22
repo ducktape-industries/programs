@@ -4,7 +4,6 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::commit::commit;
-use crate::ops::{pin, unpin};
 use crate::queries;
 use crate::{Op, Query, Reply};
 
@@ -44,8 +43,6 @@ impl Program for Files {
                 crate::sealed::plain(ctx, &changes)?;
                 commit(ctx, writer, base, message, changes, None)
             }
-            Op::Pin { name, snapshot } => pin(ctx, writer, name, snapshot),
-            Op::Unpin { name } => unpin(ctx, name),
             Op::Watch { .. } => Ok(()),
             Op::Guard { path } => crate::guards::guard(ctx, path),
             Op::Unguard { path } => {
@@ -193,8 +190,6 @@ impl Program for Files {
             Query::Diff { from, to, prefix } => {
                 Ok(Reply::Diff(queries::diff(ctx, &from, &to, &prefix)?))
             }
-            Query::Pins { page } => Ok(Reply::Pins(queries::pins(ctx, &page)?)),
-            Query::Pin { name } => Ok(Reply::Pin(queries::pin(ctx, &name)?)),
             Query::Guarded { path } => {
                 Ok(Reply::Guarded(match crate::sight::hidden(ctx, &path)? {
                     true => None,

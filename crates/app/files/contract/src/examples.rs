@@ -34,19 +34,6 @@ pub fn commit() -> Op {
     }
 }
 
-pub fn pin() -> Op {
-    Op::Pin {
-        name: "release-1".into(),
-        snapshot: id(),
-    }
-}
-
-pub fn unpin() -> Op {
-    Op::Unpin {
-        name: "release-1".into(),
-    }
-}
-
 pub fn watch() -> Op {
     Op::Watch { deliver: vec![0] }
 }
@@ -138,18 +125,8 @@ pub fn diff() -> Query {
     }
 }
 
-pub fn pins() -> Query {
-    Query::Pins { page: every() }
-}
-
 pub fn lost() -> Query {
     Query::Lost { page: every() }
-}
-
-pub(crate) fn one_pin() -> Query {
-    Query::Pin {
-        name: "release-1".into(),
-    }
 }
 
 pub fn guard() -> Op {

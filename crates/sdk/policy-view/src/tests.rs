@@ -18,7 +18,6 @@ fn the_kinds_are_the_ones_the_programs_claim() {
         (harness::PROGRAM, harness::tables::CONVERSATIONS.kind()),
         (egress::PROGRAM, egress::tables::SERVICES.kind()),
         (files::PROGRAM, files::tables::GUARDED.kind()),
-        (files::PROGRAM, files::tables::PINS.kind()),
     ];
     let declared: BTreeSet<_> = claimed
         .into_iter()

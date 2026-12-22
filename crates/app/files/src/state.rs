@@ -1,5 +1,5 @@
 //! Everything files keeps in its own state: the head, every snapshot it minted in commit order,
-//! what each commit changed, named pins (files.pin) and guarded paths (files.path). Trees and
+//! what each commit changed and guarded paths (files.path). Trees and
 //! bytes live in blobs.
 use ::program::{BlobId, Error, QueryCtx, not_found};
 

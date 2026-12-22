@@ -2,8 +2,7 @@
 //! files' own tables. Unknown or malformed keys fail open to a Stat pass.
 //! Identity deliberately stays conservative: no public Written account mapping.
 use files::tables::{
-    CHANGED, COUNT, DIFFS, GUARDED, HEAD, HISTORY, PINS, RECORDED_FROM, SNAPSHOTS, TOUCHED,
-    WATCHERS,
+    CHANGED, COUNT, DIFFS, GUARDED, HEAD, HISTORY, RECORDED_FROM, SNAPSHOTS, TOUCHED, WATCHERS,
 };
 use view::methods::Change;
 
@@ -65,7 +64,6 @@ pub fn files_affects(change: Option<&Change>, manifest: &str) -> bool {
             || HISTORY.owns(key)
             || SNAPSHOTS.owns(key)
             || DIFFS.owns(key)
-            || PINS.owns(key)
             || WATCHERS.owns(key))
         {
             return true;

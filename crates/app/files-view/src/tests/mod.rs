@@ -103,7 +103,7 @@ pub(crate) fn seeded() -> Network {
     let dev = net.me();
     let ada = net.person("ada");
     net.at(T0);
-    let first = commit(
+    commit(
         &net,
         dev,
         "Start my notes",
@@ -163,12 +163,6 @@ pub(crate) fn seeded() -> Network {
         vec![put(&net, "/home/dev/notes.txt", NOTES.as_bytes())],
     );
     net.at(T0 + 180_000);
-    let pin = Op::Pin {
-        name: "v1".into(),
-        snapshot: first,
-    };
-    net.submit(dev, files::PROGRAM, &pin)
-        .expect("a pin on a minted snapshot");
     net
 }
 

@@ -31,7 +31,7 @@ pub const CHUNK_SIZE: u64 = 1 << 20;
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "The network's shared disk: documents, data, tool files, captured answers, build outputs and anything people or agents keep, with every version. Use it to store and share anything that is not code under review (forge) or a document people edit together (pages), and to guard who may write a folder. The network's versioned filesystem: every commit is a snapshot. A path's writers are the policy of its nearest guard at or above it in the ownership program, else anyone. The namespace roots files' params name are written by the chain alone: write beneath them. Only the head is kept whole: a read at an older snapshot answers not_found (pruned on this node) once a newer commit let its objects go, unless no commit has changed the path since, when it reads from the head."
+    "The network's shared disk: documents, data, tool files, captured answers, build outputs and anything people or agents keep. It keeps the newest contents of each path, and of every change a record: who made it, when, its message and the paths it touched. To keep an earlier version of a file, put it at a path of its own before you write over it. Use it to store and share anything that is not code under review (forge) or a document people edit together (pages), and to guard who may write a folder. The network's versioned filesystem: every commit is a snapshot. A path's writers are the policy of its nearest guard at or above it in the ownership program, else anyone. The namespace roots files' params name are written by the chain alone: write beneath them. Only the head is kept whole: a read at an older snapshot answers not_found (pruned on this node) once a newer commit let its objects go, unless no commit has changed the path since, when it reads from the head."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -42,19 +42,15 @@ pub enum Op {
         message: String,
         changes: Vec<Change>,
     } = 1,
-    #[tool_op(description = "Name a snapshot, so it stays findable by that name. The name is not empty, has no control characters, and is not taken. Anyone may pin; the pin is yours.", example = examples::pin)]
-    Pin { name: String, snapshot: BlobId },
-    #[tool_op(description = "Drop a pin. Its owner, or whom the owner lists.", example = examples::unpin)]
-    Unpin { name: String },
     // A program hears of every commit, each as `deliver ++ borsh(SnapshotRow)`; an empty
     // `deliver` stops it.
     #[tool_op(description = "From a program only: be told of every commit, each as a message of deliver followed by the snapshot's row in borsh. An empty deliver stops it.", example = examples::watch)]
-    Watch { deliver: Vec<u8> },
+    Watch { deliver: Vec<u8> } = 4,
     #[tool_op(description = "Guard a path: from then on the ownership program's policy for it decides who writes it and everything beneath it that keeps no guard of its own. Its owner alone guards it: the account that made it, for a namespace root's folders the account or program files' params name. The guard starts on the owner's default policy for files.path; change it with ownership Relink.", example = examples::guard)]
     Guard { path: String },
     #[tool_op(description = "Drop a path's guard, so the guard above it decides again, else anyone. Whom the guard's policy admits.", example = examples::unguard)]
     Unguard { path: String },
-    #[tool_op(description = "One-time backfill of owners for files' guarded paths (files.path: each write list the access program keeps for files, and each file beneath a chat message) and pins (files.pin), a page at a time; returns the key to resume after, or null when done.", returns = Option<Vec<u8>>, example = examples::adopt)]
+    #[tool_op(description = "One-time backfill of owners for files' guarded paths (files.path: each write list the access program keeps for files, and each file beneath a chat message), a page at a time; returns the key to resume after, or null when done.", returns = Option<Vec<u8>>, example = examples::adopt)]
     AdoptOwners {
         kind: String,
         after: Option<Vec<u8>>,
@@ -266,14 +262,6 @@ pub struct SnapshotRow {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct PinRow {
-    pub name: String,
-    pub snapshot: BlobId,
-    pub owner: Principal,
-    pub height: u64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Contents {
     pub snapshot: BlobId,
     pub size: u64,
@@ -335,6 +323,8 @@ pub struct LostFile {
     ::program::Described,
 )]
 #[ask(Contract)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Query {
     #[ask(Reply::Head(Option<SnapshotRow>))]
     #[reads(tables::HEAD, tables::DIFFS, tables::SEALED, tables::PERSONAL)]
@@ -446,19 +436,11 @@ pub enum Query {
         to: BlobId,
         prefix: String,
     },
-    #[ask(Reply::Pins(PageResponse<PinRow>))]
-    #[reads(tables::PINS)]
-    #[tool_query(description = "Every pin, a page at a time.", example = examples::pins)]
-    Pins { page: PageRequest },
-    #[ask(Reply::Pin(Option<PinRow>))]
-    #[reads(tables::PINS)]
-    #[tool_query(description = "One pin by name, or null.", example = examples::one_pin)]
-    Pin { name: String },
     #[ask(Reply::Guarded(Option<String>))]
     #[reads(tables::GUARDED, tables::SEALED, tables::PERSONAL)]
     #[reads(ownership_contract::Contract: ownership_contract::POLICIES, ownership_contract::MEMBERS)]
     #[tool_query(description = "The nearest guarded path at or above path, whose policy in the ownership program decides who writes it, or null where anyone does.", example = examples::guarded)]
-    Guarded { path: String },
+    Guarded { path: String } = 11,
     #[ask(Reply::Owner(Option<Party>))]
     #[reads(
         tables::HEAD,
@@ -621,6 +603,8 @@ pub enum Query {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Reply {
     Head(Option<SnapshotRow>),
     Snapshot(Option<SnapshotRow>),
@@ -639,9 +623,7 @@ pub enum Reply {
         hits: PageResponse<Hit>,
     },
     Diff(Vec<DiffEntry>),
-    Pins(PageResponse<PinRow>),
-    Pin(Option<PinRow>),
-    Guarded(Option<String>),
+    Guarded(Option<String>) = 10,
     Owner(Option<Party>),
     Found {
         snapshot: Option<BlobId>,
@@ -688,8 +670,8 @@ fn op_variants_only_append() {
         [
             "-",
             "Commit",
-            "Pin",
-            "Unpin",
+            "-",
+            "-",
             "Watch",
             "Guard",
             "Unguard",

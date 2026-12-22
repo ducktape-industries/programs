@@ -1,19 +1,18 @@
 //! One-time (J-011 ⑥): `AdoptOwners` records an owner for each path the access program keeps a
-//! write list for, each file beneath a chat message, and each pin, linked to the policy matching
+//! write list for, and each file beneath a chat message, linked to the policy matching
 //! what the access program enforces for it today. Goes once duckpond has run it.
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, QueryCtx, Reply, invalid, unexpected_reply};
-use ownership::{Adopted, adopt, by_itself, owner_of, rule_of, writers_of};
+use ownership::{Adopted, adopt, by_itself, rule_of, writers_of};
 use store::PageRequest;
 
-use crate::gate::{pin_key, resource};
+use crate::gate::resource;
 use crate::paths::{Roots, change_path};
-use crate::state::{GUARDED, PINS, PathGuard};
+use crate::state::{GUARDED, PathGuard};
 use crate::{Op, PROGRAM};
 
 const PATH: &str = "files.path";
-const PIN: &str = "files.pin";
 
 pub(crate) fn adopt_owners(
     ctx: &ExecCtx,
@@ -25,7 +24,6 @@ pub(crate) fn adopt_owners(
     if !by_itself(ctx)? {
         let next = match kind {
             PATH => paths(ctx, at, limit)?.1,
-            PIN => PINS.batch(ctx, at, limit)?.next,
             other => return Err(invalid(format!("files keeps no owned kind {other}"))),
         };
         ctx.set_return_data(abi::encode(&next));
@@ -54,18 +52,6 @@ pub(crate) fn adopt_owners(
                     key: GUARDED.key(&path),
                     owner,
                     kind: Some(PATH.to_owned()),
-                    rule,
-                });
-            }
-        }
-        PIN => {
-            for (name, row) in PINS.batch(ctx, at, limit)?.rows {
-                let owner = owner_of(&row.owner, PROGRAM);
-                let rule = rule_of(&owner, &today(&pin_key(&name))?);
-                items.push(Adopted {
-                    key: PINS.key(&name),
-                    owner,
-                    kind: Some(PIN.to_owned()),
                     rule,
                 });
             }

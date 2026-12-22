@@ -637,8 +637,7 @@ pays nothing for the guard. This repo's programs own these kinds (forge's review
 `forge.review`, egress's services, `egress.service`, chat's channels and messages, `chat.channel` and
 `chat.message`, forge's changes and repositories, `forge.change` and
 `forge.repo`, and who starts an agent's conversations,
-`harness.agent-conversation`, and files' guarded paths and pins, `files.path`
-and `files.pin`). When others' ops write an item's record (a change's reviews, close
+`harness.agent-conversation`, and files' guarded paths, `files.path`). When others' ops write an item's record (a change's reviews, close
 and merge), the owned row is a small row of its own beside the shared record
 (forge's `Authorship`), which the item's own ops write.
 

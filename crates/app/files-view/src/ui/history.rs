@@ -1,15 +1,14 @@
-//! The history: every snapshot newest first, each opening its page, then
-//! the pins that name some of them; and one snapshot's page, who made it
+//! The history: every snapshot newest first, each opening its page; and one snapshot's page, who made it
 //! and when, and what it changed against its parent. Split, the history
 //! is listed beside the snapshot open, its rows marked. Reads the
 //! history, the authors' names and the snapshot on screen; writes the
 //! route.
-use files::{BlobId, PinRow, SnapshotRow};
+use files::{BlobId, SnapshotRow};
 use view::design::{date, grouped};
 use view::{Div, Stateful};
 
 use super::*;
-use crate::state::{History, PIN_GLYPH, SNAPSHOT_GLYPH, Snapshot};
+use crate::state::{History, SNAPSHOT_GLYPH, Snapshot};
 
 pub(super) fn history(view: &Files, marked: Option<BlobId>, cx: Cx, k: &Kit) -> AnyElement {
     let history = match &*view.history {
@@ -27,13 +26,6 @@ pub(super) fn history(view: &Files, marked: Option<BlobId>, cx: Cx, k: &Kit) -> 
         .flex_col()
         .children(again)
         .child(snapshots(view, history, marked, cx, k))
-        .child(heading(
-            "files/pins-head",
-            words::PINS,
-            Some(grouped(history.pins.len() as u64)),
-            k,
-        ))
-        .child(pins(view, history, marked, cx, k))
         .into_any_element()
 }
 
@@ -102,42 +94,6 @@ pub(super) fn snapshot_row(
         k,
         open,
     )
-}
-
-fn pins(view: &Files, history: &History, marked: Option<BlobId>, cx: Cx, k: &Kit) -> AnyElement {
-    if history.pins.is_empty() {
-        return design::quiet(words::NO_PINS, &k.theme)
-            .id("files-no-pins")
-            .px_5()
-            .py_3()
-            .into_any_element();
-    }
-    let rows =
-        view::keyed(&history.pins, |pin| format!("files/pin/{}", pin.name)).map(|(id, pin)| {
-            mark(
-                pin_row(view, history, id, pin, cx, k),
-                marked == Some(pin.snapshot),
-                k,
-            )
-        });
-    div().flex().flex_col().children(rows).into_any_element()
-}
-
-fn pin_row(
-    view: &Files,
-    history: &History,
-    id: ElementId,
-    pin: &PinRow,
-    cx: Cx,
-    k: &Kit,
-) -> Stateful<Div> {
-    let seq = history.named(pin).map(|named| named.seq);
-    let aside = words::pin_caption(seq, words::author(&pin.owner, view.names.ready()));
-    let snapshot = pin.snapshot;
-    let open = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| {
-        view.open(Route::Snapshot(snapshot), cx)
-    });
-    row(id, PIN_GLYPH, pin.name.clone(), aside, k, open)
 }
 
 pub(super) fn snapshot(view: &Files, id: BlobId, cx: Cx, k: &Kit) -> AnyElement {

@@ -2,8 +2,7 @@
 //! fake node with the real `files` program seated. The dev account (named
 //! `dev`) keeps notes and a plan in its home; ada shares a readme, a link
 //! to it and a picture, and keeps a diary in hers, which she lists for
-//! herself alone; the first snapshot is pinned `v1`. Dev writes anywhere
-//! but ada's home, and reads it.
+//! herself alone. Dev writes anywhere but ada's home, and reads it.
 use files::{Change, Content, Op};
 use view::rig::{self, Network};
 
@@ -45,7 +44,7 @@ fn main() {
             };
             net.submit(who, files::PROGRAM, &op)
         };
-        let first = commit(
+        commit(
             dev,
             "Start my notes",
             vec![
@@ -90,14 +89,9 @@ fn main() {
             vec![put(
                 net,
                 "/home/dev/notes.txt",
-                b"Ship files-view.\nAsk ada about the readme.\nPin the release.",
+                b"Ship files-view.\nAsk ada about the readme.\nWrite the release notes.",
             )],
         )?;
-        let pin = Op::Pin {
-            name: "v1".into(),
-            snapshot: abi::decode(&first).expect("a commit answers its snapshot"),
-        };
-        net.submit(dev, files::PROGRAM, &pin)?;
         Ok(())
     })
 }

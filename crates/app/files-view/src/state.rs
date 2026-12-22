@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use files::paths::Roots;
-use files::{BlobId, DiffEntry, EntryInfo, Node, Party, PinRow, SnapshotRow};
+use files::{BlobId, DiffEntry, EntryInfo, Node, Party, SnapshotRow};
 use serde::{Deserialize, Serialize};
 use view::borsh_bytes;
 use view::design::Pages;
@@ -24,7 +24,6 @@ pub const ROOT: &str = "/";
 pub const HOME_GLYPH: &str = "house";
 pub const HISTORY_GLYPH: &str = "clock";
 pub const SNAPSHOT_GLYPH: &str = "git-commit-horizontal";
-pub const PIN_GLYPH: &str = "pin";
 
 /// The glyph an entry's row leads with: a folder's, a link's, else what
 /// its name says the file holds.
@@ -91,7 +90,7 @@ pub enum Route {
     Folder(String),
     /// one file, by path
     File(String),
-    /// every snapshot, newest first, and the pins
+    /// every snapshot, newest first
     History,
     /// one snapshot, by its id, and what it changed
     Snapshot(#[serde(with = "borsh_bytes")] BlobId),
@@ -324,7 +323,7 @@ impl Opened {
     }
 }
 
-/// The newest snapshots, and every pin.
+/// The newest snapshots.
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct History {
     /// newest first, at most [`HISTORY_PAGE`]
@@ -332,20 +331,10 @@ pub struct History {
     pub snapshots: Vec<SnapshotRow>,
     /// the history holds older snapshots than these
     pub older: bool,
-    #[serde(with = "borsh_bytes")]
-    pub pins: Vec<PinRow>,
-}
-
-impl History {
-    /// The snapshot `pin` names, when the history lists it.
-    pub fn named(&self, pin: &PinRow) -> Option<&SnapshotRow> {
-        self.snapshots.iter().find(|row| row.id == pin.snapshot)
-    }
 }
 
 /// How many snapshots the history reads, newest first.
-// ponytail: one page and no more; older snapshots open only from a pin
-// that names them. Page with `PageRequest::after` when histories outgrow it.
+// ponytail: one page and no more. Page with `PageRequest::after` when histories outgrow it.
 pub const HISTORY_PAGE: u64 = 100;
 
 /// One snapshot, and what it changed against its parent (`Diff`).

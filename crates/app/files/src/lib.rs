@@ -1,5 +1,5 @@
 //! The `files` program: duckfs, the network's versioned filesystem. `program.rs` dispatches its
-//! wire types to `ops.rs`/`commit.rs`, which write, and `queries.rs`, which reads. Who writes a
+//! wire types to `commit.rs`, which writes, and `queries.rs`, which reads. Who writes a
 //! path is the policy of its nearest guard at or above it (`guards.rs`), else anyone.
 mod adopt;
 pub mod client;
@@ -11,7 +11,6 @@ mod guards;
 mod hold;
 mod lost;
 mod objects;
-mod ops;
 pub mod paths;
 mod previews;
 mod program;
@@ -27,7 +26,6 @@ mod workspace;
 
 pub use ::program::{AccountNumber, BlobId, Ownership, Party, Principal, code};
 pub use files_contract::*;
-pub use gate::pin_key;
 pub use program::Files;
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -54,11 +52,6 @@ pub fn describe(op: &Op) -> describe::Description {
             }
             (format!("Commit {} changes", changes.len()), fields)
         }
-        Op::Pin { name, snapshot } => (
-            format!("Pin {name}"),
-            vec![field("snapshot", hash(snapshot))],
-        ),
-        Op::Unpin { name } => (format!("Unpin {name}"), Vec::new()),
         Op::Watch { deliver } => match deliver.is_empty() {
             true => ("Stop hearing of every commit".to_owned(), Vec::new()),
             false => ("Hear of every commit".to_owned(), Vec::new()),

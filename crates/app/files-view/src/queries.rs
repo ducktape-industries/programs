@@ -266,18 +266,9 @@ pub(crate) async fn history(host: Host) -> Result<History, Error> {
             page: PageRequest::first(HISTORY_PAGE),
         })
         .await?;
-    let pins = host
-        .query_all(|after| files::ask::Pins {
-            page: PageRequest {
-                after,
-                ..PageRequest::every()
-            },
-        })
-        .await?;
     Ok(History {
         snapshots: newest.items,
         older: newest.next.is_some(),
-        pins,
     })
 }
 

@@ -300,20 +300,6 @@ fn setting_a_list_in_a_commit_is_retired_and_a_pin_is_its_makers_to_drop() {
         code_of(commit_as(&chain, signed(ADA), retired)),
         code::UNAUTHORIZED
     );
-    let Reply::Head(Some(head)) = chain.query(PROGRAM, &Query::Head).unwrap() else {
-        panic!("a head");
-    };
-    let pin = Op::Pin {
-        name: "v1".into(),
-        snapshot: head.id,
-    };
-    chain.submit(signed(ADA), PROGRAM, &pin).unwrap();
-    let unpin = Op::Unpin { name: "v1".into() };
-    assert_eq!(
-        chain.submit(signed(BO), PROGRAM, &unpin).unwrap_err().code,
-        code::UNAUTHORIZED
-    );
-    chain.submit(signed(ADA), PROGRAM, &unpin).unwrap();
 }
 
 #[test]

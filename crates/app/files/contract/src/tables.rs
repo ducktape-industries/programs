@@ -3,12 +3,11 @@ use ::program::ProgramId;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Kind, Map, Owned};
 
-use crate::{DiffEntry, LostFile, Node, PinRow, SnapshotRow};
+use crate::{DiffEntry, LostFile, Node, SnapshotRow};
 
 pub const HEAD: Item<SnapshotRow> = Item::new("head");
 pub const HISTORY: Map<u64, SnapshotRow> = Map::new("history/");
 pub const SNAPSHOTS: Map<[u8; 32], u64> = Map::new("snapshot/");
-pub const PINS: Map<String, Owned<PinRow>> = Map::new("pin/");
 pub const GUARDED: Map<String, Owned<PathGuard>> = Map::new("guarded/");
 pub const COUNT: Item<u64> = Item::new("count");
 pub const CHANGED: Map<String, u64> = Map::new("changed/");
@@ -56,10 +55,6 @@ pub enum ExtensionWalk {
 
 impl Kind for PathGuard {
     const KIND: &'static str = "files.path";
-}
-
-impl Kind for PinRow {
-    const KIND: &'static str = "files.pin";
 }
 
 pub fn guard_key(path: &str) -> Vec<u8> {

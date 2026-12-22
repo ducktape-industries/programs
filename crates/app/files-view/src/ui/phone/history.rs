@@ -1,14 +1,13 @@
 //! The history screen: every snapshot, newest first, each opening its
-//! screen, then the pins that name some of them. New design in the kit's
+//! screen. New design in the kit's
 //! look; nearest Expo screen
 //! `mobile/app/(tabs)/forge/[repo]/code/[...path].tsx` (its rows). Reads
 //! the history and the authors' names; writes the route.
-use files::{PinRow, SnapshotRow};
-use view::design::grouped;
+use files::SnapshotRow;
 use view::{Div, Stateful};
 
 use super::*;
-use crate::state::{History, PIN_GLYPH, SNAPSHOT_GLYPH};
+use crate::state::{History, SNAPSHOT_GLYPH};
 
 pub(super) fn history(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
     let refusal = view.history.refused();
@@ -38,17 +37,6 @@ fn listed(view: &Files, history: &History, cx: Cx, k: &Kit) -> AnyElement {
         .into_any_element();
     }
     let older = history.older.then(|| quiet("files-older", words::OLDER, k));
-    let pins = match history.pins.is_empty() {
-        true => quiet("files-no-pins", words::NO_PINS, k),
-        false => div()
-            .flex()
-            .flex_col()
-            .children(
-                view::keyed(&history.pins, |pin| format!("files/pin/{}", pin.name))
-                    .map(|(id, pin)| pin_row(view, history, id, pin, cx, k)),
-            )
-            .into_any_element(),
-    };
     div()
         .flex()
         .flex_col()
@@ -59,11 +47,6 @@ fn listed(view: &Files, history: &History, cx: Cx, k: &Kit) -> AnyElement {
             .map(|(id, snapshot)| snapshot_row(view, id, snapshot, cx, k)),
         )
         .children(older)
-        .child(
-            design::section_head("files/pins-head", words::PINS, &k.ladder, &k.theme)
-                .child(grouped(history.pins.len() as u64)),
-        )
-        .child(pins)
         .into_any_element()
 }
 
@@ -88,21 +71,4 @@ fn snapshot_row(
         k,
         open,
     )
-}
-
-fn pin_row(
-    view: &Files,
-    history: &History,
-    id: ElementId,
-    pin: &PinRow,
-    cx: Cx,
-    k: &Kit,
-) -> Stateful<Div> {
-    let seq = history.named(pin).map(|named| named.seq);
-    let caption = words::pin_caption(seq, words::author(&pin.owner, view.names.ready()));
-    let snapshot = pin.snapshot;
-    let open = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| {
-        view.open(Route::Snapshot(snapshot), cx)
-    });
-    opening_row(id, PIN_GLYPH, pin.name.clone(), caption, k, open)
 }

@@ -139,18 +139,13 @@ fn a_crumb_opens_the_folder_it_names() {
 }
 
 #[test]
-fn the_history_lists_snapshots_newest_first_their_authors_and_the_pins() {
+fn the_history_lists_snapshots_newest_first_and_their_authors() {
     let net = seeded();
     let mut cx = desktop(&net);
     cx.simulate_click("files/tab/history");
     cx.run_until_parked();
     assert!(place_of(&cx, "Say more") < place_of(&cx, "Share the readme"));
     assert!(shows(&cx, "ada · "), "an author is named: {:?}", cx.texts());
-    assert!(cx.has_text("v1"));
-    assert!(
-        shows(&cx, &words::snapshot(1)),
-        "the pin names its snapshot"
-    );
 }
 
 #[test]
@@ -438,19 +433,19 @@ fn the_arrow_keys_on_the_tabs_open_the_history() {
     cx.simulate_focus("files-tabs");
     cx.simulate_key_down("files-tabs", "right");
     cx.run_until_parked();
-    assert!(cx.has_text("v1"), "the pins show: {:?}", cx.texts());
+    assert!(cx.has_text("Say more"), "{:?}", cx.texts());
     cx.simulate_key_down("files-tabs", "left");
     cx.run_until_parked();
     assert!(cx.has_text(words::EVERYTHING));
 }
 
 #[test]
-fn a_pin_opens_the_snapshot_it_names() {
+fn a_history_row_opens_its_snapshot() {
     let net = seeded();
     let mut cx = desktop(&net);
     cx.simulate_click("files/tab/history");
     cx.run_until_parked();
-    cx.simulate_click("files/pin/v1");
+    cx.simulate_click("files/snapshot/1");
     cx.run_until_parked();
     assert!(cx.has_text("Start my notes"), "{:?}", cx.texts());
     assert!(cx.has_text(words::FIRST_SNAPSHOT));
@@ -628,7 +623,7 @@ fn split_a_snapshot_opens_beside_the_history() {
     let mut cx = desktop_at(&net, 1440.);
     cx.simulate_click("files/tab/history");
     cx.run_until_parked();
-    cx.simulate_click("files/pin/v1");
+    cx.simulate_click("files/snapshot/1");
     cx.run_until_parked();
     assert!(cx.has_text(words::FIRST_SNAPSHOT), "{:?}", cx.texts());
     assert!(
@@ -665,21 +660,15 @@ fn a_restored_view_reads_what_landed_while_it_was_away() {
     cx.simulate_click("files/tab/history");
     cx.run_until_parked();
     let bytes = cx.snapshot().unwrap();
-    let snapshot = commit(
+    commit(
         &net,
         net.me(),
         "Share more",
         vec![put(&net, "/shared/more.txt", b"more")],
     );
-    let pin = Op::Pin {
-        name: "v2".into(),
-        snapshot,
-    };
-    net.submit(net.me(), files::PROGRAM, &pin)
-        .expect("a pin on a minted snapshot");
     cx.restore::<Files>(&bytes).unwrap();
     cx.run_until_parked();
-    assert!(cx.find("files/pin/v2").is_some(), "{:?}", cx.texts());
+    assert!(cx.has_text("Share more"), "{:?}", cx.texts());
 }
 
 type Reads = Rc<RefCell<Vec<String>>>;

@@ -5,7 +5,7 @@ use ::program::{MockChain, Origin, Ownership, code};
 use identity_contract::mock::Profiles as _;
 
 use super::*;
-use crate::state::{GUARDED, PINS};
+use crate::state::GUARDED;
 
 const ADA: &[u8] = b"ada";
 const BO: &[u8] = b"bo";
@@ -124,9 +124,8 @@ fn only_me(chain: &MockChain, key: &[u8], path: &str) -> ownership::PolicyId {
 }
 
 #[test]
-fn files_claims_its_guards_and_pins() {
+fn files_claims_its_guards() {
     assert_eq!(GUARDED.kind(), Some("files.path"));
-    assert_eq!(PINS.kind(), Some("files.pin"));
 }
 
 #[test]
