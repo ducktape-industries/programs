@@ -454,10 +454,10 @@ their existing authority; repository opt-in changes no deployment authority.
 `SquashMerge` makes the result itself, with the same CAS, endpoint and change
 checks. Its base is the merge base of both heads (`log_walk` bounds the walk; no
 base is refused, `wrong_state`), unless the source's first-parent line, walked from
-its head down to that merge base, holds a commit whose tree a commit on the target's
-first-parent line since the merge base also has: then the newest such source commit
-is the base, provided the target doesn't already hold it and the source doesn't hold
-that target commit (else the merge base stays). So a change stacked on another that has since squash-landed merges only
+its head down to the first commit the target holds, has a commit whose tree a commit on
+the target's first-parent line, walked down to the first commit the source holds, also
+has: then the newest such source commit is the base. Neither walk goes on into the
+history both sides share, also when the source has merged the target in. So a change stacked on another that has since squash-landed merges only
 its own edits, as `git rebase` replays them, and a source whose own tree has landed
 is refused as not advancing the target. From that base, gitcore's 3-way merge takes
 each path changed on one side from that side and merges a file changed on both line by line, held to
@@ -845,7 +845,8 @@ alone. Each side reaches down to the two commits' merge base and no further: for
 commits each holds that the other lacks, as `Compare` does within `Bounds.log_walk`, and asks
 compute for one more than that on each side, so `git merge-base HEAD origin/<branch>` finds the
 base. A pair forge cannot count, or one with no common base, is fetched one commit deep on each
-side.
+side. Starting a check reads each commit of these histories once: the depths and the cache line
+below are answered from the same read.
 
 A run's cache line is its job's own, `<repo>/<workflow>/<job> <branch>` (the job its label
 names), so one job's run never sweeps away another job's units: a check of a commit a protected branch (or the

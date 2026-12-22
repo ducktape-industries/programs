@@ -14,6 +14,16 @@ pub trait WriteObjects: Objects {
     fn keep(&mut self, id: Oid, object: Object) -> Result<()>;
 }
 
+impl<S: Objects + ?Sized> Objects for &S {
+    fn get(&self, id: &Oid) -> Result<Option<Object>> {
+        (**self).get(id)
+    }
+
+    fn has(&self, id: &Oid) -> Result<bool> {
+        (**self).has(id)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct MemoryObjects {
     hash: Hash,

@@ -10,3 +10,7 @@ Empty sides sit at the preceding line (0,0 before the first line). `AddAdd`
 means both sides inserted at an empty base span; other text groups are
 `BothChanged`. Nontext `Clash` values carry no hunks. Marker output and
 clean-merge behavior are unchanged; coordinates never refer to marker lines.
+
+A question that walks a history more than once (`walk::apart`, `walk::squash_base`) reads
+through `walk::ReadOnce`, so it reads each commit once. A caller asking several questions of
+the same histories hands them all one `ReadOnce`.

@@ -7,8 +7,8 @@ mod common;
 
 use common::{blob, commit, file_tree, git_binary, signature, temp_dir, tree};
 use gitcore::walk::{
-    Listing, ShallowListing, Trees, Verdict, Walk, closure, commits, history as walked_history,
-    is_ancestor, merge_base, shallow_history, squash_base, tree_at_path,
+    Apart, Listing, ShallowListing, Trees, Verdict, Walk, apart, closure, commits,
+    history as walked_history, is_ancestor, merge_base, shallow_history, squash_base, tree_at_path,
 };
 use gitcore::{Commit, Error, Hash, Kind, MemoryObjects, Mode, Object, Objects, Oid, Tag, Tree};
 use std::cell::Cell;
@@ -1260,6 +1260,102 @@ fn a_squash_base_is_the_newest_source_commit_whose_tree_landed() {
     );
     let other = commit(&mut store, t0, &[], 50, "other");
     assert_eq!(squash_base(&store, &other, &main, 100).unwrap(), None);
+}
+
+struct Forked {
+    store: MemoryObjects,
+    root: Oid,
+    source: Oid,
+    target: Oid,
+    commits: usize,
+}
+
+fn forked() -> Forked {
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let t = file_tree(&mut store, &[("f", "x\n")]);
+    let root = commit(&mut store, t, &[], 100, "root");
+    let (mut source, mut target) = (root, root);
+    for n in 1..=LINE_DEPTH {
+        source = commit(&mut store, t, &[source], 200 + n as i64, "source");
+        target = commit(&mut store, t, &[target], 200 + n as i64, "target");
+    }
+    Forked {
+        store,
+        root,
+        source,
+        target,
+        commits: 2 * LINE_DEPTH + 1,
+    }
+}
+
+#[test]
+fn a_squash_base_reads_each_commit_once() {
+    let forked = forked();
+    let counted = CountedReads {
+        store: &forked.store,
+        reads: Cell::new(0),
+    };
+    squash_base(&counted, &forked.source, &forked.target, usize::MAX).unwrap();
+    let reads = counted.reads.get();
+    assert!(
+        reads <= forked.commits,
+        "{reads} reads of {} commits",
+        forked.commits
+    );
+}
+
+#[test]
+fn a_squash_base_reads_nothing_older_than_the_fork_of_a_source_that_merged_its_target_in() {
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let t = file_tree(&mut store, &[("f", "x\n")]);
+    let tw = file_tree(&mut store, &[("f", "work\n")]);
+    let tm = file_tree(&mut store, &[("f", "x\n"), ("g", "main\n")]);
+    let tb = file_tree(&mut store, &[("f", "work\n"), ("g", "main\n")]);
+    let tn = file_tree(&mut store, &[("f", "x\n"), ("g", "next\n")]);
+    let mut fork = commit(&mut store, t, &[], 100, "root");
+    for n in 1..=LINE_DEPTH {
+        fork = commit(&mut store, t, &[fork], 100 + n as i64, "history");
+    }
+    let work = commit(&mut store, tw, &[fork], 400, "work");
+    let main = commit(&mut store, tm, &[fork], 410, "main");
+    let source = commit(&mut store, tb, &[work, main], 420, "merge main");
+    let target = commit(&mut store, tn, &[main], 430, "main moves on");
+    let counted = CountedReads {
+        store: &store,
+        reads: Cell::new(0),
+    };
+    assert_eq!(
+        squash_base(&counted, &source, &target, usize::MAX).unwrap(),
+        Some(main)
+    );
+    let reads = counted.reads.get();
+    assert!(
+        reads < LINE_DEPTH,
+        "{reads} reads, with {LINE_DEPTH} commits of history before the fork"
+    );
+}
+
+#[test]
+fn two_commits_stand_apart_as_the_walks_count_and_each_commit_is_read_once() {
+    let forked = forked();
+    let counted = CountedReads {
+        store: &forked.store,
+        reads: Cell::new(0),
+    };
+    assert_eq!(
+        apart(&counted, &forked.source, &forked.target, usize::MAX),
+        Ok(Apart {
+            ahead: LINE_DEPTH,
+            behind: LINE_DEPTH,
+            base: Some(forked.root),
+        })
+    );
+    let reads = counted.reads.get();
+    assert!(
+        reads <= forked.commits,
+        "{reads} reads of {} commits",
+        forked.commits
+    );
 }
 
 #[test]

@@ -10,15 +10,17 @@ use ::program::{
     BlobId, Cause, Ctx, Error, ExecCtx, QueryCtx, Reply, code, corrupt, invalid, not_found,
     unauthorized, unexpected_reply, wrong_state,
 };
+use gitcore::walk::ReadOnce;
 use serde_json::{Value, json};
 use store::{Item, Listing};
 
 use crate::checks::Report;
+use crate::objects::ObjectStore;
 use crate::state::{
     CI_ASKING, CI_BY_COMMIT, CI_BY_EVENT, CI_BY_RUN, CI_CHECKS, CI_COMPUTE_RUNS, CI_FORGE_INPUTS,
     CI_HOLDING, CI_KEEP_STARTED, CI_LANDED, CI_LAST_CHECK, CI_LAST_RUN, CI_LINES, CI_MET,
     CI_OUTPUTS, CI_QUEUED_FOR, CI_RUNS, CI_TARGETS, PROTECTED, STATUS_REQUIRED, load_bounds,
-    load_repo,
+    load_ref, load_repo,
 };
 use crate::{ChangeState, CheckState, Content, Op, PageResponse, Principal, Revision, Watched};
 use crate::{
@@ -779,11 +781,12 @@ fn alive_every(block_ms: u64) -> Result<u64, String> {
 }
 
 fn compute_run(ctx: &ExecCtx, check: &CiCheck, every: u64) -> Result<compute::Op, String> {
-    let mut inputs = vec![checkout(ctx, check)?];
+    let histories = Histories::of(ctx, &check.repo).map_err(|refused| refused.message)?;
+    let mut inputs = vec![checkout(ctx, check, &histories)?];
     inputs.extend(placed_forge_inputs(ctx, check)?);
     let needed = needed(ctx, check.id)?;
     let run = load_run(ctx, check.run).map_err(|refused| refused.message)?;
-    let cache = cache_line(ctx, check, &run).map_err(|refused| refused.message)?;
+    let cache = cache_line(ctx, check, &run, &histories).map_err(|refused| refused.message)?;
     let job = (check.run, check.job.id.clone());
     let in_files = crate::state::CI_KEEPS_OUTPUTS_IN_FILES.has(ctx, &job);
     let kept_as = crate::state::CI_KEEPS_OUTPUTS_AS
@@ -821,13 +824,15 @@ pub(crate) fn heard_as(check: u64) -> Vec<u8> {
     [vec![HEARD_TAG], check.to_le_bytes().to_vec()].concat()
 }
 
-fn checkout(ctx: &ExecCtx, check: &CiCheck) -> Result<Value, String> {
+fn checkout(ctx: &ExecCtx, check: &CiCheck, histories: &Histories<'_>) -> Result<Value, String> {
     let target = CI_TARGETS
         .get(ctx, &check.run)
         .map_err(|refused| refused.message)?;
     let mut forge = json!({"repo": check.repo, "commit": check.commit, "depth": 1});
     if let Some(target) = target {
-        let (ahead, behind) = commits_apart(ctx, &check.repo, &check.commit, &target.commit)?;
+        let (ahead, behind) = histories
+            .apart(&check.commit, &target.commit)
+            .unwrap_or((0, 0));
         forge["depth"] = json!(ahead.saturating_add(1));
         forge["target"] = json!({
             "branch": target.branch,
@@ -838,27 +843,37 @@ fn checkout(ctx: &ExecCtx, check: &CiCheck) -> Result<Value, String> {
     Ok(json!({"path": check.repo, "forge": forge}))
 }
 
-fn commits_apart(
-    ctx: &ExecCtx,
-    repo: &str,
-    commit: &str,
-    target: &str,
-) -> Result<(u64, u64), String> {
-    let bounds = load_bounds(ctx).map_err(|refused| refused.message)?;
-    let compared = crate::reads::comparison(
-        ctx,
-        ctx.env().height,
-        &bounds,
-        repo,
-        &Revision::Oid(commit.to_owned()),
-        &Revision::Oid(target.to_owned()),
-    );
-    let Ok(crate::Reply::Compare { comparison, .. }) = compared else {
-        return Ok((0, 0));
-    };
-    match comparison.base {
-        Some(_) => Ok((comparison.ahead, comparison.behind)),
-        None => Ok((0, 0)),
+struct Histories<'a> {
+    commits: ReadOnce<ObjectStore<'a>>,
+    hash: gitcore::Hash,
+    walk: usize,
+}
+
+impl<'a> Histories<'a> {
+    fn of(ctx: &'a QueryCtx, repo: &str) -> Result<Self, Error> {
+        let bounds = load_bounds(ctx)?;
+        let reads = crate::reads::compare_reads(&bounds);
+        Ok(Self {
+            commits: ReadOnce::of(ObjectStore::querying(ctx, &bounds, reads)),
+            hash: crate::state::repo_hash(&load_repo(ctx, repo)?),
+            walk: crate::ops::cap(bounds.log_walk),
+        })
+    }
+
+    fn apart(&self, commit: &str, target: &str) -> Option<(u64, u64)> {
+        let commit = crate::state::parse_oid(self.hash, commit).ok()?;
+        let target = crate::state::parse_oid(self.hash, target).ok()?;
+        let apart = gitcore::walk::apart(&self.commits, &commit, &target, self.walk).ok()?;
+        let related = apart.base.is_some();
+        related.then_some((apart.ahead as u64, apart.behind as u64))
+    }
+
+    fn holds(&self, head: gitcore::Oid, commit: &str) -> bool {
+        let Ok(commit) = crate::state::parse_oid(self.hash, commit) else {
+            return false;
+        };
+        gitcore::walk::commits(&self.commits, &[commit], &[head], self.walk)
+            .is_ok_and(|ahead| ahead.is_empty())
     }
 }
 
@@ -910,7 +925,12 @@ fn compute_keep(in_files: bool, kept_as: Option<String>) -> Value {
     }
 }
 
-fn cache_line(ctx: &ExecCtx, check: &CiCheck, run: &CiRun) -> Result<Value, Error> {
+fn cache_line(
+    ctx: &ExecCtx,
+    check: &CiCheck,
+    run: &CiRun,
+    histories: &Histories<'_>,
+) -> Result<Value, Error> {
     let repo = load_repo(ctx, &check.repo)?;
     let line = |branch: &[u8], writes: bool| {
         let branch = String::from_utf8_lossy(branch).into_owned();
@@ -930,29 +950,20 @@ fn cache_line(ctx: &ExecCtx, check: &CiCheck, run: &CiRun) -> Result<Value, Erro
     }
     let mut branches = vec![repo.settings.head.clone()];
     let rows = PROTECTED.scan(ctx, PROTECTED.prefix_of(&check.repo))?;
-    branches.extend(rows.into_iter().map(|(_, branch)| branch));
+    branches.extend(
+        rows.into_iter()
+            .map(|(_, branch)| branch)
+            .filter(|branch| *branch != repo.settings.head),
+    );
     for branch in &branches {
-        if holds(ctx, &check.repo, &check.commit, branch) {
+        let head = load_ref(ctx, &check.repo, branch, histories.hash)?;
+        let held = head.is_some_and(|head| histories.holds(head, &check.commit));
+        if held {
             return Ok(line(branch, true));
         }
     }
     let read = target.unwrap_or(repo.settings.head);
     Ok(line(&read, false))
-}
-
-fn holds(ctx: &ExecCtx, repo: &str, commit: &str, branch: &[u8]) -> bool {
-    let Ok(bounds) = load_bounds(ctx) else {
-        return false;
-    };
-    let compared = crate::reads::comparison(
-        ctx,
-        ctx.env().height,
-        &bounds,
-        repo,
-        &Revision::Oid(commit.to_owned()),
-        &Revision::Ref(branch.to_vec()),
-    );
-    matches!(compared, Ok(crate::Reply::Compare { comparison, .. }) if comparison.ahead == 0)
 }
 
 fn label(check: &CiCheck) -> String {

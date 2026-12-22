@@ -3,9 +3,10 @@
 // a depth for a shallow fetch), path lookup.
 
 use super::error::{Error, Result};
-use crate::object::{Commit, Kind, Mode, Tag, Tree, TreeEntry};
+use crate::object::{Commit, Kind, Mode, Object, Tag, Tree, TreeEntry};
 use crate::oid::Oid;
 use crate::store::{Objects, load, load_kind};
+use std::cell::RefCell;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
 
@@ -14,6 +15,53 @@ pub enum Verdict {
     Yes,
     No,
     CapReached,
+}
+
+// The store as one question about histories reads it: each commit once, and each object asked for
+// once, whichever of the question's walks comes back to it.
+pub struct ReadOnce<S> {
+    store: S,
+    commits: RefCell<BTreeMap<Oid, Object>>,
+    held: RefCell<BTreeMap<Oid, bool>>,
+}
+
+impl<S: Objects> ReadOnce<S> {
+    pub fn of(store: S) -> ReadOnce<S> {
+        ReadOnce {
+            store,
+            commits: RefCell::default(),
+            held: RefCell::default(),
+        }
+    }
+}
+
+impl<S: Objects> Objects for ReadOnce<S> {
+    fn get(&self, id: &Oid) -> Result<Option<Object>> {
+        let known = self.commits.borrow().get(id).cloned();
+        if known.is_some() {
+            return Ok(known);
+        }
+        let read = self.store.get(id)?;
+        let commit = read.as_ref().filter(|object| object.kind == Kind::Commit);
+        if let Some(commit) = commit {
+            self.commits.borrow_mut().insert(*id, commit.clone());
+        }
+        Ok(read)
+    }
+
+    fn has(&self, id: &Oid) -> Result<bool> {
+        let read = self.commits.borrow().contains_key(id);
+        if read {
+            return Ok(true);
+        }
+        let known = self.held.borrow().get(id).copied();
+        if let Some(held) = known {
+            return Ok(held);
+        }
+        let held = self.store.has(id)?;
+        self.held.borrow_mut().insert(*id, held);
+        Ok(held)
+    }
 }
 
 pub fn held_without_parents<S: Objects + ?Sized>(store: &S, commit: &Commit) -> Result<bool> {
@@ -1305,44 +1353,57 @@ pub fn merge_base<S: Objects + ?Sized>(
     Ok(best.into_iter().min())
 }
 
+// How two commits stand apart: the commits each reaches that the other does not, and their base.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Apart {
+    pub ahead: usize,
+    pub behind: usize,
+    pub base: Option<Oid>,
+}
+
+pub fn apart<S: Objects + ?Sized>(store: &S, from: &Oid, into: &Oid, cap: usize) -> Result<Apart> {
+    let store = &ReadOnce::of(store);
+    Ok(Apart {
+        ahead: commits(store, &[*from], &[*into], cap)?.len(),
+        behind: commits(store, &[*into], &[*from], cap)?.len(),
+        base: merge_base(store, from, into, cap)?,
+    })
+}
+
 pub fn squash_base<S: Objects + ?Sized>(
     store: &S,
     from: &Oid,
     into: &Oid,
     cap: usize,
 ) -> Result<Option<Oid>> {
+    let store = &ReadOnce::of(store);
     let Some(base) = merge_base(store, from, into, cap)? else {
         return Ok(None);
     };
-    let mut landed = BTreeMap::new();
-    for (id, tree) in first_parents(store, into, &base, cap)? {
-        landed.entry(tree).or_insert(id);
-    }
-    let source = first_parents(store, from, &base, cap)?;
-    let matched = source
+    let landed: BTreeSet<Oid> = first_parents_apart(store, into, from, cap)?
         .into_iter()
-        .find_map(|(id, tree)| landed.get(&tree).map(|target| (id, *target)));
-    let Some((id, target)) = matched else {
-        return Ok(Some(base));
-    };
-    let source_only = is_ancestor(store, &id, into, cap)? == Verdict::No;
-    let target_only = is_ancestor(store, &target, from, cap)? == Verdict::No;
-    let squashed = source_only && target_only;
-    Ok(Some(if squashed { id } else { base }))
+        .map(|(_, tree)| tree)
+        .collect();
+    let squashed = first_parents_apart(store, from, into, cap)?
+        .into_iter()
+        .find(|(_, tree)| landed.contains(tree));
+    Ok(Some(squashed.map_or(base, |(id, _)| id)))
 }
 
-fn first_parents<S: Objects + ?Sized>(
+// The first-parent line of `tip` down to the first commit `other` reaches too, with each commit's
+// tree. The merge base does not end it: a tip that merged `other` in has the base off this line.
+fn first_parents_apart<S: Objects + ?Sized>(
     store: &S,
     tip: &Oid,
-    stop: &Oid,
+    other: &Oid,
     cap: usize,
 ) -> Result<Vec<(Oid, Oid)>> {
+    let apart: BTreeSet<Oid> = commits(store, &[*tip], &[*other], cap)?
+        .into_iter()
+        .collect();
     let mut line = Vec::new();
     let mut at = Some(*tip);
-    while let Some(id) = at.filter(|id| id != stop) {
-        if line.len() >= cap {
-            break;
-        }
+    while let Some(id) = at.filter(|id| apart.contains(id)) {
         let commit = commit_of(store, &id)?;
         line.push((id, commit.tree));
         at = commit.parents.first().copied();

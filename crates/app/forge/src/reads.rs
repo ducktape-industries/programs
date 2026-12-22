@@ -381,7 +381,7 @@ pub fn diff_stat(
 }
 
 // The object reads one comparison takes.
-fn compare_reads(bounds: &Bounds) -> u64 {
+pub(crate) fn compare_reads(bounds: &Bounds) -> u64 {
     bounds
         .log_walk
         .saturating_mul(8)
@@ -449,19 +449,8 @@ fn counted(
 ) -> Result<Comparison, Error> {
     let from = r.commit_id(resolve(ctx, name, from, r.hash)?)?;
     let walk = cap(r.bounds.log_walk);
-    let ahead = r
-        .result(gitcore::walk::commits(&r.store, &[from], &[into], walk))?
-        .len() as u64;
-    let behind = r
-        .result(gitcore::walk::commits(&r.store, &[into], &[from], walk))?
-        .len() as u64;
-    let base = r.result(gitcore::walk::merge_base(
-        &r.store,
-        &from,
-        &into,
-        cap(r.bounds.log_walk),
-    ))?;
-    let mergeability = match base {
+    let apart = r.result(gitcore::walk::apart(&r.store, &from, &into, walk))?;
+    let mergeability = match apart.base {
         None => Mergeability::Unrelated,
         Some(b) if b == from => Mergeability::UpToDate,
         Some(b) if b == into => Mergeability::FastForward,
@@ -470,9 +459,9 @@ fn counted(
     Ok(Comparison {
         from: from.to_hex(),
         into: into.to_hex(),
-        base: base.map(|o| o.to_hex()),
-        ahead,
-        behind,
+        base: apart.base.map(|o| o.to_hex()),
+        ahead: apart.ahead as u64,
+        behind: apart.behind as u64,
         mergeability,
     })
 }
