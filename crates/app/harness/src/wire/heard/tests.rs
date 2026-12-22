@@ -1,7 +1,7 @@
 use ::program::Principal;
 use conversations::{Address, Label, Resource};
 
-use super::words;
+use super::heard_words;
 use crate::envelope::{Closed, Envelope, HeardInput, HeardWhy, Named, Spot, Via};
 
 fn room() -> Spot {
@@ -45,7 +45,7 @@ fn heard(envelope: Envelope) -> HeardInput {
 fn a_mention_in_a_thread_names_who_why_where_and_its_thread() {
     let told = heard(said(HeardWhy::Mention, Some(4741), true));
     assert_eq!(
-        words(&[told]),
+        heard_words(&[told]),
         "heard from=orthory/15 client=app why=mention at=\"engineering/qa\" \
          post=chat:room:channel-1 seq=4744 thread=4741\nhow does this work?"
     );
@@ -54,7 +54,7 @@ fn a_mention_in_a_thread_names_who_why_where_and_its_thread() {
 #[test]
 fn a_place_that_takes_no_threads_says_so_and_names_no_thread() {
     let told = heard(said(HeardWhy::Turn, None, false));
-    let text = words(&[told]);
+    let text = heard_words(&[told]);
     assert!(
         text.starts_with("heard from=orthory/15 client=app why=turn "),
         "{text}"
@@ -67,7 +67,11 @@ fn a_place_that_takes_no_threads_says_so_and_names_no_thread() {
 #[test]
 fn a_top_level_message_where_threads_are_taken_carries_no_thread_key() {
     let told = heard(said(HeardWhy::Listen, None, true));
-    let first = words(&[told]).lines().next().unwrap_or_default().to_owned();
+    let first = heard_words(&[told])
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .to_owned();
     assert!(first.ends_with(" seq=4744"), "{first}");
 }
 
@@ -76,7 +80,7 @@ fn keys_without_a_value_are_left_out() {
     let mut envelope = said(HeardWhy::Direct, None, true);
     envelope.client = None;
     envelope.place.label = None;
-    let text = words(&[heard(envelope)]);
+    let text = heard_words(&[heard(envelope)]);
     assert!(
         text.starts_with("heard from=orthory/15 why=direct post=chat:room:channel-1 seq=4744\n"),
         "{text}"
@@ -101,7 +105,7 @@ fn a_mention_on_an_object_with_no_conversation_names_it_by_its_label() {
         },
         ..said(HeardWhy::Mention, None, true)
     };
-    let text = words(&[heard(envelope)]);
+    let text = heard_words(&[heard(envelope)]);
     assert!(
         text.starts_with("heard from=orthory/15 why=mention at=\"a page\" "),
         "{text}"
@@ -120,7 +124,7 @@ fn an_object_with_no_label_and_no_conversation_is_named_by_its_address() {
         },
         ..said(HeardWhy::Mention, None, true)
     };
-    let text = words(&[heard(envelope)]);
+    let text = heard_words(&[heard(envelope)]);
     assert!(text.contains(" of=someone/thing:item:9 "), "{text}");
 }
 
@@ -140,7 +144,7 @@ fn an_ended_wait_and_a_queued_input_say_how_they_came() {
             }),
         },
     };
-    let text = words(&[waited, queued]);
+    let text = heard_words(&[waited, queued]);
     let heads: Vec<&str> = text
         .lines()
         .filter(|line| line.starts_with("heard"))
@@ -167,7 +171,7 @@ fn a_reaction_names_its_emoji() {
         None,
         true,
     ));
-    assert!(words(&[told]).contains(" why=reaction:👍 "));
+    assert!(heard_words(&[told]).contains(" why=reaction:👍 "));
 }
 
 #[test]
@@ -180,7 +184,7 @@ fn a_notice_carries_the_message_it_names() {
         seq: 5,
         text: "approved".to_owned(),
     });
-    let text = words(&[heard(envelope)]);
+    let text = heard_words(&[heard(envelope)]);
     assert!(
         text.ends_with(
             "\n\nnames from=reviewer/56 at=\"engineering/qa\" post=chat:room:channel-1 seq=5\napproved"
@@ -194,5 +198,5 @@ fn the_network_writes_as_itself() {
     let mut envelope = said(HeardWhy::Notice, None, true);
     envelope.author = Principal::Root;
     envelope.name = String::new();
-    assert!(words(&[heard(envelope)]).starts_with("heard from=network "));
+    assert!(heard_words(&[heard(envelope)]).starts_with("heard from=network "));
 }

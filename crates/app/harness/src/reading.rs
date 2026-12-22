@@ -2,10 +2,13 @@
 //! tool's call run off the block path, whose result the member the epoch assigns puts as a
 //! blob that the recording frame names and each request sends as one of its parts.
 use ::program::{AccountNumber, BlobId, Error, QueryCtx, invalid, not_found};
+pub(crate) use harness_contract::{quoted, unescaped};
+
 use serde_json::{Value, json};
 
 use crate::Body;
 use crate::state::{CALLS, THREADS};
+
 use crate::tools::{self, Seat};
 
 pub(crate) fn answer(ctx: &QueryCtx, thread: u64, call: &str) -> Result<Vec<u8>, Error> {
@@ -44,15 +47,6 @@ pub(crate) fn answer(ctx: &QueryCtx, thread: u64, call: &str) -> Result<Vec<u8>,
 fn escaped(text: &str) -> String {
     let quoted = json!(text).to_string();
     quoted[1..quoted.len() - 1].to_owned()
-}
-
-pub fn unescaped(body: &[u8]) -> Option<String> {
-    quoted(body).ok()
-}
-
-fn quoted(body: &[u8]) -> Result<String, serde_json::Error> {
-    let quoted = [b"\"".as_slice(), body, b"\""].concat();
-    serde_json::from_slice(&quoted)
 }
 
 pub(crate) fn spliceable(ctx: &QueryCtx, blob: &BlobId) -> Result<(), String> {
@@ -108,37 +102,39 @@ pub(crate) fn mark(blob: &BlobId) -> String {
 pub(crate) fn chat_for(
     ctx: &QueryCtx,
     agent: AccountNumber,
-    query: &chat::Query,
-) -> Result<chat::Reply, Error> {
+    query: &chat_contract::Query,
+) -> Result<chat_contract::Reply, Error> {
     let asked = as_agent(agent, abi::encode(query));
-    crate::readers::query(ctx, agent, chat::PROGRAM, &asked)
+    crate::readers::query(ctx, agent, chat_contract::PROGRAM, &asked)
 }
 
 pub(crate) fn said_for(
     ctx: &QueryCtx,
     agent: AccountNumber,
-    query: &conversations::Query,
-) -> Result<conversations::Reply, Error> {
-    let asked = conversations::Query::As {
-        reader: conversations::Principal::Account(agent),
+    query: &conversations_contract::Query,
+) -> Result<conversations_contract::Reply, Error> {
+    let asked = conversations_contract::Query::As {
+        reader: conversations_contract::Principal::Account(agent),
         query: abi::encode(query),
     };
-    let reply = crate::readers::query(ctx, agent, conversations::PROGRAM, &asked)?;
+    let reply = crate::readers::query(ctx, agent, conversations_contract::PROGRAM, &asked)?;
     crate::place_names::reply(ctx, reply)
 }
 
 pub(crate) fn message_for(
     ctx: &QueryCtx,
     agent: AccountNumber,
-    resource: conversations::Resource,
+    resource: conversations_contract::Resource,
     seq: u64,
-) -> Option<conversations::MsgRow> {
-    let asked = conversations::Query::Quotes {
+) -> Option<conversations_contract::MsgRow> {
+    let asked = conversations_contract::Query::Quotes {
         sources: vec![(resource, seq)],
         page: store::PageRequest::first(1),
     };
     match said_for(ctx, agent, &asked) {
-        Ok(conversations::Reply::Quoted(found)) => found.items.into_iter().find_map(|(_, row)| row),
+        Ok(conversations_contract::Reply::Quoted(found)) => {
+            found.items.into_iter().find_map(|(_, row)| row)
+        }
         _ => None,
     }
 }
@@ -164,14 +160,14 @@ pub(crate) fn asked_as(
     program: &str,
     payload: Vec<u8>,
 ) -> Result<Vec<u8>, Error> {
-    if ctx.same_program(program, conversations::PROGRAM)? {
-        let reader = conversations::Principal::Account(agent);
-        return Ok(abi::encode(&conversations::Query::As {
+    if ctx.same_program(program, conversations_contract::PROGRAM)? {
+        let reader = conversations_contract::Principal::Account(agent);
+        return Ok(abi::encode(&conversations_contract::Query::As {
             reader,
             query: payload,
         }));
     }
-    let asks_chat = ctx.same_program(program, chat::PROGRAM)?;
+    let asks_chat = ctx.same_program(program, chat_contract::PROGRAM)?;
     Ok(match asks_chat {
         true => abi::encode(&as_agent(agent, payload)),
         false => payload,
@@ -211,9 +207,9 @@ fn answered_here(ctx: &QueryCtx, payload: &[u8]) -> Result<Vec<u8>, Error> {
     }
 }
 
-fn as_agent(agent: AccountNumber, query: Vec<u8>) -> chat::Query {
-    chat::Query::As {
-        reader: chat::Principal::Account(agent),
+fn as_agent(agent: AccountNumber, query: Vec<u8>) -> chat_contract::Query {
+    chat_contract::Query::As {
+        reader: chat_contract::Principal::Account(agent),
         query,
     }
 }

@@ -1,4 +1,4 @@
-//! A post conversations-view hands chat to send (`conversations::frame::PostAsk`): the DM it opens
+//! A post conversations-view hands chat to send (`conversations_contract::frame::PostAsk`): the DM it opens
 //! first, and the seal or person it posts through, as chat's room facts route it.
 use std::cell::RefCell;
 
@@ -10,7 +10,7 @@ use crate::sealing::Device;
 use crate::{Chat, words};
 
 pub(crate) struct Route {
-    open_dm: Option<chat::Op>,
+    open_dm: Option<chat_contract::Op>,
     sealer: Option<(crate::sealing::Shared, u64)>,
     direct: Option<(String, u64, u64, Option<bool>)>,
     unsigned: bool,
@@ -39,7 +39,7 @@ impl Sent {
 }
 
 impl Chat {
-    pub(crate) fn dm_to_open(&self, channel: &str) -> Option<chat::Op> {
+    pub(crate) fn dm_to_open(&self, channel: &str) -> Option<chat_contract::Op> {
         if self.info(channel).is_some() {
             return None;
         }
@@ -50,13 +50,15 @@ impl Chat {
             .map(str::to_owned)
             .unwrap_or_else(|| crate::names::unnamed(&peer));
         match peer {
-            chat::Principal::Account(counterpart) if chat::is_foreign(counterpart) => {
-                Some(chat::Op::CreateForeignDm { counterpart, name })
+            chat_contract::Principal::Account(counterpart)
+                if chat_contract::is_foreign(counterpart) =>
+            {
+                Some(chat_contract::Op::CreateForeignDm { counterpart, name })
             }
-            chat::Principal::Account(counterpart) => {
-                Some(chat::Op::CreateDmChannel { counterpart, name })
+            chat_contract::Principal::Account(counterpart) => {
+                Some(chat_contract::Op::CreateDmChannel { counterpart, name })
             }
-            chat::Principal::Root => None,
+            chat_contract::Principal::Root => None,
         }
     }
 
@@ -82,7 +84,11 @@ impl Chat {
     }
 }
 
-pub(crate) async fn deliver(host: &Host, route: &Route, op: conversations::Op) -> Delivered {
+pub(crate) async fn deliver(
+    host: &Host,
+    route: &Route,
+    op: conversations_contract::Op,
+) -> Delivered {
     let Some(device) = &route.entering else {
         let sent = send(host, route, op, async || None).await;
         return Delivered {
@@ -117,11 +123,13 @@ fn refused(refusal: &Error) -> Sent {
 async fn send(
     host: &Host,
     route: &Route,
-    op: conversations::Op,
+    op: conversations_contract::Op,
     enter: impl AsyncFn() -> Option<Sent>,
 ) -> Sent {
     if let Some(open) = &route.open_dm {
-        let opened = host.ask::<Submit<::chat::Chat>>(open.clone()).await;
+        let opened = host
+            .ask::<Submit<::chat_contract::Contract>>(open.clone())
+            .await;
         if let Some(said) = design::failure(&opened) {
             return Sent::Refused(format!("{} · {said}", words::OPENING_DM));
         }
@@ -138,7 +146,9 @@ async fn send(
             Err(refusal) => return Sent::of(design::failure(&Err(refusal))),
         };
         if !person {
-            let posted = host.ask::<Submit<::conversations::Conversations>>(op).await;
+            let posted = host
+                .ask::<Submit<::conversations_contract::Contract>>(op)
+                .await;
             return Sent::of(design::failure(&posted));
         }
         if route.unsigned {
@@ -154,6 +164,8 @@ async fn send(
         };
     }
     Sent::of(design::failure(
-        &host.ask::<Submit<::conversations::Conversations>>(op).await,
+        &host
+            .ask::<Submit<::conversations_contract::Contract>>(op)
+            .await,
     ))
 }

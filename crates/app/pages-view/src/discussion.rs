@@ -1,10 +1,10 @@
 //! A page's discussion, kept by conversations: the page's own conversation and one at each block
-//! (`pages::discussed`), each drawn by conversations-view: a block's in a box under the block, the
+//! (`pages_contract::discussed`), each drawn by conversations-view: a block's in a box under the block, the
 //! page's in the side panel; each block's count from `Parts`; `@name` marks.
 use std::collections::BTreeMap;
 
 use mention_view::MentionChoice;
-use pages::{BlockId, Marked, PageId, Style, TITLE};
+use pages_contract::{BlockId, Marked, PageId, Style, TITLE};
 use view::prelude::*;
 
 use crate::Pages;
@@ -30,12 +30,12 @@ enum Jump {
 #[derive(Default)]
 pub(crate) struct Talk {
     jump: Jump,
-    pub(crate) parts: Loadable<Vec<conversations::PartHead>>,
+    pub(crate) parts: Loadable<Vec<conversations_contract::PartHead>>,
     pub(crate) commenters: BTreeMap<BlockId, Commenters>,
     pub(crate) open: Option<BlockId>,
     pub(crate) stopped: bool,
     pub(crate) opened_to_write: bool,
-    pub(crate) stored: conversations::view::Stored,
+    pub(crate) stored: conversations_contract::view::Stored,
 }
 
 impl Talk {
@@ -85,27 +85,27 @@ pub(crate) fn marked(text: &str, names: &Names) -> Vec<Marked> {
     marks
 }
 
-async fn parts(host: Host, page: PageId) -> Result<Vec<conversations::PartHead>, Error> {
-    let resource = pages::discussed::resource(page);
-    host.query_all(|after| conversations::ask::Parts {
+async fn parts(host: Host, page: PageId) -> Result<Vec<conversations_contract::PartHead>, Error> {
+    let resource = pages_contract::discussed::resource(page);
+    host.query_all(|after| conversations_contract::ask::Parts {
         resource: resource.clone(),
-        page: conversations::PageRequest {
+        page: conversations_contract::PageRequest {
             after,
-            ..conversations::PageRequest::every()
+            ..conversations_contract::PageRequest::every()
         },
     })
     .await
 }
 
 async fn commenters(host: Host, page: PageId, block: BlockId) -> Result<Vec<u64>, Error> {
-    let at = pages::discussed::block_address(page, block);
-    let roots: Vec<conversations::MsgRow> = host
-        .query_all(|after| conversations::ask::Roots {
+    let at = pages_contract::discussed::block_address(page, block);
+    let roots: Vec<conversations_contract::MsgRow> = host
+        .query_all(|after| conversations_contract::ask::Roots {
             at: at.clone(),
             viewer: Vec::new(),
-            page: conversations::PageRequest {
+            page: conversations_contract::PageRequest {
                 after,
-                ..conversations::PageRequest::every()
+                ..conversations_contract::PageRequest::every()
             },
         })
         .await?;
@@ -116,8 +116,8 @@ async fn commenters(host: Host, page: PageId, block: BlockId) -> Result<Vec<u64>
     let replies = match threaded.is_empty() {
         true => Vec::new(),
         false => {
-            host.query(conversations::ask::Repliers {
-                resource: pages::discussed::resource(page),
+            host.query(conversations_contract::ask::Repliers {
+                resource: pages_contract::discussed::resource(page),
                 roots: threaded,
             })
             .await?
@@ -134,20 +134,20 @@ async fn commenters(host: Host, page: PageId, block: BlockId) -> Result<Vec<u64>
     Ok(by)
 }
 
-async fn editing(host: Host, page: PageId) -> Result<Vec<pages::Editor>, Error> {
-    host.query_all(|after| pages::ask::Editing {
+async fn editing(host: Host, page: PageId) -> Result<Vec<pages_contract::Editor>, Error> {
+    host.query_all(|after| pages_contract::ask::Editing {
         page,
-        list: pages::PageRequest {
+        list: pages_contract::PageRequest {
             after,
-            ..pages::PageRequest::every()
+            ..pages_contract::PageRequest::every()
         },
     })
     .await
 }
 
-fn block_of(part: &conversations::PartHead) -> Option<BlockId> {
+fn block_of(part: &conversations_contract::PartHead) -> Option<BlockId> {
     match part.anchor.as_slice() {
-        [part] if part.kind == pages::discussed::BLOCK => part.id.parse().ok(),
+        [part] if part.kind == pages_contract::discussed::BLOCK => part.id.parse().ok(),
         _ => None,
     }
 }
@@ -178,7 +178,7 @@ impl Pages {
         let Some(page) = self.doc.as_ref().map(|doc| doc.page.id) else {
             return;
         };
-        let blocks: Vec<BlockId> = pages::written::editing(&change.keys, page)
+        let blocks: Vec<BlockId> = pages_contract::written::editing(&change.keys, page)
             .into_iter()
             .collect();
         let nothing_to_put = blocks.is_empty() || self.editing.ready().is_none();
@@ -187,12 +187,12 @@ impl Pages {
         }
         let (host, asked) = (cx.host(), blocks.clone());
         let read = async move {
-            host.query_all(|after| pages::ask::EditingOf {
+            host.query_all(|after| pages_contract::ask::EditingOf {
                 page,
                 blocks: asked.clone(),
-                list: pages::PageRequest {
+                list: pages_contract::PageRequest {
                     after,
-                    ..pages::PageRequest::every()
+                    ..pages_contract::PageRequest::every()
                 },
             })
             .await
@@ -207,7 +207,7 @@ impl Pages {
         &mut self,
         page: PageId,
         blocks: &[BlockId],
-        read: Result<Vec<pages::Editor>, Error>,
+        read: Result<Vec<pages_contract::Editor>, Error>,
         cx: &mut Context<Self>,
     ) {
         if self.doc.as_ref().is_none_or(|doc| doc.page.id != page) {
@@ -229,7 +229,7 @@ impl Pages {
     fn editors_landed(
         &mut self,
         page: PageId,
-        editors: Result<Vec<pages::Editor>, Error>,
+        editors: Result<Vec<pages_contract::Editor>, Error>,
         cx: &mut Context<Self>,
     ) {
         if self.doc.as_ref().is_none_or(|doc| doc.page.id != page) {
@@ -261,14 +261,14 @@ impl Pages {
         let host = cx.host();
         let read = async move {
             let names = host
-                .query_all(|after| conversations::ask::Renamed {
-                    page: conversations::PageRequest {
+                .query_all(|after| conversations_contract::ask::Renamed {
+                    page: conversations_contract::PageRequest {
                         after,
-                        ..conversations::PageRequest::every()
+                        ..conversations_contract::PageRequest::every()
                     },
                 })
                 .await?;
-            Ok::<_, Error>(conversations::view::Stored::of(names))
+            Ok::<_, Error>(conversations_contract::view::Stored::of(names))
         };
         cx.land(read, |view, read, cx| match read {
             Ok(stored) => view.talk.stored = stored,
@@ -282,10 +282,10 @@ impl Pages {
         change: &view::methods::Change,
         cx: &mut Context<Self>,
     ) {
-        let renamed = conversations::ask::Renamed {
-            page: conversations::PageRequest::every(),
+        let renamed = conversations_contract::ask::Renamed {
+            page: conversations_contract::PageRequest::every(),
         };
-        if change.touches::<conversations::Conversations, _>(&renamed) {
+        if change.touches::<conversations_contract::Contract, _>(&renamed) {
             self.read_stored(cx);
         }
     }
@@ -294,21 +294,21 @@ impl Pages {
         let Some(page) = self.doc.as_ref().map(|doc| doc.page.id) else {
             return;
         };
-        let resource = pages::discussed::resource(page);
+        let resource = pages_contract::discussed::resource(page);
         let stored = &self.talk.stored;
-        let anchors = conversations::view::parts_written(&change.keys, &resource, stored);
+        let anchors = conversations_contract::view::parts_written(&change.keys, &resource, stored);
         let nothing_to_put = anchors.is_empty() || self.talk.parts.ready().is_none();
         if nothing_to_put {
             return;
         }
         let (host, asked) = (cx.host(), anchors.clone());
         let read = async move {
-            host.query_all(|after| conversations::ask::PartHeads {
+            host.query_all(|after| conversations_contract::ask::PartHeads {
                 resource: resource.clone(),
                 parts: asked.clone(),
-                page: conversations::PageRequest {
+                page: conversations_contract::PageRequest {
                     after,
-                    ..conversations::PageRequest::every()
+                    ..conversations_contract::PageRequest::every()
                 },
             })
             .await
@@ -322,8 +322,8 @@ impl Pages {
     fn heads_landed(
         &mut self,
         page: PageId,
-        anchors: &[Vec<conversations::Part>],
-        read: Result<Vec<conversations::PartHead>, Error>,
+        anchors: &[Vec<conversations_contract::Part>],
+        read: Result<Vec<conversations_contract::PartHead>, Error>,
         cx: &mut Context<Self>,
     ) {
         if self.doc.as_ref().is_none_or(|doc| doc.page.id != page) {
@@ -345,7 +345,7 @@ impl Pages {
     fn parts_landed(
         &mut self,
         page: PageId,
-        parts: Result<Vec<conversations::PartHead>, Error>,
+        parts: Result<Vec<conversations_contract::PartHead>, Error>,
         cx: &mut Context<Self>,
     ) {
         if self.doc.as_ref().is_none_or(|doc| doc.page.id != page) {
@@ -430,10 +430,11 @@ impl Pages {
         let Some(block) = block else {
             return self.show_message(seq);
         };
-        let at = pages::discussed::block_address(page, block);
+        let at = pages_contract::discussed::block_address(page, block);
         let host = cx.host();
         let read = async move {
-            conversations::parent_activity(at, seq, |q| host.query(q), |q| host.query(q)).await
+            conversations_contract::parent_activity(at, seq, |q| host.query(q), |q| host.query(q))
+                .await
         };
         let task = cx.land(read, |view, result, cx| {
             view.talk.cancel_jump();
@@ -453,7 +454,7 @@ impl Pages {
     }
 
     pub(crate) fn discussion_asked(&mut self, asked: &view::FrameAsked, cx: &mut Context<Self>) {
-        use conversations::frame::{self, LANDED, Landed};
+        use conversations_contract::frame::{self, LANDED, Landed};
         use view::methods::{FrameAnswer, FrameAnswering};
 
         if let Some(ask) = asked.ask {
@@ -472,7 +473,8 @@ impl Pages {
             return;
         };
         let Some(doc) = &self.doc else { return };
-        let here = conversations::Address::of(pages::discussed::resource(doc.page.id));
+        let here =
+            conversations_contract::Address::of(pages_contract::discussed::resource(doc.page.id));
         let taken = landed.at == here && self.talk.destination() == Some(landed.seq);
         if taken {
             self.talk.cancel_jump();
@@ -482,14 +484,14 @@ impl Pages {
 
     pub(crate) fn embedded_conversation_link(&self, block: Option<BlockId>) -> Option<String> {
         let page = self.doc.as_ref()?.page.id;
-        let at = pages::discussed::block_address(page, block.unwrap_or(TITLE));
+        let at = pages_contract::discussed::block_address(page, block.unwrap_or(TITLE));
         let seq = match block {
             None => self.talk.destination(),
             Some(_) => None,
         };
-        let path = conversations::link::path(&at, seq);
+        let path = conversations_contract::link::path(&at, seq);
         let path: Vec<&str> = path.iter().map(String::as_str).collect();
-        ducklink::mint(&self.chain, conversations::PROGRAM, &path)
+        ducklink::mint(&self.chain, conversations_contract::PROGRAM, &path)
     }
 
     pub(crate) fn open_comments(&mut self, block: BlockId, cx: &mut Context<Self>) {

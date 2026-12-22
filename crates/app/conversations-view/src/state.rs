@@ -1,6 +1,6 @@
 //! State stored by the root view and its panes.
-use chat::Principal;
-use conversations::MsgRow;
+use chat_contract::Principal;
+use conversations_contract::MsgRow;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -10,7 +10,7 @@ use view::prelude::*;
 use crate::composer::Draft;
 use crate::message::ChatMessage;
 use crate::stamped::Stamped;
-use conversations::view::Names;
+use conversations_contract::view::Names;
 
 // Each account's picture by its card's blob (identity's), and the pictures
 // read so far: a face asks `of` for the one it draws.
@@ -84,11 +84,11 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) begun: crate::session::Begun,
     #[serde(skip)]
-    pub(crate) roster: Reread<conversations::view::Accounts>,
+    pub(crate) roster: Reread<conversations_contract::view::Accounts>,
     /// whom each agent of the roster answers besides its manager, by
     /// number, as identity keeps it
     #[serde(skip)]
-    pub(crate) ownerships: Reread<BTreeMap<u64, identity::Ownership>>,
+    pub(crate) ownerships: Reread<BTreeMap<u64, identity_contract::Ownership>>,
     // each account's picture, read again on identity's heads
     #[serde(skip)]
     pub(crate) faces: Faces,
@@ -161,7 +161,7 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) custom: crate::custom::Custom,
     #[serde(skip)]
-    pub(crate) stored: conversations::view::Stored,
+    pub(crate) stored: conversations_contract::view::Stored,
     #[serde(skip)]
     pub(crate) adding: Option<crate::custom::Adding>,
     #[serde(skip)]
@@ -228,7 +228,10 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) unread_files: BTreeMap<
         crate::attach::FileKey,
-        (conversations::message::Attachment, crate::attach::Unread),
+        (
+            conversations_contract::message::Attachment,
+            crate::attach::Unread,
+        ),
     >,
     #[serde(skip)]
     pub(crate) files_moved: Option<view::Task<()>>,
@@ -315,7 +318,7 @@ pub struct Folded {
     pub(crate) rows: Vec<MsgRow>,
     pub(crate) names: Names,
     pub(crate) rooms: crate::links::Rooms,
-    pub(crate) stored: conversations::view::Stored,
+    pub(crate) stored: conversations_contract::view::Stored,
     pub(crate) facts: Option<crate::origins::Facts>,
     pub(crate) boundary: Option<u64>,
     pub(crate) zone: u64,
@@ -353,11 +356,11 @@ pub struct Room {
     pub(crate) working_limit: Option<u64>,
     pub(crate) id: String,
     #[serde(skip)]
-    pub(crate) access: Loadable<Option<conversations::Access>>,
+    pub(crate) access: Loadable<Option<conversations_contract::Access>>,
     #[serde(skip)]
-    pub(crate) afar: Loadable<Vec<chat::Principal>>,
+    pub(crate) afar: Loadable<Vec<chat_contract::Principal>>,
     #[serde(skip)]
-    pub(crate) switches: Loadable<Vec<(conversations::Switch, bool)>>,
+    pub(crate) switches: Loadable<Vec<(conversations_contract::Switch, bool)>>,
     #[serde(skip)]
     pub(crate) sealed: Loadable<bool>,
     pub(crate) messages: Loadable<Stamped<Vec<MsgRow>>>,
@@ -413,9 +416,9 @@ pub struct Room {
     #[serde(skip)]
     pub(crate) reading: usize,
     #[serde(skip)]
-    pub(crate) unsettled: conversations::view::Written,
+    pub(crate) unsettled: conversations_contract::view::Written,
     #[serde(skip)]
-    pub(crate) unread: conversations::view::Written,
+    pub(crate) unread: conversations_contract::view::Written,
     #[serde(skip)]
     pub(crate) row_read_at: BTreeMap<u64, u64>,
     #[serde(skip)]
@@ -424,7 +427,7 @@ pub struct Room {
     #[serde(skip)]
     pub(crate) rereading_all: bool,
     #[serde(skip)]
-    pub(crate) busy: Live<Option<conversations::Holder>>,
+    pub(crate) busy: Live<Option<conversations_contract::Holder>>,
     #[serde(skip)]
     pub(crate) rows_question: Option<(crate::questions::PageQuestion, crate::questions::RowsAsked)>,
     #[serde(skip)]
@@ -480,7 +483,7 @@ pub struct Thread {
     #[serde(skip)]
     pub(crate) rereading: Option<view::Task<()>>,
     #[serde(skip)]
-    pub(crate) busy: Live<Option<conversations::Holder>>,
+    pub(crate) busy: Live<Option<conversations_contract::Holder>>,
     #[serde(skip)]
     pub(crate) question: Option<crate::questions::PageQuestion>,
     #[serde(skip)]
@@ -713,7 +716,7 @@ pub enum Control {
         conversation: u64,
     },
     /// what the embedder draws in one slot of the row: the press is told back to it
-    Accessory(conversations::frame::Slot),
+    Accessory(conversations_contract::frame::Slot),
 }
 
 impl Conversation {

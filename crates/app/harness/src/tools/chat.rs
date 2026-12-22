@@ -4,8 +4,8 @@
 use std::collections::BTreeSet;
 
 use ::program::{BlobId, Error, ExecCtx, Principal, QueryCtx, invalid};
-use chat::{ChannelInfo, Query, Reply};
-use conversations::MsgRow;
+use chat_contract::{ChannelInfo, Query, Reply};
+use conversations_contract::MsgRow;
 use identity_contract::AccountNumber;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -25,8 +25,8 @@ fn ask(ctx: &QueryCtx, seat: &Seat, query: Query) -> Result<Reply, Error> {
 fn said(
     ctx: &QueryCtx,
     seat: &Seat,
-    query: conversations::Query,
-) -> Result<conversations::Reply, Error> {
+    query: conversations_contract::Query,
+) -> Result<conversations_contract::Reply, Error> {
     crate::reading::said_for(ctx, seat.agent, &query)
 }
 
@@ -64,7 +64,7 @@ fn message(ctx: &QueryCtx, row: &MsgRow) -> Value {
     })
 }
 
-fn messages(ctx: &QueryCtx, rows: &chat::PageResponse<MsgRow>) -> Value {
+fn messages(ctx: &QueryCtx, rows: &chat_contract::PageResponse<MsgRow>) -> Value {
     json!({
         "messages": rows.items.iter().map(|row| message(ctx, row)).collect::<Vec<_>>(),
         "next": next(&rows.next),
@@ -88,10 +88,10 @@ fn channels(
     ctx: &ExecCtx,
     seat: &Seat,
     page: PageRequest,
-) -> Result<chat::PageResponse<ChannelInfo>, Error> {
+) -> Result<chat_contract::PageResponse<ChannelInfo>, Error> {
     match ask(ctx, seat, Query::Channels { page })? {
         Reply::Channels(rows) => Ok(rows),
-        other => Err(unexpected(chat::PROGRAM, "Channels", &other)),
+        other => Err(unexpected(chat_contract::PROGRAM, "Channels", &other)),
     }
 }
 
@@ -108,7 +108,7 @@ fn seated(
     };
     match ask(ctx, seat, asked)? {
         Reply::Seated(ids) => Ok(ids.into_iter().collect()),
-        other => Err(unexpected(chat::PROGRAM, "Seated", &other)),
+        other => Err(unexpected(chat_contract::PROGRAM, "Seated", &other)),
     }
 }
 
@@ -194,7 +194,7 @@ impl Tool for Members {
         };
         let room = match ask(ctx, seat, asked)? {
             Reply::Channel(room) => room,
-            other => return Err(unexpected(chat::PROGRAM, "Channel", &other)),
+            other => return Err(unexpected(chat_contract::PROGRAM, "Channel", &other)),
         };
         let Some(room) = room else {
             return Err(::program::invalid(format!("no channel {}", args.channel)));
@@ -207,7 +207,7 @@ impl Tool for Members {
         };
         let rows = match ask(ctx, seat, asked)? {
             Reply::Members(rows) => rows,
-            other => return Err(unexpected(chat::PROGRAM, "Members", &other)),
+            other => return Err(unexpected(chat_contract::PROGRAM, "Members", &other)),
         };
         let members: Vec<Value> = rows
             .items
@@ -255,14 +255,14 @@ impl Tool for Messages {
         }
         let mut page = page(&args.cursor)?;
         page.limit = Some(limit);
-        let asked = conversations::Query::Roots {
-            at: conversations::Address::of(chat::room(&args.channel)),
+        let asked = conversations_contract::Query::Roots {
+            at: conversations_contract::Address::of(chat_contract::room(&args.channel)),
             viewer: vec![agent(seat)],
             page,
         };
         match said(ctx, seat, asked)? {
-            conversations::Reply::Roots(rows) => Ok(Run::Done(messages(ctx, &rows))),
-            other => Err(unexpected(conversations::PROGRAM, "Roots", &other)),
+            conversations_contract::Reply::Roots(rows) => Ok(Run::Done(messages(ctx, &rows))),
+            other => Err(unexpected(conversations_contract::PROGRAM, "Roots", &other)),
         }
     }
 }
@@ -294,19 +294,23 @@ impl Tool for Thread {
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: ThreadArgs) -> Result<Run, Error> {
-        let asked = conversations::Query::Thread {
-            resource: chat::room(&args.channel),
+        let asked = conversations_contract::Query::Thread {
+            resource: chat_contract::room(&args.channel),
             root_seq: args.root,
             viewer: vec![agent(seat)],
             page: page(&args.cursor)?,
         };
         match said(ctx, seat, asked)? {
-            conversations::Reply::Thread { root, replies } => Ok(Run::Done(json!({
+            conversations_contract::Reply::Thread { root, replies } => Ok(Run::Done(json!({
                 "root": root.as_ref().map(|row| message(ctx, row)),
                 "replies": replies.items.iter().map(|row| message(ctx, row)).collect::<Vec<_>>(),
                 "next": next(&replies.next),
             }))),
-            other => Err(unexpected(conversations::PROGRAM, "Thread", &other)),
+            other => Err(unexpected(
+                conversations_contract::PROGRAM,
+                "Thread",
+                &other,
+            )),
         }
     }
 }
@@ -326,12 +330,13 @@ const SEARCH_SNIPPET_BYTES: usize = 4096;
 fn hit(ctx: &QueryCtx, row: &MsgRow, terms: &[String], around: Option<usize>) -> Value {
     let text = heard_text(&row.blocks);
     let mut snippets = match around {
-        Some(bytes) => conversations::around_matches(&text, terms, bytes),
-        None => conversations::sentences_holding(&text, terms),
+        Some(bytes) => conversations_contract::around_matches(&text, terms, bytes),
+        None => conversations_contract::sentences_holding(&text, terms),
     };
     let snippets_truncated = json!(&snippets).to_string().len() > SEARCH_SNIPPET_BYTES;
     if snippets_truncated {
-        let excerpts = conversations::around_matches(&text, terms, around.unwrap_or(180).min(180));
+        let excerpts =
+            conversations_contract::around_matches(&text, terms, around.unwrap_or(180).min(180));
         snippets.clear();
         for excerpt in excerpts {
             snippets.push(excerpt);
@@ -393,18 +398,24 @@ impl ReadTool for Search {
         }
         let mut page = page(&args.cursor)?;
         page.limit = Some(limit);
-        let terms = conversations::search_terms(&args.text);
-        let resource = args.channel.as_deref().map(chat::room);
-        let scope = resource.as_ref().map(conversations::Resource::key);
-        let asked = conversations::Query::TextSearch {
+        let terms = conversations_contract::search_terms(&args.text);
+        let resource = args.channel.as_deref().map(chat_contract::room);
+        let scope = resource.as_ref().map(conversations_contract::Resource::key);
+        let asked = conversations_contract::Query::TextSearch {
             text: args.text.clone(),
             viewer: vec![agent(seat)],
             resource,
             page,
         };
         let rows = match said(ctx, seat, asked)? {
-            conversations::Reply::TextHits(rows) => rows,
-            other => return Err(unexpected(conversations::PROGRAM, "TextSearch", &other)),
+            conversations_contract::Reply::TextHits(rows) => rows,
+            other => {
+                return Err(unexpected(
+                    conversations_contract::PROGRAM,
+                    "TextSearch",
+                    &other,
+                ));
+            }
         };
         let mut hits = Vec::new();
         let mut answer = json!({ "hits": [], "next": null });
@@ -413,7 +424,7 @@ impl ReadTool for Search {
             let ends_the_page = at + 1 == rows.items.len();
             let resume = match ends_the_page {
                 true => rows.next.clone(),
-                false => Some(conversations::text_search_after(
+                false => Some(conversations_contract::text_search_after(
                     &args.text,
                     scope.as_deref(),
                     row,
@@ -437,14 +448,14 @@ impl ReadTool for Search {
 
 #[derive(Deserialize)]
 struct At {
-    resource: conversations::Resource,
+    resource: conversations_contract::Resource,
     #[serde(default)]
-    anchor: Vec<conversations::Part>,
+    anchor: Vec<conversations_contract::Part>,
 }
 
 impl At {
-    fn address(self) -> conversations::Address {
-        conversations::Address::at(self.resource, self.anchor)
+    fn address(self) -> conversations_contract::Address {
+        conversations_contract::Address::at(self.resource, self.anchor)
     }
 }
 
@@ -454,7 +465,7 @@ struct PostInput {
     text: Option<String>,
     reply_to: Option<u64>,
     #[serde(default)]
-    citations: Vec<conversations::Citation>,
+    citations: Vec<conversations_contract::Citation>,
     #[serde(default)]
     attachments: Vec<AttachmentInput>,
 }
@@ -469,10 +480,10 @@ struct AttachmentInput {
 #[derive(Deserialize)]
 #[serde(try_from = "PostInput")]
 pub(crate) struct PostArgs {
-    at: conversations::Address,
+    at: conversations_contract::Address,
     text: String,
     reply_to: Option<u64>,
-    citations: Vec<conversations::Citation>,
+    citations: Vec<conversations_contract::Citation>,
     attachments: Vec<AttachmentInput>,
 }
 
@@ -493,13 +504,16 @@ impl TryFrom<PostInput> for PostArgs {
     }
 }
 
-fn shaped(args: &PostArgs) -> Vec<conversations::Block> {
-    conversations::citations::normalize(&conversations::parse_message(&args.text), &args.citations)
+fn shaped(args: &PostArgs) -> Vec<conversations_contract::Block> {
+    conversations_contract::citations::normalize(
+        &conversations_contract::parse_message(&args.text),
+        &args.citations,
+    )
 }
 
-fn spec_source(block: &conversations::Block) -> Option<&str> {
+fn spec_source(block: &conversations_contract::Block) -> Option<&str> {
     match block {
-        conversations::Block::Code {
+        conversations_contract::Block::Code {
             lang: Some(lang),
             text,
         } if json_render_spec::is_spec_fence(lang) => Some(text),
@@ -507,7 +521,7 @@ fn spec_source(block: &conversations::Block) -> Option<&str> {
     }
 }
 
-fn specs_read(blocks: &[conversations::Block]) -> Result<(), Error> {
+fn specs_read(blocks: &[conversations_contract::Block]) -> Result<(), Error> {
     let mut said = Vec::new();
     for (index, source) in blocks.iter().filter_map(spec_source).enumerate() {
         let spec_number = index + 1;
@@ -554,10 +568,10 @@ fn attached(
     ctx: &QueryCtx,
     seat: &Seat,
     files_named: &[AttachmentInput],
-) -> Result<Vec<conversations::Block>, Error> {
+) -> Result<Vec<conversations_contract::Block>, Error> {
     let mut blocks = Vec::new();
     for named in files_named {
-        let at = files::client::snapshot(&named.snapshot)?;
+        let at = files_contract::client::snapshot(&named.snapshot)?;
         let Some(BlobId::Sha256(snapshot)) = super::files::resolved(ctx, seat.agent, at)? else {
             return Err(invalid(format!(
                 "{} names no sha256 snapshot of files",
@@ -566,26 +580,26 @@ fn attached(
         };
         let at = BlobId::Sha256(snapshot);
         let entry = super::files::stat(ctx, seat.agent, &named.path, Some(&at))?;
-        let Some(files::Node::File { size, .. }) = entry.map(|entry| entry.node) else {
+        let Some(files_contract::Node::File { size, .. }) = entry.map(|entry| entry.node) else {
             return Err(invalid(format!("no file at {} to attach", named.path)));
         };
         let name = named.path.rsplit('/').next().unwrap_or_default().to_owned();
-        let file = conversations::message::Attachment {
+        let file = conversations_contract::message::Attachment {
             content_type: named.content_type.clone(),
             name,
             path: named.path.clone(),
             size,
             snapshot,
         };
-        blocks.push(conversations::Block::Attachment(file));
+        blocks.push(conversations_contract::Block::Attachment(file));
     }
     Ok(blocks)
 }
 
 struct Placed {
-    at: conversations::Address,
+    at: conversations_contract::Address,
     reply_to: Option<u64>,
-    blocks: Vec<conversations::Block>,
+    blocks: Vec<conversations_contract::Block>,
 }
 
 pub(crate) fn message_id(thread: u64, call: &str) -> String {
@@ -598,9 +612,17 @@ fn record<T: serde::de::DeserializeOwned>(seat: &Seat) -> Option<T> {
 }
 
 fn standing(ctx: &ExecCtx, seat: &Seat, message_id: String) -> Result<Option<MsgRow>, Error> {
-    match said(ctx, seat, conversations::Query::MessageById { message_id })? {
-        conversations::Reply::Message(row) => Ok(row.filter(|row| !row.deleted)),
-        other => Err(unexpected(conversations::PROGRAM, "MessageById", &other)),
+    match said(
+        ctx,
+        seat,
+        conversations_contract::Query::MessageById { message_id },
+    )? {
+        conversations_contract::Reply::Message(row) => Ok(row.filter(|row| !row.deleted)),
+        other => Err(unexpected(
+            conversations_contract::PROGRAM,
+            "MessageById",
+            &other,
+        )),
     }
 }
 
@@ -609,40 +631,40 @@ fn moved_id(own: &str) -> String {
 }
 
 fn post(message_id: String, placed: &Placed) -> Write {
-    let op = conversations::Op::Post {
+    let op = conversations_contract::Op::Post {
         at: crate::rooms::thread_at(placed.at.clone(), placed.reply_to),
         message_id,
         blocks: placed.blocks.clone(),
         in_timeline: false,
     };
     Write {
-        target: conversations::PROGRAM.into(),
+        target: conversations_contract::PROGRAM.into(),
         payload: abi::encode(&op),
         rollback: false,
     }
 }
 
 fn edit(row: &MsgRow, placed: &Placed) -> Result<Write, Error> {
-    let op = conversations::Op::Edit {
+    let op = conversations_contract::Op::Edit {
         resource: crate::rooms::address(row)?.resource,
         seq: row.seq,
         blocks: placed.blocks.clone(),
         base_rev: None,
     };
     Ok(Write {
-        target: conversations::PROGRAM.into(),
+        target: conversations_contract::PROGRAM.into(),
         payload: abi::encode(&op),
         rollback: false,
     })
 }
 
 fn delete(row: &MsgRow) -> Result<Write, Error> {
-    let op = conversations::Op::Delete {
+    let op = conversations_contract::Op::Delete {
         resource: crate::rooms::address(row)?.resource,
         seq: row.seq,
     };
     Ok(Write {
-        target: conversations::PROGRAM.into(),
+        target: conversations_contract::PROGRAM.into(),
         payload: abi::encode(&op),
         rollback: false,
     })
@@ -833,14 +855,14 @@ pub(crate) struct ReactArgs {
 }
 
 fn reaction(args: &ReactArgs, on: bool) -> Write {
-    let op = conversations::Op::React {
-        resource: chat::room(&args.channel),
+    let op = conversations_contract::Op::React {
+        resource: chat_contract::room(&args.channel),
         seq: args.seq,
         emoji: args.emoji.clone(),
         on,
     };
     Write {
-        target: conversations::PROGRAM.into(),
+        target: conversations_contract::PROGRAM.into(),
         payload: abi::encode(&op),
         rollback: false,
     }

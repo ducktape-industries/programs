@@ -3,7 +3,7 @@
 //! `Given::notes`; one that never moves it keeps none.
 use std::collections::{BTreeMap, BTreeSet};
 
-use conversations::frame::{NOTES, Notes, NotesAsk};
+use conversations_contract::frame::{NOTES, Notes, NotesAsk};
 use view::methods::{FrameAsk, FrameAsking};
 use view::prelude::*;
 
@@ -55,14 +55,14 @@ impl Conversation {
         };
         let asking = FrameAsking {
             kind: NOTES.to_owned(),
-            body: conversations::frame::encode(&ask),
+            body: conversations_contract::frame::encode(&ask),
         };
         let at = self.noted.given;
         let answer = cx.host().ask::<FrameAsk>(asking);
         cx.land(answer, move |chat, answered, cx| {
             let notes = answered
                 .ok()
-                .and_then(|body| conversations::frame::decode::<Notes>(&body));
+                .and_then(|body| conversations_contract::frame::decode::<Notes>(&body));
             chat.noted(place, at, messages, notes.unwrap_or_default(), cx)
         })
         .detach();

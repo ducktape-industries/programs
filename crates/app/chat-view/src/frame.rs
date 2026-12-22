@@ -1,10 +1,10 @@
-//! The room drawn by conversations-view in an embed: what chat hands it (`conversations::frame::Given`)
+//! The room drawn by conversations-view in an embed: what chat hands it (`conversations_contract::frame::Given`)
 //! and its answers to the frame's asks, each read from the room fact chat owns.
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
-use conversations::Address;
-use conversations::frame::{
+use conversations_contract::Address;
+use conversations_contract::frame::{
     self, ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, AccessoryAct, Given, LANDED,
     Landed, NOTES, NamedRoom, NamedRooms, Notes, NotesAsk, POST, PostAsk, Posted, ROOMS, RoomsAsk,
     SEALED_OPEN, SealedOpen, SealedOpened, THREAD_OPEN, ThreadOpen, ThreadOpened,
@@ -45,7 +45,7 @@ pub(crate) fn place_of(at: &Address) -> String {
     if at.thread().is_some() {
         place.anchor.pop();
     }
-    chat::place(&place)
+    chat_contract::place(&place)
 }
 
 fn unopened(seqs: &[u64]) -> SealedOpened {
@@ -59,7 +59,7 @@ fn opened(shown: Vec<crate::sealing::Shown>) -> SealedOpened {
         crate::sealing::Shown::Blocks(seq, blocks) => (seq, Some(blocks)),
         crate::sealing::Shown::Unopenable(seq) => (
             seq,
-            Some(vec![conversations::Block::paragraph(
+            Some(vec![conversations_contract::Block::paragraph(
                 words::SEALED_UNOPENED,
             )]),
         ),
@@ -111,9 +111,13 @@ impl Chat {
         seq: Option<u64>,
     ) -> Option<String> {
         let at = crate::place::in_thread(id, root);
-        let path = conversations::link::path(&at, seq);
+        let path = conversations_contract::link::path(&at, seq);
         let path: Vec<&str> = path.iter().map(String::as_str).collect();
-        ducklink::mint(&self.session.chain_id, conversations::PROGRAM, &path)
+        ducklink::mint(
+            &self.session.chain_id,
+            conversations_contract::PROGRAM,
+            &path,
+        )
     }
 
     pub(crate) fn given(&self, id: &str, root: Option<u64>) -> Given {
@@ -122,7 +126,7 @@ impl Chat {
             None => Some(self.reads.boundary).filter(|boundary| *boundary > 0),
             Some(_) => None,
         };
-        let posts = chat::is_direct(id) || self.sealed(id);
+        let posts = chat_contract::is_direct(id) || self.sealed(id);
         Given {
             entry,
             rows: None,
@@ -132,7 +136,7 @@ impl Chat {
             inline: self.inline,
             intro: root.is_none().then(|| self.intro()).flatten(),
             posts,
-            whole: chat::is_direct(id),
+            whole: chat_contract::is_direct(id),
             rooms: self.rooms_named,
             seal: self.seal_revision(id),
             close_only: false,
@@ -161,14 +165,14 @@ impl Chat {
         let chain = &self.session.chain_id;
         let channels = self.channels.ready().into_iter().flatten();
         let mut rooms: Vec<(Option<String>, Option<u64>, NamedRoom)> = channels
-            .filter(|info| !chat::is_direct(&info.channel.id))
+            .filter(|info| !chat_contract::is_direct(&info.channel.id))
             .filter_map(|info| {
                 let id = &info.channel.id;
                 let link = crate::links::channel_link(chain, id, None)?;
                 let folder = (self.folder_of(id))
                     .and_then(|folder| self.folder(folder))
                     .map(|folder| folder.name.clone());
-                let made_by_people = chat::namespace::program(id).is_none();
+                let made_by_people = chat_contract::namespace::program(id).is_none();
                 let room = NamedRoom {
                     name: info.channel.name.clone(),
                     link,
@@ -455,7 +459,7 @@ impl Chat {
     fn post_asked(&mut self, ask: u64, post: PostAsk, pressed: bool, cx: &mut Context<Self>) {
         let channel = place_of(&post.at);
         let route = self.route(&channel, pressed);
-        let op = conversations::Op::Post {
+        let op = conversations_contract::Op::Post {
             at: post.at.clone(),
             message_id: post.message_id.clone(),
             blocks: post.blocks.clone(),

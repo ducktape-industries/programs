@@ -1,7 +1,7 @@
 //! One agent: who it is and what it is doing, where to talk to it, its conversations, its setup
 //! folded (its front matter, read or edited in place, whom it answers, its file and who may change
 //! it), its prompt folded, what its turns used; its manager's edit, take back and conversations.
-use harness::AgentSetup;
+use harness_contract::AgentSetup;
 use view::FontWeight;
 use view::design::Ladder;
 use view::design::{space, text};
@@ -82,7 +82,7 @@ fn detail(
     let edit_name = name.clone();
     let edit =
         cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.edit(&edit_name, cx));
-    let acts = setup.standing != identity::Standing::Revoked;
+    let acts = setup.standing != identity_contract::Standing::Revoked;
     let edits = runs_here(&setup.configured);
     let rename =
         cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.begin_rename(agent, cx));
@@ -469,7 +469,7 @@ fn popup(
     let at = menu.at?;
     let standing = view.detail.ready()?.setup.as_ref()?.standing;
     let agent = menu.agent;
-    let acts = standing != identity::Standing::Revoked;
+    let acts = standing != identity_contract::Standing::Revoked;
     let mut items = Vec::new();
     if acts {
         let (slug, word, toggled) = standing_toggle(agent, standing);
@@ -588,7 +588,7 @@ fn claim(
         return None;
     }
     let press = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-        view.converse(harness::Op::ClaimConversations { agent }, cx)
+        view.converse(harness_contract::Op::ClaimConversations { agent }, cx)
     });
     Some(
         div()
@@ -748,10 +748,10 @@ fn threads(
     let agent = detail.setup.as_ref().map(|setup| setup.agent);
     let actions = agent.filter(|_| detail.may_start).map(|agent| {
         let renew = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-            view.converse(harness::Op::NewThread { agent }, cx)
+            view.converse(harness_contract::Op::NewThread { agent }, cx)
         });
         let fork = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-            view.converse(harness::Op::ForkThread { agent }, cx)
+            view.converse(harness_contract::Op::ForkThread { agent }, cx)
         });
         let idle = view.acting.is_none();
         div()

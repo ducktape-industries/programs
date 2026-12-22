@@ -493,7 +493,8 @@ fn kept_row(view: &Pages, row: &Row, marks: &Marks, cx: Cx, k: &Kit) -> AnyEleme
 }
 
 fn name_of(view: &Pages, by: u64) -> String {
-    view.roster.member(&conversations::Principal::Account(by))
+    view.roster
+        .member(&conversations_contract::Principal::Account(by))
 }
 
 fn section_marks(view: &Pages, head: u64, section: &Section, k: &Kit) -> Option<AnyElement> {

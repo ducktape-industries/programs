@@ -20,9 +20,9 @@ futures.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ducklink = { path = "../../sdk/ducklink" }
-chat = { path = "../chat" }
-conversations = { path = "../conversations", features = ["document"] }
-files = { path = "../files" }
+chat-contract = { path = "../chat/contract" }
+conversations-contract = { path = "../conversations/contract", features = ["document"] }
+files-contract = { path = "../files/contract" }
 # the recent reactions and skin tone, sealed in the account's personal Files folder for this program
 files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
 # a canvas link's card: where the canvas view keeps each frame's picture and their index
@@ -30,8 +30,8 @@ canvas-files = { path = "../../lib/canvas-files" }
 unicode-normalization.workspace = true
 # the picker's emoji: Unicode's whole set in CLDR order, names, shortcodes, skin tones
 emojis = "0.9"
-identity = { path = "../../system/identity" }
-harness = { path = "../harness" }
+identity-contract = { path = "../../system/identity/contract" }
+harness-contract = { path = "../harness/contract" }
 # an agent's writing/thinking mark beside the message it answers, every conversation view's
 working-view = { path = "../../sdk/working-view" }
 # a found word's ranges in a message, as every view's find marks them
@@ -42,8 +42,7 @@ abi.workspace = true
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }
 # an animated emoji shrunk frame by frame, each frame clearing the one before
 gif = "0.14"
-# who can edit a room or a message: ownership's answers, in policy-view's words
-ownership = { path = "../../system/ownership" }
+ownership-contract = { path = "../../system/ownership/contract" }
 policy-view = { path = "../../sdk/policy-view" }
 # code blocks, tables and headings drawn as forge-view draws them, with no parser
 markdown = { path = "../../sdk/markdown" }
@@ -51,12 +50,17 @@ markdown = { path = "../../sdk/markdown" }
 json-render = { path = "../../sdk/json-render" }
 borsh.workspace = true
 borsh-json = { path = "../../lib/borsh-json" }
-programs = { path = "../../system/programs" }
+programs-contract = { path = "../../system/programs/contract" }
 
 [dev-dependencies]
+files = { path = "../files" }
+identity = { path = "../../system/identity" }
+harness = { path = "../harness" }
+ownership = { path = "../../system/ownership" }
+programs = { path = "../../system/programs" }
 store = { path = "../../sdk/store" }
 valset = { path = "../../system/valset" }
-view = { path = "../../sdk/view", features = ["rig"] }
+rig = { path = "../../sdk/rig" }
 chat = { path = "../chat" }
 conversations = { path = "../conversations", features = ["document"] }
 

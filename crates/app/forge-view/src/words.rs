@@ -6,7 +6,7 @@
 //! a button) stays where it is drawn. A form's problem (a bad repository
 //! name, a change with no title) is the model's: it lives in `actions.rs`,
 //! where the form is checked, and both designs show it as it is.
-use forge::{
+use forge_contract::{
     ChangeState, CheckState, CommitStatus, Comparison, Content, DiffHunk, FileDiff, FileStatus,
     Mergeability, Verdict,
 };
@@ -102,7 +102,7 @@ pub(crate) fn commit_line(summary: &str, author: &str) -> String {
     format!("{summary} · {author}")
 }
 
-pub(crate) fn checks(checks: forge::Checks) -> Option<(String, design::Tone)> {
+pub(crate) fn checks(checks: forge_contract::Checks) -> Option<(String, design::Tone)> {
     if checks.failed > 0 {
         return Some((format!("{} failing", checks.failed), design::Tone::Danger));
     }

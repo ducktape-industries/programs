@@ -3,7 +3,7 @@
 //! New design in the kit's look; nearest Expo screen
 //! `mobile/app/(tabs)/forge/[repo]/code/[...path].tsx` (a folder's rows).
 //! Reads the folder; writes the route and opens the page's writes.
-use files::EntryInfo;
+use files_contract::EntryInfo;
 use view::{Div, Stateful};
 
 use super::*;

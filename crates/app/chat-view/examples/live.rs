@@ -2,7 +2,7 @@
 //! fake node seeded with a channel, a dm and a few messages.
 use chat::{Op, PostPolicy};
 use conversations::Block;
-use view::rig::{self, Network, now_ms};
+use rig::{self, Network, now_ms};
 
 fn main() {
     rig::run("chat", |net| {

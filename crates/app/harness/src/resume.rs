@@ -117,20 +117,20 @@ impl Failure {
 
     fn withdrawn(&self) -> bool {
         let cause = self.cause.as_ref();
-        cause.is_some_and(|error| error.code == model::WITHDRAWN)
+        cause.is_some_and(|error| error.code == model_contract::WITHDRAWN)
     }
 
     pub fn unreached(error: &Error) -> Failure {
         let said = refusal(error);
         let text = match error.code.as_str() {
-            model::WITHDRAWN => format!("harness withdrew the model call: {said}"),
-            model::NODE_LOST => format!("the model call was lost with its node: {said}"),
+            model_contract::WITHDRAWN => format!("harness withdrew the model call: {said}"),
+            model_contract::NODE_LOST => format!("the model call was lost with its node: {said}"),
             _ => format!("the model was not reached: {said}"),
         };
         let unchanged = error.code == code::INVALID_INPUT || error.code == code::UNAUTHORIZED;
         let framed = error.code == code::CAPACITY
-            || error.code == model::NODE_LOST
-            || error.code == model::WITHDRAWN;
+            || error.code == model_contract::NODE_LOST
+            || error.code == model_contract::WITHDRAWN;
         let failure = match (unchanged, framed) {
             (true, _) => Failure::last(text),
             (false, true) => Failure::lost(text),
@@ -688,12 +688,12 @@ async fn switched(ctx: &Ctx) -> Result<Option<u64>, Error> {
     Ok(Some(since))
 }
 
-pub(crate) fn deliveries(id: u64) -> [model::Delivery; 2] {
+pub(crate) fn deliveries(id: u64) -> [model_contract::Delivery; 2] {
     [
-        model::Delivery::Events {
+        model_contract::Delivery::Events {
             deliver: streamed_as(id),
         },
-        model::Delivery::Batches {
+        model_contract::Delivery::Batches {
             deliver: crate::streamed_batch_as(id),
         },
     ]
@@ -702,8 +702,11 @@ pub(crate) fn deliveries(id: u64) -> [model::Delivery; 2] {
 pub(crate) async fn withdraw(ctx: &Ctx, id: u64) -> Result<bool, Error> {
     let mut withdrew = false;
     for delivery in deliveries(id) {
-        let op = model::Op::Withdraw { delivery };
-        match ctx.call_raw(model::PROGRAM, abi::encode(&op)).await {
+        let op = model_contract::Op::Withdraw { delivery };
+        match ctx
+            .call_raw(model_contract::PROGRAM, abi::encode(&op))
+            .await
+        {
             Ok(_) => withdrew = true,
             Err(error) if error.code == code::NOT_FOUND => {}
             Err(error) => return Err(error),
@@ -715,8 +718,10 @@ pub(crate) async fn withdraw(ctx: &Ctx, id: u64) -> Result<bool, Error> {
 pub(crate) async fn rejoin(ctx: &Ctx, id: u64, config: BlobId) -> Option<Result<Vec<u8>, Error>> {
     asking(ctx, id, config);
     for delivery in deliveries(id) {
-        let op = model::Op::Rejoin { delivery };
-        let answer = ctx.call_raw(model::PROGRAM, abi::encode(&op)).await;
+        let op = model_contract::Op::Rejoin { delivery };
+        let answer = ctx
+            .call_raw(model_contract::PROGRAM, abi::encode(&op))
+            .await;
         let held_by_model = !matches!(&answer, Err(error) if error.code == code::NOT_FOUND);
         if held_by_model {
             return Some(answer);
@@ -1077,50 +1082,51 @@ async fn report_in_chat(ctx: &Ctx, manager: AccountNumber, text: String) -> Resu
             "harness needs an account to notify a manager in chat",
         ));
     };
-    let open = chat::Op::CreateDmChannel {
+    let open = chat_contract::Op::CreateDmChannel {
         counterpart: manager,
         name: "Harness notices".into(),
     };
-    ctx.call_raw(chat::PROGRAM, abi::encode(&open)).await?;
-    let channel_id = chat::dm_channel_id(account, manager);
-    let asked = chat::Query::Channel {
+    ctx.call_raw(chat_contract::PROGRAM, abi::encode(&open))
+        .await?;
+    let channel_id = chat_contract::dm_channel_id(account, manager);
+    let asked = chat_contract::Query::Channel {
         channel_id: channel_id.clone(),
     };
-    let chat::Reply::Channel(Some(_)) = ctx.query(chat::PROGRAM, &asked)? else {
+    let chat_contract::Reply::Channel(Some(_)) = ctx.query(chat_contract::PROGRAM, &asked)? else {
         return Err(wrong_state("the manager's direct room did not open"));
     };
-    let at = conversations::Address::of(chat::room(&channel_id));
-    let newest = conversations::Query::Roots {
+    let at = conversations_contract::Address::of(chat_contract::room(&channel_id));
+    let newest = conversations_contract::Query::Roots {
         at: at.clone(),
         viewer: Vec::new(),
-        page: conversations::PageRequest::first(1),
+        page: conversations_contract::PageRequest::first(1),
     };
     let head = match crate::place_names::ask(ctx, &newest)? {
-        conversations::Reply::Roots(page) => page.items.first().map_or(0, |row| row.seq),
+        conversations_contract::Reply::Roots(page) => page.items.first().map_or(0, |row| row.seq),
         other => {
             return Err(::program::unexpected_reply(
-                conversations::PROGRAM,
+                conversations_contract::PROGRAM,
                 "Roots",
                 &other,
             ));
         }
     };
-    let notice = conversations::Op::Notify {
+    let notice = conversations_contract::Op::Notify {
         at,
         message_id: format!("harness-report-{manager}-{}-{head}", ctx.env().height),
-        notice: conversations::Notice {
+        notice: conversations_contract::Notice {
             kind: "turn".into(),
             group: format!("manager {manager}"),
             subject: "Conversation report".into(),
             link: ducklink::path(&ctx.env().program, &[manager.to_string().as_str()]),
-            status: conversations::message::Status::Note,
+            status: conversations_contract::message::Status::Note,
             detail: text,
             concerns: vec![manager],
         },
         by: None,
         text: None,
     };
-    ctx.call_raw(conversations::PROGRAM, abi::encode(&notice))
+    ctx.call_raw(conversations_contract::PROGRAM, abi::encode(&notice))
         .await?;
     Ok(())
 }

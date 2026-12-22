@@ -13,21 +13,21 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 view = { path = "../../sdk/view" }
-# the program crate: its requests, its asks and the program this view names it by
-approvals = { path = "../approvals" }
+approvals-contract = { path = "../approvals/contract" }
 # the code the kernel refuses an op with that cannot be one step of several
 error = { path = "../../sdk/error" }
-# who asked and who answered, by name
-identity = { path = "../../system/identity" }
-# the program a vote's role names, which describes the op the vote carries
-programs = { path = "../../system/programs" }
+identity-contract = { path = "../../system/identity/contract" }
+programs-contract = { path = "../../system/programs/contract" }
 abi.workspace = true
 futures.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
-view = { path = "../../sdk/view", features = ["rig"] }
+approvals = { path = "../approvals" }
+identity = { path = "../../system/identity" }
+programs = { path = "../../system/programs" }
+rig = { path = "../../sdk/rig" }
 # the program a test request's op names
 chat = { path = "../chat" }
 # the interface a test's op is read by, as a deployed program carries it

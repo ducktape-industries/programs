@@ -6,10 +6,9 @@ license.workspace = true
 publish = false
 
 [dependencies]
-borsh = { workspace = true }
 describe = { workspace = true }
 program = { workspace = true }
-store = { workspace = true }
+tally-contract = { workspace = true }
 
 [dev-dependencies]
 borsh-json = { workspace = true }

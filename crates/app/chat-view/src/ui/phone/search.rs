@@ -8,7 +8,7 @@ use view::{FontWeight, HighlightStyle};
 use super::parts::face;
 use crate::words;
 use crate::{Chat, Hits};
-use conversations::MsgRow;
+use conversations_contract::MsgRow;
 use view::design::Ladder;
 
 const CHIP: Pixels = px(32.);
@@ -230,7 +230,7 @@ fn hit(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let empty = conversations::view::Names::empty();
+    let empty = conversations_contract::view::Names::empty();
     let names = chat.names.ready().unwrap_or(&empty);
     let author = names.author(&row.author);
     let agent = crate::names::agent(names, &row.author);

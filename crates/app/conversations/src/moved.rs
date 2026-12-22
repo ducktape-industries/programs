@@ -1,9 +1,8 @@
 //! A resource program's older history handed over: the rows it still holds, a page at a time in
 //! its own order, written as conversations keeps them, with the indexes a post builds rebuilt.
-use ::program::{
-    AccountNumber, Error, ExecCtx, Principal, QueryCtx, already_exists, invalid, not_found,
-};
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use ::program::{Error, ExecCtx, Principal, QueryCtx, already_exists, invalid, not_found};
+pub(crate) use conversations_contract::{Held, Moved};
+
 use mls_groups::{COMMITS, DEVICE_GROUPS, GROUPS, WELCOMES};
 
 use crate::state::{
@@ -11,148 +10,10 @@ use crate::state::{
     MLS_BODIES, NOTICES, REACTIONS, REPLIES, ROOM_EPOCHS, ROOTS, SAVED, SAVED_AT, SEALED_BODIES,
     SEALED_READERS, WATCHERS, WATCHING, WRAPS, Wrapping, newest_first, put_message,
 };
-use crate::{Emoji, MsgRow, Notices, Resource};
+
+use crate::{Emoji, MsgRow};
 
 type Taken = Vec<(Vec<u8>, Vec<u8>)>;
-
-#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
-pub struct Held {
-    pub rows: Vec<Moved>,
-    pub through: Vec<u8>,
-}
-
-#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
-pub enum Moved {
-    Message {
-        row: MsgRow,
-        in_timeline: bool,
-        client: Option<String>,
-    },
-    Reaction {
-        resource: Resource,
-        seq: u64,
-        emoji: String,
-        by: Principal,
-    },
-    Listener {
-        resource: Resource,
-        account: AccountNumber,
-        since: u64,
-    },
-    Watcher {
-        resource: Resource,
-        account: AccountNumber,
-        since: u64,
-    },
-    Notices {
-        resource: Resource,
-        account: AccountNumber,
-        notices: Notices,
-    },
-    Saved {
-        resource: Resource,
-        account: AccountNumber,
-        at: u64,
-        seq: u64,
-    },
-    Epoch {
-        resource: Resource,
-        epoch: u64,
-    },
-    Wrap {
-        resource: Resource,
-        device: [u8; 32],
-        epoch: u64,
-        wrapped: Vec<u8>,
-        unopenable: bool,
-    },
-    SealedBody {
-        resource: Resource,
-        seq: u64,
-        epoch: u64,
-        nonce: [u8; 24],
-        ct: Vec<u8>,
-    },
-    SealedReader {
-        resource: Resource,
-        account: AccountNumber,
-    },
-    MlsBody {
-        resource: Resource,
-        seq: u64,
-        message: Vec<u8>,
-    },
-    Group {
-        resource: Resource,
-        group: mls_groups::Group,
-    },
-    DeviceGroup {
-        device: Vec<u8>,
-        resource: Resource,
-    },
-    KeyPackage {
-        device: Vec<u8>,
-        bytes: Vec<u8>,
-        last_resort: bool,
-    },
-    Commit {
-        resource: Resource,
-        epoch: u64,
-        commit: Vec<u8>,
-    },
-    Welcome {
-        resource: Resource,
-        epoch: u64,
-        welcome: Vec<u8>,
-    },
-    Emoji {
-        emoji: Emoji,
-    },
-}
-
-impl Moved {
-    fn resource(&self) -> Option<Resource> {
-        match self {
-            Moved::Message { row, .. } => Resource::of_key(&row.root_key),
-            Moved::Reaction { resource, .. }
-            | Moved::Listener { resource, .. }
-            | Moved::Watcher { resource, .. }
-            | Moved::Notices { resource, .. }
-            | Moved::Saved { resource, .. }
-            | Moved::Epoch { resource, .. }
-            | Moved::Wrap { resource, .. }
-            | Moved::SealedBody { resource, .. }
-            | Moved::SealedReader { resource, .. }
-            | Moved::MlsBody { resource, .. }
-            | Moved::Group { resource, .. }
-            | Moved::DeviceGroup { resource, .. }
-            | Moved::Commit { resource, .. }
-            | Moved::Welcome { resource, .. } => Some(resource.clone()),
-            Moved::KeyPackage { .. } | Moved::Emoji { .. } => None,
-        }
-    }
-
-    fn name(&mut self, names: crate::names::Names) -> Result<(), Error> {
-        match self {
-            Moved::Message { row, .. } => names.key(&mut row.root_key),
-            Moved::Reaction { resource, .. }
-            | Moved::Listener { resource, .. }
-            | Moved::Watcher { resource, .. }
-            | Moved::Notices { resource, .. }
-            | Moved::Saved { resource, .. }
-            | Moved::Epoch { resource, .. }
-            | Moved::Wrap { resource, .. }
-            | Moved::SealedBody { resource, .. }
-            | Moved::SealedReader { resource, .. }
-            | Moved::MlsBody { resource, .. }
-            | Moved::Group { resource, .. }
-            | Moved::DeviceGroup { resource, .. }
-            | Moved::Commit { resource, .. }
-            | Moved::Welcome { resource, .. } => names.resource(resource),
-            Moved::KeyPackage { .. } | Moved::Emoji { .. } => Ok(()),
-        }
-    }
-}
 
 pub(crate) fn run(ctx: &ExecCtx, program: &str, limit: u32) -> Result<(), Error> {
     let hooks = HOOKS
@@ -170,7 +31,7 @@ pub(crate) fn run(ctx: &ExecCtx, program: &str, limit: u32) -> Result<(), Error>
     }
     let mut taken = Taken::new();
     for mut row in held.rows {
-        row.name(crate::names::Names::stored(ctx))?;
+        crate::names::Names::stored(ctx).moved(&mut row)?;
         if let Some(resource) = row.resource()
             && resource.program != program
         {
@@ -183,7 +44,7 @@ pub(crate) fn run(ctx: &ExecCtx, program: &str, limit: u32) -> Result<(), Error>
     }
     if !taken.is_empty() {
         let role = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-        let take = ownership::Op::Take {
+        let take = ownership_contract::Op::Take {
             from: crate::names::current(ctx, program)?.as_str().into(),
             keys: taken,
         };
@@ -377,7 +238,9 @@ fn emoji_handed(
     let key = EMOJIS.key(&emoji.name);
     let recorded = recorded_owner(ctx, program, &key)?;
     let added_by_its_owner = match (&emoji.added_by, &recorded) {
-        (Principal::Account(adder), Some(ownership::Party::Account(owner))) => adder == owner,
+        (Principal::Account(adder), Some(ownership_contract::Party::Account(owner))) => {
+            adder == owner
+        }
         _ => false,
     };
     if !added_by_its_owner {
@@ -395,14 +258,14 @@ fn recorded_owner(
     ctx: &QueryCtx,
     program: &str,
     key: &[u8],
-) -> Result<Option<ownership::Party>, Error> {
+) -> Result<Option<ownership_contract::Party>, Error> {
     let role = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let asked = ownership::Query::Record {
+    let asked = ownership_contract::Query::Record {
         program: program.into(),
         key: key.to_vec(),
     };
-    match ctx.query::<ownership::Query, ownership::Reply>(&role, &asked)? {
-        ownership::Reply::Record(record) => Ok(record.map(|record| record.owner)),
+    match ctx.query::<ownership_contract::Query, ownership_contract::Reply>(&role, &asked)? {
+        ownership_contract::Reply::Record(record) => Ok(record.map(|record| record.owner)),
         other => Err(::program::unexpected_reply(&role, "Record", &other)),
     }
 }

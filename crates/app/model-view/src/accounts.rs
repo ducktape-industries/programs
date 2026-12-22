@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use halo_contract as halo;
-use model::sign_in::{Answer, Begun, DRAWN, Given, Offered, Opening, SEALING};
+use model_contract::sign_in::{Answer, Begun, DRAWN, Given, Offered, Opening, SEALING};
 use serde::{Deserialize, Serialize};
 use view::host::all_pages;
 use view::methods::{
@@ -56,8 +56,8 @@ impl Login {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Held {
-    pub accounts: Vec<model::AccountStatus>,
-    pub limits: BTreeMap<(String, String), model::Limit>,
+    pub accounts: Vec<model_contract::AccountStatus>,
+    pub limits: BTreeMap<(String, String), model_contract::Limit>,
     pub orders: bool,
 }
 
@@ -101,12 +101,12 @@ pub(crate) enum Press {
     Way(usize),
     Node(usize),
     Add,
-    Again(model::Account),
+    Again(model_contract::Account),
     Open,
     Finish,
     Returned(Result<String, String>),
     Remove(String, String),
-    Rename(model::Registered, String),
+    Rename(model_contract::Registered, String),
     Move(String, String, u64),
     Done(Result<Option<Login>, String>),
 }
@@ -122,7 +122,7 @@ pub(crate) enum Step {
         to: To,
         label: Option<String>,
     },
-    Op(model::Op),
+    Op(model_contract::Op),
 }
 
 #[derive(Debug, PartialEq)]
@@ -187,7 +187,7 @@ impl AccountsDraft {
             .collect()
     }
 
-    fn again_of(&self, account: &model::Account) -> Option<Chosen> {
+    fn again_of(&self, account: &model_contract::Account) -> Option<Chosen> {
         let ways = self.ways().iter();
         let plan = ways
             .filter(|offered| offered.provider == account.provider)
@@ -433,13 +433,19 @@ impl AccountsDraft {
                 Then::Stay
             }
             Press::Remove(provider, name) => {
-                Then::Send(Box::new(Step::Op(model::Op::Remove { provider, name })))
+                Then::Send(Box::new(Step::Op(model_contract::Op::Remove {
+                    provider,
+                    name,
+                })))
             }
             Press::Rename(account, label) => {
-                Then::Send(Box::new(Step::Op(model::Op::Label { account, label })))
+                Then::Send(Box::new(Step::Op(model_contract::Op::Label {
+                    account,
+                    label,
+                })))
             }
             Press::Move(provider, name, at) => {
-                let order = model::Op::Order { provider, name, at };
+                let order = model_contract::Op::Order { provider, name, at };
                 Then::Send(Box::new(Step::Op(order)))
             }
             Press::Done(Ok(Some(login))) => {
@@ -469,15 +475,18 @@ pub(crate) fn ordered(mut nodes: Vec<Vec<u8>>, here: Option<&[u8]>) -> Vec<Vec<u
 }
 
 pub(crate) fn in_order(
-    mut accounts: Vec<model::AccountStatus>,
+    mut accounts: Vec<model_contract::AccountStatus>,
     order: &[String],
-) -> Vec<model::AccountStatus> {
+) -> Vec<model_contract::AccountStatus> {
     let place = |name: &String| order.iter().position(|listed| listed == name);
     accounts.sort_by_key(|held| place(&held.account.name).unwrap_or(order.len()));
     accounts
 }
 
-pub(crate) fn moves(accounts: &[model::AccountStatus], orders: bool) -> Vec<[Option<u64>; 2]> {
+pub(crate) fn moves(
+    accounts: &[model_contract::AccountStatus],
+    orders: bool,
+) -> Vec<[Option<u64>; 2]> {
     let mut moves = Vec::with_capacity(accounts.len());
     for same in accounts.chunk_by(|one, next| one.account.provider == next.account.provider) {
         let last = same.len() - 1;
@@ -492,7 +501,7 @@ pub(crate) fn moves(accounts: &[model::AccountStatus], orders: bool) -> Vec<[Opt
 
 pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {
     let here = here(&host).await?;
-    let asked = programs::ask::Program(model::PROGRAM.to_owned());
+    let asked = programs_contract::ask::Program(model_contract::PROGRAM.to_owned());
     let Some(running) = host.query(asked).await?.1 else {
         return Ok(ModelNodes {
             here,
@@ -518,7 +527,7 @@ pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {
         }
     }
     let ways = host
-        .query_all(|after| model::ask::Ways { page: page(after) })
+        .query_all(|after| model_contract::ask::Ways { page: page(after) })
         .await?;
     Ok(ModelNodes {
         nodes: ordered(nodes, here.as_deref()),
@@ -552,15 +561,16 @@ async fn here(host: &Host) -> Result<Option<Vec<u8>>, Error> {
 }
 
 async fn orders(host: &Host, account: u64) -> Result<bool, Error> {
-    let Some(group) = host.query(model::ask::Owners).await? else {
+    let Some(group) = host.query(model_contract::ask::Owners).await? else {
         return Ok(false);
     };
-    host.query(ownership::ask::InGroup { group, account }).await
+    host.query(ownership_contract::ask::InGroup { group, account })
+        .await
 }
 
 pub(crate) async fn held(host: Host, me: Option<u64>) -> Result<Held, Error> {
     let read = host
-        .query_all(|after| model::ask::Status { page: page(after) })
+        .query_all(|after| model_contract::ask::Status { page: page(after) })
         .await;
     let rows = match read {
         Err(refusal) if refusal.code == program::code::UNKNOWN_PROGRAM => Vec::new(),
@@ -569,7 +579,7 @@ pub(crate) async fn held(host: Host, me: Option<u64>) -> Result<Held, Error> {
     let mut accounts = Vec::with_capacity(rows.len());
     for same in rows.chunk_by(|one, next| one.account.provider == next.account.provider) {
         let provider = same[0].account.provider.clone();
-        let order = host.query(model::ask::Order { provider }).await?;
+        let order = host.query(model_contract::ask::Order { provider }).await?;
         accounts.extend(in_order(same.to_vec(), &order));
     }
     let orders = match me {
@@ -587,9 +597,9 @@ pub(crate) async fn held(host: Host, me: Option<u64>) -> Result<Held, Error> {
     })
 }
 
-async fn limits(host: &Host) -> Result<BTreeMap<(String, String), model::Limit>, Error> {
+async fn limits(host: &Host) -> Result<BTreeMap<(String, String), model_contract::Limit>, Error> {
     let rows = host
-        .query_all(|after| model::ask::Limits { page: page(after) })
+        .query_all(|after| model_contract::ask::Limits { page: page(after) })
         .await?;
     let named = rows
         .into_iter()
@@ -601,14 +611,14 @@ fn said(error: Error) -> String {
     design::sentence(&error)
 }
 
-async fn submitted(host: &Host, op: model::Op) -> Result<(), String> {
-    applied(host.ask::<Submit<model::Model>>(op).await).map(drop)
+async fn submitted(host: &Host, op: model_contract::Op) -> Result<(), String> {
+    applied(host.ask::<Submit<model_contract::Contract>>(op).await).map(drop)
 }
 
 async fn begun(host: &Host, chosen: Chosen, to: To) -> Result<Login, String> {
     let drawn = host.ask::<HostRandom>(DRAWN as u32).await.map_err(said)?;
     let begun = Begun::new(&drawn)?;
-    let asked = model::ask::SignIn {
+    let asked = model_contract::ask::SignIn {
         provider: chosen.provider.clone(),
         way: chosen.way.clone(),
         challenge: begun.challenge(),
@@ -629,12 +639,12 @@ async fn made(
     host: &Host,
     given: &Given,
     to: &To,
-) -> Result<(String, model::Kind, Vec<u8>), String> {
+) -> Result<(String, model_contract::Kind, Vec<u8>), String> {
     let drawn = host.ask::<HostRandom>(SEALING as u32).await.map_err(said)?;
-    let body = model::sign_in::request(&to.program, &to.node, given, &drawn)?;
+    let body = model_contract::sign_in::request(&to.program, &to.node, given, &drawn)?;
     let call = LaneCall {
         node: to.node.clone(),
-        lane: model::sign_in::lane(&to.program),
+        lane: model_contract::sign_in::lane(&to.program),
         meta: Vec::new(),
         body,
     };
@@ -655,7 +665,7 @@ pub(crate) async fn sent(host: Host, step: Box<Step>) -> Result<Option<Login>, S
             let (base, kind, sealed) = made(&host, &given, &to).await?;
             let (node, name) = (to.node, to.name);
             let op = match label {
-                Some(label) => model::Op::Register {
+                Some(label) => model_contract::Op::Register {
                     node,
                     name,
                     base,
@@ -663,7 +673,7 @@ pub(crate) async fn sent(host: Host, step: Box<Step>) -> Result<Option<Login>, S
                     sealed,
                     label,
                 },
-                None => model::Op::Add {
+                None => model_contract::Op::Add {
                     node,
                     name,
                     base,

@@ -16,7 +16,7 @@ use crate::Forge;
 use crate::id;
 use crate::state::{ChangeForm, Menu, Sheet, change_key};
 use crate::words::{self, ref_label};
-use forge::Reply;
+use forge_contract::Reply;
 
 const CHIP_CROSS: Rems = design::rem(14.);
 
@@ -262,7 +262,7 @@ pub(super) fn reviewers_sheet(
         caption: None,
         skip: &skip,
     };
-    let add = |forge: &mut Forge, person: forge::Principal, cx: &mut Context<Forge>| {
+    let add = |forge: &mut Forge, person: forge_contract::Principal, cx: &mut Context<Forge>| {
         if let Some(form) = forge.change_form_mut() {
             form.reviewers.push(person);
         }

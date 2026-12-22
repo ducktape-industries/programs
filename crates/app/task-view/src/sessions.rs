@@ -1,7 +1,7 @@
 //! The sessions of the opened task: each agent conversation bound to its seat (harness BoundHere)
 //! or linked to it by its harness link (StandingOf), how it stands, and what a working one's turn
 //! is doing (WorkingTurns); each read stands, so harness answers again as they move.
-use harness::{ActivityState, Asking, BoundConversation, PageRequest, WorkingTurn};
+use harness_contract::{ActivityState, Asking, BoundConversation, PageRequest, WorkingTurn};
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Live};
@@ -85,15 +85,15 @@ impl Standing {
     }
 }
 
-fn here_ask(task: u32) -> harness::ask::BoundHere {
-    harness::ask::BoundHere {
-        at: conversations::Address::in_thread(::task::resource(task), None),
+fn here_ask(task: u32) -> harness_contract::ask::BoundHere {
+    harness_contract::ask::BoundHere {
+        at: conversations_contract::Address::in_thread(::task_contract::resource(task), None),
         page: PageRequest::first(PAGE),
     }
 }
 
-fn linked_ask(conversations: Vec<u64>) -> harness::ask::StandingOf {
-    harness::ask::StandingOf {
+fn linked_ask(conversations: Vec<u64>) -> harness_contract::ask::StandingOf {
+    harness_contract::ask::StandingOf {
         conversations,
         page: PageRequest::first(PAGE),
     }

@@ -2,7 +2,7 @@
 //! everyone or, a direct room, for its two seats alone, and the rooms made before are registered a
 //! page at a time.
 use ::program::{Error, ExecCtx, QueryCtx};
-use hierarchy::{Op, Registration};
+use hierarchy_contract::{Op, Registration};
 
 use crate::state::{CHANNELS, MEMBERS};
 use crate::{PageRequest, Principal, is_direct};
@@ -32,7 +32,7 @@ fn tell(ctx: &ExecCtx, resources: Vec<Registration>) {
     if resources.is_empty() {
         return;
     }
-    hierarchy::tell_the_workspace(ctx, &Op::Register { resources });
+    hierarchy_contract::tell_the_workspace(ctx, &Op::Register { resources });
 }
 
 pub(crate) fn made(ctx: &ExecCtx, room: &str) -> Result<(), Error> {
@@ -49,7 +49,7 @@ pub(crate) fn register_existing(ctx: &ExecCtx, list: PageRequest) -> Result<(), 
     }
     tell(ctx, resources);
     if walked.next.is_none() {
-        hierarchy::tell_the_workspace(ctx, &Op::RegistersAll);
+        hierarchy_contract::tell_the_workspace(ctx, &Op::RegistersAll);
     }
     ctx.set_return_data(abi::encode(&walked.next));
     Ok(())

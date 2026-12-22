@@ -42,7 +42,7 @@ place through its own `Place`: a chat room's timeline by its channel id, any oth
 and its conversations root key; a `/` place that names no conversations place is refused.
 Every place is keyed under the name conversations keeps its program's conversations under
 (conversations `KeptAs`), not the name the program runs under now, save chat, keyed by its
-contract's id (`chat::PROGRAM`): `place_names` turns each place a conversations reply, an op or a
+contract's id (`chat_contract::PROGRAM`): `place_names` turns each place a conversations reply, an op or a
 tool write names into that name where it enters harness, so a binding, an owed answer or a wait
 made before a program's rename still matches what is heard after it. A change to how
 `place_names` spells a key moves the rows kept under the old spelling in the same change:
@@ -430,7 +430,7 @@ whoever wrote it (a user of a linked network too, named `name@link (account N)`)
 gives the message's text from its blocks, each link as Markdown `[text](url)`, as the chat read
 tools, search snippets and a repass brief give it too, and the model answers each where it came
 from), when identity says the agent hears its
-author (`identity::Query::Hears`: its manager always, anyone else as its `Answers`
+author (`identity_contract::Query::Hears`: its manager always, anyone else as its `Answers`
 allows, a user of a linked network included, being an account identity issued them).
 A notice whose `link` names a message the agent may read gives that message's text after its
 own, with its author and place, so an agent told of a post hears what it says.
@@ -451,7 +451,7 @@ A place is a chat channel, a thread there, or any other resource's conversation
 (`Place::Resource { resource, root }`, one thread of it when root is given), or the
 conversation at a part of one, such as a page's block (`Place::Part { at, root }`, `at` the
 part's address); a chat room named as a resource is its channel. A room's key is chat's place
-for its address (`chat::place`): a channel's id, or `/` and the place's root key, so a part is
+for its address (`chat_contract::place`): a channel's id, or `/` and the place's root key, so a part is
 heard, read and answered at that part. What an agent hears (a message, a reaction to its own message, the message a notice
 names, or another program relating it to one of its objects) is kept as `Body::Heard`, a typed
 envelope read when it is heard: who (`from=<name>/<account>`), the client it was signed from,
@@ -789,7 +789,7 @@ harness; not its configuration file, which harness-view proposes at
 the guard to a policy of theirs with those writers (`write`:
 its owner alone, its owner and the accounts and programs listed, or anyone, and none
 clears it); where a program fills the access role it sets the path's list there too
-(`access::Op::Set`), since that program judges the write as well. A call whose thread closed, or whose agent no longer runs here (its script
+(`access_contract::Op::Set`), since that program judges the write as well. A call whose thread closed, or whose agent no longer runs here (its script
 was taken back, or it is not active), does not run. `files_history`, `files_list` and
 `files_find` each answer one page: `limit` (at least 1) chooses its number of snapshots
 or entries, 20 when omitted or null, and `cursor` takes the previous answer's `next` to
@@ -966,7 +966,7 @@ meta: the text, or the content of the file a files path names) reach a conversat
 one input ahead of the first message it hears from the room, and again once they or the
 file change, or once the conversation is summarized; a message the agent's choice for
 the room drops brings none. The network's context (`SetContext { root }`: the validators' vote, or
-an account holding harness's name in programs, `programs::Query::Owner`) is the files folder whose
+an account holding harness's name in programs, `programs_contract::Query::Owner`) is the files folder whose
 `context.toml` lists `[[section]]`s, each a `name` with a `file` (its text) or a `folder` (an
 entry per agent, `<account>.md`; an agent whose identity standing isn't active, suspended or
 retired, is left out until it is resumed). Each new turn reads the folder's tree and each entry's
@@ -1032,7 +1032,7 @@ Each table harness keeps is named in its `TABLES`, so schema-diff marks a varian
 kept row's type `!` before code that drops it ships.
 
 Native `files_write` writes in place, without a booked run or any node's preparation. In the
-block that runs the call, harness cuts the content the call carries into `files::CHUNK_SIZE`
+block that runs the call, harness cuts the content the call carries into `files_contract::CHUNK_SIZE`
 chunks and puts each as a `chunk` blob (as `files_edit` does), then commits as the original
 agent with the base, mode and meta it read, followed by the optional write list. Every node
 applying the block makes the same chunks from the same bytes, so they need no delivery or
@@ -1043,7 +1043,7 @@ Native `image_generate` asks a model as harness itself, as Revise does. The run 
 the call selects an image-drawing provider (`provider` when given; else the calling conversation's
 provider if `ducktape-industries/model` `AvailabilityFor { capability: Image }` has an available
 image-capable account, else the first available image-drawing provider in `Provider::ALL`), asks
-that provider's pool via `model::Op::RequestFor { capability: Image, .. }` for its models
+that provider's pool via `halo_extension_model_contract::Op::RequestFor { capability: Image, .. }` for its models
 (`GET /models`), resolves the turn model through `model_wire::adapt::image_turn_model`, and sends
 one turn carrying model-wire's `ImageGeneration`, delivered whole (`Run::Model`).
 `Provider::draws_with` and `Provider::default_image_model` own each provider's credential-level

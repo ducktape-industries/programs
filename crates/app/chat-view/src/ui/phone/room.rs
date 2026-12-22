@@ -118,7 +118,7 @@ fn caption(chat: &Chat, room: &Room) -> Option<String> {
 
 fn info(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let glyph = design::icon("info", ladder.icon);
-    let label = match chat::is_direct(&chat.room_id()) {
+    let label = match chat_contract::is_direct(&chat.room_id()) {
         true => words::CONVERSATION_DETAILS,
         false => words::CHANNEL_DETAILS,
     };

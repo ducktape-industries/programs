@@ -5,7 +5,7 @@ use crate::{Change, Entry, Holder, Op, PageRequest, Query, Scheduled};
 const AT: u64 = 300_000;
 
 fn chat() -> String {
-    "chat".into()
+    "ducktape-industries/chat".into()
 }
 
 fn set_chat() -> Scheduled {

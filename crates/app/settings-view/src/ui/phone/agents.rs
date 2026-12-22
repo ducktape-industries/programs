@@ -10,7 +10,7 @@
 //! through its submit (`submit_create_agent`, `submit_agent_key`,
 //! `submit_rename_agent`, `set_standing`, `pick_ownership`,
 //! `submit_listed_person`, `remove_listed_person`).
-use identity::{Ownership, Party, Standing};
+use identity_contract::{Ownership, Party, Standing};
 use view::design::{Kind as ButtonKind, Ladder, SHEET_INSET};
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -276,7 +276,7 @@ fn actions(
     let answers =
         cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.open_answers(number, cx));
     let revoke = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
-        v.set_standing(identity::Op::Revoke { account: number }, cx)
+        v.set_standing(identity_contract::Op::Revoke { account: number }, cx)
     });
     let change = view.reads_files.then(|| {
         let pressed =

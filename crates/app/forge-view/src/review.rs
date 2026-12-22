@@ -3,7 +3,7 @@
 use view::prelude::*;
 
 use crate::state::{Forge, PendingComment, ReviewRefusal, ReviewSession, change_key};
-use forge::{Op, ReviewDraft, Verdict};
+use forge_contract::{Op, ReviewDraft, Verdict};
 
 impl Forge {
     pub(crate) fn start_review(&mut self, cx: &mut Context<Self>) {

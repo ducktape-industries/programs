@@ -2,7 +2,7 @@
 //! the head, the edits apply in order, and the new text commits on the base, so a file changed
 //! since the base is refused stale, never overwritten. The file keeps its mode and meta.
 use ::program::{Error, ExecCtx, invalid, not_found};
-use files::{Change, EntryInfo, Node};
+use files_contract::{Change, EntryInfo, Node};
 use serde::Deserialize;
 use serde_json::{Value, json};
 

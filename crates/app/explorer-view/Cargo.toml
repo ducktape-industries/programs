@@ -18,17 +18,12 @@ view = { path = "../../sdk/view" }
 vote-view = { path = "../../sdk/vote-view" }
 # mints the `duck://<chain>/explorer/…` link a page copies
 ducklink = { path = "../../sdk/ducklink" }
-# The system programs the explorer asks: accounts, validators, the roster.
-# An op is described by its own program through `program.describe`, not
-# by a program crate linked here.
-identity = { path = "../../system/identity" }
-programs = { path = "../../system/programs" }
-activity = { path = "../activity" }
-valset = { path = "../../system/valset" }
+identity-contract = { path = "../../system/identity/contract" }
+programs-contract = { path = "../../system/programs/contract" }
+activity-contract = { path = "../activity/contract" }
+valset-contract = { path = "../../system/valset/contract" }
 serde.workspace = true
-# the reader's DM room with an account (`chat::dm_channel_id`), the
-# `duck://<chain>/chat/<room>` link Open DM opens, as members-view mints it
-chat = { path = "../chat" }
+chat-contract = { path = "../chat/contract" }
 # an op typed or linked in: JSON read by the program's own schema (its
 # code's `ducktape.schema` section), or its bytes as hex or base64
 borsh-json = { path = "../../lib/borsh-json" }
@@ -39,8 +34,13 @@ base64.workspace = true
 # What a test needs to play the node: the borsh replies the program would
 # write, and the envelope the host method would open.
 [dev-dependencies]
+identity = { path = "../../system/identity" }
+programs = { path = "../../system/programs" }
+activity = { path = "../activity" }
+valset = { path = "../../system/valset" }
+chat = { path = "../chat" }
 # `examples/live.rs`: the view in the real app over the fake node
-view = { path = "../../sdk/view", features = ["rig"] }
+rig = { path = "../../sdk/rig" }
 # the ops a test posts, and the describe functions its host answers with,
 # as the modules in those programs' code would
 blobs = { path = "../../system/blobs" }

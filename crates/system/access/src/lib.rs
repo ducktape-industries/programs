@@ -8,10 +8,8 @@ mod rules;
 mod tests;
 
 use ::program::ProgramId;
-
 pub use access_contract::*;
 pub use program::Access;
-pub use store::{PageRequest, PageResponse};
 
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
@@ -87,12 +85,4 @@ fn listed(list: Option<&Ownership>) -> describe::Value {
                 .collect(),
         ),
     }
-}
-
-#[test]
-fn op_variants_only_append() {
-    assert_eq!(
-        describe::variants::<Op>(),
-        ["-", "Set", "Move", "Migrate", "Index", "SetReaders"]
-    );
 }

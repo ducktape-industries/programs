@@ -11,10 +11,10 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 abi.workspace = true
 view = { path = "../../sdk/view" }
-ownership = { path = "../../system/ownership" }
+ownership-contract = { path = "../../system/ownership/contract" }
 policy-view = { path = "../../sdk/policy-view" }
-identity = { path = "../../system/identity" }
-valset = { path = "../../system/valset" }
+identity-contract = { path = "../../system/identity/contract" }
+valset-contract = { path = "../../system/valset/contract" }
 # mints the `duck://<chain>/harness/...` links an agent's row opens
 ducklink = { path = "../../sdk/ducklink" }
 serde.workspace = true
@@ -23,8 +23,11 @@ serde.workspace = true
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }
 
 [dev-dependencies]
+ownership = { path = "../../system/ownership" }
+identity = { path = "../../system/identity" }
+valset = { path = "../../system/valset" }
 # `examples/live.rs`: the view in the real app over the fake node
-view = { path = "../../sdk/view", features = ["rig"] }
+rig = { path = "../../sdk/rig" }
 # the screen export writes the fixtures as JSON
 serde_json.workspace = true
 # the programs role a test answers harness's name from

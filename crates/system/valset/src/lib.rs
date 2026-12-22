@@ -9,9 +9,6 @@ mod schedule;
 mod tests;
 
 pub use program::Valset;
-
-pub use store::{PageRequest, PageResponse};
-
 pub use valset_contract::*;
 
 /// The ask another program makes of valset, at the program genesis bound to
@@ -115,20 +112,14 @@ fn queries_word(policy: QueryPolicy) -> &'static str {
 fn described_op(role: &str, op: &[u8]) -> (String, Vec<describe::Field>) {
     use describe::{Value, field};
     let described = match role {
-        abi::role::PROGRAMS => abi::decode(op).ok().map(|op| programs::describe(&op)),
-        abi::role::HALO => abi::decode(op).ok().map(|op| halo::describe(&op)),
+        abi::role::PROGRAMS => abi::decode(op)
+            .ok()
+            .map(|op| programs_contract::describe(&op)),
+        abi::role::HALO => abi::decode(op).ok().map(|op| halo_contract::describe(&op)),
         _ => None,
     };
     match described {
         Some(described) => (described.title, described.fields),
         None => (role.to_owned(), vec![field("op", Value::bytes(op))]),
     }
-}
-
-#[test]
-fn op_variants_only_append() {
-    assert_eq!(
-        describe::variants::<Op>(),
-        ["Enroll", "Leave", "Vote", "SetHalo", "ClearHalo", "Declare"]
-    );
 }

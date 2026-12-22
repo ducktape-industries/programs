@@ -31,9 +31,8 @@ Programs that let their
 name's holder set something ask `by_the_vote_or_the_names_holder`, and one that lets the holder
 of another name act for it (release publishing a program's code) asks `by_the_vote_or_the_holder_of`,
 and one that changes another name as its own account (release's auto Set) first asks `holder_lists`
-whether that name's holder lists it, since a Set from any other account is refused. The types, rules and
-`Programs` program are a library a view links as it is; the wasm is built from the
-crate's `program/` and `describe/` crates.
+whether that name's holder lists it, since a Set from any other account is refused. Both checks and the types are `programs-contract`, which whatever
+speaks to this program links; the wasm is built from the crate's `program/` and `describe/` crates.
 
 `Query::Sections { page }` lists running programs' code ids and custom-section
 layouts at the query height. Its `PageResponse` is bounded by default and
@@ -75,15 +74,16 @@ make new-program NAME=poll
 writes `crates/app/<NAME>/` (here `poll`) in valset's shape, adds its line to
 `crates/sdk/founding/Cargo.toml` (founding links every program to read its
 schema) and prints what to do next. Nothing else lists it: the workspace
-(`crates/app/*` and its two wasm crates), the Makefile's `PROGRAMS` and
+(`crates/app/*`, its contract and its two wasm crates), the Makefile's `PROGRAMS` and
 founding's lists and schema table each find a crate under `crates/system` or
 `crates/app` by the `program/` and `describe/` crates in its folder. The files,
 in reading order:
 
 | File | What |
 |---|---|
-| `src/lib.rs` | the types on the wire (`Op`, `Query`, `Reply`, the rows they carry), `PROGRAM` and `describe()` |
-| `src/program.rs` | `pub struct Poll; impl program::Program for Poll` (`NAME`, `Op`, `Query`, `Reply`: what the program is to a view, which names it `Query<poll::Poll>`) and `impl program::Program for Poll`: one match over every op, one over every query, `access` and `resource` (what each op needs of the access program and who owns a key, section 5), `reply` if it emits with a reply wanted |
+| `contract/src/lib.rs` | `poll-contract`, all that whatever speaks to the program links: the types on the wire (`Op`, `Query`, `Reply`, the rows they carry), `PROGRAM`, and `pub struct Contract; impl program::Interface for Contract` (`NAME`, `Op`, `Query`, `Reply`), which a view names the program by (`Query<poll_contract::Contract>`) |
+| `src/lib.rs` | `describe()`, and the contract's types again under the program's own name |
+| `src/program.rs` | `pub struct Poll; impl program::Program for Poll`: one match over every op, one over every query, `access` and `resource` (what each op needs of the access program and who owns a key, section 5), `reply` if it emits with a reply wanted |
 | `src/rules.rs` | the tables (`store`), and what each op checks and writes |
 | `src/tests.rs` | the program natively over `MockHost` (add a `MockChain` test once it talks to another program) |
 | `program/src/lib.rs` | `poll-program`, the program's wasm: its one line, `program::export!(poll::Poll);` |
@@ -93,9 +93,12 @@ Each wasm the program ships is a crate of its own beside the `poll` crate:
 
 - `program/` (`poll-program`) is the program's code, a cdylib holding the two
   wasm exports (`program::export!`). The `poll` crate is a plain library: the
-  types, the rules and the `Poll` type, which a view and another program link
-  as it is, with no host import and no export, and over which a native test
-  runs the real `execute` and `query`.
+  rules and the `Poll` type, over which a native test runs the real `execute`
+  and `query`. A view and another program link `poll-contract` alone, so a
+  network may run another program that honours it in poll's place, and a
+  change to poll's rules rebuilds nothing that speaks to it. founding's build
+  script refuses any other crate that links a program's code outside
+  `[dev-dependencies]`, and a program with no contract crate.
 - `describe/` (`poll-describe`) is the `ducktape.describe` module: the
   `describe` export alone, no program, no imports (section 7).
 - `warning/` (`poll-warning`) is the `ducktape.warning` module, for a program
@@ -103,14 +106,14 @@ Each wasm the program ships is a crate of its own beside the `poll` crate:
   (section 7).
 
 The exports are global symbols and a wasm crate has one `export!`, so they sit
-in a crate no other crate links: forge links chat, poll links chat, and each
-gets chat's types only. `make wasm-programs` builds every program's two wasm
+in a crate no other crate links. `make wasm-programs` builds every program's two wasm
 crates in one cargo invocation, so the libraries they share build once.
 
 ## 2. Op, Query, Reply
 
-All three are borsh enums in `lib.rs`; the same types a view and a sibling
-program link. A write is an `Op`, a read a `Query` answered by a `Reply`.
+All three are borsh enums in `contract/src/lib.rs`; the same types a view and a sibling
+program link. A pure function a caller needs to read them right sits there too; what checks an op
+or writes a row stays with the program. A write is an `Op`, a read a `Query` answered by a `Reply`.
 
 ```rust
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -121,7 +124,7 @@ pub enum Op {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Ask)]
-#[ask(Poll)]
+#[ask(Contract)]
 pub enum Query {
     #[ask(Reply::Poll(Option<PollRow>))]
     Poll { poll_id: String },
@@ -200,7 +203,11 @@ With typed dispatch the contract's `#[answers]` selects the reply variant and th
 `program::answers!` binds them so the SDK constructs the wire reply and exports that same binding in `ducktape.answers`.
 Without typed dispatch the description alone does not constrain the handler.
 `example` is a real value of the variant: a path names a fn that makes one, any
-other expression is one, so the compiler checks it. Each is optional; a
+other expression is one, so the compiler checks it. An agent sends it as it
+stands, so it names another program by its whole id, `ducktape-industries/chat`
+and never `chat`; founding's
+`every_example_names_another_program_as_a_founding_runs_it` holds that for
+every program here. Each is optional; a
 variant with no example gets one `borsh_json::example` makes. `impl Program`
 gathers both enums with `fn tools() -> Tools { Tools::of::<Op, Query>() }`
 (`program::tools::Tools`). `make wasm-schemas` (founding's `schemas`) writes
@@ -271,8 +278,8 @@ linked network that asks the records it writes an adapter from (`Record`).
 
 founding's `schemas` also writes `<program>.calls`, packed as the
 `ducktape.calls` section (`pack --calls` for a program built elsewhere):
-each program the crate links (its own crate or its `contract`, read from
-its `Cargo.toml`), by the one role it fills (`catalog.toml` and
+each program whose `contract` the crate or its own contract links (read from
+their `Cargo.toml`s), by the one role it fills (`catalog.toml` and
 `founding.toml`, protocol roles aside) or else by `Program::NAME`, with
 that program's interface at the commit it was built from. release judges an arrived release against
 the code each of those runs (release README).
@@ -357,10 +364,10 @@ leaves out. The programs on its `NOT_YET_DECLARING_TABLES` list are not held
 to it yet; one leaves the list when a change next touches its tables.
 
 **Each query names its reply.** `#[derive(program::Ask)]` with
-`#[ask(Poll)]` (the program) and, on each variant, the reply that answers
-it writes one type per query into `poll::ask`, built like the variant. A
+`#[ask(Contract)]` (the program's contract) and, on each variant, the reply that answers
+it writes one type per query into `poll_contract::ask`, built like the variant. A
 view asks one alone and gets that reply, typed:
-`cx.host().query(poll::ask::Tally { poll_id })` is a `Vec<u64>`, with the
+`cx.host().query(poll_contract::ask::Tally { poll_id })` is a `Vec<u64>`, with the
 same bytes on the wire as `Query::Tally`, and no arm for the replies that
 answer other questions. A reply with named fields is answered as their
 tuple (`#[ask(Reply::Thread { root: Option<Row>, replies: PageResponse<Row> })]`).
@@ -581,13 +588,13 @@ A list is a `program::Ownership`: `Owner` (the owner alone),
 `allows(owner, actor)` decides; `settled(owner)` keeps each party once and
 never the owner, an empty list being `Owner`. The lists live in the access
 program, never in the program whose keys they cover: a key's owner, or the
-program itself, sets one with `access::Op::Set`, and a program never copies
+program itself, sets one with `access_contract::Op::Set`, and a program never copies
 an owner into it. A list holds account numbers and program ids, never
 names, so renaming an account changes nothing it allows. While the
 ownership role is bound beside access, a write to a key a program claims as
 owned needs both: the access list and the key's ownership policy, which with
 no default of its owner's is their "Only me". So a list set with
-`access::Op::Set` alone opens no claimed key; its owner also links the key to
+`access_contract::Op::Set` alone opens no claimed key; its owner also links the key to
 a policy that lets those writers in (`Create` then `Relink`, or a
 `SetDefault` before the key is made), as forge-view's Grant and harness's
 `files_set_list` do. A program that
@@ -704,16 +711,17 @@ for access's own removal (its `Op` is the kernel's).
 whether the channel exists before it opens:
 
 ```rust
-fn room(ctx: &QueryCtx, id: &str) -> Result<Option<chat::ChannelInfo>, Error> {
-    let asked = chat::Query::Channel { channel_id: id.to_owned() };
-    match ctx.query::<chat::Query, chat::Reply>(chat::PROGRAM, &asked)? {
-        chat::Reply::Channel(room) => Ok(room),
-        other => Err(program::unexpected_reply(chat::PROGRAM, "Channel", &other)),
+fn room(ctx: &QueryCtx, id: &str) -> Result<Option<chat_contract::ChannelInfo>, Error> {
+    let asked = chat_contract::Query::Channel { channel_id: id.to_owned() };
+    match ctx.query::<chat_contract::Query, chat_contract::Reply>(chat_contract::PROGRAM, &asked)? {
+        chat_contract::Reply::Channel(room) => Ok(room),
+        other => Err(program::unexpected_reply(chat_contract::PROGRAM, "Channel", &other)),
     }
 }
 ```
 
-Link the sibling's crate (`chat = { path = "../chat" }`) for its types. The sibling's refusal is your `Err`.
+Link the sibling's contract (`chat-contract = { path = "../chat/contract" }`) for its types, and
+the sibling itself under `[dev-dependencies]` where a test seats it. The sibling's refusal is your `Err`.
 
 A halo's placed code asks another way. There `ctx.query` is the halo's proven-row read: its
 request is a `Scan` of the named program's rows, as `store`'s `rows_of` asks it. A program's answer
@@ -784,7 +792,7 @@ harness carries the ops of the agents it runs, so every program judges the
 agent's account alone, never harness's.
 
 A user of a linked network acts here as the account identity issued them
-for the link and their account there (`identity::Op::Foreign`,
+for the link and their account there (`identity_contract::Op::Foreign`,
 `Kind::Foreign { link, account }`). crosspond has identity issue it, or name
 it again, for each packet it takes, and runs the packet's op as it with
 `ctx.emit_raw_as`; identity's `Runs` admits a foreign account only for the
@@ -861,7 +869,7 @@ fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> 
 The message acts as *your* account (identity's `OfProgram`), so the target
 sees `sender: Account(poll's number)` and `origin: Program("poll")`. Chat
 lets a program post under its own `<program>:<name>` ids
-(`chat::namespace::id(PROGRAM, name)`) and nowhere else.
+(`chat_contract::namespace::id(PROGRAM, name)`) and nowhere else.
 
 `ctx.event(bytes)` adds to the call's receipt, for readers of the chain;
 `ctx.set_return_data(bytes)` is the execute's output, which a `Reply::Wanted`
@@ -911,7 +919,7 @@ is an encoded `http::Response`), or a refusal when the node reports a failure
 or the request expires, `wait` blocks after it was made (`DEFAULT_WAIT`, 64,
 for `None`). `Delivery::Events { deliver }` hears a `text/event-stream` reply
 event by event instead ([roles.md](../../../docs/roles.md), the egress row). harness asks
-a model's turn this way: `deliver` is `harness::streamed_as(thread)`, the
+a model's turn this way: `deliver` is `harness_contract::streamed_as(thread)`, the
 encoding of its `Op::Streamed { thread, event }` up to the event, so each
 event arrives as that op. It checks the sender is the program bound to the
 egress role. Egress hands it each `seq` once and in order, and a `seq` back
@@ -1139,7 +1147,7 @@ fields. Take `conformance` as a dev-dependency, implement the role's
 [README](../../../docs/../crates/sdk/conformance/README.md) lists what each role is held
 to.
 
-`cargo test -p poll` runs one program's tests; `make test` everything.
+`cargo test -p poll -p poll-contract` runs one program's tests, its contract's among them; `make test` everything.
 
 ## 9. The edit loop
 
@@ -1151,13 +1159,13 @@ make dev P=poll V=poll-view   # and the view's wasm, gated
 `make dev` rebuilds what cargo finds stale with the fast profile (the
 README's Building), one line per artifact
 (`poll  165,724 B` or `unchanged`), gates a rebuilt view (ABI) and runs the
-native tests of the crates whose test binaries cargo rebuilt. A program
+native tests of the crates whose test binaries cargo rebuilt, the program's contract among them. A program
 that fails to build for wasm32 fails here; the usual cause is a dependency
 that reaches the host or a signing library (`make view-wasm-check` names
 them for the crates a view may link).
 
 `make new-view NAME=poll-view` scaffolds the screen over the program
-(`Query<poll::Poll>`); replace its `count()` with what your `Query` answers before its
+(`Query<poll_contract::Contract>`); replace its `count()` with what your `Query` answers before its
 first `make dev`. Its Cargo.toml says it ships and rides poll
 (`[package.metadata.ducktape]`: `ships = true`, `rides = "poll"`): that is how
 `make wasm-views` finds it and a founding packs it into poll. Where a view's bytes go: `make wasm-why V=poll-view`
@@ -1225,7 +1233,7 @@ any program's.
 A `Set` over a program that runs swaps its code and runs no `init`, so params
 a program needs at every run are read at the run, never kept from `init`: it
 asks the programs role `Program(<its own id>)` and decodes the entry's params,
-as files reads its namespace roots (`files::paths::Roots::read`). A `Set` that
+as files reads its namespace roots (`files_contract::paths::Roots::read`). A `Set` that
 names other params changes them from the next run on.
 
 A program kept in a repository of its own packs the same way, with

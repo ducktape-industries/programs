@@ -1,7 +1,7 @@
 //! The Policies pane, alike on both designs (each passes its ladder): the reader's policies in
 //! words, what new items in each scope use, and the sheets that make, edit, remove and switch a
 //! policy and set a default. It reads the state and writes only through `policies.rs`.
-use ownership::{Party, Policy, PolicyId, Scope};
+use ownership_contract::{Party, Policy, PolicyId, Scope};
 use policy_view::{Holdings, KINDS, PROGRAMS};
 use view::design::{Kind as ButtonKind, Ladder, SHEET_INSET};
 use view::prelude::*;
@@ -228,7 +228,7 @@ fn default_row(
 
 fn name_of(holdings: &Holdings, id: Option<PolicyId>) -> String {
     match id {
-        None => ownership::ONLY_ME.to_owned(),
+        None => ownership_contract::ONLY_ME.to_owned(),
         Some(id) => holdings
             .policy(id)
             .map_or_else(|| format!("#{id}"), |policy| policy.name.clone()),

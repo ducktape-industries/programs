@@ -2040,8 +2040,8 @@ pub(crate) fn adopt_required(
     after: Option<(String, String)>,
     limit: u64,
 ) -> Result<(), Error> {
-    if !ownership::by_itself(ctx)? {
-        programs::by_the_vote_or_the_names_holder(
+    if !identity_contract::by_itself(ctx)? {
+        programs_contract::by_the_vote_or_the_names_holder(
             ctx,
             "moves a repository's required statuses to forge's checks",
         )?;

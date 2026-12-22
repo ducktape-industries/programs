@@ -1,0 +1,59 @@
+//! The `arena` program's contract: the ops it takes, the questions it answers and the rows
+//! it keeps, for whoever speaks to it without its code.
+pub mod game;
+pub mod practice;
+pub mod relays;
+
+use abi::session::Declared;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+
+pub const PROGRAM: &str = "ducktape-industries/arena";
+pub const ROOM: &str = "pulse";
+pub const COURT: &[u8] = b"court/1";
+pub const RUSH: &[u8] = b"rush/1";
+pub const RELAYS: &[u8] = b"relays/1";
+pub const CADENCE: Declared = Declared {
+    tick_micros: 1_000,
+    commit_every: 60,
+};
+
+#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema, program::Described)]
+#[tool_about(
+    "Pulse Arena: a public top-down multiplayer shooter. Open its court once, then join through the arena view. Movement, shots and knockouts run in a live session, never as score submissions."
+)]
+pub enum Op {
+    #[tool_op(
+        description = "Open the public pulse court. Opening again keeps the game in progress."
+    )]
+    Open,
+}
+
+#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema, program::Described)]
+pub enum Query {
+    #[tool_query(
+        description = "Whether the court is closed, awaiting a leader, recovering or ready to join."
+    )]
+    Court,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Court {
+    Closed,
+    Opening,
+    Recovering,
+    Ready,
+}
+
+#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Reply {
+    Court(Court),
+}
+
+pub struct Contract;
+
+impl ::program::Interface for Contract {
+    const NAME: &'static str = PROGRAM;
+    type Op = Op;
+    type Query = Query;
+    type Reply = Reply;
+}

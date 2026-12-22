@@ -16,17 +16,20 @@ pub enum Told {
 }
 
 pub(crate) fn tell(ctx: &ExecCtx, thread: &mut ThreadRow, channel: &str) -> Result<(), Error> {
-    let asked = chat::Query::Channel {
+    let asked = chat_contract::Query::Channel {
         channel_id: channel.to_owned(),
     };
-    let info = match ctx.query(chat::PROGRAM, &asked)? {
-        chat::Reply::Channel(info) => info,
-        other => return Err(unexpected_reply(chat::PROGRAM, "Channel", &other)),
+    let info = match ctx.query(chat_contract::PROGRAM, &asked)? {
+        chat_contract::Reply::Channel(info) => info,
+        other => return Err(unexpected_reply(chat_contract::PROGRAM, "Channel", &other)),
     };
     let Some(info) = info else {
         return Ok(());
     };
-    let rules = info.meta.get(chat::RULES).map(|rules| rules.trim());
+    let rules = info
+        .meta
+        .get(chat_contract::RULES)
+        .map(|rules| rules.trim());
     let now = match rules.filter(|rules| !rules.is_empty()) {
         Some(rules) => Some(told(ctx, rules)?),
         None => None,
@@ -67,22 +70,24 @@ fn told(ctx: &QueryCtx, rules: &str) -> Result<Told, Error> {
     if !rules.starts_with('/') {
         return Ok(text());
     }
-    let asked = files::Query::Stat {
+    let asked = files_contract::Query::Stat {
         path: rules.to_owned(),
         at: None,
     };
-    let entry = match ctx.query(files::PROGRAM, &asked) {
-        Ok(files::Reply::Stat { entry, .. }) => entry,
-        Ok(other) => return Err(unexpected_reply(files::PROGRAM, "Stat", &other)),
+    let entry = match ctx.query(files_contract::PROGRAM, &asked) {
+        Ok(files_contract::Reply::Stat { entry, .. }) => entry,
+        Ok(other) => return Err(unexpected_reply(files_contract::PROGRAM, "Stat", &other)),
         Err(refused) if refused.code == code::INVALID_INPUT => return Ok(text()),
         Err(refused) => return Err(refused),
     };
     Ok(match entry.map(|entry| entry.node) {
-        Some(files::Node::File { file, .. }) => Told::File {
+        Some(files_contract::Node::File { file, .. }) => Told::File {
             path: rules.to_owned(),
             file,
         },
-        Some(files::Node::Dir { .. } | files::Node::Symlink { .. }) | None => text(),
+        Some(files_contract::Node::Dir { .. } | files_contract::Node::Symlink { .. }) | None => {
+            text()
+        }
     })
 }
 

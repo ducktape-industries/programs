@@ -34,8 +34,8 @@ impl Town {
         if self.runtime.resident_watch.is_none() {
             self.runtime.village.resident_updates_error = None;
             let epoch = self.runtime.resident_epoch;
-            use files::tables::{CHANGED, GUARDED, HEAD, TOUCHED};
-            self.runtime.resident_watch = Some(cx.follow_reads::<files::Files>(
+            use files_contract::tables::{CHANGED, GUARDED, HEAD, TOUCHED};
+            self.runtime.resident_watch = Some(cx.follow_reads::<files_contract::Contract>(
                 &[&HEAD, &TOUCHED, &CHANGED, &GUARDED],
                 move |this, item, cx| {
                     if this.runtime.resident_epoch != epoch {

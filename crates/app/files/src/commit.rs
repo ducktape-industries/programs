@@ -356,7 +356,7 @@ fn apply(
             entries.push(entry(&from, DiffKind::Removed));
             entries.push(entry(&to, DiffKind::Added));
             if let Some(checker) = ::program::access_checker(&ctx.env().roles).cloned() {
-                let carried = access::Op::Move {
+                let carried = access_contract::Op::Move {
                     program: crate::PROGRAM.into(),
                     from: join(&from),
                     to: join(&to),

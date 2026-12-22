@@ -301,7 +301,7 @@ fn member_row(
     let kind = match row.manager() {
         // an agent: identity's words name its manager and why it no longer
         // acts
-        Some(_) => identity::view::kind(&row.kind, name_of),
+        Some(_) => view::design::kind(&row.kind, name_of),
         None => row.kind_word(),
     };
     let me = view.me == Some(number);
@@ -690,8 +690,8 @@ fn manages(
         format!("members-manages-{}", agent.number)
     })
     .filter_map(|(id, agent)| {
-        let identity::Kind::Program {
-            category: identity::Category::Agent,
+        let identity_contract::Kind::Program {
+            category: identity_contract::Category::Agent,
             ..
         } = agent.kind
         else {
@@ -776,7 +776,7 @@ fn activity(view: &Members, theme: &Theme, ladder: &Ladder) -> impl IntoElement 
             .enumerate()
             .map(|(index, signed)| {
                 let place = design::grouped(signed.height);
-                let label = ::activity::view::label(
+                let label = ::activity_contract::view::label(
                     &signed.target,
                     signed.applied,
                     &place,

@@ -1,11 +1,11 @@
 //! What the network calls a principal in chat's rooms: a room's title, a direct room's peer, an
-//! agent. The roster itself is [`conversations::view::Names`], shared with every view that names
+//! agent. The roster itself is [`conversations_contract::view::Names`], shared with every view that names
 //! chat principals.
 use std::collections::BTreeMap;
 
-use chat::{Category, Kind, Principal, Standing};
-use conversations::view::Names;
-use identity::{Ownership, Party};
+use chat_contract::{Category, Kind, Principal, Standing};
+use conversations_contract::view::Names;
+use identity_contract::{Ownership, Party};
 
 /// Whether the roster says `principal` is an agent: its face wears the agent tint.
 pub fn agent(names: &Names, principal: &Principal) -> bool {
@@ -47,7 +47,7 @@ pub fn unanswered(
 
 /// The other account of a dm room `mine` is in.
 pub fn dm_peer_of(mine: u64, channel_id: &str) -> Option<u64> {
-    let (a, b) = chat::dm_peers(channel_id)?;
+    let (a, b) = chat_contract::dm_peers(channel_id)?;
     (mine == a).then_some(b).or((mine == b).then_some(a))
 }
 
@@ -57,7 +57,7 @@ pub fn direct_peer_of(names: &Names, mine: u64, channel_id: &str) -> Option<Prin
     if let Some(peer) = dm_peer_of(mine, channel_id) {
         return Some(Principal::Account(peer));
     }
-    let (account, link, theirs) = chat::foreign_dm_peers(channel_id)?;
+    let (account, link, theirs) = chat_contract::foreign_dm_peers(channel_id)?;
     let afar = (account == mine).then(|| names.issued(link, theirs));
     afar.flatten().map(Principal::Account)
 }
@@ -68,7 +68,7 @@ pub(crate) fn room_title(
     room: &str,
     name: Option<&str>,
 ) -> Option<String> {
-    match chat::is_direct(room) {
+    match chat_contract::is_direct(room) {
         true => {
             let (names, mine) = names.zip(mine)?;
             Some(names.member(&direct_peer_of(names, mine, room)?))
@@ -78,7 +78,8 @@ pub(crate) fn room_title(
 }
 
 pub fn direct_of_mine(mine: u64, channel_id: &str) -> bool {
-    let afar = chat::foreign_dm_peers(channel_id).is_some_and(|(account, _, _)| account == mine);
+    let afar =
+        chat_contract::foreign_dm_peers(channel_id).is_some_and(|(account, _, _)| account == mine);
     dm_peer_of(mine, channel_id).is_some() || afar
 }
 
@@ -111,7 +112,7 @@ impl crate::Chat {
         let peer = (self.names.ready())
             .zip(self.my_account())
             .and_then(|(names, me)| Some(names.member(&direct_peer_of(names, me, id)?)));
-        let name = |name: &str| match chat::is_direct(id) {
+        let name = |name: &str| match chat_contract::is_direct(id) {
             true => name.to_owned(),
             false => format!("#{name}"),
         };

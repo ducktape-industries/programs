@@ -60,8 +60,8 @@ export_view!(Hello);
 (`View`, `Loadable`, `Task`, `Host`, `Error`, `TextField`, `Theme`,
 `export_view!`), the `design` module, and the `methods` module whole
 (`HostSession`, `Changes`, `Submit`, `Capability`, `Session`, ...). A
-program's types come from the program's crate, and an explicit import wins
-over the glob (`use forge::Query;`). `View` asks for `Default`, `Serialize`
+program's types come from its contract crate, never the program's own, and an
+explicit import wins over the glob (`use forge_contract::Query;`). `View` asks for `Default`, `Serialize`
 and `Deserialize`, which is why `serde` is a dependency. It builds with
 `cargo build --target wasm32-unknown-unknown`. `crate-type = ["cdylib"]` is
 all a view needs: no crate links a view as a library, and its unit tests
@@ -428,11 +428,11 @@ ways:
 
 ```rust
 // a stream: an item per change, for as long as the view runs
-cx.follow::<Changes<valset::Valset>>((), |view, change, cx| ..).detach();
+cx.follow::<Changes<valset_contract::Contract>>((), |view, change, cx| ..).detach();
 // one question, one answer
 let status = cx.host().ask::<ChainStatus>(()).await?;
 // a question to a program, typed by its reply
-let accounts = cx.host().query(identity::ask::List { page }).await?;
+let accounts = cx.host().query(identity_contract::ask::List { page }).await?;
 // something said, with no answer waited for
 cx.host().notify::<HostBadge>(3);
 ```
@@ -442,14 +442,14 @@ the view; a view that drives a stream itself (`cx.spawn`) asks for the
 stream.
 
 A program's query is asked alone, typed by the reply that answers it:
-`cx.host().query(identity::ask::List { page })` is `program.query` with the
-program's own bytes (`identity::Query::List`), answered with the page of
+`cx.host().query(identity_contract::ask::List { page })` is `program.query` with the
+program's own bytes (`identity_contract::Query::List`), answered with the page of
 accounts and nothing else. A program's `Query` derives `program::Ask`, which
 writes those types into its `ask` module; a reply to another question is
 refused as `unexpected_reply`, so a view has no arm for the others.
 
-A node program is addressed by its own type, the one that implements
-`program::Program` (`methods::Program` here):
+A node program is addressed by its contract crate's `Contract`, the type that
+implements `program::Interface`, so a view links no program's code:
 `Query<P>`, `Submit<P>` and `Changes<P>` are its three methods, and
 `P::NAME` is the target they carry. A `Changes<P>` item is the block's
 `Change`: its height and the keys it wrote; `change.touches::<P, _>(&query)`
@@ -469,9 +469,9 @@ as `Idle`.
 A view hears a program by the questions it asks of it:
 
 ```rust
-let room = chat::ask::Channel { channel_id: String::new() };
-let counts = chat::ask::MemberCounts { channel_ids: Vec::new() };
-cx.follow_reads::<chat::Chat>(&[&room, &counts], |view, change, cx| match change {
+let room = chat_contract::ask::Channel { channel_id: String::new() };
+let counts = chat_contract::ask::MemberCounts { channel_ids: Vec::new() };
+cx.follow_reads::<chat_contract::Contract>(&[&room, &counts], |view, change, cx| match change {
     Ok(change) => view.chat_moved(change.as_ref(), cx),
     Err(refusal) => cx.log_refused("chat's changes", &refusal),
 })

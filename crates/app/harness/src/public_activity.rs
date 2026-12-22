@@ -3,99 +3,20 @@ use crate::state::{
     ACTIVITY_CALLS, ACTIVITY_CHANNELS, ACTIVITY_PLACES, ACTIVITY_TURNS, ARMED, CALL_POSITIONS,
     CALLS, FINAL_ERRORS, POST_PLACES, RETRIES, THREADS,
 };
+pub(crate) use harness_contract::{
+    Activity, ActivityState, ActivityTool, Mark, PostedWork, TurnSoFar, Working, WorkingTurn,
+    marked_row,
+};
+
 use crate::tools::Destination;
 use crate::{
     Asking, CallState, Forming, PageRequest, PageResponse, Partial, Place, Said, ThreadRow,
 };
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+
 use program::{Error, ExecCtx, QueryCtx, corrupt};
+
 use std::collections::BTreeSet;
 use store::KeyCodec;
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Activity {
-    pub conversation: u64,
-    pub agent: u64,
-    pub place: Place,
-    pub state: ActivityState,
-    pub text: String,
-    pub tools: PageResponse<ActivityTool>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum ActivityState {
-    Preparing,
-    Answering,
-    Tools,
-    Waiting,
-    Retrying,
-    Stopped,
-    Held,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct ActivityTool {
-    pub id: String,
-    pub name: String,
-    pub state: CallState,
-}
-
-/// How far a conversation's current turn has got: the tools it has called and what the last one does, in its own words, or its name when it says none.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct TurnSoFar {
-    pub tools: u64,
-    pub latest: String,
-}
-
-/// One conversation's `TurnSoFar`, as `WorkingTurns` answers it.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct WorkingTurn {
-    pub conversation: u64,
-    pub tools: u64,
-    pub latest: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct PostedWork {
-    pub activity: Activity,
-    pub message: Option<String>,
-    pub posting: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Working {
-    pub conversation: u64,
-    pub agent: u64,
-    pub place: Place,
-    pub state: ActivityState,
-    pub text: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Mark {
-    pub conversation: u64,
-    pub agent: u64,
-    pub place: Place,
-    pub state: ActivityState,
-}
-
-impl From<Working> for Mark {
-    fn from(working: Working) -> Mark {
-        let Working {
-            conversation,
-            agent,
-            place,
-            state,
-            text: _,
-        } = working;
-        Mark {
-            conversation,
-            agent,
-            place,
-            state,
-        }
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Text {
@@ -106,7 +27,7 @@ enum Text {
 pub(crate) fn posted(
     ctx: &ExecCtx,
     conversation: u64,
-    row: &conversations::MsgRow,
+    row: &conversations_contract::MsgRow,
 ) -> Result<(), Error> {
     let place = Place::of(crate::rooms::address(row)?, row.thread);
     crate::state::ACTIVITY_POSTS.put(ctx, &(conversation, place.key()), &row.message_id);
@@ -444,7 +365,7 @@ fn part_of(place: &Place) -> Option<String> {
     let Place::Part { at, .. } = place else {
         return None;
     };
-    Some(crate::rooms::of(&::conversations::Address::of(
+    Some(crate::rooms::of(&::conversations_contract::Address::of(
         at.resource.clone(),
     )))
 }
@@ -484,7 +405,7 @@ pub(crate) fn settled(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
     Ok(())
 }
 
-fn state(ctx: &QueryCtx, row: &ThreadRow) -> Result<ActivityState, Error> {
+fn activity_state(ctx: &QueryCtx, row: &ThreadRow) -> Result<ActivityState, Error> {
     if row.closed {
         return Ok(ActivityState::Stopped);
     }
@@ -647,14 +568,15 @@ fn shown(activity: Activity) -> Working {
     }
 }
 
-fn working_room(at: &::conversations::Address) -> String {
-    let timeline = ::conversations::Address::at(at.resource.clone(), at.timeline().to_vec());
+fn working_room(at: &::conversations_contract::Address) -> String {
+    let timeline =
+        ::conversations_contract::Address::at(at.resource.clone(), at.timeline().to_vec());
     crate::rooms::of(&timeline)
 }
 
 pub(crate) fn working(
     ctx: &QueryCtx,
-    at: &::conversations::Address,
+    at: &::conversations_contract::Address,
     asked: &PageRequest,
 ) -> Result<PageResponse<Working>, Error> {
     rows(ctx, at, asked, Text::Read)
@@ -662,7 +584,7 @@ pub(crate) fn working(
 
 pub(crate) fn marks(
     ctx: &QueryCtx,
-    at: &::conversations::Address,
+    at: &::conversations_contract::Address,
     asked: &PageRequest,
 ) -> Result<PageResponse<Mark>, Error> {
     rows(ctx, at, asked, Text::Left)?.try_map(|working| Ok(Mark::from(working)))
@@ -670,7 +592,7 @@ pub(crate) fn marks(
 
 fn rows(
     ctx: &QueryCtx,
-    at: &::conversations::Address,
+    at: &::conversations_contract::Address,
     asked: &PageRequest,
     read: Text,
 ) -> Result<PageResponse<Working>, Error> {
@@ -699,7 +621,7 @@ fn rows(
 
 pub(crate) fn working_of(
     ctx: &QueryCtx,
-    at: &::conversations::Address,
+    at: &::conversations_contract::Address,
     conversations: &[u64],
 ) -> Result<Vec<Working>, Error> {
     of_rows(ctx, at, conversations, Text::Read)
@@ -707,7 +629,7 @@ pub(crate) fn working_of(
 
 pub(crate) fn marks_of(
     ctx: &QueryCtx,
-    at: &::conversations::Address,
+    at: &::conversations_contract::Address,
     conversations: &[u64],
 ) -> Result<Vec<Mark>, Error> {
     let rows = of_rows(ctx, at, conversations, Text::Left)?;
@@ -716,7 +638,7 @@ pub(crate) fn marks_of(
 
 fn of_rows(
     ctx: &QueryCtx,
-    at: &::conversations::Address,
+    at: &::conversations_contract::Address,
     conversations: &[u64],
     read: Text,
 ) -> Result<Vec<Working>, Error> {
@@ -745,7 +667,7 @@ pub struct MarksWritten {
 
 pub fn marks_written<'a>(
     keys: impl IntoIterator<Item = &'a Vec<u8>>,
-    at: &::conversations::Address,
+    at: &::conversations_contract::Address,
 ) -> MarksWritten {
     let placed = ACTIVITY_PLACES.key(&working_room(at));
     let held = crate::state::HELD_MARKS.key(&working_room(at));
@@ -765,68 +687,9 @@ pub fn marks_written<'a>(
     written
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct PartsWritten {
-    pub placed: Vec<(::conversations::Address, u64)>,
-    pub own: BTreeSet<u64>,
-    pub bound: bool,
-}
-
-pub fn marks_in_parts_written<'a>(
-    keys: impl IntoIterator<Item = &'a Vec<u8>>,
-    resource: &::conversations::Resource,
-) -> PartsWritten {
-    let whole = crate::rooms::of(&::conversations::Address::of(resource.clone()));
-    let placed = crate::state::ACTIVITY_PARTS.key(&whole);
-    let held = crate::state::HELD_PARTS.key(&whole);
-    let bound = crate::state::BOUND.key(&());
-    let mut written = PartsWritten::default();
-    for key in keys {
-        let at_part =
-            (key.strip_prefix(placed.as_slice())).or_else(|| key.strip_prefix(held.as_slice()));
-        if let Some(mut rest) = at_part {
-            let row = <(String, u64)>::decode_key(&mut rest);
-            let at = row.and_then(|(part, conversation)| {
-                Some((crate::rooms::address_of(&part).ok()?, conversation))
-            });
-            written.placed.extend(at);
-        } else if let Some(conversation) = marked_row(key) {
-            written.own.insert(conversation);
-        } else if key.starts_with(&bound) {
-            written.bound = true;
-        }
-    }
-    written
-}
-
-fn marked_row(key: &[u8]) -> Option<u64> {
-    let moved = crate::state::written(key).filter(|written| {
-        !matches!(
-            written,
-            crate::state::Written::Partial(_)
-                | crate::state::Written::Kept(_)
-                | crate::state::Written::Frame { .. }
-        )
-    });
-    if let Some(thread) = moved.and_then(|written| written.thread()) {
-        return Some(thread);
-    }
-    let own = [
-        crate::state::ACTIVITY_ORIGINS.key(&()),
-        crate::state::HELD_ROOMS.key(&()),
-        ACTIVITY_CALLS.key(&()),
-        CALL_POSITIONS.key(&()),
-        RETRIES.key(&()),
-        crate::state::ALSO.key(&()),
-        POST_PLACES.key(&()),
-    ];
-    let mut rest = (own.iter()).find_map(|table| key.strip_prefix(table.as_slice()))?;
-    u64::decode_key(&mut rest)
-}
-
 pub(crate) fn working_in_parts(
     ctx: &QueryCtx,
-    resource: &::conversations::Resource,
+    resource: &::conversations_contract::Resource,
     asked: &PageRequest,
 ) -> Result<PageResponse<Working>, Error> {
     parts_rows(ctx, resource, asked, Text::Read)
@@ -834,7 +697,7 @@ pub(crate) fn working_in_parts(
 
 pub(crate) fn marks_in_parts(
     ctx: &QueryCtx,
-    resource: &::conversations::Resource,
+    resource: &::conversations_contract::Resource,
     asked: &PageRequest,
 ) -> Result<PageResponse<Mark>, Error> {
     parts_rows(ctx, resource, asked, Text::Left)?.try_map(|working| Ok(Mark::from(working)))
@@ -842,11 +705,11 @@ pub(crate) fn marks_in_parts(
 
 fn parts_rows(
     ctx: &QueryCtx,
-    resource: &::conversations::Resource,
+    resource: &::conversations_contract::Resource,
     asked: &PageRequest,
     read: Text,
 ) -> Result<PageResponse<Working>, Error> {
-    let whole = crate::rooms::of(&::conversations::Address::of(resource.clone()));
+    let whole = crate::rooms::of(&::conversations_contract::Address::of(resource.clone()));
     let scope = PageRequest::scope_of(&("working-in-parts", &whole));
     let cursor = asked.open(&scope)?;
     let listing = page(asked).listing(ctx, scope)?;
@@ -921,7 +784,7 @@ fn projected(
     if !visible {
         return Ok(None);
     }
-    let mut state = state(ctx, &row)?;
+    let mut state = activity_state(ctx, &row)?;
     let mut text = String::new();
     let asked = PageRequest::first(tool_limit.unwrap_or(PAGE_SIZE));
     let tools = if current {

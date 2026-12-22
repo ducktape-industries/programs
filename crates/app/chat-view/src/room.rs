@@ -2,7 +2,7 @@
 //! what the channel list says the reader has read. Its messages are conversations-view's.
 use crate::heard::Heard;
 use crate::listed::{self, ChannelInfo};
-use chat::{PageRequest, Principal, ask};
+use chat_contract::{PageRequest, Principal, ask};
 use view::prelude::*;
 
 use crate::queries;
@@ -103,7 +103,7 @@ impl Chat {
 
     pub(crate) fn landing_taken(
         &mut self,
-        landed: conversations::frame::Landed,
+        landed: conversations_contract::frame::Landed,
         cx: &mut Context<Self>,
     ) {
         let id = crate::frame::place_of(&landed.at);
@@ -138,7 +138,7 @@ impl Chat {
         let touched = |read: &dyn program::Reads| heard.touches(read);
         let Some(room) = &self.room else { return };
         let id = room.id.clone();
-        let seats = chat::view::members_written(heard.chat_keys(), &id);
+        let seats = chat_contract::view::members_written(heard.chat_keys(), &id);
         let unheld = room.members.ready().is_none();
         let members_whole = heard.chat_missed() || (!seats.is_empty() && unheld);
         if members_whole {
@@ -152,7 +152,7 @@ impl Chat {
         let members_only = self
             .room_info()
             .is_some_and(|info| info.channel.members_only());
-        let group_seats_moved = seats_moved && members_only && !chat::is_direct(&id);
+        let group_seats_moved = seats_moved && members_only && !chat_contract::is_direct(&id);
         if group_seats_moved {
             self.read_seal(id.clone(), cx);
         }
@@ -197,7 +197,7 @@ impl Chat {
         );
     }
 
-    fn read_member(&mut self, principal: chat::Principal, cx: &mut Context<Self>) {
+    fn read_member(&mut self, principal: chat_contract::Principal, cx: &mut Context<Self>) {
         let Some(room) = &self.room else { return };
         let id = room.id.clone();
         let read = cx.host().query(ask::Member {
@@ -268,7 +268,7 @@ impl Chat {
             .room_info()
             .is_some_and(|info| info.channel.members_only());
         let resealed = self.room.as_ref().map(|room| room.id.clone()).filter(|id| {
-            let seals = chat::dm_peers(id).is_some() || members_only;
+            let seals = chat_contract::dm_peers(id).is_some() || members_only;
             seals && crate::sealing::seal_moved(heard, id, &self.stored)
         });
         if let Some(me) = self.my_account()
@@ -296,7 +296,7 @@ impl Chat {
         if browsing_recounted {
             self.load_member_counts(cx);
         }
-        let renamed = conversations::ask::Renamed {
+        let renamed = conversations_contract::ask::Renamed {
             page: PageRequest::every(),
         };
         if heard.touches(&renamed) {
@@ -381,8 +381,8 @@ impl Chat {
         let Heard::Talk(Some(change)) = heard else {
             return;
         };
-        let heads = conversations::view::heads_written(&change.keys, &self.stored);
-        let rooms = (heads.iter()).filter_map(|room| chat::room_of(&room.key()));
+        let heads = conversations_contract::view::heads_written(&change.keys, &self.stored);
+        let rooms = (heads.iter()).filter_map(|room| chat_contract::room_of(&room.key()));
         self.active.extend(rooms.map(|room| (room, change.height)));
     }
 

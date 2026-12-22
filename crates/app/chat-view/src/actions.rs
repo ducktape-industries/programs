@@ -1,6 +1,6 @@
 //! What a press on the room's chrome writes: the channel's details, its members and notices, and
 //! new channels.
-use chat::{Op, PostPolicy, Principal};
+use chat_contract::{Op, PostPolicy, Principal};
 use view::methods::Submitted;
 use view::prelude::*;
 
@@ -303,7 +303,7 @@ impl Chat {
         let created = async move {
             let channel_id = host.ask::<HostId>("channel".into()).await?;
             let op = new_channel(channel_id.clone(), name, members_only, invited);
-            let submitted = host.ask::<Submit<::chat::Chat>>(op).await?;
+            let submitted = host.ask::<Submit<::chat_contract::Contract>>(op).await?;
             Ok::<_, Error>((channel_id, submitted))
         };
         cx.land(created, move |chat, result, cx| {
@@ -359,13 +359,13 @@ fn new_channel(
 }
 
 pub(crate) trait Write {
-    type To: view::methods::Program<Op = Self>;
+    type To: view::methods::Interface<Op = Self>;
 }
 
 impl Write for Op {
-    type To = ::chat::Chat;
+    type To = ::chat_contract::Contract;
 }
 
-impl Write for conversations::Op {
-    type To = ::conversations::Conversations;
+impl Write for conversations_contract::Op {
+    type To = ::conversations_contract::Contract;
 }

@@ -146,16 +146,16 @@ pub enum Warning {
 
 /// Roster rows collected from the public harness queries.
 pub struct AgentRows {
-    pub card: harness::AgentCard,
-    pub sessions: Vec<harness::Session>,
-    pub bound: Vec<harness::ThreadRow>,
+    pub card: harness_contract::AgentCard,
+    pub sessions: Vec<harness_contract::Session>,
+    pub bound: Vec<harness_contract::ThreadRow>,
 }
 
 #[derive(Default)]
 pub struct Rows {
-    pub accounts: Vec<identity::Account>,
+    pub accounts: Vec<identity_contract::Account>,
     pub agents: Vec<AgentRows>,
-    pub offers: Vec<(Vec<u8>, compute::Terms)>,
+    pub offers: Vec<(Vec<u8>, compute_contract::Terms)>,
 }
 
 impl Snapshot {
@@ -164,7 +164,7 @@ impl Snapshot {
         let accounts: BTreeMap<_, _> = rows.accounts.into_iter().map(|a| (a.number, a)).collect();
         snapshot.people = accounts
             .values()
-            .filter(|account| matches!(account.control, identity::Control::User { .. }))
+            .filter(|account| matches!(account.control, identity_contract::Control::User { .. }))
             .map(|account| Person {
                 account: account.number,
                 name: account.card.name.clone(),
@@ -183,14 +183,14 @@ impl Snapshot {
                     .push(Warning::MissingAgentIdentity(number));
                 continue;
             };
-            let identity::Control::Program { life, .. } = &account.control else {
+            let identity_contract::Control::Program { life, .. } = &account.control else {
                 snapshot.warnings.push(Warning::NonAgentIdentity(number));
                 continue;
             };
             let standing = match life {
-                identity::Life::Active { .. } => Standing::Active,
-                identity::Life::Suspended { .. } => Standing::Suspended,
-                identity::Life::Revoked => Standing::Revoked,
+                identity_contract::Life::Active { .. } => Standing::Active,
+                identity_contract::Life::Suspended { .. } => Standing::Suspended,
+                identity_contract::Life::Revoked => Standing::Revoked,
             };
             let agent = agent_of(
                 rows,
@@ -232,7 +232,7 @@ fn agent_of(
     } = rows;
     let setup = card.setup;
     let account = setup.agent;
-    let mut conversations: BTreeMap<u64, harness::Session> = BTreeMap::new();
+    let mut conversations: BTreeMap<u64, harness_contract::Session> = BTreeMap::new();
     for session in sessions {
         let row = &session.row;
         if row.agent != account {
@@ -301,11 +301,11 @@ fn agent_of(
                 bound: bindings.contains(&row.id),
                 last_height: row.last_height,
                 activity: match row.asking {
-                    harness::Asking::Idle => Activity::Idle,
-                    harness::Asking::Learning => Activity::Learning,
-                    harness::Asking::Compacting { .. } => Activity::Compacting,
-                    harness::Asking::Asked { .. } => Activity::Asked,
-                    harness::Asking::Running => Activity::Running,
+                    harness_contract::Asking::Idle => Activity::Idle,
+                    harness_contract::Asking::Learning => Activity::Learning,
+                    harness_contract::Asking::Compacting { .. } => Activity::Compacting,
+                    harness_contract::Asking::Asked { .. } => Activity::Asked,
+                    harness_contract::Asking::Running => Activity::Running,
                 },
             }
         })
@@ -355,34 +355,34 @@ impl fmt::Display for ReadError {
 
 impl std::error::Error for ReadError {}
 
-fn page(after: Option<Vec<u8>>) -> identity::PageRequest {
-    identity::PageRequest {
+fn page(after: Option<Vec<u8>>) -> identity_contract::PageRequest {
+    identity_contract::PageRequest {
         after,
-        ..identity::PageRequest::every()
+        ..identity_contract::PageRequest::every()
     }
 }
 
-async fn accounts(host: &Host) -> Result<Vec<identity::Account>, ReadError> {
-    host.query_all(|after| identity::ask::List { page: page(after) })
+async fn accounts(host: &Host) -> Result<Vec<identity_contract::Account>, ReadError> {
+    host.query_all(|after| identity_contract::ask::List { page: page(after) })
         .await
         .map_err(|e| ReadError::at(ReadSource::Accounts, e))
 }
 
-async fn cards(host: &Host) -> Result<Vec<harness::AgentCard>, ReadError> {
-    host.query_all(|after| harness::ask::Cards { page: page(after) })
+async fn cards(host: &Host) -> Result<Vec<harness_contract::AgentCard>, ReadError> {
+    host.query_all(|after| harness_contract::ask::Cards { page: page(after) })
         .await
         .map_err(|e| ReadError::at(ReadSource::Agents, e))
 }
 
-async fn offers(host: &Host) -> Result<Vec<(Vec<u8>, compute::Terms)>, ReadError> {
+async fn offers(host: &Host) -> Result<Vec<(Vec<u8>, compute_contract::Terms)>, ReadError> {
     let offered = host
-        .query_all(|after| compute::ask::Offers { page: page(after) })
+        .query_all(|after| compute_contract::ask::Offers { page: page(after) })
         .await
         .map_err(|e| ReadError::at(ReadSource::ComputeOffers, e))?;
     let mut ruled = Vec::with_capacity(offered.len());
     for (node, _) in offered {
         let terms = host
-            .query(compute::ask::Terms { node: node.clone() })
+            .query(compute_contract::ask::Terms { node: node.clone() })
             .await
             .map_err(|e| ReadError::at(ReadSource::ComputeOffers, e))?;
         ruled.push((node, terms));
@@ -390,20 +390,23 @@ async fn offers(host: &Host) -> Result<Vec<(Vec<u8>, compute::Terms)>, ReadError
     Ok(ruled)
 }
 
-async fn agents(host: &Host, cards: Vec<harness::AgentCard>) -> Result<Vec<AgentRows>, ReadError> {
+async fn agents(
+    host: &Host,
+    cards: Vec<harness_contract::AgentCard>,
+) -> Result<Vec<AgentRows>, ReadError> {
     futures::stream::iter(cards.into_iter().map(|card| async move {
         let agent = card.setup.agent;
         let sessions = async {
-            host.query_all(|after| harness::ask::Sessions {
+            host.query_all(|after| harness_contract::ask::Sessions {
                 agent,
-                status: Some(harness::SessionStatus::Live),
+                status: Some(harness_contract::SessionStatus::Live),
                 page: page(after),
             })
             .await
             .map_err(|e| ReadError::at(ReadSource::Conversations(agent), e))
         };
         let bound = async {
-            host.query_all(|after| harness::ask::Bound {
+            host.query_all(|after| harness_contract::ask::Bound {
                 agent,
                 page: page(after),
             })

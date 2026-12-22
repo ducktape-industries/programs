@@ -89,7 +89,7 @@ pub fn find() -> Query {
 
 pub fn grep() -> Query {
     Query::Grep {
-        pattern: "release".into(),
+        pattern: "roadmap".into(),
         prefix: "/docs/".into(),
         at: None,
         page: every(),
@@ -98,7 +98,7 @@ pub fn grep() -> Query {
 
 pub fn grep_any() -> Query {
     Query::GrepAny {
-        patterns: vec!["release".into(), "Deploy".into()],
+        patterns: vec!["roadmap".into(), "Deploy".into()],
         fold: Fold::Ascii,
         prefix: "/docs/".into(),
         at: None,
@@ -108,7 +108,7 @@ pub fn grep_any() -> Query {
 
 pub fn grep_files() -> Query {
     Query::GrepFiles {
-        patterns: vec!["release".into(), "Deploy".into()],
+        patterns: vec!["roadmap".into(), "Deploy".into()],
         fold: Fold::Ascii,
         prefix: "/docs/".into(),
         at: None,
@@ -185,7 +185,7 @@ pub(crate) fn find_by_extension() -> Query {
 pub fn migrate() -> Op {
     Op::Migrate {
         height: 300_000,
-        first: Some("harness".into()),
+        first: Some("ducktape-industries/harness".into()),
         last: None,
     }
 }
@@ -331,7 +331,7 @@ pub fn seal_personal() -> Op {
 pub fn seal_program_personal() -> Op {
     Op::SealProgramPersonal {
         path: PRIVATE.into(),
-        program: "sidebar".into(),
+        program: "ducktape-industries/sidebar".into(),
         key: crate::delivery::FolderKey {
             verifier: Vec::new(),
             proof: Vec::new(),
@@ -390,7 +390,7 @@ pub fn changed_since() -> Query {
 pub fn program_personal_of() -> Query {
     Query::ProgramPersonalOf {
         account: 1,
-        program: "sidebar".into(),
+        program: "ducktape-industries/sidebar".into(),
     }
 }
 

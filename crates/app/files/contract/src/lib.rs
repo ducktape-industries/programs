@@ -1,17 +1,17 @@
 //! files' wire: the ops, queries and replies a view and a client speak, the tables a view
 //! follows, and the objects a snapshot is made of.
+pub mod client;
 pub mod delivery;
 mod examples;
 mod objects;
+pub mod paths;
 pub mod sealed;
 pub mod tables;
 
-use std::collections::BTreeMap;
-
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-
 pub use ::program::{AccountNumber, BlobId, Ownership, Party, Principal, code};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use objects::{Access, CHUNK, FILE, FileObj, Piece, SNAPSHOT, SnapshotObj, TREE, Tree};
+use std::collections::BTreeMap;
 pub use store::{PageRequest, PageResponse};
 pub use tables::{PathGuard, guard_key};
 pub use text_reads::grep;
@@ -675,6 +675,7 @@ pub struct Contract;
 
 impl ::program::Interface for Contract {
     const NAME: &'static str = PROGRAM;
+    type Op = Op;
     type Query = Query;
     type Reply = Reply;
 }

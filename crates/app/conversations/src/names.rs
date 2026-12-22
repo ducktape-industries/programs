@@ -2,16 +2,11 @@
 //! written, and a program is named by its current name only where an op, a query, a reply, a
 //! link or an emit crosses into or out of conversations.
 use ::program::{Error, ProgramId, QueryCtx, invalid};
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub(crate) use conversations_contract::Name;
 
+use crate::moved::Moved;
 use crate::state::NAMES;
 use crate::{Address, MsgRow, Op, Query, Reply, Resource};
-
-#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
-pub enum Name {
-    StoredAs(ProgramId),
-    Now(ProgramId),
-}
 
 pub(crate) fn stored(ctx: &QueryCtx, program: &str) -> Result<ProgramId, Error> {
     match NAMES.get(ctx, &program.to_owned())? {
@@ -107,6 +102,27 @@ impl<'a> Names<'a> {
         resources
             .into_iter()
             .try_for_each(|resource| self.resource(resource))
+    }
+
+    pub(crate) fn moved(self, row: &mut Moved) -> Result<(), Error> {
+        match row {
+            Moved::Message { row, .. } => self.key(&mut row.root_key),
+            Moved::Reaction { resource, .. }
+            | Moved::Listener { resource, .. }
+            | Moved::Watcher { resource, .. }
+            | Moved::Notices { resource, .. }
+            | Moved::Saved { resource, .. }
+            | Moved::Epoch { resource, .. }
+            | Moved::Wrap { resource, .. }
+            | Moved::SealedBody { resource, .. }
+            | Moved::SealedReader { resource, .. }
+            | Moved::MlsBody { resource, .. }
+            | Moved::Group { resource, .. }
+            | Moved::DeviceGroup { resource, .. }
+            | Moved::Commit { resource, .. }
+            | Moved::Welcome { resource, .. } => self.resource(resource),
+            Moved::KeyPackage { .. } | Moved::Emoji { .. } => Ok(()),
+        }
     }
 }
 

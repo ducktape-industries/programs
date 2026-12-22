@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use conversations::frame::{Given, SHOWN, Shown};
+use conversations_contract::frame::{Given, SHOWN, Shown};
 use view::methods::{
     FrameAsking, FrameTell, Framing, PartRead, ReadPart, ReadPlace, TellShown, WatchReadParts,
 };
@@ -28,7 +28,7 @@ pub(crate) struct Timeline {
 }
 
 impl Timeline {
-    pub(crate) fn include(&mut self, row: &conversations::MsgRow) {
+    pub(crate) fn include(&mut self, row: &conversations_contract::MsgRow) {
         let root = row.thread.is_none() && row.seq != 0 && !row.deleted;
         if !root {
             return;
@@ -83,7 +83,8 @@ impl Conversation {
         if self.framing.as_ref() == Some(&framing) {
             return;
         }
-        let given = conversations::frame::decode::<Given>(&framing.given).unwrap_or_default();
+        let given =
+            conversations_contract::frame::decode::<Given>(&framing.given).unwrap_or_default();
         self.framed = !framing.given.is_empty() || framing.hears;
         self.frame_layout = framing.layout;
         self.closable = framing.hears && given.close_only;
@@ -182,7 +183,7 @@ impl Conversation {
             return;
         }
         let at = crate::place::address(&window.place);
-        let conversation = conversations::link::path(&at, None).join("/");
+        let conversation = conversations_contract::link::path(&at, None).join("/");
         let keys: Vec<_> = timeline.replies.keys().copied().collect();
         let ask = keys
             .iter()
@@ -259,7 +260,7 @@ impl Conversation {
                 .collect(),
         };
         cx.host().notify::<TellShown>(ReadPlace {
-            conversation: conversations::link::path(&shown.at, None).join("/"),
+            conversation: conversations_contract::link::path(&shown.at, None).join("/"),
             read_to: shown.read_to.unwrap_or_default(),
             threads: shown.threads.clone(),
             since: 0,

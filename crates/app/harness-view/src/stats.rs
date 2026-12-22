@@ -5,7 +5,9 @@ use crate::read::{Rooms, name_rooms, named, page};
 use crate::tokens::{Range, window};
 use crate::usage::{Span, Tab, sums};
 use crate::{Agents, Screen};
-use harness::{AgentUsageStat, FinalError, SessionRow, UsageFacet, UsageStat, UsageSum, Written};
+use harness_contract::{
+    AgentUsageStat, FinalError, SessionRow, UsageFacet, UsageStat, UsageSum, Written,
+};
 use std::collections::BTreeSet;
 use view::prelude::*;
 
@@ -130,7 +132,7 @@ pub(crate) struct State {
 async fn load(host: Host, rooms: Rooms, (from, to): (u64, u64)) -> Result<Stats, Error> {
     let (mut agents, mut complete, mut after) = (Vec::new(), true, None);
     loop {
-        let asked = harness::ask::UsageByAgent {
+        let asked = harness_contract::ask::UsageByAgent {
             from,
             to,
             page: page(after),
@@ -155,7 +157,7 @@ async fn load(host: Host, rooms: Rooms, (from, to): (u64, u64)) -> Result<Stats,
 
 pub(crate) async fn failing_now(host: &Host, rooms: &Rooms) -> Result<Vec<Failing>, Error> {
     let errors = host
-        .query_all(|after| harness::ask::AllFinalErrors { page: page(after) })
+        .query_all(|after| harness_contract::ask::AllFinalErrors { page: page(after) })
         .await?;
     placed(host, rooms, errors).await
 }
@@ -183,7 +185,7 @@ pub(crate) async fn failing_of(
     agent: u64,
 ) -> Result<Vec<Failing>, Error> {
     let errors = host
-        .query_all(|after| harness::ask::FinalErrors {
+        .query_all(|after| harness_contract::ask::FinalErrors {
             agent,
             page: page(after),
         })
@@ -200,7 +202,7 @@ async fn placed(
     let places = match conversations.is_empty() {
         true => Vec::new(),
         false => {
-            host.query_all(|after| harness::ask::ThreadPlaces {
+            host.query_all(|after| harness_contract::ask::ThreadPlaces {
                 conversations: conversations.clone(),
                 page: page(after),
             })

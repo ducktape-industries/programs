@@ -47,7 +47,7 @@ pub(crate) fn note_existing(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
         return Ok(());
     };
     OPENED_NOTED.put(ctx, &JoinWalk::After(next));
-    ownership::again_next_block(ctx, &Op::NoteOpened { limit })
+    scheduler_contract::again_next_block(ctx, &Op::NoteOpened { limit })
 }
 
 pub(crate) fn rooms(
@@ -108,10 +108,12 @@ pub(crate) fn rooms_of(
     if resources.is_empty() {
         return Ok(rooms);
     }
-    let program = conversations::PROGRAM;
-    let asked = conversations::Query::Heads { resources };
-    let heads = match ctx.query::<conversations::Query, conversations::Reply>(program, &asked)? {
-        conversations::Reply::Heads(heads) => heads,
+    let program = conversations_contract::PROGRAM;
+    let asked = conversations_contract::Query::Heads { resources };
+    let heads = match ctx
+        .query::<conversations_contract::Query, conversations_contract::Reply>(program, &asked)?
+    {
+        conversations_contract::Reply::Heads(heads) => heads,
         other => return Err(unexpected_reply(program, "Heads", &other)),
     };
     let heads: BTreeMap<String, u64> = (heads.into_iter())

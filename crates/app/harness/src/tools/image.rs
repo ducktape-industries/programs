@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use ::program::{BlobId, Error, ExecCtx, HashKind, invalid, not_found};
 use abi::role::halo::http::{self, Response};
 use base64::Engine;
-use files::{Change, Content, EntryInfo, Node, Query, Reply};
+use files_contract::{Change, Content, EntryInfo, Node, Query, Reply};
 use identity_contract::AccountNumber;
 use model_wire::adapt::{self, Provider};
 use model_wire::{Block, ImageMask, Message, Offered, ServerTool, Target, UserBlock};
@@ -63,7 +63,7 @@ impl Tool for View {
             len: u64::MAX,
         };
         let Reply::Contents(contents) =
-            crate::readers::query::<Query, Reply>(ctx, seat.agent, files::PROGRAM, &read)?
+            crate::readers::query::<Query, Reply>(ctx, seat.agent, files_contract::PROGRAM, &read)?
         else {
             return Err(invalid("files answered a read with something else"));
         };
@@ -176,16 +176,16 @@ impl Tool for Generate {
         let given = given(ctx, seat.agent, &args)?;
         let provider = choose_provider(ctx, seat, args.provider.as_deref())?;
         let service = provider.word().to_owned();
-        let request = model::Op::RequestFor {
+        let request = model_contract::Op::RequestFor {
             provider: service.clone(),
-            capability: model::Capability::Image,
+            capability: model_contract::Capability::Image,
             head: http::Head {
                 method: http::Method::Get,
                 target: model_wire::LISTED.to_owned(),
                 headers: Vec::new(),
             },
             body: Vec::new(),
-            delivery: model::Delivery::Whole,
+            delivery: model_contract::Delivery::Whole,
         };
         let line = held_for(seat.thread, seat.call);
         let then = move |ctx: &ExecCtx, output: &[u8]| {
@@ -235,16 +235,20 @@ fn choose_provider(ctx: &ExecCtx, seat: &Seat, asked: Option<&str>) -> Result<Pr
 }
 
 fn provider_available(ctx: &ExecCtx, agent: AccountNumber, provider: &str) -> Result<bool, Error> {
-    let ask = model::Query::AvailabilityFor {
+    let ask = model_contract::Query::AvailabilityFor {
         provider: provider.to_owned(),
-        capability: model::Capability::Image,
-        usage: model::UsageCheck::Known,
+        capability: model_contract::Capability::Image,
+        usage: model_contract::UsageCheck::Known,
     };
-    let reply =
-        crate::readers::query::<model::Query, model::Reply>(ctx, agent, model::PROGRAM, &ask)?;
+    let reply = crate::readers::query::<model_contract::Query, model_contract::Reply>(
+        ctx,
+        agent,
+        model_contract::PROGRAM,
+        &ask,
+    )?;
     Ok(matches!(
         reply,
-        model::Reply::AvailabilityFor(model::Availability::Available(count)) if count > 0
+        model_contract::Reply::AvailabilityFor(model_contract::Availability::Available(count)) if count > 0
     ))
 }
 
@@ -340,12 +344,12 @@ fn drawing(
     let turn = serde_json::to_vec(&turn).expect("a turn is JSON");
     let line = [line.as_slice(), b"turn"].concat();
     let part = ctx.blob_put_on(HashKind::Sha256, crate::PART, turn, line)?;
-    let request = model::Op::RequestFor {
+    let request = model_contract::Op::RequestFor {
         provider: service.clone(),
-        capability: model::Capability::Image,
+        capability: model_contract::Capability::Image,
         head: crate::wire::turn_head(Wire::Harness),
         body: vec![part],
-        delivery: model::Delivery::Whole,
+        delivery: model_contract::Delivery::Whole,
     };
     let then = move |ctx: &ExecCtx, output: &[u8]| committed(ctx, output, service, model);
     Ok(Run::Model {
@@ -438,7 +442,7 @@ fn committed(ctx: &ExecCtx, output: &[u8], provider: String, model: String) -> R
         chunks: drawn.chunks,
     };
     let path = format!("{IMAGES}/{}/{name}", day(ctx.env().time));
-    let commit = files::Op::Commit {
+    let commit = files_contract::Op::Commit {
         base: None,
         message: format!("image_generate: {path}"),
         changes: vec![Change::Put {
@@ -449,7 +453,7 @@ fn committed(ctx: &ExecCtx, output: &[u8], provider: String, model: String) -> R
         }],
     };
     let write = super::Write {
-        target: files::PROGRAM.into(),
+        target: files_contract::PROGRAM.into(),
         payload: abi::encode(&commit),
         rollback: false,
     };

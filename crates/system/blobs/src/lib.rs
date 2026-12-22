@@ -7,10 +7,8 @@ mod rules;
 mod tests;
 mod tools;
 
-pub use blob::contract::{Bundle, Custody, Entry, Holding, Op, Query, Released, Reply, quorum};
+pub use blobs_contract::*;
 pub use program::Blobs;
-
-pub const PROGRAM: &str = "blobs";
 
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
@@ -47,12 +45,4 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
     };
     describe::Description { title, fields }
-}
-
-#[test]
-fn op_variants_only_append() {
-    assert_eq!(
-        describe::variants::<Op>(),
-        ["Put", "Receipt", "Taken", "Release", "Index"]
-    );
 }

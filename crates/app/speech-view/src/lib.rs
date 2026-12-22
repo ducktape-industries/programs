@@ -3,11 +3,11 @@
 //! hands over goes to the agent in the call's chat thread, shown live with what it costs.
 use std::collections::{BTreeMap, BTreeSet};
 
-use chat::{PageRequest, Principal};
-use conversations::MsgRow;
+use chat_contract::{PageRequest, Principal};
+use conversations_contract::MsgRow;
 use serde::{Deserialize, Serialize};
-use speech::words::Fragment;
-use speech::{Speech as SpeechProgram, Standing};
+use speech_contract::words::Fragment;
+use speech_contract::{Contract as SpeechProgram, Standing};
 use view::live::{DEFAULT_PRIORITY, Track};
 use view::methods::ChainHeads;
 use view::methods::{
@@ -164,7 +164,7 @@ pub struct Voice {
     #[serde(skip)]
     connection: Option<Task<()>>,
     #[serde(skip)]
-    work: Option<harness::PageResponse<harness::PostedWork>>,
+    work: Option<harness_contract::PageResponse<harness_contract::PostedWork>>,
     #[serde(skip)]
     work_standing: Option<view::Standing>,
     #[serde(skip)]
@@ -259,11 +259,11 @@ pub fn other_of(room: &str, me: u64) -> Option<u64> {
     mine.then_some(other)
 }
 
-pub fn is_agent(profile: &identity::Profile) -> bool {
+pub fn is_agent(profile: &identity_contract::Profile) -> bool {
     matches!(
         profile.kind,
-        identity::Kind::Program {
-            category: identity::Category::Agent,
+        identity_contract::Kind::Program {
+            category: identity_contract::Category::Agent,
             ..
         }
     )
@@ -397,12 +397,12 @@ impl Voice {
         let reading = async move {
             let mut read = Vec::new();
             for number in wanted {
-                let profile = host.query(identity::ask::Profile { number }).await;
+                let profile = host.query(identity_contract::ask::Profile { number }).await;
                 read.push((number, profile));
             }
             Ok::<_, Error>(read)
         };
-        type Read = Vec<(u64, Result<Option<identity::Profile>, Error>)>;
+        type Read = Vec<(u64, Result<Option<identity_contract::Profile>, Error>)>;
         cx.land(reading, |view, read: Result<Read, Error>, cx| {
             for (number, profile) in read.into_iter().flatten() {
                 match profile {
@@ -432,7 +432,7 @@ impl Voice {
             let mut rooms = Vec::new();
             let mut after = None;
             loop {
-                let asked = conversations::ask::PostedIn {
+                let asked = conversations_contract::ask::PostedIn {
                     account: me,
                     page: PageRequest {
                         after,
@@ -443,7 +443,7 @@ impl Voice {
                 rooms.extend(
                     read.items
                         .iter()
-                        .filter_map(|resource| chat::room_of(&resource.key())),
+                        .filter_map(|resource| chat_contract::room_of(&resource.key())),
                 );
                 let Some(next) = read.next else {
                     return Ok(rooms);
@@ -478,7 +478,7 @@ impl Voice {
     }
 
     fn read_spent(&mut self, cx: &mut Context<Self>) {
-        let reading = cx.host().query(speech::ask::Spending);
+        let reading = cx.host().query(speech_contract::ask::Spending);
         cx.land(reading, |view, spent, cx| match spent {
             Ok(spent) => {
                 view.spent = Some(Spent {
@@ -528,14 +528,14 @@ impl Voice {
         };
         let host = cx.host();
         let reading = async move {
-            let asked = chat::ask::Channel {
+            let asked = chat_contract::ask::Channel {
                 channel_id: huddle.channel.clone(),
             };
             let Some(room) = host.query(asked).await? else {
                 return Ok(Some("the huddle's room is gone".to_owned()));
             };
             let principal = Principal::Account(agent);
-            let seats = chat::ask::Seated {
+            let seats = chat_contract::ask::Seated {
                 principal: principal.clone(),
                 channel_ids: vec![huddle.channel],
             };
@@ -633,20 +633,20 @@ impl Voice {
     }
 
     fn hear_chat(&mut self, cx: &mut Context<Self>) {
-        let thread = conversations::ask::Thread {
-            resource: chat::room(""),
+        let thread = conversations_contract::ask::Thread {
+            resource: chat_contract::room(""),
             root_seq: 0,
             viewer: Vec::new(),
             page: PageRequest::every(),
         };
-        let replies = (cx.host()).changes(conversations::Conversations::NAME, &[&thread]);
+        let replies = (cx.host()).changes(conversations_contract::PROGRAM, &[&thread]);
         let feed = cx.follow_items(
             replies,
             |view, change, cx| match change {
                 Ok(change) => {
                     let touched = view.thread_ask().is_some_and(|ask| {
                         change.is_none_or(|change| {
-                            change.touches::<conversations::Conversations, _>(&ask)
+                            change.touches::<conversations_contract::Contract, _>(&ask)
                         })
                     });
                     if touched {
@@ -714,7 +714,7 @@ impl Voice {
         self.timeline = None;
         self.stage = Stage::Offering;
         let call = self.call;
-        let allowing = cx.host().ask::<OpAllow>(chat::PROGRAM.to_owned());
+        let allowing = cx.host().ask::<OpAllow>(chat_contract::PROGRAM.to_owned());
         cx.land(allowing, move |view, allowed, cx| {
             if !view.on(call) {
                 return;
@@ -740,7 +740,9 @@ impl Voice {
             let connection = cx.follow::<VoiceConnect>(open, heard_on(call));
             return self.connected(connection, cx);
         };
-        let asked = cx.host().query(programs::ask::Program(HUDDLE.to_owned()));
+        let asked = cx
+            .host()
+            .query(programs_contract::ask::Program(HUDDLE.to_owned()));
         cx.land(asked, move |view, answered, cx| {
             if !view.on(call) {
                 return;
@@ -825,7 +827,7 @@ impl Voice {
         let host = cx.host();
         let call = self.call;
         let opening = async move {
-            let serving = speech::ask::Serving {
+            let serving = speech_contract::ask::Serving {
                 page: PageRequest::first(1),
             };
             let Some(served) = host.query(serving).await?.items.into_iter().next() else {
@@ -834,12 +836,12 @@ impl Voice {
             let sealing = VoiceSeal {
                 call,
                 node: served.node.clone(),
-                program: speech::PROGRAM.to_owned(),
+                program: speech_contract::PROGRAM.to_owned(),
             };
             let VoiceSealed { offer, to } = host.ask::<VoiceSealOffer>(sealing).await?;
             let random = host.ask::<HostRandom>(8).await?;
             let session = format!("{me}.{}", hex(&random));
-            let open = speech::Op::Open {
+            let open = speech_contract::Op::Open {
                 session: session.clone(),
                 room,
                 with,
@@ -860,7 +862,7 @@ impl Voice {
             Ok(Some(session)) if !view.on(call) => {
                 let close = cx
                     .host()
-                    .ask::<Submit<SpeechProgram>>(speech::Op::Close { session });
+                    .ask::<Submit<SpeechProgram>>(speech_contract::Op::Close { session });
                 cx.land(close, |_, _, _| {}).detach();
             }
             Ok(Some(session)) => {
@@ -916,7 +918,7 @@ impl Voice {
         let seconds = self.talk.billed_ms.div_ceil(1000);
         let billing = cx
             .host()
-            .ask::<Submit<SpeechProgram>>(speech::Op::Bill { session, seconds });
+            .ask::<Submit<SpeechProgram>>(speech_contract::Op::Bill { session, seconds });
         let call = self.call;
         cx.land(billing, move |view, billed, cx| {
             if let Err(refusal) = applied(billed) {
@@ -930,7 +932,7 @@ impl Voice {
         let Some(id) = self.session.clone() else {
             return;
         };
-        let reading = cx.host().query(speech::ask::Session { id });
+        let reading = cx.host().query(speech_contract::ask::Session { id });
         let call = self.call;
         cx.land(reading, move |view, row, cx| match row {
             Ok(Some(row)) => {
@@ -1086,7 +1088,7 @@ impl Voice {
         let request = LivePublish {
             track: LiveTrack {
                 room: huddle.call.clone(),
-                name: huddle::words_track(me),
+                name: huddle_contract::words_track(me),
             },
             mode: LiveMode::Stream,
             priority: DEFAULT_PRIORITY,
@@ -1164,16 +1166,19 @@ impl Voice {
         self.rooting = true;
         let message_id = format!("voice-{session}");
         let thread = self.huddle.as_ref().and_then(|huddle| huddle.thread);
-        let post = conversations::Op::PostText {
-            at: conversations::Address::in_thread(chat::room(&room), thread),
+        let post = conversations_contract::Op::PostText {
+            at: conversations_contract::Address::in_thread(chat_contract::room(&room), thread),
             message_id: message_id.clone(),
             text: talk::root_post(&session),
         };
         let host = cx.host();
         let posting = async move {
-            applied(host.ask::<Submit<conversations::Conversations>>(post).await)?;
+            applied(
+                host.ask::<Submit<conversations_contract::Contract>>(post)
+                    .await,
+            )?;
             let row = host
-                .query(conversations::ask::MessageById { message_id })
+                .query(conversations_contract::ask::MessageById { message_id })
                 .await?;
             Ok(row.map(|row| (thread.unwrap_or(row.seq), row.seq)))
         };
@@ -1229,12 +1234,17 @@ impl Voice {
             return;
         };
         for delegation in std::mem::take(&mut self.unposted) {
-            let post = conversations::Op::PostText {
-                at: conversations::Address::in_thread(chat::room(&room), Some(root)),
+            let post = conversations_contract::Op::PostText {
+                at: conversations_contract::Address::in_thread(
+                    chat_contract::room(&room),
+                    Some(root),
+                ),
                 message_id: format!("voice-{session}-{}", delegation.id),
                 text: talk::post(&delegation, &session),
             };
-            let posting = cx.host().ask::<Submit<conversations::Conversations>>(post);
+            let posting = cx
+                .host()
+                .ask::<Submit<conversations_contract::Contract>>(post);
             let call = self.call;
             cx.land(posting, move |view, posted, cx| {
                 if let Err(refusal) = applied(posted) {
@@ -1247,11 +1257,11 @@ impl Voice {
         }
     }
 
-    pub fn work_ask(&self) -> Option<harness::ask::PostedWork> {
-        Some(harness::ask::PostedWork {
+    pub fn work_ask(&self) -> Option<harness_contract::ask::PostedWork> {
+        Some(harness_contract::ask::PostedWork {
             channel: self.room.clone()?,
             thread: Some(self.root?),
-            page: harness::PageRequest::first(WORK_PAGE),
+            page: harness_contract::PageRequest::first(WORK_PAGE),
         })
     }
 
@@ -1270,7 +1280,7 @@ impl Voice {
 
     fn work_pushed(
         &mut self,
-        pushed: Pushed<harness::PageResponse<harness::PostedWork>>,
+        pushed: Pushed<harness_contract::PageResponse<harness_contract::PostedWork>>,
         cx: &mut Context<Self>,
     ) {
         match pushed {
@@ -1309,7 +1319,7 @@ impl Voice {
 
     fn work_landed(
         &mut self,
-        work: harness::PageResponse<harness::PostedWork>,
+        work: harness_contract::PageResponse<harness_contract::PostedWork>,
         cx: &mut Context<Self>,
     ) {
         let moved = self.work.as_ref() != Some(&work);
@@ -1339,7 +1349,9 @@ impl Voice {
 
     fn draft_left(&mut self, left: crate::talk::Left, cx: &mut Context<Self>) {
         let (thread, call) = left.post.clone();
-        let reading = cx.host().query(harness::ask::Call { thread, call });
+        let reading = cx
+            .host()
+            .query(harness_contract::ask::Call { thread, call });
         let on_call = self.call;
         cx.land(reading, move |view, read, cx| {
             if !view.on(on_call) {
@@ -1347,10 +1359,12 @@ impl Voice {
             }
             let dropped = match read {
                 Ok(Some(post)) => match post.state {
-                    harness::CallState::Done { failed: true, .. } => {
+                    harness_contract::CallState::Done { failed: true, .. } => {
                         Some("the agent's answer failed to post")
                     }
-                    harness::CallState::Voided { .. } => Some("the agent's answer was withdrawn"),
+                    harness_contract::CallState::Voided { .. } => {
+                        Some("the agent's answer was withdrawn")
+                    }
                     _ => None,
                 },
                 Ok(None) => Some("the agent's answer broke off before it was posted"),
@@ -1367,29 +1381,32 @@ impl Voice {
         .detach();
     }
 
-    pub fn working(&self) -> Option<&harness::Activity> {
+    pub fn working(&self) -> Option<&harness_contract::Activity> {
         self.posted_work().map(|posted| &posted.activity)
     }
 
-    fn posted_work(&self) -> Option<&harness::PostedWork> {
+    fn posted_work(&self) -> Option<&harness_contract::PostedWork> {
         let agent = self.agent()?;
         let live = matches!(self.stage, Stage::Live | Stage::Ending);
         let work = self.work.as_ref().filter(|_| live)?;
         work.items.iter().find(|posted| {
-            let busy = !matches!(posted.activity.state, harness::ActivityState::Stopped);
+            let busy = !matches!(
+                posted.activity.state,
+                harness_contract::ActivityState::Stopped
+            );
             busy && posted.activity.agent == agent
         })
     }
 
-    fn thread_ask(&self) -> Option<conversations::ask::Thread> {
+    fn thread_ask(&self) -> Option<conversations_contract::ask::Thread> {
         let live = matches!(self.stage, Stage::Live | Stage::Ending);
         let (Some(room), Some(root), Some(me), true) =
             (self.room.clone(), self.root, self.account, live)
         else {
             return None;
         };
-        Some(conversations::ask::Thread {
-            resource: chat::room(&room),
+        Some(conversations_contract::ask::Thread {
+            resource: chat_contract::room(&room),
             root_seq: root,
             viewer: vec![Principal::Account(me)],
             page: PageRequest {
@@ -1408,7 +1425,7 @@ impl Voice {
             let mut replies = Vec::new();
             let mut page = first.page.clone();
             loop {
-                let ask = conversations::ask::Thread {
+                let ask = conversations_contract::ask::Thread {
                     resource: first.resource.clone(),
                     root_seq: first.root_seq,
                     viewer: first.viewer.clone(),
@@ -1563,14 +1580,14 @@ impl Voice {
             let host = cx.host();
             let closing = async move {
                 if billed_seconds > 0 {
-                    let bill = speech::Op::Bill {
+                    let bill = speech_contract::Op::Bill {
                         session: session.clone(),
                         seconds: billed_seconds,
                     };
                     applied(host.ask::<Submit<SpeechProgram>>(bill).await)?;
                 }
                 applied(
-                    host.ask::<Submit<SpeechProgram>>(speech::Op::Close { session })
+                    host.ask::<Submit<SpeechProgram>>(speech_contract::Op::Close { session })
                         .await,
                 )
             };
@@ -1609,12 +1626,17 @@ impl Voice {
             .collect();
         posts.extend(left.end.map(|end| ("end".to_owned(), end)));
         for (suffix, text) in posts {
-            let post = conversations::Op::PostText {
-                at: conversations::Address::in_thread(chat::room(&left.room), Some(root)),
+            let post = conversations_contract::Op::PostText {
+                at: conversations_contract::Address::in_thread(
+                    chat_contract::room(&left.room),
+                    Some(root),
+                ),
                 message_id: format!("voice-{}-{suffix}", left.session),
                 text,
             };
-            let posting = cx.host().ask::<Submit<conversations::Conversations>>(post);
+            let posting = cx
+                .host()
+                .ask::<Submit<conversations_contract::Contract>>(post);
             let current = self.call;
             cx.land(posting, move |view, posted, cx| {
                 if let Err(refusal) = applied(posted) {
@@ -1636,12 +1658,14 @@ impl Voice {
         else {
             return;
         };
-        let post = conversations::Op::PostText {
-            at: conversations::Address::in_thread(chat::room(&room), Some(root)),
+        let post = conversations_contract::Op::PostText {
+            at: conversations_contract::Address::in_thread(chat_contract::room(&room), Some(root)),
             message_id: format!("voice-{session}-{suffix}"),
             text,
         };
-        let posting = cx.host().ask::<Submit<conversations::Conversations>>(post);
+        let posting = cx
+            .host()
+            .ask::<Submit<conversations_contract::Contract>>(post);
         let call = self.call;
         cx.land(posting, move |view, posted, cx| {
             if let Err(refusal) = applied(posted) {
@@ -1658,7 +1682,7 @@ impl Voice {
             return;
         };
         let root = root.to_string();
-        if let Some(link) = ducklink::mint(&self.chain, chat::PROGRAM, &[&room, &root]) {
+        if let Some(link) = ducklink::mint(&self.chain, chat_contract::PROGRAM, &[&room, &root]) {
             cx.host().open_link(&link);
         }
     }
@@ -1715,7 +1739,7 @@ impl Voice {
         };
         let saving = cx
             .host()
-            .ask::<Submit<SpeechProgram>>(speech::Op::SetBudget { cents });
+            .ask::<Submit<SpeechProgram>>(speech_contract::Op::SetBudget { cents });
         cx.land(saving, |view, saved, cx| match applied(saved) {
             Ok(()) => {
                 view.budgeting = false;
@@ -1806,7 +1830,7 @@ fn paragraphs(row: &MsgRow) -> (String, String) {
         .blocks
         .iter()
         .filter_map(|block| match block {
-            conversations::Block::Paragraph(spans) => {
+            conversations_contract::Block::Paragraph(spans) => {
                 let text: String = spans.iter().map(|span| span.text.as_str()).collect();
                 let said = !text.trim().is_empty();
                 said.then(|| text.trim().to_owned())

@@ -1,5 +1,5 @@
 //! Each recorded frame is drawn in place with its sender and unassociated payload.
-use harness::{Body, Forming, Frame, Partial, Said};
+use harness_contract::{Body, Forming, Frame, Partial, Said};
 use view::design::Ladder;
 use view::design::{fonts, space};
 use view::prelude::*;

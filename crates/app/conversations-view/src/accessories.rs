@@ -3,7 +3,7 @@
 //! the place opens or `Given::accessories` moves, and a press is told back with its batch.
 use std::collections::{BTreeMap, BTreeSet};
 
-use conversations::frame::{
+use conversations_contract::frame::{
     ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, Accessory, AccessoryAct, Slot,
 };
 use view::methods::{FrameAsk, FrameAsking, FrameTell};
@@ -90,13 +90,13 @@ impl Conversation {
         };
         let asking = FrameAsking {
             kind: ACCESSORIES.to_owned(),
-            body: conversations::frame::encode(&ask),
+            body: conversations_contract::frame::encode(&ask),
         };
         let answer = cx.host().ask::<FrameAsk>(asking);
         cx.land(answer, move |chat, answered, cx| {
             let given = answered
                 .ok()
-                .and_then(|body| conversations::frame::decode::<Accessories>(&body));
+                .and_then(|body| conversations_contract::frame::decode::<Accessories>(&body));
             chat.accessories_given(batch, messages, given.unwrap_or_default(), cx)
         })
         .detach();
@@ -155,7 +155,7 @@ impl Conversation {
         };
         let asking = FrameAsking {
             kind: ACCESSORY_ACT.to_owned(),
-            body: conversations::frame::encode(&act),
+            body: conversations_contract::frame::encode(&act),
         };
         cx.host().notify::<FrameTell>(asking);
     }

@@ -1,21 +1,10 @@
 //! Tokens each conversation spent per UTC hour, added as each usage record is saved.
 use crate::{PageRequest, PageResponse, Usage, UsageKind, UsageRecord};
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub(crate) use harness_contract::{HOURS, MeterRow};
+
 use program::{Error, ExecCtx, QueryCtx};
-use store::Map;
 
 const HOUR_MS: u64 = 3_600_000;
-
-pub(crate) const HOURS: Map<(u64, u64, u64), Usage> = Map::new("meter/");
-
-/// One conversation's tokens in one UTC hour, counted in hours since the Unix epoch.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct MeterRow {
-    pub hour: u64,
-    pub agent: u64,
-    pub conversation: u64,
-    pub usage: Usage,
-}
 
 fn spent(kind: &UsageKind) -> Option<&Usage> {
     match kind {

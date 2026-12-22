@@ -1,7 +1,7 @@
 //! Which login an account is, asked of the node that holds it over model's login lane: a one-time
 //! key drawn here, the ask signed by this device's key, the answer opened here and kept nowhere.
 //! The node answers only the account that added the registration, so nobody else is told.
-use model::login::{Answer, PURPOSE, Request, opened, signed};
+use model_contract::login::{Answer, PURPOSE, Request, opened, signed};
 use view::methods::{CallLane, HostRandom, KeySign, LaneCall, Signing};
 use view::prelude::*;
 
@@ -16,7 +16,7 @@ pub(crate) enum Shown {
 pub(crate) struct Asked {
     pub node: Vec<u8>,
     pub lane: String,
-    pub account: model::Registered,
+    pub account: model_contract::Registered,
     pub me: u64,
     pub signer: Vec<u8>,
 }

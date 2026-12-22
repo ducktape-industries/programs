@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+blobs-contract = { path = "contract" }
 valset-contract = { path = "../valset/contract" }
 abi = { workspace = true }
 blob = { workspace = true }

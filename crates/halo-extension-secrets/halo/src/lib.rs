@@ -93,8 +93,8 @@ async fn placed(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {
     let program = own(ctx);
     follow(ctx, STORED_FOLLOWED, &program, secrets::stored_for_of(me)).await?;
     follow(ctx, ASKS_FOLLOWED, &program, secrets::asks_all()).await?;
-    let slots = halo::slots_key(&program);
-    follow(ctx, SLOTS_FOLLOWED, halo::PROGRAM, slots).await?;
+    let slots = halo_contract::slots_key(&program);
+    follow(ctx, SLOTS_FOLLOWED, halo_contract::PROGRAM, slots).await?;
     follow(ctx, HELD_FOLLOWED, &program, secrets::held_by_of(me)).await
 }
 

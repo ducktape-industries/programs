@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+document = ["dep:markdown"]
+
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }
@@ -11,3 +14,16 @@ ducklink = { path = "../../../sdk/ducklink" }
 program = { path = "../../../sdk/program", features = ["serde"] }
 serde = { workspace = true }
 store = { path = "../../../sdk/store" }
+crosspond-contract = { path = "../../../system/crosspond/contract" }
+identity-contract = { path = "../../../system/identity/contract" }
+design = { path = "../../../sdk/design" }
+notifications-contract = { path = "../../attribution/contract" }
+mls-groups = { path = "../../../lib/mls-groups" }
+markdown = { path = "../../../sdk/markdown", optional = true }
+sha2.workspace = true
+unicode-normalization = { workspace = true }
+words = { path = "../../../lib/words" }
+
+[dev-dependencies]
+identity = { path = "../../../system/identity" }
+describe = { path = "../../../sdk/describe" }

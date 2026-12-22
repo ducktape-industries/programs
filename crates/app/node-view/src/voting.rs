@@ -9,8 +9,8 @@
 //! each is a unit test.
 use abi::hex;
 use halo_contract as halo;
-use programs::{Change, Entry, Pending};
-use valset::{Motion, Op, Valset, Voted};
+use programs_contract::{Change, Entry, Pending};
+use valset_contract::{Contract as Valset, Motion, Op, Voted};
 use view::methods::Submitted;
 use view::prelude::*;
 
@@ -243,7 +243,7 @@ pub(crate) fn motions_on(node: &Node) -> Vec<(&'static str, &'static str, Motion
 }
 
 pub(crate) fn cancel(pending: &Pending) -> Motion {
-    let op = programs::Op::Cancel {
+    let op = programs_contract::Op::Cancel {
         height: pending.height,
         program: pending.change.program().to_owned(),
     };
@@ -272,16 +272,16 @@ pub(crate) fn named(names: &Names, account: u64) -> String {
         .unwrap_or_else(|| format!("account {account}"))
 }
 
-fn holder_words(holder: &programs::Holder) -> String {
+fn holder_words(holder: &programs_contract::Holder) -> String {
     match holder {
-        programs::Holder::Vote => "the validators' vote".to_owned(),
-        programs::Holder::Account(account) => format!("account {account}"),
-        programs::Holder::Accounts(accounts) => {
+        programs_contract::Holder::Vote => "the validators' vote".to_owned(),
+        programs_contract::Holder::Account(account) => format!("account {account}"),
+        programs_contract::Holder::Accounts(accounts) => {
             let listed: Vec<String> = accounts.iter().map(u64::to_string).collect();
             format!("accounts {}", listed.join(", "))
         }
-        programs::Holder::Group(group) => format!("group #{group}"),
-        programs::Holder::Key(key) => {
+        programs_contract::Holder::Group(group) => format!("group #{group}"),
+        programs_contract::Holder::Key(key) => {
             let hex: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
             format!("the account of key {hex}")
         }
@@ -298,24 +298,26 @@ pub(crate) fn words(motion: &Motion, roster: &[Entry]) -> String {
             format!("{}: {}", door.label, door.meaning)
         }
         Motion::Role { role, op } if role == abi::role::PROGRAMS => match abi::decode(op) {
-            Ok(programs::Op::ScheduleOver { scheduled, .. }) => {
+            Ok(programs_contract::Op::ScheduleOver { scheduled, .. }) => {
                 scheduled_words(scheduled.height, &scheduled.change, roster)
             }
-            Ok(programs::Op::ScheduleOverIn { blocks, change, .. }) => {
+            Ok(programs_contract::Op::ScheduleOverIn { blocks, change, .. }) => {
                 let when = format!("{} blocks after the vote passes", design::grouped(blocks));
                 change_words(&when, &change, roster)
             }
-            Ok(programs::Op::Cancel { height, program }) => format!(
+            Ok(programs_contract::Op::Cancel { height, program }) => format!(
                 "Cancel {program}'s change at block {}",
                 design::grouped(height)
             ),
-            Ok(programs::Op::Own { program, holder }) => {
+            Ok(programs_contract::Op::Own { program, holder }) => {
                 format!("Hand {program} to {}", holder_words(&holder))
             }
-            Ok(programs::Op::OwnNamespace { namespace, holder }) => {
+            Ok(programs_contract::Op::OwnNamespace { namespace, holder }) => {
                 format!("Hand namespace {namespace}/ to {}", holder_words(&holder))
             }
-            Ok(programs::Op::Fold) => "Take in the program changes that have landed".into(),
+            Ok(programs_contract::Op::Fold) => {
+                "Take in the program changes that have landed".into()
+            }
             Err(_) if op.first() == Some(&0) => {
                 "A plain Schedule the programs role no longer takes".into()
             }
@@ -420,10 +422,10 @@ pub(crate) fn words(motion: &Motion, roster: &[Entry]) -> String {
     }
 }
 
-fn queries_words(policy: valset::QueryPolicy) -> &'static str {
+fn queries_words(policy: valset_contract::QueryPolicy) -> &'static str {
     match policy {
-        valset::QueryPolicy::Signed => "Answer signed queries only",
-        valset::QueryPolicy::Open => "Answer unsigned queries too",
+        valset_contract::QueryPolicy::Signed => "Answer signed queries only",
+        valset_contract::QueryPolicy::Open => "Answer unsigned queries too",
     }
 }
 

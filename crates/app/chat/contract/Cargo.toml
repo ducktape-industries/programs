@@ -1,0 +1,19 @@
+[package]
+name = "chat-contract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+crosspond-contract = { path = "../../../system/crosspond/contract" }
+identity-contract = { path = "../../../system/identity/contract" }
+abi = { workspace = true }
+conversations-contract = { path = "../../conversations/contract" }
+mls-groups = { path = "../../../lib/mls-groups" }
+borsh = { workspace = true }
+program = { path = "../../../sdk/program", features = ["serde"] }
+serde = { workspace = true }
+store = { path = "../../../sdk/store" }
+
+[dev-dependencies]
+describe = { path = "../../../sdk/describe" }

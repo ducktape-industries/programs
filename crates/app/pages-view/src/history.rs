@@ -2,7 +2,7 @@
 //! opened to its blocks, the blocks changed since a version with who changed each, and Freeze.
 use std::collections::{BTreeMap, BTreeSet};
 
-use pages::{
+use pages_contract::{
     After, Before, BlockId, FrozenBlock, Hash, Op, PageId, PageRequest, Run, RunState, Shape,
     Version, shape_hash,
 };
@@ -161,7 +161,7 @@ pub(crate) fn version_lines(
     let tree = Tree { nodes };
     let title = tree
         .nodes
-        .get(&pages::TITLE)
+        .get(&pages_contract::TITLE)
         .map(|node| node.text.clone())
         .unwrap_or_default();
     let mut lines = Vec::new();
@@ -185,8 +185,8 @@ pub(crate) fn version_lines(
     (title, lines)
 }
 
-async fn shapes(host: Host, hashes: Vec<Hash>) -> Result<Vec<pages::KeptShape>, Error> {
-    host.query_all(|after| pages::ask::Shapes {
+async fn shapes(host: Host, hashes: Vec<Hash>) -> Result<Vec<pages_contract::KeptShape>, Error> {
+    host.query_all(|after| pages_contract::ask::Shapes {
         hashes: hashes.clone(),
         list: PageRequest {
             after,
@@ -197,7 +197,7 @@ async fn shapes(host: Host, hashes: Vec<Hash>) -> Result<Vec<pages::KeptShape>, 
 }
 
 async fn frozen(host: Host, page: PageId, n: u64) -> Result<Vec<FrozenBlock>, Error> {
-    host.query_all(|after| pages::ask::Frozen {
+    host.query_all(|after| pages_contract::ask::Frozen {
         page,
         n,
         list: PageRequest {
@@ -210,7 +210,7 @@ async fn frozen(host: Host, page: PageId, n: u64) -> Result<Vec<FrozenBlock>, Er
 
 async fn unseen(host: Host, account: u64, page: PageId) -> Result<Vec<Run>, Error> {
     let answered = host
-        .query(pages::ask::Unseen {
+        .query(pages_contract::ask::Unseen {
             account,
             page,
             list: PageRequest::default(),
@@ -232,7 +232,7 @@ impl Pages {
             return;
         };
         let page = doc.page.id;
-        let asked = || pages::ask::Cursor { account: me, page };
+        let asked = || pages_contract::ask::Cursor { account: me, page };
         let held = self.cursor.as_ref().filter(|held| held.asks(asked()));
         match held.map(Standing::stands) {
             Some(true) => return,
@@ -252,7 +252,10 @@ impl Pages {
 
     fn read_cursor_once(&mut self, page: PageId, me: u64, cx: &mut Context<Self>) {
         let host = cx.host();
-        let read = async move { host.query(pages::ask::Cursor { account: me, page }).await };
+        let read = async move {
+            host.query(pages_contract::ask::Cursor { account: me, page })
+                .await
+        };
         cx.land(read, move |view, answer, cx| {
             match answer {
                 Ok(seq) => view.read_through(page, seq),
@@ -279,7 +282,7 @@ impl Pages {
             let host = host.clone();
             async move {
                 let list = PageRequest { after, limit: None };
-                let answered = host.query(pages::ask::Runs { page, list }).await?;
+                let answered = host.query(pages_contract::ask::Runs { page, list }).await?;
                 Ok::<_, Error>((answered.items, answered.next))
             }
         };
@@ -294,7 +297,9 @@ impl Pages {
                     after,
                     ..PageRequest::every()
                 };
-                let answered = host.query(pages::ask::Versions { page, list }).await?;
+                let answered = host
+                    .query(pages_contract::ask::Versions { page, list })
+                    .await?;
                 Ok::<_, Error>((answered.items, answered.next))
             }
         };
@@ -374,7 +379,7 @@ impl Pages {
         let work = async move {
             let unseen = unseen(host.clone(), me, page).await?;
             if seq > 0 {
-                host.ask::<Submit<pages::Pages>>(Op::Seen { page, seq })
+                host.ask::<Submit<pages_contract::Contract>>(Op::Seen { page, seq })
                     .await?;
             }
             Ok::<_, Error>(unseen)
@@ -406,7 +411,7 @@ impl Pages {
         }
         let host = cx.host();
         let work = async move {
-            host.ask::<Submit<pages::Pages>>(Op::Seen { page, seq })
+            host.ask::<Submit<pages_contract::Contract>>(Op::Seen { page, seq })
                 .await
         };
         cx.land(work, |_, answer, cx| {
@@ -555,7 +560,7 @@ impl Pages {
         };
         self.history.freezing = true;
         let host = cx.host();
-        let work = async move { host.ask::<Submit<pages::Pages>>(op).await };
+        let work = async move { host.ask::<Submit<pages_contract::Contract>>(op).await };
         cx.land(work, |view, answer, cx| {
             view.history.freezing = false;
             match answer {

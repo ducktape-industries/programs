@@ -56,7 +56,7 @@ fn walk(
     let unjoin = match item.get(ctx)? {
         Some(unjoin) => unjoin,
         None => {
-            ::programs::by_the_vote_or_the_names_holder(
+            ::programs_contract::by_the_vote_or_the_names_holder(
                 ctx,
                 "names the blocks whose seats it takes back",
             )?;
@@ -86,5 +86,5 @@ fn walk(
     if next.done {
         return Ok(());
     }
-    ownership::again_next_block(ctx, &again(next.since, next.until, limit))
+    scheduler_contract::again_next_block(ctx, &again(next.since, next.until, limit))
 }

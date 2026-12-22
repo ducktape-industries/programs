@@ -8,15 +8,13 @@ license.workspace = true
 forge-contract = { path = "contract" }
 programs-contract = { path = "../../system/programs/contract" }
 identity-contract = { path = "../../system/identity/contract" }
-ownership = { path = "../../system/ownership" }
-# `AdoptRequired`: only the vote or the holder of forge's name moves required statuses
-programs = { path = "../../system/programs" }
+ownership-contract = { path = "../../system/ownership/contract" }
 abi = { workspace = true }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program", features = ["serde"] }
 borsh = { workspace = true }
 serde_json = { workspace = true }
-files = { path = "../files" }
+files-contract = { path = "../files/contract" }
 serde = { workspace = true }
 text-reads = { path = "../../lib/text-reads" }
 gitcore = { path = "../../lib/gitcore" }
@@ -25,8 +23,8 @@ gitcore = { path = "../../lib/gitcore" }
 toml = { workspace = true }
 compute = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
-chat = { path = "../chat" }
-conversations = { path = "../conversations" }
+chat-contract = { path = "../chat/contract" }
+conversations-contract = { path = "../conversations/contract" }
 # the notifications role's interface: the reviewers a change still asks are reported there
 notifications-contract = { path = "../attribution/contract" }
 ducklink = { path = "../../sdk/ducklink" }
@@ -36,6 +34,11 @@ store = { path = "../../sdk/store" }
 halo-queue = { path = "../../lib/halo-queue" }
 
 [dev-dependencies]
+ownership = { path = "../../system/ownership" }
+programs = { path = "../../system/programs" }
+files = { path = "../files" }
+chat = { path = "../chat" }
+conversations = { path = "../conversations" }
 # `conformance::labels`: link_previews read as a view reads it
 conformance = { path = "../../sdk/conformance" }
 criterion = "=0.8.2"

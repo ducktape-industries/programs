@@ -2,7 +2,7 @@
 //! to the controls cross the input track.
 
 use super::*;
-use arena::game::{HEIGHT, Point, WIDTH};
+use arena_contract::game::{HEIGHT, Point, WIDTH};
 
 #[derive(Default)]
 pub(super) struct Keys {

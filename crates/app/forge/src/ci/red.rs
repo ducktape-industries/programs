@@ -2,8 +2,8 @@
 //! workflow's `notify.channel` names, and, where a change's merge made the pushed commit, in that
 //! change's conversation, tagging its author, with the commit the check last passed at there.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Reply};
-use conversations::message::Status;
-use conversations::{Address, Notice};
+use conversations_contract::message::Status;
+use conversations_contract::{Address, Notice};
 
 use super::{branch, context, load_run, short};
 use crate::conversation::change_conversation;
@@ -49,7 +49,7 @@ pub(super) fn tell(ctx: &ExecCtx, run: &CiRun, red: Red) -> Result<(), Error> {
             concerns: by.into_iter().collect(),
             ..notice.clone()
         };
-        let room = Address::of(chat::room(channel));
+        let room = Address::of(chat_contract::room(channel));
         post(ctx, room, red.message_id.clone(), notice, None);
     }
     tell_who_landed_it(ctx, run, &red, notice)
@@ -76,7 +76,7 @@ fn tell_who_landed_it(
     notice.concerns = vec![author];
     let program = &ctx.env().program;
     let at = Address::of(change_conversation(program, &run.repo, n));
-    let message_id = conversations::namespace::id(program, &red.message_id);
+    let message_id = conversations_contract::namespace::id(program, &red.message_id);
     post(ctx, at, message_id, notice, Some(format!("<@{author}>")));
     Ok(())
 }
@@ -96,14 +96,14 @@ fn landed(
 }
 
 fn post(ctx: &ExecCtx, at: Address, message_id: String, notice: Notice, text: Option<String>) {
-    let line = conversations::Op::Notify {
+    let line = conversations_contract::Op::Notify {
         at,
         message_id,
         notice,
         by: None,
         text,
     };
-    ctx.emit(conversations::PROGRAM, &line, Reply::Wanted);
+    ctx.emit(conversations_contract::PROGRAM, &line, Reply::Wanted);
 }
 
 pub(super) fn passed(ctx: &ExecCtx, check: &CiCheck) -> Result<(), Error> {
@@ -124,5 +124,5 @@ fn log_link(log: &str) -> Option<String> {
         return Some(log.to_owned());
     }
     let path: Vec<&str> = log.split('/').filter(|part| !part.is_empty()).collect();
-    ducklink::path(files::PROGRAM, &path)
+    ducklink::path(files_contract::PROGRAM, &path)
 }

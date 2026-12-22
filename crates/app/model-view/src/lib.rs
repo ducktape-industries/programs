@@ -20,13 +20,13 @@ pub(crate) const MENU: &str = "account-menu";
 
 const KEPT: &str = "logins";
 
-type Kept = Vec<(model::Registered, String)>;
+type Kept = Vec<(model_contract::Registered, String)>;
 
 pub(crate) type Item = (&'static str, &'static str, Act, bool);
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct RowMenu {
-    pub account: model::Registered,
+    pub account: model_contract::Registered,
     pub at: Option<view::Point<Pixels>>,
     pub active: usize,
 }
@@ -51,12 +51,12 @@ pub(crate) struct Picking {
 }
 
 pub(crate) struct Renaming {
-    pub account: model::Registered,
+    pub account: model_contract::Registered,
     pub name: TextField,
 }
 
 pub(crate) struct Login {
-    pub account: model::Registered,
+    pub account: model_contract::Registered,
     pub shown: login::Shown,
     asking: Option<Task<()>>,
 }
@@ -80,7 +80,7 @@ pub struct Models {
     #[serde(skip)]
     renaming: Option<Renaming>,
     #[serde(skip)]
-    removing: Option<model::Registered>,
+    removing: Option<model_contract::Registered>,
     #[serde(skip)]
     logins: Vec<Login>,
     #[serde(skip)]
@@ -98,26 +98,26 @@ pub(crate) fn applied(answer: Result<Submitted, Error>) -> Result<Vec<u8>, Strin
     }
 }
 
-pub(crate) fn page(after: Option<Vec<u8>>) -> model::PageRequest {
-    model::PageRequest {
+pub(crate) fn page(after: Option<Vec<u8>>) -> model_contract::PageRequest {
+    model_contract::PageRequest {
         after,
-        ..model::PageRequest::every()
+        ..model_contract::PageRequest::every()
     }
 }
 
-pub(crate) fn registered(status: &model::AccountStatus) -> model::Registered {
-    model::Registered {
+pub(crate) fn registered(status: &model_contract::AccountStatus) -> model_contract::Registered {
+    model_contract::Registered {
         provider: status.account.provider.clone(),
         name: status.account.name.clone(),
         number: status.registration,
     }
 }
 
-pub(crate) fn key(account: &model::Registered) -> String {
+pub(crate) fn key(account: &model_contract::Registered) -> String {
     format!("{}-{}", account.provider, account.name)
 }
 
-pub(crate) fn more(account: &model::Registered) -> SharedString {
+pub(crate) fn more(account: &model_contract::Registered) -> SharedString {
     SharedString::from(format!("account-more-{}", key(account)))
 }
 
@@ -144,13 +144,13 @@ impl View for Models {
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
-        let status = model::ask::Status { page: page(None) };
-        let limits = model::ask::Limits { page: page(None) };
-        let order = model::ask::Order {
+        let status = model_contract::ask::Status { page: page(None) };
+        let limits = model_contract::ask::Limits { page: page(None) };
+        let order = model_contract::ask::Order {
             provider: String::new(),
         };
-        let owners = model::ask::Owners;
-        cx.follow_reads::<model::Model>(
+        let owners = model_contract::ask::Owners;
+        cx.follow_reads::<model_contract::Contract>(
             &[&status, &limits, &order, &owners],
             |view, change, cx| match change {
                 Ok(_) => view.read_held(cx),
@@ -178,16 +178,19 @@ impl Models {
         cx.notify();
     }
 
-    pub(crate) fn held(&self) -> &[model::AccountStatus] {
+    pub(crate) fn held(&self) -> &[model_contract::AccountStatus] {
         let held = self.accounts.held.ready();
         held.map_or(&[][..], |held| held.accounts.as_slice())
     }
 
-    pub(crate) fn status(&self, account: &model::Registered) -> Option<&model::AccountStatus> {
+    pub(crate) fn status(
+        &self,
+        account: &model_contract::Registered,
+    ) -> Option<&model_contract::AccountStatus> {
         self.held().iter().find(|held| registered(held) == *account)
     }
 
-    fn moves_of(&self, account: &model::Registered) -> [Option<u64>; 2] {
+    fn moves_of(&self, account: &model_contract::Registered) -> [Option<u64>; 2] {
         let Some(held) = self.accounts.held.ready() else {
             return [None, None];
         };
@@ -197,7 +200,7 @@ impl Models {
         at.and_then(|at| moves.get(at).copied()).unwrap_or_default()
     }
 
-    pub(crate) fn acts(&self, status: &model::AccountStatus, touch: bool) -> Vec<Item> {
+    pub(crate) fn acts(&self, status: &model_contract::AccountStatus, touch: bool) -> Vec<Item> {
         let [up, down] = self.moves_of(&registered(status));
         let mut acts = Vec::new();
         let renames = touch && self.me == Some(status.account.owner);
@@ -216,7 +219,11 @@ impl Models {
         acts
     }
 
-    pub(crate) fn open_menu(&mut self, account: model::Registered, cx: &mut Context<Self>) {
+    pub(crate) fn open_menu(
+        &mut self,
+        account: model_contract::Registered,
+        cx: &mut Context<Self>,
+    ) {
         self.menu = Some(RowMenu {
             account,
             at: None,
@@ -272,7 +279,11 @@ impl Models {
         cx.notify();
     }
 
-    pub(crate) fn start_rename(&mut self, account: model::Registered, cx: &mut Context<Self>) {
+    pub(crate) fn start_rename(
+        &mut self,
+        account: model_contract::Registered,
+        cx: &mut Context<Self>,
+    ) {
         let Some(status) = self.status(&account) else {
             return;
         };
@@ -393,14 +404,14 @@ impl Models {
         }
     }
 
-    pub(crate) fn login_of(&self, account: &model::Registered) -> Option<&login::Shown> {
+    pub(crate) fn login_of(&self, account: &model_contract::Registered) -> Option<&login::Shown> {
         let held = self.logins.iter().find(|held| held.account == *account);
         held.map(|held| &held.shown)
     }
 
     fn show_login(
         &mut self,
-        account: model::Registered,
+        account: model_contract::Registered,
         shown: login::Shown,
         asking: Option<Task<()>>,
     ) {
@@ -414,7 +425,7 @@ impl Models {
 
     pub(crate) fn ask_login(
         &mut self,
-        account: model::Registered,
+        account: model_contract::Registered,
         node: Vec<u8>,
         cx: &mut Context<Self>,
     ) {
@@ -425,7 +436,7 @@ impl Models {
         let failed = |why: &str| (login::Shown::Failed(why.to_owned()), None);
         let placed = self.accounts.model_nodes.ready();
         let runs_as = placed.and_then(|placed| placed.runs_as.as_deref());
-        let lane = runs_as.map(model::login::lane);
+        let lane = runs_as.map(model_contract::login::lane);
         let (shown, task) = match (self.me, self.signer.clone(), lane) {
             (Some(me), Some(signer), Some(lane)) => {
                 let asked = login::Asked {
@@ -505,7 +516,9 @@ impl Models {
             if known || !self.naming.insert(owner) {
                 continue;
             }
-            let read = cx.host().query(identity::ask::Get { number: owner });
+            let read = cx
+                .host()
+                .query(identity_contract::ask::Get { number: owner });
             cx.land(read, move |view, read, cx| {
                 view.naming.remove(&owner);
                 match read {

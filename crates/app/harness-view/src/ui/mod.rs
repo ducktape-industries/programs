@@ -14,7 +14,7 @@ mod thread;
 mod timeline;
 pub(crate) mod tokens;
 
-use harness::Thinking;
+use harness_contract::Thinking;
 use view::design::Ladder;
 use view::design::{fonts, space, text};
 use view::prelude::*;
@@ -276,7 +276,7 @@ pub(crate) fn closed_badge(
 
 pub(crate) fn failing_badge(
     id: impl Into<ElementId>,
-    failing: Option<&harness::FinalError>,
+    failing: Option<&harness_contract::FinalError>,
     closed: bool,
     theme: &Theme,
     ladder: &Ladder,
@@ -315,7 +315,7 @@ pub(crate) fn thread_gone(id: u64, theme: &Theme, ladder: &Ladder) -> impl IntoE
 }
 
 pub(crate) fn meter(
-    context: harness::Context,
+    context: harness_contract::Context,
     window: Option<u64>,
     threshold: Option<u64>,
     width: f32,
@@ -332,8 +332,8 @@ pub(crate) fn meter(
             .bg(theme.warning)
     });
     let full = match context {
-        harness::Context::Measured(tokens) => (tokens as f32 / window as f32).min(1.),
-        harness::Context::Overflowed => 1.,
+        harness_contract::Context::Measured(tokens) => (tokens as f32 / window as f32).min(1.),
+        harness_contract::Context::Overflowed => 1.,
     };
     Some(
         div()
@@ -427,7 +427,7 @@ pub(crate) fn groups(roster: &Roster, me: Option<u64>) -> Groups<'_> {
     let (revoked, standing): (Vec<&Card>, Vec<&Card>) =
         view::keyed(&roster.agents, |card| agent_row_id(card))
             .map(|(_, card)| card)
-            .partition(|card| !identity::view::standing_listed(card.setup.standing));
+            .partition(|card| !identity_contract::view::standing_listed(card.setup.standing));
     let (mine, others) = standing
         .into_iter()
         .partition(|card| Some(card.setup.manager) == me);

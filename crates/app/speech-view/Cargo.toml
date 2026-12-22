@@ -14,24 +14,25 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 view = { path = "../../sdk/view" }
 ducklink = { path = "../../sdk/ducklink" }
-# The program crates: their types and the names this view
-# asks them by, no host import.
-speech = { path = "../../halo-extension-speech/chain" }
-chat = { path = "../chat" }
-conversations = { path = "../conversations" }
-# the track a huddle seat publishes the call's transcript on
-huddle = { path = "../huddle" }
-# the agent's public work in the call's thread, live
-harness = { path = "../harness" }
-# the agent's name
-identity = { path = "../../system/identity" }
-# whether huddle runs, and the id it runs as, to join its room by
-programs = { path = "../../system/programs" }
+speech-contract = { package = "halo-extension-speech-contract", path = "../../halo-extension-speech/contract" }
+chat-contract = { path = "../chat/contract" }
+conversations-contract = { path = "../conversations/contract" }
+huddle-contract = { path = "../huddle/contract" }
+harness-contract = { path = "../harness/contract" }
+identity-contract = { path = "../../system/identity/contract" }
+programs-contract = { path = "../../system/programs/contract" }
 serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
-view = { path = "../../sdk/view", features = ["rig"] }
+speech = { path = "../../halo-extension-speech/chain" }
+chat = { path = "../chat" }
+conversations = { path = "../conversations" }
+huddle = { path = "../huddle" }
+harness = { path = "../harness" }
+identity = { path = "../../system/identity" }
+programs = { path = "../../system/programs" }
+rig = { path = "../../sdk/rig" }
 abi.workspace = true
 borsh.workspace = true
 

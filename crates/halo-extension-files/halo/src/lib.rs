@@ -9,10 +9,10 @@ use abi::BLOCK_BYTES;
 use abi::Scheme;
 use abi::role::halo::{Arrived, Event, LANE, LaneAsk, StreamId};
 use error::Error;
-use files::Layout;
+use files_contract::Layout;
 use files_sealed::asking::{self, Answer, Asking, HITS, PURPOSE, QUERY, Request, Sealed};
 use files_sealed::{Slot, index, opened, readers, state};
-use identity::Account;
+use identity_contract::Account;
 use program::kernel::error_from;
 use program::view_sign::{VIEW_SIGN, statement};
 use program::{Awaiting, Ctx, Program, QueryCtx, invalid, not_found, unauthorized, wrong_state};
@@ -22,7 +22,7 @@ pub use hosted::{Node, secret_name};
 pub struct FilesHalo;
 
 impl Program for FilesHalo {
-    const NAME: &'static str = files::PROGRAM;
+    const NAME: &'static str = files_contract::PROGRAM;
     type Op = Event;
     type Query = ();
     type Reply = ();
@@ -33,7 +33,7 @@ impl Program for FilesHalo {
 }
 
 async fn account(node: &Node, key: &[u8]) -> Result<Option<u64>, Error> {
-    let asked = identity::ask::OfKey { key: key.to_vec() };
+    let asked = identity_contract::ask::OfKey { key: key.to_vec() };
     mls_view::Device::query(node, asked).await
 }
 
@@ -61,7 +61,7 @@ pub fn signer(
         .find(|held| held.key == request.key)
         .ok_or_else(unsigned)?;
     let message = asking::signed(node, &request.folder, &request.to, &request.query)?;
-    let statement = statement(files::PROGRAM, PURPOSE, &message);
+    let statement = statement(files_contract::PROGRAM, PURPOSE, &message);
     match verify(key.scheme, statement, request.signature.clone())? {
         true => Ok(number),
         false => Err(unsigned()),
@@ -81,7 +81,7 @@ async fn acting(node: &Node, key: &[u8]) -> Result<Option<(u64, Account)>, Error
     let Some(number) = account(node, key).await? else {
         return Ok(None);
     };
-    let held = mls_view::Device::query(node, identity::ask::Get { number }).await?;
+    let held = mls_view::Device::query(node, identity_contract::ask::Get { number }).await?;
     Ok(held.map(|held| (number, held)))
 }
 

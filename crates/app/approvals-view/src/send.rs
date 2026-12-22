@@ -2,7 +2,7 @@
 //! or none, so a request is never left waiting for an op that already ran. Where the two must go
 //! apart, an op that ran without its record is told as that, and only the record is sent again.
 use abi::bulk;
-use approvals::{LinkAction, LinkOp};
+use approvals_contract::{LinkAction, LinkOp};
 use view::methods::{BulkStep, Bulked, Call, NamedSubmit, OpBulk, Submitted, refusal};
 use view::prelude::*;
 
@@ -17,8 +17,8 @@ pub(crate) enum Verb {
 impl Verb {
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Verb::Approve => approvals::APPROVE,
-            Verb::Decline => approvals::DECLINE,
+            Verb::Approve => approvals_contract::APPROVE,
+            Verb::Decline => approvals_contract::DECLINE,
         }
     }
 }
@@ -81,7 +81,7 @@ pub(crate) async fn answer(
         return Err(Stop::at(Stands::Unrecorded, words::ALREADY_RAN));
     }
     let path = vec![n.to_string()];
-    let offered = host.query(approvals::ask::LinkActions { path, reader });
+    let offered = host.query(approvals_contract::ask::LinkActions { path, reader });
     let offered = offered.await;
     let offered = offered.map_err(|refused| stays(Stop::refused(&refused)))?;
     let action = offered.iter().find(|action| action.label == verb.label());

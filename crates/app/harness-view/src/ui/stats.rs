@@ -11,7 +11,7 @@ use crate::tokens::HOUR;
 use crate::ui::tokens::{range_choice, short};
 use crate::words::{failing_words, place_label};
 use crate::{Agents, Screen};
-use harness::{AgentUsageStat, UsageStat};
+use harness_contract::{AgentUsageStat, UsageStat};
 
 const CELL: f32 = 84.;
 
@@ -22,7 +22,7 @@ fn percent(part: u64, whole: u64) -> String {
     }
 }
 
-fn cache_hit(usage: &harness::Usage) -> (u64, u64) {
+fn cache_hit(usage: &harness_contract::Usage) -> (u64, u64) {
     let read_from_cache = usage.cache_read;
     (
         read_from_cache,

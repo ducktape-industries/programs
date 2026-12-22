@@ -1,7 +1,7 @@
 //! Who reads: the session the host hands over (the seated key and the
 //! account it holds), and what that lets them do in the open room.
-use chat::{Kind, Principal, Standing};
-use conversations::view::Names;
+use chat_contract::{Kind, Principal, Standing};
+use conversations_contract::view::Names;
 use view::methods::KeyState;
 use view::prelude::*;
 
@@ -137,7 +137,7 @@ impl Chat {
         if self.names.ready().is_some() {
             return;
         }
-        let kept = view::store::get::<Vec<identity::Account>>(&cx.host(), KEPT_ROSTER);
+        let kept = view::store::get::<Vec<identity_contract::Account>>(&cx.host(), KEPT_ROSTER);
         cx.land(kept, |chat, kept, cx| {
             let Ok(Some(accounts)) = kept else {
                 return;
@@ -165,8 +165,8 @@ impl Chat {
         let Some(change) = change else {
             return self.load_names(cx);
         };
-        for number in identity::written::accounts(&change.keys) {
-            let read = cx.host().query(identity::ask::Get { number });
+        for number in identity_contract::written::accounts(&change.keys) {
+            let read = cx.host().query(identity_contract::ask::Get { number });
             cx.land(read, move |chat, read, cx| match read {
                 Ok(account) => {
                     let Some(roster) = chat.roster.ready_mut() else {
@@ -185,8 +185,8 @@ impl Chat {
             })
             .detach();
         }
-        for account in identity::written::answers(&change.keys) {
-            let read = cx.host().query(identity::ask::Answers { account });
+        for account in identity_contract::written::answers(&change.keys) {
+            let read = cx.host().query(identity_contract::ask::Answers { account });
             cx.land(read, move |chat, read, cx| match read {
                 Ok(answers) => chat.answers_put(account, answers, cx),
                 Err(refusal) => cx.log_refused("whom an agent answers", &refusal),
@@ -198,14 +198,16 @@ impl Chat {
     fn answers_put(
         &mut self,
         account: u64,
-        answers: Option<identity::Ownership>,
+        answers: Option<identity_contract::Ownership>,
         cx: &mut Context<Self>,
     ) {
         let Some(ownerships) = self.ownerships.ready_mut() else {
             return;
         };
         let moved = match answers {
-            None | Some(identity::Ownership::Anyone) => ownerships.remove(&account).is_some(),
+            None | Some(identity_contract::Ownership::Anyone) => {
+                ownerships.remove(&account).is_some()
+            }
             Some(ownership) => {
                 let held = ownerships.insert(account, ownership.clone());
                 held.as_ref() != Some(&ownership)
@@ -255,7 +257,7 @@ impl Chat {
 
     fn narrowed_landed(
         &mut self,
-        rows: Result<Vec<(u64, identity::Ownership)>, Error>,
+        rows: Result<Vec<(u64, identity_contract::Ownership)>, Error>,
         cx: &mut Context<Self>,
     ) {
         let rows = match rows {
@@ -357,18 +359,20 @@ impl Chat {
     }
 
     pub(crate) fn lists_written(&mut self, me: u64, keys: &[Vec<u8>], cx: &mut Context<Self>) {
-        let posted = conversations::view::posted_in_written(keys, me, &self.stored);
-        let written_in = posted.iter().filter_map(|room| chat::room_of(&room.key()));
+        let posted = conversations_contract::view::posted_in_written(keys, me, &self.stored);
+        let written_in = posted
+            .iter()
+            .filter_map(|room| chat_contract::room_of(&room.key()));
         let before = self.posted.len();
         self.posted.extend(written_in);
         if self.posted.len() != before {
             cx.notify();
         }
-        for resource in conversations::view::listening_written(keys, me, &self.stored) {
-            let Some(room) = chat::room_of(&resource.key()) else {
+        for resource in conversations_contract::view::listening_written(keys, me, &self.stored) {
+            let Some(room) = chat_contract::room_of(&resource.key()) else {
                 continue;
             };
-            let chosen = conversations::ask::Chosen {
+            let chosen = conversations_contract::ask::Chosen {
                 account: me,
                 resource,
             };
@@ -472,7 +476,7 @@ async fn managed_choices(
     room: String,
     known: Option<Vec<u64>>,
 ) -> Result<Vec<(u64, Choice)>, Error> {
-    if room.is_empty() || chat::is_direct(&room) {
+    if room.is_empty() || chat_contract::is_direct(&room) {
         return Ok(Vec::new());
     }
     let accounts = match known {
@@ -482,7 +486,7 @@ async fn managed_choices(
     if accounts.is_empty() {
         return Ok(Vec::new());
     }
-    let asked = conversations::ask::ChosenBy {
+    let asked = conversations_contract::ask::ChosenBy {
         resource: crate::place::resource(&room),
         accounts,
     };

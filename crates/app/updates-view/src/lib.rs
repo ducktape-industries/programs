@@ -2,11 +2,11 @@
 //! network that runs no release, else from the channels release follows (README).
 use std::collections::BTreeMap;
 
-use programs::{Op, Programs};
-use release::Release;
+use programs_contract::{Contract as Programs, Op};
+use release_contract::Contract as Release;
 use schedule_view::{Reader, Way};
 use serde::{Deserialize, Serialize};
-use valset::Valset;
+use valset_contract::Contract as Valset;
 use view::methods::catalog::Offered;
 use view::methods::{BulkStep, ChainHeads, Changes, HostSession, Session};
 use view::prelude::*;
@@ -126,12 +126,12 @@ impl View for Updates {
             Err(refusal) => cx.log_refused("valset's changes", &refusal),
         })
         .detach();
-        let follows = release::ask::Follows {
-            page: release::PageRequest::every(),
+        let follows = release_contract::ask::Follows {
+            page: release_contract::PageRequest::every(),
         };
-        let latest = release::ask::Latest {
+        let latest = release_contract::ask::Latest {
             asker: None,
-            page: release::PageRequest::every(),
+            page: release_contract::PageRequest::every(),
         };
         cx.follow_reads::<Release>(&[&follows, &latest], |view, change, cx| match change {
             Ok(_) => view.reread(cx),
@@ -314,7 +314,7 @@ impl Updates {
 async fn send(host: &Host, pack: &Pack, mut steps: Vec<(Op, Way)>) -> Vec<String> {
     if steps.len() > 1 {
         let last = BulkStep {
-            target: updates::PROGRAM.to_owned(),
+            target: updates_contract::PROGRAM.to_owned(),
             body: abi::encode(&pack.whole(&steps)),
             fills: Vec::new(),
         };
@@ -331,7 +331,7 @@ async fn send(host: &Host, pack: &Pack, mut steps: Vec<(Op, Way)>) -> Vec<String
 }
 
 async fn roster(host: &Host) -> Result<(u64, BTreeMap<String, Runs>), Error> {
-    let (height, programs, views) = host.query(programs::ask::Roster).await?;
+    let (height, programs, views) = host.query(programs_contract::ask::Roster).await?;
     let programs = programs.into_iter().map(|entry| {
         let runs = Runs {
             code: schedule_view::code_id(&entry.code),
@@ -357,7 +357,7 @@ async fn read_pack(host: &Host, reader: &Reader, offered: Vec<Offered>) -> Resul
 async fn read_shelf(host: Host, reader: Reader) -> Result<Shelf, Error> {
     let offered = schedule_view::offered(&host).await?;
     let (height, runs) = roster(&host).await?;
-    if runs.contains_key(release::PROGRAM) {
+    if runs.contains_key(release_contract::PROGRAM) {
         let channels = channel::read(&host, reader.account, offered, runs).await?;
         return Ok(Shelf::Channels(channels));
     }

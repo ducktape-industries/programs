@@ -3,7 +3,7 @@
 //! by its `<title>`, anything else by its name, read again whenever `files` writes.
 use std::collections::{BTreeMap, BTreeSet};
 
-use files::{BlobId, Node};
+use files_contract::{BlobId, Node};
 use view::Notifier;
 use view::file_preview::{Preview, Shows, of_bytes, of_name, text};
 use view::methods::{
@@ -84,11 +84,11 @@ impl Notifier for FilesLists {
                 .log(format!("Files: the title asks refused: {refused}")),
         })
         .detach();
-        let stat = files::ask::Stat {
+        let stat = files_contract::ask::Stat {
             path: String::new(),
             at: None,
         };
-        cx.follow_reads::<files::Files>(&[&stat], |lists, change, cx| match change {
+        cx.follow_reads::<files_contract::Contract>(&[&stat], |lists, change, cx| match change {
             Ok(_) => lists.read_titles(cx),
             Err(refused) => cx
                 .host()

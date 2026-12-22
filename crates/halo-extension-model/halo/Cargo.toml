@@ -13,8 +13,8 @@ borsh = { workspace = true }
 contract = { package = "halo-extension-model-contract", path = "../contract" }
 delivery = { workspace = true }
 ed25519-dalek = { workspace = true }
-files = { path = "../../app/files" }
-halo = { path = "../../system/halo" }
+files-contract = { path = "../../app/files/contract" }
+halo-contract = { path = "../../system/halo/contract" }
 halo-queue = { path = "../../lib/halo-queue" }
 identity-contract = { path = "../../system/identity/contract" }
 model = { path = "../chain" }
@@ -23,3 +23,7 @@ program = { path = "../../sdk/program" }
 programs-contract = { path = "../../system/programs/contract" }
 serde = { workspace = true }
 serde_json = { workspace = true }
+
+[dev-dependencies]
+files = { path = "../../app/files" }
+halo = { path = "../../system/halo" }

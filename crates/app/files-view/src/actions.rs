@@ -4,7 +4,7 @@
 //! sheet on screen before it leaves a page. Files' links are here too:
 //! the one a row's menu copies ([`link`]) and how one opened is read back
 //! ([`Files::open_link`]).
-use files::Node;
+use files_contract::Node;
 use view::design::Pages;
 use view::prelude::*;
 
@@ -34,7 +34,7 @@ pub(crate) fn link(chain: &str, path: &str) -> Option<String> {
         .split('/')
         .filter(|segment| !segment.is_empty())
         .collect();
-    ducklink::mint(chain, files::PROGRAM, &tail)
+    ducklink::mint(chain, files_contract::PROGRAM, &tail)
 }
 
 impl Files {
@@ -81,7 +81,7 @@ impl Files {
 
     pub(crate) fn open_link(&mut self, route: &str, cx: &mut Context<Self>) {
         let path = format!("/{route}");
-        if let Err(refusal) = files::paths::segments(&path) {
+        if let Err(refusal) = files_contract::paths::segments(&path) {
             self.note = Some(Note::Refused(refusal.message));
             cx.notify();
             return;

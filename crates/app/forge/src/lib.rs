@@ -17,11 +17,7 @@
 //!   to its repository, object and change questions
 //! - `objects.rs`: git objects over the store's blobs
 //! - `description.rs`: [`describe()`], an op in a person's words
-
 mod adopt;
-mod conversation;
-mod previews;
-
 mod change_heads;
 mod change_queries;
 mod changes;
@@ -29,6 +25,7 @@ mod checks;
 mod ci;
 mod collect;
 mod conflicts;
+mod conversation;
 mod covers;
 mod description;
 mod diffs;
@@ -38,6 +35,8 @@ mod links;
 mod listing;
 mod objects;
 mod ops;
+mod previews;
+mod program;
 mod queries;
 mod reach;
 mod reads;
@@ -47,14 +46,10 @@ mod told;
 pub mod tool;
 mod watchers;
 
-mod program;
-
 pub use collect::STAGE_ROOTED_BLOCKS;
 pub use conflicts::merge_conflict_message;
-pub use conversation::{NOTICE, change_conversation, change_named};
 pub use description::describe;
 pub use forge_contract::*;
 pub use halo::ForgeHalo;
-pub use links::{CodeLink, change_link, change_path, code_link, line_range};
+pub use links::{CodeLink, code_link};
 pub use program::Forge;
-pub use told::REVIEW;

@@ -120,7 +120,7 @@ fn pack_writes_the_bytes_a_founding_packs_from_the_same_parts() {
     for callee in [
         role("programs"),
         role("identity"),
-        role("notifications"),
+        role("hierarchy"),
         Callee::Program("ducktape-industries/conversations".into()),
     ] {
         assert!(called.contains(&callee), "{called:?}");

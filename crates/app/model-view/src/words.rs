@@ -3,7 +3,7 @@
 //! was hit, every usage item model holds named as its provider named it, and when it was read.
 use std::collections::BTreeMap;
 
-use model::{AccountStatus, Kind, Limit, Reading, SinceReading, State};
+use model_contract::{AccountStatus, Kind, Limit, Reading, SinceReading, State};
 use view::design::Tone;
 use view::prelude::*;
 
@@ -68,7 +68,7 @@ pub(crate) fn node(
     (title, (!note.is_empty()).then(|| note.join(" · ")))
 }
 
-pub(crate) fn provider(provider: &str, ways: &[model::sign_in::Offered]) -> String {
+pub(crate) fn provider(provider: &str, ways: &[model_contract::sign_in::Offered]) -> String {
     let offered = ways.iter().find(|offered| offered.provider == provider);
     offered.map_or_else(
         || provider.to_owned(),
@@ -161,7 +161,7 @@ fn part(name: &str) -> String {
         "seven_day" => "7 days".to_owned(),
         "seven_day_opus" => "7 days, Opus".to_owned(),
         "seven_day_sonnet" => "7 days, Sonnet".to_owned(),
-        other => model::usage::minutes_of(other).map_or_else(|| other.to_owned(), lasting),
+        other => model_contract::usage::minutes_of(other).map_or_else(|| other.to_owned(), lasting),
     }
 }
 

@@ -1,7 +1,7 @@
 //! Who can start an agent's conversations: the policy of the row its manager claimed (through
 //! `policy_view::item`), or, until then, harness's own rule. Whether the reader may is harness's
 //! to answer (`MayStart`).
-use ownership::Party;
+use ownership_contract::Party;
 use policy_view::{Editing, Item, item};
 use view::design::Ladder;
 use view::methods::Change;
@@ -27,8 +27,8 @@ impl Agents {
 
     fn conversations_item(&self, agent: u64) -> Item {
         Item {
-            program: harness::PROGRAM.to_owned(),
-            key: harness::tables::CONVERSATIONS.key(&agent),
+            program: harness_contract::PROGRAM.to_owned(),
+            key: harness_contract::tables::CONVERSATIONS.key(&agent),
             label: format!("{}'s conversations", self.agent_name(agent)),
         }
     }
@@ -69,25 +69,27 @@ impl Agents {
     pub(crate) fn ownership_moved(&mut self, change: Option<Change>, cx: &mut Context<Self>) {
         item::moved(self, conversations_policy, change.as_ref(), cx);
         let touched = |program: &str, key: Vec<u8>| {
-            let query = ownership::Query::Effective {
+            let query = ownership_contract::Query::Effective {
                 program: program.to_owned(),
                 key,
             };
             change
                 .as_ref()
-                .is_none_or(|change| change.touches::<ownership::Ownership, _>(&query))
+                .is_none_or(|change| change.touches::<ownership_contract::Contract, _>(&query))
         };
-        let conversations = self
-            .screen
-            .agent()
-            .is_some_and(|agent| touched(harness::PROGRAM, self.conversations_item(agent).key));
+        let conversations = self.screen.agent().is_some_and(|agent| {
+            touched(
+                harness_contract::PROGRAM,
+                self.conversations_item(agent).key,
+            )
+        });
         let config = self
             .detail
             .ready()
             .and_then(|detail| detail.config_writers.as_ref())
             .is_some_and(|writers| match writers {
                 access_contract::Writers::Listed { at, .. } => {
-                    touched(files::PROGRAM, files::guard_key(at))
+                    touched(files_contract::PROGRAM, files_contract::guard_key(at))
                 }
                 _ => false,
             });

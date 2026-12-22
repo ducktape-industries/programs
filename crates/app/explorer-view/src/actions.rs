@@ -221,7 +221,7 @@ impl Explorer {
         ducklink::mint(&self.session_chain, "explorer", &tail)
     }
 
-    pub(crate) fn dm_link(&self, account: &identity::Account) -> Option<String> {
+    pub(crate) fn dm_link(&self, account: &identity_contract::Account) -> Option<String> {
         if !self.chat.runs() {
             return None;
         }
@@ -229,11 +229,11 @@ impl Explorer {
         if me == account.number {
             return None;
         }
-        if !identity::view::account_listed(account) {
+        if !identity_contract::view::account_listed(account) {
             return None;
         }
-        let room = chat::dm_channel_id(me, account.number);
-        ducklink::mint(&self.session_chain, chat::PROGRAM, &[&room])
+        let room = chat_contract::dm_channel_id(me, account.number);
+        ducklink::mint(&self.session_chain, chat_contract::PROGRAM, &[&room])
     }
 
     pub(crate) fn copied(&self, what: &str) -> bool {

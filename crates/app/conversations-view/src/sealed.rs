@@ -3,8 +3,8 @@
 //! sends the place's posts (`frame::POST`): a sealed place's, or one `Given::posts` names.
 use std::collections::{BTreeMap, BTreeSet};
 
-use conversations::frame::{POST, PostAsk, Posted, SEALED_OPEN, SealedOpen, SealedOpened};
-use conversations::{Block, MsgRow, Op};
+use conversations_contract::frame::{POST, PostAsk, Posted, SEALED_OPEN, SealedOpen, SealedOpened};
+use conversations_contract::{Block, MsgRow, Op};
 use view::methods::{FrameAsk, FrameAsking};
 use view::prelude::*;
 
@@ -29,7 +29,7 @@ pub(crate) struct Opened {
 pub(crate) fn sealed_row(row: &MsgRow) -> bool {
     let holds_only_the_seal = matches!(
         row.blocks.as_slice(),
-        [block] if *block == Block::paragraph(conversations::SEALED)
+        [block] if *block == Block::paragraph(conversations_contract::SEALED)
     );
     !row.deleted && holds_only_the_seal
 }
@@ -52,12 +52,12 @@ pub(crate) async fn post_by_embedder(host: &Host, op: Op) -> Sent {
     };
     let asking = FrameAsking {
         kind: POST.to_owned(),
-        body: conversations::frame::encode(&post),
+        body: conversations_contract::frame::encode(&post),
     };
     let answered = host.ask::<FrameAsk>(asking).await;
     let posted = answered
         .ok()
-        .and_then(|body| conversations::frame::decode::<Posted>(&body));
+        .and_then(|body| conversations_contract::frame::decode::<Posted>(&body));
     match posted {
         Some(Posted::Taken) => Sent::Landed,
         Some(Posted::Refused(said)) => Sent::Refused(said),
@@ -130,13 +130,13 @@ impl Conversation {
         };
         let asking = FrameAsking {
             kind: SEALED_OPEN.to_owned(),
-            body: conversations::frame::encode(&ask),
+            body: conversations_contract::frame::encode(&ask),
         };
         let answer = cx.host().ask::<FrameAsk>(asking);
         cx.land(answer, move |chat, answered, cx| {
             let opened = answered
                 .ok()
-                .and_then(|body| conversations::frame::decode::<SealedOpened>(&body));
+                .and_then(|body| conversations_contract::frame::decode::<SealedOpened>(&body));
             let unopened = || SealedOpened {
                 rows: seqs.iter().map(|seq| (*seq, None)).collect(),
             };

@@ -8,8 +8,8 @@ use view::methods::{BlobBody, BulkStep, Bulked, NewBlob, OpBulk, PutBlobs, bulk_
 use view::prelude::*;
 
 use access_contract::Writers;
-use harness::{AgentSetup, BlobId, Config, Configured, Pin, Thinking};
-use identity::{Identity, Ownership, Party, Script};
+use harness_contract::{AgentSetup, BlobId, Config, Configured, Pin, Thinking};
+use identity_contract::{Contract as Identity, Ownership, Party, Script};
 use policy_view::link;
 
 use crate::read::{self, Detail};
@@ -336,15 +336,15 @@ pub(crate) fn base_of(configured: &Configured) -> Option<[u8; 32]> {
 }
 
 async fn holds(host: &Host, path: &str, bytes: &[u8]) -> Result<bool, String> {
-    let asked = files::ask::Read {
+    let asked = files_contract::ask::Read {
         path: path.to_owned(),
         at: None,
         offset: 0,
-        len: files::CHUNK_SIZE,
+        len: files_contract::CHUNK_SIZE,
     };
     match host.query(asked).await {
         Ok(held) => Ok(held.bytes == bytes),
-        Err(refusal) if refusal.code == files::code::NOT_FOUND => Ok(false),
+        Err(refusal) if refusal.code == files_contract::code::NOT_FOUND => Ok(false),
         Err(refusal) => Err(design::sentence(&refusal)),
     }
 }
@@ -357,7 +357,7 @@ pub(crate) async fn write_file(
     message: String,
 ) -> Result<(), String> {
     let op = commit_of(host, path, base, bytes, message).await?;
-    applied(host.ask::<Submit<files::Files>>(op).await).map(|_| ())
+    applied(host.ask::<Submit<files_contract::Contract>>(op).await).map(|_| ())
 }
 
 async fn commit_of(
@@ -366,12 +366,12 @@ async fn commit_of(
     base: Option<[u8; 32]>,
     bytes: Vec<u8>,
     message: String,
-) -> Result<files::Op, String> {
+) -> Result<files_contract::Op, String> {
     let size = bytes.len() as u64;
     let blobs: Vec<NewBlob> = bytes
-        .chunks(files::CHUNK_SIZE as usize)
+        .chunks(files_contract::CHUNK_SIZE as usize)
         .map(|chunk| NewBlob {
-            kind: files::CHUNK.into(),
+            kind: files_contract::CHUNK.into(),
             body: BlobBody::Bytes(chunk.to_vec()),
         })
         .collect();
@@ -383,14 +383,14 @@ async fn commit_of(
             .map_err(|refusal| design::sentence(&refusal))?,
     };
     let chunks = digests.into_iter().map(BlobId::Sha256).collect();
-    Ok(files::Op::Commit {
+    Ok(files_contract::Op::Commit {
         base: base.map(BlobId::Sha256),
         message,
-        changes: vec![files::Change::Put {
+        changes: vec![files_contract::Change::Put {
             path,
             exec: false,
             meta: BTreeMap::new(),
-            content: files::Content::Chunks { size, chunks },
+            content: files_contract::Content::Chunks { size, chunks },
         }],
     })
 }
@@ -399,44 +399,44 @@ async fn bundle(host: &Host, made: &Made, form: Form, plan: Plan) -> Result<Vec<
     let said = |refusal: Error| design::sentence(&refusal);
     let mut steps = Vec::new();
     if made.account.is_none() {
-        let create = identity::Op::CreateAgent {
+        let create = identity_contract::Op::CreateAgent {
             name: made.name.clone(),
         };
         steps.push(link::step::<Identity>(&create));
     }
     if let Some(commit) = configuration(host, made, &form).await? {
-        steps.push(link::step::<files::Files>(&commit));
+        steps.push(link::step::<files_contract::Contract>(&commit));
     }
     if let Some(list) = plan.keep {
         let path = form.path.clone();
         let write = link::writers(&list);
-        let listed = link::access_step(host, files::PROGRAM, &path, &write).await;
+        let listed = link::access_step(host, files_contract::PROGRAM, &path, &write).await;
         steps.extend(listed.map_err(said)?);
         let guarded = host
-            .query(files::ask::Guarded { path: path.clone() })
+            .query(files_contract::ask::Guarded { path: path.clone() })
             .await
             .map_err(said)?;
         if guarded.as_deref() != Some(path.as_str()) {
-            let guard = files::Op::Guard { path: path.clone() };
-            steps.push(link::step::<files::Files>(&guard));
+            let guard = files_contract::Op::Guard { path: path.clone() };
+            steps.push(link::step::<files_contract::Contract>(&guard));
         }
         let item = policy_view::Item {
-            program: files::PROGRAM.to_owned(),
-            key: files::guard_key(&path),
+            program: files_contract::PROGRAM.to_owned(),
+            key: files_contract::guard_key(&path),
             label: path,
         };
-        let owner = ownership::Party::Account(made.me);
+        let owner = ownership_contract::Party::Account(made.me);
         let first = steps.len() as u32;
         let linked = link::link(host, item, owner, write, first).await;
         steps.extend(linked.map_err(said)?);
     }
     if plan.script {
         let script = Script {
-            calls: harness::PROGRAM.to_owned(),
+            calls: harness_contract::PROGRAM.to_owned(),
             config: form.path.clone(),
         };
         steps.push(for_agent(made.account, |account| {
-            identity::Op::SetScript {
+            identity_contract::Op::SetScript {
                 account,
                 script: Some(script.clone()),
             }
@@ -444,7 +444,7 @@ async fn bundle(host: &Host, made: &Made, form: Form, plan: Plan) -> Result<Vec<
     }
     if let Some(ownership) = plan.answer {
         steps.push(for_agent(made.account, |account| {
-            identity::Op::SetOwnership {
+            identity_contract::Op::SetOwnership {
                 account,
                 ownership: ownership.clone(),
             }
@@ -453,7 +453,11 @@ async fn bundle(host: &Host, made: &Made, form: Form, plan: Plan) -> Result<Vec<
     Ok(steps)
 }
 
-async fn configuration(host: &Host, made: &Made, form: &Form) -> Result<Option<files::Op>, String> {
+async fn configuration(
+    host: &Host,
+    made: &Made,
+    form: &Form,
+) -> Result<Option<files_contract::Op>, String> {
     let bytes = match &form.writes {
         Writes::Whole { config, provider } => {
             let pin = Pin {
@@ -469,7 +473,7 @@ async fn configuration(host: &Host, made: &Made, form: &Form) -> Result<Option<f
         Writes::Edit { body } => {
             let file = read::file(host, &made.from, made.base.map(BlobId::Sha256)).await?;
             match body {
-                Some(system) => harness::config::with_body(&file, system)
+                Some(system) => harness_contract::config::with_body(&file, system)
                     .map_err(|malformed| {
                         format!(
                             "The file keeps no front matter to write the prompt under: {malformed}."
@@ -488,7 +492,10 @@ async fn configuration(host: &Host, made: &Made, form: &Form) -> Result<Option<f
     Ok(Some(commit))
 }
 
-fn for_agent(account: Option<u64>, op: impl Fn(u64) -> identity::Op) -> Result<BulkStep, String> {
+fn for_agent(
+    account: Option<u64>,
+    op: impl Fn(u64) -> identity_contract::Op,
+) -> Result<BulkStep, String> {
     let Some(account) = account else {
         let fill = bulk_fill(0, &encode(&op(0)), &encode(&op(u64::MAX)))?;
         let mut step = link::step::<Identity>(&op(0));

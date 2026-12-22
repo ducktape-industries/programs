@@ -2,8 +2,8 @@
 //! published MLS member. A personal folder waits for the scoped secret from the account store.
 use std::rc::Rc;
 
-use files::delivery::State;
-use files::{Layout, SealedState};
+use files_contract::delivery::State;
+use files_contract::{Layout, SealedState};
 use files_sealed::contents::{self, Contents, History};
 use files_sealed::index::{self, Hit, Index};
 use futures::lock::Mutex;
@@ -32,8 +32,8 @@ pub(crate) enum Ready<'a> {
     Closed(Stands),
 }
 
-fn personal_of(account: u64) -> files::ask::PersonalOf {
-    files::ask::PersonalOf { account }
+fn personal_of(account: u64) -> files_contract::ask::PersonalOf {
+    files_contract::ask::PersonalOf { account }
 }
 
 fn inside(folder: &str, path: &str) -> bool {

@@ -31,7 +31,7 @@ them, `limit` objects a call, answering whether the walk is done. chat reports e
 message's mentions, in a direct message the counterpart (`chat::attributed::DIRECT`),
 and in a thread reply everyone who took part in the thread before it
 (`chat::attributed::THREAD`), and whoever takes the message's turn
-(`conversations::attributed::TURN`)
+(`conversations_contract::attributed::TURN`)
 
 ## Notices
 

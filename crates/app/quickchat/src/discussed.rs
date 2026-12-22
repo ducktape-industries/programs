@@ -2,18 +2,18 @@
 //! and post in it, its agent hears it whole, its title) and the ops it sends there and to harness:
 //! Register, RegisterHearing, Switch, Follow, Relay and OpenThread.
 use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
+pub(crate) use quickchat_contract::{QUICKCHAT, resource};
+
 use borsh::BorshSerialize;
-use conversations::{
+use conversations_contract::{
     Access, Address, Block, Carried, Hearing, Hooks, Label, Level, Posting, Readers, Switch, Tags,
 };
 
 use crate::state::QUICKCHATS;
 use crate::{Query, QuickchatId, QuickchatRow, Reply};
 
-pub const QUICKCHAT: &str = "quickchat";
-pub const UNTITLED: &str = "New quickchat";
-const CONVERSATIONS: &str = conversations::PROGRAM;
-const HARNESS: &str = harness::PROGRAM;
+const CONVERSATIONS: &str = conversations_contract::PROGRAM;
+const HARNESS: &str = harness_contract::PROGRAM;
 
 fn tag(value: &impl BorshSerialize) -> u8 {
     abi::encode(value)[0]
@@ -61,10 +61,6 @@ pub(crate) fn hearing_tags() -> Tags {
     )
 }
 
-pub fn resource(program: &str, quickchat: QuickchatId) -> conversations::Resource {
-    conversations::Resource::new(program, QUICKCHAT, &quickchat.to_string())
-}
-
 fn send(ctx: &ExecCtx, target: &str, op: &impl BorshSerialize) {
     ctx.emit(target, op, ::program::Reply::None);
 }
@@ -73,16 +69,16 @@ pub(crate) fn register(ctx: &ExecCtx) {
     send(
         ctx,
         CONVERSATIONS,
-        &conversations::Op::Register { hooks: hooks() },
+        &conversations_contract::Op::Register { hooks: hooks() },
     );
     send(
         ctx,
         CONVERSATIONS,
-        &conversations::Op::RegisterHearing {
+        &conversations_contract::Op::RegisterHearing {
             hearing: hearing_tags(),
         },
     );
-    let threads_off = conversations::Op::Switch {
+    let threads_off = conversations_contract::Op::Switch {
         switch: Switch::Threads,
         on: false,
     };
@@ -90,7 +86,7 @@ pub(crate) fn register(ctx: &ExecCtx) {
 }
 
 pub(crate) fn follow(ctx: &ExecCtx, quickchat: QuickchatId, account: AccountNumber) {
-    let op = conversations::Op::Follow {
+    let op = conversations_contract::Op::Follow {
         resource: resource(ctx.env().program.as_str(), quickchat),
         account,
         following: true,
@@ -100,9 +96,9 @@ pub(crate) fn follow(ctx: &ExecCtx, quickchat: QuickchatId, account: AccountNumb
 
 pub(crate) fn bind(ctx: &ExecCtx, quickchat: QuickchatId, agent: AccountNumber) {
     let at = Address::of(resource(ctx.env().program.as_str(), quickchat));
-    let op = harness::Op::OpenThread {
+    let op = harness_contract::Op::OpenThread {
         agent,
-        place: harness::Place::of(at, None),
+        place: harness_contract::Place::of(at, None),
     };
     send(ctx, HARNESS, &op);
 }
@@ -114,7 +110,7 @@ pub(crate) fn post_as(
     message_id: String,
     blocks: Vec<Block>,
 ) {
-    let op = conversations::Op::Relay {
+    let op = conversations_contract::Op::Relay {
         resource: resource(ctx.env().program.as_str(), quickchat),
         author: Principal::Account(opener),
         write: Carried::Post {

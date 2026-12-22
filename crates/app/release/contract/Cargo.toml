@@ -1,0 +1,13 @@
+[package]
+name = "release-contract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+crosspond-contract = { path = "../../../system/crosspond/contract" }
+program = { path = "../../../sdk/program" }
+release-protocol = { path = "../../../protocols/release" }
+store = { path = "../../../sdk/store" }

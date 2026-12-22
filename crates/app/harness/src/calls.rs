@@ -1137,12 +1137,12 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
             Ok(Run::Model { request, then }) => {
                 mark(ctx, id, call, CallState::Writing)?;
                 let asked = tools::Write {
-                    target: model::PROGRAM.into(),
+                    target: model_contract::PROGRAM.into(),
                     payload: abi::encode(&request),
                     rollback: false,
                 };
                 crate::resume::awaiting(ctx, id, call, std::slice::from_ref(&asked)).await;
-                let answer = ctx.call_raw(model::PROGRAM, asked.payload).await;
+                let answer = ctx.call_raw(model_contract::PROGRAM, asked.payload).await;
                 ctx.blob_release_lines(tools::held_for(id, call));
                 next = answer.and_then(|output| then(ctx, &output));
                 continue;

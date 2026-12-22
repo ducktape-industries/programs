@@ -1,7 +1,7 @@
 //! Display-only replay of outstanding local intents on the latest authority.
 //! Original event ticks are recorded once; a newer receipt clock never remaps
 //! an old host event timestamp. These rows never enter the authoritative map.
-use town::{Intent, Player, Pose, model};
+use town_contract::{Intent, Player, Pose, model};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TimedIntent {

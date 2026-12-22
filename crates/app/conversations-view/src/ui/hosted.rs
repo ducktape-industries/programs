@@ -1,5 +1,5 @@
 //! The embedder's rows among accepted messages, ahead of the timeline's pending posts.
-use conversations::frame::{Piece, Row, Tone};
+use conversations_contract::frame::{Piece, Row, Tone};
 use view::FontWeight;
 use view::design::Ladder;
 use view::prelude::*;
@@ -93,8 +93,8 @@ fn ink(tone: Tone, theme: &Theme) -> Hsla {
 }
 
 fn name(chat: &Conversation, account: u64) -> String {
-    let principal = chat::Principal::Account(account);
-    let not_heard_yet = conversations::view::Names::empty();
+    let principal = chat_contract::Principal::Account(account);
+    let not_heard_yet = conversations_contract::view::Names::empty();
     chat.names
         .ready()
         .unwrap_or(&not_heard_yet)

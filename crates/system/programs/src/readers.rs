@@ -16,11 +16,11 @@ impl Shown {
         let Some(bound) = env.roles.get(abi::role::ACCESS).cloned() else {
             return Ok(Shown { unread: Vec::new() });
         };
-        let asked = access::Query::Readable {
-            reader: access::Reader::Key(key.clone()),
+        let asked = access_contract::Query::Readable {
+            reader: access_contract::Reader::Key(key.clone()),
         };
-        match ctx.query::<access::Query, access::Reply>(&bound, &asked)? {
-            access::Reply::Readable(readable) => Ok(Shown {
+        match ctx.query::<access_contract::Query, access_contract::Reply>(&bound, &asked)? {
+            access_contract::Reply::Readable(readable) => Ok(Shown {
                 unread: readable.unread,
             }),
             other => Err(unexpected_reply(&bound, "Readable", &other)),

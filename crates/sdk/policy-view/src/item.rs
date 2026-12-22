@@ -3,7 +3,7 @@
 //! transfer it. Generic over the view through a lens to the slot (`Editing`) the view keeps.
 use std::collections::BTreeMap;
 
-use ownership::{Ownership, Party, Policy, PolicyId, Record, Writers};
+use ownership_contract::{Contract as Ownership, Party, Policy, PolicyId, Record, Writers};
 use view::design::{Kind as ButtonKind, Ladder, SHEET_INSET};
 use view::host::Error;
 use view::methods::Change;
@@ -168,24 +168,24 @@ pub fn follow<V: 'static>(
     cx: &mut Context<V>,
     each: impl FnMut(&mut V, Result<Option<Change>, Error>, &mut Context<V>) + 'static,
 ) -> Task<()> {
-    let record = ownership::ask::Record {
+    let record = ownership_contract::ask::Record {
         program: "".into(),
         key: Vec::new(),
     };
-    let effective = ownership::ask::Effective {
+    let effective = ownership_contract::ask::Effective {
         program: "".into(),
         key: Vec::new(),
     };
-    let policy = ownership::ask::Policy {
+    let policy = ownership_contract::ask::Policy {
         id: Default::default(),
     };
-    let policies = ownership::ask::Policies {
+    let policies = ownership_contract::ask::Policies {
         owner: Party::Vote,
-        page: ownership::PageRequest::every(),
+        page: ownership_contract::PageRequest::every(),
     };
-    let linked = ownership::ask::Linked {
+    let linked = ownership_contract::ask::Linked {
         policy: Default::default(),
-        page: ownership::PageRequest::every(),
+        page: ownership_contract::PageRequest::every(),
     };
     cx.follow_reads::<Ownership>(&[&record, &effective, &policy, &policies, &linked], each)
 }
@@ -206,14 +206,14 @@ pub fn moved<V: 'static>(
         .ready()
         .and_then(|standing| standing.record.as_ref())
         .map(|record| record.owner.clone());
-    let touched = |query: ownership::Query| {
+    let touched = |query: ownership_contract::Query| {
         change.is_none_or(|change| change.touches::<Ownership, _>(&query))
     };
-    let record = ownership::Query::Record {
+    let record = ownership_contract::Query::Record {
         program: item.program.clone(),
         key: item.key.clone(),
     };
-    let effective = ownership::Query::Effective {
+    let effective = ownership_contract::Query::Effective {
         program: item.program,
         key: item.key,
     };
@@ -221,9 +221,9 @@ pub fn moved<V: 'static>(
         reread(view, lens, cx);
     }
     if let Some(owner) = owner.filter(|_| relinking) {
-        let policies = ownership::Query::Policies {
+        let policies = ownership_contract::Query::Policies {
             owner,
-            page: ownership::PageRequest::every(),
+            page: ownership_contract::PageRequest::every(),
         };
         if touched(policies) {
             read_holdings(view, lens, cx);
@@ -235,13 +235,13 @@ pub fn moved<V: 'static>(
 // What ownership says of `item`, for `reader`.
 pub async fn standing(host: Host, item: Item, reader: Option<Party>) -> Result<Standing, Error> {
     let record = host
-        .query(ownership::ask::Record {
+        .query(ownership_contract::ask::Record {
             program: item.program.clone(),
             key: item.key.clone(),
         })
         .await?;
     let policy = host
-        .query(ownership::ask::Effective {
+        .query(ownership_contract::ask::Effective {
             program: item.program,
             key: item.key,
         })
@@ -269,8 +269,11 @@ pub async fn standing(host: Host, item: Item, reader: Option<Party>) -> Result<S
         if names.contains_key(&number) {
             continue;
         }
-        if let Some(profile) = host.query(identity::ask::Profile { number }).await? {
-            names.insert(number, identity::view::named(&profile.name, &profile.kind));
+        if let Some(profile) = host
+            .query(identity_contract::ask::Profile { number })
+            .await?
+        {
+            names.insert(number, view::design::named(&profile.name, &profile.kind));
         }
     }
     let (owns, admits) = match (&record, &reader) {
@@ -314,7 +317,7 @@ async fn same_ownership_party(host: &Host, party: &Party, reader: &Party) -> Res
         (party, reader) if party == reader => Ok(true),
         (Party::Program(program), Party::Account(number))
         | (Party::Account(number), Party::Program(program)) => {
-            let asked = identity::ask::OfProgram {
+            let asked = identity_contract::ask::OfProgram {
                 program: program.clone(),
             };
             Ok(host.query(asked).await? == Some(*number))
@@ -335,31 +338,36 @@ pub enum Found {
 pub async fn find(host: Host, typed: String) -> Result<Found, Error> {
     let numbered = typed.strip_prefix('#').unwrap_or(&typed).parse::<u64>();
     if let Ok(number) = numbered {
-        return Ok(match host.query(identity::ask::Profile { number }).await? {
-            Some(profile) => Found::Party(Party::Account(number), profile.name),
-            None => Found::Nobody,
-        });
+        return Ok(
+            match host
+                .query(identity_contract::ask::Profile { number })
+                .await?
+            {
+                Some(profile) => Found::Party(Party::Account(number), profile.name),
+                None => Found::Nobody,
+            },
+        );
     }
     let wanted = typed.to_lowercase();
     let accounts = host
-        .query_all(|after| identity::ask::List {
-            page: identity::PageRequest {
+        .query_all(|after| identity_contract::ask::List {
+            page: identity_contract::PageRequest {
                 after,
-                ..identity::PageRequest::every()
+                ..identity_contract::PageRequest::every()
             },
         })
         .await?;
     let mut matched = accounts
         .into_iter()
         .filter(|account| account.card.name.to_lowercase() == wanted)
-        .filter(identity::view::account_listed)
+        .filter(identity_contract::view::account_listed)
         .filter_map(|account| {
             let party = match account.kind() {
-                identity::Kind::System(program) => Party::Program(program),
-                identity::Kind::User | identity::Kind::Program { .. } => {
+                identity_contract::Kind::System(program) => Party::Program(program),
+                identity_contract::Kind::User | identity_contract::Kind::Program { .. } => {
                     Party::Account(account.number)
                 }
-                identity::Kind::Foreign { .. } => return None,
+                identity_contract::Kind::Foreign { .. } => return None,
             };
             Some((party, account.card.name))
         });
@@ -428,7 +436,7 @@ pub fn relink<V: 'static>(view: &mut V, lens: Lens<V>, policy: PolicyId, cx: &mu
     let Some(item) = lens(view).item.clone() else {
         return;
     };
-    let op = ownership::Op::Relink {
+    let op = ownership_contract::Op::Relink {
         program: item.program,
         key: item.key,
         policy,
@@ -472,7 +480,7 @@ pub fn transfer<V: 'static>(view: &mut V, lens: Lens<V>, cx: &mut Context<V>) {
     let (Some(item), Some((to, _))) = (editing.item.clone(), editing.found.clone()) else {
         return;
     };
-    let op = ownership::Op::Transfer {
+    let op = ownership_contract::Op::Transfer {
         program: item.program,
         key: item.key,
         to,
@@ -480,7 +488,7 @@ pub fn transfer<V: 'static>(view: &mut V, lens: Lens<V>, cx: &mut Context<V>) {
     send(view, lens, op, cx);
 }
 
-fn send<V: 'static>(view: &mut V, lens: Lens<V>, op: ownership::Op, cx: &mut Context<V>) {
+fn send<V: 'static>(view: &mut V, lens: Lens<V>, op: ownership_contract::Op, cx: &mut Context<V>) {
     let editing = lens(view);
     if editing.busy {
         return;

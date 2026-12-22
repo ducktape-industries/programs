@@ -6,8 +6,9 @@ role keeps the table from then on; every call the kernel makes goes to the
 program that fills the role, speaking the role's interface: what the kernel itself asks and reads is
 ducktape's `abi::kernel`, what a node asks through `$carrier` is `abi::carrier`,
 and each program's own ops, queries and rows are its contract crate here
-(`crates/system/<name>/contract`, `crates/app/<name>/contract`: the program's
-whole `Op`, `Query` and `Reply`, which the program re-exports), or, for blobs,
+(`crates/system/<name>/contract`, `crates/app/<name>/contract`,
+`crates/halo-extension-<name>/contract`: the program's whole `Op`, `Query` and
+`Reply`, which the program re-exports), or, for blobs,
 ducktape's `blob::contract`. The kernel's own asks (identity's
 `RegisterProgram` and `RenameProgram`, awaits' `Park` and `Close`,
 scheduler's `Ran`, ownership's `Guard`, access's `Check`) reach a program's
@@ -249,8 +250,8 @@ What each program asks:
 
 | Program | Key | Ops that need it | Owner, default |
 |---|---|---|---|
-| `files` | the path | `Put`, `Mkdir`, `Symlink` write the path, `Remove` deletes it, `Move` writes both ends (and, while a program fills the access role, moves the lists there with `access::Op::Move`) | the path's creator in the head tree, and for a namespace root's folders the owner files' params name (`files::paths::Root`: a `Named` root's folder one level down, the one account named so; a `Program` root's folders down to its depth, that program); no default |
-| `forge` | `forge::repo_key(repo)`, `forge::settings_key(repo)`, `forge::change_key(repo, n)` | `Push`, `Merge`, `SquashMerge`, `Stage`, `DeleteBranch`, `Enqueue`, `Dequeue`, and `ChangeClose` by anyone but the change's author, write the repository's key; `Configure`, `Protect`, `RequireChecks` and `Archive` write its settings key; `Preview` and `Status` need none; `ChangeEdit` and `ChangeRepoint` write the change's key; `Rebase` writes the change's key and the repository's | the repository's owner, the change's author; a repository's default `Owner` for its key and its settings key (a repository created before that default, with no `d/` row in forge: `Anyone`, its settings key following the repository's list), a change's default `Owner` |
+| `files` | the path | `Put`, `Mkdir`, `Symlink` write the path, `Remove` deletes it, `Move` writes both ends (and, while a program fills the access role, moves the lists there with `access_contract::Op::Move`) | the path's creator in the head tree, and for a namespace root's folders the owner files' params name (`files_contract::paths::Root`: a `Named` root's folder one level down, the one account named so; a `Program` root's folders down to its depth, that program); no default |
+| `forge` | `forge_contract::repo_key(repo)`, `forge_contract::settings_key(repo)`, `forge_contract::change_key(repo, n)` | `Push`, `Merge`, `SquashMerge`, `Stage`, `DeleteBranch`, `Enqueue`, `Dequeue`, and `ChangeClose` by anyone but the change's author, write the repository's key; `Configure`, `Protect`, `RequireChecks` and `Archive` write its settings key; `Preview` and `Status` need none; `ChangeEdit` and `ChangeRepoint` write the change's key; `Rebase` writes the change's key and the repository's | the repository's owner, the change's author; a repository's default `Owner` for its key and its settings key (a repository created before that default, with no `d/` row in forge: `Anyone`, its settings key following the repository's list), a change's default `Owner` |
 | `identity` | `identity::account_key(n)` | `SetName`, `SetProfile`, `SetStatus`, `Suspend`, `Resume`, `Revoke`, `RevokeMany`, `SetScript` write it | a user or a system account itself, a program account's manager (the validators role's program for one that manages itself); default `Owner`, for a program account `Listed` with the account itself, and the validators role's program listed too on a user's or a program account's key, since its vote revokes either. identity checks the owner and default itself on each of these ops, the vote only for `Revoke` and `RevokeMany`, so a list set here only narrows them |
 | `chat` | the channel id; `chat::message_key(channel, seq)` | `RenameChannel`, `SetChannelArchived`, `SetMembership` write the channel; `EditMessage` writes the message, `DeleteMessage` deletes it | the channel's owner, the message's author; default `Owner` |
 | `egress` | `egress::service_key(name)`, `services/<name>` | `Assign` and `Unregister` write it | the service's owner as ownership records its row, default `Owner` |

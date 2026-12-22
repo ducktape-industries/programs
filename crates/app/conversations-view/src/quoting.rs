@@ -1,8 +1,8 @@
 //! Message references retain no source text; previews are reader-scoped query results.
 use std::collections::BTreeMap;
 
-use conversations::tables::{ACCESS, FOLLOWING, MESSAGES};
-use conversations::{Block, Conversations, Mark, MsgRow, Span};
+use conversations_contract::tables::{ACCESS, FOLLOWING, MESSAGES};
+use conversations_contract::{Block, Contract as Conversations, Mark, MsgRow, Span};
 use program::Reads;
 use view::FontWeight;
 use view::prelude::*;
@@ -290,9 +290,9 @@ impl Conversation {
         let limit = self.screenful() as u64;
         cx.land(
             async move {
-                host.query_all(move |after| conversations::ask::Quotes {
+                host.query_all(move |after| conversations_contract::ask::Quotes {
                     sources: quoted(&wanted),
-                    page: chat::PageRequest::resume(after, limit),
+                    page: chat_contract::PageRequest::resume(after, limit),
                 })
                 .await
             },
@@ -330,7 +330,7 @@ impl Conversation {
     }
 }
 
-fn quoted(wanted: &[(String, u64)]) -> Vec<(conversations::Resource, u64)> {
+fn quoted(wanted: &[(String, u64)]) -> Vec<(conversations_contract::Resource, u64)> {
     (wanted.iter())
         .map(|(room, seq)| (crate::place::resource(room), *seq))
         .collect()

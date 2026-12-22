@@ -79,16 +79,15 @@ impl Notifier for QuickchatLists {
                 .log(format!("Quickchat: the item asks refused: {refused}")),
         })
         .detach();
-        cx.follow_reads::<quickchat::Quickchat>(
-            &[&crate::mine()],
-            |lists, change, cx| match change {
+        cx.follow_reads::<quickchat_contract::Contract>(&[&crate::mine()], |lists, change, cx| {
+            match change {
                 Ok(Some(change)) if !lists.moved(&change) => {}
                 Ok(_) => lists.read(cx),
                 Err(refused) => cx
                     .host()
                     .log(format!("Quickchat: quickchat's changes refused: {refused}")),
-            },
-        )
+            }
+        })
         .detach();
         Self::default()
     }
@@ -97,7 +96,7 @@ impl Notifier for QuickchatLists {
 impl QuickchatLists {
     fn moved(&self, change: &Change) -> bool {
         let account = self.account.flatten();
-        let written = quickchat::view::written(&change.keys, account);
+        let written = quickchat_contract::view::written(&change.keys, account);
         let listed = self.rows.iter().flatten().flatten().map(|row| &row.item);
         let titled = self.title_asks.items();
         let mut held = listed.chain(&titled).filter_map(|item| item.parse().ok());
@@ -135,7 +134,7 @@ impl QuickchatLists {
         }
         if let Some(Ok(titles)) = titles {
             for (quickchat, title) in titles {
-                let title = title.unwrap_or_else(|| quickchat::UNTITLED.to_owned());
+                let title = title.unwrap_or_else(|| quickchat_contract::UNTITLED.to_owned());
                 self.titles.insert(quickchat.to_string(), title);
             }
         }
@@ -177,7 +176,9 @@ async fn read_lists(
     let titles = match titled {
         None => None,
         Some(quickchats) => Some(
-            (host.query(quickchat::ask::Titles { quickchats }).await)
+            (host
+                .query(quickchat_contract::ask::Titles { quickchats })
+                .await)
                 .map_err(|refused| refused.to_string()),
         ),
     };
@@ -185,11 +186,11 @@ async fn read_lists(
 }
 
 async fn first_rows(host: &Host, account: u64, widest: u32) -> Result<Vec<ListRow>, String> {
-    let page = quickchat::PageRequest {
+    let page = quickchat_contract::PageRequest {
         after: None,
         limit: Some(u64::from(widest) + 1),
     };
-    let mine = quickchat::ask::Mine { account, page };
+    let mine = quickchat_contract::ask::Mine { account, page };
     let listed = host
         .query(mine)
         .await

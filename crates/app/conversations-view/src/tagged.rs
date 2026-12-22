@@ -1,8 +1,8 @@
 //! The posts of the open place that carry one tag, while its embedder names that tag (`Given::tag`,
 //! a chat room's filter chip): read through conversations' `TagSearch` a screenful a page, newest
 //! first, drawn in the timeline's place.
-use conversations::MsgRow;
-use conversations::view::Written;
+use conversations_contract::MsgRow;
+use conversations_contract::view::Written;
 use view::Paged;
 use view::prelude::*;
 
@@ -72,7 +72,7 @@ impl Conversation {
             return;
         };
         let written = (!heard.whole()).then(|| {
-            conversations::view::messages_written(
+            conversations_contract::view::messages_written(
                 heard.keys(),
                 &crate::place::address(&room.id),
                 &self.stored,

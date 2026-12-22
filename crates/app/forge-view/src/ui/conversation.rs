@@ -9,7 +9,7 @@ use crate::state::verdict_verb;
 use crate::ui::components::{badge, empty_state, id, quiet, waiting};
 use crate::ui::scroller;
 use crate::words;
-use forge::{CheckState, CommitStatus, Reply};
+use forge_contract::{CheckState, CommitStatus, Reply};
 use view::design::{Ladder, UNDER_NAME, timeline_head};
 
 pub(crate) fn render(
@@ -45,7 +45,7 @@ pub(crate) fn render(
     }
     // Until chat answers, the reviews stand on their own; once it has, each
     // sits in the timeline where forge posted its line.
-    let placed = |review: &forge::Review| match forge.talk_rows() {
+    let placed = |review: &forge_contract::Review| match forge.talk_rows() {
         Some(Loadable::Ready(talked) | Loadable::Reloading(talked, _)) => talked
             .rows
             .iter()
@@ -71,7 +71,7 @@ pub(crate) fn render(
 /// comments it carried, quoted.
 fn review_card(
     forge: &Forge,
-    review: &forge::Review,
+    review: &forge_contract::Review,
     cx: &mut Context<Forge>,
     theme: &Theme,
     ladder: &Ladder,
@@ -135,7 +135,7 @@ fn review_card(
 /// review's card, or what happened to the change.
 fn forge_line(
     forge: &Forge,
-    row: &conversations::MsgRow,
+    row: &conversations_contract::MsgRow,
     what: ChangeEvent,
     cx: &mut Context<Forge>,
     theme: &Theme,

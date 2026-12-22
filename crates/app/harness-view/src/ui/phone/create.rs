@@ -1,7 +1,7 @@
 //! The create and edit form, one page: its fields full width, the model named and its provider a
 //! pick from model's accounts, thinking and whom it answers as segments, then its one verb. The
 //! title row's caption says what a create sends, confirmed once and kept all or none.
-use harness::Thinking;
+use harness_contract::Thinking;
 use view::Div;
 use view::design::{Ladder, space};
 use view::prelude::*;

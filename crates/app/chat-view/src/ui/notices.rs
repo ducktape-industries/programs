@@ -1,7 +1,7 @@
 //! What a room's details offer for its notices, alike on the desktop's pane and the phone's page:
 //! the reader's own radio group, then a row for each agent they manage (and one for all of them)
 //! whose button names its choice and opens the four, a menu at it or, under a finger, a sheet.
-use conversations::view::Names;
+use conversations_contract::view::Names;
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -159,7 +159,7 @@ pub(crate) fn heard(chat: &Chat, whose: Option<u64>) -> String {
 }
 
 fn name_of(chat: &Chat, account: u64) -> String {
-    let principal = chat::Principal::Account(account);
+    let principal = chat_contract::Principal::Account(account);
     chat.names.ready().map_or_else(
         || Names::empty().member(&principal),
         |names| names.member(&principal),

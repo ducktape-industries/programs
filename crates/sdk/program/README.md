@@ -2,8 +2,10 @@
 
 the program SDK, enough alone: the one `Program` trait (a program's `NAME`, the borsh
 `Op`, `Query` and `Reply` it speaks, what it does with each, and what each op needs of
-the access program and who owns a key, `access` and `resource`; a view names the program
-by that type, `Query<chat::Chat>`, and `view-wire` re-exports it), `Ask` and `Reads`
+the access program and who owns a key, `access` and `resource`), `Interface` (what a
+caller speaks to a program: its `NAME`, `Op`, `Query` and `Reply`, which a program's
+contract crate implements on its `Contract` and every `Program` has; a view names the
+program by it, `Query<chat_contract::Contract>`), `Ask` and `Reads`
 (one question to a program as its own type, and the tables it reads), the `ExecCtx` and
 `QueryCtx` contexts its entry points receive (env, raw state, blobs, events,
 `set_return_data`, `verify`, and `emit` (a write another program runs in this frame) and
@@ -89,7 +91,6 @@ To make that association binding, derive `Ask` with `#[answers]` on the query en
 Use `program::answers!(Query);` instead of implementing `query` by hand.
 The contract crate generates `Query::answers::<Provider>()` without linking a provider.
 In the provider crate import the contract's `ask` module and implement `answers::Respond<ask::Variant>` on the local program for each query, or write those implementations together with `program::respond!` as in `tests/answers.rs`.
-The same arrangement works when the contract and the program share a crate.
 The handler returns only its payload (a tuple in declaration order for named reply fields) or an error.
 The derive wraps the payload and generates one `QueryVariant ReplyVariant` line per arm, separated by a space and terminated by a newline, in the same `Answers` value.
 

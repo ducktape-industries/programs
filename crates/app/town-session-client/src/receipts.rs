@@ -4,7 +4,7 @@
 //! matching heuristic, account-wide FIFO, sequence allocation or transport here.
 use crate::Executed;
 use std::collections::BTreeMap;
-use town::{Intent, replay, wire};
+use town_contract::{Intent, replay, wire};
 use view_wire::methods::{Queued, SessionEvent, SessionInput};
 
 pub const MAX_PENDING: usize = 128;

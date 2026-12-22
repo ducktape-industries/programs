@@ -408,7 +408,7 @@ impl Described for Ops {
                             port: "crosspond/release".into(),
                             blob: abi::BlobId::Sha256([4; 32]),
                             len: 1024,
-                            program: "release".into(),
+                            program: "ducktape-industries/release".into(),
                             told: None,
                             state: crate::Carrying::Claimed { key: vec![5; 32] },
                         },

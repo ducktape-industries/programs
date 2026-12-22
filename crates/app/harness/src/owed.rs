@@ -2,20 +2,25 @@
 //! held by the conversation that heard it until the agent answers it where it was said, by posting
 //! there or marking it answered. A turn that ends with one open and nothing left to move it is asked
 //! again once and ended unanswered after; a closing conversation hands its records to the live one.
+use ::program::{Ctx, Error, ExecCtx, QueryCtx, invalid};
+pub(crate) use harness_contract::Owed;
 use std::collections::BTreeMap;
 
-use ::program::Principal;
-use ::program::{Ctx, Error, ExecCtx, QueryCtx, invalid};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use conversations::{Address, MsgRow};
+
+use conversations_contract::{Address, MsgRow};
+
 use identity_contract::AccountNumber;
 use serde_json::{Value, json};
+
 use store::{Item, Map, PageRequest, PageResponse, Set};
 
 use crate::agents::{places_of, running, sender_words, thread};
+
 use crate::conversations::route;
 use crate::notice::UnansweredCall;
 use crate::state::{PLACES, THREADS};
+
 use crate::tools::Write;
 use crate::turns::say;
 use crate::{
@@ -47,17 +52,6 @@ impl Record {
     }
 }
 
-/// An answer an agent owes: the record's number, where and which message gave it the turn, and who
-/// said it.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Owed {
-    pub id: u64,
-    pub at: Address,
-    pub seq: u64,
-    pub message_id: String,
-    pub author: Principal,
-}
-
 pub const RECORDS: Map<u64, Record> = Map::new("records/");
 pub const RECORD_COUNT: Item<u64> = Item::new("record-count");
 pub const RECORDS_AT: Set<(AccountNumber, String, u64, u64)> = Set::new("records-at/");
@@ -85,31 +79,30 @@ pub(crate) fn owed_for(ctx: &QueryCtx, row: &MsgRow) -> Result<bool, Error> {
     if row.notice().is_some() {
         return Ok(false);
     }
-    let Some(resource) = conversations::Resource::of_key(&row.root_key) else {
+    let Some(resource) = conversations_contract::Resource::of_key(&row.root_key) else {
         return Ok(false);
     };
-    let sealing = ::conversations::Query::Sealing {
+    let sealing = ::conversations_contract::Query::Sealing {
         resources: vec![resource.clone()],
     };
     match crate::place_names::ask(ctx, &sealing)? {
-        ::conversations::Reply::Sealing(sealed) if sealed.is_empty() => {}
-        ::conversations::Reply::Sealing(_) => return Ok(false),
+        ::conversations_contract::Reply::Sealing(sealed) if sealed.is_empty() => {}
+        ::conversations_contract::Reply::Sealing(_) => return Ok(false),
         other => {
             return Err(::program::unexpected_reply(
-                ::conversations::PROGRAM,
+                ::conversations_contract::PROGRAM,
                 "Sealing",
                 &other,
             ));
         }
     }
-    let asked = ::conversations::Query::Access { resource };
+    let asked = ::conversations_contract::Query::Access { resource };
     match crate::place_names::ask(ctx, &asked)? {
-        ::conversations::Reply::Access(access) => {
-            Ok(access
-                .is_none_or(|access| !matches!(access.posting, ::conversations::Posting::Closed)))
-        }
+        ::conversations_contract::Reply::Access(access) => Ok(access.is_none_or(|access| {
+            !matches!(access.posting, ::conversations_contract::Posting::Closed)
+        })),
         other => Err(::program::unexpected_reply(
-            ::conversations::PROGRAM,
+            ::conversations_contract::PROGRAM,
             "Access",
             &other,
         )),
@@ -186,7 +179,7 @@ pub(crate) fn carry(
             let_go(ctx, before, &record);
         }
     }
-    let resource = conversations::Resource::of_key(&row.root_key);
+    let resource = conversations_contract::Resource::of_key(&row.root_key);
     let threads = match resource {
         Some(resource) => crate::agents::takes_threads(ctx, &resource.program)?,
         None => false,
@@ -277,14 +270,14 @@ pub(crate) fn marked(
 
 fn answer_at(ctx: &QueryCtx, writes: &[Write]) -> Result<Option<Address>, Error> {
     for write in writes {
-        if !ctx.same_program(&write.target, ::conversations::PROGRAM)? {
+        if !ctx.same_program(&write.target, ::conversations_contract::PROGRAM)? {
             continue;
         }
         if let Ok(
-            ::conversations::Op::Post { at, .. }
-            | ::conversations::Op::PostText { at, .. }
-            | ::conversations::Op::Notify { at, .. },
-        ) = abi::decode::<::conversations::Op>(&write.payload)
+            ::conversations_contract::Op::Post { at, .. }
+            | ::conversations_contract::Op::PostText { at, .. }
+            | ::conversations_contract::Op::Notify { at, .. },
+        ) = abi::decode::<::conversations_contract::Op>(&write.payload)
         {
             return crate::place_names::address(ctx, at).map(Some);
         }
@@ -568,16 +561,16 @@ async fn end_unanswered(
 ) -> Result<(), Error> {
     let_go(ctx, owed, record);
     let at = crate::rooms::address_of(&record.channel)?;
-    let notice = conversations::Notice {
+    let notice = conversations_contract::Notice {
         kind: ENDED_UNANSWERED.into(),
         group: record.message_id.clone(),
         subject: "ended its turn without answering".into(),
         link: None,
-        status: conversations::message::Status::Note,
+        status: conversations_contract::message::Status::Note,
         detail: String::new(),
         concerns: Vec::new(),
     };
-    let ended = conversations::Op::Notify {
+    let ended = conversations_contract::Op::Notify {
         at: crate::rooms::thread_at(at, record.discussion),
         message_id: format!("{ENDED_UNANSWERED}-{}-{owed}", record.agent),
         notice,
@@ -585,8 +578,13 @@ async fn end_unanswered(
         text: None,
     };
     let payload = abi::encode(&ended);
-    let sent =
-        crate::calls::sent_for(ctx, record.agent, ::conversations::PROGRAM.into(), payload).await;
+    let sent = crate::calls::sent_for(
+        ctx,
+        record.agent,
+        ::conversations_contract::PROGRAM.into(),
+        payload,
+    )
+    .await;
     let left = match &sent {
         Ok(_) => "left an ended-unanswered notice there".to_owned(),
         Err(refused) => format!(

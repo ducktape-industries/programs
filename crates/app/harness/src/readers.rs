@@ -27,13 +27,14 @@ fn admitted(ctx: &QueryCtx, agent: AccountNumber, program: &str) -> Result<(), E
     let Some(bound) = ctx.env().roles.get(abi::role::ACCESS).cloned() else {
         return Ok(());
     };
-    let asked = access::Query::Readable {
-        reader: access::Reader::Account(agent),
+    let asked = access_contract::Query::Readable {
+        reader: access_contract::Reader::Account(agent),
     };
-    let unread = match ctx.query::<access::Query, access::Reply>(&bound, &asked)? {
-        access::Reply::Readable(readable) => readable.unread,
-        other => return Err(unexpected_reply(&bound, "Readable", &other)),
-    };
+    let unread =
+        match ctx.query::<access_contract::Query, access_contract::Reply>(&bound, &asked)? {
+            access_contract::Reply::Readable(readable) => readable.unread,
+            other => return Err(unexpected_reply(&bound, "Readable", &other)),
+        };
     let mut kept = false;
     for name in &unread {
         if ctx.same_program(name, program)? {

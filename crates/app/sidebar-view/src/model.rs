@@ -3,8 +3,8 @@
 //! order and groups they show in. The view hands it the host's events and writes what it answers.
 use std::collections::{BTreeMap, BTreeSet};
 
-use attribution::{Kind, Notice, Strength};
 use borsh::{BorshDeserialize, BorshSerialize};
+use notifications_contract::{Kind, Notice, Strength};
 use serde::{Deserialize, Serialize};
 
 use view::methods::{
@@ -114,7 +114,7 @@ pub(crate) enum Belongs {
 pub(crate) struct Lit {
     pub(crate) program: String,
     pub(crate) item: String,
-    pub(crate) at: conversations::Address,
+    pub(crate) at: conversations_contract::Address,
 }
 
 /// What one update asks the store to keep and to drop; `dropped` names store keys.
@@ -347,7 +347,11 @@ impl Rows {
         }
     }
 
-    pub(crate) fn involved_held(&self, program: &str, item: &str) -> Vec<conversations::Address> {
+    pub(crate) fn involved_held(
+        &self,
+        program: &str,
+        item: &str,
+    ) -> Vec<conversations_contract::Address> {
         let key = Some(self.key(program, item));
         (self.involved.iter())
             .filter(|lit| self.dotted_key(&lit.program, &lit.item) == key)

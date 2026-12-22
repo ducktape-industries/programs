@@ -80,7 +80,7 @@ pub(crate) fn register(ctx: &ExecCtx, name: String) -> Result<(), Error> {
 pub(crate) fn unregister(ctx: &ExecCtx, name: String) -> Result<(), Error> {
     let row = registered(ctx, &name)?;
     let owner = owner_of(ctx, &row)?;
-    let Some(reserved_to) = ownership::acting_account(ctx, &owner)? else {
+    let Some(reserved_to) = ownership_contract::acting_account(ctx, &owner)? else {
         return Err(wrong_state(format!(
             "service {name} is {owner}'s, and an unregistered name stays reserved to one account: Transfer it to an account to unregister it"
         )));
@@ -150,16 +150,16 @@ pub(crate) fn resource(ctx: &QueryCtx, key: &str) -> Result<Resource, Error> {
     })
 }
 
-fn owner_of(ctx: &QueryCtx, row: &ServiceRow) -> Result<ownership::Party, Error> {
-    let recorded = ownership::recorded_owner(ctx, SERVICES.key(&row.name))?;
-    Ok(recorded.unwrap_or(ownership::Party::Account(row.owner)))
+fn owner_of(ctx: &QueryCtx, row: &ServiceRow) -> Result<ownership_contract::Party, Error> {
+    let recorded = ownership_contract::recorded_owner(ctx, SERVICES.key(&row.name))?;
+    Ok(recorded.unwrap_or(ownership_contract::Party::Account(row.owner)))
 }
 
-fn listed(owner: ownership::Party) -> Option<Party> {
+fn listed(owner: ownership_contract::Party) -> Option<Party> {
     match owner {
-        ownership::Party::Account(number) => Some(Party::Account(number)),
-        ownership::Party::Program(program) => Some(Party::Program(program)),
-        ownership::Party::Group(_) | ownership::Party::Vote => None,
+        ownership_contract::Party::Account(number) => Some(Party::Account(number)),
+        ownership_contract::Party::Program(program) => Some(Party::Program(program)),
+        ownership_contract::Party::Group(_) | ownership_contract::Party::Vote => None,
     }
 }
 
@@ -219,26 +219,31 @@ fn voted(ctx: &QueryCtx, name: &str) -> Result<(), Error> {
     Ok(())
 }
 
-fn live_policy(ctx: &QueryCtx, id: ownership::PolicyId) -> Result<(), Error> {
+fn live_policy(ctx: &QueryCtx, id: ownership_contract::PolicyId) -> Result<(), Error> {
     let guardian = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let asked = ownership::Query::Policy { id };
-    match ctx.query::<ownership::Query, ownership::Reply>(guardian, &asked)? {
-        ownership::Reply::Policy(Some(policy)) if !policy.retired => Ok(()),
+    let asked = ownership_contract::Query::Policy { id };
+    match ctx.query::<ownership_contract::Query, ownership_contract::Reply>(guardian, &asked)? {
+        ownership_contract::Reply::Policy(Some(policy)) if !policy.retired => Ok(()),
         _ => Err(not_found(format!("no live ownership policy {id}"))),
     }
 }
 
-fn admitted(ctx: &QueryCtx, policy: ownership::PolicyId, key: &[u8]) -> Result<bool, Error> {
+fn admitted(
+    ctx: &QueryCtx,
+    policy: ownership_contract::PolicyId,
+    key: &[u8],
+) -> Result<bool, Error> {
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity::Query::OfKey { key: key.to_vec() };
-    let account = match ctx.query::<identity::Query, identity::Reply>(identity, &asked) {
-        Ok(identity::Reply::Number(Some(account))) => account,
-        _ => return Ok(false),
-    };
+    let asked = identity_contract::Query::OfKey { key: key.to_vec() };
+    let account =
+        match ctx.query::<identity_contract::Query, identity_contract::Reply>(identity, &asked) {
+            Ok(identity_contract::Reply::Number(Some(account))) => account,
+            _ => return Ok(false),
+        };
     let guardian = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let asked = ownership::Query::Admits { policy, account };
-    match ctx.query::<ownership::Query, ownership::Reply>(guardian, &asked)? {
-        ownership::Reply::Admits(admits) => Ok(admits),
+    let asked = ownership_contract::Query::Admits { policy, account };
+    match ctx.query::<ownership_contract::Query, ownership_contract::Reply>(guardian, &asked)? {
+        ownership_contract::Reply::Admits(admits) => Ok(admits),
         _ => Err(invalid("ownership answers Admits with Admits")),
     }
 }

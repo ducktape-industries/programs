@@ -16,7 +16,7 @@ use crate::queries::PAGE;
 use crate::state::{Filter, NewRepo};
 use crate::words;
 use crate::{Forge, Stage};
-use forge::{ChangeSummary, Query, Reply, RepoCard};
+use forge_contract::{ChangeSummary, Query, Reply, RepoCard};
 
 pub(super) fn render(
     forge: &Forge,

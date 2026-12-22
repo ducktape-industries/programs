@@ -1,22 +1,22 @@
-//! The view's `duck://` links: a conversation or a message to open (`conversations::link`), the
+//! The view's `duck://` links: a conversation or a message to open (`conversations_contract::link`), the
 //! route the app hands back when one is opened, chat's links read as the room's conversation, and
 //! what a message's links show.
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use conversations::view::Stored;
-use conversations::{Address, Block, Mark, Span};
+use conversations_contract::view::Stored;
+use conversations_contract::{Address, Block, Mark, Span};
 
 pub(crate) fn file_link(chain: &str, path: &str) -> Option<String> {
     let tail: Vec<&str> = path
         .split('/')
         .filter(|segment| !segment.is_empty())
         .collect();
-    ducklink::mint(chain, ::files::PROGRAM, &tail)
+    ducklink::mint(chain, ::files_contract::PROGRAM, &tail)
 }
 
 pub fn program_link(chain: &str, line: &crate::message::SystemLine) -> Option<String> {
-    let is_programs_room = ::chat::namespace::is_of(&line.room, &line.namespace);
+    let is_programs_room = ::chat_contract::namespace::is_of(&line.room, &line.namespace);
     if !is_programs_room {
         return None;
     }
@@ -26,7 +26,7 @@ pub fn program_link(chain: &str, line: &crate::message::SystemLine) -> Option<St
 }
 
 pub(crate) fn room_link(chain: &str, channel: &str) -> Option<String> {
-    ducklink::mint(chain, ::chat::PROGRAM, &[channel])
+    ducklink::mint(chain, ::chat_contract::PROGRAM, &[channel])
 }
 
 /// `duck://explorer/block/<height>`: the host's short link to a view on
@@ -36,9 +36,9 @@ pub fn block_link(height: u64) -> String {
 }
 
 pub fn conversation_link(chain: &str, at: &Address, seq: Option<u64>) -> Option<String> {
-    let path = conversations::link::path(at, seq);
+    let path = conversations_contract::link::path(at, seq);
     let tail: Vec<&str> = path.iter().map(String::as_str).collect();
-    ducklink::mint(chain, conversations::PROGRAM, &tail)
+    ducklink::mint(chain, conversations_contract::PROGRAM, &tail)
 }
 
 pub(crate) fn message_link(chain: &str, place: &str, seq: u64) -> Option<String> {
@@ -47,14 +47,14 @@ pub(crate) fn message_link(chain: &str, place: &str, seq: u64) -> Option<String>
 
 pub fn route_target(route: &str) -> Option<(String, u64)> {
     let path: Vec<&str> = route.split('/').collect();
-    let (at, seq) = conversations::link::of(&path)?;
+    let (at, seq) = conversations_contract::link::of(&path)?;
     let seq = seq.or(at.thread()).unwrap_or(0);
     Some((crate::place::of_root_key(&at.root_key()), seq))
 }
 
 pub fn route_thread(route: &str) -> Option<u64> {
     let path: Vec<&str> = route.split('/').collect();
-    conversations::link::of(&path)?.0.thread()
+    conversations_contract::link::of(&path)?.0.thread()
 }
 
 pub fn link_target(chain: &str, stored: &Stored, url: &str) -> Option<(String, u64)> {
@@ -64,14 +64,16 @@ pub fn link_target(chain: &str, stored: &Stored, url: &str) -> Option<(String, u
         return None;
     }
     match stored.current_program(&link.program) {
-        conversations::PROGRAM => route_target(&link.tail.join("/")),
-        ::chat::PROGRAM => chat_target(&tail),
+        conversations_contract::PROGRAM => route_target(&link.tail.join("/")),
+        ::chat_contract::PROGRAM => chat_target(&tail),
         _ => None,
     }
 }
 
 fn chat_target(tail: &[&str]) -> Option<(String, u64)> {
-    if let Some((at, seq)) = conversations::link::of_chat(conversations::link::CHAT_AT, tail) {
+    if let Some((at, seq)) =
+        conversations_contract::link::of_chat(conversations_contract::link::CHAT_AT, tail)
+    {
         return Some((crate::place::of_root_key(&at.root_key()), seq));
     }
     let (channel, seq) = match tail {
@@ -79,7 +81,7 @@ fn chat_target(tail: &[&str]) -> Option<(String, u64)> {
         [channel, seq] => (channel, seq.parse().ok()?),
         _ => return None,
     };
-    let at = Address::of(::chat::room(channel));
+    let at = Address::of(::chat_contract::room(channel));
     Some((crate::place::of_address(&at), seq))
 }
 
@@ -165,7 +167,7 @@ impl Rooms {
             marks,
         };
         let mut from = 0;
-        for (range, word) in conversations::tag_ranges(&span.text) {
+        for (range, word) in conversations_contract::tag_ranges(&span.text) {
             let Some(link) = self.named(word) else {
                 continue;
             };
@@ -206,7 +208,7 @@ impl Rooms {
 /// None when no link can be minted (no chain yet).
 pub fn pressed_link(link: String, chain: &str) -> Option<String> {
     match link.parse::<u64>() {
-        Ok(account) => ducklink::mint(chain, identity::PROGRAM, &[&account.to_string()]),
+        Ok(account) => ducklink::mint(chain, identity_contract::PROGRAM, &[&account.to_string()]),
         Err(_) => Some(link),
     }
 }

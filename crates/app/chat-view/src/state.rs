@@ -1,13 +1,13 @@
 //! State stored by the root view and its panes.
 use crate::ChannelInfo;
-use chat::MemberRow;
-use conversations::MsgRow;
+use chat_contract::MemberRow;
+use conversations_contract::MsgRow;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use view::prelude::*;
 
-use conversations::view::Names;
+use conversations_contract::view::Names;
 use view::design::Pages;
 
 // Each account's picture by its card's blob (identity's), and the pictures
@@ -68,11 +68,11 @@ pub struct Chat {
     /// whom each agent of the roster answers besides its manager, by
     /// number, as identity keeps it
     #[serde(skip)]
-    pub(crate) ownerships: Loadable<BTreeMap<u64, identity::Ownership>>,
+    pub(crate) ownerships: Loadable<BTreeMap<u64, identity_contract::Ownership>>,
     #[serde(skip)]
     pub(crate) faces: Faces,
     #[serde(skip)]
-    pub(crate) roster: Reread<conversations::view::Accounts>,
+    pub(crate) roster: Reread<conversations_contract::view::Accounts>,
     pub(crate) channels: Loadable<Vec<ChannelInfo>>,
     #[serde(default)]
     pub(crate) beside: crate::listed::Beside,
@@ -105,7 +105,7 @@ pub struct Chat {
     pub(crate) layout: Layout,
     pub(crate) reads: Reads,
     #[serde(skip)]
-    pub(crate) stored: conversations::view::Stored,
+    pub(crate) stored: conversations_contract::view::Stored,
     // the rooms the reader opened on this device (`kept.rs`) and the ones
     // they listen to: the phone lists both as theirs
     #[serde(skip)]
@@ -130,7 +130,7 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) top_positions: Reread<crate::filed::Positions>,
     #[serde(skip)]
-    pub(crate) folders: BTreeMap<u64, Live<Option<hierarchy::Folder>>>,
+    pub(crate) folders: BTreeMap<u64, Live<Option<hierarchy_contract::Folder>>>,
     // moves each time the rooms `#` names do: what the frame's `Given::rooms` says
     #[serde(skip)]
     pub(crate) rooms_named: u64,
@@ -397,7 +397,7 @@ pub struct ChannelCreate {
     #[serde(default)]
     pub(crate) invite_query: TextField,
     #[serde(skip)]
-    pub(crate) invited: Vec<chat::Principal>,
+    pub(crate) invited: Vec<chat_contract::Principal>,
     pub(crate) error: String,
     #[serde(skip)]
     pub(crate) busy: bool,
@@ -412,12 +412,12 @@ pub struct DmPick {
 }
 
 impl DmPick {
-    pub(crate) fn cursor(&self) -> Option<chat::Principal> {
-        self.cursor.map(chat::Principal::Account)
+    pub(crate) fn cursor(&self) -> Option<chat_contract::Principal> {
+        self.cursor.map(chat_contract::Principal::Account)
     }
 
-    pub(crate) fn point(&mut self, peer: Option<&chat::Principal>) {
-        self.cursor = peer.and_then(chat::Principal::account);
+    pub(crate) fn point(&mut self, peer: Option<&chat_contract::Principal>) {
+        self.cursor = peer.and_then(chat_contract::Principal::account);
     }
 }
 

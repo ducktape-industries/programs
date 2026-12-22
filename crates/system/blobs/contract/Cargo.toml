@@ -1,0 +1,12 @@
+[package]
+name = "blobs-contract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+blob = { workspace = true }
+program = { path = "../../../sdk/program" }
+
+[dev-dependencies]
+describe = { path = "../../../sdk/describe" }

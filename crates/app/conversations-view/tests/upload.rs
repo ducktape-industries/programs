@@ -4,13 +4,13 @@
 use chat::{Op, PostPolicy};
 use conversations::Block;
 use conversations_view::Conversation;
+use rig::Network;
 use std::cell::RefCell;
 use std::rc::Rc;
 use view::methods::{
     HostId, HostRandom, HostRoute, HostSession, HostVisible, KeySign, LivePublishTrack, LiveTracks,
     StoreGet, Submit, Submitted,
 };
-use view::rig::Network;
 use view::testing::TestAppContext;
 
 const PNG: [u8; 24] = [

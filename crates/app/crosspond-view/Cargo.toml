@@ -10,10 +10,13 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 view = { path = "../../sdk/view" }
-identity = { path = "../../system/identity" }
-crosspond = { path = "../../system/crosspond" }
+identity-contract = { path = "../../system/identity/contract" }
+crosspond-contract = { path = "../../system/crosspond/contract" }
 serde.workspace = true
 
 [package.metadata.ducktape]
 ships = true
 rides = "crosspond"
+
+[dev-dependencies]
+crosspond = { path = "../../system/crosspond" }

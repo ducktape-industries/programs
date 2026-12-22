@@ -3,7 +3,7 @@
 //! the whole trail (`slot.trails`), a folder by its name and an entry by its program's title.
 use std::collections::{BTreeMap, BTreeSet};
 
-use hierarchy::Step;
+use hierarchy_contract::Step;
 use view::methods::{SetSlotTrails, SlotTrails, Trail};
 use view::prelude::*;
 
@@ -25,11 +25,11 @@ impl Sidebar {
             .collect()
     }
 
-    fn trails_ask(&self) -> Option<hierarchy::ask::Trails> {
+    fn trails_ask(&self) -> Option<hierarchy_contract::ask::Trails> {
         let addresses: Vec<String> = (self.trail_items().iter())
             .filter_map(|(program, item)| address(program, item))
             .collect();
-        (!addresses.is_empty()).then_some(hierarchy::ask::Trails { addresses })
+        (!addresses.is_empty()).then_some(hierarchy_contract::ask::Trails { addresses })
     }
 
     pub(crate) fn follow_trails(&mut self, cx: &mut Context<Self>) {

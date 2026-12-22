@@ -336,9 +336,11 @@ async fn declined(ctx: &Ctx, n: u64) -> bool {
     let Ok(program) = ctx.env().role(abi::role::APPROVALS).cloned() else {
         return false;
     };
-    let asked = approvals::Query::Approval { n };
-    match hosted::read::<_, approvals::Reply>(ctx, &program, &asked).await {
-        Ok(approvals::Reply::Approval(Some(approval))) => approval.state != approvals::State::Open,
+    let asked = approvals_contract::Query::Approval { n };
+    match hosted::read::<_, approvals_contract::Reply>(ctx, &program, &asked).await {
+        Ok(approvals_contract::Reply::Approval(Some(approval))) => {
+            approval.state != approvals_contract::State::Open
+        }
         _ => false,
     }
 }

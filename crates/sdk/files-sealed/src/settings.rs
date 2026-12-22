@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use error::Error;
-use files::delivery::Admission;
+use files_contract::delivery::Admission;
 
 #[cfg(all(feature = "view", feature = "personal"))]
 pub mod custody;
@@ -16,9 +16,9 @@ pub use follow::{Seat, Shared, Sharing};
 #[cfg(test)]
 mod tests;
 
-pub use files::WriteMode;
+pub use files_contract::WriteMode;
 
-pub const FILES: &str = files::OWN_FOLDER;
+pub const FILES: &str = files_contract::OWN_FOLDER;
 
 pub type Value = Option<Vec<u8>>;
 

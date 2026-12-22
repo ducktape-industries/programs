@@ -67,7 +67,7 @@ fn to_chat(cx: &TestAppContext) -> Vec<TxRange> {
 
 fn rows_of(held: &Held, asked: &[TxRange]) -> usize {
     let held = held.borrow();
-    let pages = asked.iter().map(|range| view::rig::tx_page(&held, range));
+    let pages = asked.iter().map(|range| rig::tx_page(&held, range));
     pages.map(|page| page.txs.len()).sum()
 }
 
@@ -225,7 +225,7 @@ fn a_programs_list_reads_its_next_page_from_its_cursor() {
     };
     let cursor = {
         let held = held.borrow();
-        view::rig::tx_page(&held, first.last().unwrap()).next
+        rig::tx_page(&held, first.last().unwrap()).next
     };
     assert!(cursor.is_some(), "the first page ends with a cursor");
     assert_eq!(

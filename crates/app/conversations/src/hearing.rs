@@ -1,92 +1,13 @@
 //! Who hears a resource's conversation: an account's own choice there first, else the default its
 //! resource's program states through its hearing hook (its owner hears at the level it names,
 //! everyone else by mentions).
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, unauthorized};
+pub use conversations_contract::hearing::*;
 use std::collections::BTreeSet;
 
-use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, unauthorized};
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use serde::{Deserialize, Serialize};
-
 use crate::state::{FOLLOWING, HEARING, LISTENERS, LISTENING, NOTICES};
+
 use crate::{Notices, PageRequest, PageResponse, Resource, Tags};
-
-#[derive(
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    Serialize,
-    Deserialize,
-    Debug,
-    Clone,
-    Copy,
-    PartialEq,
-    Eq,
-)]
-pub enum Level {
-    All,
-    Mentions,
-    Off,
-}
-
-#[derive(
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    Serialize,
-    Deserialize,
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-)]
-pub struct Hearing {
-    pub owner: Option<AccountNumber>,
-    pub level: Level,
-}
-
-/// What an account hears in a place, by its own choice there or by the place's default.
-#[derive(
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    Serialize,
-    Deserialize,
-    Debug,
-    Clone,
-    Copy,
-    PartialEq,
-    Eq,
-)]
-pub enum Hears {
-    /// It chose Listen: every top-level post.
-    Listens,
-    /// It owns the place and hears it whole by the place's default.
-    Whole,
-    /// It chose nothing there and hears its mentions.
-    Unchosen,
-    /// It chose mentions only.
-    Mentions,
-    /// It turned the place off.
-    Off,
-}
-
-/// An account that hears a resource's top level, with what it hears there.
-#[derive(
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    Serialize,
-    Deserialize,
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-)]
-pub struct Hearer {
-    pub account: AccountNumber,
-    pub hears: Hears,
-    pub listening: bool,
-}
 
 pub(crate) fn register(ctx: &ExecCtx, hearing: Tags) -> Result<(), Error> {
     let Some(program) = crate::opened::program_of(ctx)? else {

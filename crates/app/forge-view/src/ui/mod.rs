@@ -25,7 +25,7 @@ use crate::select::Writer;
 use crate::state::{Dock, Menu, Progress, RepoTab};
 use crate::words;
 use components::{badge, button, heading, id, quiet, waiting};
-use forge::Reply;
+use forge_contract::Reply;
 use view::design::Ladder;
 
 const DOCK_W: Pixels = px(300.);
@@ -525,7 +525,7 @@ pub(crate) fn pending(forge: &Forge, scope: &str, theme: &Theme) -> AnyElement {
 
 pub(crate) fn staged<'a>(
     forge: &'a Forge,
-    query: &forge::Query,
+    query: &forge_contract::Query,
     element_id: &str,
     loading_text: &str,
     cx: &mut Context<Forge>,
@@ -546,7 +546,7 @@ pub(crate) fn reading(element_id: &str, text: &str, theme: &Theme) -> AnyElement
 }
 
 pub(crate) fn refused(
-    query: &forge::Query,
+    query: &forge_contract::Query,
     element_id: &str,
     refusal: &view::host::Error,
     cx: &mut Context<Forge>,

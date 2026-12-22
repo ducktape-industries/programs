@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+connect-contract = { path = "contract" }
 abi = { workspace = true }
 # a PKCE challenge, base64url of the verifier's SHA-256
 base64 = { workspace = true }
@@ -12,14 +13,14 @@ borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
-# the approval a person gives each connection
-approvals = { path = "../approvals" }
+approvals-contract = { path = "../approvals/contract" }
 # the agent account a connection acts as, and who manages it
 identity-contract = { path = "../../system/identity/contract" }
 # the lane its door serves, and which nodes place it
 halo-contract = { path = "../../system/halo/contract" }
 
 [dev-dependencies]
+approvals = { path = "../approvals" }
 access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }
 identity = { path = "../../system/identity" }

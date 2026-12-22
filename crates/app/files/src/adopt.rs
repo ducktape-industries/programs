@@ -4,7 +4,8 @@
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, QueryCtx, Reply, invalid, unexpected_reply};
-use ownership::{Adopted, adopt, by_itself, rule_of, writers_of};
+use identity_contract::by_itself;
+use ownership_contract::{Adopted, adopt, rule_of, writers_of};
 use store::PageRequest;
 
 use crate::gate::resource;
@@ -43,7 +44,7 @@ pub(crate) fn adopt_owners(
                 let Some(owner) = resource(ctx, &path)?.owner else {
                     continue;
                 };
-                let owner = ownership::Party::from(owner);
+                let owner = ownership_contract::Party::from(owner);
                 let rule = rule_of(&owner, &today(&path)?);
                 if !GUARDED.has(ctx, &path) {
                     ctx.set(GUARDED.key(&path), abi::encode(&PathGuard { rev: 0 }));
@@ -85,14 +86,15 @@ fn listed(ctx: &QueryCtx) -> Result<Vec<String>, Error> {
     let mut keys = Vec::new();
     let mut page = PageRequest::every();
     loop {
-        let asked = access::Query::Lists {
+        let asked = access_contract::Query::Lists {
             program: PROGRAM.into(),
             page,
         };
-        let lists = match ctx.query::<access::Query, access::Reply>(&checker, &asked)? {
-            access::Reply::Lists(lists) => lists,
-            other => return Err(unexpected_reply(&checker, "Lists", &other)),
-        };
+        let lists =
+            match ctx.query::<access_contract::Query, access_contract::Reply>(&checker, &asked)? {
+                access_contract::Reply::Lists(lists) => lists,
+                other => return Err(unexpected_reply(&checker, "Lists", &other)),
+            };
         let paths = lists.items.into_iter().map(|listed| listed.key);
         keys.extend(paths.filter(|key| change_path(key).is_ok()));
         let Some(after) = lists.next else {

@@ -2,7 +2,7 @@
 //! among their siblings and the folders that hold listed rooms.
 use std::collections::{BTreeMap, BTreeSet};
 
-use hierarchy::{Folder, Hierarchy, Parent, Placed, ask};
+use hierarchy_contract::{Contract as Hierarchy, Folder, Parent, Placed, ask};
 use view::prelude::*;
 
 use crate::Chat;
@@ -24,7 +24,7 @@ pub(crate) enum Place<'a> {
 pub(crate) fn top_level(after: Option<Vec<u8>>) -> ask::Level {
     ask::Level {
         parent: Parent::Top,
-        page: hierarchy::PageRequest { after, limit: None },
+        page: hierarchy_contract::PageRequest { after, limit: None },
     }
 }
 
@@ -47,7 +47,7 @@ async fn positions(host: Host, mut wanted: BTreeSet<String>) -> Result<Positions
 
 /// The address the workspace files a room under.
 pub(crate) fn address(room: &str) -> Option<String> {
-    ducklink::path(chat::PROGRAM, &[room])
+    ducklink::path(chat_contract::PROGRAM, &[room])
 }
 
 /// A new room's name as typed: the folders before its last `/`, which file it once as it is made,
@@ -84,11 +84,11 @@ impl Chat {
         self.folders.get(&folder)?.ready()?.as_ref()
     }
 
-    fn filed_ask(&self) -> Option<hierarchy::ask::Where> {
+    fn filed_ask(&self) -> Option<hierarchy_contract::ask::Where> {
         let addresses: Vec<String> = (self.room_list().channels.iter())
             .filter_map(|info| address(&info.channel.id))
             .collect();
-        (!addresses.is_empty()).then_some(hierarchy::ask::Where { addresses })
+        (!addresses.is_empty()).then_some(hierarchy_contract::ask::Where { addresses })
     }
 
     /// The room just made is filed once where the folders its name was typed under say.
@@ -97,8 +97,8 @@ impl Chat {
             return;
         };
         let host = cx.host();
-        let op = hierarchy::Op::FileByPath { address, folders };
-        let filed = async move { host.ask::<Submit<hierarchy::Hierarchy>>(op).await };
+        let op = hierarchy_contract::Op::FileByPath { address, folders };
+        let filed = async move { host.ask::<Submit<hierarchy_contract::Contract>>(op).await };
         cx.land(filed, |_, filed, cx| {
             if let Some(problem) = design::failure(&filed) {
                 cx.host().log(format!("filing the new room: {problem}"));
@@ -189,7 +189,7 @@ impl Chat {
             cx.live_then(
                 self,
                 move |chat| chat.folders.entry(folder).or_default(),
-                hierarchy::ask::Folder { folder },
+                hierarchy_contract::ask::Folder { folder },
                 Some,
                 move |chat, cx| chat.read_folder(folder, cx),
                 move |chat, cx| chat.name_folder(folder, cx),
@@ -225,7 +225,7 @@ impl Chat {
             move |chat| &mut **chat.folders.entry(folder).or_default(),
             move |_, cx| {
                 let host = cx.host().clone();
-                async move { host.query(hierarchy::ask::Folder { folder }).await }
+                async move { host.query(hierarchy_contract::ask::Folder { folder }).await }
             },
             move |chat, cx| chat.read_folder(folder, cx),
             move |chat, cx| chat.name_folder(folder, cx),

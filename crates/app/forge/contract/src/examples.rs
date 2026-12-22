@@ -222,7 +222,7 @@ pub fn discuss() -> Op {
 
 pub fn unwatch() -> Op {
     Op::Unwatch {
-        program: "ducktape-industries/forge-chat".into(),
+        program: "ducktape-industries/chat".into(),
     }
 }
 
@@ -250,7 +250,7 @@ pub fn conversation() -> Query {
 pub fn migrate() -> Op {
     Op::Migrate {
         height: 300_000,
-        first: Some("actions".into()),
+        first: Some("ducktape-industries/actions".into()),
         last: None,
     }
 }
@@ -685,7 +685,7 @@ pub fn heard() -> Op {
 
 pub fn adopt_required() -> Op {
     Op::AdoptRequired {
-        from: "actions".into(),
+        from: "ducktape-industries/actions".into(),
         after: None,
         limit: 50,
     }

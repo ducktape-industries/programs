@@ -63,7 +63,7 @@ What was judged is what lands, so every change of the set is scheduled for one b
 `ScheduleOver`, expecting the code it replaces), in one frame. programs says which code that is, by who sends the
 change: a holder's change follows whatever is scheduled for the name, while a vote first removes
 what accounts scheduled for it, so a vote is judged against, and expects, the code without those.
-The block is `programs::NOTICE` blocks out, and
+The block is `programs_contract::NOTICE` blocks out, and
 as many again for each approval it takes, and never before a block the pack's code is already
 scheduled for. Each change keeps the app's live params. A role the pack's app fills and nothing
 fills here is published with the roles the app fills already.

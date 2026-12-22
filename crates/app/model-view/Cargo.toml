@@ -13,18 +13,13 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 view = { path = "../../sdk/view" }
-# The program crate: the accounts each node holds, their status, and the ask a registrant sends
-# the node holding a login for the login's own name
-model = { path = "../../halo-extension-model/chain" }
+model-contract = { package = "halo-extension-model-contract", path = "../../halo-extension-model/contract" }
 # the nodes model is placed on, which an account is added to
 halo-contract = { path = "../../system/halo/contract" }
-# who added an account, by the name identity holds for it
-identity = { path = "../../system/identity" }
-# who may reorder a provider's accounts: model's owners group
-ownership = { path = "../../system/ownership" }
+identity-contract = { path = "../../system/identity/contract" }
+ownership-contract = { path = "../../system/ownership/contract" }
 program = { path = "../../sdk/program" }
-# the name model runs as, which its placements and its lane are named by
-programs = { path = "../../system/programs" }
+programs-contract = { path = "../../system/programs/contract" }
 # the one-time key a login's name is sealed to
 seal = { path = "../../lib/seal" }
 # the providers, their ways in and each sign-in's plan
@@ -33,6 +28,9 @@ borsh.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
+model = { path = "../../halo-extension-model/chain" }
+identity = { path = "../../system/identity" }
+programs = { path = "../../system/programs" }
 # the node's key a sign-in is sealed to, made from a seed
 ed25519-dalek = { workspace = true }
 

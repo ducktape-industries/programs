@@ -5,7 +5,7 @@ use crate::{
     *,
 };
 use design::{spacing, width};
-use sketch::Area;
+use sketch_contract::Area;
 use view::{CursorStyle, Div, Stateful};
 
 fn styled(field: Field) -> bool {
@@ -317,7 +317,7 @@ impl Sketches {
             batch
                 .actions
                 .extend(Batch::move_by(scene, &Selection::from([id]), delta, e.number()).actions);
-            batch.guards.push(sketch::Guard {
+            batch.guards.push(sketch_contract::Guard {
                 object: id,
                 since: e.number(),
                 fields: vec![Field::Area, Field::Start, Field::End],

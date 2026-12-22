@@ -164,9 +164,9 @@ fn located(chain: &[Block], ask: TxAsk) -> Option<Located> {
 pub(crate) fn serve(cx: &TestAppContext, chain: impl Fn() -> Vec<Block> + Clone + 'static) {
     let host = cx.host();
     let held = chain.clone();
-    host.handle::<ChainFacts>(move |ask| Ok(view::rig::facts_page(&held(), &ask)));
+    host.handle::<ChainFacts>(move |ask| Ok(rig::facts_page(&held(), &ask)));
     let held = chain.clone();
-    host.handle::<ChainTxs>(move |range| Ok(view::rig::tx_page(&held(), &range)));
+    host.handle::<ChainTxs>(move |range| Ok(rig::tx_page(&held(), &range)));
     let held = chain.clone();
     host.handle::<ChainBlock>(move |ask| {
         let held = held();
@@ -199,7 +199,7 @@ pub(crate) fn answer_once(
             limit: range.limit.min(page),
             ..range
         };
-        Ok(view::rig::tx_page(&chain(), &clamped))
+        Ok(rig::tx_page(&chain(), &clamped))
     });
     asked
 }

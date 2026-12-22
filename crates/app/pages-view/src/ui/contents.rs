@@ -1,7 +1,7 @@
 //! The open page's contents left of it: its headings and subheadings, each going to its heading,
 //! the one being read marked; docked where that margin has room, else a thin rail that unfolds
 //! them while the mouse is on it, and on a press opens them as a dialog a press outside closes.
-use pages::BlockId;
+use pages_contract::BlockId;
 use view::design::{self, space};
 use view::prelude::*;
 use view::{Div, HoverListenerMode, MouseMoveEvent, Rems, Stateful};

@@ -4,7 +4,7 @@
 //! to it and a picture, and keeps a diary in hers, which she lists for
 //! herself alone. Dev writes anywhere but ada's home, and reads it.
 use files::{Change, Content, Op};
-use view::rig::{self, Network};
+use rig::{self, Network};
 
 fn put(net: &Network, path: &str, bytes: &[u8]) -> Change {
     let chunks = bytes

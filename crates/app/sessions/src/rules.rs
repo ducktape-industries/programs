@@ -6,18 +6,20 @@ use ::program::{
     Error, ExecCtx, HashKind, QueryCtx, invalid, not_found, unauthorized, unexpected_reply,
     wrong_state,
 };
+
 use abi::Root;
 use abi::session::{
     Commit, Committed, Declared, Event, Log, Replay, Row, Session, Standing, Tick, Tip, again,
     input_statement, inputs_leaf, merkle, root_leaf, state_root,
 };
+
 use abi::view_sign::VIEW_SIGN;
 use identity_contract as identity;
 use programs_contract as roster;
 use store::{Map, Set};
+
 use valset_contract as validators;
 
-pub const PROGRAM: &str = "ducktape-industries/sessions";
 pub const LOG_KIND: &str = "session-log";
 
 type Key = (String, String);
@@ -61,8 +63,13 @@ fn members(ctx: &QueryCtx) -> Result<Vec<Vec<u8>>, Error> {
 
 fn running_code(ctx: &QueryCtx, program: &str) -> Result<Option<abi::BlobId>, Error> {
     let role = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    match ctx.query(role.clone(), &programs::Query::Program(program.to_owned()))? {
-        programs::Reply::Program { entry, .. } => Ok(entry.map(|entry: roster::Entry| entry.code)),
+    match ctx.query(
+        role.clone(),
+        &programs_contract::Query::Program(program.to_owned()),
+    )? {
+        programs_contract::Reply::Program { entry, .. } => {
+            Ok(entry.map(|entry: roster::Entry| entry.code))
+        }
         other => Err(unexpected_reply(&role, "Program", &other)),
     }
 }

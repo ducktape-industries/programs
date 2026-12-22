@@ -133,7 +133,7 @@ pub fn what_of(body: &[u8]) -> What {
 }
 
 pub fn run_of(id: u64, requester: String, ask: &[u8], placed: Placed, since: u64) -> Run {
-    let (account, what) = match abi::decode::<compute::Run>(ask) {
+    let (account, what) = match abi::decode::<compute_contract::Run>(ask) {
         Ok(run) => (Some(run.account), what_of(&run.body)),
         Err(fault) => {
             let what = What {
@@ -164,7 +164,7 @@ impl View for Compute {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        cx.follow::<Changes<compute::Compute>>((), |view, change, cx| match change {
+        cx.follow::<Changes<compute_contract::Contract>>((), |view, change, cx| match change {
             Ok(_) => view.reread(cx),
             Err(refusal) => cx.log_refused("compute's changes", &refusal),
         })
@@ -214,7 +214,7 @@ impl Compute {
         if let std::collections::hash_map::Entry::Vacant(slot) = self.naming.entry(account) {
             let host = cx.host();
             slot.insert(cx.spawn(async move |this, cx| {
-                let asked = identity::ask::Profile { number: account };
+                let asked = identity_contract::ask::Profile { number: account };
                 let read = host.query(asked).await;
                 let _ = this.update(cx, |view, cx| {
                     view.naming.remove(&account);
@@ -251,8 +251,8 @@ impl Compute {
     }
 }
 
-fn first(limit: u64) -> compute::PageRequest {
-    compute::PageRequest {
+fn first(limit: u64) -> compute_contract::PageRequest {
+    compute_contract::PageRequest {
         after: None,
         limit: Some(limit),
     }
@@ -260,7 +260,7 @@ fn first(limit: u64) -> compute::PageRequest {
 
 async fn read_board(host: Host, shown: u64) -> Result<Board, Error> {
     let offers = host
-        .query(compute::ask::Offers { page: first(shown) })
+        .query(compute_contract::ask::Offers { page: first(shown) })
         .await?;
     let mut board = Board {
         height: offers.height,
@@ -269,13 +269,13 @@ async fn read_board(host: Host, shown: u64) -> Result<Board, Error> {
     };
     for (node, offer) in offers.items {
         let page = first(u64::from(abi::role::halo::MAX_PAGE));
-        let asked = compute::ask::Handed {
+        let asked = compute_contract::ask::Handed {
             node: node.clone(),
             page,
         };
         let pending = host.query(asked).await?;
         let terms = host
-            .query(compute::ask::Terms { node: node.clone() })
+            .query(compute_contract::ask::Terms { node: node.clone() })
             .await?;
         let key = abi::hex(&node);
         let running = (pending.items.iter())
@@ -299,7 +299,7 @@ async fn read_board(host: Host, shown: u64) -> Result<Board, Error> {
         });
     }
     let queued = host
-        .query(compute::ask::Queued { page: first(PAGE) })
+        .query(compute_contract::ask::Queued { page: first(PAGE) })
         .await?;
     board.queued_more = queued.next.is_some();
     board.queued = (queued.items.iter())

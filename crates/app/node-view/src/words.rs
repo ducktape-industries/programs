@@ -1,8 +1,8 @@
 //! Every word the view shows more than once or that tests read back: the reads' states, the list's
 //! and panes' heads, the pulse, the epoch, the vote's labels and captions, and why cells are empty.
 //! What a motion does in words is `voting.rs`'s, a validator's status word `row.rs`'s.
-use programs::Pending as Scheduled;
-use valset::Pending;
+use programs_contract::Pending as Scheduled;
+use valset_contract::Pending;
 use view::prelude::*;
 
 use crate::Unheard;

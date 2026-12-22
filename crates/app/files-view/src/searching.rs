@@ -1,7 +1,7 @@
 //! Searching a sealed folder: a field on an open sealed folder, asked at each submit of the
 //! company's node over the lane `files/search` for a company folder and of this device's own index
 //! for a shared one, and what either found as rows that open each entry.
-use files::{Layout, SealedState};
+use files_contract::{Layout, SealedState};
 use files_sealed::asking::{
     self, Answer, Asking, Found as Page, HITS, LANE, PURPOSE, QUERY, Request,
 };
@@ -40,9 +40,9 @@ fn refused(sentence: impl Into<String>) -> Error {
 
 async fn node_of(host: &Host, sealed: &SealedState) -> Result<Option<(Vec<u8>, [u8; 32])>, Error> {
     for leaf in sealed.group.leaves.iter().flatten() {
-        let asked = identity::ask::DeviceEntry {
+        let asked = identity_contract::ask::DeviceEntry {
             key: leaf.device.clone(),
-            program: files::PROGRAM.into(),
+            program: files_contract::PROGRAM.into(),
         };
         let Some(record) = host.query(asked).await? else {
             continue;
@@ -50,7 +50,7 @@ async fn node_of(host: &Host, sealed: &SealedState) -> Result<Option<(Vec<u8>, [
         let entry = record.entries.first();
         let live = entry.filter(|entry| entry.mls_signature_key == leaf.mls_signature_key);
         match (record.kind, live) {
-            (identity::DeviceKind::Node, Some(entry)) => {
+            (identity_contract::DeviceKind::Node, Some(entry)) => {
                 return Ok(Some((leaf.device.clone(), entry.agreement_key)));
             }
             _ => continue,

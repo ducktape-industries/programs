@@ -19,16 +19,17 @@ view = { path = "../../sdk/view" }
 schedule-view = { path = "../../sdk/schedule-view" }
 # whether new code may replace live code (schema::judge), as release judges its arrivals
 program = { path = "../../sdk/program" }
-# what runs and what is scheduled (programs), the votes gathering and the reader's voice (valset)
-programs = { path = "../../system/programs" }
-valset = { path = "../../system/valset" }
-# the updates release holds for what runs (Latest, Follows) and update all (GoLatest)
-release = { path = "../release" }
-# the op that ends a set's bulk, so the set is scheduled whole or not at all
-updates = { path = "../updates" }
+programs-contract = { path = "../../system/programs/contract" }
+valset-contract = { path = "../../system/valset/contract" }
+release-contract = { path = "../release/contract" }
+updates-contract = { path = "../updates/contract" }
 serde.workspace = true
 
 [dev-dependencies]
+programs = { path = "../../system/programs" }
+valset = { path = "../../system/valset" }
+release = { path = "../release" }
+updates = { path = "../updates" }
 # the interfaces and calls a fake host answers as code sections
 borsh.workspace = true
 

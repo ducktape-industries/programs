@@ -1,7 +1,7 @@
 //! tally-view: the total tally keeps and a button that adds one, read again whenever a block writes
-//! tally. The example view of docs/ducktape-for-self-improvement.md, beside its program, tally.
+//! tally. The example view of docs/ducktape-for-self-improvement.md, over tally-contract, never tally itself.
 use serde::{Deserialize, Serialize};
-use tally::Tally;
+use tally_contract::{Contract as Tally, Op};
 use view::prelude::*;
 
 #[derive(Default, Serialize, Deserialize)]
@@ -20,10 +20,13 @@ impl View for Counter {
         &[Capability::Host, Capability::Program, Capability::Op];
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        cx.follow_reads::<Tally>(&[&tally::ask::Total], |view, change, cx| match change {
-            Ok(_) => view.reread(cx),
-            Err(refusal) => cx.log_refused("the changes", &refusal),
-        })
+        cx.follow_reads::<Tally>(
+            &[&tally_contract::ask::Total],
+            |view, change, cx| match change {
+                Ok(_) => view.reread(cx),
+                Err(refusal) => cx.log_refused("the changes", &refusal),
+            },
+        )
         .detach();
         self.reread(cx);
     }
@@ -44,7 +47,7 @@ impl Counter {
             return;
         }
         self.failed = None;
-        let submit = cx.host().ask::<Submit<Tally>>(tally::Op::Add { by: 1 });
+        let submit = cx.host().ask::<Submit<Tally>>(Op::Add { by: 1 });
         self.adding = Some(cx.land(submit, |view, answer, cx| {
             view.adding = None;
             view.failed = design::failure(&answer);
@@ -55,7 +58,7 @@ impl Counter {
 }
 
 async fn total(host: Host) -> Result<u64, Error> {
-    host.query(tally::ask::Total).await
+    host.query(tally_contract::ask::Total).await
 }
 
 impl Render for Counter {

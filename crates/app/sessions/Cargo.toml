@@ -14,4 +14,6 @@ borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
+
+[dev-dependencies]
 programs = { path = "../../system/programs" }

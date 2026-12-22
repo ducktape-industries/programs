@@ -18,17 +18,10 @@ mod recovery;
 mod rules;
 #[cfg(test)]
 mod tests;
-pub mod view;
-mod warning;
 
-pub use ::program::{AccountNumber, Ownership, Party};
-pub use crosspond_contract::LinkId;
 pub use identity_contract::*;
 pub use program::Identity;
 pub use rules::account_key;
-pub use warning::warning;
-
-pub use store::{PageRequest, PageResponse};
 
 /// An op as a person reads it: a title and its fields. The source of the
 /// `ducktape.describe` module this program ships (`make wasm-programs`).
@@ -359,137 +352,4 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
     };
     describe::Description { title, fields }
-}
-
-#[test]
-fn op_variants_only_append() {
-    assert_eq!(
-        describe::variants::<Op>(),
-        [
-            "-",
-            "Create",
-            "CreateAgent",
-            "AddKey",
-            "RemoveKey",
-            "SetName",
-            "SetProfile",
-            "Suspend",
-            "Resume",
-            "Revoke",
-            "SetOwnership",
-            "SetScript",
-            "-",
-            "Migrate",
-            "SetManager",
-            "SetStatus",
-            "RevokeMany",
-            "AddReaderKey",
-            "Index",
-            "Foreign",
-            "PublishDeviceEntry",
-            "RetireDeviceEntry",
-            "ForeignCard",
-            "FoundDeviceGroup",
-            "CommitDeviceGroup",
-            "PublishDeviceKeyPackages",
-            "SetAccountMlsKey",
-            "ShareSecret",
-            "NodeAccount",
-            "Invite",
-            "WithdrawInvite",
-            "CreateInvited",
-            "AddKeyInvited",
-            "PublishRecoveryKey",
-            "SealToRecoveryKey",
-        ]
-    );
-}
-
-#[test]
-fn query_and_reply_variants_only_append() {
-    assert_eq!(
-        describe::variants::<Query>(),
-        [
-            "OfKey",
-            "OfProgram",
-            "Profile",
-            "Profiles",
-            "Runs",
-            "Get",
-            "Generation",
-            "Resolve",
-            "List",
-            "Managed",
-            "Answers",
-            "Hears",
-            "Narrowed",
-            "Status",
-            "RemovalAgreements",
-            "ReadsAs",
-            "ReaderKeys",
-            "OfForeign",
-            "ForeignNamed",
-            "Device",
-            "Devices",
-            "Removals",
-            "Founder",
-            "LinkPreviews",
-            "Being",
-            "HomeCard",
-            "DeviceGroup",
-            "AccountLeaves",
-            "DeviceGroupCommits",
-            "DeviceGroupWelcome",
-            "DeviceKeyPackages",
-            "DeviceGroupChain",
-            "SharedSecret",
-            "Departed",
-            "Departures",
-            "Invite",
-            "Invites",
-            "DeviceEntry",
-            "DeviceEntries",
-            "GroupsWithout",
-            "RecoveryKeys",
-            "RecoveryKeysToSeal",
-            "RecoverySeals",
-        ]
-    );
-    assert_eq!(
-        describe::variants::<Reply>(),
-        [
-            "Number",
-            "Profile",
-            "Profiles",
-            "Account",
-            "Generation",
-            "Resolved",
-            "Accounts",
-            "Answers",
-            "Hears",
-            "Narrowed",
-            "Status",
-            "RemovalAgreements",
-            "ReaderKeys",
-            "Numbers",
-            "Device",
-            "Devices",
-            "Removals",
-            "LinkPreviews",
-            "Being",
-            "HomeCard",
-            "DeviceGroup",
-            "AccountLeaves",
-            "Sealed",
-            "Welcome",
-            "KeyPackages",
-            "Departed",
-            "SharedSecret",
-            "Departures",
-            "Invites",
-            "Programs",
-            "RecoveryKeys",
-            "RecoverySeals",
-        ]
-    );
 }

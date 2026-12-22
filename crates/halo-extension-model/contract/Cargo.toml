@@ -18,3 +18,4 @@ program = { path = "../../sdk/program" }
 seal = { path = "../../lib/seal" }
 serde_json = { workspace = true }
 store = { path = "../../sdk/store" }
+scheduler-contract = { path = "../../system/scheduler/contract" }

@@ -1,6 +1,6 @@
 //! An embedder's accessory drawn in its slot of a message row: its pieces but links, its hint on
 //! hover, and one press for the whole of it where the embedder gave it an action.
-use conversations::frame::{Piece, Slot};
+use conversations_contract::frame::{Piece, Slot};
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};

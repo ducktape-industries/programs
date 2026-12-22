@@ -11,7 +11,6 @@ use gitcore::wire::pktline;
 use gitcore::{
     Commit, Hash, Kind, MemoryObjects, Mode, Objects, Oid, Signature, Tree, TreeEntry, pack,
 };
-use view::rig;
 
 fn main() {
     rig::run("forge", |net| {

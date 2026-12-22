@@ -1,6 +1,6 @@
 //! What the field draws of the draft's markdown: a mark over each formatted run, and its
 //! markup hidden while the caret is outside the run.
-use conversations::message::{Markup, MarkupKind, markup};
+use conversations_contract::message::{Markup, MarkupKind, markup};
 use std::ops::Range;
 use view::wire::{Mark, TextConceal, TextHidden, TextMark, TextToken};
 

@@ -12,15 +12,18 @@ crate-type = ["cdylib", "rlib"]
 abi = { workspace = true }
 view = { path = "../../sdk/view" }
 ducklink = { path = "../../sdk/ducklink" }
-sketch = { path = "../sketch" }
+sketch-contract = { path = "../sketch/contract" }
 quickchat-ask = { path = "../../lib/quickchat-ask" }
-quickchat = { path = "../quickchat" }
-harness = { path = "../harness" }
+quickchat-contract = { path = "../quickchat/contract" }
+harness-contract = { path = "../harness/contract" }
 borsh.workspace = true
 futures.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
+sketch = { path = "../sketch" }
+quickchat = { path = "../quickchat" }
+harness = { path = "../harness" }
 serde_json.workspace = true
 
 [package.metadata.ducktape]

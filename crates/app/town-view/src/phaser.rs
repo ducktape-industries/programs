@@ -2,7 +2,7 @@
 //! timestamps, account ids, collision decisions or links are accepted here.
 use crate::{Town, navigation::Talk, village::Key};
 use serde::{Deserialize, Serialize};
-use town::Facing;
+use town_contract::Facing;
 use view::prelude::*;
 
 pub(crate) const SOCKET: &str = "wss://town.ducktape.invalid/presentation/v1";

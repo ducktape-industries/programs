@@ -15,8 +15,7 @@ borsh-json = { path = "../../lib/borsh-json" }
 connect = { path = "../../app/connect" }
 # whom the door's own reader key reads as
 identity-contract = { path = "../../system/identity/contract" }
-# whether a connection's approval was declined
-approvals = { path = "../../app/approvals" }
+approvals-contract = { path = "../../app/approvals/contract" }
 program = { path = "../../sdk/program" }
 # the code each program runs, whose sections network_schema reads
 programs-contract = { path = "../../system/programs/contract" }

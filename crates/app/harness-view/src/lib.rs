@@ -26,8 +26,8 @@ use view::methods::{ClipboardWrite, HostShowing, Submitted};
 use view::prelude::*;
 
 use create::Draft;
-use harness::{Asking, Rows, ThreadRow, Written};
-use identity::Identity;
+use harness_contract::{Asking, Rows, ThreadRow, Written};
+use identity_contract::Contract as Identity;
 use read::{Detail, Parts, Roster, Shown, Touched, Transcript};
 use setup::SetupDraft;
 
@@ -223,11 +223,11 @@ pub(crate) struct AgentMenu {
 
 pub(crate) fn standing_toggle(
     agent: u64,
-    standing: identity::Standing,
+    standing: identity_contract::Standing,
 ) -> (&'static str, &'static str, Arm) {
     match standing {
-        identity::Standing::Suspended => ("resume", "Resume", Arm::Resume(agent)),
-        identity::Standing::Active | identity::Standing::Revoked => {
+        identity_contract::Standing::Suspended => ("resume", "Resume", Arm::Resume(agent)),
+        identity_contract::Standing::Active | identity_contract::Standing::Revoked => {
             ("suspend", "Suspend", Arm::Suspend(agent))
         }
     }
@@ -276,7 +276,8 @@ pub(crate) fn agent_state(card: &read::Card) -> State {
 
 fn written_in(change: &Change) -> Vec<Written> {
     let keys = change.keys.iter();
-    keys.filter_map(|key| harness::written(key)).collect()
+    keys.filter_map(|key| harness_contract::written(key))
+        .collect()
 }
 
 fn shown_mut(slot: &mut Loadable<Option<Transcript>>) -> Option<&mut Transcript> {
@@ -389,14 +390,16 @@ impl View for Agents {
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
         })
         .detach();
-        cx.follow_reads::<harness::Harness>(&[&Rows::Agents], |view, change, cx| match change {
-            Ok(Some(change)) => view.agents_written(&change, cx),
-            Ok(None) => view.read_roster(cx),
-            Err(refusal) => cx.log_refused("harness's live heads", &refusal),
+        cx.follow_reads::<harness_contract::Contract>(&[&Rows::Agents], |view, change, cx| {
+            match change {
+                Ok(Some(change)) => view.agents_written(&change, cx),
+                Ok(None) => view.read_roster(cx),
+                Err(refusal) => cx.log_refused("harness's live heads", &refusal),
+            }
         })
         .detach();
-        let accounts = identity::tables::ACCOUNTS;
-        let answers = identity::tables::ANSWERS;
+        let accounts = identity_contract::tables::ACCOUNTS;
+        let answers = identity_contract::tables::ANSWERS;
         cx.follow_reads::<Identity>(&[&accounts, &answers], |view, change, cx| match change {
             Ok(Some(change)) => view.accounts_moved(&change, cx),
             Ok(None) => {
@@ -407,31 +410,35 @@ impl View for Agents {
         })
         .detach();
         let pool = read::pool(None);
-        let answered = model::ask::Usage {
+        let answered = model_contract::ask::Usage {
             page: read::page(None),
         };
-        cx.follow_reads::<model::Model>(&[&pool, &answered], |view, change, cx| match change {
-            Ok(Some(_)) => view.pool_moved(cx),
-            Ok(None) => {
-                view.cards_moved.pool = true;
-                view.reread_cards(cx);
-                view.elsewhere(cx);
+        cx.follow_reads::<model_contract::Contract>(&[&pool, &answered], |view, change, cx| {
+            match change {
+                Ok(Some(_)) => view.pool_moved(cx),
+                Ok(None) => {
+                    view.cards_moved.pool = true;
+                    view.reread_cards(cx);
+                    view.elsewhere(cx);
+                }
+                Err(refusal) => cx.log_refused("model's live heads", &refusal),
             }
-            Err(refusal) => cx.log_refused("model's live heads", &refusal),
         })
         .detach();
-        let guarded = files::ask::Guarded {
+        let guarded = files_contract::ask::Guarded {
             path: String::new(),
         };
-        let head = files::tables::HEAD;
-        cx.follow_reads::<files::Files>(&[&head, &guarded], |view, change, cx| match change {
-            Ok(Some(change)) => view.files_moved(&change, cx),
-            Ok(None) => {
-                view.cards_moved.files = true;
-                view.reread_cards(cx);
-                view.elsewhere(cx);
+        let head = files_contract::tables::HEAD;
+        cx.follow_reads::<files_contract::Contract>(&[&head, &guarded], |view, change, cx| {
+            match change {
+                Ok(Some(change)) => view.files_moved(&change, cx),
+                Ok(None) => {
+                    view.cards_moved.files = true;
+                    view.reread_cards(cx);
+                    view.elsewhere(cx);
+                }
+                Err(refusal) => cx.log_refused("files's live heads", &refusal),
             }
-            Err(refusal) => cx.log_refused("files's live heads", &refusal),
         })
         .detach();
         policy_view::item::follow(cx, |view, change, cx| match change {
@@ -489,10 +496,12 @@ impl Agents {
         }
         self.page_feed = shown.map(|rows| {
             let feed =
-                cx.follow_reads::<harness::Harness>(&[&rows], |view, change, cx| match change {
-                    Ok(Some(change)) => view.page_written(&change, cx),
-                    Ok(None) => view.read_screen(cx),
-                    Err(refusal) => cx.log_refused("the page's live heads", &refusal),
+                cx.follow_reads::<harness_contract::Contract>(&[&rows], |view, change, cx| {
+                    match change {
+                        Ok(Some(change)) => view.page_written(&change, cx),
+                        Ok(None) => view.read_screen(cx),
+                        Err(refusal) => cx.log_refused("the page's live heads", &refusal),
+                    }
                 });
             (rows, feed)
         });
@@ -512,8 +521,8 @@ impl Agents {
         match self.active_screen() {
             Screen::Agent(agent) | Screen::Part(agent, _) => {
                 let account = self.me.unwrap_or_default();
-                let starts = harness::ask::MayStart { agent, account };
-                self.parts.writers |= change.touches::<harness::Harness, _>(&starts);
+                let starts = harness_contract::ask::MayStart { agent, account };
+                self.parts.writers |= change.touches::<harness_contract::Contract, _>(&starts);
                 self.detail_written(&written);
                 self.read_parts(cx);
                 self.usage_written(agent, &written, cx);
@@ -635,10 +644,10 @@ impl Agents {
     }
 
     fn accounts_moved(&mut self, change: &Change, cx: &mut Context<Self>) {
-        let written = identity::written::accounts(&change.keys);
+        let written = identity_contract::written::accounts(&change.keys);
         self.cards_moved.accounts.extend(written);
         self.reread_cards(cx);
-        let answers = identity::written::answers(&change.keys);
+        let answers = identity_contract::written::answers(&change.keys);
         let shown = self.screen.agent();
         if shown.is_some_and(|agent| answers.contains(&agent)) {
             self.parts.answers = true;
@@ -663,7 +672,7 @@ impl Agents {
         let setup = detail.and_then(|detail| detail.setup.as_ref());
         let guarded = setup.is_some_and(|setup| {
             let path = setup.path.clone();
-            change.touches::<files::Files, _>(&files::ask::Guarded { path })
+            change.touches::<files_contract::Contract, _>(&files_contract::ask::Guarded { path })
         });
         if guarded {
             self.parts.writers = true;
@@ -1092,11 +1101,11 @@ impl Agents {
             return;
         };
         let read = shown.frames.iter().filter_map(|frame| match &frame.body {
-            harness::Body::Read { blob, .. } => Some(*blob),
+            harness_contract::Body::Read { blob, .. } => Some(*blob),
             _ => None,
         });
         let opened = self.payload.as_ref().and_then(|opened| opened.read);
-        let kept: BTreeSet<harness::BlobId> = read.chain(opened).collect();
+        let kept: BTreeSet<harness_contract::BlobId> = read.chain(opened).collect();
         results.update(cx, |results, _| results.keep(&kept));
     }
 
@@ -1293,7 +1302,7 @@ impl Agents {
             return self.go(Screen::Stats, cx);
         }
         let path: Vec<&str> = route.split('/').collect();
-        if let Some((_, conversation)) = harness::conversation_of(&path) {
+        if let Some((_, conversation)) = harness_contract::conversation_of(&path) {
             self.routing = None;
             return self.go(Screen::Thread(conversation), cx);
         }
@@ -1334,9 +1343,11 @@ impl Agents {
     fn continue_create(&mut self, agent: u64, cx: &mut Context<Self>) {
         let host = cx.host();
         let named = async move {
-            let profile = host.query(identity::ask::Profile { number: agent }).await?;
+            let profile = host
+                .query(identity_contract::ask::Profile { number: agent })
+                .await?;
             let calls = profile.as_ref().and_then(|profile| match &profile.kind {
-                identity::Kind::Program {
+                identity_contract::Kind::Program {
                     script: Some(script),
                     ..
                 } => Some(script.calls.clone()),
@@ -1345,7 +1356,7 @@ impl Agents {
             let harnessed = match calls {
                 Some(calls) => {
                     let mut names = view::renamed::Names::default();
-                    names.same(&host, &calls, harness::PROGRAM).await?
+                    names.same(&host, &calls, harness_contract::PROGRAM).await?
                 }
                 None => false,
             };
@@ -1355,12 +1366,12 @@ impl Agents {
             view.routing = None;
             match read {
                 Ok((Some(profile), harnessed)) => match &profile.kind {
-                    identity::Kind::Program {
+                    identity_contract::Kind::Program {
                         script: Some(_), ..
                     } if harnessed => view.go(Screen::Agent(agent), cx),
-                    identity::Kind::Program {
+                    identity_contract::Kind::Program {
                         manager,
-                        category: identity::Category::Agent,
+                        category: identity_contract::Category::Agent,
                         script: None,
                         ..
                     } if Some(*manager) == view.me => view.resume(agent, &profile.name, cx),
@@ -1478,37 +1489,42 @@ impl Agents {
             move |view: &mut Self, answer, cx: &mut Context<Self>| view.acted(arm, answer, cx);
         let op = match arm {
             Arm::Close(thread) => {
-                let op = harness::Op::Close { thread };
-                self.acting = Some(cx.land(cx.host().ask::<Submit<harness::Harness>>(op), acted));
+                let op = harness_contract::Op::Close { thread };
+                self.acting = Some(cx.land(
+                    cx.host().ask::<Submit<harness_contract::Contract>>(op),
+                    acted,
+                ));
                 return cx.notify();
             }
-            Arm::Remove(account) => identity::Op::SetScript {
+            Arm::Remove(account) => identity_contract::Op::SetScript {
                 account,
                 script: None,
             },
-            Arm::Rename(account) => identity::Op::SetName { account, name },
-            Arm::Suspend(account) => identity::Op::Suspend { account },
-            Arm::Resume(account) => identity::Op::Resume { account },
-            Arm::Revoke(account) => identity::Op::Revoke { account },
+            Arm::Rename(account) => identity_contract::Op::SetName { account, name },
+            Arm::Suspend(account) => identity_contract::Op::Suspend { account },
+            Arm::Resume(account) => identity_contract::Op::Resume { account },
+            Arm::Revoke(account) => identity_contract::Op::Revoke { account },
         };
         self.acting = Some(cx.land(cx.host().ask::<Submit<Identity>>(op), acted));
         cx.notify();
     }
 
-    pub(crate) fn converse(&mut self, op: harness::Op, cx: &mut Context<Self>) {
+    pub(crate) fn converse(&mut self, op: harness_contract::Op, cx: &mut Context<Self>) {
         if self.acting.is_some() {
             return;
         }
         self.doing = Some(
             match op {
-                harness::Op::ForkThread { .. } => "Forking the conversation",
-                harness::Op::ClaimConversations { .. } => "Claiming who starts its conversations",
+                harness_contract::Op::ForkThread { .. } => "Forking the conversation",
+                harness_contract::Op::ClaimConversations { .. } => {
+                    "Claiming who starts its conversations"
+                }
                 _ => "Starting a new conversation",
             }
             .to_owned(),
         );
         self.sheet = None;
-        let submit = cx.host().ask::<Submit<harness::Harness>>(op);
+        let submit = cx.host().ask::<Submit<harness_contract::Contract>>(op);
         self.acting = Some(cx.land(submit, |view, answer, cx| {
             view.acting = None;
             view.doing = None;
@@ -1556,7 +1572,7 @@ impl Agents {
 
     pub(crate) fn read_result(
         &self,
-        blob: &harness::BlobId,
+        blob: &harness_contract::BlobId,
         cx: &mut Context<Self>,
     ) -> results::Kept {
         let Some(kept) = self.results.as_ref() else {
@@ -1565,22 +1581,27 @@ impl Agents {
         kept.update(cx, |kept, cx| kept.get(blob, cx))
     }
 
-    pub(crate) fn author_picture(&self, body: &harness::Body, cx: &mut Context<Self>) -> Picture {
+    pub(crate) fn author_picture(
+        &self,
+        body: &harness_contract::Body,
+        cx: &mut Context<Self>,
+    ) -> Picture {
         match body {
             #[allow(deprecated)]
-            harness::Body::Post {
-                author: harness::Principal::Account(number),
+            harness_contract::Body::Post {
+                author: harness_contract::Principal::Account(number),
                 ..
             }
-            | harness::Body::Light {
-                author: harness::Principal::Account(number),
+            | harness_contract::Body::Light {
+                author: harness_contract::Principal::Account(number),
                 ..
             } => self.picture(*number, cx),
-            harness::Body::Heard { items } => match items.first().map(|told| &told.envelope.author)
-            {
-                Some(harness::Principal::Account(number)) => self.picture(*number, cx),
-                Some(harness::Principal::Root) | None => None,
-            },
+            harness_contract::Body::Heard { items } => {
+                match items.first().map(|told| &told.envelope.author) {
+                    Some(harness_contract::Principal::Account(number)) => self.picture(*number, cx),
+                    Some(harness_contract::Principal::Root) | None => None,
+                }
+            }
             _ => None,
         }
     }

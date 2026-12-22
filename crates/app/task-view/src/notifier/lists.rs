@@ -3,8 +3,8 @@
 //! statuses or writes a listed task's row.
 use std::collections::BTreeSet;
 
-use ::task::tables::{COUNTS, TASKS};
-use ::task::{PageRequest, Status};
+use ::task_contract::tables::{COUNTS, TASKS};
+use ::task_contract::{PageRequest, Status};
 use view::methods::{AnswerList, Change, ListAsked, ListAsks, ListRow};
 use view::prelude::*;
 
@@ -102,13 +102,13 @@ async fn open_tasks(host: &Host, limit: u64) -> Result<Vec<ListRow>, Error> {
             limit: Some(limit),
         };
         let found = host
-            .query(::task::ask::NewestInStatus { status, page })
+            .query(::task_contract::ask::NewestInStatus { status, page })
             .await?;
         open.extend(found.items);
     }
     open.sort_by_key(|task| std::cmp::Reverse(task.id));
     open.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
-    let row = |task: ::task::TaskRow| ListRow {
+    let row = |task: ::task_contract::TaskRow| ListRow {
         item: task.id.to_string(),
         title: tab_title(task.status.into(), task.id, &task.title),
     };

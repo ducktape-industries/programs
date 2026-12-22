@@ -5,7 +5,7 @@ use view::prelude::*;
 #[derive(Default)]
 pub(crate) struct State {
     number: Option<u64>,
-    value: Reread<Option<identity::Status>>,
+    value: Reread<Option<identity_contract::Status>>,
     editor: Option<Editor>,
     writing: Option<Task<()>>,
 }
@@ -28,7 +28,10 @@ impl Members {
         cx.reread(
             self,
             |view| &mut view.status.value,
-            move |_, cx| cx.host().query(identity::ask::Status { account: number }),
+            move |_, cx| {
+                cx.host()
+                    .query(identity_contract::ask::Status { account: number })
+            },
             Self::read_status,
         );
     }
@@ -71,7 +74,7 @@ impl Members {
                 .as_ref()
                 .map(|editor| editor.text.text().to_string())
         };
-        let op = identity::Op::SetStatus {
+        let op = identity_contract::Op::SetStatus {
             account: number,
             text,
         };
@@ -79,7 +82,7 @@ impl Members {
             editor.problem = None;
         }
         let task = cx.land(
-            cx.host().ask::<Submit<identity::Identity>>(op),
+            cx.host().ask::<Submit<identity_contract::Contract>>(op),
             move |view, answer, cx| {
                 if view.status.number != Some(number) {
                     return;
@@ -225,13 +228,13 @@ pub(crate) fn section(
     section.into_any_element()
 }
 
-fn setter(status: &identity::Status, rows: &[crate::Row]) -> String {
+fn setter(status: &identity_contract::Status, rows: &[crate::Row]) -> String {
     let parties: Vec<String> = status
         .set_by
         .iter()
         .map(|party| match party {
-            identity::Party::Account(number) => crate::name_or_number(rows, *number),
-            identity::Party::Program(program) => program.clone(),
+            identity_contract::Party::Account(number) => crate::name_or_number(rows, *number),
+            identity_contract::Party::Program(program) => program.clone(),
         })
         .collect();
     let names = if parties.is_empty() {

@@ -2,7 +2,7 @@
 //! and one taken back out shows Undo in its place while the tab stays open.
 use std::collections::BTreeSet;
 
-use conversations::{MsgRow, Resource, SavedMessage};
+use conversations_contract::{MsgRow, Resource, SavedMessage};
 use view::methods::Change;
 use view::prelude::*;
 
@@ -42,40 +42,44 @@ fn is(saved: &SavedMessage, room: &str, seq: u64) -> bool {
 }
 
 fn in_a_room(saved: &SavedMessage) -> bool {
-    chat::room_of(&saved.message.root_key).is_some()
+    chat_contract::room_of(&saved.message.root_key).is_some()
 }
 
-pub(crate) fn without_files(blocks: &[conversations::Block]) -> Vec<conversations::Block> {
+pub(crate) fn without_files(
+    blocks: &[conversations_contract::Block],
+) -> Vec<conversations_contract::Block> {
     (blocks.iter())
-        .filter(|block| !matches!(block, conversations::Block::Attachment(_)))
+        .filter(|block| !matches!(block, conversations_contract::Block::Attachment(_)))
         .map(|block| match block {
-            conversations::Block::Details { summary, blocks } => conversations::Block::Details {
-                summary: summary.clone(),
-                blocks: without_files(blocks),
-            },
+            conversations_contract::Block::Details { summary, blocks } => {
+                conversations_contract::Block::Details {
+                    summary: summary.clone(),
+                    blocks: without_files(blocks),
+                }
+            }
             other => other.clone(),
         })
         .collect()
 }
 
-fn saved_page(account: u64, after: Option<Vec<u8>>) -> conversations::ask::Saved {
-    conversations::ask::Saved {
+fn saved_page(account: u64, after: Option<Vec<u8>>) -> conversations_contract::ask::Saved {
+    conversations_contract::ask::Saved {
         account,
-        page: chat::PageRequest {
+        page: chat_contract::PageRequest {
             after,
             limit: Some(crate::inbox::PAGE),
         },
     }
 }
 
-pub(crate) fn attached(blocks: &[conversations::Block]) -> Option<String> {
-    conversations::every_block(blocks).find_map(|block| match block {
-        conversations::Block::Attachment(file) => Some(file.name.clone()),
+pub(crate) fn attached(blocks: &[conversations_contract::Block]) -> Option<String> {
+    conversations_contract::every_block(blocks).find_map(|block| match block {
+        conversations_contract::Block::Attachment(file) => Some(file.name.clone()),
         _ => None,
     })
 }
 
-type Quoted = chat::PageResponse<((Resource, u64), Option<MsgRow>)>;
+type Quoted = chat_contract::PageResponse<((Resource, u64), Option<MsgRow>)>;
 
 impl Inbox {
     pub(crate) fn read_saved(&mut self, cx: &mut Context<Self>) {
@@ -90,12 +94,12 @@ impl Inbox {
         let Some(change) = change else {
             return self.read_saved_once(cx);
         };
-        let saves = conversations::view::saves_written(&change.keys, me, &self.stored);
+        let saves = conversations_contract::view::saves_written(&change.keys, me, &self.stored);
         let held: BTreeSet<(String, u64)> = (self.saved.ready().into_iter().flatten())
             .map(|saved| (saved.message.root_key.clone(), saved.message.seq))
             .collect();
         let rows: Vec<(String, u64)> =
-            conversations::view::rows_written(&change.keys, &self.stored)
+            conversations_contract::view::rows_written(&change.keys, &self.stored)
                 .intersection(&held)
                 .cloned()
                 .collect();
@@ -106,10 +110,10 @@ impl Inbox {
             return self.read_saved_once(cx);
         }
         if !saves.is_empty() {
-            let page = chat::PageRequest::first(saves.len() as u64);
+            let page = chat_contract::PageRequest::first(saves.len() as u64);
             let read = cx
                 .host()
-                .query(conversations::ask::Saved { account: me, page });
+                .query(conversations_contract::ask::Saved { account: me, page });
             cx.land(read, move |desk, read, cx| {
                 desk.saves_landed(saves, read, cx)
             })
@@ -119,10 +123,10 @@ impl Inbox {
             .filter_map(|(root_key, seq)| Some((Resource::of_key(root_key)?, *seq)))
             .collect();
         if !sources.is_empty() {
-            let page = chat::PageRequest::first(sources.len() as u64);
+            let page = chat_contract::PageRequest::first(sources.len() as u64);
             let read = cx
                 .host()
-                .query(conversations::ask::Quotes { sources, page });
+                .query(conversations_contract::ask::Quotes { sources, page });
             cx.land(read, |desk, read, cx| desk.rows_landed(read, cx))
                 .detach();
         }
@@ -131,7 +135,7 @@ impl Inbox {
     fn saves_landed(
         &mut self,
         saves: Vec<(u64, Resource, u64)>,
-        read: Result<chat::PageResponse<SavedMessage>, Error>,
+        read: Result<chat_contract::PageResponse<SavedMessage>, Error>,
         cx: &mut Context<Self>,
     ) {
         let newest = match read {
@@ -288,14 +292,15 @@ impl Inbox {
 
     fn save(&mut self, room: &str, seq: u64, saved: bool, cx: &mut Context<Self>) {
         self.saved_refused = None;
-        let op = conversations::Op::Save {
+        let op = conversations_contract::Op::Save {
             resource: crate::place::resource(room),
             seq,
             saved,
         };
         let (room, submit) = (
             room.to_owned(),
-            cx.host().ask::<Submit<::conversations::Conversations>>(op),
+            cx.host()
+                .ask::<Submit<::conversations_contract::Contract>>(op),
         );
         cx.land(submit, move |desk, result, cx| {
             if let Some(said) = design::failure(&result) {
@@ -342,7 +347,7 @@ impl Inbox {
 
     pub(crate) fn copy_saved_link(&mut self, room: &str, seq: u64, cx: &mut Context<Self>) {
         let seq = seq.to_string();
-        let Some(link) = ducklink::mint(&self.chain, chat::PROGRAM, &[room, &seq]) else {
+        let Some(link) = ducklink::mint(&self.chain, chat_contract::PROGRAM, &[room, &seq]) else {
             return;
         };
         let copy = cx.host().ask::<ClipboardWrite>(link);

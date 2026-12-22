@@ -156,11 +156,11 @@ fn node_answer(output: &[u8]) -> Result<Vec<u8>, Error> {
 
 fn frames_of(output: &[u8]) -> Result<Value, Error> {
     let body = node_answer(output)?;
-    let reply: activity::Reply = abi::decode(&body).map_err(|fault| {
+    let reply: activity_contract::Reply = abi::decode(&body).map_err(|fault| {
         let why = format!("the node's activity does not decode: {}", fault.sentence);
         Error::new(code::UNEXPECTED_REPLY, why)
     })?;
-    let activity::Reply::Frames(frames) = reply else {
+    let activity_contract::Reply::Frames(frames) = reply else {
         return Err(unexpected("node", "Acted", &reply));
     };
     let acted: Vec<Value> = frames
@@ -217,7 +217,7 @@ impl Tool for Activity {
             (None, None) => {
                 let mut page = page(&args.cursor)?;
                 page.limit = Some(args.limit.unwrap_or(LISTED));
-                let asked = activity::Query::Acted {
+                let asked = activity_contract::Query::Acted {
                     account: args.account,
                     page,
                 };

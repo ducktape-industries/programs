@@ -49,7 +49,7 @@ pub(crate) fn join_everyone(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
         return Ok(());
     };
     JOINED_EVERYONE.put(ctx, &JoinWalk::After(next));
-    ownership::again_next_block(ctx, &Op::JoinEveryone { limit })
+    scheduler_contract::again_next_block(ctx, &Op::JoinEveryone { limit })
 }
 
 pub(crate) struct People {
@@ -58,7 +58,7 @@ pub(crate) struct People {
 }
 
 pub(crate) fn people(ctx: &QueryCtx) -> Result<People, Error> {
-    use ::identity::{Control, Query, Reply};
+    use ::identity_contract::{Control, Query, Reply};
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     let mut people = People {
         holding_keys: Vec::new(),

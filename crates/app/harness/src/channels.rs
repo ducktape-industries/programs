@@ -2,53 +2,27 @@
 //! and the open ones apart, left as each closes (`FillOpenPlaces` fills older ones), for `BoundHere`;
 //! `ThreadPlaces` names the channel each was opened bound to. A branch counts only what it spent.
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, Range, corrupt};
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::AccountNumber;
+pub(crate) use harness_contract::{
+    BY_CHANNEL, BoundConversation, INHERITED, InChannel, OPEN_AT, ThreadPlace,
+};
+
 use scheduler_contract::Schedule as _;
-use store::{Item, KeyCodec as _, Map, PageRequest, PageResponse, Set};
+use store::{Item, KeyCodec as _, PageRequest, PageResponse, Set};
 
 use crate::state::{ALSO, ARMED, FRAMES, INHERITED_THROUGH, MODEL_KEPT, TALLIES, THREADS, WAITS};
-use crate::{Asking, Frame, ModelKept, Place, Tally, ThreadRow, Usage, WaitFor};
 
-pub(crate) const BY_CHANNEL: Set<(String, u64)> = Set::new("by-channel/");
+use crate::{Frame, Place, Tally, ThreadRow, Usage};
+
 pub(crate) const INDEXED: Item<Vec<u8>> = Item::new("by-channel-indexed");
 pub(crate) const INDEX_DONE: Item<bool> = Item::new("by-channel-done");
-pub(crate) const INHERITED: Map<u64, Tally> = Map::new("inherited-tally/");
 pub(crate) const INHERITING: Item<Option<(u64, u64, Tally)>> = Item::new("inherited-tally-at");
-pub(crate) const OPEN_AT: Set<(String, u64)> = Set::new("open-at/");
 pub(crate) const OPEN_ROOMS: Set<(u64, String)> = Set::new("open-room/");
 pub(crate) const OPEN_FILLED: Item<Vec<u8>> = Item::new("open-at-filled");
 pub(crate) const OPEN_FILL_DONE: Item<bool> = Item::new("open-at-done");
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct InChannel {
-    pub channel: String,
-    pub conversation: u64,
-    pub agent: AccountNumber,
-    pub tally: Option<Tally>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct ThreadPlace {
-    pub conversation: u64,
-    pub agent: AccountNumber,
-    pub channel: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct BoundConversation {
-    pub conversation: u64,
-    pub agent: AccountNumber,
-    pub asking: Asking,
-    pub opened: u64,
-    pub last_time: u64,
-    pub kept: Option<ModelKept>,
-    pub waiting: Option<WaitFor>,
-}
-
 pub(crate) fn bound_here(
     ctx: &QueryCtx,
-    at: ::conversations::Address,
+    at: ::conversations_contract::Address,
     page: &PageRequest,
 ) -> Result<PageResponse<BoundConversation>, Error> {
     let room = crate::rooms::of(&crate::place_names::address(ctx, at)?);
@@ -104,20 +78,20 @@ pub(crate) fn standing_at(
 }
 
 fn worked_at(ctx: &QueryCtx, link: &str) -> Result<Option<String>, Error> {
-    let asked = ::conversations::Query::Linked {
+    let asked = ::conversations_contract::Query::Linked {
         link: link.to_owned(),
     };
     let named = match crate::place_names::ask(ctx, &asked)? {
-        ::conversations::Reply::Linked(named) => named,
+        ::conversations_contract::Reply::Linked(named) => named,
         other => {
-            let program = ::conversations::PROGRAM;
+            let program = ::conversations_contract::PROGRAM;
             return Err(::program::unexpected_reply(program, "Linked", &other));
         }
     };
     let Some((resource, None)) = named else {
         return Ok(None);
     };
-    let room = crate::rooms::of(&::conversations::Address::of(resource));
+    let room = crate::rooms::of(&::conversations_contract::Address::of(resource));
     let is_a_chat_room = !room.starts_with('/');
     Ok((!is_a_chat_room).then_some(room))
 }

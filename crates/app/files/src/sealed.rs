@@ -9,7 +9,7 @@ use ::program::{
     AccountNumber, BlobId, Error, ExecCtx, Principal, ProgramId, QueryCtx, Range, invalid,
     not_found, unauthorized, unexpected_reply, wrong_state,
 };
-use ownership::{GroupId, PolicyId, Writers};
+use ownership_contract::{GroupId, PolicyId, Writers};
 use store::PageRequest;
 
 use crate::objects::At;
@@ -36,14 +36,16 @@ fn ownership_role(ctx: &QueryCtx) -> Result<ProgramId, Error> {
     Ok(ctx.env().role(abi::role::OWNERSHIP)?.clone())
 }
 
-fn policy(ctx: &QueryCtx, id: PolicyId) -> Result<ownership::Policy, Error> {
+fn policy(ctx: &QueryCtx, id: PolicyId) -> Result<ownership_contract::Policy, Error> {
     let ownership = ownership_role(ctx)?;
     let mut id = id;
     let mut seen = BTreeSet::from([id]);
     loop {
-        let asked = ownership::Query::Policy { id };
-        let found = match ctx.query::<ownership::Query, ownership::Reply>(&ownership, &asked)? {
-            ownership::Reply::Policy(found) => found,
+        let asked = ownership_contract::Query::Policy { id };
+        let found = match ctx
+            .query::<ownership_contract::Query, ownership_contract::Reply>(&ownership, &asked)?
+        {
+            ownership_contract::Reply::Policy(found) => found,
             other => return Err(unexpected_reply(&ownership, "Policy", &other)),
         };
         let Some(found) = found else {
@@ -65,9 +67,11 @@ fn members(
     let mut after = None;
     loop {
         let page = PageRequest { after, limit: None };
-        let asked = ownership::Query::Members { group, page };
-        let page = match ctx.query::<ownership::Query, ownership::Reply>(&ownership, &asked)? {
-            ownership::Reply::Members(page) => page,
+        let asked = ownership_contract::Query::Members { group, page };
+        let page = match ctx
+            .query::<ownership_contract::Query, ownership_contract::Reply>(&ownership, &asked)?
+        {
+            ownership_contract::Reply::Members(page) => page,
             other => return Err(unexpected_reply(&ownership, "Members", &other)),
         };
         into.extend(page.items);
@@ -80,15 +84,15 @@ fn members(
 
 fn party(
     ctx: &QueryCtx,
-    party: &ownership::Party,
+    party: &ownership_contract::Party,
     into: &mut BTreeSet<AccountNumber>,
 ) -> Result<(), Error> {
     match party {
-        ownership::Party::Account(account) => {
+        ownership_contract::Party::Account(account) => {
             into.insert(*account);
             Ok(())
         }
-        ownership::Party::Group(group) => members(ctx, *group, into),
+        ownership_contract::Party::Group(group) => members(ctx, *group, into),
         other => Err(unauthorized(format!(
             "{other} is no person: a sealed folder's readers are people"
         ))),
@@ -123,9 +127,11 @@ fn revision(ctx: &QueryCtx, sealed: &SealedFolder) -> Result<u64, Error> {
     let ownership = ownership_role(ctx)?;
     let mut newest = 0;
     for id in [sealed.read, sealed.recover] {
-        let asked = ownership::Query::Revision { policy: id };
-        let stamp = match ctx.query::<ownership::Query, ownership::Reply>(&ownership, &asked)? {
-            ownership::Reply::Revision(stamp) => stamp,
+        let asked = ownership_contract::Query::Revision { policy: id };
+        let stamp = match ctx
+            .query::<ownership_contract::Query, ownership_contract::Reply>(&ownership, &asked)?
+        {
+            ownership_contract::Reply::Revision(stamp) => stamp,
             other => return Err(unexpected_reply(&ownership, "Revision", &other)),
         };
         let stamp = stamp.ok_or_else(|| not_found(format!("ownership holds no policy #{id}")))?;

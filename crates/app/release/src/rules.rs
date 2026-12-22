@@ -7,7 +7,7 @@ use ::program::{
 };
 use crosspond_contract::{Carried, Carrying, Delivery, LinkId};
 use notifications_contract::{Actor, Noted, Object, Reason, Report, Strength};
-use programs::{Change, Entry, NOTICE, View};
+use programs_contract::{Change, Entry, NOTICE, View};
 use protocol::Peer;
 use release_protocol::{Answer, Arrival as Taken, Code, Params, Released, What, program_subject};
 use store::{PageRequest, PageResponse};
@@ -33,7 +33,7 @@ fn channel_name(channel: &str) -> Result<(), Error> {
 
 fn release_holder(ctx: &QueryCtx, what: &str) -> Result<(), Error> {
     let release = ctx.env().program.clone();
-    programs::by_the_vote_or_the_holder_of(ctx, &release, what)
+    programs_contract::by_the_vote_or_the_holder_of(ctx, &release, what)
 }
 
 fn own_account(ctx: &QueryCtx) -> Result<AccountNumber, Error> {
@@ -164,8 +164,8 @@ pub(crate) fn publish(ctx: &ExecCtx, publishing: Publishing) -> Result<(), Error
     let publishes = format!("publishes {}", what.subject());
     match &what {
         What::Program { name, code, .. } | What::View { name, code } => {
-            programs::by_the_vote_or_the_holder_of(ctx, name, &publishes)?;
-            programs::held_code(ctx, code.blob)?;
+            programs_contract::by_the_vote_or_the_holder_of(ctx, name, &publishes)?;
+            programs_contract::held_code(ctx, code.blob)?;
         }
         What::Core { .. } => release_holder(ctx, &publishes)?,
     }
@@ -523,7 +523,7 @@ fn set_source(ctx: &ExecCtx, subject: String, link: LinkId, channel: String) -> 
 }
 
 fn live_program(ctx: &QueryCtx, name: &str) -> Result<Option<Entry>, Error> {
-    use programs::{Query, Reply};
+    use programs_contract::{Query, Reply};
     let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
     match ctx.query::<Query, Reply>(&programs, &Query::Program(name.into()))? {
         Reply::Program { entry, .. } => Ok(entry),
@@ -532,7 +532,7 @@ fn live_program(ctx: &QueryCtx, name: &str) -> Result<Option<Entry>, Error> {
 }
 
 fn live_view(ctx: &QueryCtx, name: &str) -> Result<Option<View>, Error> {
-    use programs::{Query, Reply};
+    use programs_contract::{Query, Reply};
     let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
     let asked = Query::ViewsAt {
         at_height: ctx.env().height,
@@ -912,12 +912,12 @@ fn apply(
     let Some((change, expected)) = change else {
         return move_to(ctx, &mut arrived, State::ReadyToSet, ring);
     };
-    let listed = programs::holder_lists(ctx, change.program(), own_account(ctx)?)?;
+    let listed = programs_contract::holder_lists(ctx, change.program(), own_account(ctx)?)?;
     if !listed {
         return move_to(ctx, &mut arrived, State::ReadyToSet, ring);
     }
     let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    let scheduled = programs::Op::ScheduleOverIn {
+    let scheduled = programs_contract::Op::ScheduleOverIn {
         blocks: NOTICE,
         change,
         expected: Some(over.unwrap_or(expected)),
@@ -955,7 +955,7 @@ fn gives_go(
 fn holds_release(ctx: &QueryCtx, account: Option<AccountNumber>) -> Result<bool, Error> {
     let release = ctx.env().program.clone();
     match account {
-        Some(account) => programs::holder_lists(ctx, &release, account),
+        Some(account) => programs_contract::holder_lists(ctx, &release, account),
         None => Ok(false),
     }
 }

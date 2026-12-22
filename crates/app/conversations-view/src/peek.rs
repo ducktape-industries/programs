@@ -35,7 +35,7 @@ enum Shown {
     /// A message of this chain's chat: the answer's title and caption over the message's blocks.
     Message {
         preview: Preview,
-        said: Vec<conversations::Block>,
+        said: Vec<conversations_contract::Block>,
     },
 }
 
@@ -182,11 +182,11 @@ async fn read(host: view::Host, link: ducklink::Link, lines: u64) -> Option<Prev
 async fn read_message(
     host: view::Host,
     source: (String, u64),
-) -> Option<Vec<conversations::Block>> {
+) -> Option<Vec<conversations_contract::Block>> {
     let quoted = host
-        .query(conversations::ask::Quotes {
+        .query(conversations_contract::ask::Quotes {
             sources: vec![(crate::place::resource(&source.0), source.1)],
-            page: chat::PageRequest::first(1),
+            page: chat_contract::PageRequest::first(1),
         })
         .await
         .ok()?;
@@ -352,17 +352,20 @@ fn shown_body(
 }
 
 fn said_body(
-    said: &[conversations::Block],
+    said: &[conversations_contract::Block],
     chat: &Conversation,
     touch: bool,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let unnamed = conversations::view::Names::empty();
+    let unnamed = conversations_contract::view::Names::empty();
     let names = chat.names.ready().unwrap_or(&unnamed);
-    let document =
-        conversations::document::read(said, names, conversations::document::Mentions::NameOnly);
+    let document = conversations_contract::document::read(
+        said,
+        names,
+        conversations_contract::document::Mentions::NameOnly,
+    );
     let on_link: markdown::OnLink = Rc::new(cx.listener(|chat, link: &String, _, cx| {
         chat.press_link(link.clone(), cx);
     }));

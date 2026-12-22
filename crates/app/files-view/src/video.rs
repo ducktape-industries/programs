@@ -1,7 +1,7 @@
 //! A video file's screen: its first picture until a press plays it, a press again pauses or
 //! resumes it, and its end or the host's refusal to play it closes it; a press on a refused video
 //! plays it again.
-use files::BlobId;
+use files_contract::BlobId;
 use view::file_preview::Shows;
 use view::prelude::*;
 

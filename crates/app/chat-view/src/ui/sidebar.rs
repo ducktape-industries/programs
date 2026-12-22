@@ -5,7 +5,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::ChannelInfo;
-use chat::Principal;
+use chat_contract::Principal;
 
 use crate::room_list::{FolderLine, Line, Spot};
 use crate::words;

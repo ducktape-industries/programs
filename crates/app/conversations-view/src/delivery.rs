@@ -3,7 +3,7 @@
 use crate::Conversation;
 use crate::compose::Sent;
 use crate::composer::{Draft, Send, Target, Waiting, pending_row};
-use conversations::{MsgRow, Op};
+use conversations_contract::{MsgRow, Op};
 use serde::{Deserialize, Serialize};
 use view::methods::{self, Call, ChainTx, Held, HeldEnd, Submitted, TxAsk, TxRef, refusal};
 use view::prelude::*;
@@ -87,7 +87,7 @@ impl Waiting {
     }
 
     pub fn projection(&self) -> Option<MsgRow> {
-        let author = chat::Principal::writer(self.owner.account)?;
+        let author = chat_contract::Principal::writer(self.owner.account)?;
         let id = self.message_id.clone().unwrap_or_else(|| self.row.clone());
         let mut row = match self
             .op(id)
@@ -113,7 +113,7 @@ impl Waiting {
             .collect();
         if !names.is_empty() {
             row.blocks
-                .push(conversations::Block::paragraph(names.join(", ")));
+                .push(conversations_contract::Block::paragraph(names.join(", ")));
         }
         Some(row)
     }
@@ -125,7 +125,7 @@ impl Waiting {
         self.message_id.as_ref() == Some(&row.message_id)
             && row.root_key == crate::place::address(channel).root_key()
             && row.thread == *thread
-            && Some(row.author.clone()) == chat::Principal::writer(self.owner.account)
+            && Some(row.author.clone()) == chat_contract::Principal::writer(self.owner.account)
     }
 
     pub fn reattach(&mut self) {
@@ -355,11 +355,13 @@ impl Conversation {
             .detach();
         } else {
             post.call = Some(Call {
-                target: conversations::PROGRAM.into(),
+                target: conversations_contract::PROGRAM.into(),
                 body: methods::encode(&op),
             });
             post.stage = Stage::Direct(None);
-            let sent = cx.host().ask::<Submit<conversations::Conversations>>(op);
+            let sent = cx
+                .host()
+                .ask::<Submit<conversations_contract::Contract>>(op);
             cx.land(sent, move |chat, answer, cx| {
                 let authoritative =
                     chat.outbox == Outbox::Held && matches!(answer, Ok(Submitted::Applied { .. }));
@@ -570,7 +572,8 @@ impl Conversation {
                         } else {
                             None
                         };
-                        let message = host.query(conversations::ask::MessageById { message_id });
+                        let message =
+                            host.query(conversations_contract::ask::MessageById { message_id });
                         let tx = async {
                             let frame = frame?.id;
                             let ask = TxAsk {
@@ -587,16 +590,20 @@ impl Conversation {
                                     return Some(Evidence::Pending(last.until));
                                 }
                                 let number = owner.account?;
-                                let account =
-                                    host.query(identity::ask::Get { number }).await.ok()??;
-                                let domestic =
-                                    !matches!(account.control, identity::Control::Foreign { .. });
+                                let account = host
+                                    .query(identity_contract::ask::Get { number })
+                                    .await
+                                    .ok()??;
+                                let domestic = !matches!(
+                                    account.control,
+                                    identity_contract::Control::Foreign { .. }
+                                );
                                 return domestic.then_some(Evidence::Expired);
                             };
                             let receipt = found.tx.receipt?;
                             let ours = found.tx.hash == frame
-                                && found.tx.target == conversations::PROGRAM
-                                && receipt.program == conversations::PROGRAM;
+                                && found.tx.target == conversations_contract::PROGRAM
+                                && receipt.program == conversations_contract::PROGRAM;
                             ours.then_some(Evidence::Receipt(receipt.outcome))
                         };
                         Ok(futures::join!(message, tx))

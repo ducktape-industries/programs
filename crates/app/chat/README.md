@@ -186,7 +186,7 @@ that calls its people, in a thread as well.
 ## Users of other networks
 
 A user of a linked network is an account of this network's identity: identity issues it for the
-link and their account there (`identity::Op::Foreign`, a number at or above `identity::FOREIGN`,
+link and their account there (`identity_contract::Op::Foreign`, a number at or above `identity_contract::FOREIGN`,
 `Kind::Foreign { link, account }`, named as they are named there), and crosspond runs each packet
 of theirs as it. chat takes from such an account only `FromPeer`, sent by crosspond and only into a
 channel linked over the link the account came over (`Peer.link`), and refuses every other op from
@@ -324,7 +324,7 @@ an `@` at the start of a word (not after a letter, a digit, `-`, `_`, `.` or `@`
 followed by letters, digits, `-`, `_` and `.`, less any trailing `.`, so `@chief,` and
 `@chief.` name `chief`; it is read in paragraph and quote text, never in code or a link.
 A name that no account or several hold stays text, and a name with any other character
-(a space) is picked, not typed. conversations tells attribution (`conversations::attributed`) each
+(a space) is picked, not typed. conversations tells attribution (`conversations_contract::attributed`) each
 message's mentions, a direct message's counterpart (`DIRECT`), and for a thread reply
 each account that took part in the thread before it (`THREAD`): the root's author, every
 account the root mentions, and every account whose first reply or first mention there came

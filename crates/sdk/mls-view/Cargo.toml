@@ -17,10 +17,13 @@ view = { path = "../view", optional = true }
 borsh.workspace = true
 error = { path = "../error" }
 program = { path = "../program" }
-identity = { path = "../../system/identity" }
+identity-contract = { path = "../../system/identity/contract" }
 ducklink = { path = "../ducklink" }
 mls-keys = { path = "../mls-keys" }
 mls-member = { path = "../../lib/mls-member" }
 mls-groups = { path = "../../lib/mls-groups" }
 seal = { path = "../../lib/seal" }
 futures.workspace = true
+
+[dev-dependencies]
+identity = { path = "../../system/identity" }

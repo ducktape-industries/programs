@@ -2,10 +2,10 @@
 //! effects sample the leader's hit marks, never predicted damage.
 
 use super::*;
-use arena::game::{
+use arena_contract::game::{
     BEAT, COLUMNS, HEALTH, HEIGHT, HULL, Point, RADIUS, ROWS, SALVOS, SHIELD, UNIT, VALUE, WIDTH,
 };
-use arena::relays::{PAD, Power, WALL_X, WALL_Y, WALLS};
+use arena_contract::relays::{PAD, Power, WALL_X, WALL_Y, WALLS};
 use std::f32::consts::{PI, TAU};
 use view::wire::{
     CanvasCommand as Draw, CanvasLineCap, CanvasLineJoin, CanvasSegment as Seg,

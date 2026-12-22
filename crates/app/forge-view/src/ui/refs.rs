@@ -11,7 +11,7 @@ use crate::ui::components::{
 use crate::ui::diff::Route;
 use crate::ui::{pending, staged};
 use crate::words;
-use forge::{RefInfo, Reply};
+use forge_contract::{RefInfo, Reply};
 use view::design::Ladder;
 
 pub(crate) fn render(

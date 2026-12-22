@@ -345,7 +345,8 @@ fn choices_list(
     if choices.is_empty() {
         return note("chat-dm-pick-none", words::NO_ONE_MATCHES);
     }
-    let peers: Vec<chat::Principal> = choices.iter().map(|choice| choice.peer.clone()).collect();
+    let peers: Vec<chat_contract::Principal> =
+        choices.iter().map(|choice| choice.peer.clone()).collect();
     let walked = peers.clone();
     let list = design::composite("chat-dm-pick-list", Role::ListBox, words::NEW_MESSAGE)
         .active(at, peers.len())

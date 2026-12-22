@@ -20,18 +20,19 @@ pub(crate) async fn withdraw(ctx: &Ctx, limit: u64) -> Result<(), Error> {
     if WITHDRAW_DONE.get(ctx)?.unwrap_or(false) {
         return Ok(());
     }
-    let asked = conversations::Query::TextSearch {
+    let asked = conversations_contract::Query::TextSearch {
         text: SAID.into(),
         viewer: Vec::new(),
         resource: None,
-        page: conversations::PageRequest::resume(WITHDRAWN.get(ctx)?, limit),
+        page: conversations_contract::PageRequest::resume(WITHDRAWN.get(ctx)?, limit),
     };
-    let reply: conversations::Reply = ctx.query(conversations::PROGRAM, &asked)?;
+    let reply: conversations_contract::Reply =
+        ctx.query(conversations_contract::PROGRAM, &asked)?;
     let page = match reply {
-        conversations::Reply::TextHits(page) => page,
+        conversations_contract::Reply::TextHits(page) => page,
         other => {
             return Err(unexpected_reply(
-                conversations::PROGRAM,
+                conversations_contract::PROGRAM,
                 "TextSearch",
                 &other,
             ));
@@ -43,11 +44,11 @@ pub(crate) async fn withdraw(ctx: &Ctx, limit: u64) -> Result<(), Error> {
         if row.deleted || !ours {
             continue;
         }
-        let delete = conversations::Op::Delete {
+        let delete = conversations_contract::Op::Delete {
             resource: crate::rooms::address(&row)?.resource,
             seq: row.seq,
         };
-        ctx.call_raw(conversations::PROGRAM, abi::encode(&delete))
+        ctx.call_raw(conversations_contract::PROGRAM, abi::encode(&delete))
             .await?;
     }
     match page.next {

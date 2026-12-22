@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use ::program::{AccountNumber, Error, ExecCtx, Origin, Principal, QueryCtx, unauthorized};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use conversations::{Block as Said, Held, Mark, Moved, MsgRow, Span};
+use conversations_contract::{Block as Said, Held, Mark, Moved, MsgRow, Span};
 use store::Item;
 
 use crate::discussed::{block_address, follow, retell};
@@ -89,7 +89,7 @@ impl Page {
 }
 
 fn from_conversations(origin: &Origin) -> bool {
-    matches!(origin, Origin::Program(program) if program.as_str() == conversations::PROGRAM)
+    matches!(origin, Origin::Program(program) if program.as_str() == conversations_contract::PROGRAM)
 }
 
 pub(crate) fn message_id(page: PageId, thread: u64, n: u64) -> String {
@@ -119,7 +119,7 @@ pub(crate) fn holds_history(ctx: &QueryCtx) -> Result<bool, Error> {
     Ok(!page(ctx, 1)?.steps.is_empty())
 }
 
-pub(crate) fn tell_ownership(ctx: &ExecCtx, op: &ownership::Op) -> Result<(), Error> {
+pub(crate) fn tell_ownership(ctx: &ExecCtx, op: &ownership_contract::Op) -> Result<(), Error> {
     let role = ctx.env().role(abi::role::OWNERSHIP)?.clone();
     ctx.emit(role, op, ::program::Reply::None);
     Ok(())
@@ -185,8 +185,8 @@ fn all_handed(ctx: &ExecCtx) -> Result<(), Error> {
         ));
     }
     ctx.delete(HANDED_THROUGH.key());
-    let withdraw = ownership::Op::Withdraw {
-        to: conversations::PROGRAM.into(),
+    let withdraw = ownership_contract::Op::Withdraw {
+        to: conversations_contract::PROGRAM.into(),
     };
     tell_ownership(ctx, &withdraw)
 }

@@ -1,8 +1,9 @@
 //! One-time (J-011 ⑥): `AdoptOwners` gives every agent a conversations row its manager owns,
 //! linked to the policy matching what the access program enforces today. Goes once duckpond ran it.
 use ::program::{Error, ExecCtx, QueryCtx, Reply, invalid, unexpected_reply};
+use identity_contract::by_itself;
 use identity_contract::{self as identity, AccountNumber};
-use ownership::{Adopted, Party, adopt, by_itself, rule_of, writers_of};
+use ownership_contract::{Adopted, Party, adopt, rule_of, writers_of};
 
 use crate::Op;
 use crate::agents::harnessed_agent;

@@ -3,7 +3,7 @@ use crate::{
     resident::{MAX_MANIFEST_BYTES, Manifest},
     town_assets::{self, Resolved},
 };
-use files::{BlobId, Node};
+use files_contract::{BlobId, Node};
 use view::Host;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -25,7 +25,7 @@ pub async fn head(host: &Host, resolved: &Resolved) -> Result<Option<Head>, Stri
     }
     let path = resolved.path();
     let (snapshot, entry) = host
-        .query(files::ask::Stat {
+        .query(files_contract::ask::Stat {
             path: path.clone(),
             at: None,
         })

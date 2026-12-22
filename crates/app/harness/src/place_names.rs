@@ -2,15 +2,15 @@
 //! a key harness writes before a program's rename is the key it reads after one. A change to how a
 //! key is spelled here moves the rows kept under the old spelling in the same change (respelled.rs).
 use ::program::{Error, QueryCtx, unexpected_reply};
-use conversations::{Address, MsgRow, Query, Reply, Resource};
+use conversations_contract::{Address, MsgRow, Query, Reply, Resource};
 use store::PageResponse;
 
 use crate::Place;
 
 pub(crate) fn program(ctx: &QueryCtx, program: &str) -> Result<String, Error> {
     let kept = kept_as(ctx, program)?;
-    if program == chat::PROGRAM || kept == kept_as(ctx, chat::PROGRAM)? {
-        return Ok(chat::PROGRAM.to_owned());
+    if program == chat_contract::PROGRAM || kept == kept_as(ctx, chat_contract::PROGRAM)? {
+        return Ok(chat_contract::PROGRAM.to_owned());
     }
     Ok(kept)
 }
@@ -19,9 +19,13 @@ pub(crate) fn kept_as(ctx: &QueryCtx, program: &str) -> Result<String, Error> {
     let asked = Query::KeptAs {
         program: program.to_owned(),
     };
-    match ctx.query(conversations::PROGRAM, &asked)? {
+    match ctx.query(conversations_contract::PROGRAM, &asked)? {
         Reply::KeptAs(kept) => Ok(kept),
-        other => Err(unexpected_reply(conversations::PROGRAM, "KeptAs", &other)),
+        other => Err(unexpected_reply(
+            conversations_contract::PROGRAM,
+            "KeptAs",
+            &other,
+        )),
     }
 }
 
@@ -93,7 +97,7 @@ pub(crate) fn row(ctx: &QueryCtx, mut row: MsgRow) -> Result<MsgRow, Error> {
 }
 
 pub(crate) fn ask(ctx: &QueryCtx, asked: &Query) -> Result<Reply, Error> {
-    reply(ctx, ctx.query(conversations::PROGRAM, asked)?)
+    reply(ctx, ctx.query(conversations_contract::PROGRAM, asked)?)
 }
 
 pub(crate) fn reply(ctx: &QueryCtx, reply: Reply) -> Result<Reply, Error> {

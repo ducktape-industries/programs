@@ -6,7 +6,7 @@ use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use speech::words::Fragment;
+use speech_contract::words::Fragment;
 
 use crate::Huddle;
 use crate::call::{LendStage, Piece};
@@ -27,7 +27,7 @@ pub(crate) fn voices(view: &Huddle, cx: &mut Context<Huddle>) -> Option<Div> {
         let who = *who;
         let track = LiveTrack {
             room: call.id.clone(),
-            name: huddle::microphone_track(who),
+            name: huddle_contract::microphone_track(who),
         };
         remote_audio(SharedString::from(format!("huddle-voice-{who}")), track)
             .when_some(output.clone(), |voice, output| voice.output(output))
@@ -40,7 +40,7 @@ pub(crate) fn voices(view: &Huddle, cx: &mut Context<Huddle>) -> Option<Div> {
     let sounds = call.sounds.iter().map(|who| {
         let track = LiveTrack {
             room: call.id.clone(),
-            name: huddle::sound_track(*who),
+            name: huddle_contract::sound_track(*who),
         };
         remote_audio(SharedString::from(format!("huddle-sound-{who}")), track)
             .when_some(output.clone(), |sound, output| sound.output(output))
@@ -48,7 +48,7 @@ pub(crate) fn voices(view: &Huddle, cx: &mut Context<Huddle>) -> Option<Div> {
     let agents = call.voices.keys().map(|who| {
         let track = LiveTrack {
             room: call.id.clone(),
-            name: huddle::voice_track(*who),
+            name: huddle_contract::voice_track(*who),
         };
         remote_audio(
             SharedString::from(format!("huddle-agent-voice-{who}")),
@@ -124,7 +124,7 @@ pub(crate) fn agents(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> 
 }
 
 fn transcript(view: &Huddle, voice: u64, fragments: &[Fragment], theme: &Theme) -> Stateful<Div> {
-    let lines = speech::words::lines(fragments)
+    let lines = speech_contract::words::lines(fragments)
         .into_iter()
         .enumerate()
         .map(|(at, line)| {
@@ -209,7 +209,7 @@ pub(crate) fn tile(
     let name = view.name(who);
     let picture = view.call.as_ref().filter(|_| camera).map(|call| LiveTrack {
         room: call.id.clone(),
-        name: huddle::camera_track(who),
+        name: huddle_contract::camera_track(who),
     });
     let face = match width {
         w if w >= 300. => 72.,

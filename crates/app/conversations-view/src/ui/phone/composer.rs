@@ -104,7 +104,7 @@ pub(super) fn band(
             Some(attach.into_any_element())
         }
     };
-    let pictures = |file: &conversations::message::Attachment| chat.shown_picture(file);
+    let pictures = |file: &conversations_contract::message::Attachment| chat.shown_picture(file);
     let shows = chat.shows.unwrap_or_default();
     let chips = chips(draft, &key, editable, &handle, cx, ladder, &pictures, shows);
     let tick =
@@ -233,10 +233,10 @@ fn mentions(
     Some(mention_popup(key, rows, count, ladder.row, theme))
 }
 
-fn agent(names: Option<&conversations::view::Names>, choice: &MentionChoice) -> bool {
+fn agent(names: Option<&conversations_contract::view::Names>, choice: &MentionChoice) -> bool {
     let account = crate::names::mentioned(&choice.token);
     names.zip(account).is_some_and(|(names, account)| {
-        crate::message::agent(names, &chat::Principal::Account(account))
+        crate::message::agent(names, &chat_contract::Principal::Account(account))
     })
 }
 

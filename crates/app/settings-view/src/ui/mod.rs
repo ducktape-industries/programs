@@ -356,7 +356,7 @@ pub(crate) fn device_invite(
 const STANDING_NONE: &str = "No invite of yours stands unused.";
 
 fn standing_invites(
-    page: &identity::PageResponse<Vec<u8>>,
+    page: &identity_contract::PageResponse<Vec<u8>>,
     busy: bool,
     cx: &mut Context<Settings>,
     theme: &Theme,

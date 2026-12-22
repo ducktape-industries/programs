@@ -4,8 +4,8 @@
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
-use chat::{PageRequest, Principal};
-use conversations::view::Names;
+use chat_contract::{PageRequest, Principal};
+use conversations_contract::view::Names;
 use view::Task;
 use view::prelude::{Error, Host};
 
@@ -35,7 +35,7 @@ pub(crate) fn held<'a>(
     };
     for (_, info) in view::keyed(channels, |info| info.channel.id.clone()) {
         let id = info.channel.id.as_str();
-        let direct = chat::is_direct(id);
+        let direct = chat_contract::is_direct(id);
         let listed = (direct || listed_for_me(info)) && !info.channel.archived;
         if !listed {
             continue;
@@ -124,7 +124,7 @@ pub(crate) async fn newest(
     viewer: Vec<Principal>,
 ) -> Result<Option<u64>, Error> {
     let rows = host
-        .query(conversations::ask::MessagesAroundAt {
+        .query(conversations_contract::ask::MessagesAroundAt {
             at: crate::place::address(&channel_id),
             seq,
             viewer,

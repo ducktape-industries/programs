@@ -27,12 +27,12 @@ pub struct Status {
 }
 
 pub trait Device: Store {
-    const KIND: identity::DeviceKind;
+    const KIND: identity_contract::DeviceKind;
 
     fn status(&self) -> impl Future<Output = Result<Status, Error>>;
     fn sign(&self, purpose: &str, message: Vec<u8>)
     -> impl Future<Output = Result<Vec<u8>, Error>>;
-    fn submit(&self, op: identity::Op) -> impl Future<Output = Result<(), Error>>;
+    fn submit(&self, op: identity_contract::Op) -> impl Future<Output = Result<(), Error>>;
     fn query<A: program::Ask + 'static>(
         &self,
         ask: A,
@@ -218,10 +218,17 @@ pub async fn publish<G: Program>(
     let keys = held.keys(host);
     let mls_signature_key = keys.signature_key().await?;
     let agreement_key = keys.agreement().await?;
-    let message =
-        identity::device_entry_message(&held.chain, me, signer, &agreement_key, &mls_signature_key);
-    let signature = host.sign(identity::DEVICE_ENTRY_PURPOSE, message).await?;
-    let op = identity::Op::PublishDeviceEntry {
+    let message = identity_contract::device_entry_message(
+        &held.chain,
+        me,
+        signer,
+        &agreement_key,
+        &mls_signature_key,
+    );
+    let signature = host
+        .sign(identity_contract::DEVICE_ENTRY_PURPOSE, message)
+        .await?;
+    let op = identity_contract::Op::PublishDeviceEntry {
         kind: <G::Host as Device>::KIND,
         program: G::PROGRAM.into(),
         agreement_key,
@@ -249,7 +256,7 @@ pub async fn is_live<G: Program>(
 ) -> Result<bool, Error> {
     let held = ready(host, slot, me).await?;
     let keys = held.keys(host);
-    let asked = identity::ask::DeviceEntry {
+    let asked = identity_contract::ask::DeviceEntry {
         key: signer.to_vec(),
         program: G::PROGRAM.into(),
     };
@@ -276,14 +283,14 @@ pub async fn is_live<G: Program>(
 pub async fn targets_of<G: Program>(
     host: &G::Host,
     accounts: &[u64],
-    kinds: &[identity::DeviceKind],
+    kinds: &[identity_contract::DeviceKind],
 ) -> Result<BTreeMap<u64, Vec<Target>>, Error> {
     let mut targets = BTreeMap::new();
     for &account in accounts {
         let mut held = Vec::new();
-        let mut page = identity::PageRequest::first(u64::from(PAGE));
+        let mut page = identity_contract::PageRequest::first(u64::from(PAGE));
         loop {
-            let asked = identity::ask::DeviceEntries {
+            let asked = identity_contract::ask::DeviceEntries {
                 account,
                 program: G::PROGRAM.into(),
                 page: page.clone(),
@@ -301,7 +308,9 @@ pub async fn targets_of<G: Program>(
                 }
             }
             match answered.next {
-                Some(next) => page = identity::PageRequest::resume(Some(next), u64::from(PAGE)),
+                Some(next) => {
+                    page = identity_contract::PageRequest::resume(Some(next), u64::from(PAGE))
+                }
                 None => break,
             }
         }

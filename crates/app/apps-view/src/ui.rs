@@ -440,7 +440,7 @@ fn detail(
             .iter()
             .all(|(_, whose)| *whose == Whose::By(Way::Held));
         let runs = match all_held {
-            true => format!("{} blocks", programs::NOTICE),
+            true => format!("{} blocks", programs_contract::NOTICE),
             false => "Next block".to_owned(),
         };
         cells.push(

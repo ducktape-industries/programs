@@ -3,76 +3,19 @@ pub(crate) mod egress;
 pub(crate) mod hours;
 pub(crate) mod stats;
 pub(crate) mod tools;
-use crate::{Body, Frame, PageRequest, PageResponse, Said, ThreadRow, Usage};
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use egress::UsageEgress;
-pub use hours::{Summed, ThreadHour, UsageHour};
-use scheduler_contract::Schedule as _;
-pub use stats::{
-    AgentUsageStat, Timing, UsageByAgent, UsageCause, UsageFacet, UsageFacets, UsageStat,
-    UsageStatRow, UsageStats, UsageSum,
+use crate::{Body, Frame, PageRequest, Said, ThreadRow, Usage};
+pub(crate) use harness_contract::{
+    COMPLETE, RECORDS, UsageKey, UsageKind, UsagePage, UsageRecord, UsageTool,
 };
+
+use scheduler_contract::Schedule as _;
+
 #[cfg(test)]
 mod hours_tests;
 use program::{Error, ExecCtx, QueryCtx};
+
 use store::{Item, Map};
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct UsageRecord {
-    pub agent: u64,
-    pub conversation: u64,
-    pub frame: Option<u64>,
-    pub event: u64,
-    pub height: u64,
-    pub time: u64,
-    pub started: Option<u64>,
-    pub finished: Option<u64>,
-    pub kind: UsageKind,
-    pub execution: Option<String>,
-    pub attribution_known: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct UsageTool {
-    pub id: String,
-    pub name: String,
-    pub server: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum UsageKind {
-    Model {
-        model: String,
-        usage: Usage,
-        tools: Vec<UsageTool>,
-    },
-    Tool {
-        id: String,
-        name: String,
-        failed: Option<bool>,
-    },
-    Summary {
-        model: Option<String>,
-        usage: Option<Usage>,
-    },
-    Retry {
-        reason: String,
-    },
-    ModelFailure {
-        reason: String,
-    },
-    Egress {
-        call: String,
-        request: UsageEgress,
-    },
-    ToolRefusal {
-        id: String,
-        name: String,
-    },
-}
-
-pub(crate) const RECORDS: Map<(u64, u64, u64, u64), UsageRecord> = Map::new("usage/");
-pub(crate) const COMPLETE: Item<bool> = Item::new("usage-complete");
 pub(crate) const ENDS: Map<(u64, String), u64> = Map::new("usage-end/");
 pub(crate) const STARTS: Map<(u64, String), u64> = Map::new("usage-start/");
 
@@ -218,12 +161,6 @@ pub(crate) fn recorded(ctx: &ExecCtx, row: &ThreadRow, frame: &Frame) -> Result<
     Ok(())
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct UsagePage {
-    pub records: PageResponse<UsageRecord>,
-    pub history_complete: bool,
-}
-
 pub(crate) fn read(
     ctx: &QueryCtx,
     agent: u64,
@@ -351,8 +288,6 @@ fn model_outcome(ctx: &ExecCtx, row: &ThreadRow, kind: UsageKind) -> Result<(), 
     model_ended(ctx, row.id)?;
     save(ctx, row, &frame, kind, true)
 }
-
-type UsageKey = (u64, u64, u64, u64);
 pub(crate) const FRAME_KEYS: Map<(u64, u64), UsageKey> = Map::new("usage-frame/");
 pub(crate) const EVENTS: Item<u64> = Item::new("usage-events");
 

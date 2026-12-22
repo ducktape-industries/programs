@@ -3,7 +3,7 @@
 One conversation of any program's place, drawn whole: its messages, the threads under them and the
 composer. A place is what the conversations program keeps a conversation at (a page, a block of
 it, a forge change, a chat room), and the view opens it by its conversations link
-(`conversations::link`): the route names the address and, when it points at a message, that
+(`conversations_contract::link`): the route names the address and, when it points at a message, that
 message's seq. The view reads the conversation and writes to it through the conversations
 program alone; what the place is, its title and who may write it, the place's own program says
 through the conversations program (`Label`, `Access`).
@@ -68,7 +68,7 @@ of it: no Jump to latest. A thread an older post holds draws its
 replies as rows under their root, in the same list. Showing a post loads its replies;
 only replies that appear advance the thread. The replies leave with their post.
 
-What the two say to each other is `conversations::frame`, each in borsh:
+What the two say to each other is `conversations_contract::frame`, each in borsh:
 
 - `Given { entry }`: where the unread line stands on entry, not itself a report of reading.
   The embedder supplies the entry line. The device's notification centre owns read positions.
@@ -207,7 +207,7 @@ keep no row.
 
 The network's names, pictures, agents' answer lists and custom emoji are read once for a network,
 and after that only what a block wrote: an account written is read alone and put in its place
-(`conversations::view::Accounts`). A link that drops and comes back reads nothing again, since it
+(`conversations_contract::view::Accounts`). A link that drops and comes back reads nothing again, since it
 is the same reader of the same network.
 
 What the view hears is what it shows (`watch.rs`): the open conversation's own rows, each quoted
@@ -279,10 +279,10 @@ network reads no links there. A listing longer than a screen is asked again twic
 
 ## Writing
 
-A post goes to `conversations::Op::Post` at the open address, a reply at its root's thread
+A post goes to `conversations_contract::Op::Post` at the open address, a reply at its root's thread
 (`place::in_thread`). The composer's hint is "Message <title>" in a room and "Add a comment"
 elsewhere. Pictures and files are committed to files before the post names them: a chat room's
-under its room folder (`chat::room_of`), any other place's under its `at/` path. A message lets
+under its room folder (`chat_contract::room_of`), any other place's under its `at/` path. A message lets
 go of the files filed under its own id when it is deleted, or when an edit drops one, and a file
 taken out of a draft goes the same way: each is removed at the snapshot the message names, so a
 file saved at that path since stays and files' refusal shows; a file the message names from

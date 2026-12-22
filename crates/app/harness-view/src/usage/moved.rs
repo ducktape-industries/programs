@@ -3,7 +3,7 @@
 //! the newest page of calls. A table is read whole only when rows it does not hold may take a place.
 use std::collections::{BTreeMap, BTreeSet};
 
-use harness::{UsageFacet, UsageRecord, UsageStat, UsageStatRow, UsageSum, Written};
+use harness_contract::{UsageFacet, UsageRecord, UsageStat, UsageStatRow, UsageSum, Written};
 use view::prelude::*;
 
 use super::{CALLS_WALKED, Calls, Dashboard, HOUR, Interval, Ranked, Tab, Table, stats};
@@ -160,7 +160,7 @@ pub(crate) async fn sums(
 ) -> Result<(Vec<UsageStatRow>, bool), Error> {
     let (mut rows, mut after) = (Vec::new(), None);
     loop {
-        let asked = harness::ask::UsageSums {
+        let asked = harness_contract::ask::UsageSums {
             sums: sums.clone(),
             spreads: Some(spreads),
             page: page(after),
@@ -249,7 +249,7 @@ async fn records(
 ) -> Result<Vec<UsageRecord>, Error> {
     let (mut records, mut after) = (Vec::new(), None);
     loop {
-        let asked = harness::ask::UsageCalls {
+        let asked = harness_contract::ask::UsageCalls {
             agent,
             from,
             to: to + 1,

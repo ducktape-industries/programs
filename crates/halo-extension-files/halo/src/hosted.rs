@@ -92,7 +92,7 @@ impl Store for Node {
 }
 
 impl Device for Node {
-    const KIND: identity::DeviceKind = identity::DeviceKind::Node;
+    const KIND: identity_contract::DeviceKind = identity_contract::DeviceKind::Node;
 
     async fn status(&self) -> Result<Status, Error> {
         let env = self.ctx.env();
@@ -109,8 +109,8 @@ impl Device for Node {
         self.secrets(SecretAsk::Sign { purpose, message }).await
     }
 
-    async fn submit(&self, op: identity::Op) -> Result<(), Error> {
-        self.submitted(identity::PROGRAM, abi::encode(&op))
+    async fn submit(&self, op: identity_contract::Op) -> Result<(), Error> {
+        self.submitted(identity_contract::PROGRAM, abi::encode(&op))
             .await
             .map(drop)
     }
@@ -130,7 +130,8 @@ impl Device for Node {
 }
 
 impl FilesHost for Node {
-    async fn submit_files(&self, op: files::Op) -> Result<Vec<u8>, Error> {
-        self.submitted(files::PROGRAM, abi::encode(&op)).await
+    async fn submit_files(&self, op: files_contract::Op) -> Result<Vec<u8>, Error> {
+        self.submitted(files_contract::PROGRAM, abi::encode(&op))
+            .await
     }
 }

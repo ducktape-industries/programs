@@ -1,12 +1,14 @@
 //! The network's context every agent is told: the sections a files folder's context.toml names,
 //! whole when a conversation starts or after a summary, and only what changed after that.
 use ::program::{BlobId, Error, ExecCtx, QueryCtx, invalid};
-pub(crate) use ::programs::by_the_vote_or_the_names_holder;
+pub(crate) use harness_contract::ContextPiece;
+
+pub(crate) use ::programs_contract::by_the_vote_or_the_names_holder;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use store::Map;
 
 use crate::turns::continue_turn;
 use crate::{Body, ThreadRow};
+use store::Map;
 
 pub const NETWORK_CONTEXT: Map<String, ContextRoot> = Map::new("network-context/");
 pub(crate) const CONTEXT_KEPT: Map<String, ContextTold> = Map::new("network-context-kept/");
@@ -18,14 +20,6 @@ const MANIFEST: &str = "context.toml";
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct ContextRoot {
     pub root: String,
-}
-
-/// One section's text, or one agent's entry in a section of entries (its key the agent's number).
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct ContextPiece {
-    pub section: String,
-    pub key: String,
-    pub text: String,
 }
 
 /// The context as read at one tree of its folder: its pieces, and the sections of entries with

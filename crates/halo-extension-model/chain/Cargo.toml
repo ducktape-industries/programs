@@ -16,15 +16,15 @@ halo-queue = { path = "../../lib/halo-queue" }
 # the lanes model opens under its own name on halo
 halo-contract = { path = "../../system/halo/contract" }
 model-wire = { path = "../../lib/model-wire" }
-# the owners group SetOwners names, whose members alone send Order
-ownership = { path = "../../system/ownership" }
+ownership-contract = { path = "../../system/ownership/contract" }
 program = { path = "../../sdk/program" }
-programs = { path = "../../system/programs" }
 programs-contract = { path = "../../system/programs/contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+ownership = { path = "../../system/ownership" }
+programs = { path = "../../system/programs" }
 blob = { workspace = true }
 identity-contract = { path = "../../system/identity/contract" }
 access = { path = "../../system/access" }

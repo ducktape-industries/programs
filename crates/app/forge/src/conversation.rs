@@ -1,36 +1,23 @@
 //! A change's conversation in conversations, at kind `change` and id `<repo>:<n>`: what forge
 //! answers about it (anyone reads and posts, its title) and the notice and follows each event leaves.
 use crate::CHANGE_KIND;
+use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx, Reply as Wanted};
+pub(crate) use forge_contract::{NOTICE, change_conversation, change_id, change_named};
 use std::collections::BTreeSet;
 
-use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx, Reply as Wanted};
 use borsh::BorshSerialize;
-use conversations::attributed::mentioned;
-use conversations::message::Status;
-use conversations::{Access, Address, Hooks, Label, Notice, Posting, Readers, Resource, Tags};
-use identity_contract::RequireAccount as _;
+use conversations_contract::attributed::mentioned;
+use conversations_contract::message::Status;
+use conversations_contract::{
+    Access, Address, Hooks, Label, Notice, Posting, Readers, Resource, Tags,
+};
 
 use crate::state::{CHANGES, NOTICES, load_change, load_repo, load_review, next};
+use identity_contract::RequireAccount as _;
+
 use crate::{Change, ChangeState, ReviewDraft, Side, Verdict};
-use crate::{Query, Reply, Watched, valid_repo_name};
 
-pub const NOTICE: &str = "change";
-
-pub fn change_conversation(program: &str, repo: &str, n: u64) -> Resource {
-    Resource::new(program, CHANGE_KIND, &change_id(repo, n))
-}
-
-pub fn change_named(kind: &str, id: &str) -> Option<(String, u64)> {
-    let names_a_change = kind == CHANGE_KIND;
-    if !names_a_change {
-        return None;
-    }
-    let (repo, n) = id.rsplit_once(':')?;
-    if !valid_repo_name(repo) {
-        return None;
-    }
-    Some((repo.to_owned(), n.parse().ok()?))
-}
+use crate::{Query, Reply, Watched};
 
 fn tag(value: &impl BorshSerialize) -> u8 {
     abi::encode(value)[0]
@@ -60,21 +47,17 @@ pub(crate) fn hooks() -> Hooks {
 }
 
 pub(crate) fn discuss(ctx: &ExecCtx) {
-    let register = conversations::Op::Register { hooks: hooks() };
-    ctx.emit(conversations::PROGRAM, &register, Wanted::Wanted);
+    let register = conversations_contract::Op::Register { hooks: hooks() };
+    ctx.emit(conversations_contract::PROGRAM, &register, Wanted::Wanted);
 }
 
-pub(crate) fn link(tail: &[String]) -> Option<conversations::Linked> {
+pub(crate) fn link(tail: &[String]) -> Option<conversations_contract::Linked> {
     let (repo, n) = crate::change_link(tail)?;
-    Some(conversations::Linked {
+    Some(conversations_contract::Linked {
         kind: CHANGE_KIND.to_owned(),
         id: change_id(&repo, n),
         seq: None,
     })
-}
-
-fn change_id(repo: &str, n: u64) -> String {
-    format!("{repo}:{n}")
 }
 
 fn held(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<(String, Change)>, Error> {
@@ -247,7 +230,7 @@ impl Event {
 }
 
 fn named_in(ctx: &QueryCtx, said: &str) -> Result<Vec<Principal>, Error> {
-    let blocks = conversations::parse_message(said);
+    let blocks = conversations_contract::parse_message(said);
     let named: BTreeSet<AccountNumber> = mentioned(&blocks).collect();
     let mut held = Vec::new();
     for number in named {
@@ -334,12 +317,12 @@ fn follow<'a>(ctx: &ExecCtx, repo: &str, n: u64, who: impl IntoIterator<Item = &
         .filter_map(|principal| principal.account())
         .collect();
     for account in accounts {
-        let follow = conversations::Op::Follow {
+        let follow = conversations_contract::Op::Follow {
             resource: change_conversation(&ctx.env().program, repo, n),
             account,
             following: true,
         };
-        ctx.emit(conversations::PROGRAM, &follow, Wanted::Wanted);
+        ctx.emit(conversations_contract::PROGRAM, &follow, Wanted::Wanted);
     }
 }
 
@@ -375,14 +358,14 @@ fn post(
         concerns: told(event.concerns(ctx, repo, change)?, actor),
     };
     let by = actor.filter(|actor| matches!(actor, Principal::Account(_)));
-    let line = conversations::Op::Notify {
+    let line = conversations_contract::Op::Notify {
         at: Address::of(change_conversation(&program, repo, change.n)),
         message_id: next_notice(ctx)?,
         notice,
         by: by.cloned(),
         text: tagging_who_moves_next(&event, change, actor),
     };
-    ctx.emit(conversations::PROGRAM, &line, Wanted::Wanted);
+    ctx.emit(conversations_contract::PROGRAM, &line, Wanted::Wanted);
     Ok(())
 }
 
@@ -418,7 +401,10 @@ fn next_notice(ctx: &ExecCtx) -> Result<String, Error> {
     let posted = next(NOTICES.get(ctx)?.unwrap_or(0))?;
     NOTICES.put(ctx, &posted);
     let name = format!("notice-{posted}");
-    Ok(conversations::namespace::id(&ctx.env().program, &name))
+    Ok(conversations_contract::namespace::id(
+        &ctx.env().program,
+        &name,
+    ))
 }
 
 fn told(who: Vec<Principal>, actor: Option<&Principal>) -> Vec<AccountNumber> {

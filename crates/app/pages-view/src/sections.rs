@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
-use pages::{BlockId, Editor, PageId};
+use pages_contract::{BlockId, Editor, PageId};
 
 use crate::Pages;
 use crate::block::Kind;

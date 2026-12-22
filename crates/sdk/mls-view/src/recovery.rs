@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use borsh::{BorshDeserialize, BorshSerialize};
-use identity::RecoverySeal;
+use identity_contract::RecoverySeal;
 use seal::recovery::{At, Opening};
 
 pub use seal::recovery::{RANDOM, SCHEME};

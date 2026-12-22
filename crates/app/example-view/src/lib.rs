@@ -5,7 +5,7 @@
 //! Words: the host is the app that runs the view. A program is the code on
 //! the node the view talks to, here identity. The reader is whoever looks
 //! at the view. A refusal is an `Error` in place of an answer.
-use identity::{Identity, Kind, PageRequest};
+use identity_contract::{Contract as Identity, Kind, PageRequest};
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
 
@@ -58,7 +58,7 @@ impl View for Agents {
             }
         })
         .detach();
-        let managed = identity::ask::Managed {
+        let managed = identity_contract::ask::Managed {
             by: 0,
             page: PageRequest::every(),
         };
@@ -88,7 +88,7 @@ impl Agents {
         self.failed = None;
         let submit = cx
             .host()
-            .ask::<Submit<Identity>>(identity::Op::CreateAgent { name });
+            .ask::<Submit<Identity>>(identity_contract::Op::CreateAgent { name });
         self.creating = Some(cx.land(submit, |view, answer, cx| {
             view.creating = None;
             match design::failure(&answer) {
@@ -109,7 +109,7 @@ async fn managed_accounts_all_pages(host: Host, by: Option<u64>) -> Result<Vec<A
         return Ok(Vec::new());
     };
     let accounts = host
-        .query_all(|after| identity::ask::Managed {
+        .query_all(|after| identity_contract::ask::Managed {
             by,
             page: PageRequest {
                 after,
@@ -117,14 +117,14 @@ async fn managed_accounts_all_pages(host: Host, by: Option<u64>) -> Result<Vec<A
             },
         })
         .await?;
-    let agent = |account: identity::Account| Agent {
+    let agent = |account: identity_contract::Account| Agent {
         number: account.number,
         kind: account.kind(),
         name: account.card.name,
     };
     Ok(accounts
         .into_iter()
-        .filter(identity::view::account_listed)
+        .filter(identity_contract::view::account_listed)
         .map(agent)
         .collect())
 }

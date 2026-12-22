@@ -15,9 +15,11 @@ impl Talk {
     pub fn link(&self, chain: &str, me: Option<u64>) -> Option<String> {
         let me = me.filter(|me| *me != 0)?;
         match self {
-            Self::Direct(agent) if *agent != 0 && *agent != me => {
-                ducklink::mint(chain, chat::PROGRAM, &[&chat::dm_channel_id(me, *agent)])
-            }
+            Self::Direct(agent) if *agent != 0 && *agent != me => ducklink::mint(
+                chain,
+                chat_contract::PROGRAM,
+                &[&chat_contract::dm_channel_id(me, *agent)],
+            ),
             Self::Direct(_) => None,
             Self::Place(place) => {
                 // Only an existing chat place, not a URL, file, arbitrary op,
@@ -39,7 +41,7 @@ impl Talk {
                         return None;
                     }
                 }
-                ducklink::mint(chain, chat::PROGRAM, &parts)
+                ducklink::mint(chain, chat_contract::PROGRAM, &parts)
             }
         }
     }

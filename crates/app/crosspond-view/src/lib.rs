@@ -16,7 +16,7 @@ pub struct Links {
     #[serde(skip)]
     pub(crate) crossing: Reread<Crossing>,
     #[serde(skip)]
-    pub(crate) link: Option<crosspond::LinkId>,
+    pub(crate) link: Option<crosspond_contract::LinkId>,
     #[serde(skip)]
     pub(crate) packet: Option<crossing::OpenPacket>,
     #[serde(skip)]
@@ -59,7 +59,7 @@ impl View for Links {
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
         })
         .detach();
-        cx.follow::<Changes<crosspond::Crosspond>>((), |links, change, cx| match change {
+        cx.follow::<Changes<crosspond_contract::Contract>>((), |links, change, cx| match change {
             Ok(_) => links.read_crossing(cx),
             Err(refusal) => cx.log_refused("crosspond's changes", &refusal),
         })

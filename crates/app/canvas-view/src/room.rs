@@ -2,7 +2,7 @@
 //! and write outcome asks of the view next.
 use std::collections::{BTreeMap, VecDeque};
 
-use files::BlobId;
+use files_contract::BlobId;
 
 use crate::document::{Document, DocumentDiff, Frame};
 use crate::protocol::{Inbound, Outbound, Verdict};

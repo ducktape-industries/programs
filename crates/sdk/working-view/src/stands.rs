@@ -1,6 +1,6 @@
 //! How the thing a duck:// link names stands, composed once for every view that draws it: over in
 //! its program's word, else the agent at work there, else what holds it, else that nothing says so.
-use harness::{ActivityState, Asking, BoundConversation, WaitFor};
+use harness_contract::{ActivityState, Asking, BoundConversation, WaitFor};
 use store::standings::{On, Stage, Standing, Tone};
 use view::design::Ladder;
 use view::prelude::*;

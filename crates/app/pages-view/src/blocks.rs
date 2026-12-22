@@ -1,9 +1,9 @@
 //! A page's blocks between the pages program and the editor: the rows the blocks heard make, the
 //! blocks the rows want, the markdown nodes a paste reads and a copy writes, and each mark and
 //! mention in either's terms.
-use pages::markdown::Node;
-use pages::text::set_style;
-use pages::{BlockId, Marked, Style, TITLE};
+use pages_contract::markdown::Node;
+use pages_contract::text::set_style;
+use pages_contract::{BlockId, Marked, Style, TITLE};
 use view::wire::{Mark, TextMark, TextRange, TextToken};
 
 use crate::block::{Block, Kind, Shape};
@@ -274,7 +274,7 @@ pub(crate) fn wanted(rows: &[Row]) -> Vec<Want> {
     out
 }
 
-pub(crate) fn opens_at_first(link: &str, stored: &conversations::view::Stored) -> bool {
+pub(crate) fn opens_at_first(link: &str, stored: &conversations_contract::view::Stored) -> bool {
     let Ok(link) = ducklink::Link::parse(link) else {
         return false;
     };
@@ -282,7 +282,8 @@ pub(crate) fn opens_at_first(link: &str, stored: &conversations::view::Stored) -
         let extension = name.rsplit_once('.').map(|(_, extension)| extension);
         extension == Some(canvas_files::EXTENSION)
     };
-    (stored.current_program(&link.program) == files::PROGRAM) & link.tail.iter().any(canvas)
+    (stored.current_program(&link.program) == files_contract::PROGRAM)
+        & link.tail.iter().any(canvas)
 }
 
 #[cfg(test)]

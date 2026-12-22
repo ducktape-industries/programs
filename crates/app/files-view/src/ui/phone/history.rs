@@ -3,7 +3,7 @@
 //! look; nearest Expo screen
 //! `mobile/app/(tabs)/forge/[repo]/code/[...path].tsx` (its rows). Reads
 //! the history and the authors' names; writes the route.
-use files::SnapshotRow;
+use files_contract::SnapshotRow;
 use view::{Div, Stateful};
 
 use super::*;

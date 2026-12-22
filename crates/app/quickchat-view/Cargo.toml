@@ -13,20 +13,20 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 view = { path = "../../sdk/view" }
-# The program crate: its types, the program this view names it by, and what its writes mean
-quickchat = { path = "../quickchat" }
+quickchat-contract = { path = "../quickchat/contract" }
 quickchat-ask = { path = "../../lib/quickchat-ask" }
-# the quickchat's conversation, drawn under the header by conversations-view; a new one's first message
-conversations = { path = "../conversations" }
-# the agent's name in the header
-identity = { path = "../../system/identity" }
-# the agents the reader may ask, as harness answers them (`Askable`)
-harness = { path = "../harness" }
+conversations-contract = { path = "../conversations/contract" }
+identity-contract = { path = "../../system/identity/contract" }
+harness-contract = { path = "../harness/contract" }
 # the conversation's duck:// link, which the embedded frame opens
 ducklink = { path = "../../sdk/ducklink" }
 serde.workspace = true
 
 [dev-dependencies]
+quickchat = { path = "../quickchat" }
+conversations = { path = "../conversations" }
+identity = { path = "../../system/identity" }
+harness = { path = "../harness" }
 # the number an open returns, as the fake host answers it
 abi = { workspace = true }
 # the keys a block writes, as the fake host's changes carry them

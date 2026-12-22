@@ -246,7 +246,7 @@ page and is its one writer, as its `Home` page or by `writer/` for a shared page
 `written-through/` row is short of its seq, until `IndexWriters` reads the edits in between). The other hooks conversations asks (`Hearing`,
 `PlaceOf`, `Link`, `Held`, `Holds`) and `Shapes`, by hash, answer as before. The boundary itself
 (whom the workspace keeps an address for, whether a reader sees it, which ops tell) is
-`hierarchy::keeping`, shared by every program whose resources go in; `kept.rs` keeps only pages'
+`hierarchy_contract::keeping`, shared by every program whose resources go in; `kept.rs` keeps only pages'
 addresses, `Alone` and which op or query names which page. This is a query gate, not secrecy: a node reading the chain's blocks reads
 every page.
 
@@ -317,7 +317,7 @@ This path needs no live block. The quotation in Discussion still opens the block
 comment box through the block's comments link, which names no message.
 
 A comment box the reader opens at its block (the lane's control, the toolbar or the shortcut)
-asks its conversation for the keyboard (`conversations::frame::Given { compose }`), so the
+asks its conversation for the keyboard (`conversations_contract::frame::Given { compose }`), so the
 reader writes at once. One a link opens, a notification's included, is opened to be read and
 asks for nothing.
 

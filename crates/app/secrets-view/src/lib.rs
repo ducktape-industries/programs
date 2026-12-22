@@ -97,24 +97,25 @@ impl View for Secrets {
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
-        let refs = secrets::ask::Refs {
+        let refs = secrets_contract::ask::Refs {
             owner: 0,
-            page: secrets::PageRequest::every(),
+            page: secrets_contract::PageRequest::every(),
         };
-        let holder = secrets::ask::Holder {
+        let holder = secrets_contract::ask::Holder {
             owner: 0,
             name: String::new(),
         };
-        let asks = secrets::ask::Asks {
+        let asks = secrets_contract::ask::Asks {
             owner: 0,
-            page: secrets::PageRequest::every(),
+            page: secrets_contract::PageRequest::every(),
         };
-        cx.follow_reads::<secrets::Secrets>(&[&refs, &holder, &asks], |view, change, cx| {
-            match change {
+        cx.follow_reads::<secrets_contract::Contract>(
+            &[&refs, &holder, &asks],
+            |view, change, cx| match change {
                 Ok(_) => view.reread(cx),
                 Err(refused) => cx.log_refused("secrets' changes", &refused),
-            }
-        })
+            },
+        )
         .detach();
         self.reread(cx);
     }
@@ -270,7 +271,9 @@ impl Secrets {
             return words::account(account, name.as_deref());
         }
         self.names.insert(account, None);
-        let read = cx.host().query(identity::ask::Profile { number: account });
+        let read = cx
+            .host()
+            .query(identity_contract::ask::Profile { number: account });
         cx.land(read, move |view, profile, cx| {
             let name = profile.ok().flatten().map(|profile| profile.name);
             view.names.insert(account, name);

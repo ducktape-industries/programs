@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+wake-contract = { path = "contract" }
 egress-contract = { path = "../egress/contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 programs-contract = { path = "../../system/programs/contract" }
@@ -16,14 +17,17 @@ program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 # where an end is told: the notifications role's interface
 notifications-contract = { path = "../attribution/contract" }
-# what a forge, files, program or place wake reads and hears
+chat-contract = { path = "../chat/contract" }
+conversations-contract = { path = "../conversations/contract" }
+forge-contract = { path = "../forge/contract" }
+files-contract = { path = "../files/contract" }
+
+[dev-dependencies]
 chat = { path = "../chat" }
 conversations = { path = "../conversations" }
 forge = { path = "../forge" }
 files = { path = "../files" }
 programs = { path = "../../system/programs" }
-
-[dev-dependencies]
 access = { path = "../../system/access" }
 # the program the tests seat at the notifications role
 attribution = { path = "../attribution" }

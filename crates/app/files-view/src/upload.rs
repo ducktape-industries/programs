@@ -1,7 +1,7 @@
 //! An upload: files picked on the device (`file.pick`), each put as `chunk`
 //! blobs the host reads from it (`op.put`), then one commit into a folder by
 //! their names. A file no path takes is left out and says why on its row.
-use files::{Change, Content, EntryInfo, Node};
+use files_contract::{Change, Content, EntryInfo, Node};
 use view::methods::{BlobBody, FilePick, FileRelease, NewBlob, Pick, Picked};
 use view::prelude::*;
 
@@ -27,15 +27,15 @@ impl Upload {
     }
 
     pub(crate) fn blobs(&self) -> Vec<NewBlob> {
-        (0..self.size.div_ceil(files::CHUNK_SIZE))
+        (0..self.size.div_ceil(files_contract::CHUNK_SIZE))
             .map(|index| {
-                let offset = index * files::CHUNK_SIZE;
+                let offset = index * files_contract::CHUNK_SIZE;
                 NewBlob {
-                    kind: files::CHUNK.into(),
+                    kind: files_contract::CHUNK.into(),
                     body: BlobBody::Picked {
                         file: self.file,
                         offset,
-                        len: files::CHUNK_SIZE.min(self.size - offset),
+                        len: files_contract::CHUNK_SIZE.min(self.size - offset),
                     },
                 }
             })

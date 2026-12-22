@@ -1,7 +1,7 @@
 //! What chat says, once: every sentence, status word, title and label
 //! more than one place shows, in either tree. The model keeps the
 //! sentences only it says (`names.rs`, `room.rs`, `actions.rs`, `search.rs`).
-use chat::ChannelRow;
+use chat_contract::ChannelRow;
 
 use crate::choices::Choice;
 use crate::session::Gate;
@@ -9,11 +9,13 @@ pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const DISMISS: &str = "Dismiss";
 pub(crate) const UNNAMED_PLACE: &str = "Comments";
 
-pub(crate) fn delivery(delivery: &chat::PeerDelivery) -> String {
+pub(crate) fn delivery(delivery: &chat_contract::PeerDelivery) -> String {
     match delivery {
-        chat::PeerDelivery::Owed => "on its way to the other network".into(),
-        chat::PeerDelivery::Delivered => "delivered".into(),
-        chat::PeerDelivery::Refused(refusal) => format!("not delivered: {}", refusal.sentence),
+        chat_contract::PeerDelivery::Owed => "on its way to the other network".into(),
+        chat_contract::PeerDelivery::Delivered => "delivered".into(),
+        chat_contract::PeerDelivery::Refused(refusal) => {
+            format!("not delivered: {}", refusal.sentence)
+        }
     }
 }
 pub(crate) const SENT_ON_MARK: &str = "↗";

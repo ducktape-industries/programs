@@ -1,0 +1,30 @@
+[package]
+name = "harness-contract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+scheduler-contract = { path = "../../../system/scheduler/contract" }
+identity-contract = { path = "../../../system/identity/contract" }
+workspace = { package = "halo-extension-workspace-contract", path = "../../../halo-extension-workspace/contract" }
+rank = { package = "halo-extension-rank-contract", path = "../../../halo-extension-rank/contract" }
+model-contract = { package = "halo-extension-model-contract", path = "../../../halo-extension-model/contract" }
+ownership-contract = { path = "../../../system/ownership/contract" }
+abi = { workspace = true }
+blob = { workspace = true }
+borsh = { workspace = true }
+program = { path = "../../../sdk/program" }
+store = { path = "../../../sdk/store" }
+notifications-contract = { path = "../../attribution/contract" }
+chat-contract = { path = "../../chat/contract" }
+conversations-contract = { path = "../../conversations/contract" }
+ducklink = { path = "../../../sdk/ducklink" }
+model-wire = { path = "../../../lib/model-wire" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+
+[dev-dependencies]
+chat = { path = "../../chat" }
+describe = { path = "../../../sdk/describe" }

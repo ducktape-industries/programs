@@ -93,7 +93,7 @@ fn a_node_that_lists_from_a_later_block_says_so() {
     let mut cx = TestAppContext::new();
     node(&mut cx, Rc::new(RefCell::new(30)));
     cx.host().handle::<ChainFacts>(|ask| {
-        let mut listed = view::rig::facts_page(&chain(30), &ask);
+        let mut listed = rig::facts_page(&chain(30), &ask);
         listed.blocks.retain(|block| block.height >= 20);
         listed.listed_from = Some(20);
         Ok(listed)

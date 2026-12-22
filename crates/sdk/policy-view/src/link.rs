@@ -2,7 +2,7 @@
 //! exactly that, else a new one named as the item, then a Relink, as steps of one `op.bulk`; and
 //! access's own list beside it while the roster binds the access role: who writes is the narrower.
 use ::program::{Ownership as List, Party as Listed};
-use ownership::{Ownership, Party, PolicyId, Writers};
+use ownership_contract::{Contract as Ownership, Party, PolicyId, Writers};
 use view::host::Error;
 use view::methods::{BulkStep, Bulked, bulk_fill, encode};
 use view::prelude::*;
@@ -20,7 +20,7 @@ pub fn landed(answer: &Bulked) -> bool {
     matches!(answer, Bulked::Applied { .. })
 }
 
-pub fn step<P: view::methods::Program>(op: &P::Op) -> BulkStep {
+pub fn step<P: ::program::Interface>(op: &P::Op) -> BulkStep {
     BulkStep {
         target: P::NAME.to_owned(),
         body: encode(op),
@@ -36,7 +36,7 @@ pub async fn link(
     first: u32,
 ) -> Result<Vec<BulkStep>, Error> {
     let held = holdings(host.clone(), owner).await?;
-    let relink = |policy: PolicyId| ownership::Op::Relink {
+    let relink = |policy: PolicyId| ownership_contract::Op::Relink {
         program: item.program.clone(),
         key: item.key.clone(),
         policy,
@@ -44,7 +44,7 @@ pub async fn link(
     if let Some(policy) = same(&held, &write) {
         return Ok(vec![step::<Ownership>(&relink(policy))]);
     }
-    let create = ownership::Op::Create {
+    let create = ownership_contract::Op::Create {
         name: item.label.clone(),
         write,
     };
@@ -56,7 +56,7 @@ pub async fn link(
 }
 
 pub async fn access_gates(host: &Host) -> Result<bool, Error> {
-    let roles = host.query(programs::ask::Roles).await?;
+    let roles = host.query(programs_contract::ask::Roles).await?;
     Ok(::program::access_checker(&roles).is_some())
 }
 
@@ -75,19 +75,19 @@ pub async fn access_step(
             "the access role's lists name no group and no vote, so these writers can't be set there too",
         ));
     }
-    let set = access::Op::Set {
+    let set = access_contract::Op::Set {
         program: program.to_owned(),
         key: key.to_owned(),
         list: Some(list(write)),
     };
-    Ok(Some(step::<access::Access>(&set)))
+    Ok(Some(step::<access_contract::Contract>(&set)))
 }
 
 pub async fn access_writers(host: &Host, program: &str, key: &str) -> Result<Option<List>, Error> {
     if !access_gates(host).await? {
         return Ok(None);
     }
-    let asked = access::ask::Writers {
+    let asked = access_contract::ask::Writers {
         program: program.to_owned(),
         key: key.to_owned(),
     };

@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use std::marker::PhantomData;
 
 use error::Error;
-use files::{BlobId, EntryInfo, Node, Op, SealedState, ask};
+use files_contract::{BlobId, EntryInfo, Node, Op, SealedState, ask};
 use mls_view::mls_keys::{self, KeptAt, Keys, Names};
 use mls_view::{Device, Group, Program};
 
@@ -40,7 +40,7 @@ const NAMES: Names = Names {
 };
 
 impl<H: FilesHost> Program for Folders<H> {
-    const PROGRAM: &'static str = files::PROGRAM;
+    const PROGRAM: &'static str = files_contract::PROGRAM;
     type Local = RefCell<BTreeMap<(String, u64), Secret>>;
     type Host = H;
     type Kept = mls_keys::Kept;
@@ -50,7 +50,7 @@ impl<H: FilesHost> Program for Folders<H> {
         Self: 'a;
 
     fn group_id(chain: &[u8], place: &str) -> Vec<u8> {
-        files::group_id(chain, place)
+        files_contract::group_id(chain, place)
     }
 
     async fn open(host: &H, chain: Vec<u8>, account: u64) -> Result<mls_keys::Kept, Error> {
@@ -320,7 +320,7 @@ impl<H: FilesHost> Opened<'_, H> {
         let wrap = named
             .entry
             .meta
-            .get(files::sealed::WRAP)
+            .get(files_contract::sealed::WRAP)
             .ok_or_else(|| fault(format!("{} carries no wrap", named.entry.path)))?;
         let key = match self.source {
             Source::Group(held) => folder_key(host, held, &self.folder, epoch).await?,
@@ -342,7 +342,7 @@ impl<H: FilesHost> Opened<'_, H> {
         let path = self.path(below)?;
         let mut snapshot = None;
         let mut entries = Vec::new();
-        let mut page = files::PageRequest::first(u64::from(PAGE));
+        let mut page = files_contract::PageRequest::first(u64::from(PAGE));
         loop {
             let asked = ask::List {
                 path: path.clone(),
@@ -353,7 +353,9 @@ impl<H: FilesHost> Opened<'_, H> {
             snapshot = at;
             entries.extend(listed.items);
             match listed.next {
-                Some(next) => page = files::PageRequest::resume(Some(next), u64::from(PAGE)),
+                Some(next) => {
+                    page = files_contract::PageRequest::resume(Some(next), u64::from(PAGE))
+                }
                 None => break,
             }
         }
@@ -404,15 +406,15 @@ impl<H: FilesHost> Opened<'_, H> {
             return Err(fault(format!("{} is not a file", named.name)));
         };
         let dek = self.dek(host, named).await?;
-        let chunks = size.div_ceil(files::CHUNK_SIZE);
+        let chunks = size.div_ceil(files_contract::CHUNK_SIZE);
         let wanted = chunks.min(limit.div_ceil(SEGMENT));
         let mut plain = Vec::new();
         for index in 0..wanted {
             let asked = ask::Read {
                 path: named.entry.path.clone(),
                 at,
-                offset: index * files::CHUNK_SIZE,
-                len: files::CHUNK_SIZE,
+                offset: index * files_contract::CHUNK_SIZE,
+                len: files_contract::CHUNK_SIZE,
             };
             let read = host.query(asked).await?;
             let opened = crypt::open_segment(&dek, index, index + 1 == chunks, &read.bytes)
@@ -426,5 +428,5 @@ impl<H: FilesHost> Opened<'_, H> {
 }
 
 pub fn epoch_of(entry: &EntryInfo) -> Option<u64> {
-    entry.meta.get(files::sealed::EPOCH)?.parse().ok()
+    entry.meta.get(files_contract::sealed::EPOCH)?.parse().ok()
 }

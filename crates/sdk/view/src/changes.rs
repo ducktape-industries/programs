@@ -3,7 +3,7 @@
 use std::future::ready;
 
 use futures::{Stream, StreamExt};
-use program::{Program, Reads};
+use program::{Interface, Reads};
 
 use crate::host::{Error, Host};
 use crate::methods::{Change, NamedChanges};
@@ -47,7 +47,7 @@ fn wrote(mut change: Change, under: &[Vec<u8>]) -> Option<Change> {
 impl<V: 'static> Context<'_, V> {
     /// Runs `each` for every block of `P` that wrote what `reads` read, with those keys alone:
     /// name each query the view reads again on a block of `P`, or its table.
-    pub fn follow_reads<P: Program>(
+    pub fn follow_reads<P: Interface>(
         &mut self,
         reads: &[&dyn Reads],
         each: impl FnMut(&mut V, Result<Option<Change>, Error>, &mut Context<V>) + 'static,

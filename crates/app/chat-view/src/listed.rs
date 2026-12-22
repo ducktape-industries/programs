@@ -4,8 +4,8 @@
 //! A head is never kept: `None` until this run reads it.
 use std::collections::{BTreeMap, BTreeSet};
 
-use chat::{PageRequest, Principal, ask};
-use conversations::view::Stored;
+use chat_contract::{PageRequest, Principal, ask};
+use conversations_contract::view::Stored;
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
 
@@ -13,7 +13,7 @@ use crate::heard::Heard;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChannelInfo {
-    pub channel: chat::ChannelRow,
+    pub channel: chat_contract::ChannelRow,
     #[serde(default)]
     pub meta: BTreeMap<String, String>,
     #[serde(skip)]
@@ -22,8 +22,8 @@ pub struct ChannelInfo {
     pub seated: bool,
 }
 
-impl From<chat::Room> for ChannelInfo {
-    fn from(room: chat::Room) -> Self {
+impl From<chat_contract::Room> for ChannelInfo {
+    fn from(room: chat_contract::Room) -> Self {
         ChannelInfo {
             channel: room.info.channel,
             meta: room.info.meta,
@@ -35,7 +35,7 @@ impl From<chat::Room> for ChannelInfo {
 
 impl ChannelInfo {
     fn listed(&self) -> bool {
-        let others = chat::is_direct(&self.channel.id) && !self.seated;
+        let others = chat_contract::is_direct(&self.channel.id) && !self.seated;
         !self.channel.archived && !others
     }
 }
@@ -95,15 +95,17 @@ impl Moved {
     pub(crate) fn heard(&mut self, heard: Heard<'_>, reader: Option<&Principal>, stored: &Stored) {
         self.every |= heard.chat_missed() || heard.talk_missed();
         let (direct, rooms): (BTreeSet<String>, BTreeSet<String>) =
-            (chat::view::channels_written(heard.chat_keys()).into_iter())
-                .partition(|id| chat::is_direct(id));
+            (chat_contract::view::channels_written(heard.chat_keys()).into_iter())
+                .partition(|id| chat_contract::is_direct(id));
         self.rooms.extend(rooms);
         if let Some(reader) = reader {
-            let seats = chat::view::seats_written(heard.chat_keys(), reader);
+            let seats = chat_contract::view::seats_written(heard.chat_keys(), reader);
             self.rooms.extend(seats);
         }
-        let heads = conversations::view::heads_written(heard.talk_keys(), stored);
-        let heads = heads.iter().filter_map(|room| chat::room_of(&room.key()));
+        let heads = conversations_contract::view::heads_written(heard.talk_keys(), stored);
+        let heads = heads
+            .iter()
+            .filter_map(|room| chat_contract::room_of(&room.key()));
         self.where_held.extend(direct.into_iter().chain(heads));
     }
 

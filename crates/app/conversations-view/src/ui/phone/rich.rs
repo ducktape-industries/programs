@@ -16,9 +16,9 @@ use crate::custom::Custom;
 use crate::markup::{Piece, nested, opens, pieces};
 use crate::message::{ChatMessage, ChatSpan, Line, Run, SpanStyle, drawn_line};
 use crate::ui::message::Whose;
-use chat::Principal;
-use conversations::view::Names;
-use conversations::{Block, Span};
+use chat_contract::Principal;
+use conversations_contract::view::Names;
+use conversations_contract::{Block, Span};
 use view::design::Ladder;
 
 const QUOTE_INSET: Pixels = px(10.);
@@ -79,8 +79,8 @@ fn whose_drawn(
 ) -> Vec<(bool, AnyElement)> {
     let empty = Names::empty();
     let names = chat.names.ready().unwrap_or(&empty);
-    let sites = |file: &conversations::message::Attachment| chat.holds_a_site(file);
-    let depths = conversations::list_depths(blocks);
+    let sites = |file: &conversations_contract::message::Attachment| chat.holds_a_site(file);
+    let depths = conversations_contract::list_depths(blocks);
     let chain = &chat.session.chain_id;
     pieces(
         blocks,
@@ -260,14 +260,14 @@ fn block_view(
                 theme,
             )))
             .into_any_element(),
-        Block::Paragraph(spans) => match conversations::list_item(spans) {
+        Block::Paragraph(spans) => match conversations_contract::list_item(spans) {
             Some((marker, item)) => div()
                 .id(format!("{id}-item"))
                 .flex()
                 .pl(design::space::XS)
                 .child(div().w(MARKER).flex_none().child(match marker {
-                    conversations::ListMarker::Bullet => "•".to_owned(),
-                    conversations::ListMarker::Ordered(number) => format!("{number}."),
+                    conversations_contract::ListMarker::Bullet => "•".to_owned(),
+                    conversations_contract::ListMarker::Ordered(number) => format!("{number}."),
                 }))
                 .child(div().flex_1().min_w(px(0.)).child(runs(
                     id.into(),

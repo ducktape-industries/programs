@@ -14,11 +14,11 @@ crosspond-contract = { path = "../../system/crosspond/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 notifications-contract = { path = "../attribution/contract" }
 program = { path = "../../sdk/program" }
-programs = { path = "../../system/programs" }
 programs-contract = { path = "../../system/programs/contract" }
 push-contract = { path = "contract" }
 egress-contract = { path = "../egress/contract" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+programs = { path = "../../system/programs" }
 ed25519-dalek = { workspace = true }

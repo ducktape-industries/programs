@@ -4,7 +4,7 @@
 //! on the room the rows leave the folder's (`menu.rs`). Split, the folder
 //! a file is in is listed beside the file, the file's row marked. Reads
 //! the folder; writes the route and opens a write's form or a menu.
-use files::EntryInfo;
+use files_contract::EntryInfo;
 use view::{Div, Stateful};
 
 use super::*;

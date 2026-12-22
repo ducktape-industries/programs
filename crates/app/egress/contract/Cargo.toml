@@ -10,3 +10,7 @@ store = { path = "../../../sdk/store" }
 program = { path = "../../../sdk/program" }
 abi = { workspace = true }
 borsh = { workspace = true }
+identity-contract = { path = "../../../system/identity/contract" }
+
+[dev-dependencies]
+describe = { path = "../../../sdk/describe" }

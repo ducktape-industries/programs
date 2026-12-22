@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::{BorshDeserialize, BorshSerialize};
-use pages::text::{self, transform};
-use pages::{
+use pages_contract::text::{self, transform};
+use pages_contract::{
     BlockEdit, BlockId, Change, Event, Kind, Marked, PageBlock, PageId, Splice, Style, TITLE, order,
 };
 
@@ -18,7 +18,7 @@ pub(crate) struct Node {
     pub(crate) marks: Vec<Marked>,
     pub(crate) checked: bool,
     pub(crate) rev: u64,
-    pub(crate) by: Option<pages::AccountNumber>,
+    pub(crate) by: Option<pages_contract::AccountNumber>,
 }
 
 /// A block as the page shows it, in reading order: its parent and the sibling before it.
@@ -583,7 +583,7 @@ pub(crate) enum Shown {
         block: BlockId,
         start: u32,
         end: u32,
-        style: pages::Style,
+        style: pages_contract::Style,
         on: bool,
     },
     /// A block placed, moved, removed, or made another kind: read it from the blocks heard.

@@ -19,7 +19,7 @@ use crate::select::path_of;
 use crate::state::change_key;
 use crate::words::{self, path_text};
 use crate::{Forge, Stage};
-use forge::{FileDiff, Reply};
+use forge_contract::{FileDiff, Reply};
 
 pub(super) fn render(
     forge: &Forge,

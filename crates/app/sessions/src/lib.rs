@@ -7,9 +7,8 @@ mod tools;
 
 use ::program::{Error, ExecCtx, Need, Program, QueryCtx, carrier_unasked};
 use abi::carrier;
-use sessions_contract::{Op, Query, Reply};
-
-pub use rules::{BARRED, COMMITS, LOG_KIND, PROGRAM, SESSIONS};
+pub use rules::{BARRED, COMMITS, LOG_KIND, SESSIONS};
+pub use sessions_contract::*;
 
 pub struct Sessions;
 
@@ -149,14 +148,4 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
     };
     describe::Description { title, fields }
-}
-
-#[test]
-fn op_variants_only_append() {
-    assert_eq!(
-        describe::variants::<Op>(),
-        [
-            "Declare", "Claim", "Commit", "Release", "Settle", "Unsigned"
-        ]
-    );
 }

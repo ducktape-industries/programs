@@ -1,6 +1,6 @@
 //! The reader's own two lists, a tab each: every request that waits for them, alike ones as one
 //! row to tick together, and the answers they gave, read a page at a time as they are scrolled.
-use approvals::Answered;
+use approvals_contract::Answered;
 use view::design::{Ladder, Nav, Page, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Paged, Stateful};

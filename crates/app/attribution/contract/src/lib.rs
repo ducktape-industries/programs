@@ -1,12 +1,15 @@
 //! The notifications role's interface: how a program reports whom one of its objects concerns and
 //! how strongly, how a reader follows one account's notices and how far it has received them, and
 //! the keys a reader watches. Whatever program a network seats at the role speaks it.
-pub use abi::AccountNumber;
-pub use program::{Cause, Env, ProgramId};
-pub use store::{PageRequest, PageResponse};
+mod examples;
+mod state;
 
+pub use abi::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::Error;
+pub use program::{Cause, Env, ProgramId};
+pub use state::{LIVE, OBJECTS, OF, ObjectKey, REGISTERED};
+pub use store::{PageRequest, PageResponse};
 
 pub const ROLE: &str = "notifications";
 
@@ -190,72 +193,12 @@ pub struct Notice {
     pub strength: Strength,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum Op {
-    /// From a program: be handed each change about an account whose script calls it.
-    Register { deliver: Vec<u8> } = 2,
-    /// From a program, about one of its objects: every account it concerns now and how strongly.
-    Report(Report) = 5,
-    /// Several reports of the sending program's objects, in order.
-    ReportBatch { reports: Vec<Report> } = 6,
-    /// From an account: it has received its notices through change `through`; never moves back.
-    Received { through: u64 } = 8,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum Query {
-    /// The accounts a program's object concerns at its latest revision; null for one never reported.
-    Relations {
-        source: Source,
-    } = 0,
-    /// A page of one account's notices after `after`, oldest first, withdrawals included.
-    Notices {
-        recipient: AccountNumber,
-        after: u64,
-        page: PageRequest,
-    } = 8,
-    /// A page of the notices one account holds now, newest first.
-    LiveNotices {
-        recipient: AccountNumber,
-        page: PageRequest,
-    } = 9,
-    /// One notice by its number.
-    Notice {
-        seq: u64,
-    } = 10,
-    Head = 11,
-    /// How far one account has received its notices: the change number it last recorded.
-    Received {
-        account: AccountNumber,
-    } = 12,
-    /// Which of these notices of one account still stand: those no later change withdrew.
-    Standing {
-        recipient: AccountNumber,
-        seqs: Vec<u64>,
-    } = 13,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum Reply {
-    Relations(Option<Relations>) = 0,
-    Notices(PageResponse<Notice>) = 4,
-    Notice(Option<Box<Notice>>) = 5,
-    Head(u64) = 6,
-    Received(Option<u64>) = 7,
-    Standing(Vec<u64>) = 8,
-}
-
 pub mod tables {
     use store::{Item, Map, Set};
 
     use crate::{AccountNumber, Change, Strength};
 
+    pub const TO: Set<(AccountNumber, u64)> = Set::new("to/");
     pub const SEQ: Item<u64> = Item::new("seq");
     pub const CHANGES: Map<u64, Change> = Map::new("change/");
     pub const NOTICES: Map<(AccountNumber, u64), Strength> = Map::new("notice/");
@@ -265,4 +208,205 @@ pub mod tables {
     pub fn newest_first(seq: u64) -> u64 {
         u64::MAX - seq
     }
+}
+
+#[test]
+fn a_watcher_of_the_record_reads_these_keys() {
+    assert_eq!(tables::SEQ.key(), b"seq".to_vec());
+    assert!(tables::CHANGES.key(&1u64).starts_with(b"change/"));
+    assert!(tables::NOTICES.key(&(1u64, 1u64)).starts_with(b"notice/"));
+    assert!(tables::RECEIVED.key(&1u64).starts_with(b"received/"));
+}
+
+pub const PROGRAM: &str = "ducktape-industries/attribution";
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Update {
+    pub object: Object,
+    pub revision: u64,
+    pub actor: Actor,
+    pub relations: Vec<Relation>,
+    pub transfers: Vec<Transfer>,
+}
+
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
+)]
+#[tool_about(
+    "Notifications: how anyone on the network learns that something concerns them. Read an account's notices here, or see whom an object relates to; a program reports here so the people it concerns get told. The network's record of whom each program's objects concern, filling the notifications role: a program reports, for one of its objects, every account it relates to (a mention, an author, an owner, an assignee, a credit, a result, a report, or a reason of the program's own) and how strongly each is told (ring, alert, present or quiet). Every change to those relations is numbered; one that carries a strength joins its account's notices, which a reader follows from the number it read last (Notices) or starts from the ones standing now (LiveNotices); each account records how far it has received them (Received), a number that only moves forward; and each change is handed to the program a scripted recipient's script calls, once it has registered."
+)]
+pub enum Op {
+    #[tool_op(description = "From a program, about one of its objects (a kind and an id, each named and with no /): replace the accounts it relates to, at a revision later than the last one reported, each account once per reason, with any transfers that match a withdrawal and an addition. Each account added or withdrawn is recorded as a change (a new detail alone records none), and each change is handed to the registered program a recipient's script calls when that recipient is an active program account. Its relations name no strength: an addition another than its recipient made joins the recipient's notices as quiet. Report names each relation's strength.", example = crate::examples::attribute)]
+    Attribute(Update),
+    #[tool_op(description = "Attribute several of the sending program's objects in one op, each as Attribute does, in order; one refused refuses them all.", example = crate::examples::attribute_batch)]
+    AttributeBatch { updates: Vec<Update> },
+    #[tool_op(description = "From a program: be handed each change about an account whose script calls it, as deliver followed by the borsh of the Change; registering again replaces deliver.", example = crate::examples::register)]
+    Register { deliver: Vec<u8> },
+    #[tool_op(description = "Rewrite the program ids attribution stores by the programs role's Renames at height, over one table's rows from first to last (null: from the first, or to the last), a call each: Objects (each [program, kind, id]) moves a renamed program's objects to its new id, an object reported there since staying; Of (each [program, kind, id, seq]) moves the index of those objects' changes, so ChangesOf under the new id lists them, while each change keeps the ids it was recorded with; Registered (each a program id) moves a renamed program's registration, one made under the new id since staying. Anyone: it reads the renames from the programs role, never from its sender, so running it again changes nothing.", example = crate::examples::migrate)]
+    Migrate { height: u64, rows: Rows },
+    #[tool_op(description = "Index the relations reported before attribution kept them by the account that holds them, limit objects after the last this walk reached, so LiveTo lists them too. Returns whether the walk is done. Anyone; running it again after the end changes nothing.", returns = bool, example = crate::examples::index)]
+    Index { limit: u64 },
+    #[tool_op(description = "From a program, about one of its objects (a kind and an id, each named and with no /): replace the accounts it relates to, at a revision later than the last one reported, each account once per reason and each with the strength it is told at (ring: stands until withdrawn; alert: a banner or a push; present: only for a reader following as it happens; quiet: listed only), or none for a relation that is no notice. Each account added or withdrawn is recorded as a change and handed on as Attribute does. An addition that names a strength, made by another than its recipient, joins that account's notices; the withdrawal of one that joined them joins them too, whoever withdraws it. A strength is fixed when its relation is added: a new strength alone records no change.", example = crate::examples::report)]
+    Report(Report),
+    #[tool_op(description = "Report several of the sending program's objects in one op, each as Report does, in order; one refused refuses them all.", example = crate::examples::report_batch)]
+    ReportBatch { reports: Vec<Report> },
+    #[tool_op(description = "Index the changes recorded before attribution kept notices, limit changes after the last this walk reached: an addition another than its recipient made joins the recipient's notices as quiet, and stands among them while its relation stands; every withdrawal joins them as quiet. Returns whether the walk is done. Anyone; running it again after the end changes nothing.", returns = bool, example = crate::examples::index_notices)]
+    IndexNotices { limit: u64 },
+    #[tool_op(description = "From an account, as itself: it has received its notices through change number `through` (a device showed them). Moves the account's received number forward; one at or below it changes nothing, and one past the newest change is refused. A sender of notices follows it and sends none at or below it, so what one device received goes to no other.", example = crate::examples::received_through)]
+    Received { through: u64 },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Rows {
+    Objects {
+        first: Option<(ProgramId, String, String)>,
+        last: Option<(ProgramId, String, String)>,
+    },
+    Of {
+        first: Option<(ProgramId, String, String, u64)>,
+        last: Option<(ProgramId, String, String, u64)>,
+    },
+    Registered {
+        first: Option<ProgramId>,
+        last: Option<ProgramId>,
+    },
+}
+
+#[derive(
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    ::program::Ask,
+    ::program::Described,
+)]
+#[ask(Contract)]
+pub enum Query {
+    #[ask(Reply::Relations(Option<Relations>))]
+    #[reads(state::OBJECTS)]
+    #[tool_query(description = "The accounts a program's object relates to at its latest revision, each with its reason and detail; null for an object never reported.", example = crate::examples::relations)]
+    Relations { source: Source },
+    #[ask(Reply::Changes(PageResponse<Change>))]
+    #[reads(tables::CHANGES)]
+    #[tool_query(description = "A page of every change to relations, oldest first: each with its object, revision, recipient, reason, kind (added, withdrawn, transferred in or out), actor, cause and height.", example = crate::examples::changes)]
+    Changes { page: PageRequest },
+    #[ask(Reply::Changes(PageResponse<Change>))]
+    #[reads(tables::TO, tables::CHANGES)]
+    #[tool_query(description = "A page of the changes about one account, oldest first: what an account's inbox reads.", example = crate::examples::changes_to)]
+    ChangesTo {
+        recipient: AccountNumber,
+        page: PageRequest,
+    },
+    #[ask(Reply::Changes(PageResponse<Change>))]
+    #[reads(state::OF, tables::CHANGES)]
+    #[tool_query(description = "A page of the changes to one program's object, oldest first.", example = crate::examples::changes_of)]
+    ChangesOf { source: Source, page: PageRequest },
+    #[ask(Reply::Registered(Vec<ProgramId>))]
+    #[reads(state::REGISTERED)]
+    #[tool_query(description = "The programs registered to be handed changes.", example = crate::examples::registered)]
+    Registered,
+    #[ask(Reply::Change(Option<Change>))]
+    #[reads(tables::CHANGES)]
+    #[tool_query(description = "One change by its number; null for none.", example = crate::examples::change)]
+    Change { seq: u64 },
+    #[ask(Reply::Changes(PageResponse<Change>))]
+    #[reads(state::LIVE, tables::CHANGES)]
+    #[tool_query(description = "A page of the relations one account holds now, newest first, each as the change that added it: one withdrawn or transferred out since is gone. Where a device that never read ChangesTo starts.", example = crate::examples::live_to)]
+    LiveTo {
+        recipient: AccountNumber,
+        page: PageRequest,
+    },
+    #[ask(Reply::Changes(PageResponse<Change>))]
+    #[reads(tables::TO, tables::CHANGES)]
+    #[tool_query(description = "A page of the changes about one account after change `after`, oldest first, withdrawals included: where a device that read them up to `after` catches up. A page's cursor resumes it.", example = crate::examples::changes_to_after)]
+    ChangesToAfter {
+        recipient: AccountNumber,
+        after: u64,
+        page: PageRequest,
+    },
+    #[ask(Reply::Notices(PageResponse<Notice>))]
+    #[reads(tables::NOTICES, tables::CHANGES)]
+    #[tool_query(description = "A page of one account's notices after change `after`, oldest first, each the change with the strength it is told at, withdrawals included: where a reader that read them up to `after` goes on. A page's cursor resumes it. Answered to a key identity says acts as the account or reads as it, to the account's own program and to the chain; refused to anyone else.", example = crate::examples::notices)]
+    Notices {
+        recipient: AccountNumber,
+        after: u64,
+        page: PageRequest,
+    },
+    #[ask(Reply::Notices(PageResponse<Notice>))]
+    #[reads(tables::LIVE_NOTICES, tables::NOTICES, tables::CHANGES)]
+    #[tool_query(description = "A page of the notices one account holds now, newest first, each as the change that added it with its strength: one withdrawn since is gone. Where a reader that never read Notices starts. Answered as Notices is.", example = crate::examples::live_notices)]
+    LiveNotices {
+        recipient: AccountNumber,
+        page: PageRequest,
+    },
+    #[ask(Reply::Notice(Option<Notice>))]
+    #[reads(tables::NOTICES, tables::CHANGES)]
+    #[tool_query(description = "One notice by its change's number; null for no such change and for a change that is no notice. Answered to its recipient as Notices is, and to the program whose object it is about.", example = crate::examples::notice)]
+    Notice { seq: u64 },
+    #[ask(Reply::Head(u64))]
+    #[reads(tables::SEQ)]
+    #[tool_query(description = "The number of the newest change recorded, 0 for none: a reader that starts following an account's notices reads what stands now (LiveNotices) and goes on with Notices after this number, so it reads none of the account's past.", example = crate::examples::head)]
+    Head,
+    #[ask(Reply::Received(Option<u64>))]
+    #[reads(tables::RECEIVED)]
+    #[tool_query(description = "The change number through which one account has received its notices; null for one that never recorded any. Answered as Notices is.", example = crate::examples::received)]
+    Received { account: AccountNumber },
+    #[ask(Reply::Standing(Vec<u64>))]
+    #[reads(tables::LIVE_NOTICES)]
+    #[tool_query(description = "Which of the given notice numbers of one account still stand, in the order asked: each whose relation no later change withdrew or transferred out. A reader catching up on Notices raises only these, so a notice taken back while it was away never rings. Answered as Notices is.", example = crate::examples::standing)]
+    Standing {
+        recipient: AccountNumber,
+        seqs: Vec<u64>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Reply {
+    Relations(Option<Relations>),
+    Changes(PageResponse<Change>),
+    Registered(Vec<ProgramId>),
+    Change(Option<Change>),
+    Notices(PageResponse<Notice>),
+    Notice(Option<Notice>),
+    Head(u64),
+    Received(Option<u64>),
+    Standing(Vec<u64>),
+}
+
+#[test]
+fn op_variants_only_append() {
+    assert_eq!(
+        describe::variants::<Op>(),
+        [
+            "Attribute",
+            "AttributeBatch",
+            "Register",
+            "Migrate",
+            "Index",
+            "Report",
+            "ReportBatch",
+            "IndexNotices",
+            "Received"
+        ]
+    );
+}
+
+#[test]
+fn rows_variants_only_append() {
+    assert_eq!(
+        describe::variants::<Rows>(),
+        ["Objects", "Of", "Registered"]
+    );
+}
+
+pub struct Contract;
+
+impl ::program::Interface for Contract {
+    const NAME: &'static str = PROGRAM;
+    type Op = Op;
+    type Query = Query;
+    type Reply = Reply;
 }

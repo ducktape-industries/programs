@@ -1,0 +1,16 @@
+[package]
+name = "halo-extension-speech-contract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+conversations-contract = { path = "../../app/conversations/contract" }
+borsh = { workspace = true }
+halo-queue = { path = "../../lib/halo-queue" }
+program = { path = "../../sdk/program" }
+store = { path = "../../sdk/store" }
+serde = { workspace = true }
+
+[dev-dependencies]
+describe = { path = "../../sdk/describe" }

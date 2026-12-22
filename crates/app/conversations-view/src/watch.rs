@@ -5,12 +5,12 @@
 use view::prelude::*;
 
 use crate::{Conversation, heard::Heard, links};
-use conversations::Conversations;
-use conversations::tables::{
+use conversations_contract::Contract as Conversations;
+use conversations_contract::tables::{
     ACCESS, EMOJIS, GROUPS, HEADS, MESSAGES, NAMES, NAMING, REACTIONS, REPLIES, ROOM_EPOCHS, ROOTS,
     SAVED_AT, SWITCHES,
 };
-use identity::Identity;
+use identity_contract::Contract as Identity;
 use program::Reads;
 
 impl Conversation {
@@ -82,11 +82,11 @@ impl Conversation {
             Err(refusal) => cx.log_refused("visibility", &refusal),
         })
         .detach();
-        let accounts = identity::ask::List {
-            page: identity::PageRequest::every(),
+        let accounts = identity_contract::ask::List {
+            page: identity_contract::PageRequest::every(),
         };
-        let narrowed = identity::ask::Narrowed {
-            page: identity::PageRequest::every(),
+        let narrowed = identity_contract::ask::Narrowed {
+            page: identity_contract::PageRequest::every(),
         };
         cx.follow_reads::<Identity>(&[&accounts, &narrowed], |chat, change, cx| match change {
             Ok(change) => chat.identity_moved(change.as_ref(), cx),

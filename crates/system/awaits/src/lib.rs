@@ -36,8 +36,3 @@ pub fn describe(op: &Op) -> describe::Description {
     };
     describe::Description { title, fields }
 }
-
-#[test]
-fn op_variants_only_append() {
-    assert_eq!(describe::variants::<Op>(), ["-", "Resolve", "-", "Migrate"]);
-}

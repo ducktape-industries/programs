@@ -56,7 +56,7 @@ pub(crate) fn shown(view: &Huddle) -> Option<Stateful<Div>> {
     let who = call.shown_screen()?;
     let track = LiveTrack {
         room: call.id.clone(),
-        name: huddle::screen_track(who),
+        name: huddle_contract::screen_track(who),
     };
     let name = words::screen_of(&view.name(who));
     let picture = remote_video(SharedString::from(format!("huddle-screen-{who}")), track)

@@ -3,10 +3,10 @@
 //! the names of the accounts it shows.
 use std::collections::{BTreeMap, BTreeSet};
 
-use identity::{Account, Control, Life};
-use programs::Entry;
+use identity_contract::{Account, Control, Life};
+use programs_contract::Entry;
 use serde::{Deserialize, Serialize};
-use valset::{Membership, PageRequest, Pending, Role, ask};
+use valset_contract::{Membership, PageRequest, Pending, Role, ask};
 use view::prelude::*;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -90,10 +90,10 @@ pub(crate) async fn nodes(host: Host) -> Result<Vec<Node>, Error> {
 
 // every account with the keys that act as it, in one paged read
 async fn accounts(host: &Host) -> Result<Vec<Account>, Error> {
-    host.query_all(|after| identity::ask::List {
-        page: identity::PageRequest {
+    host.query_all(|after| identity_contract::ask::List {
+        page: identity_contract::PageRequest {
             after,
-            ..identity::PageRequest::every()
+            ..identity_contract::PageRequest::every()
         },
     })
     .await
@@ -131,7 +131,7 @@ pub(crate) type Names = BTreeMap<u64, String>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Schedule {
-    pub(crate) changes: Vec<programs::Pending>,
+    pub(crate) changes: Vec<programs_contract::Pending>,
     pub(crate) names: Names,
 }
 
@@ -149,7 +149,9 @@ async fn names(host: &Host, numbers: impl IntoIterator<Item = u64>) -> Result<Na
 }
 
 pub(crate) async fn name(host: Host, number: u64) -> Result<Option<String>, Error> {
-    let profile = host.query(identity::ask::Profile { number }).await?;
+    let profile = host
+        .query(identity_contract::ask::Profile { number })
+        .await?;
     Ok(profile.map(|profile| profile.name))
 }
 
@@ -171,14 +173,16 @@ pub(crate) async fn motions(host: Host) -> Result<Motions, Error> {
 
 pub(crate) async fn roster(host: Host) -> Result<Vec<Entry>, Error> {
     let (height, _) = host
-        .query(programs::ask::Program(programs::PROGRAM.into()))
+        .query(programs_contract::ask::Program(
+            programs_contract::PROGRAM.into(),
+        ))
         .await?;
-    host.query(programs::ask::At(height)).await
+    host.query(programs_contract::ask::At(height)).await
 }
 
 pub(crate) async fn scheduled(host: Host) -> Result<Schedule, Error> {
-    let changes: Vec<programs::Pending> = host
-        .query_all(|after| programs::ask::Scheduled {
+    let changes: Vec<programs_contract::Pending> = host
+        .query_all(|after| programs_contract::ask::Scheduled {
             page: PageRequest {
                 after,
                 ..PageRequest::every()

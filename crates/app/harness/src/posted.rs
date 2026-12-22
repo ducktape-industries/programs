@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 
 use ::program::{Ctx, Error, ExecCtx, Principal, QueryCtx, unauthorized, unexpected_reply};
-use conversations::{Hearer, Hears, MsgRow, Posted, Resource};
+use conversations_contract::{Hearer, Hears, MsgRow, Posted, Resource};
 use identity_contract::{AccountNumber, Being};
 use store::{Map, PageRequest, Set};
 
@@ -20,14 +20,18 @@ type Part = (String, Option<u64>);
 pub(crate) type Handoff = (String, Option<u64>, AccountNumber);
 
 pub(crate) fn watch_posts(ctx: &ExecCtx) {
-    let watch = ::conversations::Op::WatchPosts {
+    let watch = ::conversations_contract::Op::WatchPosts {
         deliver: crate::posted_as(),
     };
-    ctx.emit(::conversations::PROGRAM, &watch, ::program::Reply::None);
+    ctx.emit(
+        ::conversations_contract::PROGRAM,
+        &watch,
+        ::program::Reply::None,
+    );
 }
 
 pub(crate) async fn posted(ctx: Ctx, posted: Posted) -> Result<(), Error> {
-    if ctx.sent_by(::conversations::PROGRAM).is_err() {
+    if ctx.sent_by(::conversations_contract::PROGRAM).is_err() {
         return Err(unauthorized("only conversations tells harness of a post"));
     }
     for hearing in passed(&ctx, posted)? {
@@ -80,7 +84,7 @@ fn passed(ctx: &ExecCtx, posted: Posted) -> Result<Vec<crate::agents::Hearing>, 
         top_level: row.thread.is_none(),
         in_room: row.thread.is_none() && threads,
         tags: &tags,
-        calls_agents: ::conversations::attributed::calls_agents(&row),
+        calls_agents: ::conversations_contract::attributed::calls_agents(&row),
         handed_the_turn_by,
     };
     let turn = crate::turn::passed(&said, &place)?;
@@ -96,17 +100,17 @@ pub(crate) fn said(
     reader: Principal,
     message_id: &str,
 ) -> Result<Option<MsgRow>, Error> {
-    let by_id = ::conversations::Query::MessageById {
+    let by_id = ::conversations_contract::Query::MessageById {
         message_id: message_id.to_owned(),
     };
-    let asked = ::conversations::Query::As {
+    let asked = ::conversations_contract::Query::As {
         reader,
         query: abi::encode(&by_id),
     };
     match crate::place_names::ask(ctx, &asked)? {
-        ::conversations::Reply::Message(row) => Ok(row),
+        ::conversations_contract::Reply::Message(row) => Ok(row),
         other => Err(unexpected_reply(
-            ::conversations::PROGRAM,
+            ::conversations_contract::PROGRAM,
             "MessageById",
             &other,
         )),
@@ -226,14 +230,14 @@ impl crate::turn::Place for Gathered<'_> {
                 agents.push(hearer.account);
             }
         }
-        let asked = ::conversations::Query::Members {
+        let asked = ::conversations_contract::Query::Members {
             resource: self.resource.clone(),
             accounts: agents,
         };
         match crate::place_names::ask(self.ctx, &asked)? {
-            ::conversations::Reply::Members(members) => Ok(members),
+            ::conversations_contract::Reply::Members(members) => Ok(members),
             other => Err(unexpected_reply(
-                ::conversations::PROGRAM,
+                ::conversations_contract::PROGRAM,
                 "Members",
                 &other,
             )),
@@ -267,13 +271,19 @@ fn being(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Being>, Error> 
 
 impl Gathered<'_> {
     fn hears(&self, account: AccountNumber) -> Result<Hears, Error> {
-        let asked = ::conversations::Query::Hears {
+        let asked = ::conversations_contract::Query::Hears {
             resource: self.resource.clone(),
             accounts: vec![account],
         };
         let heard = match crate::place_names::ask(self.ctx, &asked)? {
-            ::conversations::Reply::Hears(heard) => heard,
-            other => return Err(unexpected_reply(::conversations::PROGRAM, "Hears", &other)),
+            ::conversations_contract::Reply::Hears(heard) => heard,
+            other => {
+                return Err(unexpected_reply(
+                    ::conversations_contract::PROGRAM,
+                    "Hears",
+                    &other,
+                ));
+            }
         };
         let hears = heard.into_iter().find(|(asked, _)| *asked == account);
         Ok(hears.map_or(Hears::Unchosen, |(_, hears)| hears))
@@ -286,15 +296,15 @@ impl Gathered<'_> {
         let mut hearers = Vec::new();
         let mut after = None;
         loop {
-            let asked = ::conversations::Query::Hearers {
+            let asked = ::conversations_contract::Query::Hearers {
                 resource: self.resource.clone(),
                 page: PageRequest { after, limit: None },
             };
             let page = match crate::place_names::ask(self.ctx, &asked)? {
-                ::conversations::Reply::Hearers(page) => page,
+                ::conversations_contract::Reply::Hearers(page) => page,
                 other => {
                     return Err(unexpected_reply(
-                        ::conversations::PROGRAM,
+                        ::conversations_contract::PROGRAM,
                         "Hearers",
                         &other,
                     ));

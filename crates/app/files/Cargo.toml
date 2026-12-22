@@ -9,23 +9,24 @@ files-contract = { path = "contract" }
 programs-contract = { path = "../../system/programs/contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 identity-contract = { path = "../../system/identity/contract" }
-access = { path = "../../system/access" }
+access-contract = { path = "../../system/access/contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 # a path's address as the workspace names it
 ducklink = { path = "../../sdk/ducklink" }
-# the program filling the hierarchy role hears each path a commit removes or moves away from
-hierarchy = { path = "../hierarchy" }
+hierarchy-contract = { path = "../hierarchy/contract" }
 mls-groups = { path = "../../lib/mls-groups" }
-ownership = { path = "../../system/ownership" }
+ownership-contract = { path = "../../system/ownership/contract" }
 program = { path = "../../sdk/program" }
-programs = { path = "../../system/programs" }
 store = { path = "../../sdk/store" }
 text-reads = { path = "../../lib/text-reads" }
-unicode-normalization = { workspace = true }
 
 [dev-dependencies]
+access = { path = "../../system/access" }
+hierarchy = { path = "../hierarchy" }
+ownership = { path = "../../system/ownership" }
+programs = { path = "../../system/programs" }
 access-contract = { path = "../../system/access/contract" }
 # `conformance::labels`: link_previews read as a view reads it
 conformance = { path = "../../sdk/conformance" }

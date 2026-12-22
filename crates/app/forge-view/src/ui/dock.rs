@@ -8,7 +8,7 @@ use crate::Forge;
 use crate::select::{Picture, Standings};
 use crate::ui::components::{badge, id, path_text, quiet, short_hex, waiting};
 use crate::words;
-use forge::{Mergeability, Verdict};
+use forge_contract::{Mergeability, Verdict};
 use view::design::Ladder;
 
 const SIDEBAR_W: view::Rems = design::widths::SIDE;

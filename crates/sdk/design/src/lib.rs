@@ -785,6 +785,27 @@ pub fn note(kind: &identity_contract::Kind) -> Option<&'static str> {
     }
 }
 
+pub fn named(name: &str, kind: &identity_contract::Kind) -> String {
+    match note(kind) {
+        Some(note) => format!("{name} ({note})"),
+        None => name.to_owned(),
+    }
+}
+
+pub fn kind(
+    kind: &identity_contract::Kind,
+    name_of: impl FnOnce(identity_contract::AccountNumber) -> Option<String>,
+) -> String {
+    let what = runner_badge(kind, |manager| {
+        name_of(manager).unwrap_or_else(|| format!("#{manager}"))
+    })
+    .unwrap_or_else(|| "User".into());
+    match note(kind) {
+        Some(note) => format!("{what} · {note}"),
+        None => what,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

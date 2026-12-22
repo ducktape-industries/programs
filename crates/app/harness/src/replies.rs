@@ -2,35 +2,12 @@
 //! without its text, and the text each event adds is a piece of its own, written once. An event
 //! folds into that head alone unless it changes more than the forming block's text.
 use ::program::{Error, ExecCtx, QueryCtx};
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use store::KeyCodec;
+pub(crate) use harness_contract::{PartialDelta, Piece, PieceAt, text, text_mut};
 
 use crate::state::{PARTIALS, PIECES, REPLIES};
-use crate::{Event, Flow, Forming, PageRequest, PageResponse, Partial, Said};
+use store::KeyCodec;
 
-pub(crate) fn text(said: &Said) -> &str {
-    match said {
-        Said::Text(text)
-        | Said::Thinking { text, .. }
-        | Said::RedactedThinking(text)
-        | Said::ServerToolResult(text)
-        | Said::Cited { text, .. }
-        | Said::ToolUse { input: text, .. }
-        | Said::ServerToolUse { input: text, .. } => text,
-    }
-}
-
-pub(crate) fn text_mut(said: &mut Said) -> &mut String {
-    match said {
-        Said::Text(text)
-        | Said::Thinking { text, .. }
-        | Said::RedactedThinking(text)
-        | Said::ServerToolResult(text)
-        | Said::Cited { text, .. }
-        | Said::ToolUse { input: text, .. }
-        | Said::ServerToolUse { input: text, .. } => text,
-    }
-}
+use crate::{Event, Flow, Forming, PageRequest, Partial, Said};
 
 pub(crate) fn read(ctx: &QueryCtx, thread: u64) -> Result<Option<Partial>, Error> {
     let Some(mut partial) = PARTIALS.get(ctx, &thread)? else {
@@ -230,27 +207,6 @@ pub(crate) fn block_text(ctx: &QueryCtx, thread: u64, block: u64) -> Result<Stri
     Ok(text)
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct PieceAt {
-    pub reply: u64,
-    pub seq: u64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Piece {
-    pub block: u64,
-    pub seq: u64,
-    pub text: String,
-    pub starts: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct PartialDelta {
-    pub reply: u64,
-    pub head: Partial,
-    pub pieces: PageResponse<Piece>,
-}
-
 pub(crate) fn since(
     ctx: &QueryCtx,
     thread: u64,
@@ -309,37 +265,4 @@ fn piece_of(key: &[u8]) -> Option<(u64, u64)> {
     let mut rest = key.strip_prefix(PIECES.key(&()).as_slice())?;
     let (_, block, seq) = <(u64, u64, u64)>::decode_key(&mut rest)?;
     Some((block, seq))
-}
-
-pub fn grown_partial(held: Option<&Partial>, head: &Partial, pieces: &[Piece]) -> Partial {
-    let mut partial = head.clone();
-    if let Some(held) = held {
-        for (at, said) in partial.said.iter_mut().enumerate() {
-            let kept = held.said.get(at).filter(|before| same_block(before, said));
-            if let Some(before) = kept
-                && text(said).is_empty()
-            {
-                text_mut(said).push_str(text(before));
-            }
-        }
-    }
-    for piece in pieces {
-        let at = usize::try_from(piece.block).ok();
-        let Some(said) = at.and_then(|at| partial.said.get_mut(at)) else {
-            continue;
-        };
-        let kept = text_mut(said);
-        if piece.starts {
-            kept.clear();
-        }
-        kept.push_str(&piece.text);
-    }
-    partial
-}
-
-fn same_block(one: &Said, two: &Said) -> bool {
-    let (mut one, mut two) = (one.clone(), two.clone());
-    text_mut(&mut one).clear();
-    text_mut(&mut two).clear();
-    one == two
 }

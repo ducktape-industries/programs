@@ -4,7 +4,6 @@
 //! on screen with a promotion and a change of valset's code waiting.
 use programs::{Change, Entry, Scheduled};
 use valset::{Motion, Op};
-use view::rig;
 
 fn main() {
     rig::run(valset::PROGRAM, |net| {

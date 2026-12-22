@@ -2,7 +2,9 @@
 //! owner's built-in Open, to the policy matching what the access program enforces for it now, one
 //! page a block until the last. Goes once duckpond has run it.
 use ::program::{Error, ExecCtx, Reply, invalid};
-use ownership::{Adopted, Rule, adopt, again_next_block, by_itself, owner_of, rule_of, writers_of};
+use identity_contract::by_itself;
+use ownership_contract::{Adopted, Rule, adopt, owner_of, rule_of, writers_of};
+use scheduler_contract::again_next_block;
 
 use crate::PROGRAM;
 use crate::ops::resource;

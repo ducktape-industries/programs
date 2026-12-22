@@ -270,3 +270,12 @@ pub enum Reply {
     Request(Option<Row>),
     Reach(Reach),
 }
+
+pub struct Contract;
+
+impl ::program::Interface for Contract {
+    const NAME: &'static str = PROGRAM;
+    type Op = Op;
+    type Query = Query;
+    type Reply = Reply;
+}

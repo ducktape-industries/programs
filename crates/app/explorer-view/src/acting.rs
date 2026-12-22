@@ -4,8 +4,8 @@
 //! the programs role), else not at all. The
 //! app's confirm card is the yes for every op; nothing here asks again.
 //! The forms' ops are built by pure functions, each a unit test.
-use programs::{Change, NOTICE, Pending, Programs, Scheduled};
-use valset::{Motion, Valset};
+use programs_contract::{Change, Contract as Programs, NOTICE, Pending, Scheduled};
+use valset_contract::{Contract as Valset, Motion};
 use view::prelude::*;
 
 use crate::Explorer;
@@ -259,7 +259,7 @@ impl Explorer {
         let bound = network
             .roles
             .as_ref()
-            .is_none_or(|roles| programs::role_bound(roles, name));
+            .is_none_or(|roles| programs_contract::role_bound(roles, name));
         let mut out = vec![Offer {
             edit: Edit::Upgrade {
                 name: name.to_owned(),
@@ -324,7 +324,9 @@ impl Explorer {
         let Some(key) = self.acting.signer.clone() else {
             return;
         };
-        let ask = cx.host().query(valset::ask::Voices { key: key.clone() });
+        let ask = cx
+            .host()
+            .query(valset_contract::ask::Voices { key: key.clone() });
         cx.land(ask, move |view, answer, cx| {
             if view.acting.signer.as_ref() != Some(&key) {
                 return;
@@ -389,18 +391,18 @@ impl Explorer {
         }
     }
 
-    pub(crate) fn press(&mut self, path: Path, op: programs::Op, cx: &mut Context<Self>) {
+    pub(crate) fn press(&mut self, path: Path, op: programs_contract::Op, cx: &mut Context<Self>) {
         self.acting.form = None;
         self.send(path, op, cx);
     }
 
-    fn send(&mut self, path: Path, op: programs::Op, cx: &mut Context<Self>) {
+    fn send(&mut self, path: Path, op: programs_contract::Op, cx: &mut Context<Self>) {
         if self.acting.busy {
             return;
         }
         self.acting.busy = true;
         self.note = None;
-        let title = programs::describe(&op).title;
+        let title = programs_contract::describe(&op).title;
         let host = cx.host();
         let send = async move {
             let outcome = match path {
@@ -416,7 +418,9 @@ impl Explorer {
                         role: abi::role::PROGRAMS.into(),
                         op: abi::encode(&op),
                     };
-                    let answer = host.ask::<Submit<Valset>>(valset::Op::Vote(motion)).await;
+                    let answer = host
+                        .ask::<Submit<Valset>>(valset_contract::Op::Vote(motion))
+                        .await;
                     vote_view::submitted(&host, answer)
                         .await
                         .map(|vote| format!("{}: {title}.", vote.message()))
@@ -465,7 +469,7 @@ impl Network {
             .map(|(role, _)| role)
     }
 
-    pub(crate) fn source_of(&self, name: &str) -> Option<&programs::Provenance> {
+    pub(crate) fn source_of(&self, name: &str) -> Option<&programs_contract::Provenance> {
         let built = self.sources.iter().find(|built| built.program == name)?;
         Some(&built.source)
     }
@@ -473,7 +477,7 @@ impl Network {
     pub(crate) fn fills_a_role(&self, name: &str) -> bool {
         self.roles
             .as_ref()
-            .is_some_and(|roles| programs::role_bound(roles, name))
+            .is_some_and(|roles| programs_contract::role_bound(roles, name))
     }
 }
 
@@ -488,12 +492,17 @@ pub(crate) fn earliest(tip: u64) -> u64 {
     tip + 1 + NOTICE
 }
 
-pub(crate) fn built(form: &Form, network: &Network, tip: u64) -> Result<programs::Op, Problem> {
-    let over =
-        |height: u64, change: Change, expected: Option<abi::BlobId>| programs::Op::ScheduleOver {
+pub(crate) fn built(
+    form: &Form,
+    network: &Network,
+    tip: u64,
+) -> Result<programs_contract::Op, Problem> {
+    let over = |height: u64, change: Change, expected: Option<abi::BlobId>| {
+        programs_contract::Op::ScheduleOver {
             scheduled: Scheduled { height, change },
             expected,
-        };
+        }
+    };
     let running = |name: &str| {
         network
             .programs
@@ -512,7 +521,7 @@ pub(crate) fn built(form: &Form, network: &Network, tip: u64) -> Result<programs
     Ok(match &form.edit {
         Edit::Upgrade { name, view: false } => {
             let current = running(name.as_str())?;
-            let entry = programs::Entry {
+            let entry = programs_contract::Entry {
                 code: release_code_id(form)?,
                 ..current.clone()
             };
@@ -521,7 +530,7 @@ pub(crate) fn built(form: &Form, network: &Network, tip: u64) -> Result<programs
         }
         Edit::Upgrade { name, view: true } => {
             let shown = listed(name.as_str())?;
-            let view = programs::View {
+            let view = programs_contract::View {
                 name: name.clone(),
                 view: release_code_id(form)?,
             };
@@ -548,14 +557,14 @@ pub(crate) fn built(form: &Form, network: &Network, tip: u64) -> Result<programs
             }
             let code = release_code_id(form)?;
             let change = if form.view {
-                Change::SetView(programs::View { name, view: code })
+                Change::SetView(programs_contract::View { name, view: code })
             } else {
                 let params = form.params.text();
                 let params = params.trim().trim_start_matches("0x");
                 let params = design::unhex(params).ok_or_else(|| {
                     Problem::at(FormField::Params, "Params are hex digits, or nothing.")
                 })?;
-                Change::Set(programs::Entry {
+                Change::Set(programs_contract::Entry {
                     program: name,
                     code,
                     params,
@@ -596,8 +605,8 @@ fn height_after_tip(form: &Form, tip: u64) -> Result<u64, Problem> {
     Ok(height)
 }
 
-pub(crate) fn cancel(pending: &programs::Pending) -> programs::Op {
-    programs::Op::Cancel {
+pub(crate) fn cancel(pending: &programs_contract::Pending) -> programs_contract::Op {
+    programs_contract::Op::Cancel {
         height: pending.height,
         program: pending.change.program().to_owned(),
     }

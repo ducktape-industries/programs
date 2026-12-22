@@ -1,7 +1,7 @@
 //! A per-file text diff at two explicit files snapshots, with metadata and ranged patch reads.
 
 use ::program::{AccountNumber, BlobId, Error, ExecCtx, invalid, not_found};
-use files::{EntryInfo, Node};
+use files_contract::{EntryInfo, Node};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -114,7 +114,7 @@ impl Tool for Diff {
             "changed": before != after,
         });
         let largest_side = size_of(before.as_ref()).max(size_of(after.as_ref()));
-        let too_large = largest_side > files::client::PATCH_SIDE_BYTES;
+        let too_large = largest_side > files_contract::client::PATCH_SIDE_BYTES;
         if too_large {
             value["oversize"] = json!("too large");
             return Ok(Run::Done(value));
@@ -129,7 +129,7 @@ impl Tool for Diff {
         if binary {
             return Ok(Run::Done(value));
         }
-        let max_cost = usize::try_from(files::client::PATCH_COST).unwrap_or(usize::MAX);
+        let max_cost = usize::try_from(files_contract::client::PATCH_COST).unwrap_or(usize::MAX);
         let bytes = match gitcore::diff::unified(&old, &new, 0, max_cost) {
             Err(gitcore::Error::CapReached) => {
                 value["oversize"] = json!("too different");

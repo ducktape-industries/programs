@@ -227,7 +227,7 @@ functions that write what they are made from: `state::save_repo` (activity, arch
 `set_ref`, `delete_ref` and `save_change`.
 
 Who owns a repository is ownership's to say, and a `Transfer` there writes nothing here, so forge
-watches ownership (`ownership::watch`): each hand-over arrives as `Transferred { event }`, and forge
+watches ownership (`ownership_contract::watch`): each hand-over arrives as `Transferred { event }`, and forge
 reads the record again rather than believe the event, so anyone may send one and none is out of
 date.
 
@@ -304,7 +304,7 @@ program allows, and so re-points it (`ChangeRepoint`); a `Rebase` needs the
 change's key and the repository's; the author, or a repository writer, closes; repository writers merge.
 A repository's writers are whoever its list in the access program allows, at
 `forge::repo_key(repo)`: its owner alone unless the owner sets a list there
-(`access::Op::Set`). A repository created before forge kept that default (it has no row in
+(`access_contract::Op::Set`). A repository created before forge kept that default (it has no row in
 `REPOS_DEFAULTING_TO_OWNER`, `d/`) takes anyone's writes until its owner sets a list. `Push`, `Merge`, `SquashMerge`, `MergeAsk`, `Stage`, `DeleteBranch`, `Prune`, `Retarget` and
 a `ChangeClose` by anyone but the change's author need that key; `Configure`,
 `Protect`, `RequireReview`, `RequireStatus` and `Archive` need `forge::settings_key(repo)`: its owner alone unless
@@ -312,7 +312,7 @@ the owner sets a list there; on a repository from before the default it follows 
 repository's list unless the owner sets one of its own. While the ownership role is bound
 beside access, a write needs both: the access list and the policy of the owned row it writes (the
 repository's custody row, or a change's authorship row), which with no default of its owner's is
-their "Only me". So a list set with `access::Op::Set` alone admits no one new to a repository made
+their "Only me". So a list set with `access_contract::Op::Set` alone admits no one new to a repository made
 since; its owner also links the row to a policy that lets those writers in (`Create` then
 `Relink`, or a `SetDefault` before the repository is made), as forge-view's Grant does.
 A repository owned by an ownership group (several accounts, or a network's `owners`) is one
@@ -328,7 +328,7 @@ linked network), so forge knows no kind of identity, only what the role's `Profi
 `Create` of such a name is that account's alone, which forge checks itself, and is refused for an
 account the identity role does not hold; where a program fills the access role, the need of
 `forge::space_key(account)` (~account) decides it, so the account may list others there
-(`access::Op::Set`). The space decides only who creates there: the repository is its creator's,
+(`access_contract::Op::Set`). The space decides only who creates there: the repository is its creator's,
 with its own key and owner default like any other. Plain names are unchanged and hold no ~.
 `forge::key_of` reads back every key forge names (a space, a repository, its settings, a
 change), and `forge::repo_in` takes the repository off a link's tail, where a name in a space is
@@ -544,7 +544,7 @@ open change whose target is the branch `from` at the branch `into`, which must e
 changes a block, the same way; it is refused `wrong_state` while `from`'s merge line holds a
 change, and each change keeps its number, reviews and conversation. Both answer to the
 repository's key, as `DeleteBranch` does; the pages they send themselves answer to none, since
-forge sends them (`ownership::by_itself`).
+forge sends them (`identity_contract::by_itself`).
 
 `Status` records the sender's state of an exact commit (`Pending`, `Passed`,
 `Failed`, `Errored`, or `Superseded { by }` naming the commit whose run took its place) in a

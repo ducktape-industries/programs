@@ -210,7 +210,7 @@ and `TextSearch` and `TagSearch` leave out every room their reader can't read (n
 refused). Every other room reads for anyone, a members-only one included: its post policy says
 who posts, not who reads. Chat judges the query's origin, never a field the caller
 fills: a signed key reads as the account the identity role says it acts as, or, for a reader key,
-reads as (`identity::Query::ReadsAs`; a key on no account reads no direct room), a program as its own account, and the kernel every room. `viewer`
+reads as (`identity_contract::Query::ReadsAs`; a key on no account reads no direct room), a program as its own account, and the kernel every room. `viewer`
 only marks `reacted_by_me`.
 
 This is chat's query gate, not secrecy. A plain message's text travels in its signed frame and

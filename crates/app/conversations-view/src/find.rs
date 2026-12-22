@@ -169,7 +169,7 @@ impl Conversation {
         for pane in self.panes() {
             for row in self.shown(pane) {
                 if (row.seq > 0) & !row.deleted {
-                    let text = conversations::plain_text(&row.blocks);
+                    let text = conversations_contract::plain_text(&row.blocks);
                     loaded.entry(row.seq).or_insert(text);
                 }
             }
@@ -238,7 +238,7 @@ impl Conversation {
                     find.next_page = next;
                     let hits = rows.iter().filter(|row| !row.deleted);
                     for row in hits {
-                        let text = conversations::plain_text(&row.blocks);
+                        let text = conversations_contract::plain_text(&row.blocks);
                         find.met.insert(row.seq, text);
                     }
                     chat.find_lay();

@@ -4,7 +4,7 @@
 use super::*;
 use crate::queries::{Account, Agent, HARNESS};
 use crate::state::{AgentPick, Answering, Choice};
-use identity::{Ownership, Standing};
+use identity_contract::{Ownership, Standing};
 use view::design::Ladder;
 
 pub(super) fn account(
@@ -922,7 +922,7 @@ fn standing_section(
         v.set_standing(toggle_op.clone(), cx)
     });
     let revoke = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
-        v.set_standing(identity::Op::Revoke { account: number }, cx)
+        v.set_standing(identity_contract::Op::Revoke { account: number }, cx)
     });
     let busy = view.agent_standing.busy;
     let buttons = div()

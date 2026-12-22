@@ -39,18 +39,22 @@ pub fn blob_of(value: &Value) -> Result<BlobId, String> {
     }
 }
 
-async fn stat(ctx: &Ctx, path: &str, at: Option<BlobId>) -> Result<Option<files::Node>, String> {
-    let query = files::Query::Stat {
+async fn stat(
+    ctx: &Ctx,
+    path: &str,
+    at: Option<BlobId>,
+) -> Result<Option<files_contract::Node>, String> {
+    let query = files_contract::Query::Stat {
         path: path.into(),
         at,
     };
     let asked = QueryAsk {
-        program: files::PROGRAM.into(),
+        program: files_contract::PROGRAM.into(),
         query: abi::encode(&query),
     };
     let answer = (ctx.call_raw(QUERY, abi::encode(&asked)).await).map_err(|error| error.message)?;
     match abi::decode(&answer).map_err(|fault| fault.sentence)? {
-        files::Reply::Stat { entry, .. } => Ok(entry.map(|entry| entry.node)),
+        files_contract::Reply::Stat { entry, .. } => Ok(entry.map(|entry| entry.node)),
         _ => Err("files answered a Stat with another reply".into()),
     }
 }
@@ -63,13 +67,14 @@ async fn chunks_of(
     let Some(node) = stat(ctx, path, at).await? else {
         return Ok(None);
     };
-    let files::Node::File { file, .. } = node else {
+    let files_contract::Node::File { file, .. } = node else {
         return Err(format!("{path} in files is not a file"));
     };
     let blob = ctx
         .blob_get(file)
         .ok_or_else(|| format!("this node holds no file object for {path}"))?;
-    let object: files::FileObj = abi::decode(&blob.body).map_err(|fault| fault.sentence)?;
+    let object: files_contract::FileObj =
+        abi::decode(&blob.body).map_err(|fault| fault.sentence)?;
     Ok(Some(object.chunks))
 }
 

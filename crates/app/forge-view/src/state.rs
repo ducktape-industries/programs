@@ -9,7 +9,7 @@ use view::Paged;
 use view::prelude::*;
 
 use crate::drafts::DraftKey;
-use forge::{CommitInfo, LineComment, Query, Reply, ReviewDraft, Revision, Side, Verdict};
+use forge_contract::{CommitInfo, LineComment, Query, Reply, ReviewDraft, Revision, Side, Verdict};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Talk {
@@ -20,8 +20,8 @@ pub(crate) struct Talk {
 /// A change's conversation: where conversations keeps it, and its lines.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Conversation {
-    pub(crate) at: conversations::Address,
-    pub(crate) rows: Vec<conversations::MsgRow>,
+    pub(crate) at: conversations_contract::Address,
+    pub(crate) rows: Vec<conversations_contract::MsgRow>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -62,7 +62,7 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) logs: BTreeMap<Query, Paged<CommitInfo, Forge>>,
     #[serde(skip)]
-    pub(crate) names: Reread<conversations::view::Names>,
+    pub(crate) names: Reread<conversations_contract::view::Names>,
     // each account's picture by its card's blob (identity's), re-read on
     // identity's heads, and the pictures read so far
     #[serde(skip)]
@@ -70,7 +70,7 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) pictures: Option<Entity<view::pictures::Pictures>>,
     #[serde(skip)]
-    pub(crate) writers: BTreeMap<String, Reread<Option<identity::Ownership>>>,
+    pub(crate) writers: BTreeMap<String, Reread<Option<identity_contract::Ownership>>>,
     #[serde(skip)]
     // each change conversation's rows, by where it is read
     pub(crate) messages: BTreeMap<Talk, Reread<Conversation>>,
@@ -545,7 +545,7 @@ pub(crate) struct ChangeForm {
     pub title: TextField,
     /// the multi-line body, as the host's editor holds it
     pub body: TextField,
-    pub reviewers: Vec<forge::Principal>,
+    pub reviewers: Vec<forge_contract::Principal>,
     pub error: String,
     /// the op it went out as, until that is answered
     #[serde(skip)]

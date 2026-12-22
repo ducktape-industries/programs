@@ -16,26 +16,15 @@ access-contract = { path = "../../system/access/contract" }
 chrono.workspace = true
 futures.workspace = true
 view = { path = "../../sdk/view" }
-# The program crates: their types and the programs this view
-# names them by, no host import.
-harness = { path = "../harness" }
-# the model accounts each node holds and the calls named to them
-model = { path = "../../halo-extension-model/chain" }
+harness-contract = { path = "../harness/contract" }
+model-contract = { package = "halo-extension-model-contract", path = "../../halo-extension-model/contract" }
 abi.workspace = true
-identity = { path = "../../system/identity" }
-# an agent's configuration is a file in files: the form commits it
-files = { path = "../files" }
-access = { path = "../../system/access" }
-# who can start an agent's conversations and edit a model: ownership's answers, in policy-view's
-# words
-ownership = { path = "../../system/ownership" }
+identity-contract = { path = "../../system/identity/contract" }
+files-contract = { path = "../files/contract" }
+ownership-contract = { path = "../../system/ownership/contract" }
 policy-view = { path = "../../sdk/policy-view" }
 program = { path = "../../sdk/program" }
-# the roster entry a program runs as, which the tests' fake host answers
-programs = { path = "../../system/programs" }
-# `dm_peers`: a DM's place reads as the person it is with
-chat = { path = "../chat" }
-conversations = { path = "../conversations" }
+chat-contract = { path = "../chat/contract" }
 # mints the `duck://<chain>/<program>/<place>` link "Open in chat" opens
 ducklink = { path = "../../sdk/ducklink" }
 serde.workspace = true
@@ -45,3 +34,14 @@ serde_json.workspace = true
 [package.metadata.ducktape]
 ships = true
 rides = "harness"
+
+[dev-dependencies]
+harness = { path = "../harness" }
+model = { path = "../../halo-extension-model/chain" }
+identity = { path = "../../system/identity" }
+files = { path = "../files" }
+access = { path = "../../system/access" }
+ownership = { path = "../../system/ownership" }
+programs = { path = "../../system/programs" }
+chat = { path = "../chat" }
+conversations = { path = "../conversations" }

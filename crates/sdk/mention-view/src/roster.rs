@@ -3,8 +3,8 @@
 //! agents and those of other networks, and the `<@N>` token naming one.
 use std::collections::HashSet;
 
-use conversations::view::Names;
-use conversations::{Category, Kind, Principal, Standing};
+use conversations_contract::view::Names;
+use conversations_contract::{Category, Kind, Principal, Standing};
 
 /// One principal a mention may name, its label without the `@`, and whether `@` offers it.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -201,16 +201,16 @@ pub(crate) fn found(rows: &[String], wanted: &str) -> Vec<(usize, Range<usize>)>
 }
 
 impl Forge {
-    fn open_text_blob(&self) -> Option<&forge::BlobView> {
+    fn open_text_blob(&self) -> Option<&forge_contract::BlobView> {
         let (_, oid) = self.nav().blob.clone()?;
-        let query = forge::Query::Blob {
+        let query = forge_contract::Query::Blob {
             repo: self.repo_name(),
             oid,
             range: None,
         };
         match self.stage(&query) {
-            crate::Stage::Ready(forge::Reply::Blob { blob, .. })
-                if blob.content == forge::Content::Text =>
+            crate::Stage::Ready(forge_contract::Reply::Blob { blob, .. })
+                if blob.content == forge_contract::Content::Text =>
             {
                 Some(blob)
             }

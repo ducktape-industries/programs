@@ -3,7 +3,7 @@
 //! a time as far as Show more reaches.
 use std::collections::BTreeMap;
 
-use ownership::{Ownership, PageRequest, Party, Policy, PolicyId};
+use ownership_contract::{Contract as Ownership, PageRequest, Party, Policy, PolicyId};
 use policy_view::page::{self, PolicyPage};
 use view::design::{self, Kind, Ladder, Nav, space};
 use view::host::Error;
@@ -18,7 +18,7 @@ use crate::{Members, Page, name_or_number, words};
 pub(crate) struct Owned {
     shown: Option<Page>,
     policies: Option<Paged<Policy, Members>>,
-    group: Reread<Option<ownership::Group>>,
+    group: Reread<Option<ownership_contract::Group>>,
     members: Option<Paged<u64, Members>>,
     policy: PolicyPage<Members>,
 }
@@ -27,20 +27,20 @@ pub(crate) fn follow(
     cx: &mut Context<Members>,
     each: impl FnMut(&mut Members, Result<Option<Change>, Error>, &mut Context<Members>) + 'static,
 ) -> Task<()> {
-    let governing = ownership::ask::Effective {
+    let governing = ownership_contract::ask::Effective {
         program: String::new(),
         key: Vec::new(),
     };
-    let policies = ownership::ask::Policies {
+    let policies = ownership_contract::ask::Policies {
         owner: Party::Vote,
         page: PageRequest::every(),
     };
-    let linked = ownership::ask::Linked {
+    let linked = ownership_contract::ask::Linked {
         policy: Default::default(),
         page: PageRequest::every(),
     };
-    let group = ownership::ask::Group { id: 0 };
-    let joined = ownership::ask::Members {
+    let group = ownership_contract::ask::Group { id: 0 };
+    let joined = ownership_contract::ask::Members {
         group: 0,
         page: PageRequest::every(),
     };
@@ -90,7 +90,7 @@ impl Members {
 
     pub(crate) fn ownership_moved(&mut self, change: Option<Change>, cx: &mut Context<Self>) {
         let change = change.as_ref();
-        let touched = |query: ownership::Query| {
+        let touched = |query: ownership_contract::Query| {
             change.is_none_or(|change| change.touches::<Ownership, _>(&query))
         };
         match self.owned.shown {
@@ -101,12 +101,12 @@ impl Members {
             Some(Page::Group(group)) => {
                 let moved = touched(policies_query(Party::Group(group)));
                 reread(self.owned.policies.as_mut(), moved, cx);
-                let joined = touched(ownership::Query::Members {
+                let joined = touched(ownership_contract::Query::Members {
                     group,
                     page: PageRequest::every(),
                 });
                 reread(self.owned.members.as_mut(), joined, cx);
-                if touched(ownership::Query::Group { id: group }) {
+                if touched(ownership_contract::Query::Group { id: group }) {
                     self.read_group(group, cx);
                 }
             }
@@ -124,8 +124,8 @@ impl Members {
     }
 }
 
-fn policies_query(owner: Party) -> ownership::Query {
-    ownership::Query::Policies {
+fn policies_query(owner: Party) -> ownership_contract::Query {
+    ownership_contract::Query::Policies {
         owner,
         page: PageRequest::every(),
     }
@@ -145,7 +145,7 @@ fn owned_policies(owner: Party, cx: &mut Context<Members>) -> Paged<Policy, Memb
     let host = cx.host();
     Paged::new(
         move |after| {
-            let reply = host.query(ownership::ask::Policies {
+            let reply = host.query(ownership_contract::ask::Policies {
                 owner: owner.clone(),
                 page: PageRequest { after, limit: None },
             });
@@ -164,7 +164,7 @@ fn group_members(group: u64, cx: &mut Context<Members>) -> Paged<u64, Members> {
     let host = cx.host();
     Paged::new(
         move |after| {
-            let reply = host.query(ownership::ask::Members {
+            let reply = host.query(ownership_contract::ask::Members {
                 group,
                 page: PageRequest { after, limit: None },
             });
@@ -179,8 +179,8 @@ fn group_members_slot(view: &mut Members) -> Option<&mut Paged<u64, Members>> {
     view.owned.members.as_mut()
 }
 
-async fn read_group(host: Host, id: u64) -> Result<Option<ownership::Group>, Error> {
-    host.query(ownership::ask::Group { id }).await
+async fn read_group(host: Host, id: u64) -> Result<Option<ownership_contract::Group>, Error> {
+    host.query(ownership_contract::ask::Group { id }).await
 }
 
 // A listing as far as it is read: its rows, whether it goes on, and what stands in their place.

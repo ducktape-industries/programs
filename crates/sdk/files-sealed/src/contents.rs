@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use error::Error;
-use files::delivery::State;
+use files_contract::delivery::State;
 use sha2::{Digest, Sha256};
 
 use crate::crypt::{self, Folder, Secret};
@@ -87,7 +87,7 @@ impl History {
             let limit = u64::from(PAGE).min(epoch);
             let from = epoch - limit + 1;
             let links = host
-                .query(files::ask::Chain {
+                .query(files_contract::ask::Chain {
                     path: state.folder.clone(),
                     from,
                     limit: limit as u32,

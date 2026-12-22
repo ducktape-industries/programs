@@ -5,7 +5,7 @@
 //! accounts, the status and the reader's account and voices (`acting`);
 //! writes a Cancel (`press`), which sheet is open (`sheet`) and the form a
 //! sheet opens (`open_form`).
-use ::programs::{NOTICE, Pending};
+use ::programs_contract::{NOTICE, Pending};
 use view::design::{mono, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};

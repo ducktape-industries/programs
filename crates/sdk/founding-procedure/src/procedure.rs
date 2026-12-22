@@ -14,13 +14,13 @@ mod tests;
 use std::future::Future;
 
 use abi::founding::{Created, LEVEL, Opened, Part, Progress, Step};
-use model::PROGRAM as MODEL;
+use model_contract::PROGRAM as MODEL;
 
 use crate::drive::{Driven, Stop};
 use crate::port::{Port, Refused};
 
 const CROSSPOND: &str = crosspond_contract::PROGRAM;
-const HARNESS: &str = harness::PROGRAM;
+const HARNESS: &str = harness_contract::PROGRAM;
 const PROGRAMS: &str = "programs";
 
 struct Stages<'a, P> {

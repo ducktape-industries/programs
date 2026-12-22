@@ -1,11 +1,11 @@
 //! What the network calls a principal, as the composer offers and inserts it.
-//! The roster itself is [`conversations::view::Names`], shared with every view that
+//! The roster itself is [`conversations_contract::view::Names`], shared with every view that
 //! names chat principals.
 use std::collections::BTreeMap;
 
-use chat::{Category, Kind, Principal, Standing};
-use conversations::view::Names;
-use identity::{Ownership, Party};
+use chat_contract::{Category, Kind, Principal, Standing};
+use conversations_contract::view::Names;
+use identity_contract::{Ownership, Party};
 
 pub use mention_view::roster::{mention_choices, mention_token, mentioned};
 

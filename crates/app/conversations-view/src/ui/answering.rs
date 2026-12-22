@@ -1,6 +1,6 @@
 //! Human live presence and explicit hold presentation in the current pane.
-use chat::Principal;
-use conversations::Holder;
+use chat_contract::Principal;
+use conversations_contract::Holder;
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
@@ -143,7 +143,7 @@ pub(crate) fn hold(
     let broke = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
         let channel_id = channel_id.clone();
         chat.submit(
-            conversations::Op::Break {
+            conversations_contract::Op::Break {
                 resource: crate::place::resource(&channel_id),
                 thread,
             },

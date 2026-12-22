@@ -1,8 +1,8 @@
 //! The awaits program's interface: the tickets parked frames wait on and how they are answered.
 pub mod tools;
-pub use abi::kernel::awaits::{Answer, Call, FrameId, Ticket, TicketRow, cancelled};
 
 use abi::ProgramId;
+pub use abi::kernel::awaits::{Answer, Call, FrameId, Ticket, TicketRow, cancelled};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -81,4 +81,18 @@ mod tests {
             assert!(abi::decode::<Op>(&abi::encode(&ask)).is_err(), "{ask:?}");
         }
     }
+}
+
+#[test]
+fn op_variants_only_append() {
+    assert_eq!(describe::variants::<Op>(), ["-", "Resolve", "-", "Migrate"]);
+}
+
+pub struct Contract;
+
+impl ::program::Interface for Contract {
+    const NAME: &'static str = PROGRAM;
+    type Op = Op;
+    type Query = Query;
+    type Reply = Reply;
 }

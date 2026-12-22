@@ -1,0 +1,13 @@
+[package]
+name = "forge-sync-contract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+crosspond-contract = { path = "../../../system/crosspond/contract" }
+forge-sync-protocol = { path = "../../../protocols/forge-sync" }
+program = { path = "../../../sdk/program" }
+store = { path = "../../../sdk/store" }

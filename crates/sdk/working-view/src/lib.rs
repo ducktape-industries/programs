@@ -8,7 +8,7 @@ pub use stands::{Hold, Line, Names, Stands, Stood, line};
 
 use std::collections::BTreeSet;
 
-use harness::{ActivityState, Mark, WorkingTurn};
+use harness_contract::{ActivityState, Mark, WorkingTurn};
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, ElementId, Live, Stateful};
@@ -115,7 +115,7 @@ pub fn follow<V: 'static>(
     cx.live(
         view,
         move |view| &mut at(view).answered,
-        harness::ask::WorkingTurns {
+        harness_contract::ask::WorkingTurns {
             conversations: asked,
         },
         Some,
@@ -133,7 +133,7 @@ pub fn read<V: 'static>(view: &mut V, at: fn(&mut V) -> &mut Turns, cx: &mut Con
         view,
         move |view| &mut *at(view).answered,
         move |_, cx| {
-            cx.host().query(harness::ask::WorkingTurns {
+            cx.host().query(harness_contract::ask::WorkingTurns {
                 conversations: asked,
             })
         },
@@ -143,8 +143,12 @@ pub fn read<V: 'static>(view: &mut V, at: fn(&mut V) -> &mut Turns, cx: &mut Con
 
 /// The link of one agent's conversation by its number, which the agents view opens.
 pub fn work_link(chain: &str, agent: u64, conversation: u64) -> Option<String> {
-    let [agent, number] = harness::conversation_path(agent, conversation);
-    ducklink::mint(chain, harness::PROGRAM, &[agent.as_str(), number.as_str()])
+    let [agent, number] = harness_contract::conversation_path(agent, conversation);
+    ducklink::mint(
+        chain,
+        harness_contract::PROGRAM,
+        &[agent.as_str(), number.as_str()],
+    )
 }
 
 /// Where a mark stands in one pane.

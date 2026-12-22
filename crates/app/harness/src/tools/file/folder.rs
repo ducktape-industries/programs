@@ -35,15 +35,15 @@ pub(super) fn read(
     folder: &str,
     roster: &[(String, BlobId)],
 ) -> Result<Option<(BlobId, Vec<ToolFile>)>, Error> {
-    let asked = files::Query::Stat {
+    let asked = files_contract::Query::Stat {
         path: folder.to_owned(),
         at: None,
     };
-    let (snapshot, entry) = match ctx.query_ctx().query(files::PROGRAM, &asked)? {
-        files::Reply::Stat { snapshot, entry } => (snapshot, entry),
-        other => return Err(unexpected_reply(files::PROGRAM, "Stat", &other)),
+    let (snapshot, entry) = match ctx.query_ctx().query(files_contract::PROGRAM, &asked)? {
+        files_contract::Reply::Stat { snapshot, entry } => (snapshot, entry),
+        other => return Err(unexpected_reply(files_contract::PROGRAM, "Stat", &other)),
     };
-    let (Some(snapshot), Some(files::Node::Dir { tree, .. })) =
+    let (Some(snapshot), Some(files_contract::Node::Dir { tree, .. })) =
         (snapshot, entry.map(|entry| entry.node))
     else {
         return Ok(None);

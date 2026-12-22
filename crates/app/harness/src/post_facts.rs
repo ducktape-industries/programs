@@ -1,40 +1,18 @@
 //! Recorded public diagnostics for successful chat posts, with where each post's conversation is.
+pub(crate) use harness_contract::{PostFacts, PostTurn};
 use std::collections::{BTreeMap, BTreeSet};
 
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
 use program::{Error, ExecCtx, QueryCtx};
-use store::KeyCodec;
 
 use crate::conversations::{binding, current};
+use store::KeyCodec;
+
 use crate::state::{
     BOUND, BY_AGENT, POST_ORIGINS, POST_THINKING, POST_TURNS, THREADS, TOPICS, Written,
 };
-use crate::{Context, PageRequest, PageResponse, Place, Said, Usage};
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct PostTurn {
-    pub model: String,
-    pub usage: Usage,
-    pub context: Context,
-    pub window: Option<u64>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct PostFacts {
-    pub message: String,
-    pub conversation: u64,
-    pub bound: Option<Place>,
-    pub current: bool,
-    pub topic: Option<String>,
-    pub turn: Option<PostTurn>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct PostDetails {
-    pub facts: PostFacts,
-    pub thinking: Option<crate::Thinking>,
-}
+use crate::{PageRequest, PageResponse, Said};
 
 /// What a block's keys may have moved of `PostFacts`: the posts whose origin it noted, the
 /// conversations whose row, topic, turn or external mark it wrote, the agents whose current

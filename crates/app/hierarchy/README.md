@@ -25,7 +25,7 @@ names itself by `ctx.env().program`.
 ## Addresses
 
 An entry's address is the resource's duck:// path on this network without `duck://` and the
-network, as `ducklink::path` writes it: `chat/general`, `@ducktape-industries/pages/7`. A program
+network, as `ducklink::path` writes it: `@ducktape-industries/chat/general`, `@ducktape-industries/pages/7`. A program
 cannot name its chain, so the address carries none, and a view turns it into a link with
 `ducklink::on_chain`. Only the one spelling is taken: an address that ducklink reads back into
 another spelling (a full `duck://` link, an empty segment, a needless escape) is refused, so one
@@ -127,7 +127,7 @@ whose resources go in, not secrecy: a node that reads the chain's blocks reads i
   `[kept] ++ borsh(rest)`, so the program reads `kept` again for who reads it and tells
   conversations. An entry taken out is read by everyone again. A kept page its program ends while
   pages sit under it leaves those pages Ungrouped, read by everyone: `end` never refuses.
-- **One boundary.** `hierarchy::keeping` (`src/keeping.rs`) is the boundary every program whose
+- **One boundary.** `hierarchy::keeping` (`contract/src/keeping.rs`) is the boundary every program whose
   resources go in uses: it asks `kept`, decides whether a reader sees a resource
   (identity-contract `Reading::sees`), filters a listing and sends `keep`. Each program keeps only
   its address, its `Alone` answer and which of its ops and queries name which resource.

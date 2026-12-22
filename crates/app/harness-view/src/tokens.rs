@@ -1,7 +1,7 @@
 //! Token use across the network over time, from harness's hourly sums: every agent's by agent or
 //! by model, or one agent's by conversation, the current hour read again as usage is recorded.
 use crate::{Agents, Screen};
-use harness::PageRequest;
+use harness_contract::PageRequest;
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
 
@@ -80,7 +80,7 @@ pub(crate) struct Row {
     pub model: Option<(String, Option<String>)>,
     pub conversation: Option<u64>,
     pub tokens: u64,
-    pub usage: harness::Usage,
+    pub usage: harness_contract::Usage,
 }
 
 /// The rows of the hours in `[from, to)`: every agent's, or one agent's conversations.
@@ -105,7 +105,7 @@ pub(crate) struct State {
     pub plotted: Option<Bounds<Pixels>>,
 }
 
-fn all(usage: &harness::Usage) -> u64 {
+fn all(usage: &harness_contract::Usage) -> u64 {
     usage.input + usage.output + usage.cache_read + usage.cache_write
 }
 
@@ -129,7 +129,7 @@ async fn load(
         };
         let next = match agent {
             None => {
-                let asked = harness::ask::UsageHours {
+                let asked = harness_contract::ask::UsageHours {
                     from: start,
                     to,
                     page,
@@ -146,7 +146,7 @@ async fn load(
                 answer.next
             }
             Some(agent) => {
-                let asked = harness::ask::UsageThreadHours {
+                let asked = harness_contract::ask::UsageThreadHours {
                     agent,
                     from: start,
                     to,

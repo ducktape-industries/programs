@@ -1,7 +1,7 @@
 //! Who can edit the message whose menu is open, as the ownership program says (through
 //! `policy_view::item`): read while its menu or its sheet asks it, and what the reader may do by it.
 //! A message with no record keeps the rule it had before policies: its author edits it.
-use ownership::Party;
+use ownership_contract::Party;
 use policy_view::{Editing, Item, Sheet, item};
 use view::design::Ladder;
 use view::methods::Change;
@@ -31,8 +31,8 @@ impl Conversation {
     pub(crate) fn message_item(&self, pane: Pane, seq: u64) -> Option<Item> {
         let row = self.shown(pane).find(|row| row.seq == seq)?;
         Some(Item {
-            program: conversations::PROGRAM.to_owned(),
-            key: conversations::tables::MESSAGE_IDS.key(&row.message_id),
+            program: conversations_contract::PROGRAM.to_owned(),
+            key: conversations_contract::tables::MESSAGE_IDS.key(&row.message_id),
             label: "this message".to_owned(),
         })
     }

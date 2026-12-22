@@ -3,7 +3,7 @@
 //! how much of the answer the voice has spoken, and the audio the service bills.
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use speech::words::{self, Fragment, Line};
+use speech_contract::words::{self, Fragment, Line};
 
 /// Which side of the session a transcript delta came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -276,7 +276,7 @@ impl Talk {
         let Some(function) = item["name"].as_str().filter(|_| called) else {
             return Heard::Nothing;
         };
-        if function == speech::HANG_UP {
+        if function == speech_contract::HANG_UP {
             return Heard::HangUp;
         }
         let Some(call_id) = item["call_id"].as_str() else {

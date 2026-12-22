@@ -1,5 +1,5 @@
 //! The headless half of the view supplies the mark even when no profile pane is open.
-use profile::{BlobId, Profile, Value};
+use profile_contract::{BlobId, Contract as Profile, Value};
 use view::Notifier;
 use view::prelude::*;
 
@@ -8,7 +8,7 @@ pub(super) type Digest = [u8; 32];
 
 pub(super) async fn logo(host: Host) -> Result<Option<Digest>, Error> {
     let entries = host
-        .query(profile::ask::Entries {
+        .query(profile_contract::ask::Entries {
             names: vec![LOGO.into()],
         })
         .await?;
@@ -44,7 +44,7 @@ impl Notifier for Mark {
 
 impl Mark {
     fn follow(&mut self, cx: &mut Context<Self>) {
-        let logo = profile::ask::Entries { names: Vec::new() };
+        let logo = profile_contract::ask::Entries { names: Vec::new() };
         cx.follow_reads::<Profile>(&[&logo], |mark, change, cx| match change {
             Ok(_) => mark.read(cx),
             Err(error) => cx.host().log(format!("Profile changes: {error}")),

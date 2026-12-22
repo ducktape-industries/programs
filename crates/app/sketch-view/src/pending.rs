@@ -5,7 +5,7 @@ use crate::{
     scene::{Scene, Selection},
 };
 use borsh::{BorshDeserialize, BorshSerialize};
-use sketch::{
+use sketch_contract::{
     Action, Cell, Cursor, Edit, End, Field, Guard, Object, Op, Reversal, Snapshot, Target, Value,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -620,7 +620,7 @@ impl Paper {
         &mut self,
         account: u64,
         held: u64,
-        packets: Vec<sketch::Packet>,
+        packets: Vec<sketch_contract::Packet>,
     ) -> Vec<Settlement> {
         self.restore();
         let mut settled = Vec::new();

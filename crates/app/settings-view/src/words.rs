@@ -3,8 +3,8 @@
 //! an agent answers, an agent's standing, why a form did not go, the
 //! network's name, and every sentence both designs show. Pure: nothing here
 //! reads the state or writes.
-use identity::view::Removal;
-use identity::{Kind, Ownership, Party, Standing};
+use identity_contract::view::Removal;
+use identity_contract::{Kind, Ownership, Party, Standing};
 use view::methods::Session;
 
 use crate::queries::Key;

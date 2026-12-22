@@ -1,7 +1,7 @@
 //! What fills the open conversation's context: harness's Context read while the panel shows, again
 //! after each turn the conversation takes or a summary, and one of its frames opened beside it.
-use harness::{ContextReport, Frame};
-use identity::PageRequest;
+use harness_contract::{ContextReport, Frame};
+use identity_contract::PageRequest;
 use view::prelude::*;
 
 use crate::{Agents, Screen};
@@ -17,7 +17,7 @@ pub(crate) struct State {
 }
 
 async fn report(host: Host, thread: u64) -> Result<Option<ContextReport>, Error> {
-    host.query(harness::ask::Context {
+    host.query(harness_contract::ask::Context {
         thread,
         largest: LARGEST,
     })
@@ -29,7 +29,7 @@ async fn frame(host: Host, thread: u64, seq: u64) -> Result<Option<Frame>, Error
         after: None,
         limit: Some(1),
     };
-    let asked = harness::ask::FramesFrom {
+    let asked = harness_contract::ask::FramesFrom {
         thread,
         from: seq,
         page: one,

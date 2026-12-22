@@ -93,7 +93,10 @@ pub(crate) fn mirror(
     link: LinkId,
     repo: String,
 ) -> Result<(), Error> {
-    programs::by_the_vote_or_the_names_holder(ctx, "mirrors another network's repository")?;
+    programs_contract::by_the_vote_or_the_names_holder(
+        ctx,
+        "mirrors another network's repository",
+    )?;
     if MIRRORS.has(ctx, &local) {
         return Err(already_exists(format!("mirror {local} exists already")));
     }
@@ -114,7 +117,10 @@ pub(crate) fn repoint(
     link: LinkId,
     repo: String,
 ) -> Result<(), Error> {
-    programs::by_the_vote_or_the_names_holder(ctx, "points a mirror at another repository")?;
+    programs_contract::by_the_vote_or_the_names_holder(
+        ctx,
+        "points a mirror at another repository",
+    )?;
     let mut row = mirror_of(ctx, &local)?;
     stopped(ctx, &row)?;
     row.link = link;
@@ -123,7 +129,7 @@ pub(crate) fn repoint(
 }
 
 pub(crate) fn end(ctx: &ExecCtx, local: String) -> Result<(), Error> {
-    programs::by_the_vote_or_the_names_holder(ctx, "ends a mirror")?;
+    programs_contract::by_the_vote_or_the_names_holder(ctx, "ends a mirror")?;
     let row = mirror_of(ctx, &local)?;
     stopped(ctx, &row)?;
     MIRRORS.remove(ctx, &local);
@@ -147,7 +153,10 @@ pub(crate) fn sync(ctx: &ExecCtx, local: String) -> Result<(), Error> {
     let row = mirror_of(ctx, &local)?;
     let ended = matches!(row.state, Syncing::Idle | Syncing::Failed { .. });
     if !ended {
-        programs::by_the_vote_or_the_names_holder(ctx, "restarts a sync that has not ended")?;
+        programs_contract::by_the_vote_or_the_names_holder(
+            ctx,
+            "restarts a sync that has not ended",
+        )?;
     }
     stopped(ctx, &row)?;
     start(ctx, row)

@@ -1,6 +1,6 @@
 //! A text file a message carries drawn as a snippet: its name, Copy and Save over its first lines
 //! in the code panel, and the rest opened in place with Show all.
-use conversations::message::Attachment;
+use conversations_contract::message::Attachment;
 use view::design::Ladder;
 use view::prelude::*;
 

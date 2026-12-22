@@ -1,6 +1,6 @@
 //! The Saved tab: a row per saved message, newest saved first, that opens it in its room; its
 //! bookmark or its menu takes it out of Saved, and Undo stands in its place until the tab is left.
-use conversations::SavedMessage;
+use conversations_contract::SavedMessage;
 use view::design::{Ladder, badge, button};
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -170,7 +170,7 @@ fn saved_row(
         );
     let said = match message.deleted {
         true => words::DELETED.to_owned(),
-        false => conversations::document::one_line(
+        false => conversations_contract::document::one_line(
             &crate::inbox::saved::without_files(&message.blocks),
             desk.names_heard(),
         ),

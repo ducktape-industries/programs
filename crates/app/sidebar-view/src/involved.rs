@@ -3,7 +3,7 @@
 //! as its position or its head moves, and filed under the item its label names.
 use std::collections::{BTreeMap, BTreeSet};
 
-use conversations::{Address, ReadPosition, Resource};
+use conversations_contract::{Address, ReadPosition, Resource};
 use view::Task;
 use view::methods::{Change, ReadPlaces, WatchReadPlaces, refusal};
 use view::prelude::*;
@@ -19,11 +19,11 @@ pub(crate) struct Involved {
     moved: BTreeSet<String>,
     asking: Option<Task<()>>,
     lit: BTreeMap<String, Lit>,
-    stored: Option<conversations::view::Stored>,
+    stored: Option<conversations_contract::view::Stored>,
 }
 
 pub(crate) struct Landed {
-    stored: conversations::view::Stored,
+    stored: conversations_contract::view::Stored,
     answers: Vec<(String, Option<Lit>)>,
 }
 
@@ -60,7 +60,7 @@ impl Sidebar {
     pub(crate) fn conversations_wrote(&self, change: Option<&Change>, at: &Resource) -> bool {
         match (change, &self.involved.stored) {
             (Some(change), Some(stored)) => {
-                conversations::view::heads_written(&change.keys, stored).contains(at)
+                conversations_contract::view::heads_written(&change.keys, stored).contains(at)
             }
             _ => true,
         }
@@ -69,9 +69,10 @@ impl Sidebar {
     pub(crate) fn conversations_moved(&mut self, change: Option<Change>, cx: &mut Context<Self>) {
         let involved = &mut self.involved;
         let heads_moved = match (&change, &involved.stored) {
-            (Some(change), Some(stored)) => {
-                Some(conversations::view::heads_written(&change.keys, stored))
-            }
+            (Some(change), Some(stored)) => Some(conversations_contract::view::heads_written(
+                &change.keys,
+                stored,
+            )),
             _ => None,
         };
         let moved = (involved.positions.keys()).filter(|conversation| match &heads_moved {
@@ -131,7 +132,7 @@ impl Sidebar {
 
 async fn lit_of(
     host: &Host,
-    stored: Option<conversations::view::Stored>,
+    stored: Option<conversations_contract::view::Stored>,
     asked: Vec<(String, Address, ReadPosition)>,
 ) -> Result<Landed, Error> {
     let stored = match stored {
@@ -141,7 +142,9 @@ async fn lit_of(
     let places = (asked.iter())
         .map(|(_, at, position)| (at.clone(), position.clone()))
         .collect();
-    let unread = host.query(conversations::ask::Unread { places }).await?;
+    let unread = host
+        .query(conversations_contract::ask::Unread { places })
+        .await?;
     let mut answers = Vec::new();
     for ((conversation, at, _), unread) in asked.into_iter().zip(unread) {
         let lit = match unread {
@@ -155,7 +158,9 @@ async fn lit_of(
 
 async fn filed(host: &Host, at: Address) -> Result<Option<Lit>, Error> {
     let resource = at.resource.clone();
-    let label = host.query(conversations::ask::Label { resource }).await?;
+    let label = host
+        .query(conversations_contract::ask::Label { resource })
+        .await?;
     Ok(label.map(|label| Lit {
         program: at.resource.program.clone(),
         item: label.path.join("/"),
@@ -163,21 +168,21 @@ async fn filed(host: &Host, at: Address) -> Result<Option<Lit>, Error> {
     }))
 }
 
-async fn stored_names(host: &Host) -> Result<conversations::view::Stored, Error> {
+async fn stored_names(host: &Host) -> Result<conversations_contract::view::Stored, Error> {
     let names = host
-        .query_all(|after| conversations::ask::Renamed {
-            page: conversations::PageRequest {
+        .query_all(|after| conversations_contract::ask::Renamed {
+            page: conversations_contract::PageRequest {
                 after,
-                ..conversations::PageRequest::every()
+                ..conversations_contract::PageRequest::every()
             },
         })
         .await?;
-    Ok(conversations::view::Stored::of(names))
+    Ok(conversations_contract::view::Stored::of(names))
 }
 
 fn address_of(conversation: &str) -> Option<Address> {
     let path: Vec<&str> = conversation.split('/').collect();
-    conversations::link::of(&path).map(|(at, _)| at)
+    conversations_contract::link::of(&path).map(|(at, _)| at)
 }
 
 fn resource_of(conversation: &str) -> Option<Resource> {

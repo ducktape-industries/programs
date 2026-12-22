@@ -9,7 +9,7 @@ program fills the access role that program's too, with the path as the key: file
 owner, its creator in the head tree, and for a home folder `/home/<name>` the one
 account the identity role names `<name>` (`Profiles`). `Put`, `Mkdir` and `Symlink`
 write their path, `Remove` deletes it, and `Move` writes both ends and moves the lists at
-and below the old path to the new one (`access::Op::Move`). A program
+and below the old path to the new one (`access_contract::Op::Move`). A program
 that sends `Watch { deliver }` hears every commit, each as `deliver ++
 borsh(SnapshotRow)` (an empty `deliver` stops it); its refusal never fails the commit. A
 write is allowed by the ownership policy of the nearest guard at or above the path (a
@@ -18,7 +18,7 @@ policy, "Only me" where they set none), and with none by anyone. A file beneath 
 (`/chat/<channel>/<message>/…`) is guarded for its creator as it is written, as the
 message reads it where it stands. Where a program fills the access role, the nearest list there
 must admit the writer too: the path's owner sets one with
-`access::Op::Set` (`program::Ownership`: `Owner`, its creator alone; `Listed`, its
+`access_contract::Op::Set` (`program::Ownership`: `Owner`, its creator alone; `Listed`, its
 creator and the parties listed, each a `Party::Account` by number or a `Party::Program`
 by id; `Anyone`), none admits anyone but beneath a chat message, its creator's alone, and the
 owner of a folder above a path may also remove it. With no program in that role those lists

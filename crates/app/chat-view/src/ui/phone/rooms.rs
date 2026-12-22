@@ -120,7 +120,7 @@ fn rooms(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) ->
     // the empty state says the network holds no channel: keyed on every room, the ones left out
     // of the list too
     let mut every = chat.channels.ready().into_iter().flatten();
-    let none = every.all(|info| chat::is_direct(&info.channel.id));
+    let none = every.all(|info| chat_contract::is_direct(&info.channel.id));
     let empty = (!loading && none).then(|| no_rooms(chat, cx, theme, ladder));
     let lines = chat.lines(&list.channels);
     let mine = rows(chat, lines, cx, theme, ladder);

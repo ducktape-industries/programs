@@ -17,7 +17,7 @@ use crate::tree::{Key, Row, Slot};
 use crate::ui::components::{button, empty_state, id, path_text, quiet, waiting};
 use crate::ui::staged;
 use crate::words;
-use forge::{BlobView, Content, EntryKind, Query, Reply};
+use forge_contract::{BlobView, Content, EntryKind, Query, Reply};
 use view::design::Ladder;
 
 pub(crate) fn render(

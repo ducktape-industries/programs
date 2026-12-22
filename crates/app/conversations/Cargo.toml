@@ -7,16 +7,14 @@ license.workspace = true
 [features]
 # `document`: the blocks read into the SDK's markdown document, for a view's build; it links
 # the view runtime, so a program's build never turns it on.
-document = ["dep:markdown"]
+document = ["conversations-contract/document"]
 
 [dependencies]
 conversations-contract = { path = "contract" }
 programs-contract = { path = "../../system/programs/contract" }
 crosspond-contract = { path = "../../system/crosspond/contract" }
 identity-contract = { path = "../../system/identity/contract" }
-ownership = { path = "../../system/ownership" }
-# `programs::Query::Program`: chat reads its own params, the proxies `Query::As` trusts
-programs = { path = "../../system/programs" }
+ownership-contract = { path = "../../system/ownership/contract" }
 # `scheduler_contract::Op::Schedule`: RetireTurns books its next page
 scheduler-contract = { path = "../../system/scheduler/contract" }
 abi = { workspace = true }
@@ -25,19 +23,12 @@ design = { path = "../../sdk/design" }
 ducklink = { path = "../../sdk/ducklink" }
 # the notifications role's interface: whom each message and reaction is reported for
 notifications-contract = { path = "../attribution/contract" }
-# `files::Query::Stat` and `files::FileObj`: the objects an attachment names, held as it posts
-files = { path = "../files" }
+files-contract = { path = "../files/contract" }
 describe = { path = "../../sdk/describe" }
-identity = { path = "../../system/identity" }
 mls-check = { path = "../../lib/mls-check" }
 mls-groups = { path = "../../lib/mls-groups" }
-# `crosspond::ask::Link`: the name of the link a user of another network comes over
-crosspond = { path = "../../system/crosspond" }
-markdown = { path = "../../sdk/markdown", optional = true }
 borsh = { workspace = true }
 program = { path = "../../sdk/program", features = ["serde"] }
-# `#[derive(program::Ask)]` on `Query`
-serde = { workspace = true }
 sha2.workspace = true
 store = { path = "../../sdk/store" }
 unicode-normalization = { workspace = true }
@@ -45,6 +36,10 @@ unicode-normalization = { workspace = true }
 words = { path = "../../lib/words" }
 
 [dev-dependencies]
+ownership = { path = "../../system/ownership" }
+programs = { path = "../../system/programs" }
+files = { path = "../files" }
+identity = { path = "../../system/identity" }
 # `conformance::labels`: link_previews read as a view reads it
 conformance = { path = "../../sdk/conformance" }
 mls-groups = { path = "../../lib/mls-groups", features = ["testing"] }

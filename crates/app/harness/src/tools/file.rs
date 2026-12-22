@@ -787,7 +787,7 @@ fn listed(ctx: &QueryCtx, folder: &str, at: BlobId) -> Result<Vec<(String, Strin
     let mut found = Vec::new();
     let mut after = None;
     loop {
-        let asked = files::Query::List {
+        let asked = files_contract::Query::List {
             path: folder.to_owned(),
             at: Some(at),
             page: PageRequest {
@@ -795,12 +795,12 @@ fn listed(ctx: &QueryCtx, folder: &str, at: BlobId) -> Result<Vec<(String, Strin
                 ..PageRequest::every()
             },
         };
-        let entries = match ctx.query(files::PROGRAM, &asked)? {
-            files::Reply::Listing { entries, .. } => entries,
-            other => return Err(unexpected_reply(files::PROGRAM, "List", &other)),
+        let entries = match ctx.query(files_contract::PROGRAM, &asked)? {
+            files_contract::Reply::Listing { entries, .. } => entries,
+            other => return Err(unexpected_reply(files_contract::PROGRAM, "List", &other)),
         };
         for entry in entries.items {
-            let file = matches!(entry.node, files::Node::File { .. });
+            let file = matches!(entry.node, files_contract::Node::File { .. });
             if let Some(stem) = stem(&entry.path).filter(|_| file) {
                 found.push((stem.to_owned(), entry.path.clone()));
             }
@@ -891,18 +891,23 @@ pub(crate) fn resolve(
     let mut schemas = Schemas::default();
     for folder in [home(agent), SHARED.to_owned()] {
         let path = format!("{folder}/{name}.toml");
-        let asked = files::Query::Stat {
+        let asked = files_contract::Query::Stat {
             path: path.clone(),
             at: None,
         };
-        let (snapshot, entry) = match ctx.query_ctx().query(files::PROGRAM, &asked) {
-            Ok(files::Reply::Stat { snapshot, entry }) => (snapshot, entry),
+        let (snapshot, entry) = match ctx.query_ctx().query(files_contract::PROGRAM, &asked) {
+            Ok(files_contract::Reply::Stat { snapshot, entry }) => (snapshot, entry),
             Ok(other) => {
-                return Err(refusal(&unexpected_reply(files::PROGRAM, "Stat", &other)));
+                return Err(refusal(&unexpected_reply(
+                    files_contract::PROGRAM,
+                    "Stat",
+                    &other,
+                )));
             }
             Err(error) => return Err(refusal(&error)),
         };
-        let file = entry.is_some_and(|entry| matches!(entry.node, files::Node::File { .. }));
+        let file =
+            entry.is_some_and(|entry| matches!(entry.node, files_contract::Node::File { .. }));
         if file {
             return checked(ctx, name, &path, snapshot, &mut schemas)
                 .map(Some)
@@ -1429,20 +1434,20 @@ fn stored(
         return then(ctx, at);
     }
     let base = head.filter(|_| held.is_some());
-    let put = files::Change::Put {
+    let put = files_contract::Change::Put {
         path: path.clone(),
         exec: false,
         meta: BTreeMap::new(),
         content: super::files::chunked(ctx, &held_for_the_call, bytes)?,
     };
     let message = format!("harness: what {program} answered, kept at {path}");
-    let commit = files::Op::Commit {
+    let commit = files_contract::Op::Commit {
         base,
         message,
         changes: vec![put],
     };
     let write = Write {
-        target: files::PROGRAM.into(),
+        target: files_contract::PROGRAM.into(),
         payload: abi::encode(&commit),
         rollback: false,
     };
@@ -1475,7 +1480,7 @@ fn held_at(
     at: &BlobId,
 ) -> Result<Option<Vec<u8>>, Error> {
     let file = super::files::stat(ctx, agent, path, Some(at))?
-        .is_some_and(|entry| matches!(entry.node, files::Node::File { .. }));
+        .is_some_and(|entry| matches!(entry.node, files_contract::Node::File { .. }));
     match file {
         true => super::files::read_all(ctx, agent, path, Some(at)).map(Some),
         false => Ok(None),

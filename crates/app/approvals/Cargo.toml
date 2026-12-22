@@ -5,8 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+approvals-contract = { path = "contract" }
 abi = { workspace = true }
-borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 # the notifications role's interface: whom each request is reported for
 notifications-contract = { path = "../attribution/contract" }

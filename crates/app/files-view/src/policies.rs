@@ -1,7 +1,7 @@
 //! Who writes the path on screen: its nearest guard (files' `Guarded`), whose policy ownership
 //! keeps (through `policy_view::item`), Guard for the path's owner where it keeps none of its own,
 //! and the writers a new path's form picked, set on its own guard once the path is made.
-use ownership::{Ownership, Writers};
+use ownership_contract::{Contract as Ownership, Writers};
 use policy_view::{Editing, Item, item, link};
 use view::design::Ladder;
 use view::methods::{Bulked, Change, OpBulk, Submitted};
@@ -20,8 +20,8 @@ pub(crate) fn path_policy(view: &mut Files) -> &mut Editing<Files> {
 
 pub(crate) fn guard_item(path: &str) -> Item {
     Item {
-        program: files::PROGRAM.to_owned(),
-        key: files::guard_key(path),
+        program: files_contract::PROGRAM.to_owned(),
+        key: files_contract::guard_key(path),
         label: path.to_owned(),
     }
 }
@@ -43,7 +43,7 @@ impl Files {
 
     pub(crate) fn settle_policy(&mut self, cx: &mut Context<Self>) {
         let held = self.shown_guard().and_then(|(_, guard)| guard.at.clone());
-        let reader = self.reader.account.map(ownership::Party::Account);
+        let reader = self.reader.account.map(ownership_contract::Party::Account);
         match held {
             Some(at) => item::hold(self, path_policy, guard_item(&at), reader, cx),
             None => item::let_go(self, path_policy),
@@ -63,7 +63,7 @@ impl Files {
         };
         let ask = cx
             .host()
-            .ask::<Submit<files::Files>>(files::Op::Guard { path });
+            .ask::<Submit<files_contract::Contract>>(files_contract::Op::Guard { path });
         cx.land(ask, |view, answer, cx| view.written(answer, cx))
             .detach();
     }
@@ -74,13 +74,14 @@ impl Files {
         };
         let host = cx.host();
         let work = async move {
-            let mut steps: Vec<_> = link::access_step(&host, files::PROGRAM, &path, &write)
-                .await?
-                .into_iter()
-                .collect();
-            let guard = files::Op::Guard { path: path.clone() };
-            steps.push(link::step::<files::Files>(&guard));
-            let owner = ownership::Party::Account(account);
+            let mut steps: Vec<_> =
+                link::access_step(&host, files_contract::PROGRAM, &path, &write)
+                    .await?
+                    .into_iter()
+                    .collect();
+            let guard = files_contract::Op::Guard { path: path.clone() };
+            steps.push(link::step::<files_contract::Contract>(&guard));
+            let owner = ownership_contract::Party::Account(account);
             let first = steps.len() as u32;
             steps.extend(link::link(&host, guard_item(&path), owner, write, first).await?);
             host.ask::<OpBulk>(steps).await.map(Bulked::submitted)
@@ -106,13 +107,13 @@ impl Files {
             .flatten()
             .filter_map(|guard| guard.at.as_deref())
             .any(|at| {
-                let key = files::guard_key(at);
-                let program = files::PROGRAM.to_owned();
-                let record = ownership::Query::Record {
+                let key = files_contract::guard_key(at);
+                let program = files_contract::PROGRAM.to_owned();
+                let record = ownership_contract::Query::Record {
                     program: program.clone(),
                     key: key.clone(),
                 };
-                let effective = ownership::Query::Effective { program, key };
+                let effective = ownership_contract::Query::Effective { program, key };
                 change.as_ref().is_none_or(|change| {
                     change.touches::<Ownership, _>(&record)
                         || change.touches::<Ownership, _>(&effective)

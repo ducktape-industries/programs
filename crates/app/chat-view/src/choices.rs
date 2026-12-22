@@ -1,8 +1,8 @@
 //! What a reader chose to hear of each room (all of it, mentions or nothing), read from
 //! conversations' listening and notices tables, and the op that sets it for one or many.
 use crate::heard::Heard;
-use chat::PageRequest;
-use conversations::Notices;
+use chat_contract::PageRequest;
+use conversations_contract::Notices;
 use std::collections::BTreeMap;
 use view::prelude::*;
 
@@ -23,22 +23,26 @@ impl Choice {
         }
     }
 
-    pub(crate) fn op(self, channel_id: String) -> conversations::Op {
+    pub(crate) fn op(self, channel_id: String) -> conversations_contract::Op {
         match self.listening_and_cut() {
-            (true, _) => conversations::Op::Listen {
+            (true, _) => conversations_contract::Op::Listen {
                 resource: crate::place::resource(&channel_id),
                 listening: true,
             },
-            (false, notices) => conversations::Op::SetNotices {
+            (false, notices) => conversations_contract::Op::SetNotices {
                 resource: crate::place::resource(&channel_id),
                 notices,
             },
         }
     }
 
-    pub(crate) fn op_for(self, accounts: Vec<u64>, channel_id: String) -> conversations::Op {
+    pub(crate) fn op_for(
+        self,
+        accounts: Vec<u64>,
+        channel_id: String,
+    ) -> conversations_contract::Op {
         let (listening, notices) = self.listening_and_cut();
-        conversations::Op::ChooseForMany {
+        conversations_contract::Op::ChooseForMany {
             accounts,
             resource: crate::place::resource(&channel_id),
             listening,
@@ -61,18 +65,19 @@ pub(crate) async fn choices(host: Host, me: u64) -> Result<BTreeMap<String, Choi
         ..PageRequest::every()
     };
     let every = host
-        .query_all(|after| conversations::ask::Listening {
+        .query_all(|after| conversations_contract::ask::Listening {
             account: me,
             page: page(after),
         })
         .await?;
     let cut = host
-        .query_all(|after| conversations::ask::Notices {
+        .query_all(|after| conversations_contract::ask::Notices {
             account: me,
             page: page(after),
         })
         .await?;
-    let room = |resource: &conversations::Resource| chat::room_of(&resource.key());
+    let room =
+        |resource: &conversations_contract::Resource| chat_contract::room_of(&resource.key());
     let every = (every.iter()).filter_map(|resource| Some((room(resource)?, Choice::All)));
     let cut = (cut.iter()).filter_map(|(resource, notices)| {
         Some((room(resource)?, Choice::of(false, Some(*notices))))
@@ -82,8 +87,8 @@ pub(crate) async fn choices(host: Host, me: u64) -> Result<BTreeMap<String, Choi
 
 pub(crate) fn choices_moved(heard: Heard<'_>, me: u64) -> bool {
     let mine = [
-        conversations::tables::LISTENING.key(&me),
-        conversations::tables::NOTICES.key(&me),
+        conversations_contract::tables::LISTENING.key(&me),
+        conversations_contract::tables::NOTICES.key(&me),
     ];
     heard.talk_missed()
         || (heard.talk_keys().iter()).any(|key| mine.iter().any(|head| key.starts_with(head)))

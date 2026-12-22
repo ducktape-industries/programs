@@ -2,16 +2,7 @@
 //! two that ran side by side are ordered by the provider's own reset and share, never a clock.
 //! Identified periods persist independently, extra provider fields travel as one snapshot.
 use super::*;
-
-pub(super) const EVIDENCE: Map<Key, Observations> = Map::new("observations/");
-pub const CHECKS: Map<(Vec<u8>, Key), Check> = Map::new("measure/");
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Check {
-    pub account: Registered,
-    pub since: u64,
-    pub height: u64,
-}
+pub(crate) use contract::{CHECKS, Check, EVIDENCE};
 
 pub(super) fn observations(ctx: &QueryCtx, key: &Key) -> Result<Observations, Error> {
     if let Some(record) = EVIDENCE.get(ctx, key)? {

@@ -6,12 +6,12 @@ use view::prelude::*;
 use crate::queries::PAGE;
 use crate::state::{self, Anchor, ChangeTab, Forge, Menu, Nav, Progress, Talk};
 use crate::words::{self, ref_label};
-use forge::Principal;
-use forge::{
+use forge_contract::Principal;
+use forge_contract::{
     Bounds, Change, ChangeState, CommitInfo, Comparison, FileDiff, PageRequest, PageResponse,
     Query, RefInfo, Reply, RepoInfo, Review, Revision, Side, Tally, Verdict,
 };
-use identity::{Ownership, Party};
+use identity_contract::{Ownership, Party};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct CheckGroup {
@@ -203,11 +203,12 @@ impl Forge {
     /// id (`<label>#<salt>`) and forge's contract id; a placeholder
     /// `duck://<network>/…` while no chain is known.
     pub(crate) fn repo_link(&self, name: &str) -> String {
-        let segments = forge::repo_segments(name);
-        self.link(forge::PROGRAM, &segments).unwrap_or_else(|| {
-            let path = ducklink::path(forge::PROGRAM, &segments).unwrap_or_default();
-            format!("duck://<network>/{path}")
-        })
+        let segments = forge_contract::repo_segments(name);
+        self.link(forge_contract::PROGRAM, &segments)
+            .unwrap_or_else(|| {
+                let path = ducklink::path(forge_contract::PROGRAM, &segments).unwrap_or_default();
+                format!("duck://<network>/{path}")
+            })
     }
 
     /// `duck://<chain>/<program>/<segments…>`, minted by ducklink from the
@@ -406,7 +407,7 @@ impl Forge {
         page.items
             .iter()
             .filter(|entry| {
-                entry.kind != forge::EntryKind::Directory
+                entry.kind != forge_contract::EntryKind::Directory
                     && String::from_utf8_lossy(&entry.name)
                         .to_lowercase()
                         .starts_with("readme")
@@ -483,9 +484,9 @@ impl Forge {
     pub(crate) fn open_changes_query(&self) -> Option<Query> {
         Some(Query::Changes {
             repo: self.nav.repo.clone()?,
-            filter: forge::ChangeFilter {
-                state: Some(forge::ChangeState::Open),
-                ..forge::ChangeFilter::default()
+            filter: forge_contract::ChangeFilter {
+                state: Some(forge_contract::ChangeState::Open),
+                ..forge_contract::ChangeFilter::default()
             },
             page: PAGE,
         })
@@ -601,17 +602,17 @@ impl Forge {
     pub(crate) fn principal_name(&self, principal: &Principal) -> String {
         match self.names.ready() {
             Some(names) => names.member(principal),
-            None => conversations::view::unnamed(principal),
+            None => conversations_contract::view::unnamed(principal),
         }
     }
 
-    pub(crate) fn said(&self, row: &conversations::MsgRow) -> Vec<::markdown::Block> {
-        let mentions = conversations::document::Mentions::NameOnly;
+    pub(crate) fn said(&self, row: &conversations_contract::MsgRow) -> Vec<::markdown::Block> {
+        let mentions = conversations_contract::document::Mentions::NameOnly;
         match self.names.ready() {
-            Some(names) => conversations::document::read(&row.blocks, names, mentions),
-            None => conversations::document::read(
+            Some(names) => conversations_contract::document::read(&row.blocks, names, mentions),
+            None => conversations_contract::document::read(
                 &row.blocks,
-                &conversations::view::Names::empty(),
+                &conversations_contract::view::Names::empty(),
                 mentions,
             ),
         }
@@ -640,7 +641,7 @@ impl Forge {
         })
     }
 
-    pub(crate) fn conversation_at(&self) -> Option<&conversations::Address> {
+    pub(crate) fn conversation_at(&self) -> Option<&conversations_contract::Address> {
         match self.talk_rows()? {
             Loadable::Ready(talked) | Loadable::Reloading(talked, _) => Some(&talked.at),
             _ => None,
@@ -697,26 +698,29 @@ impl Forge {
     // ------------------------------------------------------ the open change
 
     // The open change's conversation, once read.
-    pub(crate) fn conversation(&self) -> Option<&[conversations::MsgRow]> {
+    pub(crate) fn conversation(&self) -> Option<&[conversations_contract::MsgRow]> {
         match self.talk_rows()? {
             Loadable::Ready(talked) | Loadable::Reloading(talked, _) => Some(&talked.rows),
             _ => None,
         }
     }
 
-    pub(crate) fn is_forge_line(&self, row: &conversations::MsgRow) -> bool {
+    pub(crate) fn is_forge_line(&self, row: &conversations_contract::MsgRow) -> bool {
         let program = self
             .names
             .ready()
             .and_then(|names| names.program(&row.author));
-        program == Some(forge::PROGRAM)
+        program == Some(forge_contract::PROGRAM)
     }
 
     /// What `row` of the open change's room is: a reader's reply, or
     /// forge's own line for a review, the opening (forge's first line) or
     /// how the change ended. `None`: forge's line that names nothing the
     /// view holds yet (a review still paging in), or nothing at all.
-    pub(crate) fn change_event(&self, row: &conversations::MsgRow) -> Option<ChangeEvent<'_>> {
+    pub(crate) fn change_event(
+        &self,
+        row: &conversations_contract::MsgRow,
+    ) -> Option<ChangeEvent<'_>> {
         if !self.is_forge_line(row) {
             return Some(ChangeEvent::Reply);
         }
@@ -830,8 +834,8 @@ impl Forge {
         self.names.ready().is_some_and(|names| {
             matches!(
                 names.kind(who),
-                Some(chat::Kind::Program {
-                    category: chat::Category::Agent,
+                Some(chat_contract::Kind::Program {
+                    category: chat_contract::Category::Agent,
                     ..
                 })
             )
@@ -911,7 +915,7 @@ impl Forge {
     }
 }
 
-pub(crate) fn review_told_by(row: &conversations::MsgRow) -> Option<u64> {
+pub(crate) fn review_told_by(row: &conversations_contract::MsgRow) -> Option<u64> {
     let notice = row.notice()?;
     let mut words = notice.group.split(' ');
     let tells_a_review = words.next() == Some("review");

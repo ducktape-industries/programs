@@ -364,7 +364,7 @@ pub fn describe(op: &Op) -> Description {
             };
         }
         Op::Transferred { event } => {
-            let ownership::KeyEvent::Transferred { key } = event;
+            let ownership_contract::KeyEvent::Transferred { key } = event;
             return Description {
                 title: "Hear that an item was handed over".into(),
                 fields: vec![field("key", Value::bytes(key))],

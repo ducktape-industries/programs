@@ -8,9 +8,9 @@ mod screen;
 #[cfg(test)]
 mod tests;
 
-use arena::game::{Control, Round, Victory};
-use arena::practice::{self, Practice};
-use arena::{Arena, CADENCE, COURT, Court, RELAYS, ROOM, RUSH, Reply};
+use arena_contract::game::{Control, Round, Victory};
+use arena_contract::practice::{self, Practice};
+use arena_contract::{CADENCE, COURT, Contract as Arena, Court, RELAYS, ROOM, RUSH, Reply};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use view::prelude::*;
@@ -214,13 +214,14 @@ impl View for Pulse {
 impl Pulse {
     fn observe(&mut self, cx: &mut Context<Self>) {
         self.ui.warning = None;
-        self.ui.status = Some(
-            cx.follow::<Watch<Arena>>(arena::Query::Court, |v, item, cx| {
+        self.ui.status = Some(cx.follow::<Watch<Arena>>(
+            arena_contract::Query::Court,
+            |v, item, cx| {
                 v.ui.reading = None;
                 match item {
                     Ok(Some(Reply::Court(court))) => v.court(court, cx),
                     Ok(None) => {
-                        let ask = cx.host().ask::<Query<Arena>>(arena::Query::Court);
+                        let ask = cx.host().ask::<Query<Arena>>(arena_contract::Query::Court);
                         v.ui.reading = Some(cx.land(ask, |v, result, cx| match result {
                             Ok(Reply::Court(court)) => v.court(court, cx),
                             Err(e) => v.fail(e.to_string(), cx),
@@ -231,8 +232,8 @@ impl Pulse {
                         v.fail(e.to_string(), cx);
                     }
                 }
-            }),
-        );
+            },
+        ));
         cx.notify();
     }
 
@@ -283,7 +284,7 @@ impl Pulse {
         }
         match self.ui.court {
             Some(Court::Closed) => {
-                let open = cx.host().ask::<Submit<Arena>>(arena::Op::Open);
+                let open = cx.host().ask::<Submit<Arena>>(arena_contract::Op::Open);
                 self.ui.opening = Some(cx.land(open, |v, result, cx| {
                     v.ui.opening = None;
                     match result {

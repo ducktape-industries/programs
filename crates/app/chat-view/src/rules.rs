@@ -33,7 +33,7 @@ type Landed = Option<(Option<BlobId>, Result<Read, String>)>;
 
 impl Chat {
     pub(crate) fn room_rules(&self) -> Option<&str> {
-        let rules = self.room_info()?.meta.get(chat::RULES)?.trim();
+        let rules = self.room_info()?.meta.get(chat_contract::RULES)?.trim();
         (!rules.is_empty()).then_some(rules)
     }
 
@@ -78,14 +78,16 @@ impl Chat {
             self.read_rules(cx);
         }
         if self.rules.following.is_none() {
-            let stat = files::ask::Stat {
+            let stat = files_contract::ask::Stat {
                 path: String::new(),
                 at: None,
             };
             let follow =
-                cx.follow_reads::<files::Files>(&[&stat], |chat, change, cx| match change {
-                    Ok(_) => chat.read_rules(cx),
-                    Err(refusal) => cx.log_refused(words::RULES_FILES, &refusal),
+                cx.follow_reads::<files_contract::Contract>(&[&stat], |chat, change, cx| {
+                    match change {
+                        Ok(_) => chat.read_rules(cx),
+                        Err(refusal) => cx.log_refused(words::RULES_FILES, &refusal),
+                    }
                 });
             self.rules.following = Some(follow);
         }
@@ -120,14 +122,14 @@ impl Chat {
 }
 
 async fn read(host: &Host, path: &str, known: Option<BlobId>) -> Landed {
-    let stat = files::ask::Stat {
+    let stat = files_contract::ask::Stat {
         path: path.to_owned(),
         at: None,
     };
     let file = match host.query(stat).await {
         Ok((_, Some(entry))) => match entry.node {
-            files::Node::File { file, .. } => file,
-            files::Node::Dir { .. } | files::Node::Symlink { .. } => {
+            files_contract::Node::File { file, .. } => file,
+            files_contract::Node::Dir { .. } | files_contract::Node::Symlink { .. } => {
                 return Some((None, Ok(Read::NotAFile)));
             }
         },

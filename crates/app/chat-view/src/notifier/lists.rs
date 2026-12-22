@@ -3,7 +3,7 @@
 //! flat or a level at a time, each asked room's title, which are archived, and each address's room.
 use std::collections::{BTreeMap, BTreeSet};
 
-use chat::Principal;
+use chat_contract::Principal;
 use view::methods::{
     AnswerEnded, AnswerFolderList, AnswerItemsOf, AnswerList, AnswerTitles, EndingAsks, FolderAsks,
     FolderRow, ItemsOfAnswer, ListAsks, ListRow, TitleAsks, WatchEndingAsks, WatchFolderAsks,
@@ -15,7 +15,7 @@ use super::{ChatNotices, log_refused};
 use crate::ChannelInfo;
 use crate::names::{direct_peer_of, room_title};
 use crate::rooms::{DmHeads, held, newest};
-use conversations::view::Names;
+use conversations_contract::view::Names;
 
 // The open asks, and what the session account's list is read from beside the names and rooms.
 #[derive(Default)]

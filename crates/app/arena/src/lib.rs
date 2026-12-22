@@ -1,57 +1,10 @@
 //! Pulse Arena: one public court. Only the sessions role names its leader;
 //! the same session call runs in live play and in settlement.
-
-pub mod game;
-pub mod practice;
-pub mod relays;
-
-use abi::session::{Call, Declared, Event, INPUT_TRACKS, STATE_TRACK, Session};
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use abi::session::{Call, Event, INPUT_TRACKS, STATE_TRACK, Session};
+pub use arena_contract::*;
 use game::{Control, Round};
 use program::{Error, ExecCtx, Principal, Program, QueryCtx, code, live};
 use sessions_contract as sessions;
-
-pub const PROGRAM: &str = "ducktape-industries/arena";
-pub const ROOM: &str = "pulse";
-pub const COURT: &[u8] = b"court/1";
-pub const RUSH: &[u8] = b"rush/1";
-pub const RELAYS: &[u8] = b"relays/1";
-pub const CADENCE: Declared = Declared {
-    tick_micros: 1_000,
-    commit_every: 60,
-};
-
-#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema, program::Described)]
-#[tool_about(
-    "Pulse Arena: a public top-down multiplayer shooter. Open its court once, then join through the arena view. Movement, shots and knockouts run in a live session, never as score submissions."
-)]
-pub enum Op {
-    #[tool_op(
-        description = "Open the public pulse court. Opening again keeps the game in progress."
-    )]
-    Open,
-}
-
-#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema, program::Described)]
-pub enum Query {
-    #[tool_query(
-        description = "Whether the court is closed, awaiting a leader, recovering or ready to join."
-    )]
-    Court,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Court {
-    Closed,
-    Opening,
-    Recovering,
-    Ready,
-}
-
-#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Reply {
-    Court(Court),
-}
 
 pub struct Arena;
 

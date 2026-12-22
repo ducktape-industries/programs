@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 use std::rc::Rc;
 
-use pages::{BlockId, PageId};
+use pages_contract::{BlockId, PageId};
 use view::prelude::*;
 use view::{ListAlignment, ListState};
 

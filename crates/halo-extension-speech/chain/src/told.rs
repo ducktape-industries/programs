@@ -1,14 +1,15 @@
 //! What speech tells the notifications role: each ring while it rings, withdrawn as it is
 //! answered, declined or runs out, and the name speech answers conversations for one.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Reply};
+pub use speech_contract::told::*;
+
 use borsh::BorshSerialize;
-use conversations::{Hooks, Label, Tags};
+use conversations_contract::{Hooks, Label, Tags};
+
 use notifications_contract::{Actor, Noted, Object, Reason, Report, Strength};
 
 use crate::Query;
 use crate::rules::RINGS;
-
-pub const RING: &str = "ring";
 
 const RINGING: u64 = 1;
 const ENDED: u64 = 2;
@@ -85,8 +86,8 @@ pub(crate) fn hooks() -> Hooks {
 }
 
 pub(crate) fn discuss(ctx: &ExecCtx) {
-    let register = conversations::Op::Register { hooks: hooks() };
-    ctx.emit(conversations::PROGRAM, &register, Reply::None);
+    let register = conversations_contract::Op::Register { hooks: hooks() };
+    ctx.emit(conversations_contract::PROGRAM, &register, Reply::None);
 }
 
 pub(crate) fn label(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Label>, Error> {

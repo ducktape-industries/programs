@@ -14,10 +14,11 @@ borsh = { workspace = true }
 compute = { path = "../chain" }
 blob = { workspace = true }
 forge = { package = "forge-contract", path = "../../app/forge/contract" }
-files = { path = "../../app/files" }
+files-contract = { path = "../../app/files/contract" }
 halo-queue = { path = "../../lib/halo-queue" }
 program = { path = "../../sdk/program" }
 serde_json = { workspace = true }
 
 [dev-dependencies]
+files = { path = "../../app/files" }
 tempfile = { workspace = true }

@@ -13,17 +13,17 @@ toml = "0.9"
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }
-chat = { path = "../../app/chat" }
+chat-contract = { path = "../../app/chat/contract" }
 chrono = { workspace = true }
-conversations = { path = "../../app/conversations" }
+conversations-contract = { path = "../../app/conversations/contract" }
 crosspond-contract = { path = "../../system/crosspond/contract" }
 egress-contract = { path = "../../app/egress/contract" }
-files = { path = "../../app/files" }
+files-contract = { path = "../../app/files/contract" }
 halo-contract = { path = "../../system/halo/contract" }
 halo-extension-workspace-contract = { path = "../../halo-extension-workspace/contract" }
-harness = { path = "../../app/harness" }
+harness-contract = { path = "../../app/harness/contract" }
 identity-contract = { path = "../../system/identity/contract" }
-model = { path = "../../halo-extension-model/chain" }
+model-contract = { package = "halo-extension-model-contract", path = "../../halo-extension-model/contract" }
 model-wire = { path = "../../lib/model-wire" }
 ownership-contract = { path = "../../system/ownership/contract" }
 program = { path = "../program" }
@@ -31,6 +31,11 @@ programs-contract = { path = "../../system/programs/contract" }
 valset-contract = { path = "../../system/valset/contract" }
 
 [dev-dependencies]
+chat = { path = "../../app/chat" }
+conversations = { path = "../../app/conversations" }
+files = { path = "../../app/files" }
+harness = { path = "../../app/harness" }
+model = { path = "../../halo-extension-model/chain" }
 borsh-json = { path = "../../lib/borsh-json" }
 futures = { workspace = true }
 serde_json = { workspace = true }

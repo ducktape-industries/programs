@@ -1,7 +1,7 @@
 //! A file: the path as crumbs, its name over its kind and size, Save and the writes the reader may
 //! make to it, then what it holds: its picture or video, a markdown file, a `.spec.json` screen or a `.schema` record
 //! drawn, its text, where a link points, or how big it is. Split, the same without the crumbs, beside the folder it is in.
-use files::Node;
+use files_contract::Node;
 
 use super::*;
 use crate::state::{Opened, name_of};

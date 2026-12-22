@@ -1,7 +1,7 @@
 //! One agent: who it is and what it is doing, where to talk to it, its conversations, and its
 //! setup as rows that each open a page of it (the model's edits the front matter); the writes on
 //! it open as a sheet from the title row, taking it back asking a second press there.
-use harness::AgentSetup;
+use harness_contract::AgentSetup;
 use view::design::{Ladder, space};
 use view::prelude::*;
 use view::{FontWeight, Stateful};
@@ -229,7 +229,7 @@ fn threads(
         let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
             view.go(Screen::Thread(id), cx)
         });
-        let lead = match chat::dm_peers(thread.place.strip_prefix("chat/").unwrap_or("")) {
+        let lead = match chat_contract::dm_peers(thread.place.strip_prefix("chat/").unwrap_or("")) {
             Some(_) => "message-square",
             None => "hash",
         };
@@ -677,10 +677,10 @@ pub(super) fn sheet(
                 view.edit(&edit_name, cx)
             });
             let renew = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-                view.converse(harness::Op::NewThread { agent }, cx)
+                view.converse(harness_contract::Op::NewThread { agent }, cx)
             });
             let fork = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-                view.converse(harness::Op::ForkThread { agent }, cx)
+                view.converse(harness_contract::Op::ForkThread { agent }, cx)
             });
             let arm = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
                 view.arming = Some(Arm::Remove(agent));
@@ -689,9 +689,9 @@ pub(super) fn sheet(
             let begins = detail.may_start;
             let claims = view.claims(agent, setup.manager);
             let claim = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-                view.converse(harness::Op::ClaimConversations { agent }, cx)
+                view.converse(harness_contract::Op::ClaimConversations { agent }, cx)
             });
-            let acts = setup.standing != identity::Standing::Revoked;
+            let acts = setup.standing != identity_contract::Standing::Revoked;
             let edits = runs_here(&setup.configured);
             let rename = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
                 view.begin_rename(agent, cx)

@@ -2,7 +2,7 @@
 //! everyone, one opened under a parent with that parent for the workspace to file it under where it
 //! may, and the tasks opened before are registered a page at a time.
 use ::program::{Error, ExecCtx, invalid};
-use hierarchy::{Op, Parent, Registration};
+use hierarchy_contract::{Op, Parent, Registration};
 
 use crate::state::TASKS;
 use crate::{PageRequest, TaskId};
@@ -29,7 +29,7 @@ fn tell(ctx: &ExecCtx, resources: Vec<Registration>) {
     if resources.is_empty() {
         return;
     }
-    hierarchy::tell_the_workspace(ctx, &Op::Register { resources });
+    hierarchy_contract::tell_the_workspace(ctx, &Op::Register { resources });
 }
 
 pub(crate) fn register_opened(
@@ -49,7 +49,7 @@ pub(crate) fn register_existing(ctx: &ExecCtx, list: PageRequest) -> Result<(), 
         .collect::<Result<Vec<_>, Error>>()?;
     tell(ctx, resources);
     if walked.next.is_none() {
-        hierarchy::tell_the_workspace(ctx, &Op::RegistersAll);
+        hierarchy_contract::tell_the_workspace(ctx, &Op::RegistersAll);
     }
     ctx.set_return_data(abi::encode(&walked.next));
     Ok(())

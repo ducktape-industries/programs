@@ -1,30 +1,12 @@
 //! Every table secrets keeps: each owner's secrets, owned rows keyed by (owner, name), the offers
 //! made of them, which vault slot holds each value, and the asks with each one's open choice.
-use store::{Item, Kind, Map, Owned, Set};
+pub(crate) use secrets_contract::{
+    ASK_KEY, ASKS, ASKS_OF_SECRET, HELD, HELD_BY, HOLDERS, Key, Name, OFFERS_OF_SECRET,
+    OFFERS_TO_ACCOUNT, SECRETS, STORED, STORED_FOR,
+};
+use store::{Item, Set};
 
-use crate::{AccountNumber, AskRow, SecretRow, Stored};
-
-pub struct SecretOwned;
-
-impl Kind for SecretOwned {
-    const KIND: &'static str = "secrets.secret";
-}
-
-pub type Name = (AccountNumber, String);
-pub type Key = Vec<u8>;
-
-pub const SECRETS: Map<Name, Owned<SecretRow, SecretOwned>> = Map::new("s/");
-pub const OFFERS_OF_SECRET: Set<(AccountNumber, String, AccountNumber)> = Set::new("o/");
-pub const OFFERS_TO_ACCOUNT: Set<(AccountNumber, AccountNumber, String)> = Set::new("t/");
-pub const HELD: Map<Name, Key> = Map::new("h/");
-pub const HELD_BY: Set<(Key, AccountNumber, String)> = Set::new("b/");
-pub const HOLDERS: Set<Key> = Set::new("v/");
-pub const STORED: Map<Name, Stored> = Map::new("p/");
-pub const STORED_FOR: Set<(Key, AccountNumber, String)> = Set::new("q/");
-pub const ASKS: Map<(Key, u64), AskRow> = Map::new("a/");
-pub const ASK_KEY: Map<u64, Key> = Map::new("k/");
 pub const NEXT_ASK: Item<u64> = Item::new("n");
-pub const ASKS_OF_SECRET: Set<(AccountNumber, String, u64)> = Set::new("e/");
 pub const CHOSEN: Set<u64> = Set::new("c/");
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[

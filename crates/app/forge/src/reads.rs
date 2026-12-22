@@ -490,7 +490,7 @@ pub fn repo_cards(
 pub fn owned_repos(
     ctx: &QueryCtx,
     bounds: &Bounds,
-    owner: &ownership::Party,
+    owner: &ownership_contract::Party,
     listing: &Listing,
 ) -> Result<PageResponse<RepoCard>, Error> {
     crate::listing::owned(ctx, owner, listing)?.try_map(|name| repo_card(ctx, bounds, name))

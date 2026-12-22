@@ -1,75 +1,20 @@
 //! What fills a conversation's context now, in tokens: each frame since its last summary takes its
 //! share of the growth of the next measured call's prompt over the one before, split by size among
 //! the frames between them; a turn's own share is its output; harness's own measure closes it.
+pub(crate) use harness_contract::{
+    ContextKind, ContextReport, ContextShare, FrameShare, ToolShare,
+};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{Error, QueryCtx, Range};
 
 use crate::state::{FRAMES, THREADS};
+
 use crate::{Body, Context, Frame, Said};
 
 #[cfg(test)]
 mod tests;
-
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-)]
-pub enum ContextKind {
-    Summary,
-    Post,
-    Light,
-    Reply,
-    Thinking,
-    Call,
-    Result,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct ContextShare {
-    pub kind: ContextKind,
-    pub tokens: u64,
-    pub frames: u64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct ToolShare {
-    pub tool: String,
-    pub tokens: u64,
-    pub frames: u64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct FrameShare {
-    pub seq: u64,
-    pub kind: ContextKind,
-    pub tool: Option<String>,
-    pub tokens: u64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct ContextReport {
-    pub from: u64,
-    pub through: u64,
-    pub calls: u64,
-    pub measured: u64,
-    pub start: u64,
-    pub unsent: u64,
-    pub other: u64,
-    pub kinds: Vec<ContextShare>,
-    pub tools: Vec<ToolShare>,
-    pub largest: Vec<FrameShare>,
-}
 
 struct Piece {
     seq: u64,

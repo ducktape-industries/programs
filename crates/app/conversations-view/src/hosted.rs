@@ -1,10 +1,10 @@
-//! Rows the embedder supplies (`conversations::frame::ROWS`), one list by key, newest first: read
+//! Rows the embedder supplies (`conversations_contract::frame::ROWS`), one list by key, newest first: read
 //! a page at a time down to the time of the oldest root message held, and on a new revision read
 //! again from the top until a page reaches the newest place read, each row replaced in place.
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
 
-use conversations::frame::{Piece, ROWS, Row, Rows, RowsAsk};
+use conversations_contract::frame::{Piece, ROWS, Row, Rows, RowsAsk};
 use view::methods::{FrameAsk, FrameAsking};
 use view::prelude::*;
 
@@ -175,7 +175,7 @@ impl Conversation {
         };
         let asking = FrameAsking {
             kind: ROWS.to_owned(),
-            body: conversations::frame::encode(&ask),
+            body: conversations_contract::frame::encode(&ask),
         };
         self.hosted.asking = true;
         let list = self.hosted.list;
@@ -197,7 +197,7 @@ impl Conversation {
         if self.hosted.list != list {
             return;
         }
-        let rows = answered.and_then(|body| conversations::frame::decode::<Rows>(&body));
+        let rows = answered.and_then(|body| conversations_contract::frame::decode::<Rows>(&body));
         let current = self.hosted.rev == Some(rev);
         self.hosted.landed(asked, current, rows);
         cx.notify();

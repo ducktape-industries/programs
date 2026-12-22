@@ -1,41 +1,16 @@
 //! Hourly sums of reported model tokens, by agent and model and by an agent's conversations, kept
 //! as each usage record is saved and filled in from the records saved before them.
 use super::{EVENTS, RECORDS, UsageKind, UsageRecord};
+pub(crate) use harness_contract::{BY_MODEL, BY_THREAD, PROVIDERS, Summed, ThreadHour, UsageHour};
+
 use crate::{PageRequest, PageResponse, Usage};
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+
 use program::{Error, ExecCtx, QueryCtx};
+
 use scheduler_contract::Schedule as _;
-use store::{Item, Map};
+use store::Item;
 
 pub const HOUR: u64 = 3_600_000;
-
-#[derive(
-    Clone, Copy, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema,
-)]
-pub struct Summed {
-    pub usage: Usage,
-    pub calls: u64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct UsageHour {
-    pub hour: u64,
-    pub agent: u64,
-    pub model: String,
-    pub provider: Option<String>,
-    pub summed: Summed,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct ThreadHour {
-    pub hour: u64,
-    pub conversation: u64,
-    pub summed: Summed,
-}
-
-pub(crate) const BY_MODEL: Map<(u64, u64, String), Summed> = Map::new("usage-hour/");
-pub(crate) const BY_THREAD: Map<(u64, u64, u64), Summed> = Map::new("usage-thread-hour/");
-pub(crate) const PROVIDERS: Map<String, String> = Map::new("usage-provider/");
 pub(crate) const SINCE: Item<u64> = Item::new("usage-hours-since");
 pub(crate) const FILLED: Item<Vec<u8>> = Item::new("usage-hours-filled");
 pub(crate) const FILL_DONE: Item<bool> = Item::new("usage-hours-done");

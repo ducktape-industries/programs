@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::ChannelInfo;
-use chat::Principal;
+use chat_contract::Principal;
 use view::prelude::*;
 
 use crate::Chat;
@@ -83,7 +83,7 @@ impl Chat {
     pub(crate) fn lines<'a>(&self, channels: &[&'a ChannelInfo]) -> Vec<Line<'a>> {
         enum Group<'a, 'f> {
             Room(&'a ChannelInfo),
-            Folder(&'f hierarchy::Folder, Vec<&'a ChannelInfo>),
+            Folder(&'f hierarchy_contract::Folder, Vec<&'a ChannelInfo>),
         }
         let mut filed = BTreeMap::new();
         let mut placed = Vec::new();
@@ -227,7 +227,7 @@ impl Chat {
         let (Some(mine), Some(account)) = (self.my_account(), peer.account()) else {
             return;
         };
-        let room = chat::direct_channel_id(mine, account, names.afar(account));
+        let room = chat_contract::direct_channel_id(mine, account, names.afar(account));
         self.dm_pick = None;
         self.choose(room, cx);
     }
@@ -277,9 +277,9 @@ impl Chat {
             .ready()?
             .iter()
             .map(|info| info.channel.id.as_str())
-            .filter(|room| !chat::is_direct(room))
+            .filter(|room| !chat_contract::is_direct(room))
             .collect();
-        if chat::is_direct(id) {
+        if chat_contract::is_direct(id) {
             return None;
         }
         let place = channels.partition_point(|room| *room < id);

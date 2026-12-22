@@ -1,20 +1,22 @@
 //! Which sealed conversations each account sits in as its one account leaf, and the MLS key each
 //! leaf stands on: kept as a commit changes a group's leaves, so a device that moves its account's
 //! leaves to a new key asks for the ones left, and the key kept before identity goes with its last.
+use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Range, invalid};
+pub(crate) use conversations_contract::SEATS;
 use std::collections::BTreeSet;
 
-use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Range, invalid};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+
 use mls_groups::{Asked, GROUPS, Group, Registry};
-use store::{Item, Map, Set};
+
+use store::{Item, Map};
 
 use crate::legacy::{ACCOUNT_KEYS, ACCOUNT_UPLOADS};
+use crate::state::RootKey;
+
 use crate::{AccountNumber, AccountSeat, Resource};
 
-type RootKey = String;
 type Seat = (ProgramId, AccountNumber, [u8; 32]);
-
-pub const SEATS: Set<(ProgramId, AccountNumber, [u8; 32], RootKey)> = Set::new("account-seat/");
 pub const INDEXING: Item<Indexing> = Item::new("account-seats-indexing");
 pub const DOORS: Map<RootKey, (u64, Vec<u8>)> = Map::new("mls-door/");
 

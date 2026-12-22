@@ -47,7 +47,7 @@ impl Conversation {
         let close = cx.listener(|_, _: &ClickEvent, _, cx| {
             cx.host()
                 .notify::<view::methods::FrameTell>(view::methods::FrameAsking {
-                    kind: conversations::frame::CLOSE.into(),
+                    kind: conversations_contract::frame::CLOSE.into(),
                     body: Vec::new(),
                 });
         });

@@ -1,5 +1,5 @@
 //! The view's words: the route that opens a request, its link, and how its parts are named.
-use approvals::Answered;
+use approvals_contract::Answered;
 use view::design::Tone;
 use view::schema::Unread;
 
@@ -201,7 +201,7 @@ pub fn approve_after(stands: Option<Stands>) -> &'static str {
     match stands {
         Some(Stands::Refused) => TRY_AGAIN,
         Some(Stands::Unrecorded) => RECORD,
-        Some(Stands::NeedsPress | Stands::Unknown) | None => approvals::APPROVE,
+        Some(Stands::NeedsPress | Stands::Unknown) | None => approvals_contract::APPROVE,
     }
 }
 

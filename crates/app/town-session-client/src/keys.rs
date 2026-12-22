@@ -1,6 +1,6 @@
 //! Physical key intent only, extracted from Town's held-input controller.
 //! No floating-point movement, local coordinates, time or transport authority.
-use town::{Facing, Intent, Vector};
+use town_contract::{Facing, Intent, Vector};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Key {

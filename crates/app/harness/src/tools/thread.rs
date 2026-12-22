@@ -256,9 +256,9 @@ impl Tool for Work {
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: WorkArgs) -> Result<Run, Error> {
         let resource = match (args.channel, args.resource) {
-            (Some(channel), None) => chat::room(&channel),
+            (Some(channel), None) => chat_contract::room(&channel),
             (None, Some(named)) => {
-                ::conversations::Resource::new(&named.program, &named.kind, &named.id)
+                ::conversations_contract::Resource::new(&named.program, &named.kind, &named.id)
             }
             _ => {
                 return Err(invalid(
@@ -268,7 +268,7 @@ impl Tool for Work {
         };
         let work = Op::OpenWork {
             thread: seat.thread,
-            place: Place::of(::conversations::Address::of(resource), args.root),
+            place: Place::of(::conversations_contract::Address::of(resource), args.root),
             handoff: args.handoff,
         };
         Ok(write(ctx.env().program.clone(), abi::encode(&work)))

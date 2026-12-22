@@ -12,9 +12,13 @@ license.workspace = true
 abi = { workspace = true }
 borsh = { workspace = true }
 error = { path = "../../sdk/error" }
-files = { path = "../../app/files" }
+files-contract = { path = "../../app/files/contract" }
 files-sealed = { path = "../../sdk/files-sealed" }
-identity = { path = "../../system/identity" }
+identity-contract = { path = "../../system/identity/contract" }
 mls-view = { path = "../../sdk/mls-view" }
 program = { path = "../../sdk/program" }
 sha2 = { workspace = true }
+
+[dev-dependencies]
+files = { path = "../../app/files" }
+identity = { path = "../../system/identity" }

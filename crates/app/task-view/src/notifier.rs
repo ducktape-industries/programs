@@ -3,7 +3,7 @@
 //! `notify.items_of`, the task each asked address belongs to.
 use std::collections::{BTreeMap, BTreeSet};
 
-use ::task::tables::{COUNTS, TASKS};
+use ::task_contract::tables::{COUNTS, TASKS};
 use view::Notifier;
 use view::methods::{
     AnswerItemsOf, AnswerTitles, Change, ItemsOfAnswer, TitleAsked, TitleAsks, WatchItemsOfAsks,
@@ -55,9 +55,11 @@ impl Notifier for TaskTitles {
             Err(refused) => log_refused(cx, "the list asks", &refused),
         })
         .detach();
-        cx.follow_reads::<::task::Task>(&[&TASKS, &COUNTS], |titles, change, cx| match change {
-            Ok(change) => titles.task_moved(change, cx),
-            Err(refused) => log_refused(cx, "task's changes", &refused),
+        cx.follow_reads::<::task_contract::Contract>(&[&TASKS, &COUNTS], |titles, change, cx| {
+            match change {
+                Ok(change) => titles.task_moved(change, cx),
+                Err(refused) => log_refused(cx, "task's changes", &refused),
+            }
         })
         .detach();
         Self::default()
@@ -178,7 +180,7 @@ async fn titles_of(host: &Host, items: BTreeSet<String>) -> Result<Read, Refused
             read.untitled.push(item.clone());
             continue;
         };
-        let row = match host.query(::task::ask::Task { task }).await {
+        let row = match host.query(::task_contract::ask::Task { task }).await {
             Ok(row) => row,
             Err(error) => return Err(Refused { items, error }),
         };

@@ -9,13 +9,13 @@ use crate::select::summary_of;
 use crate::ui::components::{badge, button, empty_state, heading, id, quiet, short_hex, waiting};
 use crate::ui::{diff, fact, refused};
 use crate::words;
-use forge::{CommitInfo, Query};
+use forge_contract::{CommitInfo, Query};
 use view::design::Ladder;
 
 pub(crate) fn query(
     forge: &Forge,
-    from: forge::Revision,
-    exclude: Option<forge::Revision>,
+    from: forge_contract::Revision,
+    exclude: Option<forge_contract::Revision>,
 ) -> Query {
     Query::Log {
         repo: forge.repo_name(),

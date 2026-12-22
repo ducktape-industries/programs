@@ -254,8 +254,8 @@ pub(crate) async fn request(ctx: Ctx, asking: Asking) -> Result<(), Error> {
         "{name} at {host} asks to act on this network as {whom}. Approve it only if the page that sent you here shows confirm code {confirm}."
     );
     let approvals = ctx.env().role(abi::role::APPROVALS)?.clone();
-    let ask = approvals::Op::Ask {
-        target: approvals::Target::Op {
+    let ask = approvals_contract::Op::Ask {
+        target: approvals_contract::Target::Op {
             program: own(&ctx),
             payload: abi::encode(&Op::Approve { id }),
         },
@@ -305,7 +305,7 @@ async fn taken_back(
         )));
     }
     let approvals = ctx.env().role(abi::role::APPROVALS)?.clone();
-    let withdraw = approvals::Op::Withdraw { n: row.approval };
+    let withdraw = approvals_contract::Op::Withdraw { n: row.approval };
     ctx.call_raw(approvals, abi::encode(&withdraw)).await?;
     Ok(id)
 }

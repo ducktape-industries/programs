@@ -22,10 +22,10 @@ impl Program for Actions {
     }
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
-        let watch = forge::Op::Watch {
+        let watch = forge_contract::Op::Watch {
             deliver: crate::watching(),
         };
-        ctx.emit(forge::PROGRAM, &watch, Wanted::None);
+        ctx.emit(forge_contract::PROGRAM, &watch, Wanted::None);
         Ok(())
     }
 

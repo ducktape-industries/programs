@@ -36,7 +36,7 @@ pub(crate) enum Piece {
 }
 
 impl Custom {
-    pub(crate) fn new(emojis: Vec<conversations::Emoji>) -> Self {
+    pub(crate) fn new(emojis: Vec<conversations_contract::Emoji>) -> Self {
         let pictures = emojis
             .into_iter()
             .map(|emoji| (emoji.name, view::pictures::blob_get_id(&emoji.image)))
@@ -411,11 +411,12 @@ impl Conversation {
                     "the host held no blob for the picture".into(),
                 ));
             };
-            let op = conversations::Op::AddEmoji {
+            let op = conversations_contract::Op::AddEmoji {
                 name,
-                image: chat::BlobId::Sha256(digest),
+                image: chat_contract::BlobId::Sha256(digest),
             };
-            host.ask::<Submit<::conversations::Conversations>>(op).await
+            host.ask::<Submit<::conversations_contract::Contract>>(op)
+                .await
         };
         cx.land(add, |chat, result, cx| {
             match design::failure(&result) {

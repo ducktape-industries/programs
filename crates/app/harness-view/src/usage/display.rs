@@ -5,7 +5,7 @@ use crate::read::{Detail, Roster};
 use crate::ui::{caption, panel, waiting};
 use crate::words::conversation_label;
 use crate::{Agents, Screen};
-use harness::{UsageCause, UsageFacet, UsageKind, UsageRecord, UsageStat, UsageStatRow};
+use harness_contract::{UsageCause, UsageFacet, UsageKind, UsageRecord, UsageStat, UsageStatRow};
 use view::design::{Ladder, Orientation, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful};
@@ -87,7 +87,7 @@ fn cache_hit(stat: &UsageStat) -> (u64, u64) {
     )
 }
 
-fn quantile(timing: &harness::Timing, per_mille: u64) -> String {
+fn quantile(timing: &harness_contract::Timing, per_mille: u64) -> String {
     timing.quantile(per_mille).map_or_else(|| "–".into(), took)
 }
 

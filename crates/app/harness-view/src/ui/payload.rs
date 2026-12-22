@@ -7,19 +7,18 @@ pub(crate) struct Opened {
     key: String,
     title: String,
     raw: String,
-    pub(crate) read: Option<harness::BlobId>,
+    pub(crate) read: Option<harness_contract::BlobId>,
     failed: bool,
     raw_open: bool,
 }
 
 impl Opened {
-    pub(crate) fn frame(frame: &harness::Frame) -> Opened {
+    pub(crate) fn frame(frame: &harness_contract::Frame) -> Opened {
         let (read, failed) = match &frame.body {
-            harness::Body::Read { blob, .. } => (Some(*blob), false),
-            harness::Body::Result { failed, .. } | harness::Body::Arrived { failed, .. } => {
-                (None, *failed)
-            }
-            harness::Body::Refused { .. } => (None, true),
+            harness_contract::Body::Read { blob, .. } => (Some(*blob), false),
+            harness_contract::Body::Result { failed, .. }
+            | harness_contract::Body::Arrived { failed, .. } => (None, *failed),
+            harness_contract::Body::Refused { .. } => (None, true),
             _ => (None, false),
         };
         Opened {
@@ -35,7 +34,7 @@ impl Opened {
 
 pub(super) enum Raw<'a> {
     Text(&'a str),
-    Read(&'a str, harness::BlobId),
+    Read(&'a str, harness_contract::BlobId),
 }
 
 pub(super) fn row(

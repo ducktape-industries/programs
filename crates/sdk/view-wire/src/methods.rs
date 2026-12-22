@@ -14,7 +14,7 @@
 //! codec the program abi is written in, so a program's own request rides a
 //! method with no second encoding around it. The rule is held by types, not
 //! by review: [`Method`] is sealed, so a view cannot declare a kind or pick a
-//! codec, and [`Program`]'s bounds are borsh, so a program that speaks
+//! codec, and [`Interface`]'s bounds are borsh, so a program that speaks
 //! anything else does not have a method.
 //!
 //! ABSENT is `None`, never a refusal: a method whose thing may not exist replies `Option`, and a refusal means the ask itself failed.
@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::WidgetCommand;
 pub use describe::{Description, Field, Value};
-pub use program::Program;
+pub use program::{Interface, Program};
 
 pub mod catalog;
 mod perf;
@@ -119,8 +119,8 @@ pub const RETIRED: &[&str] = &[OpModelSeal::KIND];
 
 // ---------- the node ----------
 
-// A node method is addressed to a [`Program`]: the program crate's own
-// impl, on the type that is its `program::Program` (`Query<chat::Chat>`).
+// A node method is addressed to an [`Interface`]: the impl in the program's
+// contract crate, on its `Contract` (`Query<chat_contract::Contract>`).
 
 /// The envelope of a node method: the program addressed and the bytes it
 /// gets, which the host signs into a frame without reading.
@@ -142,8 +142,8 @@ fn decode_call<T: BorshDeserialize>(bytes: &[u8], target: &str) -> Result<T, Str
 
 /// `program.query`: one query to `P`, answered with the bytes it `Respond`ed.
 pub struct Query<P>(std::marker::PhantomData<P>);
-impl<P: program::Interface> sealed::Sealed for Query<P> {}
-impl<P: program::Interface> Method for Query<P> {
+impl<P: Interface> sealed::Sealed for Query<P> {}
+impl<P: Interface> Method for Query<P> {
     const KIND: &'static str = "program.query";
     const TARGET: Option<&'static str> = Some(P::NAME);
     type Request = P::Query;
@@ -314,8 +314,8 @@ mod bulk_fill_tests {
     }
 }
 
-impl<P: Program> sealed::Sealed for Submit<P> {}
-impl<P: Program> Method for Submit<P> {
+impl<P: Interface> sealed::Sealed for Submit<P> {}
+impl<P: Interface> Method for Submit<P> {
     const KIND: &'static str = "op.submit";
     const TARGET: Option<&'static str> = Some(P::NAME);
     type Request = P::Op;
@@ -356,7 +356,7 @@ impl Change {
     /// answered partly from another program's tables is touched by that
     /// program's blocks too. A query whose program declares nothing for it
     /// is touched by every block.
-    pub fn touches<P: Program, Q: program::Reads + ?Sized>(&self, query: &Q) -> bool {
+    pub fn touches<P: Interface, Q: program::Reads + ?Sized>(&self, query: &Q) -> bool {
         query.touched_by(P::NAME, &self.keys)
     }
 }
@@ -369,8 +369,8 @@ impl Change {
 // back in front: it follows the node only for a view on screen (a notifier:
 // always) of an app in front.
 pub struct Changes<P>(std::marker::PhantomData<P>);
-impl<P: Program> sealed::Sealed for Changes<P> {}
-impl<P: Program> Method for Changes<P> {
+impl<P: Interface> sealed::Sealed for Changes<P> {}
+impl<P: Interface> Method for Changes<P> {
     const KIND: &'static str = "program.changes";
     const TARGET: Option<&'static str> = Some(P::NAME);
     type Request = ();
@@ -462,8 +462,8 @@ impl Method for NamedChanges {
 
 /// `program.watch`: a standing query to `P`, one item per answer the node pushes, `None` to read it again.
 pub struct Watch<P>(std::marker::PhantomData<P>);
-impl<P: program::Interface> sealed::Sealed for Watch<P> {}
-impl<P: program::Interface> Method for Watch<P> {
+impl<P: Interface> sealed::Sealed for Watch<P> {}
+impl<P: Interface> Method for Watch<P> {
     const KIND: &'static str = "program.watch";
     const TARGET: Option<&'static str> = Some(P::NAME);
     type Request = P::Query;

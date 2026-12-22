@@ -9,3 +9,4 @@ program = { path = "../../../sdk/program" }
 abi = { workspace = true }
 borsh = { workspace = true }
 store = { path = "../../../sdk/store" }
+describe = { path = "../../../sdk/describe" }

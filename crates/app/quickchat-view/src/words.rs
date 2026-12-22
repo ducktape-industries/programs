@@ -19,8 +19,10 @@ pub const IN_DOUBT: &str =
     "Sent, but no answer came back. Send again to check: it won't open a second quickchat.";
 
 pub fn route_of(route: &str) -> Option<u64> {
-    let taken =
-        view::wire::manifest::Taken::of_taken(route.trim_matches('/'), quickchat::QUICKCHAT)?;
+    let taken = view::wire::manifest::Taken::of_taken(
+        route.trim_matches('/'),
+        quickchat_contract::QUICKCHAT,
+    )?;
     taken.id.parse().ok()
 }
 

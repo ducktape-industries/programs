@@ -14,7 +14,7 @@ use crate::ui::changes::state_chip;
 use crate::ui::components::{badge, button, heading, id, path_text, quiet, short_hex, waiting};
 use crate::ui::{PAGE_X, TAB_BAR_H, commits, diff, dock, pending, staged};
 use crate::words;
-use forge::{Change, ChangeState, FileDiff, Query, Reply, Verdict};
+use forge_contract::{Change, ChangeState, FileDiff, Query, Reply, Verdict};
 use view::design::Ladder;
 
 const FILE_LIST_W: Pixels = px(240.);

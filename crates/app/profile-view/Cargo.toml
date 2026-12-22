@@ -10,13 +10,18 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 abi.workspace = true
-blobs = { path = "../../system/blobs" }
+blobs-contract = { path = "../../system/blobs/contract" }
 ducklink = { path = "../../sdk/ducklink" }
-ownership = { path = "../../system/ownership" }
-profile = { path = "../profile" }
+ownership-contract = { path = "../../system/ownership/contract" }
+profile-contract = { path = "../profile/contract" }
 serde.workspace = true
 view = { path = "../../sdk/view" }
 
 [package.metadata.ducktape]
 ships = true
 rides = "profile"
+
+[dev-dependencies]
+blobs = { path = "../../system/blobs" }
+ownership = { path = "../../system/ownership" }
+profile = { path = "../profile" }

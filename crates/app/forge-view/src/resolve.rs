@@ -12,7 +12,7 @@ use crate::Forge;
 use crate::api::Ask;
 use crate::blob::Lines;
 use crate::editor::{Definition, Found, Pointed, definitions};
-use forge::{EntryKind, Query, Reply, TreeInfo};
+use forge_contract::{EntryKind, Query, Reply, TreeInfo};
 use symbols::Item;
 
 /// A name a file's `use` brings in: what it is called here, its own name and the module path before it.

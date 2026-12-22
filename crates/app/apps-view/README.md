@@ -11,7 +11,7 @@ first asks the host to put their code, as the catalog offered it, from the node'
 
 - not after founding, where nobody holds the name and it has no namespace: programs refuses a new
   id that names no owner, by vote too;
-- by the reader's account, as programs `ScheduleOverIn` 60 blocks out (`programs::NOTICE`), where
+- by the reader's account, as programs `ScheduleOverIn` 60 blocks out (`programs_contract::NOTICE`), where
   the app fills no role and the reader holds its name, or the namespace a new name falls under, or
   nobody holds that namespace, so the reader's change claims it (programs `Owner`, then `Namespace`; a
   group holder is asked of ownership `InGroup`, a key holder of identity `OfKey`);

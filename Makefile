@@ -13,14 +13,16 @@ crates_with = $(sort $(notdir $(patsubst %/Cargo.toml,%,$(shell grep -l '$1' cra
 # extension with node code (crates/halo-extension-<name>/halo) its `halo_call` too) and describe/
 # (`<name>-describe`: its `ducktape.describe` module). A program whose ops can take something away
 # holds a third, warning/ (`<name>-warning`: its `ducktape.warning` module). The program crate
-# itself builds one shape, a library, which other programs, views and founding link as it is;
-# founding's build script reads the same list and refuses a program crate whose wasm crates are
-# missing or misnamed.
+# itself builds one shape, a library its wasm crates and founding link. Whatever only speaks to a
+# program links its contract crate (CONTRACTS). founding's build script reads the same list and
+# refuses a program whose wasm crates or contract are missing or misnamed, and any other crate that
+# links its code.
 PROGRAM_ENTRIES := $(wildcard crates/system/*/program/Cargo.toml crates/app/*/program/Cargo.toml crates/halo-extension-*/chain/program/Cargo.toml)
 program_names = $(foreach m,$(patsubst %/,%,$(dir $(patsubst %/Cargo.toml,%,$1))),$(if $(filter crates/halo-extension-%,$m),$(patsubst crates/halo-extension-%/chain,%,$m),$(notdir $m)))
 ALL_PROGRAMS := $(sort $(call program_names,$(PROGRAM_ENTRIES)))
 PROGRAMS := $(ALL_PROGRAMS)
 WARNED_PROGRAMS := $(sort $(call program_names,$(wildcard $(PROGRAM_ENTRIES:/program/Cargo.toml=/warning/Cargo.toml))))
+CONTRACTS := $(sort $(shell sed -n 's/^name = "\(.*\)"$$/\1/p' crates/system/*/contract/Cargo.toml crates/app/*/contract/Cargo.toml crates/halo-extension-*/contract/Cargo.toml))
 # A program whose wasm supplies getrandom's custom backends says `host_random = true` in its
 # program crate, as a view does in its own.
 HOST_RANDOM_PROGRAMS := $(sort $(call program_names,$(shell grep -l '^host_random = true' $(PROGRAM_ENTRIES))))
@@ -39,11 +41,9 @@ VIEWS := $(SHIPPING_VIEWS)
 
 # What a wasm32 view may link. A crate a view links must never reach the
 # signing/identity graph (blst does not build for wasm32, and a view has no
-# business holding keys). Every program crate is here, since a view may read
-# any program's contract: `programs`'s signing deps are dev-only, and `-e
-# normal` below is what says so. A program crate is a plain library, which a
-# plain `-p` build below checks.
-VIEW_LINKABLE := ducklink program view-wire view design store policy-view markdown settings-view $(PROGRAMS)
+# business holding keys). Every contract crate is here, since a view may speak
+# to any program.
+VIEW_LINKABLE := ducklink program view-wire view design store policy-view markdown settings-view $(CONTRACTS)
 VIEW_FORBIDDEN := blst commonware-cryptography wasm-bindgen js-sys web-sys
 
 # Cargo uses this directory for both workspaces.
@@ -140,7 +140,7 @@ wasm-why:
 	@$(if $(filter $V,$(HOST_RANDOM)),$(HOST_RANDOM_CARGO),$(WASM_CARGO)) --target-dir $(BUILD_TARGET) --profile why -p $V
 	twiggy top -n 25 $(BUILD_TARGET)/wasm32-unknown-unknown/why/$(subst -,_,$V).wasm
 
-## scaffolds crates/app/NAME in valset's shape, with its program/ and describe/
+## scaffolds crates/app/NAME in valset's shape, with its contract/, program/ and describe/
 ## crates, and adds its line to founding's Cargo.toml; every list finds it by its
 ## folder. `make dev P=NAME` must pass on it.
 new-program:

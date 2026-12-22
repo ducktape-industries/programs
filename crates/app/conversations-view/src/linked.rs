@@ -3,7 +3,7 @@
 //! the links each open thread's messages write, whose unfinished ones its foot lists.
 use std::collections::BTreeSet;
 
-use harness::BoundConversation;
+use harness_contract::BoundConversation;
 use view::Live;
 use view::labels::Standings;
 use view::prelude::*;
@@ -30,7 +30,7 @@ pub(crate) struct Walked<T> {
 }
 
 impl<T> Walked<T> {
-    fn of(page: chat::PageResponse<T>) -> Self {
+    fn of(page: chat_contract::PageResponse<T>) -> Self {
         Walked {
             items: page.items,
             more: page.next.is_some(),
@@ -108,14 +108,14 @@ impl Conversation {
             .collect()
     }
 
-    fn thread_links_ask(&self, root: u64) -> Option<conversations::ask::ThreadLinks> {
+    fn thread_links_ask(&self, root: u64) -> Option<conversations_contract::ask::ThreadLinks> {
         let room = self.room.as_ref()?;
         let thread = room.threads.get(&root)?;
         let sealed = self.sealed(&room.id);
         let limit = thread.links.limit.unwrap_or(self.screenful() as u64);
-        (!sealed).then(|| conversations::ask::ThreadLinks {
+        (!sealed).then(|| conversations_contract::ask::ThreadLinks {
             at: place::in_thread(&room.id, Some(root)),
-            page: chat::PageRequest::first(limit),
+            page: chat_contract::PageRequest::first(limit),
         })
     }
 
@@ -166,11 +166,11 @@ impl Conversation {
         }
     }
 
-    fn there_ask(&self) -> Option<harness::ask::StandingAt> {
+    fn there_ask(&self) -> Option<harness_contract::ask::StandingAt> {
         let limit = self.linked.there_limit.unwrap_or(self.screenful() as u64);
-        (!self.linked.asked.is_empty()).then(|| harness::ask::StandingAt {
+        (!self.linked.asked.is_empty()).then(|| harness_contract::ask::StandingAt {
             links: self.linked.asked.clone(),
-            page: harness::PageRequest::first(limit),
+            page: harness_contract::PageRequest::first(limit),
         })
     }
 
@@ -232,7 +232,7 @@ impl Conversation {
 
     fn follow_linked_turns(&mut self, cx: &mut Context<Self>) {
         let working: Vec<u64> = (self.there())
-            .filter(|(_, row)| row.asking != harness::Asking::Idle)
+            .filter(|(_, row)| row.asking != harness_contract::Asking::Idle)
             .map(|(_, row)| row.conversation)
             .collect();
         working_view::follow(self, |chat| &mut chat.linked.turns, working, cx);
@@ -252,7 +252,7 @@ impl Conversation {
     fn line(&self, stood: &Stood) -> Line {
         let mut names = Names {
             account: &mut |account| {
-                crate::ui::answering::name(self, &chat::Principal::Account(account))
+                crate::ui::answering::name(self, &chat_contract::Principal::Account(account))
             },
             place: &|channel| self.waited_place(channel),
         };
@@ -329,7 +329,7 @@ fn waited_at(channel: &str) -> Option<String> {
     if channel.starts_with('/') {
         return Some(channel.to_owned());
     }
-    let a_direct_room = chat::dm_peers(channel).is_some();
-    let room = conversations::Address::of(chat::room(channel));
+    let a_direct_room = chat_contract::dm_peers(channel).is_some();
+    let room = conversations_contract::Address::of(chat_contract::room(channel));
     (!a_direct_room).then(|| place::of_address(&room))
 }

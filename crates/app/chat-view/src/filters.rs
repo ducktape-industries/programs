@@ -1,5 +1,5 @@
 //! A room's tag filters, its `filters` meta: a chip per tag over the room, the chosen one handed to
-//! conversations-view (`conversations::frame::Given::tag`), which shows only the posts carrying it.
+//! conversations-view (`conversations_contract::frame::Given::tag`), which shows only the posts carrying it.
 use view::prelude::*;
 
 use crate::Chat;

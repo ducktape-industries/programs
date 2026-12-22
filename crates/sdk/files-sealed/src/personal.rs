@@ -1,7 +1,7 @@
 //! A folder key proves continuity across rotations without publishing the key or signing with
 //! an account secret. Clients keep the candidate until the corresponding state is confirmed.
 use error::Error;
-use files::delivery::{Admission, FolderKey, Personal, REKEY, Rotation, State};
+use files_contract::delivery::{Admission, FolderKey, Personal, REKEY, Rotation, State};
 use hkdf::Hkdf;
 use mldsa::SigningKey;
 use rand_core::CryptoRng;

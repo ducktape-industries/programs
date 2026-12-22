@@ -1,7 +1,7 @@
 //! A bare link, or one in a row the embedder supplies, reads as the label its program gives it
 //! (`view::labels`), and what a bare link holds is read once (`link.read`) while it is shown.
 use crate::Conversation;
-use conversations::{Block, Mark};
+use conversations_contract::{Block, Mark};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use view::Task;

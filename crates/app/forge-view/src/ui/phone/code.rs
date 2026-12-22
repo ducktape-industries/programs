@@ -20,7 +20,7 @@ use super::tabs;
 use crate::Forge;
 use crate::id;
 use crate::words::{self, path_text, ref_label};
-use forge::{BlobView, Content, Query, Reply};
+use forge_contract::{BlobView, Content, Query, Reply};
 use markdown::phone as document;
 
 pub(super) fn render(
@@ -128,11 +128,11 @@ fn file_page(
     let folder = if dir.is_empty() { repo.as_str() } else { dir };
     let caption = format!("{folder} · {}", ref_label(&forge.head_name()));
     let route = forge.blob_route(path);
-    let segments: Vec<&str> = forge::repo_segments(&repo)
+    let segments: Vec<&str> = forge_contract::repo_segments(&repo)
         .into_iter()
         .chain(route.iter().map(String::as_str))
         .collect();
-    let link = forge.link(forge::PROGRAM, &segments);
+    let link = forge.link(forge_contract::PROGRAM, &segments);
     design::page(key, name.to_owned(), nav, ladder, theme)
         .caption(caption)
         .trailing(parts::copy_button(

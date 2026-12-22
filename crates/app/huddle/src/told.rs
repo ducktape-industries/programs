@@ -2,17 +2,16 @@
 //! one object for each call and asked account, withdrawn as the ask ends. An ask no one can be
 //! told of is refused; whom it reaches later, and its end, stand whatever the role answers.
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Reply, unexpected_reply};
+pub use huddle_contract::told::*;
+
 use borsh::BorshSerialize;
-use conversations::{Hooks, Label, Tags};
+use conversations_contract::{Hooks, Label, Tags};
+
 use notifications_contract::{Actor, Noted, Object, Reason, Report, Source, Strength};
 
 use crate::state::{ASKS, CALLS};
-use crate::{Asking, Query};
 
-pub const ASK: &str = "ask";
-pub const RING: &str = "ring";
-pub const KNOCK: &str = "knock";
-pub const LET_IN: &str = "in";
+use crate::{Asking, Query};
 
 const ACCOUNT_AFTER: char = ':';
 
@@ -132,8 +131,8 @@ pub(crate) fn hooks() -> Hooks {
 }
 
 pub(crate) fn discuss(ctx: &ExecCtx) {
-    let register = conversations::Op::Register { hooks: hooks() };
-    ctx.emit(conversations::PROGRAM, &register, Reply::None);
+    let register = conversations_contract::Op::Register { hooks: hooks() };
+    ctx.emit(conversations_contract::PROGRAM, &register, Reply::None);
 }
 
 pub(crate) fn label(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Label>, Error> {

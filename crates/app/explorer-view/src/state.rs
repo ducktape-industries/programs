@@ -132,7 +132,7 @@ pub(crate) fn hash_of(text: &str) -> Option<[u8; 32]> {
 /// rows were written above the ones it holds that it has not read
 /// (`Explorer::reread_first`).
 pub(crate) struct Listing {
-    pub(crate) rows: Paged<activity::Frame, Explorer>,
+    pub(crate) rows: Paged<activity_contract::Frame, Explorer>,
     /// a write landed rows above those held, and the listing, read on past
     /// its first page, was not read again for it: its list offers the
     /// newest and shows no total
@@ -146,11 +146,11 @@ impl Listing {
     /// The listing `ask` reads a page of; its first page is asked now.
     pub(crate) fn new<F>(
         ask: impl Fn(Option<Vec<u8>>) -> F + 'static,
-        at: impl Fn(&mut Explorer) -> Option<&mut Paged<activity::Frame, Explorer>> + 'static,
+        at: impl Fn(&mut Explorer) -> Option<&mut Paged<activity_contract::Frame, Explorer>> + 'static,
         cx: &mut Context<Explorer>,
     ) -> Listing
     where
-        F: Future<Output = Result<Page<activity::Frame>, Error>> + 'static,
+        F: Future<Output = Result<Page<activity_contract::Frame>, Error>> + 'static,
     {
         Listing {
             rows: Paged::new(ask, at, cx),
@@ -166,7 +166,9 @@ impl Listing {
     }
 }
 
-pub(crate) fn acted_listing(view: &mut Explorer) -> Option<&mut Paged<activity::Frame, Explorer>> {
+pub(crate) fn acted_listing(
+    view: &mut Explorer,
+) -> Option<&mut Paged<activity_contract::Frame, Explorer>> {
     view.acted.as_mut().map(|(_, listing)| &mut listing.rows)
 }
 
@@ -186,15 +188,15 @@ pub(crate) fn landed(listing: Option<&Listing>) -> Result<&Listing, Option<Error
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Accounts {
     #[serde(with = "borsh_bytes")]
-    pub list: Vec<identity::Account>,
+    pub list: Vec<identity_contract::Account>,
     #[serde(default, with = "borsh_bytes")]
-    pub hidden: Vec<identity::Account>,
+    pub hidden: Vec<identity_contract::Account>,
 }
 
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Used {
     #[serde(with = "borsh_bytes")]
-    pub list: Vec<activity::Used>,
+    pub list: Vec<activity_contract::Used>,
 }
 
 /// What the programs role runs, lists and will change, and who may change it,
@@ -202,12 +204,12 @@ pub struct Used {
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Network {
     #[serde(with = "borsh_bytes")]
-    pub programs: Vec<programs::Entry>,
+    pub programs: Vec<programs_contract::Entry>,
     /// the view-only entries: a name and its view's code, no program behind it
     #[serde(with = "borsh_bytes")]
-    pub views: Vec<programs::View>,
+    pub views: Vec<programs_contract::View>,
     #[serde(with = "borsh_bytes")]
-    pub changes: Vec<programs::Pending>,
+    pub changes: Vec<programs_contract::Pending>,
     /// the programs the kernel tells of every frame
     pub hooks: Vec<String>,
     /// the programs bound to the roles the kernel calls
@@ -215,7 +217,7 @@ pub struct Network {
     pub roles: Option<abi::Roles>,
     // what each running program's code says it was built from
     #[serde(default, with = "borsh_bytes")]
-    pub sources: Vec<programs::Built>,
+    pub sources: Vec<programs_contract::Built>,
 }
 
 impl Note {
@@ -445,7 +447,7 @@ impl Explorer {
     }
 
     /// Every account identity listed, or none yet.
-    pub(crate) fn account_list(&self) -> &[identity::Account] {
+    pub(crate) fn account_list(&self) -> &[identity_contract::Account] {
         self.accounts
             .ready()
             .map_or(&[][..], |accounts| accounts.list.as_slice())
@@ -454,7 +456,7 @@ impl Explorer {
     // The picture on `account`'s card, once read.
     pub(crate) fn picture(
         &self,
-        account: &identity::Account,
+        account: &identity_contract::Account,
         cx: &mut Context<Explorer>,
     ) -> Option<std::sync::Arc<view::Image>> {
         let blob = account.card.avatar?;
@@ -462,7 +464,7 @@ impl Explorer {
         pictures.update(cx, |pictures, cx| pictures.get(&blob, cx))
     }
 
-    fn every_account(&self) -> impl Iterator<Item = &identity::Account> {
+    fn every_account(&self) -> impl Iterator<Item = &identity_contract::Account> {
         let hidden = self
             .accounts
             .ready()
@@ -470,7 +472,7 @@ impl Explorer {
         self.account_list().iter().chain(hidden)
     }
 
-    pub(crate) fn account(&self, number: u64) -> Option<&identity::Account> {
+    pub(crate) fn account(&self, number: u64) -> Option<&identity_contract::Account> {
         self.every_account()
             .find(|account| account.number == number)
     }
@@ -504,23 +506,23 @@ impl Explorer {
 
     // What `account` is, its manager named from the list: "User", "Agent ·
     // managed by Dev · suspended", "Program · forge" (identity's own wording,
-    // `identity::view::kind`, over `design::badge` and `design::note`).
-    pub(crate) fn kind_of(&self, account: &identity::Account) -> String {
-        identity::view::kind(&account.kind(), |manager| {
+    // `view::design::kind`, over `design::badge` and `design::note`).
+    pub(crate) fn kind_of(&self, account: &identity_contract::Account) -> String {
+        view::design::kind(&account.kind(), |manager| {
             self.account(manager)
                 .map(|manager| manager.card.name.clone())
         })
     }
 
     /// The account holding `key`, and which of its keys it is.
-    pub(crate) fn holder(&self, key: &[u8]) -> Option<(&identity::Account, usize)> {
+    pub(crate) fn holder(&self, key: &[u8]) -> Option<(&identity_contract::Account, usize)> {
         self.every_account().find_map(|account| {
             let at = account.keys().iter().position(|held| held.key == key)?;
             Some((account, at))
         })
     }
 
-    pub(crate) fn used_by(&self, number: u64) -> Option<Vec<&activity::Used>> {
+    pub(crate) fn used_by(&self, number: u64) -> Option<Vec<&activity_contract::Used>> {
         let used = self.used.ready()?;
         Some(
             used.list
@@ -565,7 +567,7 @@ impl Explorer {
     }
 
     /// Whether the programs role runs `program`.
-    pub(crate) fn runs(&self, program: &str) -> Option<&programs::Entry> {
+    pub(crate) fn runs(&self, program: &str) -> Option<&programs_contract::Entry> {
         self.network
             .ready()?
             .programs
@@ -574,7 +576,7 @@ impl Explorer {
     }
 
     /// Whether the programs role lists `name` as a view with no program.
-    pub(crate) fn lists(&self, name: &str) -> Option<&programs::View> {
+    pub(crate) fn lists(&self, name: &str) -> Option<&programs_contract::View> {
         self.network
             .ready()?
             .views

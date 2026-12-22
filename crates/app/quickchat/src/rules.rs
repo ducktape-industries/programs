@@ -2,16 +2,15 @@
 //! for both its peers and binds its agent, asking also titles it with its first message's first
 //! line and posts that message as the opener; naming it is its two peers', the opener's final.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized, wrong_state};
+pub(crate) use quickchat_contract::newest_first;
 
 use crate::discussed::{bind, follow, post_as};
+
 use crate::state::{MINE, NEXT, QUICKCHATS};
+
 use crate::{
     AccountNumber, PageRequest, PageResponse, QuickchatId, QuickchatRow, Stamp, Title, Titler,
 };
-
-pub(crate) fn newest_first(quickchat: QuickchatId) -> QuickchatId {
-    QuickchatId::MAX - quickchat
-}
 
 fn stored(ctx: &QueryCtx, id: QuickchatId) -> Result<QuickchatRow, Error> {
     QUICKCHATS
@@ -55,15 +54,15 @@ pub(crate) fn ask(
     ctx: &ExecCtx,
     agent: AccountNumber,
     message_id: String,
-    blocks: Vec<conversations::Block>,
+    blocks: Vec<conversations_contract::Block>,
 ) -> Result<QuickchatId, Error> {
     let id = open_titled(ctx, agent, titled_by_its_question(&blocks))?;
     post_as(ctx, id, ctx.sender_account()?, message_id, blocks);
     Ok(id)
 }
 
-fn titled_by_its_question(blocks: &[conversations::Block]) -> Option<Title> {
-    let said = conversations::plain_text(blocks);
+fn titled_by_its_question(blocks: &[conversations_contract::Block]) -> Option<Title> {
+    let said = conversations_contract::plain_text(blocks);
     let first_line = said.lines().map(str::trim).find(|line| !line.is_empty())?;
     Some(Title {
         text: first_line.to_owned(),

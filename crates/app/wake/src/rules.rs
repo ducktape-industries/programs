@@ -88,7 +88,7 @@ fn normalized(event: WaitFor) -> Result<WaitFor, Error> {
             reference: format!("refs/heads/{reference}"),
         },
         WaitFor::File { path } => WaitFor::File {
-            path: files::paths::join(&files::paths::segments(&path)?),
+            path: files_contract::paths::join(&files_contract::paths::segments(&path)?),
         },
         WaitFor::Status {
             repo,
@@ -248,14 +248,20 @@ fn ref_since(
     reference: &str,
     seen: Option<String>,
 ) -> Result<Option<String>, Error> {
-    let asked = forge::Query::RefNames {
+    let asked = forge_contract::Query::RefNames {
         repo: repo.to_owned(),
         prefix: reference.to_owned(),
         page: PageRequest::first(1),
     };
-    let found = match ctx.query(forge::PROGRAM, &asked)? {
-        forge::Reply::RefNames { page, .. } => page.items,
-        other => return Err(unexpected_reply(forge::PROGRAM, "RefNames", &other)),
+    let found = match ctx.query(forge_contract::PROGRAM, &asked)? {
+        forge_contract::Reply::RefNames { page, .. } => page.items,
+        other => {
+            return Err(unexpected_reply(
+                forge_contract::PROGRAM,
+                "RefNames",
+                &other,
+            ));
+        }
     };
     let now = found
         .into_iter()
@@ -271,18 +277,18 @@ fn change_since(
     (repo, n): (&str, u64),
     (source, read): (Option<String>, u64),
 ) -> Result<Option<String>, Error> {
-    let asked = forge::Query::Change {
+    let asked = forge_contract::Query::Change {
         repo: repo.to_owned(),
         n,
         page: PageRequest::first(1),
     };
-    let (newest, head) = match ctx.query(forge::PROGRAM, &asked)? {
-        forge::Reply::Change {
+    let (newest, head) = match ctx.query(forge_contract::PROGRAM, &asked)? {
+        forge_contract::Reply::Change {
             change,
             source_head,
             ..
         } => (change.review_count, source_head),
-        other => return Err(unexpected_reply(forge::PROGRAM, "Change", &other)),
+        other => return Err(unexpected_reply(forge_contract::PROGRAM, "Change", &other)),
     };
     if read > newest {
         return Err(invalid(format!(
@@ -302,26 +308,32 @@ fn change_since(
     Ok(None)
 }
 
-fn review_of(ctx: &QueryCtx, repo: &str, n: u64, id: u64) -> Result<forge::Review, Error> {
-    let asked = forge::Query::Review {
+fn review_of(ctx: &QueryCtx, repo: &str, n: u64, id: u64) -> Result<forge_contract::Review, Error> {
+    let asked = forge_contract::Query::Review {
         repo: repo.to_owned(),
         n,
         id,
     };
-    match ctx.query(forge::PROGRAM, &asked)? {
-        forge::Reply::Review { review, .. } => Ok(review),
-        other => Err(unexpected_reply(forge::PROGRAM, "Review", &other)),
+    match ctx.query(forge_contract::PROGRAM, &asked)? {
+        forge_contract::Reply::Review { review, .. } => Ok(review),
+        other => Err(unexpected_reply(forge_contract::PROGRAM, "Review", &other)),
     }
 }
 
 fn file_since(ctx: &QueryCtx, path: &str, snapshot: BlobId) -> Result<Option<String>, Error> {
-    let asked = files::Query::ChangedSince {
+    let asked = files_contract::Query::ChangedSince {
         path: path.to_owned(),
         snapshot,
     };
-    let changed = match ctx.query(files::PROGRAM, &asked)? {
-        files::Reply::ChangedSince(changed) => changed,
-        other => return Err(unexpected_reply(files::PROGRAM, "ChangedSince", &other)),
+    let changed = match ctx.query(files_contract::PROGRAM, &asked)? {
+        files_contract::Reply::ChangedSince(changed) => changed,
+        other => {
+            return Err(unexpected_reply(
+                files_contract::PROGRAM,
+                "ChangedSince",
+                &other,
+            ));
+        }
     };
     let Some(commit) = changed else {
         return Ok(None);
@@ -350,13 +362,19 @@ fn commit_since(seen: Option<String>, now: Option<String>) -> Result<Option<Stri
 }
 
 fn left_already(ctx: &ExecCtx, row: &WakeRow, repo: &str, n: u64) -> Result<(), Error> {
-    let asked = forge::Query::MergeLeft {
+    let asked = forge_contract::Query::MergeLeft {
         repo: repo.to_owned(),
         n,
     };
-    let left = match ctx.query(forge::PROGRAM, &asked)? {
-        forge::Reply::MergeLeft { left, .. } => left,
-        other => return Err(unexpected_reply(forge::PROGRAM, "MergeLeft", &other)),
+    let left = match ctx.query(forge_contract::PROGRAM, &asked)? {
+        forge_contract::Reply::MergeLeft { left, .. } => left,
+        other => {
+            return Err(unexpected_reply(
+                forge_contract::PROGRAM,
+                "MergeLeft",
+                &other,
+            ));
+        }
     };
     let Some(left) = left else {
         return Ok(());
@@ -649,24 +667,23 @@ fn programs_role(ctx: &QueryCtx) -> Result<String, Error> {
 
 fn running(ctx: &QueryCtx, program: &str) -> Result<Option<Entry>, Error> {
     let role = programs_role(ctx)?;
-    let asked = programs::Query::Program(program.to_owned());
+    let asked = programs_contract::Query::Program(program.to_owned());
     match ctx.query(role.clone(), &asked)? {
-        programs::Reply::Program { entry, .. } => Ok(entry),
+        programs_contract::Reply::Program { entry, .. } => Ok(entry),
         other => Err(unexpected_reply(&role, "Program", &other)),
     }
 }
 
-fn changes_code(change: &programs::Change, program: &str) -> bool {
+fn changes_code(change: &programs_contract::Change, program: &str) -> bool {
     match change {
-        programs::Change::Set(entry) | programs::Change::Publish { entry, .. } => {
-            entry.program == program
-        }
-        programs::Change::Remove(removed) => removed == program,
-        programs::Change::Rename { from, to } => from == program || to == program,
-        programs::Change::SetView(_)
-        | programs::Change::RemoveView(_)
-        | programs::Change::SetHook(_)
-        | programs::Change::RemoveHook(_) => false,
+        programs_contract::Change::Set(entry)
+        | programs_contract::Change::Publish { entry, .. } => entry.program == program,
+        programs_contract::Change::Remove(removed) => removed == program,
+        programs_contract::Change::Rename { from, to } => from == program || to == program,
+        programs_contract::Change::SetView(_)
+        | programs_contract::Change::RemoveView(_)
+        | programs_contract::Change::SetHook(_)
+        | programs_contract::Change::RemoveHook(_) => false,
     }
 }
 
@@ -674,9 +691,9 @@ fn next_change(ctx: &QueryCtx, program: &str) -> Result<Option<u64>, Error> {
     let role = programs_role(ctx)?;
     let mut page = PageRequest::every();
     loop {
-        let asked = programs::Query::Scheduled { page };
+        let asked = programs_contract::Query::Scheduled { page };
         let pending = match ctx.query(role.clone(), &asked)? {
-            programs::Reply::Scheduled(pending) => pending,
+            programs_contract::Reply::Scheduled(pending) => pending,
             other => return Err(unexpected_reply(&role, "Scheduled", &other)),
         };
         let found = pending
@@ -697,24 +714,26 @@ fn next_change(ctx: &QueryCtx, program: &str) -> Result<Option<u64>, Error> {
 }
 
 fn open_change(ctx: &QueryCtx, repo: &str, n: u64) -> Result<Option<String>, Error> {
-    let asked = forge::Query::Change {
+    let asked = forge_contract::Query::Change {
         repo: repo.to_owned(),
         n,
         page: PageRequest::first(1),
     };
-    let change = match ctx.query(forge::PROGRAM, &asked)? {
-        forge::Reply::Change { change, .. } => change,
-        other => return Err(unexpected_reply(forge::PROGRAM, "Change", &other)),
+    let change = match ctx.query(forge_contract::PROGRAM, &asked)? {
+        forge_contract::Reply::Change { change, .. } => change,
+        other => return Err(unexpected_reply(forge_contract::PROGRAM, "Change", &other)),
     };
     let ended = match change.state {
-        forge::ChangeState::Open => {
+        forge_contract::ChangeState::Open => {
             return Ok(match change.from {
-                forge::Revision::Ref(name) => Some(String::from_utf8_lossy(&name).into_owned()),
-                forge::Revision::Oid(_) => None,
+                forge_contract::Revision::Ref(name) => {
+                    Some(String::from_utf8_lossy(&name).into_owned())
+                }
+                forge_contract::Revision::Oid(_) => None,
             });
         }
-        forge::ChangeState::Closed => "closed",
-        forge::ChangeState::Merged => "merged",
+        forge_contract::ChangeState::Closed => "closed",
+        forge_contract::ChangeState::Merged => "merged",
     };
     Err(wrong_state(format!(
         "change {n} in {repo} is already {ended}: read the change's final state or wake on an open change"
@@ -722,12 +741,12 @@ fn open_change(ctx: &QueryCtx, repo: &str, n: u64) -> Result<Option<String>, Err
 }
 
 fn known_repo(ctx: &QueryCtx, repo: &str) -> Result<(), Error> {
-    let asked = forge::Query::Repo {
+    let asked = forge_contract::Query::Repo {
         repo: repo.to_owned(),
     };
-    match ctx.query(forge::PROGRAM, &asked)? {
-        forge::Reply::Repo { .. } => Ok(()),
-        other => Err(unexpected_reply(forge::PROGRAM, "Repo", &other)),
+    match ctx.query(forge_contract::PROGRAM, &asked)? {
+        forge_contract::Reply::Repo { .. } => Ok(()),
+        other => Err(unexpected_reply(forge_contract::PROGRAM, "Repo", &other)),
     }
 }
 
@@ -749,8 +768,8 @@ fn forge_wakes(ctx: &ExecCtx, opened: bool) -> Result<(), Error> {
         (1, 0) => Vec::new(),
         _ => return Ok(()),
     };
-    let watch = forge::Op::Watch { deliver };
-    ctx.emit(forge::PROGRAM, &watch, Wanted::None);
+    let watch = forge_contract::Op::Watch { deliver };
+    ctx.emit(forge_contract::PROGRAM, &watch, Wanted::None);
     Ok(())
 }
 
@@ -770,11 +789,11 @@ fn how_moved(old: &Option<String>, new: &Option<String>) -> String {
     }
 }
 
-fn reviewed_words(by: &Principal, id: u64, verdict: &forge::Verdict) -> String {
+fn reviewed_words(by: &Principal, id: u64, verdict: &forge_contract::Verdict) -> String {
     let said = match verdict {
-        forge::Verdict::Approve => "approved",
-        forge::Verdict::RequestChanges => "requested changes",
-        forge::Verdict::Comment => "commented",
+        forge_contract::Verdict::Approve => "approved",
+        forge_contract::Verdict::RequestChanges => "requested changes",
+        forge_contract::Verdict::Comment => "commented",
     };
     format!("was reviewed by {} (review {id}: {said})", who(Some(by)))
 }
@@ -787,10 +806,10 @@ fn settled_words(until: Until, ending: Until, words: String) -> String {
     }
 }
 
-pub(crate) fn forged(ctx: &ExecCtx, event: forge::Watched) -> Result<(), Error> {
-    ctx.sent_by(forge::PROGRAM)?;
+pub(crate) fn forged(ctx: &ExecCtx, event: forge_contract::Watched) -> Result<(), Error> {
+    ctx.sent_by(forge_contract::PROGRAM)?;
     match event {
-        forge::Watched::Moved {
+        forge_contract::Watched::Moved {
             repo,
             reference,
             old,
@@ -810,17 +829,17 @@ pub(crate) fn forged(ctx: &ExecCtx, event: forge::Watched) -> Result<(), Error> 
             };
             fire(ctx, key, fired)
         }
-        forge::Watched::Opened { .. }
-        | forge::Watched::Dispatched { .. }
-        | forge::Watched::Edited { .. }
-        | forge::Watched::Staged { .. }
-        | forge::Watched::Head { .. } => Ok(()),
-        forge::Watched::Status {
+        forge_contract::Watched::Opened { .. }
+        | forge_contract::Watched::Dispatched { .. }
+        | forge_contract::Watched::Edited { .. }
+        | forge_contract::Watched::Staged { .. }
+        | forge_contract::Watched::Head { .. } => Ok(()),
+        forge_contract::Watched::Status {
             repo,
             commit,
             status,
         } => ended_check(ctx, repo, commit, status),
-        forge::Watched::Left {
+        forge_contract::Watched::Left {
             repo,
             n,
             into,
@@ -833,7 +852,7 @@ pub(crate) fn forged(ctx: &ExecCtx, event: forge::Watched) -> Result<(), Error> 
             };
             fire(ctx, key, Fired::LeftQueue { repo, n, how })
         }
-        forge::Watched::Reviewed {
+        forge_contract::Watched::Reviewed {
             repo,
             n,
             id,
@@ -847,11 +866,11 @@ pub(crate) fn forged(ctx: &ExecCtx, event: forge::Watched) -> Result<(), Error> 
             };
             fire(ctx, key, Fired::Reviewed { repo, n, how })
         }
-        forge::Watched::Closed { repo, n, by } => {
+        forge_contract::Watched::Closed { repo, n, by } => {
             let how = format!("was closed by {}", who(Some(&by)));
             ended_change(ctx, repo, n, how, Until::Closed)
         }
-        forge::Watched::Merged { repo, n, oid, by } => {
+        forge_contract::Watched::Merged { repo, n, oid, by } => {
             let how = format!("was merged by {} as {oid}", who(Some(&by)));
             ended_change(ctx, repo, n, how, Until::Merged)
         }
@@ -882,9 +901,9 @@ fn ended_check(
     ctx: &ExecCtx,
     repo: String,
     commit: String,
-    status: forge::CommitStatus,
+    status: forge_contract::CommitStatus,
 ) -> Result<(), Error> {
-    if status.state == forge::CheckState::Pending {
+    if status.state == forge_contract::CheckState::Pending {
         return Ok(());
     }
     let how = check_words(&repo, &commit, &status);
@@ -904,12 +923,12 @@ fn ended_check(
     Ok(())
 }
 
-fn check_words(repo: &str, commit: &str, status: &forge::CommitStatus) -> String {
+fn check_words(repo: &str, commit: &str, status: &forge_contract::CommitStatus) -> String {
     let state = match &status.state {
-        forge::CheckState::Superseded { by: Some(by) } => {
+        forge_contract::CheckState::Superseded { by: Some(by) } => {
             format!("was superseded by the run on {by}")
         }
-        forge::CheckState::Superseded { by: None } => "was superseded".to_owned(),
+        forge_contract::CheckState::Superseded { by: None } => "was superseded".to_owned(),
         state => state.word().to_owned(),
     };
     let reporter = who(Some(&status.reporter));
@@ -930,14 +949,20 @@ fn still_to_end(
     let mut named = Vec::new();
     let mut page = PageRequest::every();
     loop {
-        let asked = forge::Query::Statuses {
+        let asked = forge_contract::Query::Statuses {
             repo: repo.to_owned(),
             commit: commit.to_owned(),
             page,
         };
-        let found = match ctx.query(forge::PROGRAM, &asked)? {
-            forge::Reply::Statuses { page, .. } => page,
-            other => return Err(unexpected_reply(forge::PROGRAM, "Statuses", &other)),
+        let found = match ctx.query(forge_contract::PROGRAM, &asked)? {
+            forge_contract::Reply::Statuses { page, .. } => page,
+            other => {
+                return Err(unexpected_reply(
+                    forge_contract::PROGRAM,
+                    "Statuses",
+                    &other,
+                ));
+            }
         };
         named.extend(
             found
@@ -955,7 +980,7 @@ fn still_to_end(
     }
     let still_checking = named
         .iter()
-        .any(|status| status.state == forge::CheckState::Pending);
+        .any(|status| status.state == forge_contract::CheckState::Pending);
     let Some(last) = named.iter().max_by_key(|status| status.height) else {
         return Ok(());
     };
@@ -973,14 +998,18 @@ fn still_to_end(
     )))
 }
 
-fn node_at(ctx: &QueryCtx, path: &str, at: Option<BlobId>) -> Result<Option<files::Node>, Error> {
-    let asked = files::Query::Stat {
+fn node_at(
+    ctx: &QueryCtx,
+    path: &str,
+    at: Option<BlobId>,
+) -> Result<Option<files_contract::Node>, Error> {
+    let asked = files_contract::Query::Stat {
         path: path.to_owned(),
         at,
     };
-    match ctx.query(files::PROGRAM, &asked)? {
-        files::Reply::Stat { entry, .. } => Ok(entry.map(|entry| entry.node)),
-        other => Err(unexpected_reply(files::PROGRAM, "Stat", &other)),
+    match ctx.query(files_contract::PROGRAM, &asked)? {
+        files_contract::Reply::Stat { entry, .. } => Ok(entry.map(|entry| entry.node)),
+        other => Err(unexpected_reply(files_contract::PROGRAM, "Stat", &other)),
     }
 }
 
@@ -996,13 +1025,13 @@ fn files_wakes(ctx: &ExecCtx, opened: bool) -> Result<(), Error> {
         (1, 0) => Vec::new(),
         _ => return Ok(()),
     };
-    let watch = files::Op::Watch { deliver };
-    ctx.emit(files::PROGRAM, &watch, Wanted::None);
+    let watch = files_contract::Op::Watch { deliver };
+    ctx.emit(files_contract::PROGRAM, &watch, Wanted::None);
     Ok(())
 }
 
-pub(crate) fn filed(ctx: &ExecCtx, row: files::SnapshotRow) -> Result<(), Error> {
-    ctx.sent_by(files::PROGRAM)?;
+pub(crate) fn filed(ctx: &ExecCtx, row: files_contract::SnapshotRow) -> Result<(), Error> {
+    ctx.sent_by(files_contract::PROGRAM)?;
     let mut touched = BTreeSet::new();
     for path in changed_paths(ctx, &row)? {
         touched.extend(ancestors(&path));
@@ -1024,7 +1053,11 @@ fn watched_below(ctx: &QueryCtx, path: &str) -> Result<BTreeSet<String>, Error> 
     Ok(watched.into_iter().map(|(path, _)| path).collect())
 }
 
-fn node_changed(ctx: &QueryCtx, path: &str, row: &files::SnapshotRow) -> Result<bool, Error> {
+fn node_changed(
+    ctx: &QueryCtx,
+    path: &str,
+    row: &files_contract::SnapshotRow,
+) -> Result<bool, Error> {
     let key = Key::Path {
         path: path.to_owned(),
     };
@@ -1042,36 +1075,38 @@ fn node_changed(ctx: &QueryCtx, path: &str, row: &files::SnapshotRow) -> Result<
 fn node_then(
     ctx: &QueryCtx,
     path: &str,
-    row: &files::SnapshotRow,
-) -> Result<Option<files::Node>, Error> {
+    row: &files_contract::SnapshotRow,
+) -> Result<Option<files_contract::Node>, Error> {
     match node_at(ctx, path, Some(row.id)) {
         Err(error) if error.code == code::NOT_FOUND => node_at(ctx, path, None),
         other => other,
     }
 }
 
-fn changed_paths(ctx: &QueryCtx, row: &files::SnapshotRow) -> Result<Vec<String>, Error> {
+fn changed_paths(ctx: &QueryCtx, row: &files_contract::SnapshotRow) -> Result<Vec<String>, Error> {
     let Some(parent) = row.parent else {
-        let asked = files::Query::Find {
+        let asked = files_contract::Query::Find {
             prefix: String::new(),
             at: Some(row.id),
             page: PageRequest::every(),
         };
-        return match ctx.query(files::PROGRAM, &asked)? {
-            files::Reply::Listing { entries, .. } => {
+        return match ctx.query(files_contract::PROGRAM, &asked)? {
+            files_contract::Reply::Listing { entries, .. } => {
                 Ok(entries.items.into_iter().map(|entry| entry.path).collect())
             }
-            other => Err(unexpected_reply(files::PROGRAM, "Find", &other)),
+            other => Err(unexpected_reply(files_contract::PROGRAM, "Find", &other)),
         };
     };
-    let asked = files::Query::Diff {
+    let asked = files_contract::Query::Diff {
         from: parent,
         to: row.id,
         prefix: String::new(),
     };
-    match ctx.query(files::PROGRAM, &asked)? {
-        files::Reply::Diff(entries) => Ok(entries.into_iter().map(|entry| entry.path).collect()),
-        other => Err(unexpected_reply(files::PROGRAM, "Diff", &other)),
+    match ctx.query(files_contract::PROGRAM, &asked)? {
+        files_contract::Reply::Diff(entries) => {
+            Ok(entries.into_iter().map(|entry| entry.path).collect())
+        }
+        other => Err(unexpected_reply(files_contract::PROGRAM, "Diff", &other)),
     }
 }
 
@@ -1085,7 +1120,7 @@ fn ancestors(path: &str) -> Vec<String> {
     found
 }
 
-fn filed_words(path: &str, how: &str, row: &files::SnapshotRow) -> String {
+fn filed_words(path: &str, how: &str, row: &files_contract::SnapshotRow) -> String {
     let snapshot = abi::hex(row.id.digest());
     let by = who(Some(&row.author));
     let said = match row.message.trim() {
@@ -1283,8 +1318,8 @@ fn clear_wakes(ctx: &ExecCtx, opened: bool) -> Result<(), Error> {
         (false, 0) => Vec::new(),
         (false, _) => return Ok(()),
     };
-    let watch = conversations::Op::WatchPlaces { deliver };
-    ctx.emit(conversations::PROGRAM, &watch, Wanted::None);
+    let watch = conversations_contract::Op::WatchPlaces { deliver };
+    ctx.emit(conversations_contract::PROGRAM, &watch, Wanted::None);
     Ok(())
 }
 
@@ -1292,17 +1327,23 @@ fn clear(ctx: &QueryCtx, channel_id: &str, thread: Option<u64>) -> Result<bool, 
     let place = (channel_id.to_owned(), thread);
     let mut after = None;
     loop {
-        let asked = conversations::Query::Holders {
-            resource: chat::room(channel_id),
+        let asked = conversations_contract::Query::Holders {
+            resource: chat_contract::room(channel_id),
             thread,
             page: PageRequest {
                 after,
                 ..PageRequest::every()
             },
         };
-        let page = match ctx.query(conversations::PROGRAM, &asked)? {
-            conversations::Reply::Holders(page) => page,
-            other => return Err(unexpected_reply(conversations::PROGRAM, "Holders", &other)),
+        let page = match ctx.query(conversations_contract::PROGRAM, &asked)? {
+            conversations_contract::Reply::Holders(page) => page,
+            other => {
+                return Err(unexpected_reply(
+                    conversations_contract::PROGRAM,
+                    "Holders",
+                    &other,
+                ));
+            }
         };
         for holder in page.items {
             let Some(account) = holder.principal.account() else {
@@ -1331,13 +1372,18 @@ fn settle_place(ctx: &ExecCtx, channel_id: String, thread: Option<u64>) -> Resul
     fire(ctx, key, Fired::Cleared { channel_id, thread })
 }
 
-pub(crate) fn placed(ctx: &ExecCtx, event: conversations::PlaceEvent) -> Result<(), Error> {
-    ctx.sent_by(conversations::PROGRAM)?;
-    let conversations::PlaceEvent::Cleared { root_key, thread } = event;
-    let Some(room) = conversations::Resource::of_key(&root_key) else {
+pub(crate) fn placed(
+    ctx: &ExecCtx,
+    event: conversations_contract::PlaceEvent,
+) -> Result<(), Error> {
+    ctx.sent_by(conversations_contract::PROGRAM)?;
+    let conversations_contract::PlaceEvent::Cleared { root_key, thread } = event;
+    let Some(room) = conversations_contract::Resource::of_key(&root_key) else {
         return Ok(());
     };
-    if room.kind != chat::ROOM || !ctx.same_program(&room.program, chat::PROGRAM)? {
+    if room.kind != chat_contract::ROOM
+        || !ctx.same_program(&room.program, chat_contract::PROGRAM)?
+    {
         return Ok(());
     }
     settle_place(ctx, room.id, thread)

@@ -1,7 +1,7 @@
 //! The front-matter editor both trees draw where an agent's setup shows: the model, its provider
 //! from harness's routes, thinking, max output and wait, the server tools, the rooms it hears every message of
 //! (a finder adds more), and compact_at, then Cancel and Save.
-use harness::{ServerTool, Thinking};
+use harness_contract::{ServerTool, Thinking};
 use view::Div;
 use view::design::{Ladder, space};
 use view::prelude::*;

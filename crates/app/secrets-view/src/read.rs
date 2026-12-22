@@ -1,7 +1,7 @@
 //! What the view reads, as plain rows it draws: the reader's secrets, the asks for them (those
 //! waiting for the reader, and this device's own), and one secret's label and whether the vault
 //! keeps its value.
-use secrets::{AskState, PageRequest, To};
+use secrets_contract::{AskState, PageRequest, To};
 use serde::{Deserialize, Serialize};
 use view::methods::HostRandom;
 use view::prelude::*;
@@ -68,12 +68,12 @@ pub(crate) async fn device(host: &Host) -> Result<[u8; 32], Error> {
 }
 
 pub(crate) fn sorted(
-    asks: Vec<secrets::AskEntry>,
+    asks: Vec<secrets_contract::AskEntry>,
     here: [u8; 32],
 ) -> (Vec<Waiting>, Vec<(u64, String, Here)>) {
     let mut waiting = Vec::new();
     let mut mine = Vec::new();
-    for secrets::AskEntry { id, ask } in asks {
+    for secrets_contract::AskEntry { id, ask } in asks {
         let this_device = ask.to == (To::Device { recipient: here });
         if this_device {
             let state = match &ask.state {
@@ -103,13 +103,13 @@ pub(crate) async fn mine(host: Host, owner: Option<u64>) -> Result<Option<Mine>,
         return Ok(None);
     };
     let refs = host
-        .query(secrets::ask::Refs {
+        .query(secrets_contract::ask::Refs {
             owner,
             page: first(),
         })
         .await?;
     let asks = host
-        .query(secrets::ask::Asks {
+        .query(secrets_contract::ask::Asks {
             owner,
             page: first(),
         })
@@ -140,7 +140,7 @@ pub(crate) async fn detail(
     };
     let named = || name.clone();
     let Some(row) = host
-        .query(secrets::ask::Ref {
+        .query(secrets_contract::ask::Ref {
             owner,
             name: named(),
         })
@@ -149,7 +149,7 @@ pub(crate) async fn detail(
         return Ok(None);
     };
     let holder = host
-        .query(secrets::ask::Holder {
+        .query(secrets_contract::ask::Holder {
             owner,
             name: named(),
         })

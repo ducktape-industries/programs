@@ -17,8 +17,10 @@ mod words;
 
 use std::collections::{BTreeSet, HashMap};
 
-use ::task::tables::{BRIEFS, COUNTS, LINK_KINDS, LINKS, PARTICIPANTS, STEPS, TASKS};
-use conversations::frame::{LANDED, Landed, ROWS, Rows, RowsAsk, THREAD_OPEN, ThreadOpened};
+use ::task_contract::tables::{BRIEFS, COUNTS, LINK_KINDS, LINKS, PARTICIPANTS, STEPS, TASKS};
+use conversations_contract::frame::{
+    LANDED, Landed, ROWS, Rows, RowsAsk, THREAD_OPEN, ThreadOpened,
+};
 use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::methods::{
@@ -85,7 +87,7 @@ pub struct Tasks {
     #[serde(skip)]
     chain: Option<String>,
     #[serde(skip)]
-    pub(crate) names: HashMap<u64, Option<identity::Profile>>,
+    pub(crate) names: HashMap<u64, Option<identity_contract::Profile>>,
     #[serde(skip)]
     naming: HashMap<u64, view::Task<()>>,
     #[serde(skip)]
@@ -333,7 +335,7 @@ impl View for Tasks {
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
-        cx.follow_reads::<::task::Task>(
+        cx.follow_reads::<::task_contract::Contract>(
             &[
                 &TASKS,
                 &COUNTS,
@@ -585,7 +587,7 @@ impl Tasks {
     fn link_of(&self, task: u32) -> Option<String> {
         let chain = self.chain.as_ref()?;
         let number = task.to_string();
-        ducklink::mint(chain, ::task::PROGRAM, &[number.as_str()])
+        ducklink::mint(chain, ::task_contract::PROGRAM, &[number.as_str()])
     }
 
     pub(crate) fn pick(&mut self, task: u32, in_a_new_window: bool, cx: &mut Context<Self>) {
@@ -608,16 +610,16 @@ impl Tasks {
         .detach();
     }
 
-    fn talk_at(&self) -> Option<conversations::Address> {
-        let task = ::task::resource(self.opened?);
-        Some(conversations::Address::in_thread(task, None))
+    fn talk_at(&self) -> Option<conversations_contract::Address> {
+        let task = ::task_contract::resource(self.opened?);
+        Some(conversations_contract::Address::in_thread(task, None))
     }
 
     pub(crate) fn talk_link(&self) -> Option<String> {
         let chain = self.chain.as_ref()?;
-        let path = conversations::link::path(&self.talk_at()?, self.landing);
+        let path = conversations_contract::link::path(&self.talk_at()?, self.landing);
         let path: Vec<&str> = path.iter().map(String::as_str).collect();
-        ducklink::mint(chain, conversations::PROGRAM, &path)
+        ducklink::mint(chain, conversations_contract::PROGRAM, &path)
     }
 
     pub(crate) fn open_apart(&mut self, cx: &mut Context<Self>) {
@@ -628,7 +630,7 @@ impl Tasks {
 
     pub(crate) fn frame_asked(&mut self, asked: &view::FrameAsked, cx: &mut Context<Self>) {
         if asked.kind == LANDED {
-            let landed = conversations::frame::decode::<Landed>(&asked.body);
+            let landed = conversations_contract::frame::decode::<Landed>(&asked.body);
             let taken = landed.is_some_and(|landed| {
                 Some(landed.at) == self.talk_at() && Some(landed.seq) == self.landing
             });
@@ -643,11 +645,11 @@ impl Tasks {
         };
         let host = cx.host();
         if asked.kind == THREAD_OPEN {
-            let below = conversations::frame::encode(&ThreadOpened::Below);
+            let below = conversations_contract::frame::encode(&ThreadOpened::Below);
             return answer(host, ask, below, cx);
         }
         let rows_ask = match asked.kind == ROWS {
-            true => conversations::frame::decode::<RowsAsk>(&asked.body),
+            true => conversations_contract::frame::decode::<RowsAsk>(&asked.body),
             false => None,
         };
         let (Some(task), Some(rows_ask)) = (self.opened, rows_ask) else {
@@ -679,7 +681,7 @@ impl Tasks {
         &mut self,
         ask: u64,
         task: u32,
-        page: Result<(Vec<::task::Step>, Option<Vec<u8>>), Error>,
+        page: Result<(Vec<::task_contract::Step>, Option<Vec<u8>>), Error>,
         cx: &mut Context<Self>,
     ) {
         let rows = match page {
@@ -690,7 +692,12 @@ impl Tasks {
             }
             Err(_) => Rows::default(),
         };
-        answer(cx.host(), ask, conversations::frame::encode(&rows), cx);
+        answer(
+            cx.host(),
+            ask,
+            conversations_contract::frame::encode(&rows),
+            cx,
+        );
     }
 
     pub(crate) fn show_labels(&mut self, cx: &mut Context<Self>) {
@@ -765,7 +772,9 @@ impl Tasks {
         if let std::collections::hash_map::Entry::Vacant(slot) = self.naming.entry(account) {
             let host = cx.host();
             slot.insert(cx.spawn(async move |this, cx| {
-                let read = host.query(identity::ask::Profile { number: account }).await;
+                let read = host
+                    .query(identity_contract::ask::Profile { number: account })
+                    .await;
                 let _ = this.update(cx, |view, cx| {
                     view.naming.remove(&account);
                     view.names.insert(account, read.ok().flatten());

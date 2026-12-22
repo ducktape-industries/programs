@@ -10,8 +10,8 @@ use view::prelude::*;
 
 use crate::api::Ask as Forge;
 use crate::state::{Conversation, Talk};
-use forge::{CommitInfo, PageRequest, PageResponse, Query, Reply};
-use identity::Ownership;
+use forge_contract::{CommitInfo, PageRequest, PageResponse, Query, Reply};
+use identity_contract::Ownership;
 
 pub(crate) const PAGE: PageRequest = PageRequest::every();
 
@@ -145,7 +145,7 @@ fn extend(into: &mut Reply, more: Reply) {
         (Reply::Refs { page, .. }, Reply::Refs { page: more, .. }) => absorb(page, more),
         (Reply::Tree { page, .. }, Reply::Tree { page: more, .. }) => absorb(page, more),
         (Reply::Diff { page, .. }, Reply::Diff { page: more, .. }) => {
-            forge::join_diff_pages(&mut page.items, more.items);
+            forge_contract::join_diff_pages(&mut page.items, more.items);
             page.next = more.next;
         }
         (Reply::Changes { page, .. }, Reply::Changes { page: more, .. }) => absorb(page, more),
@@ -166,14 +166,14 @@ fn extend(into: &mut Reply, more: Reply) {
 
 pub(crate) async fn writers(host: Host, repo: String) -> Result<Option<Ownership>, Error> {
     let policy = host
-        .query(ownership::ask::Effective {
-            program: forge::PROGRAM.to_owned(),
-            key: forge::tables::CUSTODY.key(&repo),
+        .query(ownership_contract::ask::Effective {
+            program: forge_contract::PROGRAM.to_owned(),
+            key: forge_contract::tables::CUSTODY.key(&repo),
         })
         .await?;
     let by_policy = policy.map(|policy| policy_view::link::list(&policy.write));
-    let key = forge::repo_key(&repo);
-    let by_access = policy_view::link::access_writers(&host, forge::PROGRAM, &key).await?;
+    let key = forge_contract::repo_key(&repo);
+    let by_access = policy_view::link::access_writers(&host, forge_contract::PROGRAM, &key).await?;
     Ok(match (by_policy, by_access) {
         (Some(policy), Some(access)) => Some(policy_view::link::narrower(policy, access)),
         (policy, access) => policy.or(access),
@@ -183,24 +183,26 @@ pub(crate) async fn writers(host: Host, repo: String) -> Result<Option<Ownership
 pub(crate) async fn conversation(
     host: Host,
     talk: Talk,
-    viewer: Vec<forge::Principal>,
+    viewer: Vec<forge_contract::Principal>,
 ) -> Result<Conversation, Error> {
     let at = change_conversation(&talk);
     let roots = move |ask| host.query(ask);
     let (rows, _) =
-        conversations::view::roots(roots, at.clone(), viewer, None, usize::MAX, u64::MAX).await?;
+        conversations_contract::view::roots(roots, at.clone(), viewer, None, usize::MAX, u64::MAX)
+            .await?;
     Ok(Conversation { at, rows })
 }
 
-pub(crate) fn change_conversation(talk: &Talk) -> conversations::Address {
-    let resource = forge::change_conversation(forge::PROGRAM, &talk.repo, talk.n);
-    conversations::Address::of(resource)
+pub(crate) fn change_conversation(talk: &Talk) -> conversations_contract::Address {
+    let resource = forge_contract::change_conversation(forge_contract::PROGRAM, &talk.repo, talk.n);
+    conversations_contract::Address::of(resource)
 }
 
-/// Every account's profile, folded into [`Names`](conversations::view::Names).
-pub(crate) async fn roster(host: Host) -> Result<conversations::view::Names, Error> {
+/// Every account's profile, folded into [`Names`](conversations_contract::view::Names).
+pub(crate) async fn roster(host: Host) -> Result<conversations_contract::view::Names, Error> {
     let links = host.clone();
-    conversations::view::roster(move |ask| host.query(ask), move |ask| links.query(ask)).await
+    conversations_contract::view::roster(move |ask| host.query(ask), move |ask| links.query(ask))
+        .await
 }
 
 #[cfg(test)]

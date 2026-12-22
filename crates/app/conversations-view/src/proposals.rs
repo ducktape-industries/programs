@@ -4,10 +4,10 @@
 use std::collections::BTreeMap;
 
 use borsh_json::Interface;
-use chat::Principal;
-use conversations::message::{Attachment, Mark};
-use conversations::reread::RowsHeld;
-use conversations::{Block, MsgRow};
+use chat_contract::Principal;
+use conversations_contract::message::{Attachment, Mark};
+use conversations_contract::reread::RowsHeld;
+use conversations_contract::{Block, MsgRow};
 use serde::Deserialize;
 use view::Host;
 use view::methods::{
@@ -118,14 +118,14 @@ pub(crate) struct Proposals {
 }
 
 pub(crate) fn proposed(blocks: &[Block]) -> Option<&Attachment> {
-    conversations::every_block(blocks).find_map(|block| match block {
+    conversations_contract::every_block(blocks).find_map(|block| match block {
         Block::Attachment(file) if file.content_type == OP_FILE => Some(file),
         _ => None,
     })
 }
 
 fn addressed(blocks: &[Block]) -> Vec<u64> {
-    let mentioned = (conversations::every_block(blocks).flat_map(Block::spans))
+    let mentioned = (conversations_contract::every_block(blocks).flat_map(Block::spans))
         .flat_map(|span| &span.marks)
         .filter_map(|mark| match mark {
             Mark::Mention(Principal::Account(account)) => Some(*account),
@@ -147,7 +147,7 @@ fn outcome(row: &MsgRow) -> Option<(u64, String)> {
     if row.deleted {
         return None;
     }
-    let said = conversations::plain_text(&row.blocks);
+    let said = conversations_contract::plain_text(&row.blocks);
     let line = said.lines().next()?.trim();
     words::is_outcome(line).then(|| (*author, line.to_owned()))
 }
@@ -546,7 +546,7 @@ pub(crate) fn role_vote(
 }
 
 async fn voters(host: &Host, role: &str) -> Result<(String, String), String> {
-    let roles = host.query(programs::ask::Roles).await;
+    let roles = host.query(programs_contract::ask::Roles).await;
     let roles = roles.map_err(|refusal| design::sentence(&refusal))?;
     let bound = |role: &str| (roles.get(role).cloned()).ok_or_else(|| words::role_unbound(role));
     Ok((bound(role)?, bound(abi::role::VALIDATORS)?))

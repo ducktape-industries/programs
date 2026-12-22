@@ -16,7 +16,7 @@ mod village_ui;
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use town::{Pose, model};
+use town_contract::{Pose, model};
 use town_session_client::{
     controller::{Controller, Send},
     receipts::Token,
@@ -172,7 +172,7 @@ impl Town {
         Self::bump(&mut self.runtime.watch_epoch);
         let generation = self.runtime.watch_epoch;
         self.runtime.watch = Some(cx.follow::<SessionWatch>(
-            town::ROOM.to_owned(),
+            town_contract::ROOM.to_owned(),
             move |this, item, cx| {
                 if this.runtime.watch_epoch != generation {
                     return;
@@ -262,7 +262,7 @@ impl Town {
         // Ask synchronously inside the input callback: preserves the gesture
         // and send order. The task only waits for the already-issued request.
         let answer = cx.host().ask::<SessionSendInput>(SessionSend {
-            room: town::ROOM.into(),
+            room: town_contract::ROOM.into(),
             body: send.body,
         });
         let task = cx.spawn(async move |this, cx| {

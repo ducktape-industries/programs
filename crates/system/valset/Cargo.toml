@@ -11,7 +11,10 @@ abi = { workspace = true }
 describe = { path = "../../sdk/describe" }
 borsh = { workspace = true }
 program = { path = "../../sdk/program" }
-# a Role motion's op, described in the words of the program bound to the role
+programs-contract = { path = "../programs/contract" }
+halo-contract = { path = "../halo/contract" }
+store = { path = "../../sdk/store" }
+
+[dev-dependencies]
 programs = { path = "../programs" }
 halo = { path = "../halo" }
-store = { path = "../../sdk/store" }

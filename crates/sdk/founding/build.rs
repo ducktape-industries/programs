@@ -30,6 +30,16 @@ fn run() -> Result<(), String> {
             unlinked.join(", ")
         ));
     }
+    let workspace = crates.join("..");
+    let examples = workspace.join("examples");
+    let coupled = derive::coupled(&[&crates, &examples], &[&workspace, &examples])?;
+    if !coupled.is_empty() {
+        return Err(format!(
+            "a program is spoken to by its contract crate, its folder's contract/, which any program that honours it can stand behind; its code is linked by its own crates, by {} and by tests' [dev-dependencies]: {}",
+            derive::SEATS.join(" and "),
+            coupled.join(", ")
+        ));
+    }
     let lists = derive::lists(&found, &founded)?;
     let catalog = text(&here.join("catalog.toml"))?;
     catalog::written(&catalog, &text(&here.join("founding.toml"))?, true)?;
@@ -45,22 +55,15 @@ fn run() -> Result<(), String> {
         ));
     }
     let programs: Vec<String> = found.programs.iter().cloned().collect();
-    fs::write(out.join("lists.rs"), derive::rust(&lists))
-        .map_err(|why| format!("lists.rs: {why}"))?;
-    let workspace = crates.join("..");
+    let lists = derive::rust(&lists) + &derive::contracts(&found, &crates)?;
+    fs::write(out.join("lists.rs"), lists).map_err(|why| format!("lists.rs: {why}"))?;
     let calls = derive::calls(&found, &text(&workspace.join("Cargo.toml"))?, &workspace)?;
     let interfaces =
         derive::interfaces(&programs) + &derive::guides(&found.guides) + &derive::called(&calls);
     fs::write(out.join("interfaces.rs"), interfaces)
         .map_err(|why| format!("interfaces.rs: {why}"))?;
-    for group in derive::GROUPS {
-        println!("cargo::rerun-if-changed={}", crates.join(group).display());
-    }
-    for (_, chain) in derive::extensions(&crates)? {
-        println!("cargo::rerun-if-changed={}", chain.display());
-    }
-    for manifest in &found.manifests {
-        println!("cargo::rerun-if-changed={}", manifest.display());
+    for folder in [&crates, &examples] {
+        println!("cargo::rerun-if-changed={}", folder.display());
     }
     println!(
         "cargo::rerun-if-changed={}",

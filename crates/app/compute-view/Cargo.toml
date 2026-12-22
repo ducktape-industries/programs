@@ -14,13 +14,15 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 view = { path = "../../sdk/view" }
 abi = { workspace = true }
-# The program crate: its types and the program this view
-# names it by, no host import.
-compute = { path = "../../halo-extension-compute/chain" }
-identity = { path = "../../system/identity" }
+compute-contract = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
+identity-contract = { path = "../../system/identity/contract" }
 serde.workspace = true
 serde_json.workspace = true
 
 [package.metadata.ducktape]
 ships = true
 rides = "compute"
+
+[dev-dependencies]
+compute = { path = "../../halo-extension-compute/chain" }
+identity = { path = "../../system/identity" }

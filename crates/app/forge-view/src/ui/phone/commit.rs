@@ -18,7 +18,7 @@ use crate::Forge;
 use crate::id;
 use crate::select::{path_of, summary_of, totals};
 use crate::words::{self, path_text, ref_label};
-use forge::{CommitInfo, FileDiff, Reply};
+use forge_contract::{CommitInfo, FileDiff, Reply};
 use view::design::short_hex;
 
 pub(super) fn render(

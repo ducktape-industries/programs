@@ -9,45 +9,47 @@ use view::prelude::*;
 
 use crate::queries::{self, PAGE};
 use crate::state::{ChangeTab, Filter, Forge, Progress, RepoTab, Talk};
-use forge::{ChangeFilter, ChangeState, PageRequest, Principal, Query, Reply};
+use forge_contract::{ChangeFilter, ChangeState, PageRequest, Principal, Query, Reply};
 use view::methods::HostBadge;
 
 impl Forge {
     pub(crate) fn follow_blocks(&mut self, cx: &mut Context<Self>) {
-        let cards = forge::ask::RepoCards { page: PAGE };
-        let requests = forge::ask::ReviewRequests {
+        let cards = forge_contract::ask::RepoCards { page: PAGE };
+        let requests = forge_contract::ask::ReviewRequests {
             principal: Principal::Account(0),
             page: PAGE,
         };
-        let archived = forge::ask::Archived {
+        let archived = forge_contract::ask::Archived {
             repo: String::new(),
         };
-        cx.follow_reads::<forge::Forge>(&[&cards, &requests, &archived], |forge, change, cx| {
-            match change {
+        cx.follow_reads::<forge_contract::Contract>(
+            &[&cards, &requests, &archived],
+            |forge, change, cx| match change {
                 Ok(change) => forge.reconcile(change.as_ref(), cx),
                 Err(refusal) => cx.log_refused("forge's live heads", &refusal),
-            }
-        })
+            },
+        )
         .detach();
-        let talk = conversations::ask::Roots {
+        let talk = conversations_contract::ask::Roots {
             at: queries::change_conversation(&Talk::default()),
             viewer: Vec::new(),
             page: PageRequest::every(),
         };
-        cx.follow_reads::<::conversations::Conversations>(
-            &[&talk],
-            |forge, change, cx| match change {
+        cx.follow_reads::<::conversations_contract::Contract>(&[&talk], |forge, change, cx| {
+            match change {
                 Ok(change) => forge.chat_changed(change.as_ref(), cx),
                 Err(refusal) => cx.log_refused("chat's live heads", &refusal),
-            },
-        )
+            }
+        })
         .detach();
-        let accounts = identity::ask::List {
+        let accounts = identity_contract::ask::List {
             page: PageRequest::every(),
         };
-        cx.follow_reads::<identity::Identity>(&[&accounts], |forge, change, cx| match change {
-            Ok(_) => forge.reread_names(cx),
-            Err(refusal) => cx.log_refused("identity's live heads", &refusal),
+        cx.follow_reads::<identity_contract::Contract>(&[&accounts], |forge, change, cx| {
+            match change {
+                Ok(_) => forge.reread_names(cx),
+                Err(refusal) => cx.log_refused("identity's live heads", &refusal),
+            }
         })
         .detach();
         policy_view::item::follow(cx, |forge, change, cx| match change {
@@ -151,7 +153,9 @@ impl Forge {
             cx.notify();
         }
         self.reread(
-            |query| change.is_none_or(|change| change.touches::<forge::Forge, _>(query)),
+            |query| {
+                change.is_none_or(|change| change.touches::<forge_contract::Contract, _>(query))
+            },
             cx,
         );
     }
@@ -176,13 +180,15 @@ impl Forge {
 
     pub(crate) fn chat_changed(&mut self, change: Option<&Change>, cx: &mut Context<Self>) {
         let viewer = self.viewer();
-        let touched = |at: conversations::Address| {
+        let touched = |at: conversations_contract::Address| {
             change.is_none_or(|change| {
-                change.touches::<::conversations::Conversations, _>(&conversations::ask::Roots {
-                    at,
-                    viewer: viewer.clone(),
-                    page: PageRequest::every(),
-                })
+                change.touches::<::conversations_contract::Contract, _>(
+                    &conversations_contract::ask::Roots {
+                        at,
+                        viewer: viewer.clone(),
+                        page: PageRequest::every(),
+                    },
+                )
             })
         };
         let again: Vec<Talk> = (self.messages.iter())
@@ -220,7 +226,7 @@ impl Forge {
             self.pictures = Some(cx.new(|_| view::pictures::Pictures::default()));
         }
         let host = cx.host();
-        let read = identity::view::avatars(move |ask| host.query(ask));
+        let read = identity_contract::view::avatars(move |ask| host.query(ask));
         cx.land(read, |forge, read, cx| match read {
             Ok(avatars) => {
                 if forge.avatars != avatars {

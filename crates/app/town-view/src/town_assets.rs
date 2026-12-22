@@ -1,5 +1,5 @@
 //! Read-only resident identity, owner guard and bounded manifest inspection.
-use files::Node;
+use files_contract::Node;
 use view::Host;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,9 +34,9 @@ fn error(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 pub struct Inspected {
-    pub snapshot: files::BlobId,
+    pub snapshot: files_contract::BlobId,
     pub bytes: Option<Vec<u8>>,
-    pub file: Option<files::BlobId>,
+    pub file: Option<files_contract::BlobId>,
 }
 
 /// Authoritative identity captured only at scope/identity refresh, never a
@@ -60,7 +60,7 @@ impl Resolved {
 }
 pub async fn resolve(host: &Host, identity: &Identity, role: Role) -> Result<Resolved, String> {
     let account = host
-        .query(identity::ask::Get {
+        .query(identity_contract::ask::Get {
             number: identity.account,
         })
         .await
@@ -72,9 +72,10 @@ pub async fn resolve(host: &Host, identity: &Identity, role: Role) -> Result<Res
     if role == Role::Resident
         && !matches!(
             account.control,
-            identity::Control::Program {
-                category: identity::Category::Agent,
-                life: identity::Life::Active { .. } | identity::Life::Suspended { .. },
+            identity_contract::Control::Program {
+                category: identity_contract::Category::Agent,
+                life: identity_contract::Life::Active { .. }
+                    | identity_contract::Life::Suspended { .. },
                 ..
             }
         )
@@ -105,8 +106,11 @@ pub async fn inspect_at(
 /// Network-created
 /// /home/<name> folders have no owner row; authoritative identity already bound
 /// this home path. Town/leaf ownership must still be checked independently.
-pub(crate) fn verify_home_owner(owner: Option<files::Party>, account: u64) -> Result<(), String> {
-    if account == 0 || owner.is_some_and(|owner| owner != files::Party::Account(account)) {
+pub(crate) fn verify_home_owner(
+    owner: Option<files_contract::Party>,
+    account: u64,
+) -> Result<(), String> {
+    if account == 0 || owner.is_some_and(|owner| owner != files_contract::Party::Account(account)) {
         Err("Home owner mismatch".into())
     } else {
         Ok(())
@@ -116,7 +120,7 @@ pub(crate) fn verify_home_owner(owner: Option<files::Party>, account: u64) -> Re
 pub async fn inspect_resolved(
     host: &Host,
     resolved: &Resolved,
-    at: Option<files::BlobId>,
+    at: Option<files_contract::BlobId>,
 ) -> Result<Inspected, String> {
     let identity = &resolved.identity;
     let role = resolved.role;
@@ -126,7 +130,7 @@ pub async fn inspect_resolved(
     let home = format!("/home/{}", resolved.name);
     let town = format!("{home}/town");
     let (snapshot, entry) = host
-        .query(files::ask::Stat {
+        .query(files_contract::ask::Stat {
             path: path.clone(),
             at,
         })
@@ -142,7 +146,7 @@ pub async fn inspect_resolved(
     // a missing leaf under a symlinked parent. Same snapshot for all file reads.
     for parent in [&home, &town] {
         let (read_at, info) = host
-            .query(files::ask::Stat {
+            .query(files_contract::ask::Stat {
                 path: parent.clone(),
                 at: snapshot,
             })
@@ -158,15 +162,15 @@ pub async fn inspect_resolved(
         }
     }
     let home_owner = host
-        .query(files::ask::Owner { path: home.clone() })
+        .query(files_contract::ask::Owner { path: home.clone() })
         .await
         .map_err(error)?;
     verify_home_owner(home_owner, identity.account)?;
     let town_owner = host
-        .query(files::ask::Owner { path: town.clone() })
+        .query(files_contract::ask::Owner { path: town.clone() })
         .await
         .map_err(error)?;
-    if town_owner != Some(files::Party::Account(identity.account)) {
+    if town_owner != Some(files_contract::Party::Account(identity.account)) {
         return Err("Town folder owner mismatch".into());
     }
     let owner_path = if entry.is_some() {
@@ -175,14 +179,14 @@ pub async fn inspect_resolved(
         town.clone()
     };
     let owner = host
-        .query(files::ask::Owner { path: owner_path })
+        .query(files_contract::ask::Owner { path: owner_path })
         .await
         .map_err(error)?;
-    if owner != Some(files::Party::Account(identity.account)) {
+    if owner != Some(files_contract::Party::Account(identity.account)) {
         return Err("Resident owner mismatch".into());
     }
     let guard = host
-        .query(files::ask::Guarded { path: path.clone() })
+        .query(files_contract::ask::Guarded { path: path.clone() })
         .await
         .map_err(error)?
         .ok_or("Resident is unguarded; owner-guard the Town folder before saving")?;
@@ -190,15 +194,15 @@ pub async fn inspect_resolved(
         return Err("Resident guard is outside this account's home".into());
     }
     let policy = host
-        .query(ownership::ask::Effective {
-            program: files::PROGRAM.into(),
-            key: files::guard_key(&guard),
+        .query(ownership_contract::ask::Effective {
+            program: files_contract::PROGRAM.into(),
+            key: files_contract::guard_key(&guard),
         })
         .await
         .map_err(error)?
         .ok_or("No effective resident policy")?;
-    if policy.owner != ownership::Party::Account(identity.account)
-        || policy.write != ownership::Writers::Owner
+    if policy.owner != ownership_contract::Party::Account(identity.account)
+        || policy.write != ownership_contract::Writers::Owner
         || policy.retired
         || policy.switched_to.is_some()
     {
@@ -238,11 +242,15 @@ pub async fn inspect_resolved(
     })
 }
 
-async fn manifest_bytes(host: &Host, object: &files::BlobId, size: u64) -> Result<Vec<u8>, String> {
+async fn manifest_bytes(
+    host: &Host,
+    object: &files_contract::BlobId,
+    size: u64,
+) -> Result<Vec<u8>, String> {
     let read = view::pictures::read_blob(host, object)
         .await
         .map_err(error)?;
-    let file: files::FileObj = abi::decode(&read).map_err(|refusal| refusal.sentence)?;
+    let file: files_contract::FileObj = abi::decode(&read).map_err(|refusal| refusal.sentence)?;
     let pieces = match file.size == size {
         true => file.pieces(0, size).ok(),
         false => None,

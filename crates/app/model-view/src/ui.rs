@@ -1,7 +1,7 @@
 //! Models drawn: one row an account, in fixed columns under a pointer and stacked under a finger:
 //! its name and login, one standing word, its usage and its registrant's acts; moving and removing
 //! sit in a menu, and the forms open as sheets. Both layouts take their words from `words`.
-use model::AccountStatus;
+use model_contract::AccountStatus;
 use view::design::{Ladder, Nav, space, width};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
@@ -132,7 +132,7 @@ fn identity(
     let account = registered(status);
     let slug = key(&account);
     let mine = view.me == Some(status.account.owner);
-    let names_login = mine && status.account.kind == model::Kind::Grant;
+    let names_login = mine && status.account.kind == model_contract::Kind::Grant;
     let shown = view.login_of(&account).filter(|_| names_login);
     let who = match shown {
         Some(shown) => login::words(shown),
@@ -182,7 +182,7 @@ fn identity(
 
 fn state(
     status: &AccountStatus,
-    limit: Option<&model::Limit>,
+    limit: Option<&model_contract::Limit>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Div {
@@ -239,10 +239,10 @@ fn sign_in_again(
     let held = &status.account;
     let lapsed = matches!(
         held.state,
-        model::State::Lapsed(_) | model::State::Failed(_)
+        model_contract::State::Lapsed(_) | model_contract::State::Failed(_)
     );
     let mine = view.me == Some(held.owner);
-    let signs_in = lapsed && mine && held.kind == model::Kind::Grant;
+    let signs_in = lapsed && mine && held.kind == model_contract::Kind::Grant;
     let slug = key(&registered(status));
     signs_in.then(|| {
         design::button(
@@ -316,7 +316,7 @@ fn actions(
 fn row(
     view: &Models,
     status: &AccountStatus,
-    limit: Option<&model::Limit>,
+    limit: Option<&model_contract::Limit>,
     place: usize,
     cx: &mut Context<Models>,
     theme: &Theme,
@@ -801,7 +801,7 @@ fn renaming(
 
 fn removing(
     view: &Models,
-    account: &model::Registered,
+    account: &model_contract::Registered,
     cx: &mut Context<Models>,
     theme: &Theme,
     ladder: &Ladder,

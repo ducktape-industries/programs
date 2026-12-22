@@ -1,8 +1,8 @@
 //! Typed reads: who the seated key is and whom each of its agents answers (identity), the
 //! account a typed name or number is, and whether each of its keys validates (valset). Rows keep
 //! what the programs said; they are worded only when drawn.
-use identity::view::Removal;
-use identity::{Kind, Ownership, PageRequest, Party, Reference, Script, Standing};
+use identity_contract::view::Removal;
+use identity_contract::{Kind, Ownership, PageRequest, Party, Reference, Script, Standing};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use view::host::malformed;
@@ -70,13 +70,19 @@ impl Agent {
     /// What its manager can do to its standing short of revoking it: a
     /// suspended agent resumes, any other is suspended. The control's slug,
     /// its word, and the op it sends.
-    pub fn standing_toggle(&self) -> (&'static str, &'static str, identity::Op) {
+    pub fn standing_toggle(&self) -> (&'static str, &'static str, identity_contract::Op) {
         let account = self.number;
         match self.standing() {
-            Standing::Suspended => ("resume", "Resume", identity::Op::Resume { account }),
-            Standing::Active | Standing::Revoked => {
-                ("suspend", "Suspend", identity::Op::Suspend { account })
-            }
+            Standing::Suspended => (
+                "resume",
+                "Resume",
+                identity_contract::Op::Resume { account },
+            ),
+            Standing::Active | Standing::Revoked => (
+                "suspend",
+                "Suspend",
+                identity_contract::Op::Suspend { account },
+            ),
         }
     }
 
@@ -141,15 +147,16 @@ pub(crate) async fn account(
             None => Seat::Bare(key),
         }));
     };
-    let Some(account) = host.query(identity::ask::Get { number }).await? else {
+    let Some(account) = host.query(identity_contract::ask::Get { number }).await? else {
         return Ok(None);
     };
     let validators = validators(&host).await?;
     let held = account.keys();
-    let agreements_matter = identity::agreements_needed_to_remove_a_senior_key(held.len()) > 1;
+    let agreements_matter =
+        identity_contract::agreements_needed_to_remove_a_senior_key(held.len()) > 1;
     let agreements = match agreements_matter {
         true => {
-            host.query(identity::ask::RemovalAgreements { account: number })
+            host.query(identity_contract::ask::RemovalAgreements { account: number })
                 .await?
         }
         false => Vec::new(),
@@ -157,7 +164,7 @@ pub(crate) async fn account(
     let keys = held
         .iter()
         .map(|held_key| {
-            let removal = identity::view::removal(held, &agreements, &key, held_key);
+            let removal = identity_contract::view::removal(held, &agreements, &key, held_key);
             key_of(&validators, held_key.key.clone(), Some(held_key), removal)
         })
         .collect();
@@ -177,18 +184,22 @@ pub(crate) async fn account(
 // (`design::note`); `None` for a key no account holds.
 async fn held_by(host: &Host, key: &[u8]) -> Result<Option<(String, &'static str)>, Error> {
     let references = vec![Reference::Key(key.to_vec())];
-    let resolved = host.query(identity::ask::Resolve { references }).await?;
+    let resolved = host
+        .query(identity_contract::ask::Resolve { references })
+        .await?;
     let Some(number) = resolved.into_iter().next().flatten() else {
         return Ok(None);
     };
-    let profile = host.query(identity::ask::Profile { number }).await?;
+    let profile = host
+        .query(identity_contract::ask::Profile { number })
+        .await?;
     Ok(profile.and_then(|p| Some((p.name, design::note(&p.kind)?))))
 }
 
 /// Every agent `manager` manages.
 async fn agents(host: &Host, manager: u64) -> Result<Vec<Agent>, Error> {
     let listed = host
-        .query_all(|after| identity::ask::Managed {
+        .query_all(|after| identity_contract::ask::Managed {
             by: manager,
             page: PageRequest {
                 after,
@@ -199,7 +210,7 @@ async fn agents(host: &Host, manager: u64) -> Result<Vec<Agent>, Error> {
     let narrowed: BTreeMap<u64, Ownership> = match listed.is_empty() {
         true => BTreeMap::new(),
         false => host
-            .query_all(|after| identity::ask::Narrowed {
+            .query_all(|after| identity_contract::ask::Narrowed {
                 page: PageRequest {
                     after,
                     ..PageRequest::every()
@@ -211,7 +222,10 @@ async fn agents(host: &Host, manager: u64) -> Result<Vec<Agent>, Error> {
     };
     let mut names = view::renamed::Names::default();
     let mut agents = Vec::new();
-    for agent in listed.into_iter().filter(identity::view::account_listed) {
+    for agent in listed
+        .into_iter()
+        .filter(identity_contract::view::account_listed)
+    {
         let kind @ Kind::Program { .. } = agent.kind() else {
             return Err(malformed(format!(
                 "identity lists account {} as managed, and it is not",
@@ -247,7 +261,7 @@ async fn agents(host: &Host, manager: u64) -> Result<Vec<Agent>, Error> {
         return Ok(agents);
     }
     let names: BTreeMap<u64, String> = host
-        .query_all(|after| identity::ask::List {
+        .query_all(|after| identity_contract::ask::List {
             page: PageRequest {
                 after,
                 ..PageRequest::every()
@@ -257,7 +271,7 @@ async fn agents(host: &Host, manager: u64) -> Result<Vec<Agent>, Error> {
         .into_iter()
         .filter(|account| named.contains(&account.number))
         .map(|account| {
-            let name = identity::view::named(&account.card.name, &account.kind());
+            let name = view::design::named(&account.card.name, &account.kind());
             (account.number, name)
         })
         .collect();
@@ -281,7 +295,9 @@ pub(crate) async fn find(host: Host, typed: String) -> Result<Found, Error> {
     let numbered = typed.strip_prefix('#').unwrap_or(&typed).parse::<u64>();
     if let Ok(number) = numbered {
         let references = vec![Reference::Account(number)];
-        let resolved = host.query(identity::ask::Resolve { references }).await?;
+        let resolved = host
+            .query(identity_contract::ask::Resolve { references })
+            .await?;
         return Ok(match resolved.into_iter().next().flatten() {
             Some(number) => Found::Party(Party::Account(number)),
             None => Found::Nobody,
@@ -289,7 +305,7 @@ pub(crate) async fn find(host: Host, typed: String) -> Result<Found, Error> {
     }
     let wanted = typed.to_lowercase();
     let matched: Vec<Party> = host
-        .query_all(|after| identity::ask::List {
+        .query_all(|after| identity_contract::ask::List {
             page: PageRequest {
                 after,
                 ..PageRequest::every()
@@ -298,7 +314,7 @@ pub(crate) async fn find(host: Host, typed: String) -> Result<Found, Error> {
         .await?
         .into_iter()
         .filter(|account| account.card.name.to_lowercase() == wanted)
-        .filter(identity::view::account_listed)
+        .filter(identity_contract::view::account_listed)
         .filter_map(|account| match account.kind() {
             Kind::System(program) => Some(Party::Program(program)),
             Kind::User | Kind::Program { .. } => Some(Party::Account(account.number)),
@@ -314,16 +330,16 @@ pub(crate) async fn find(host: Host, typed: String) -> Result<Found, Error> {
 
 async fn validators(host: &Host) -> Result<BTreeSet<Vec<u8>>, Error> {
     let members = host
-        .query_all(|after| valset::ask::Memberships {
-            page: valset::PageRequest {
+        .query_all(|after| valset_contract::ask::Memberships {
+            page: valset_contract::PageRequest {
                 after,
-                ..valset::PageRequest::every()
+                ..valset_contract::PageRequest::every()
             },
         })
         .await?;
     Ok(members
         .into_iter()
-        .filter(|member| member.role == valset::Role::Validator)
+        .filter(|member| member.role == valset_contract::Role::Validator)
         .map(|member| member.key)
         .collect())
 }
@@ -331,7 +347,7 @@ async fn validators(host: &Host) -> Result<BTreeSet<Vec<u8>>, Error> {
 fn key_of(
     validators: &BTreeSet<Vec<u8>>,
     key: Vec<u8>,
-    held: Option<&identity::Key>,
+    held: Option<&identity_contract::Key>,
     removal: Removal,
 ) -> Key {
     Key {

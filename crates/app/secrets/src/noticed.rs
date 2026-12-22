@@ -2,7 +2,7 @@
 //! ask kept before its owner answered it as a choice, withdrawn once, and the label it reads.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid};
 use borsh::BorshSerialize;
-use conversations::{Hooks, Label, Tags};
+use conversations_contract::{Hooks, Label, Tags};
 use notifications_contract::{Actor, Object, Report};
 
 use crate::asks::ask_row;
@@ -63,8 +63,8 @@ pub fn hooks() -> Hooks {
 }
 
 pub(crate) fn register(ctx: &ExecCtx) {
-    let op = conversations::Op::Register { hooks: hooks() };
-    ctx.emit(conversations::PROGRAM, &op, ::program::Reply::None);
+    let op = conversations_contract::Op::Register { hooks: hooks() };
+    ctx.emit(conversations_contract::PROGRAM, &op, ::program::Reply::None);
 }
 
 pub(crate) fn name_of(ctx: &QueryCtx, number: AccountNumber) -> Result<String, Error> {

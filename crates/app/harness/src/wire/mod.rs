@@ -7,12 +7,12 @@ pub(crate) mod anthropic;
 pub(crate) mod harness;
 pub(crate) mod heard;
 pub(crate) mod notice;
-
 use abi::role::halo::http::{Head, Response};
+pub(crate) use harness_contract::summary_words;
 
 pub(crate) use self::harness::Lanes;
 use crate::pictures::Looks;
-use crate::{Awaited, Flow, Frame, Partial, Role, Said, ServerTool, Stop, Thinking, Usage, Wire};
+use crate::{Flow, Frame, Partial, Role, Said, ServerTool, Stop, Thinking, Usage, Wire};
 
 pub(crate) struct Header<'a> {
     pub name: &'a str,
@@ -177,39 +177,25 @@ pub(crate) fn summary(
     }
 }
 
-pub(crate) fn summary_words(written: Wire, block: &str) -> String {
-    match written {
-        Wire::AnthropicMessages => anthropic::summary_words(block),
-        Wire::Harness | Wire::Adapted => harness::summary_words(block),
-    }
-}
-
 pub(crate) fn turn_head(wire: Wire) -> Head {
     match wire {
-        Wire::AnthropicMessages => anthropic::head(),
+        Wire::AnthropicMessages => anthropic::messages_head(),
         Wire::Harness | Wire::Adapted => harness::turn_head(),
     }
 }
 
 pub(crate) fn summary_head(wire: Wire) -> Head {
     match wire {
-        Wire::AnthropicMessages => anthropic::head(),
+        Wire::AnthropicMessages => anthropic::messages_head(),
         Wire::Harness | Wire::Adapted => harness::summary_head(),
     }
 }
 
 pub(crate) fn model_head(wire: Wire, name: &str) -> Head {
     match wire {
-        Wire::AnthropicMessages => anthropic::model(name),
-        Wire::Harness | Wire::Adapted => harness::model(name),
+        Wire::AnthropicMessages => anthropic::messages_model(name),
+        Wire::Harness | Wire::Adapted => harness::harness_model(name),
     }
-}
-
-pub(crate) fn awaited(head: &Head) -> Option<Awaited> {
-    Wire::ALL.iter().find_map(|wire| match wire {
-        Wire::AnthropicMessages => anthropic::awaited(head),
-        Wire::Harness | Wire::Adapted => harness::awaited(head),
-    })
 }
 
 pub(crate) fn answered(wire: Wire, response: &Response) -> Answered {

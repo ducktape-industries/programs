@@ -2,7 +2,7 @@
 //! left in doubt ends at the height the host names as its frame's last.
 use crate::{Batch, Label, Panel, Place, Route, Sketches, Status, pending::Step, read};
 use futures::StreamExt;
-use sketch::{Action, Op, Receipt, Reversal, Value, ask};
+use sketch_contract::{Action, Op, Receipt, Reversal, Value, ask};
 use view::methods::ChainHeads;
 use view::prelude::*;
 
@@ -177,7 +177,7 @@ impl Sketches {
         op: Op,
         cx: &mut Context<Self>,
     ) {
-        let work = cx.host().ask::<Submit<sketch::Sketch>>(op);
+        let work = cx.host().ask::<Submit<sketch_contract::Contract>>(op);
         cx.land(work, move |v, result, cx| match result {
             Ok(Submitted::Applied { output, until, .. }) => match abi::decode(&output) {
                 Ok(receipt) => v.applied(place, &key, receipt, cx),
@@ -370,18 +370,18 @@ impl Sketches {
                     let mut values: Vec<Value> = e
                         .style
                         .iter()
-                        .filter(|v| sketch::Kind::Text.takes(v))
+                        .filter(|v| sketch_contract::Kind::Text.takes(v))
                         .cloned()
                         .collect();
                     values.push(Value::Text(text));
-                    values.push(Value::Area(sketch::Area {
+                    values.push(Value::Area(sketch_contract::Area {
                         origin: at,
                         width: e.default_size()[0],
                         height: e.default_size()[1],
                     }));
                     batch.actions.push(Action::Add {
                         name: "text".into(),
-                        kind: sketch::Kind::Text,
+                        kind: sketch_contract::Kind::Text,
                         values,
                         points: vec![],
                     });

@@ -2,32 +2,16 @@
 //! apart, newest first, so a page of live, running, stuck or idle ones never reads closed ones.
 //! `rows` answers them, or conversations named by number, each with whether it is bound and failing.
 use ::program::{Error, ExecCtx, QueryCtx, Range, corrupt};
+
 use identity_contract::AccountNumber;
 use store::{PageRequest, PageResponse, Set};
 
 use crate::state::{
     BY_AGENT, FINAL_ERRORS, MODEL_KEPT, OPEN_BY_AGENT, TALLIES, THREADS, TOPICS, newest_first,
 };
+
 use crate::tools::LISTED;
-use crate::{Asking, Session, SessionRow, SessionStatus, SessionsOf, ThreadRow, Window};
-
-impl SessionStatus {
-    pub fn admits(self, row: &ThreadRow) -> bool {
-        let asking = !row.closed && row.asking != Asking::Idle;
-        match self {
-            SessionStatus::Live => !row.closed,
-            SessionStatus::Running => asking && row.held == 0,
-            SessionStatus::Stuck => asking && row.held > 0,
-            SessionStatus::Idle => !row.closed && !asking,
-            SessionStatus::Closed => row.closed,
-            SessionStatus::All => true,
-        }
-    }
-
-    fn open_only(self) -> bool {
-        !matches!(self, SessionStatus::Closed | SessionStatus::All)
-    }
-}
+use crate::{Session, SessionRow, SessionStatus, SessionsOf, ThreadRow, Window};
 
 pub(crate) fn opened(ctx: &ExecCtx, agent: AccountNumber, id: u64) {
     OPEN_BY_AGENT.insert(ctx, &(agent, newest_first(id)));

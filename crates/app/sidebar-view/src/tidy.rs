@@ -6,7 +6,7 @@ mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use conversations::{Block, MsgRow, Principal, Resource};
+use conversations_contract::{Block, MsgRow, Principal, Resource};
 use files_sealed::settings::{self, Field, Kind, Shared, Value, WriteMode};
 use quickchat_ask::{Asked, Question};
 use serde::{Deserialize, Serialize};
@@ -314,11 +314,11 @@ async fn read_answer(
     let mut next = from;
     loop {
         let rows = host
-            .query(conversations::ask::MessagesAround {
+            .query(conversations_contract::ask::MessagesAround {
                 resource: resource.clone(),
                 seq: next,
                 viewer: vec![Principal::Account(account)],
-                page: conversations::PageRequest {
+                page: conversations_contract::PageRequest {
                     after: None,
                     limit: None,
                 },
@@ -340,7 +340,7 @@ async fn read_answer(
 pub(crate) struct Tidy {
     pub(crate) quickchat: Running,
     pub(crate) refused: Option<(u64, String)>,
-    pub(crate) agents: Vec<harness::AskableAgent>,
+    pub(crate) agents: Vec<harness_contract::AskableAgent>,
     reading_agents: Option<Task<()>>,
     asking: Option<Task<()>>,
     reading: Option<Task<()>>,
@@ -356,7 +356,7 @@ impl Sidebar {
     pub(crate) fn follow_quickchat(&mut self, cx: &mut Context<Self>) {
         cx.follow_running(
             self,
-            quickchat::PROGRAM,
+            quickchat_contract::PROGRAM,
             |view| &mut view.tidy.quickchat,
             |_, _| {},
         );
@@ -378,7 +378,9 @@ impl Sidebar {
         let asked_in = self.tidying().and_then(|tidying| tidying.quickchat);
         let held = asked_in.or_else(|| self.tidied().and_then(|tidied| tidied.quickchat));
         held.is_some_and(|quickchat| {
-            let key = self.rows.key(quickchat::PROGRAM, &quickchat.to_string());
+            let key = self
+                .rows
+                .key(quickchat_contract::PROGRAM, &quickchat.to_string());
             self.rows.key(&filed.program, &filed.item) == key
         })
     }
@@ -466,7 +468,7 @@ impl Sidebar {
             return;
         };
         let wrote = tidying.quickchat.is_none_or(|quickchat| {
-            let resource = quickchat::resource(quickchat::PROGRAM, quickchat);
+            let resource = quickchat_contract::resource(quickchat_contract::PROGRAM, quickchat);
             self.conversations_wrote(change, &resource)
         });
         if wrote {
@@ -483,8 +485,10 @@ impl Sidebar {
             let mut agents = Vec::new();
             let mut after = None;
             loop {
-                let page = harness::PageRequest { after, limit: None };
-                let read = host.query(harness::ask::Askable { account, page }).await?;
+                let page = harness_contract::PageRequest { after, limit: None };
+                let read = host
+                    .query(harness_contract::ask::Askable { account, page })
+                    .await?;
                 agents.extend(read.items);
                 match read.next {
                     Some(next) => after = Some(next),
@@ -640,7 +644,7 @@ impl Sidebar {
             Some((ask, next)) if *ask == tidying.ask => *next,
             _ => 0,
         };
-        let resource = quickchat::resource(quickchat::PROGRAM, quickchat);
+        let resource = quickchat_contract::resource(quickchat_contract::PROGRAM, quickchat);
         let read = read_answer(cx.host(), resource, account, tidying.agent, from);
         self.tidy.reading = Some(cx.land(read, move |view, read, cx| {
             view.tidy_read(tidying, read, cx)
@@ -728,7 +732,9 @@ impl Sidebar {
         if known {
             return;
         }
-        let read = cx.host().query(identity::ask::Profile { number: agent });
+        let read = cx
+            .host()
+            .query(identity_contract::ask::Profile { number: agent });
         let landing = cx.land(read, move |view, profile, cx| {
             view.tidy.naming.remove(&agent);
             if let Some(profile) = profile.ok().flatten() {

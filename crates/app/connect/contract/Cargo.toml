@@ -1,0 +1,10 @@
+[package]
+name = "connect-contract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+borsh = { workspace = true }
+program = { path = "../../../sdk/program" }
+store = { path = "../../../sdk/store" }

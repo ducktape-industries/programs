@@ -3,7 +3,7 @@
 //! a program that touches it.
 use std::collections::BTreeMap;
 
-use conversations::Resource;
+use conversations_contract::Resource;
 use program::Reads;
 use view::Task;
 use view::methods::Change;
@@ -63,7 +63,9 @@ impl Chat {
             return;
         }
         let resource = held.resource.clone();
-        let asked = cx.host().query(conversations::ask::Label { resource });
+        let asked = cx
+            .host()
+            .query(conversations_contract::ask::Label { resource });
         let read = cx.land(asked, move |chat, answered, cx| {
             let Some(held) = chat.titles.by_resource.get_mut(&key) else {
                 return;
@@ -83,13 +85,13 @@ impl Chat {
     }
 
     fn follow_title_writers(&mut self, owner: &str, cx: &mut Context<Self>) {
-        let conversations = <conversations::Conversations as program::Interface>::NAME;
+        let conversations = <conversations_contract::Contract as program::Interface>::NAME;
         for writer in [owner, conversations] {
             if self.titles.followed.contains_key(writer) {
                 continue;
             }
             let heard = writer.to_owned();
-            let label = conversations::ask::Label {
+            let label = conversations_contract::ask::Label {
                 resource: Resource {
                     program: owner.into(),
                     kind: String::new(),
@@ -108,7 +110,7 @@ impl Chat {
     fn titles_touched(&mut self, writer: &str, change: Option<&Change>, cx: &mut Context<Self>) {
         let touched: Vec<String> = (self.titles.by_resource.iter())
             .filter(|(_, held)| {
-                let label = conversations::ask::Label {
+                let label = conversations_contract::ask::Label {
                     resource: held.resource.clone(),
                 };
                 change.is_none_or(|change| label.touched_by(writer, &change.keys))

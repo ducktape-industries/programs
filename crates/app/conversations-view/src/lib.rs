@@ -1,6 +1,6 @@
 //! Conversations: one conversation of any program's place, opened by its conversations link, with
 //! its messages, threads below them and composer, in a pane of its own or framed by the view whose
-//! place it is (`read.rs` and `conversations::frame` say what the two hand each other).
+//! place it is (`read.rs` and `conversations_contract::frame` say what the two hand each other).
 mod accessories;
 mod actions;
 mod attach;
@@ -98,7 +98,12 @@ impl View for Conversation {
         self.menu = None;
         self.copy = None;
         self.watch(cx);
-        cx.follow_running(self, ::chat::PROGRAM, |view| &mut view.chat, |_, _| {});
+        cx.follow_running(
+            self,
+            ::chat_contract::PROGRAM,
+            |view| &mut view.chat,
+            |_, _| {},
+        );
         self.project(cx);
         self.follow_held(cx);
         self.check_deliveries(cx);

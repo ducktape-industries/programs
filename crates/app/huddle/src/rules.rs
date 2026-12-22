@@ -323,14 +323,16 @@ fn admitted_by_place(ctx: &QueryCtx, id: &str, account: u64) -> Result<bool, Err
 }
 
 /// Whether `account` may post at `place`: its channel is there, not
-/// archived, and lets them post ([`chat::ChannelRow::admits`]).
+/// archived, and lets them post ([`chat_contract::ChannelRow::admits`]).
 fn admitted_at(ctx: &QueryCtx, place: &Place, account: u64) -> Result<bool, Error> {
-    let asked = chat::Query::Channel {
+    let asked = chat_contract::Query::Channel {
         channel_id: place.channel.clone(),
     };
-    let found = match ctx.query::<chat::Query, chat::Reply>(chat::PROGRAM, &asked)? {
-        chat::Reply::Channel(found) => found,
-        other => return Err(unexpected_reply(chat::PROGRAM, "Channel", &other)),
+    let found = match ctx
+        .query::<chat_contract::Query, chat_contract::Reply>(chat_contract::PROGRAM, &asked)?
+    {
+        chat_contract::Reply::Channel(found) => found,
+        other => return Err(unexpected_reply(chat_contract::PROGRAM, "Channel", &other)),
     };
     let Some(info) = found else {
         return Ok(false);
@@ -338,7 +340,7 @@ fn admitted_at(ctx: &QueryCtx, place: &Place, account: u64) -> Result<bool, Erro
     if info.channel.archived {
         return Ok(false);
     }
-    let principal = chat::Principal::Account(account);
+    let principal = chat_contract::Principal::Account(account);
     let seated = match info.channel.members_only() {
         true => seated_in(ctx, &place.channel, &principal)?,
         false => false,
@@ -346,14 +348,18 @@ fn admitted_at(ctx: &QueryCtx, place: &Place, account: u64) -> Result<bool, Erro
     Ok(info.channel.admits(&principal, seated))
 }
 
-fn seated_in(ctx: &QueryCtx, channel: &str, principal: &chat::Principal) -> Result<bool, Error> {
-    let asked = chat::Query::Seated {
+fn seated_in(
+    ctx: &QueryCtx,
+    channel: &str,
+    principal: &chat_contract::Principal,
+) -> Result<bool, Error> {
+    let asked = chat_contract::Query::Seated {
         principal: principal.clone(),
         channel_ids: vec![channel.to_owned()],
     };
-    match ctx.query::<chat::Query, chat::Reply>(chat::PROGRAM, &asked)? {
-        chat::Reply::Seated(seated) => Ok(!seated.is_empty()),
-        other => Err(unexpected_reply(chat::PROGRAM, "Seated", &other)),
+    match ctx.query::<chat_contract::Query, chat_contract::Reply>(chat_contract::PROGRAM, &asked)? {
+        chat_contract::Reply::Seated(seated) => Ok(!seated.is_empty()),
+        other => Err(unexpected_reply(chat_contract::PROGRAM, "Seated", &other)),
     }
 }
 

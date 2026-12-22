@@ -3,7 +3,7 @@
 //! change or huddle writes. While the network does not run huddle, nothing of it shows.
 use std::collections::{BTreeMap, BTreeSet};
 
-use huddle::{Place, Placed};
+use huddle_contract::{Place, Placed};
 use view::Running;
 use view::methods::LinkWindow;
 use view::prelude::*;
@@ -46,7 +46,7 @@ impl Chat {
     pub(crate) fn follow_huddle(&mut self, cx: &mut Context<Self>) {
         cx.follow_running(
             self,
-            huddle::PROGRAM,
+            huddle_contract::PROGRAM,
             |chat| &mut chat.huddles.program,
             Self::huddle_answered,
         );
@@ -59,13 +59,13 @@ impl Chat {
             return;
         }
         let following = program.map(|program| {
-            let placed = huddle::ask::InPlace {
+            let placed = huddle_contract::ask::InPlace {
                 place: Place {
                     channel: String::new(),
                     thread: None,
                 },
             };
-            let live = huddle::ask::InChannels {
+            let live = huddle_contract::ask::InChannels {
                 channels: Vec::new(),
             };
             let follow = cx.follow_reads_of(&program, &[&placed, &live], |chat, change, cx| {
@@ -126,19 +126,26 @@ impl Chat {
                     channel: channel.clone(),
                     thread: None,
                 };
-                room = host.query(huddle::ask::InPlace { place: here }).await?;
+                room = host
+                    .query(huddle_contract::ask::InPlace { place: here })
+                    .await?;
                 for root in reading.threads {
                     let there = Place {
                         channel: channel.clone(),
                         thread: Some(root),
                     };
-                    if let Some(placed) = host.query(huddle::ask::InPlace { place: there }).await? {
+                    if let Some(placed) = host
+                        .query(huddle_contract::ask::InPlace { place: there })
+                        .await?
+                    {
                         threads.insert(root, placed);
                     }
                 }
             }
             let channels = reading.channels;
-            let live = host.query(huddle::ask::InChannels { channels }).await?;
+            let live = host
+                .query(huddle_contract::ask::InChannels { channels })
+                .await?;
             Ok::<_, Error>((room, threads, live))
         };
         cx.spawn(async move |chat, cx| {

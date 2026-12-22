@@ -1,8 +1,8 @@
 # forge-view
 
 The forge program's view: repositories, their code, commits and refs, and the
-changes a reviewer lives in. It links the `forge` and `chat` crates (the
-wire and the rules), and `ownership` and `policy-view` for who can edit.
+changes a reviewer lives in. It links the contract crates of `forge` and `chat`,
+and `ownership`'s with `policy-view` for who can edit.
 
 ## Panes
 - Desktop (`ui/`): the repositories rail, one content column (the list, a
@@ -99,13 +99,13 @@ marked stale when either head that Preview read (the change's or its target's)
 has since moved, as forge's merge gate then refuses it.
 
 ## Links
-The pane names a change it shows `<repo>/change/<n>` (`forge::change_path`, the path forge's
+The pane names a change it shows `<repo>/change/<n>` (`forge_contract::change_path`, the path forge's
 conversations label gives the change), and asked by the host (`host.items`) it names any route to
 a change that way (`navigate::item_of`), so a change's pane and its notices are one sidebar row.
 Its notifier answers the sidebar's `notify.items_of` with the same function, with no pane open.
 
 `HostRoute` hands the view a link's tail, `duck://<chain>/forge/<route>`:
-`<repo>`, `<repo>/<n>` or `<repo>/change/<n>` (change n, read by `forge::change_link`,
+`<repo>`, `<repo>/<n>` or `<repo>/change/<n>` (change n, read by `forge_contract::change_link`,
 the same reading forge's link previews make), `change:<repo>:<n>[/<seq>]`, or `<repo>:<n>[/<seq>]` from an older app (a change's
 conversation: forge's manifest takes `forge/change`, `View::TAKES`, so the app opens a change's
 conversations link, a notice's, here as `manifest::Taken`'s route, read by `Taken::of_taken`, and
@@ -119,7 +119,7 @@ offers the same path on the default branch, split where the default branch's
 root holds the path's first name. A file's Copy link mints `<repo>/<path>` on the
 default branch and `<repo>/blob/<ref>/<path>` on any other.
 
-A `blob` or `tree` link may end in `L<a>` or `L<a>-L<b>` (`forge::line_range`), a
+A `blob` or `tree` link may end in `L<a>` or `L<a>-L<b>` (`forge_contract::line_range`), a
 segment of its own since a duck link carries no fragment:
 `<repo>/blob/<commit>/<path>/L120-L148` opens the file scrolled to line 120 with
 lines 120 to 148 marked, on the desktop and the phone. Opening another file drops

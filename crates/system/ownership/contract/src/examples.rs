@@ -8,7 +8,7 @@ const GROUP: u64 = 1;
 const POLICY: u64 = 3;
 
 fn files() -> String {
-    "files".into()
+    "ducktape-industries/files".into()
 }
 
 fn key() -> Vec<u8> {
@@ -129,11 +129,15 @@ pub(crate) fn create_for() -> Op {
 }
 
 pub(crate) fn offer() -> Op {
-    Op::Offer { to: "pages".into() }
+    Op::Offer {
+        to: "ducktape-industries/pages".into(),
+    }
 }
 
 pub(crate) fn withdraw() -> Op {
-    Op::Withdraw { to: "pages".into() }
+    Op::Withdraw {
+        to: "ducktape-industries/pages".into(),
+    }
 }
 
 pub(crate) fn take() -> Op {

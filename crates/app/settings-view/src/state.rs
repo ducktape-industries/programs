@@ -61,7 +61,7 @@ pub struct Settings {
 #[derive(Default)]
 pub(crate) struct DeviceInviting {
     pub(crate) made: Option<DeviceInvite>,
-    pub(crate) standing: Loadable<identity::PageResponse<Vec<u8>>>,
+    pub(crate) standing: Loadable<identity_contract::PageResponse<Vec<u8>>>,
     pub(crate) busy: bool,
     pub(crate) problem: Option<String>,
     pub(crate) copied: Loadable<()>,
@@ -163,11 +163,11 @@ pub(crate) enum Choice {
 impl Choice {
     pub(crate) const ALL: [Choice; 3] = [Self::Manager, Self::Specific, Self::Anyone];
 
-    pub(crate) fn shown(ownership: &identity::Ownership, listing: bool) -> Self {
+    pub(crate) fn shown(ownership: &identity_contract::Ownership, listing: bool) -> Self {
         match (ownership, listing) {
-            (identity::Ownership::Listed(_), _) | (_, true) => Self::Specific,
-            (identity::Ownership::Owner, false) => Self::Manager,
-            (identity::Ownership::Anyone, false) => Self::Anyone,
+            (identity_contract::Ownership::Listed(_), _) | (_, true) => Self::Specific,
+            (identity_contract::Ownership::Owner, false) => Self::Manager,
+            (identity_contract::Ownership::Anyone, false) => Self::Anyone,
         }
     }
     pub(crate) fn label(self) -> &'static str {
@@ -243,7 +243,7 @@ pub(crate) enum PolicySheet {
     Edit(Option<u64>),
     Remove(u64),
     Move(u64),
-    Default(#[serde(with = "view::borsh_bytes")] ownership::Scope),
+    Default(#[serde(with = "view::borsh_bytes")] ownership_contract::Scope),
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -251,7 +251,7 @@ pub(crate) struct PolicyForm {
     pub(crate) name: Form,
     pub(crate) grant: Choice,
     #[serde(with = "view::borsh_bytes")]
-    pub(crate) listed: Vec<ownership::Party>,
+    pub(crate) listed: Vec<ownership_contract::Party>,
     pub(crate) names: BTreeMap<u64, String>,
     pub(crate) person: Form,
 }

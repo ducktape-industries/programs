@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 use std::rc::Rc;
 
-use conversations::Block;
+use conversations_contract::Block;
 use view::prelude::*;
 
 use crate::message::{ChatMessage, new_day, unread_seq};
@@ -74,7 +74,7 @@ fn failures(messages: &[ChatMessage]) -> usize {
         .iter()
         .filter(|message| {
             matches!(message.blocks.as_slice(),
-                [Block::Notice(notice), ..] if notice.status == conversations::message::Status::Failed)
+                [Block::Notice(notice), ..] if notice.status == conversations_contract::message::Status::Failed)
         })
         .count()
 }

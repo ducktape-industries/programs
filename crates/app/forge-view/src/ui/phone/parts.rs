@@ -21,7 +21,7 @@ use crate::select::{revision_name, summary_of};
 use crate::state::{Menu, Progress};
 use crate::words::{self, ref_label};
 use crate::{Forge, Stage};
-use forge::{ChangeState, ChangeSummary, CommitInfo, Query, Reply, Revision};
+use forge_contract::{ChangeState, ChangeSummary, CommitInfo, Query, Reply, Revision};
 
 /// A press, as a row or a control takes it.
 pub(crate) type Press = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -1241,7 +1241,7 @@ pub(crate) struct PeopleAsk<'a> {
     pub(crate) key: &'static str,
     pub(crate) title: &'static str,
     pub(crate) caption: Option<&'static str>,
-    pub(crate) skip: &'a [forge::Principal],
+    pub(crate) skip: &'a [forge_contract::Principal],
 }
 
 /// The people sheet (`parts.tsx` `PeopleSheet`): the roster's people
@@ -1249,7 +1249,7 @@ pub(crate) struct PeopleAsk<'a> {
 /// `account N`); a pick closes it.
 pub(crate) fn people_sheet(
     ask: PeopleAsk<'_>,
-    pick: impl Fn(&mut Forge, forge::Principal, &mut Context<Forge>) + Clone + 'static,
+    pick: impl Fn(&mut Forge, forge_contract::Principal, &mut Context<Forge>) + Clone + 'static,
     forge: &Forge,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
@@ -1286,7 +1286,7 @@ pub(crate) fn people_sheet(
 
 fn people_rows(
     ask: &PeopleAsk<'_>,
-    pick: impl Fn(&mut Forge, forge::Principal, &mut Context<Forge>) + Clone + 'static,
+    pick: impl Fn(&mut Forge, forge_contract::Principal, &mut Context<Forge>) + Clone + 'static,
     forge: &Forge,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
@@ -1302,9 +1302,9 @@ fn people_rows(
         .into_any_element();
     };
     let typed = forge.people_search.text().trim().to_lowercase();
-    let people: Vec<forge::Principal> = names
+    let people: Vec<forge_contract::Principal> = names
         .people()
-        .map(forge::Principal::Account)
+        .map(forge_contract::Principal::Account)
         .filter(|person| !ask.skip.contains(person))
         .filter(|person| {
             let number = person.account().unwrap_or_default().to_string();

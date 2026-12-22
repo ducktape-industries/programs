@@ -9,29 +9,11 @@ publish = false
 description = "The view half of the view wire: gpui-shaped contexts, elements and host methods for a wasm view"
 
 [features]
-# `rig`: the fake node a view runs against outside a network
-# (`view::rig`): a native chain of the real programs behind
-# the node's own HTTP surface, and the same chain behind `FakeHost` for a
-# test. Never on in a wasm build: a view enables it as a dev-dependency.
-rig = [
-    "dep:identity",
-    "dep:valset",
-    "dep:programs",
-    "dep:blobs",
-    "dep:access",
-    "dep:commonware-cryptography",
-    "dep:keyscheme",
-    "dep:sha1",
-    "dep:sha2",
-    "dep:base64",
-]
 # `scenario`: `testing::Replay`, a view-wire scenario played for one seat over
 # `FakeHost`. Never on in a wasm build: a view enables it as a dev-dependency.
 scenario = ["view-wire/scenario"]
 
 [dependencies]
-valset-contract = { path = "../../system/valset/contract" }
-identity-contract = { path = "../../system/identity/contract" }
 error = { path = "../error" }
 borsh.workspace = true
 futures.workspace = true
@@ -52,17 +34,6 @@ view-derive = { path = "../view-derive" }
 unicode-segmentation = "1"
 # the in-progress mark's frames, encoded as a GIF the host plays (design::in_progress)
 words = { path = "../../lib/words" }
-# the `rig` feature alone
-identity = { path = "../../system/identity", optional = true }
-valset = { path = "../../system/valset", optional = true }
-programs = { path = "../../system/programs", optional = true }
-blobs = { path = "../../system/blobs", optional = true }
-access = { path = "../../system/access", optional = true }
-commonware-cryptography = { workspace = true, optional = true, features = ["std"] }
-keyscheme = { workspace = true, optional = true }
-sha1 = { version = "0.10", optional = true }
-sha2 = { workspace = true, optional = true }
-base64 = { workspace = true, optional = true }
 
 [dev-dependencies]
 

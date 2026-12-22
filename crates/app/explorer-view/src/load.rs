@@ -156,7 +156,7 @@ impl Explorer {
         listing: impl Fn(&mut Explorer) -> Option<&mut Listing> + 'static,
         cx: &mut Context<Self>,
     ) where
-        F: Future<Output = Result<Page<activity::Frame>, Error>> + 'static,
+        F: Future<Output = Result<Page<activity_contract::Frame>, Error>> + 'static,
     {
         let Some(held) = listing(self) else {
             return;

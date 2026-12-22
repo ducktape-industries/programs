@@ -4,7 +4,7 @@
 
 use super::draft::{Draft, MentionChoice, matching_choices};
 use crate::words;
-use conversations::message::Attachment;
+use conversations_contract::message::Attachment;
 use std::rc::Rc;
 use view::design::Ladder;
 use view::pictures::Picture;

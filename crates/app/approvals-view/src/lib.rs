@@ -187,20 +187,21 @@ impl View for Requests {
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
-        let waiting = approvals::ask::Waiting {
+        let waiting = approvals_contract::ask::Waiting {
             signer: 0,
-            page: approvals::PageRequest::every(),
+            page: approvals_contract::PageRequest::every(),
         };
-        let history = approvals::ask::History {
+        let history = approvals_contract::ask::History {
             signer: 0,
-            page: approvals::PageRequest::every(),
+            page: approvals_contract::PageRequest::every(),
         };
-        cx.follow_reads::<approvals::Approvals>(&[&waiting, &history], |view, change, cx| {
-            match change {
+        cx.follow_reads::<approvals_contract::Contract>(
+            &[&waiting, &history],
+            |view, change, cx| match change {
                 Ok(_) => view.changed(cx),
                 Err(refused) => cx.log_refused("approvals' changes", &refused),
-            }
-        })
+            },
+        )
         .detach();
         self.reread(cx);
         self.name_place(cx);
@@ -400,7 +401,7 @@ impl Requests {
     pub(crate) fn link(&self) -> Option<String> {
         let chain = self.chain.as_deref()?;
         let n = self.shown()?.asked.n;
-        Some(words::link(chain, approvals::PROGRAM, n))
+        Some(words::link(chain, approvals_contract::PROGRAM, n))
     }
 
     pub(crate) fn act(&mut self, at: usize, cx: &mut Context<Self>) {

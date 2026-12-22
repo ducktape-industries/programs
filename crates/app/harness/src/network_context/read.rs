@@ -11,17 +11,17 @@ pub(super) struct Section {
 }
 
 pub(super) fn tree(ctx: &QueryCtx, root: &str) -> Result<Option<BlobId>, Error> {
-    let asked = files::Query::Stat {
+    let asked = files_contract::Query::Stat {
         path: root.to_owned(),
         at: None,
     };
-    let entry = match ctx.query(files::PROGRAM, &asked)? {
-        files::Reply::Stat { entry, .. } => entry,
-        other => return Err(unexpected_reply(files::PROGRAM, "Stat", &other)),
+    let entry = match ctx.query(files_contract::PROGRAM, &asked)? {
+        files_contract::Reply::Stat { entry, .. } => entry,
+        other => return Err(unexpected_reply(files_contract::PROGRAM, "Stat", &other)),
     };
     Ok(entry.and_then(|entry| match entry.node {
-        files::Node::Dir { tree, .. } => Some(tree),
-        files::Node::File { .. } | files::Node::Symlink { .. } => None,
+        files_contract::Node::Dir { tree, .. } => Some(tree),
+        files_contract::Node::File { .. } | files_contract::Node::Symlink { .. } => None,
     }))
 }
 
@@ -146,20 +146,20 @@ fn text(ctx: &QueryCtx, path: &str) -> Result<Option<String>, Error> {
 }
 
 fn entries(ctx: &QueryCtx, folder: &str) -> Result<Vec<(String, String)>, Error> {
-    let asked = files::Query::List {
+    let asked = files_contract::Query::List {
         path: folder.to_owned(),
         at: None,
         page: store::PageRequest::every(),
     };
-    let listing = match ctx.query(files::PROGRAM, &asked) {
-        Ok(files::Reply::Listing { entries, .. }) => entries,
-        Ok(other) => return Err(unexpected_reply(files::PROGRAM, "List", &other)),
+    let listing = match ctx.query(files_contract::PROGRAM, &asked) {
+        Ok(files_contract::Reply::Listing { entries, .. }) => entries,
+        Ok(other) => return Err(unexpected_reply(files_contract::PROGRAM, "List", &other)),
         Err(refused) if refused.code == code::NOT_FOUND => return Ok(Vec::new()),
         Err(refused) => return Err(refused),
     };
     let mut entries = Vec::new();
     for entry in listing.items {
-        let files::Node::File { .. } = entry.node else {
+        let files_contract::Node::File { .. } = entry.node else {
             continue;
         };
         let name = entry.path.rsplit('/').next().unwrap_or_default();

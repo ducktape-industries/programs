@@ -5,7 +5,7 @@
 //!
 //! Reads the ring and the caller's name. Writes the answer (into the room,
 //! at once) or the decline.
-use huddle::Listed;
+use huddle_contract::Listed;
 use view::design::{Ladder, Nav};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};

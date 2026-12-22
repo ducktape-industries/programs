@@ -9,7 +9,7 @@ type Place = (String, Option<u64>);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Typist {
-    pub(crate) author: chat::Principal,
+    pub(crate) author: chat_contract::Principal,
     pub(crate) thread: Option<u64>,
 }
 
@@ -88,7 +88,7 @@ impl Conversation {
         let name = format!("typing/{account}/{identity}/{under}");
         let request = LivePublish {
             track: LiveTrack {
-                room: conversations::typing_room(&channel),
+                room: conversations_contract::typing_room(&channel),
                 name,
             },
             mode: LiveMode::Datagram,
@@ -133,8 +133,8 @@ impl Conversation {
     }
 
     fn prepare_typing(&mut self, channel: &str, cx: &mut Context<Self>) {
-        let asked = cx.host().ask::<Submit<::conversations::Conversations>>(
-            conversations::Op::PrepareLive {
+        let asked = cx.host().ask::<Submit<::conversations_contract::Contract>>(
+            conversations_contract::Op::PrepareLive {
                 resource: crate::place::resource(channel),
             },
         );
@@ -158,8 +158,9 @@ impl Conversation {
         self.typing.incoming.clear();
         let Some(room) = room else { return };
         let watched = room.clone();
-        let task =
-            cx.follow::<LiveTracks>(conversations::typing_room(&room), move |chat, item, cx| {
+        let task = cx.follow::<LiveTracks>(
+            conversations_contract::typing_room(&room),
+            move |chat, item, cx| {
                 if chat.room.as_ref().map(|room| &room.id) != Some(&watched) {
                     return;
                 }
@@ -190,7 +191,8 @@ impl Conversation {
                     }
                 }
                 cx.notify();
-            });
+            },
+        );
         self.typing.watch = Some((room, task));
     }
 
@@ -204,7 +206,7 @@ impl Conversation {
         places
             .into_iter()
             .map(|(account, thread)| Typist {
-                author: chat::Principal::Account(account),
+                author: chat_contract::Principal::Account(account),
                 thread,
             })
             .collect()

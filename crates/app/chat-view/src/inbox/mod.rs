@@ -7,9 +7,9 @@ mod words;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use chat::Principal;
-use conversations::SavedMessage;
-use conversations::view::Names;
+use chat_contract::Principal;
+use conversations_contract::SavedMessage;
+use conversations_contract::view::Names;
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
 
@@ -32,7 +32,7 @@ pub struct Inbox {
     #[serde(skip)]
     pub(crate) names: Loadable<Names>,
     #[serde(skip)]
-    pub(crate) stored: conversations::view::Stored,
+    pub(crate) stored: conversations_contract::view::Stored,
     #[serde(skip)]
     pub(crate) rooms: BTreeMap<String, String>,
     #[serde(skip)]
@@ -75,14 +75,17 @@ impl View for Inbox {
         })
         .detach();
         let saved: &[&dyn program::Reads] = &[
-            &conversations::tables::SAVED,
-            &conversations::tables::MESSAGES,
-            &conversations::tables::REACTIONS,
+            &conversations_contract::tables::SAVED,
+            &conversations_contract::tables::MESSAGES,
+            &conversations_contract::tables::REACTIONS,
         ];
-        cx.follow_reads::<::conversations::Conversations>(saved, |desk, change, cx| match change {
-            Ok(change) => desk.saved_heard(change.as_ref(), cx),
-            Err(refusal) => cx.log_refused("conversations' live heads", &refusal),
-        })
+        cx.follow_reads::<::conversations_contract::Contract>(
+            saved,
+            |desk, change, cx| match change {
+                Ok(change) => desk.saved_heard(change.as_ref(), cx),
+                Err(refusal) => cx.log_refused("conversations' live heads", &refusal),
+            },
+        )
         .detach();
     }
 }
@@ -190,7 +193,7 @@ impl Inbox {
         channels: &[&ChannelInfo],
         names: Option<&Names>,
         faces: Faces,
-        stored: &conversations::view::Stored,
+        stored: &conversations_contract::view::Stored,
         cx: &mut Context<Self>,
     ) {
         if self.stored != *stored {
@@ -225,7 +228,7 @@ impl Inbox {
         let peer = (self.names.ready())
             .zip(self.me)
             .and_then(|(names, me)| Some(names.member(&direct_peer_of(names, me, id)?)));
-        let name = |name: &str| match chat::is_direct(id) {
+        let name = |name: &str| match chat_contract::is_direct(id) {
             true => name.to_owned(),
             false => format!("#{name}"),
         };
@@ -246,8 +249,8 @@ impl Inbox {
 pub(crate) fn agent(names: &Names, principal: &Principal) -> bool {
     matches!(
         names.kind(principal),
-        Some(chat::Kind::Program {
-            category: chat::Category::Agent,
+        Some(chat_contract::Kind::Program {
+            category: chat_contract::Category::Agent,
             ..
         })
     )
@@ -262,11 +265,11 @@ impl Inbox {
 }
 
 fn direct_peer_of(names: &Names, mine: u64, channel_id: &str) -> Option<Principal> {
-    if let Some((a, b)) = chat::dm_peers(channel_id) {
+    if let Some((a, b)) = chat_contract::dm_peers(channel_id) {
         let peer = (mine == a).then_some(b).or((mine == b).then_some(a));
         return peer.map(Principal::Account);
     }
-    let (account, link, theirs) = chat::foreign_dm_peers(channel_id)?;
+    let (account, link, theirs) = chat_contract::foreign_dm_peers(channel_id)?;
     let afar = (account == mine).then(|| names.issued(link, theirs));
     afar.flatten().map(Principal::Account)
 }

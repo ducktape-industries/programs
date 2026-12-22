@@ -1,178 +1,19 @@
 //! A network selects its sender. A relay learns a remote sender only from crosspond's proof of the peer's push role.
 pub mod batch;
 mod description;
-pub use description::describe;
 pub mod devices;
 mod halo;
 mod send;
 #[cfg(test)]
 mod tests;
 
-use abi::BlobId;
-use batch::{Authority, End, Path, Signed};
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use crosspond_contract::{self as crosspond, LinkId};
-use devices::{DEVICES, Device, ORDER, Registration, Retired};
+use crosspond_contract as crosspond;
+pub use description::describe;
+use devices::{DEVICES, ORDER};
+pub use halo::PushHalo;
 use program::tools::Tools;
 use program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx, unexpected_reply};
-use store::{Item, Map, PageRequest, PageResponse};
-
-pub use push_contract::PROGRAM;
-pub const ROLE: &str = "push";
-
-pub use halo::PushHalo;
-pub use push_contract::{Key, Relay};
-const ROUTE: Item<Route> = Item::new("route");
-const PEERS: Map<LinkId, Key> = Map::new("peer/");
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Route {
-    pub link: Option<LinkId>,
-    pub key: Key,
-    pub relay: Relay,
-}
-
-#[derive(
-    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Described,
-)]
-#[tool_about(
-    "A network's sender of sealed push batches and the authority its push role delegates to a relay. Only delegation and revocation use crosspond, not notifications."
-)]
-pub enum Op {
-    #[tool_op(description = "The vote or this program's name holder selects the route: the link to the network that keeps the relay's trusted sending keys (none where this network keeps them), the sending key, and the relay's address and key, which devices seal their provider tokens to. Null clears the route. Returns the status of any revocation and the crosspond sequence of a new grant, not delivery receipts.", returns = Update, example = set_example)]
-    SetSender { route: Option<Route> },
-    #[tool_op(description = "Only a verified peer push role, delivered through crosspond, can set or revoke its sending key.", example = delegated_example)]
-    Delegated { key: Option<Key> },
-    #[tool_op(description = "A device key signs its own fresh sealed enrollment to this network's sender. The seal replaces its previous one.", example = register_example)]
-    Register { sender: Key, sealed: Vec<u8> },
-    #[tool_op(description = "The device signing this frame removes its own registration.", example = unregister_example)]
-    Unregister,
-    #[tool_op(description = "The sending node hands the relay a batch: its signed header, a blob holding the body's wakes, and, in the body's order, the registration each wake was built from. Push posts the body through egress to the route's relay with the header in `push-batch` and removes each registration whose wake the relay's receipt calls gone, unless it was replaced since. Only a frame signed by the route's sending key.", example = send_example)]
-    Send {
-        signed: Signed,
-        body: BlobId,
-        wakes: Vec<Retired>,
-    },
-}
-
-#[derive(
-    Clone,
-    Debug,
-    PartialEq,
-    Eq,
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    program::Ask,
-    program::Described,
-)]
-#[ask(Push)]
-pub enum Query {
-    #[ask(Reply::Route(Option<Route>))]
-    #[reads(ROUTE)]
-    #[tool_query(description = "The home network's selected relay and sending key, if set.", example = route_example)]
-    Route,
-    #[ask(Reply::Authority(Option<Authority>))]
-    #[reads(ROUTE, PEERS)]
-    #[tool_query(description = "The effective sender and path here, for an open peer link or null for local delivery. Null answer means no permission.", example = sender_example)]
-    Sender { link: Option<LinkId> },
-    #[ask(Reply::Authority(Option<Authority>))]
-    #[reads(ROUTE)]
-    #[tool_query(description = "The path and key the home sender signs with, or null if there is no active route.", example = outbound_example)]
-    Outbound,
-    #[ask(Reply::Devices(PageResponse<Device>))]
-    #[reads(ROUTE, DEVICES)]
-    #[tool_query(description = "A page of the account's sealed registrations still active for the home sender. Follow next even after an empty page.", example = devices_example)]
-    Devices { account: u64, page: PageRequest },
-    #[ask(Reply::Registration(Option<Registration>))]
-    #[reads(DEVICES)]
-    #[tool_query(description = "One device key's sealed registration on an account as it is kept, or null. A device reads its own to see whether its enrollment still stands: null once the sender retired it, and another sender or generation than the current ones once the route or the key's membership moved.", example = registration_example)]
-    Registration { account: u64, key: Vec<u8> },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Reply {
-    Route(Option<Route>),
-    Authority(Option<Authority>),
-    Devices(PageResponse<Device>),
-    Registration(Option<Registration>),
-}
-
-fn set_example() -> Op {
-    Op::SetSender {
-        route: Some(Route {
-            link: Some(1),
-            relay: Relay {
-                at: "https://push.example.org".into(),
-                key: [3; 32],
-            },
-            key: [1; 32],
-        }),
-    }
-}
-
-fn delegated_example() -> Op {
-    Op::Delegated { key: None }
-}
-
-fn route_example() -> Query {
-    Query::Route
-}
-
-fn sender_example() -> Query {
-    Query::Sender { link: Some(1) }
-}
-
-fn outbound_example() -> Query {
-    Query::Outbound
-}
-
-fn register_example() -> Op {
-    Op::Register {
-        sender: [1; 32],
-        sealed: vec![],
-    }
-}
-
-fn unregister_example() -> Op {
-    Op::Unregister
-}
-
-fn send_example() -> Op {
-    Op::Send {
-        signed: Signed {
-            header: batch::Header {
-                path: Path::Local {
-                    network: b"network".to_vec(),
-                },
-                destination: [3; 32],
-                sequence: 1,
-                bytes: 0,
-                digest: [0; 32],
-            },
-            signature: vec![],
-        },
-        body: BlobId::Sha256([0; 32]),
-        wakes: vec![],
-    }
-}
-
-fn devices_example() -> Query {
-    Query::Devices {
-        account: 15,
-        page: PageRequest {
-            after: None,
-            limit: None,
-        },
-    }
-}
-
-fn registration_example() -> Query {
-    Query::Registration {
-        account: 15,
-        key: vec![1; 32],
-    }
-}
+pub use push_contract::*;
 
 pub struct Push;
 
@@ -297,25 +138,13 @@ fn delegated(ctx: &ExecCtx, key: Option<Key>) -> Result<(), Error> {
     Ok(())
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Revocation {
-    Sent { link: LinkId, seq: u64 },
-    Disconnected { link: LinkId },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Update {
-    pub revocation: Option<Revocation>,
-    pub grant: Option<u64>,
-}
-
 struct Change {
     revoke: Option<LinkId>,
     grant: Option<(LinkId, Key)>,
 }
 
 fn delegation(ctx: &ExecCtx, route: Option<&Route>) -> Result<Change, Error> {
-    programs::by_the_vote_or_the_names_holder(ctx, "set the push sender")?;
+    programs_contract::by_the_vote_or_the_names_holder(ctx, "set the push sender")?;
     let previous = ROUTE.get(ctx)?.and_then(|old| old.link);
     let next = route.and_then(|new| new.link);
     let revoke = previous.filter(|old| Some(*old) != next);

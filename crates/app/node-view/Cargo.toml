@@ -16,17 +16,19 @@ crate-type = ["cdylib", "rlib"]
 abi.workspace = true
 view = { path = "../../sdk/view" }
 vote-view = { path = "../../sdk/vote-view" }
-# who operates a node (an agent's manager) and the roster a change names
-identity = { path = "../../system/identity" }
-programs = { path = "../../system/programs" }
-valset = { path = "../../system/valset" }
+identity-contract = { path = "../../system/identity/contract" }
+programs-contract = { path = "../../system/programs/contract" }
+valset-contract = { path = "../../system/valset/contract" }
 halo-contract = { path = "../../system/halo/contract" }
 serde.workspace = true
 futures.workspace = true
 
 [dev-dependencies]
+identity = { path = "../../system/identity" }
+programs = { path = "../../system/programs" }
+valset = { path = "../../system/valset" }
 # `examples/live.rs`: the view in the real app over the fake node
-view = { path = "../../sdk/view", features = ["rig"] }
+rig = { path = "../../sdk/rig" }
 serde_json.workspace = true
 
 [package.metadata.ducktape]

@@ -3,7 +3,7 @@
 //! heartbeat it measures, each event is `Op::Heard`, and the conversation hears each note and the end.
 use ::program::{Cause, Ctx, Error, ExecCtx, HashKind, code, unauthorized};
 use egress_contract::{self as egress, DEFAULT_WAIT, http};
-use model::Event;
+use model_contract::Event;
 use scheduler_contract::Schedule as _;
 use serde_json::{Value, json};
 

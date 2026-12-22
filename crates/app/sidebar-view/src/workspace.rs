@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::{BorshDeserialize, BorshSerialize};
-use hierarchy::{Child, Filing, Parent, Placed, Spot as Place};
+use hierarchy_contract::{Child, Filing, Parent, Placed, Spot as Place};
 use serde::{Deserialize, Serialize};
 use view::methods::Submit;
 use view::prelude::*;
@@ -48,7 +48,7 @@ impl Holder {
 /// One row of a level: a folder, or a resource by its address.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Row {
-    Folder(hierarchy::Folder),
+    Folder(hierarchy_contract::Folder),
     Entry(String),
 }
 
@@ -63,7 +63,7 @@ pub(crate) struct Rows {
 }
 
 impl Rows {
-    fn of(page: hierarchy::PageResponse<Placed>, asked: u32) -> Rows {
+    fn of(page: hierarchy_contract::PageResponse<Placed>, asked: u32) -> Rows {
         let rows = (page.items.into_iter())
             .map(|placed| match placed {
                 Placed::Folder(folder) => Row::Folder(folder),
@@ -78,7 +78,7 @@ impl Rows {
         }
     }
 
-    fn listed(page: hierarchy::PageResponse<String>, asked: u32) -> Rows {
+    fn listed(page: hierarchy_contract::PageResponse<String>, asked: u32) -> Rows {
         Rows {
             asked,
             more: page.next.is_some(),
@@ -100,9 +100,9 @@ impl Rows {
 /// The question a level is read with: a level of the shared tree, the reader's direct rooms, or a
 /// program's Ungrouped.
 enum LevelAsk {
-    Tree(hierarchy::ask::Level),
-    Direct(hierarchy::ask::Personal),
-    Ungrouped(hierarchy::ask::Ungrouped),
+    Tree(hierarchy_contract::ask::Level),
+    Direct(hierarchy_contract::ask::Personal),
+    Ungrouped(hierarchy_contract::ask::Ungrouped),
 }
 
 /// Each folder and entry the shown levels hold, by the one level it is drawn under: the level
@@ -255,20 +255,20 @@ impl Sidebar {
     }
 
     fn level_ask(&self, holder: &Holder) -> Option<LevelAsk> {
-        let page = hierarchy::PageRequest {
+        let page = hierarchy_contract::PageRequest {
             after: None,
             limit: Some(u64::from(self.limit_of(holder))),
         };
         let ask = match holder {
             Holder::Direct => {
                 let account = self.account?;
-                LevelAsk::Direct(hierarchy::ask::Personal { account, page })
+                LevelAsk::Direct(hierarchy_contract::ask::Personal { account, page })
             }
-            Holder::Ungrouped(program) => LevelAsk::Ungrouped(hierarchy::ask::Ungrouped {
+            Holder::Ungrouped(program) => LevelAsk::Ungrouped(hierarchy_contract::ask::Ungrouped {
                 program: program.clone(),
                 page,
             }),
-            tree => LevelAsk::Tree(hierarchy::ask::Level {
+            tree => LevelAsk::Tree(hierarchy_contract::ask::Level {
                 parent: tree.parent()?,
                 page,
             }),
@@ -369,9 +369,9 @@ impl Sidebar {
         cx.notify();
     }
 
-    fn holds_ask(&self, holder: &Holder) -> Option<hierarchy::ask::Holds> {
+    fn holds_ask(&self, holder: &Holder) -> Option<hierarchy_contract::ask::Holds> {
         let addresses = self.levels.get(holder)?.shown()?.entries();
-        (!addresses.is_empty()).then_some(hierarchy::ask::Holds { addresses })
+        (!addresses.is_empty()).then_some(hierarchy_contract::ask::Holds { addresses })
     }
 
     fn stand_holds(&mut self, holder: Holder, cx: &mut Context<Self>) {
@@ -404,7 +404,7 @@ impl Sidebar {
         );
     }
 
-    fn kept_ask(&self, holder: &Holder) -> Option<hierarchy::ask::Kept> {
+    fn kept_ask(&self, holder: &Holder) -> Option<hierarchy_contract::ask::Kept> {
         let top = *holder == Holder::Top;
         if !top {
             return None;
@@ -415,7 +415,7 @@ impl Sidebar {
                 Row::Entry(_) => None,
             })
             .collect();
-        (!children.is_empty()).then_some(hierarchy::ask::Kept { children })
+        (!children.is_empty()).then_some(hierarchy_contract::ask::Kept { children })
     }
 
     fn stand_kept(&mut self, holder: Holder, cx: &mut Context<Self>) {
@@ -672,17 +672,17 @@ impl Sidebar {
         if filings.is_empty() {
             return;
         }
-        self.send_op(hierarchy::Op::File { filings }, cx);
+        self.send_op(hierarchy_contract::Op::File { filings }, cx);
     }
 
     pub(crate) fn unfile(&mut self, address: String, cx: &mut Context<Self>) {
         let addresses = vec![address];
-        self.send_op(hierarchy::Op::Unfile { addresses }, cx);
+        self.send_op(hierarchy_contract::Op::Unfile { addresses }, cx);
     }
 
-    pub(crate) fn send_op(&mut self, op: hierarchy::Op, cx: &mut Context<Self>) {
+    pub(crate) fn send_op(&mut self, op: hierarchy_contract::Op, cx: &mut Context<Self>) {
         self.refused = None;
-        let asked = cx.host().ask::<Submit<hierarchy::Hierarchy>>(op);
+        let asked = cx.host().ask::<Submit<hierarchy_contract::Contract>>(op);
         cx.land(asked, |view, sent, cx| {
             view.refused = view::design::failure(&sent);
             cx.notify();
@@ -770,14 +770,14 @@ impl Sidebar {
                 return self.file(vec![filing], cx);
             }
             (Holding::Folder(folder), Landing::In(Holder::Top, spot)) => {
-                hierarchy::Op::MoveFolder {
+                hierarchy_contract::Op::MoveFolder {
                     folder,
                     parent: None,
                     spot,
                 }
             }
             (Holding::Folder(folder), Landing::In(Holder::Folder(into), spot)) => {
-                hierarchy::Op::MoveFolder {
+                hierarchy_contract::Op::MoveFolder {
                     folder,
                     parent: Some(into),
                     spot,

@@ -5,8 +5,8 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use chat::Principal;
-use conversations::{Block, Group, MlsRow, Op};
+use chat_contract::Principal;
+use conversations_contract::{Block, Group, MlsRow, Op};
 use mls_view::mls_keys::{self, Ending, Heard, Keys};
 use view::prelude::*;
 
@@ -30,14 +30,14 @@ impl Commits {
 }
 
 impl conversations_sealed::Client for Rooms {
-    const PROGRAM: &'static str = chat::PROGRAM;
+    const PROGRAM: &'static str = chat_contract::PROGRAM;
     type Local = Commits;
     type Host = Host;
     type Kept = mls_keys::Hosted;
     type Keys<'a> = mls_keys::Asked<mls_keys::Hosted>;
 
     async fn open(host: &Host, _chain: Vec<u8>, _account: u64) -> Result<mls_keys::Hosted, Error> {
-        mls_keys::Hosted::open(host, chat::PROGRAM).await
+        mls_keys::Hosted::open(host, chat_contract::PROGRAM).await
     }
 
     fn keys<'a>(_host: &'a Host, kept: &'a mls_keys::Hosted) -> mls_keys::Asked<mls_keys::Hosted> {
@@ -45,15 +45,17 @@ impl conversations_sealed::Client for Rooms {
     }
 
     fn room_group_id(chain: &[u8], place: &str) -> Vec<u8> {
-        chat::group_id(chain, place)
+        chat_contract::group_id(chain, place)
     }
 
-    fn resource(place: &str) -> conversations::Resource {
+    fn resource(place: &str) -> conversations_contract::Resource {
         crate::place::resource(place)
     }
 
     async fn submit(host: &Host, op: Op) -> conversations_sealed::Sent {
-        let asked = host.ask::<Submit<::conversations::Conversations>>(op).await;
+        let asked = host
+            .ask::<Submit<::conversations_contract::Contract>>(op)
+            .await;
         match asked {
             Ok(Submitted::Applied { .. }) => conversations_sealed::Sent::Taken,
             Ok(Submitted::Refused { refusal, .. }) => conversations_sealed::Sent::Refused(refusal),
@@ -130,7 +132,7 @@ async fn read_in_turn(
     let keys = held.keys(host);
     loop {
         let after = keys.cursor(channel.to_owned()).await?;
-        let asked = conversations::ask::MlsSealed {
+        let asked = conversations_contract::ask::MlsSealed {
             resource: crate::place::resource(channel),
             after,
             limit: PAGE,
@@ -210,13 +212,13 @@ pub(crate) fn said_blocks(
         return None;
     };
     let said = borsh::from_slice::<Said>(plain).ok()?;
-    let theirs =
-        said.message_id == row.message_id && sender == chat::credential(&held.chain, *author);
+    let theirs = said.message_id == row.message_id
+        && sender == chat_contract::credential(&held.chain, *author);
     theirs.then_some(said.blocks)
 }
 
-pub(crate) fn asked_group(channel: &str) -> conversations::ask::Group {
-    conversations::ask::Group {
+pub(crate) fn asked_group(channel: &str) -> conversations_contract::ask::Group {
+    conversations_contract::ask::Group {
         resource: crate::place::resource(channel),
     }
 }

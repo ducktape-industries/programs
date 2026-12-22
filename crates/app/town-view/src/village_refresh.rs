@@ -141,15 +141,19 @@ impl Town {
         }
         self.runtime.village.watches = vec![
             follow!(
-                harness::Harness,
-                &harness::Rows::Places,
+                harness_contract::Contract,
+                &harness_contract::Rows::Places,
                 read_village_agents
             ),
-            follow!(compute::Compute, &compute::OFFERS, read_village_objects),
+            follow!(
+                compute_contract::Contract,
+                &compute_contract::OFFERS,
+                read_village_objects
+            ),
             {
                 let epoch = self.runtime.village.epoch;
-                let people = identity::tables::ACCOUNTS;
-                cx.follow_reads::<identity::Identity>(&[&people], move |this, item, cx| {
+                let people = identity_contract::tables::ACCOUNTS;
+                cx.follow_reads::<identity_contract::Contract>(&[&people], move |this, item, cx| {
                     if this.runtime.village.epoch != epoch {
                         return;
                     }

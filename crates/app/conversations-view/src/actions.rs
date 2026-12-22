@@ -1,6 +1,6 @@
 //! What a press does: the message menus, the writes (reactions and deletes), copying and links.
-use chat::Principal;
-use conversations::MsgRow;
+use chat_contract::Principal;
+use conversations_contract::MsgRow;
 use view::prelude::*;
 
 use crate::composer::Target;
@@ -9,7 +9,7 @@ use crate::message::{ChatMessage, chat_message, mark_message_groups, zone};
 use crate::stamped::Stamped;
 use crate::state::{RowStamps, Spot};
 use crate::{Control, Conversation, CopyRange, Folded, Menu, Mode, Pane, links};
-use conversations::view::Names;
+use conversations_contract::view::Names;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -407,14 +407,14 @@ impl Conversation {
             self.save_emoji(cx);
         }
         let op = if add {
-            conversations::Op::React {
+            conversations_contract::Op::React {
                 resource: crate::place::resource(&channel_id),
                 seq,
                 emoji,
                 on: true,
             }
         } else {
-            conversations::Op::React {
+            conversations_contract::Op::React {
                 resource: crate::place::resource(&channel_id),
                 seq,
                 emoji,
@@ -429,7 +429,7 @@ impl Conversation {
         if menu.mode != Mode::Delete {
             return;
         }
-        let delete = conversations::Op::Delete {
+        let delete = conversations_contract::Op::Delete {
             resource: crate::place::resource(&self.room_id()),
             seq: menu.seq,
         };
@@ -508,7 +508,7 @@ impl Conversation {
             .zip(author.account())
             .map(|(mine, account)| {
                 let afar = names.and_then(|names| names.afar(account));
-                chat::direct_channel_id(mine, account, afar)
+                chat_contract::direct_channel_id(mine, account, afar)
             });
         let link = room.and_then(|room| links::room_link(&self.session.chain_id, &room));
         match link {
@@ -549,14 +549,15 @@ impl Conversation {
         let chain = &self.session.chain_id;
         let mut found: Vec<(String, String)> = Vec::new();
         let blocks = self.rooms().blocks(message.blocks.clone());
-        for block in conversations::every_block(&blocks) {
+        for block in conversations_contract::every_block(&blocks) {
             let spans = match block {
-                conversations::Block::Paragraph(spans) | conversations::Block::Quote(spans) => {
-                    spans.clone()
+                conversations_contract::Block::Paragraph(spans)
+                | conversations_contract::Block::Quote(spans) => spans.clone(),
+                conversations_contract::Block::Details { summary, .. } => summary.clone(),
+                conversations_contract::Block::Notice(notice) => {
+                    crate::message::notice_spans(notice, chain)
                 }
-                conversations::Block::Details { summary, .. } => summary.clone(),
-                conversations::Block::Notice(notice) => crate::message::notice_spans(notice, chain),
-                conversations::Block::Citations(citations) => citations
+                conversations_contract::Block::Citations(citations) => citations
                     .iter()
                     .enumerate()
                     .flat_map(|(at, citation)| crate::message::citation_spans(citation, at))
@@ -565,7 +566,7 @@ impl Conversation {
             };
             for span in spans {
                 let link = span.marks.iter().find_map(|mark| match mark {
-                    conversations::Mark::Link(url) => Some(url.clone()),
+                    conversations_contract::Mark::Link(url) => Some(url.clone()),
                     _ => None,
                 });
                 let Some(link) = link else {
@@ -623,9 +624,9 @@ impl Conversation {
 }
 
 pub(crate) trait Write {
-    type To: view::methods::Program<Op = Self>;
+    type To: view::methods::Interface<Op = Self>;
 }
 
-impl Write for conversations::Op {
-    type To = ::conversations::Conversations;
+impl Write for conversations_contract::Op {
+    type To = ::conversations_contract::Contract;
 }

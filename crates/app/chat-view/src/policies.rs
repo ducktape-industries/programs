@@ -1,7 +1,7 @@
 //! Who can edit the open room, as the ownership program says (through `policy_view::item`): read
 //! while the details are open or the room is archived, and what the reader may do by it. A room with
 //! no record keeps the rule it had before policies (Q8).
-use ownership::Party;
+use ownership_contract::Party;
 use policy_view::{Editing, Item, item};
 use view::design::Ladder;
 use view::methods::Change;
@@ -24,8 +24,8 @@ impl Chat {
     fn room_item(&self) -> Option<Item> {
         let info = self.room_info()?;
         Some(Item {
-            program: chat::PROGRAM.to_owned(),
-            key: chat::tables::CHANNELS.key(&info.channel.id),
+            program: chat_contract::PROGRAM.to_owned(),
+            key: chat_contract::tables::CHANNELS.key(&info.channel.id),
             label: format!("#{}", info.channel.name),
         })
     }
@@ -63,7 +63,7 @@ pub(crate) fn room_row(
 ) -> Option<Stateful<Div>> {
     let dm = chat
         .room_info()
-        .is_some_and(|info| chat::is_direct(&info.channel.id));
+        .is_some_and(|info| chat_contract::is_direct(&info.channel.id));
     if dm {
         return None;
     }

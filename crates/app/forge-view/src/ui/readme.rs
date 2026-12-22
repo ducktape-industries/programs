@@ -9,7 +9,7 @@ use crate::ui::code::no_commits;
 use crate::ui::components::{empty_state, id, path_text, quiet};
 use crate::ui::staged;
 use crate::words;
-use forge::{BlobView, Content, Query, Reply};
+use forge_contract::{BlobView, Content, Query, Reply};
 use view::design::Ladder;
 
 pub(crate) fn render(

@@ -4,8 +4,6 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeSet;
-
 use ::program::kernel::error_from;
 use ::program::tools::Tools;
 use ::program::{
@@ -13,10 +11,10 @@ use ::program::{
     unexpected_reply, wrong_state,
 };
 use abi::role::halo::{Capability, MAX_PAGE};
-use identity_contract::AccountNumber;
-use store::Map;
-
 pub use contract::*;
+use identity_contract::AccountNumber;
+use std::collections::BTreeSet;
+use store::Map;
 
 pub const ROUTED: Map<u64, Want> = Map::new("routed/");
 pub const CARRIES: Map<u64, Vec<u8>> = Map::new("carries/");

@@ -15,10 +15,11 @@ contract = { package = "halo-extension-rank-contract", path = "../contract" }
 describe = { path = "../../sdk/describe" }
 halo-queue = { path = "../../lib/halo-queue" }
 program = { path = "../../sdk/program" }
-programs = { path = "../../system/programs" }
+programs-contract = { path = "../../system/programs/contract" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+programs = { path = "../../system/programs" }
 blob = { workspace = true }
 access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }

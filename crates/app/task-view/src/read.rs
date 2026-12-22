@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use view::prelude::*;
 
 use crate::{Head, PAGE, Row, Said, Word};
-use ::task::{PageRequest, Status, Step, TaskRow};
+use ::task_contract::{PageRequest, Status, Step, TaskRow};
 
 type Page<T> = (Vec<T>, Option<Vec<u8>>);
 
@@ -61,7 +61,7 @@ pub(crate) async fn status_page(
     cursor: Option<Vec<u8>>,
 ) -> Result<Page<Row>, Error> {
     let found = host
-        .query(::task::ask::NewestInStatus {
+        .query(::task_contract::ask::NewestInStatus {
             status: word.into(),
             page: after(cursor),
         })
@@ -70,7 +70,7 @@ pub(crate) async fn status_page(
 }
 
 pub(crate) async fn numbered(host: Host, tasks: Vec<u32>) -> Result<Vec<Row>, Error> {
-    let every = host.query_all(|cursor| ::task::ask::Numbered {
+    let every = host.query_all(|cursor| ::task_contract::ask::Numbered {
         tasks: tasks.clone(),
         page: after(cursor),
     });
@@ -91,7 +91,9 @@ pub(crate) struct Written {
 
 impl Written {
     pub(crate) fn of(keys: &[Vec<u8>]) -> Written {
-        use ::task::tables::{BRIEFS, COUNTS, LINK_KINDS, LINKS, PARTICIPANTS, STEPS, TASKS};
+        use ::task_contract::tables::{
+            BRIEFS, COUNTS, LINK_KINDS, LINKS, PARTICIPANTS, STEPS, TASKS,
+        };
         let mut written = Written::default();
         for key in keys {
             written.counts |= COUNTS.owns(key);
@@ -109,7 +111,7 @@ impl Written {
 }
 
 pub(crate) async fn read_counts(host: Host) -> Result<Vec<(Word, u64)>, Error> {
-    let counts = host.query(::task::ask::Counts).await?;
+    let counts = host.query(::task_contract::ask::Counts).await?;
     Ok(counts
         .into_iter()
         .map(|(status, count)| (status.into(), count))
@@ -122,7 +124,7 @@ pub(crate) async fn links_page(
     cursor: Option<Vec<u8>>,
 ) -> Result<Page<(String, Option<String>)>, Error> {
     let found = host
-        .query(::task::ask::KindedLinks {
+        .query(::task_contract::ask::KindedLinks {
             task,
             page: after(cursor),
         })
@@ -135,7 +137,7 @@ pub(crate) async fn links_of(
     task: u32,
     links: Vec<String>,
 ) -> Result<Vec<(String, Option<String>)>, Error> {
-    host.query_all(|cursor| ::task::ask::KindedLinksOf {
+    host.query_all(|cursor| ::task_contract::ask::KindedLinksOf {
         task,
         links: links.clone(),
         page: after(cursor),
@@ -145,7 +147,7 @@ pub(crate) async fn links_of(
 
 pub(crate) async fn linked_conversations(host: Host, task: u32) -> Result<Vec<u64>, Error> {
     let links = host
-        .query_all(|cursor| ::task::ask::KindedLinks {
+        .query_all(|cursor| ::task_contract::ask::KindedLinks {
             task,
             page: after(cursor),
         })
@@ -157,8 +159,8 @@ pub(crate) async fn linked_conversations(host: Host, task: u32) -> Result<Vec<u6
 
 fn conversation_linked(link: &str) -> Option<u64> {
     let link = ducklink::Link::parse(link).ok()?;
-    (link.program == harness::PROGRAM).then_some(())?;
-    harness::conversation_of(&link.tail).map(|(_, conversation)| conversation)
+    (link.program == harness_contract::PROGRAM).then_some(())?;
+    harness_contract::conversation_of(&link.tail).map(|(_, conversation)| conversation)
 }
 
 pub(crate) async fn people_page(
@@ -167,7 +169,7 @@ pub(crate) async fn people_page(
     cursor: Option<Vec<u8>>,
 ) -> Result<Page<u64>, Error> {
     let found = host
-        .query(::task::ask::Participants {
+        .query(::task_contract::ask::Participants {
             task,
             page: after(cursor),
         })
@@ -181,7 +183,7 @@ pub(crate) async fn steps_page(
     cursor: Option<Vec<u8>>,
 ) -> Result<Page<Step>, Error> {
     let found = host
-        .query(::task::ask::NewestSteps {
+        .query(::task_contract::ask::NewestSteps {
             task,
             page: after(cursor),
         })
@@ -193,7 +195,7 @@ pub(crate) async fn read_head(host: Host, opened: Option<u32>) -> Result<Option<
     let Some(task) = opened else {
         return Ok(None);
     };
-    let row = host.query(::task::ask::Task { task }).await?;
+    let row = host.query(::task_contract::ask::Task { task }).await?;
     Ok(row.map(|row| Head {
         id: row.id,
         title: row.title,
@@ -214,7 +216,7 @@ pub(crate) async fn read_brief(host: Host, opened: Option<u32>) -> Result<Option
     let Some(task) = opened else {
         return Ok(None);
     };
-    let brief = host.query(::task::ask::Brief { task }).await?;
+    let brief = host.query(::task_contract::ask::Brief { task }).await?;
     Ok(brief.map(|brief| Said {
         what: brief.text,
         by: brief.at.by,

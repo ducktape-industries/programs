@@ -7,12 +7,12 @@ use std::ops::RangeInclusive;
 use std::rc::Rc;
 
 use access_contract::Writers;
-use harness::{
+use harness_contract::{
     AgentSetup, Asking, Awaited, BlobId, Body, ConversationModel, FinalError, Frame, PageResponse,
     Partial, ProviderModel, SessionRow, SessionStatus, SessionsOf, Spoken, Tally, ThreadRow,
     ToolInfo, Usage, WaitRow, WaitsNotOver, WithheldFrame,
 };
-use identity::{Ownership, PageRequest};
+use identity_contract::{Ownership, PageRequest};
 use policy_view::link;
 use view::prelude::*;
 
@@ -72,13 +72,14 @@ impl Roster {
 }
 
 pub(crate) async fn setup(host: &Host, agent: u64) -> Result<Option<AgentSetup>, Error> {
-    host.query(harness::ask::Agent { agent }).await
+    host.query(harness_contract::ask::Agent { agent }).await
 }
 
 // what a list or a conversation shows of an agent: its setup without its system prompt, which
 // only the agent's own screen reads (`setup`)
 async fn card(host: &Host, thread: u64) -> Result<Option<AgentSetup>, Error> {
-    host.query(harness::ask::ThreadCard { thread }).await
+    host.query(harness_contract::ask::ThreadCard { thread })
+        .await
 }
 
 // Each chat room's name the session has read, by channel id: a read names the rooms it meets that
@@ -101,13 +102,13 @@ pub(crate) async fn name_rooms(
         let named = rooms.borrow();
         let unnamed = channels
             .into_iter()
-            .filter(|id| !chat::is_direct(id) && !named.contains_key(*id));
+            .filter(|id| !chat_contract::is_direct(id) && !named.contains_key(*id));
         unnamed.map(str::to_owned).collect()
     };
     if ids.is_empty() {
         return Ok(());
     }
-    let asked = chat::ask::Names {
+    let asked = chat_contract::ask::Names {
         ids: ids.into_iter().collect(),
     };
     let names = host.query(asked).await?;
@@ -118,7 +119,7 @@ pub(crate) async fn name_rooms(
 // every room's name, for the setup's room finder, which searches them all
 pub(crate) async fn every_room(host: Host, rooms: Rooms) -> Result<(), Error> {
     let every = host
-        .query_all(|after| chat::ask::Channels { page: page(after) })
+        .query_all(|after| chat_contract::ask::Channels { page: page(after) })
         .await?;
     let named = every
         .into_iter()
@@ -129,10 +130,10 @@ pub(crate) async fn every_room(host: Host, rooms: Rooms) -> Result<(), Error> {
 
 pub(crate) async fn roster(host: Host, rooms: Rooms, now: Rc<Cell<u64>>) -> Result<Roster, Error> {
     let accounts = host
-        .query_all(|after| identity::ask::List { page: page(after) })
+        .query_all(|after| identity_contract::ask::List { page: page(after) })
         .await?;
     let cards = host
-        .query_all(|after| harness::ask::Cards { page: page(after) })
+        .query_all(|after| harness_contract::ask::Cards { page: page(after) })
         .await?;
     let failing = crate::stats::failing_now(&host, &rooms).await?;
     let waits = cards.iter().map(|card| not_over(&host, card.setup.agent));
@@ -175,12 +176,12 @@ pub(crate) async fn roster(host: Host, rooms: Rooms, now: Rc<Cell<u64>>) -> Resu
     })
 }
 
-fn note(account: &identity::Account) -> Option<&'static str> {
+fn note(account: &identity_contract::Account) -> Option<&'static str> {
     view::design::note(&account.kind())
 }
 
 fn drawn(
-    card: harness::AgentCard,
+    card: harness_contract::AgentCard,
     name: String,
     note: Option<&'static str>,
     failing: Vec<Failing>,
@@ -268,8 +269,8 @@ impl Moved {
 /// conversation read, by its agent, and the waits of the agents whose own moved.
 #[derive(Default)]
 pub(crate) struct Landed {
-    pub cards: Vec<(u64, Option<harness::AgentCard>)>,
-    pub accounts: Vec<identity::Account>,
+    pub cards: Vec<(u64, Option<harness_contract::AgentCard>)>,
+    pub accounts: Vec<identity_contract::Account>,
     pub files: Vec<(u64, Option<BlobId>)>,
     pub configured: BTreeSet<u64>,
     pub sessions: Vec<SessionRow>,
@@ -356,11 +357,13 @@ pub(crate) async fn cards_of(
     let new: Vec<u64> = agents.difference(&known).copied().collect();
     waiting.extend(&new);
     for number in accounts.iter().chain(&new).copied() {
-        let account = host.query(identity::ask::Get { number }).await?;
+        let account = host.query(identity_contract::ask::Get { number }).await?;
         landed.accounts.extend(account);
     }
     for agent in agents {
-        let card = host.query(harness::ask::AgentCard { agent }).await?;
+        let card = host
+            .query(harness_contract::ask::AgentCard { agent })
+            .await?;
         if let Some(card) = &card {
             let spoken = card.newest.iter().chain(&card.asking);
             let channels = spoken.filter_map(|said| room_of(&said.thread.place));
@@ -381,7 +384,7 @@ pub(crate) async fn cards_of(
 }
 
 pub(crate) async fn named(host: &Host, conversations: Vec<u64>) -> Result<Vec<SessionRow>, Error> {
-    host.query_all(|after| harness::ask::SessionRows {
+    host.query_all(|after| harness_contract::ask::SessionRows {
         of: SessionsOf::Named {
             conversations: conversations.clone(),
         },
@@ -391,14 +394,15 @@ pub(crate) async fn named(host: &Host, conversations: Vec<u64>) -> Result<Vec<Se
 }
 
 async fn config_file(host: &Host, path: &str, at: Option<BlobId>) -> Result<Option<BlobId>, Error> {
-    let stat = files::ask::Stat {
+    let stat = files_contract::ask::Stat {
         path: path.to_owned(),
         at,
     };
     let (_, entry) = match host.query(stat).await {
         Ok(stat) => stat,
         Err(refusal) => {
-            let gone_at_the_snapshot = at.is_some() && refusal.code == files::code::NOT_FOUND;
+            let gone_at_the_snapshot =
+                at.is_some() && refusal.code == files_contract::code::NOT_FOUND;
             if gone_at_the_snapshot {
                 return Ok(None);
             }
@@ -406,17 +410,18 @@ async fn config_file(host: &Host, path: &str, at: Option<BlobId>) -> Result<Opti
         }
     };
     Ok(entry.and_then(|entry| match entry.node {
-        files::Node::File { file, .. } => Some(file),
-        files::Node::Dir { .. } | files::Node::Symlink { .. } => None,
+        files_contract::Node::File { file, .. } => Some(file),
+        files_contract::Node::Dir { .. } | files_contract::Node::Symlink { .. } => None,
     }))
 }
 
 fn snapshot_of(setup: &mut AgentSetup) -> Option<&mut BlobId> {
     match &mut setup.configured {
-        harness::Configured::Provided { snapshot, .. }
-        | harness::Configured::Unprovided { snapshot, .. }
-        | harness::Configured::Malformed { snapshot, .. } => Some(snapshot),
-        harness::Configured::External | harness::Configured::Unreadable { .. } => None,
+        harness_contract::Configured::Provided { snapshot, .. }
+        | harness_contract::Configured::Unprovided { snapshot, .. }
+        | harness_contract::Configured::Malformed { snapshot, .. } => Some(snapshot),
+        harness_contract::Configured::External
+        | harness_contract::Configured::Unreadable { .. } => None,
     }
 }
 
@@ -504,7 +509,7 @@ impl Roster {
         (self.agents.iter_mut()).find(|card| card.setup.agent == agent)
     }
 
-    fn named(&mut self, account: &identity::Account) -> bool {
+    fn named(&mut self, account: &identity_contract::Account) -> bool {
         let number = account.number;
         let name_moved = self.names.get(&number) != Some(&account.card.name);
         let avatar_moved = self.avatars.get(&number) != account.card.avatar.as_ref();
@@ -529,10 +534,11 @@ impl Roster {
 
     pub(crate) fn configs(&self) -> Configs {
         let snapshot = |card: &Card| match &card.setup.configured {
-            harness::Configured::Provided { snapshot, .. }
-            | harness::Configured::Unprovided { snapshot, .. }
-            | harness::Configured::Malformed { snapshot, .. } => Some(*snapshot),
-            harness::Configured::External | harness::Configured::Unreadable { .. } => None,
+            harness_contract::Configured::Provided { snapshot, .. }
+            | harness_contract::Configured::Unprovided { snapshot, .. }
+            | harness_contract::Configured::Malformed { snapshot, .. } => Some(*snapshot),
+            harness_contract::Configured::External
+            | harness_contract::Configured::Unreadable { .. } => None,
         };
         (self.agents.iter())
             .map(|card| ConfigAt {
@@ -546,7 +552,7 @@ impl Roster {
 
     pub(crate) fn serving(&self) -> Serving {
         let provider = |card: &Card| match &card.setup.configured {
-            harness::Configured::Provided { provider, .. } => Some(provider.clone()),
+            harness_contract::Configured::Provided { provider, .. } => Some(provider.clone()),
             _ => None,
         };
         (self.agents.iter())
@@ -555,11 +561,11 @@ impl Roster {
     }
 }
 
-pub(crate) fn pool(after: Option<Vec<u8>>) -> model::ask::Accounts {
-    model::ask::Accounts { page: page(after) }
+pub(crate) fn pool(after: Option<Vec<u8>>) -> model_contract::ask::Accounts {
+    model_contract::ask::Accounts { page: page(after) }
 }
 
-async fn held_accounts(host: &Host) -> Result<Vec<model::Held>, Error> {
+async fn held_accounts(host: &Host) -> Result<Vec<model_contract::Held>, Error> {
     let read = host.query_all(pool).await;
     match read {
         Err(refusal) if refusal.code == program::code::UNKNOWN_PROGRAM => Ok(Vec::new()),
@@ -569,7 +575,7 @@ async fn held_accounts(host: &Host) -> Result<Vec<model::Held>, Error> {
 
 /// How many of `service`'s accounts model holds ready on a node it is placed on.
 async fn served(host: &Host, service: &str) -> Result<usize, Error> {
-    let asked = model::ask::Ready {
+    let asked = model_contract::ask::Ready {
         provider: service.to_owned(),
     };
     Ok(host.query(asked).await? as usize)
@@ -577,31 +583,32 @@ async fn served(host: &Host, service: &str) -> Result<usize, Error> {
 
 // how many of `agent`'s waits are not over, on any of its conversations, and the newest of them
 async fn not_over(host: &Host, agent: u64) -> Result<WaitsNotOver, Error> {
-    host.query(harness::ask::WaitsNotOver { agent }).await
+    host.query(harness_contract::ask::WaitsNotOver { agent })
+        .await
 }
 
 /// The line `thread`'s agent last set with `thread_topic`, if it set one.
 async fn topic(host: &Host, thread: u64) -> Result<Option<String>, Error> {
-    host.query(harness::ask::Topic { thread }).await
+    host.query(harness_contract::ask::Topic { thread }).await
 }
 
 // what `thread`'s turns used and how often it was summarized, as harness keeps it
 async fn tally(host: &Host, thread: u64) -> Result<Tally, Error> {
-    host.query(harness::ask::Tally { thread }).await
+    host.query(harness_contract::ask::Tally { thread }).await
 }
 
 async fn file_writers(host: &Host, path: &str) -> Result<Writers, Error> {
     let guarded = host
-        .query(files::ask::Guarded {
+        .query(files_contract::ask::Guarded {
             path: path.to_owned(),
         })
         .await?;
     let Some(at) = guarded else {
         return Ok(Writers::Anyone);
     };
-    let asked = ownership::ask::Effective {
-        program: files::PROGRAM.to_owned(),
-        key: files::guard_key(&at),
+    let asked = ownership_contract::ask::Effective {
+        program: files_contract::PROGRAM.to_owned(),
+        key: files_contract::guard_key(&at),
     };
     Ok(match host.query(asked).await? {
         Some(policy) => Writers::Listed {
@@ -825,7 +832,7 @@ async fn writers(host: &Host, shown: Shown, setup: Option<&AgentSetup>) -> Resul
         match shown.reader {
             Some(account) => {
                 let agent = shown.agent;
-                (host.query(harness::ask::MayStart { agent, account })).await
+                (host.query(harness_contract::ask::MayStart { agent, account })).await
             }
             None => Ok(false),
         }
@@ -852,7 +859,7 @@ async fn about(
     let current = setup.as_ref().and_then(|setup| setup.current);
     let current = async {
         Ok::<_, Error>(match current.filter(|_| moved.setup) {
-            Some(thread) => host.query(harness::ask::Thread { thread }).await?,
+            Some(thread) => host.query(harness_contract::ask::Thread { thread }).await?,
             None => None,
         })
     };
@@ -872,7 +879,7 @@ pub(crate) async fn parts(
     let ownership = async {
         Ok::<_, Error>(match moved.answers {
             true => {
-                let answers = host.query(identity::ask::Answers { account: agent });
+                let answers = host.query(identity_contract::ask::Answers { account: agent });
                 Some(answers.await?.unwrap_or(Ownership::Anyone))
             }
             false => None,
@@ -914,7 +921,7 @@ pub(crate) async fn parts(
 }
 
 pub(crate) async fn detail(host: Host, rooms: Rooms, shown: Shown) -> Result<Detail, Error> {
-    let tools = host.query(harness::ask::Tools);
+    let tools = host.query(harness_contract::ask::Tools);
     let every = parts(host.clone(), rooms, shown, Parts::ALL, Held::default());
     let (tools, every) = futures::try_join!(tools, every)?;
     let mut detail = Detail {
@@ -948,7 +955,8 @@ async fn listed_sessions(
         status: status_of(shown.closed),
     };
     let page = PageRequest { after, limit };
-    host.query(harness::ask::SessionRows { of, page }).await
+    host.query(harness_contract::ask::SessionRows { of, page })
+        .await
 }
 
 async fn final_error(host: &Host, thread: u64) -> Result<Option<FinalError>, Error> {
@@ -981,7 +989,7 @@ pub(crate) struct Transcript {
 }
 
 impl Transcript {
-    pub fn reach(&self) -> Option<harness::Reached<'_>> {
+    pub fn reach(&self) -> Option<harness_contract::Reached<'_>> {
         self.setup
             .as_ref()
             .and_then(|setup| setup.configured.reached())
@@ -1043,10 +1051,10 @@ impl Transcript {
         self.opened();
     }
 
-    pub fn seen(&self) -> Option<harness::PieceAt> {
+    pub fn seen(&self) -> Option<harness_contract::PieceAt> {
         let partial = self.partial.as_ref()?;
         let seq = partial.next_seq.checked_sub(1)?;
-        Some(harness::PieceAt {
+        Some(harness_contract::PieceAt {
             reply: self.reply,
             seq,
         })
@@ -1061,7 +1069,7 @@ impl Transcript {
             .partial
             .as_ref()
             .filter(|_| self.reply == drafted.reply);
-        let grown = harness::grown_partial(held, &drafted.head, &drafted.pieces);
+        let grown = harness_contract::grown_partial(held, &drafted.head, &drafted.pieces);
         self.partial = Some(grown);
         self.reply = drafted.reply;
     }
@@ -1113,7 +1121,7 @@ async fn opened_at(host: &Host, thread: u64) -> Result<Option<u64>, Error> {
         after: None,
         limit: Some(1),
     };
-    let asked = harness::ask::FramesFrom {
+    let asked = harness_contract::ask::FramesFrom {
         thread,
         from: 1,
         page: first,
@@ -1133,14 +1141,17 @@ pub(crate) async fn transcript(
     id: u64,
     rooms: Rooms,
 ) -> Result<Option<Transcript>, Error> {
-    let Some(thread) = host.query(harness::ask::Thread { thread: id }).await? else {
+    let Some(thread) = host
+        .query(harness_contract::ask::Thread { thread: id })
+        .await?
+    else {
         return Ok(None);
     };
     let (first, _, held, withheld, drafted, topic, tally, setup, waits, armed, failing) = futures::try_join!(
         opened_at(&host, id),
         name_rooms(&host, &rooms, room_of(&thread.place).into_iter().collect()),
-        host.query(harness::ask::Held { thread: id }),
-        host.query(harness::ask::Withheld { thread: id }),
+        host.query(harness_contract::ask::Held { thread: id }),
+        host.query(harness_contract::ask::Withheld { thread: id }),
         partial_since(&host, id, None),
         topic(&host, id),
         tally(&host, id),
@@ -1150,8 +1161,8 @@ pub(crate) async fn transcript(
         final_error(&host, id),
     )?;
     let reply = drafted.as_ref().map_or(0, |drafted| drafted.reply);
-    let partial =
-        drafted.map(|drafted| harness::grown_partial(None, &drafted.head, &drafted.pieces));
+    let partial = drafted
+        .map(|drafted| harness_contract::grown_partial(None, &drafted.head, &drafted.pieces));
     Ok(Some(Transcript {
         frames: Vec::new(),
         from: thread.frames + 1,
@@ -1172,7 +1183,7 @@ pub(crate) async fn transcript(
 
 // the waits `thread`'s agent armed there that are not over
 async fn armed(host: &Host, thread: u64) -> Result<Vec<WaitRow>, Error> {
-    host.query_all(|after| harness::ask::Armed {
+    host.query_all(|after| harness_contract::ask::Armed {
         thread,
         page: page(after),
     })
@@ -1243,9 +1254,11 @@ pub(crate) async fn delta(
     host: Host,
     id: u64,
     touched: Touched,
-    seen: Option<harness::PieceAt>,
+    seen: Option<harness_contract::PieceAt>,
 ) -> Result<Delta, Error> {
-    let thread = host.query(harness::ask::Thread { thread: id }).await?;
+    let thread = host
+        .query(harness_contract::ask::Thread { thread: id })
+        .await?;
     // a wait starts or ends only with a write to the row or to a call: model's writes alone
     // move none
     let moved = touched.row || !touched.calls.is_empty();
@@ -1254,11 +1267,17 @@ pub(crate) async fn delta(
         _ => None,
     };
     let held = match touched.held {
-        true => Some(host.query(harness::ask::Held { thread: id }).await?),
+        true => Some(
+            host.query(harness_contract::ask::Held { thread: id })
+                .await?,
+        ),
         false => None,
     };
     let withheld = match touched.withheld {
-        true => Some(host.query(harness::ask::Withheld { thread: id }).await?),
+        true => Some(
+            host.query(harness_contract::ask::Withheld { thread: id })
+                .await?,
+        ),
         false => None,
     };
     let partial = match touched.partial {
@@ -1309,7 +1328,7 @@ pub(crate) async fn frames(
         after: None,
         limit: Some(count),
     };
-    let asked = harness::ask::FramesFrom {
+    let asked = harness_contract::ask::FramesFrom {
         thread,
         from,
         page: span,
@@ -1326,7 +1345,7 @@ pub(crate) struct Offered {
 }
 
 async fn kept_models(host: Host, provider: String) -> Result<Vec<ProviderModel>, Error> {
-    host.query_all(|after| harness::ask::ProviderModels {
+    host.query_all(|after| harness_contract::ask::ProviderModels {
         provider: provider.clone(),
         page: page(after),
     })
@@ -1343,10 +1362,10 @@ pub(crate) async fn listed(host: Host, provider: String) -> Result<Offered, Erro
     if !offered.models.is_empty() {
         return Ok(offered);
     }
-    let list = harness::Op::ListModels {
+    let list = harness_contract::Op::ListModels {
         provider: offered.provider.clone(),
     };
-    let asked = host.ask::<Submit<harness::Harness>>(list).await;
+    let asked = host.ask::<Submit<harness_contract::Contract>>(list).await;
     if crate::applied(asked).is_err() {
         return Ok(offered);
     }
@@ -1397,7 +1416,7 @@ pub(crate) async fn file(host: &Host, path: &str, at: Option<BlobId>) -> Result<
     let bytes = view::pictures::read_blob(host, &object)
         .await
         .map_err(said)?;
-    let file: files::FileObj = abi::decode(&bytes).map_err(|refusal| refusal.sentence)?;
+    let file: files_contract::FileObj = abi::decode(&bytes).map_err(|refusal| refusal.sentence)?;
     let pieces =
         (file.pieces(0, file.size)).map_err(|index| format!("{path} lacks chunk {index}."))?;
     let pieces = (pieces.into_iter()).map(|piece| (piece.chunk, piece.within, piece.take));
@@ -1408,7 +1427,7 @@ pub(crate) async fn file(host: &Host, path: &str, at: Option<BlobId>) -> Result<
 
 /// The thread at `place`: the open one, else the last one there.
 pub(crate) async fn thread_at(host: Host, agent: u64, place: String) -> Result<Option<u64>, Error> {
-    let asked = harness::ask::ThreadAt { agent, place };
+    let asked = harness_contract::ask::ThreadAt { agent, place };
     Ok(host.query(asked).await?.map(|thread| thread.id))
 }
 
@@ -1432,19 +1451,19 @@ pub(crate) async fn waits(host: &Host, thread: &ThreadRow) -> Result<Vec<Wait>, 
         Asking::Idle | Asking::Running => return Ok(Vec::new()),
         Asking::Learning => return learning(host).await,
         Asking::Asked { .. } => {
-            let deliver = harness::streamed_batch_as(id);
-            (model::Delivery::Batches { deliver }, false)
+            let deliver = harness_contract::streamed_batch_as(id);
+            (model_contract::Delivery::Batches { deliver }, false)
         }
         Asking::Compacting { .. } => {
-            let deliver = harness::streamed_as(id);
-            (model::Delivery::Events { deliver }, true)
+            let deliver = harness_contract::streamed_as(id);
+            (model_contract::Delivery::Events { deliver }, true)
         }
     };
     let mut names = view::renamed::Names::default();
-    let runs_as = names.now(host, harness::PROGRAM).await?;
-    let requester = runs_as.unwrap_or_else(|| harness::PROGRAM.to_owned());
+    let runs_as = names.now(host, harness_contract::PROGRAM).await?;
+    let requester = runs_as.unwrap_or_else(|| harness_contract::PROGRAM.to_owned());
     let open = host
-        .query_all(|after| model::ask::DeliveringCalls {
+        .query_all(|after| model_contract::ask::DeliveringCalls {
             requester: requester.clone(),
             delivery: delivery.clone(),
             page: page(after),
@@ -1478,7 +1497,7 @@ async fn learning(host: &Host) -> Result<Vec<Wait>, Error> {
     let mut open = Vec::new();
     for node in nodes {
         let named = host
-            .query_all(|after| model::ask::Calls {
+            .query_all(|after| model_contract::ask::Calls {
                 node: node.clone(),
                 page: page(after),
             })
@@ -1489,7 +1508,7 @@ async fn learning(host: &Host) -> Result<Vec<Wait>, Error> {
         }
     }
     let queued = host
-        .query_all(|after| model::ask::Queued { page: page(after) })
+        .query_all(|after| model_contract::ask::Queued { page: page(after) })
         .await?;
     for row in queued {
         let place = (row.id, None, row.made);
@@ -1498,13 +1517,16 @@ async fn learning(host: &Host) -> Result<Vec<Wait>, Error> {
     let mut names = view::renamed::Names::default();
     let mut waits = Vec::new();
     for ((id, node, made), requester, ask, delivery) in open {
-        if !names.same(host, &requester, harness::PROGRAM).await? {
+        if !names
+            .same(host, &requester, harness_contract::PROGRAM)
+            .await?
+        {
             continue;
         }
-        let Ok(ask) = abi::decode::<model::Ask>(&ask) else {
+        let Ok(ask) = abi::decode::<model_contract::Ask>(&ask) else {
             continue;
         };
-        if let Some(on @ Awaited::Window { .. }) = harness::awaited(&ask.head, &delivery) {
+        if let Some(on @ Awaited::Window { .. }) = harness_contract::awaited(&ask.head, &delivery) {
             waits.push(Wait { id, node, made, on });
         }
     }
@@ -1515,20 +1537,20 @@ async fn learning(host: &Host) -> Result<Vec<Wait>, Error> {
 pub(crate) struct Drafted {
     pub reply: u64,
     pub head: Partial,
-    pub pieces: Vec<harness::Piece>,
+    pub pieces: Vec<harness_contract::Piece>,
 }
 
 async fn partial_since(
     host: &Host,
     thread: u64,
-    seen: Option<harness::PieceAt>,
+    seen: Option<harness_contract::PieceAt>,
 ) -> Result<Option<Drafted>, Error> {
     let mut after = seen;
     loop {
-        let mut pages: Vec<harness::PartialDelta> = Vec::new();
+        let mut pages: Vec<harness_contract::PartialDelta> = Vec::new();
         let mut cursor = None;
         loop {
-            let asked = harness::ask::PartialSince {
+            let asked = harness_contract::ask::PartialSince {
                 thread,
                 after: after.clone(),
                 page: page(cursor),

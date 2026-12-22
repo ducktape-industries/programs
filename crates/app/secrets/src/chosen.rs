@@ -33,7 +33,7 @@ fn withdraw_notice(ctx: &ExecCtx, id: u64, before: &AskRow) -> Result<(), Error>
     }
 }
 
-fn send(ctx: &ExecCtx, op: &approvals::Op) {
+fn send(ctx: &ExecCtx, op: &approvals_contract::Op) {
     if let Some(seat) = seat(ctx) {
         ctx.emit(seat, op, Reply::None);
     }
@@ -55,13 +55,13 @@ pub(crate) fn ask(
         Some(account) => noticed::name_of(ctx, account)?,
         None => "A device".to_owned(),
     };
-    let target = approvals::Target::Choice {
+    let target = approvals_contract::Target::Choice {
         program: ctx.env().program.clone(),
         key: id.to_string(),
         approve: abi::encode(&Op::Approve { id }),
         decline: abi::encode(&Op::Decline { id }),
     };
-    let asked = approvals::Op::Ask {
+    let asked = approvals_contract::Op::Ask {
         target,
         why: noticed::title(&who, row),
         signers: vec![row.owner],
@@ -76,7 +76,7 @@ pub(crate) fn settle(ctx: &ExecCtx, id: u64, was: &AskRow, approved: bool) -> Re
         return withdraw_notice(ctx, id, was);
     }
     CHOSEN.remove(ctx, &id);
-    let settled = approvals::Op::Settle {
+    let settled = approvals_contract::Op::Settle {
         key: id.to_string(),
         by: was.owner,
         approved,
@@ -92,7 +92,7 @@ pub(crate) fn withdraw(ctx: &ExecCtx, id: u64, row: &AskRow) -> Result<(), Error
     CHOSEN.remove(ctx, &id);
     send(
         ctx,
-        &approvals::Op::WithdrawChoice {
+        &approvals_contract::Op::WithdrawChoice {
             key: id.to_string(),
         },
     );

@@ -2,7 +2,7 @@
 //! role's record, how many branches, tags and open changes it has, and how many repositories are
 //! not archived. A repository from before this index is indexed by its next write or `IndexRepos`.
 use ::program::{Error, ExecCtx, Principal, QueryCtx, wrong_state};
-use ownership::{KeyEvent, Party, acting_account, owner_of, recorded_owner};
+use ownership_contract::{KeyEvent, Party, acting_account, owner_of, recorded_owner};
 use store::Listing;
 
 use crate::state::{
@@ -192,7 +192,7 @@ pub(crate) fn heard(ctx: &ExecCtx, event: KeyEvent) -> Result<(), Error> {
 // has it begin starts over from the first repository, whatever an earlier one reached.
 pub(crate) fn index_repos(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     let limit = crate::collect::bounded(ctx, limit)?;
-    let walked = match ownership::watch(ctx, deliver())? {
+    let walked = match ownership_contract::watch(ctx, deliver())? {
         true => None,
         false => REPOS_INDEXED.get(ctx)?,
     };

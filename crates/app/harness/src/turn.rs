@@ -1,7 +1,7 @@
 //! The turn a new message passes, decided here alone: which agents, if any, take the next move.
 //! A tag hands it on; an agent's untagged word hands it back to the agent whose tag gave it that
 //! turn there, and no further; a person's untagged word goes to the one agent answering its place.
-use ::conversations::Hears;
+use ::conversations_contract::Hears;
 use ::program::Error;
 use identity_contract::AccountNumber;
 

@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::{BorshDeserialize, BorshSerialize};
-use pages::{Event, PageId, Since};
+use pages_contract::{Event, PageId, Since};
 use view::Pushed;
 use view::methods::{Call, ChainHeads, Held, HeldEnd, OpHeld, Submitted};
 use view::prelude::*;
@@ -35,7 +35,7 @@ pub(crate) type Left = BTreeMap<Key, Doc>;
 #[derive(BorshSerialize, BorshDeserialize)]
 struct Kept {
     by: Option<u64>,
-    page: pages::Page,
+    page: pages_contract::Page,
     next: u64,
     saving: Saving,
     stale: bool,
@@ -448,7 +448,7 @@ impl Pages {
         &mut self,
         key: Key,
         landed: Option<u64>,
-        row: pages::Page,
+        row: pages_contract::Page,
         sync: Sync,
         cx: &mut Context<Self>,
     ) {
@@ -550,7 +550,7 @@ impl Pages {
                 continue;
             }
             let row = cx.watch(
-                pages::ask::Page { page },
+                pages_contract::ask::Page { page },
                 move |view, pushed, cx| match pushed {
                     Pushed::Answer(row) => {
                         let seq = row.map_or(0, |row| row.seq);
@@ -587,10 +587,10 @@ fn edit_of(call: &Call) -> Option<(PageId, u64)> {
 }
 
 fn edit_in(target: &str, body: &[u8]) -> Option<(PageId, u64)> {
-    let ours = target == pages::PROGRAM;
-    let op = ours.then(|| borsh::from_slice::<pages::Op>(body).ok());
+    let ours = target == pages_contract::PROGRAM;
+    let op = ours.then(|| borsh::from_slice::<pages_contract::Op>(body).ok());
     match op.flatten() {
-        Some(pages::Op::Edit { page, tag, .. }) => Some((page, tag)),
+        Some(pages_contract::Op::Edit { page, tag, .. }) => Some((page, tag)),
         _ => None,
     }
 }

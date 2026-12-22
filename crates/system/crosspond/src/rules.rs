@@ -541,7 +541,7 @@ pub(crate) fn port(ctx: &ExecCtx, role: String, mut from: Vec<LinkId>) -> Result
 }
 
 fn name_of(ctx: &QueryCtx, account: AccountNumber) -> Result<String, Error> {
-    use identity::{Query, Reply};
+    use identity_contract::{Query, Reply};
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     match ctx.query::<Query, Reply>(&identity, &Query::Profile { number: account })? {
         Reply::Profile(Some(profile)) => Ok(profile.name),
@@ -551,7 +551,7 @@ fn name_of(ctx: &QueryCtx, account: AccountNumber) -> Result<String, Error> {
 }
 
 fn home_card(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<HomeCard>, Error> {
-    use identity::{Query, Reply};
+    use identity_contract::{Query, Reply};
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     match ctx.query::<Query, Reply>(&identity, &Query::HomeCard { number: account })? {
         Reply::HomeCard(card) => Ok(card),

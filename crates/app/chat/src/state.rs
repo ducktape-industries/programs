@@ -1,29 +1,18 @@
 //! Everything chat keeps of its rooms, declared once: each table's key and value types. Keys are
 //! typed (`store::KeyCodec`: integers big-endian, strings and principals NUL-terminated, so names
 //! list by name), values borsh; a tuple key scans by its leading elements.
-use std::collections::BTreeMap;
-
 use ::program::{Error, QueryCtx, not_found};
+pub(crate) use chat_contract::{
+    CHANNEL_META, CHANNELS, DELIVERED_OVER, DELIVERIES, JoinWalk, MEMBERS, OPENED, OPENED_NOTED,
+    PEERS, SEAT_COUNTS,
+};
+
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use store::{Item, Kind, Map, Owned, Set};
 
-use crate::{ChannelRow, MemberRow, Peer, Principal};
+use crate::ChannelRow;
+use store::Item;
 
-type ChannelId = String;
-
-pub const CHANNELS: Map<ChannelId, Owned<ChannelRow>> = Map::new("channel/");
-pub const OPENED: Set<ChannelId> = Set::new("open/");
-pub const OPENED_NOTED: Item<JoinWalk> = Item::new("open-noted");
-pub const CHANNEL_META: Map<ChannelId, BTreeMap<String, String>> = Map::new("channel-meta/");
-pub const MEMBERS: Map<(ChannelId, Principal), MemberRow> = Map::new("member/");
-pub const SEAT_COUNTS: Map<ChannelId, u64> = Map::new("seat-count/");
 pub const JOINED_EVERYONE: Item<JoinWalk> = Item::new("joined-everyone");
-
-#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Clone, Debug, PartialEq, Eq)]
-pub enum JoinWalk {
-    After(Vec<u8>),
-    Done,
-}
 
 pub const UNJOINED: Item<Unjoin> = Item::new("unjoined-uninvolved");
 pub const UNJOINED_REVOKED: Item<Unjoin> = Item::new("unjoined-revoked");
@@ -35,10 +24,6 @@ pub struct Unjoin {
     pub after: Option<Vec<u8>>,
     pub done: bool,
 }
-
-pub const PEERS: Map<ChannelId, Peer> = Map::new("linked/");
-pub const DELIVERIES: Map<(ChannelId, String), crate::PeerDelivery> = Map::new("delivery/");
-pub const DELIVERED_OVER: Map<(ChannelId, String), crate::LinkId> = Map::new("delivered-over/");
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     CHANNELS.table(),
@@ -79,8 +64,4 @@ pub(crate) fn channel(ctx: &QueryCtx, id: &str) -> Result<ChannelRow, Error> {
     CHANNELS
         .get(ctx, &id.to_owned())?
         .ok_or_else(|| not_found(format!("no channel {id}")))
-}
-
-impl Kind for ChannelRow {
-    const KIND: &'static str = "chat.channel";
 }

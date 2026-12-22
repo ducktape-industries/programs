@@ -70,8 +70,8 @@ pub(crate) struct Listing {
     // who is answering in the pane, after its rows (`Chat::answering`)
     pub answering: Vec<crate::typing::Typist>,
     pub activity: bool,
-    pub busy: Option<conversations::Holder>,
-    pub held_draft: Option<conversations::Holder>,
+    pub busy: Option<conversations_contract::Holder>,
+    pub held_draft: Option<conversations_contract::Holder>,
 }
 
 pub(crate) fn listing(
@@ -138,7 +138,7 @@ pub(crate) fn listing(
     }
 }
 
-fn drawn_in(answering: &[crate::typing::Typist], holder: &conversations::Holder) -> bool {
+fn drawn_in(answering: &[crate::typing::Typist], holder: &conversations_contract::Holder) -> bool {
     answering
         .iter()
         .any(|draft| draft.author == holder.principal)

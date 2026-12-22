@@ -2,13 +2,18 @@
 //! or change, a files path), answered like any call; the event wakes the conversation
 //! once, as a message. The agent lists its waits and cancels one.
 use ::program::{Error, ExecCtx, invalid, unexpected_reply};
+pub(crate) use harness_contract::UntilArgs;
+
 use serde::{Deserialize, Deserializer};
+
 use serde_json::{Value, json};
 
 use super::files::named_snapshot;
 use super::{LISTED, Run, Seat, Tool, ahead, cursor_schema, next, object, page, write};
+
 use crate::waits::{armed, waits, what};
-use crate::{Op, PROGRAM, Seen, Until, WaitFor, WaitRow};
+
+use crate::{Op, PROGRAM, Seen, WaitFor, WaitRow};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
@@ -64,24 +69,6 @@ struct ChangeSeen {
 
 fn named_or_null<'de, D: Deserializer<'de>>(from: D) -> Result<Option<String>, D::Error> {
     Option::deserialize(from)
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum UntilArgs {
-    Merged,
-    Closed,
-    Either,
-}
-
-impl From<UntilArgs> for Until {
-    fn from(until: UntilArgs) -> Until {
-        match until {
-            UntilArgs::Merged => Until::Merged,
-            UntilArgs::Closed => Until::Closed,
-            UntilArgs::Either => Until::Either,
-        }
-    }
 }
 
 fn waited(ctx: &ExecCtx, event: EventArgs) -> Result<(WaitFor, Option<Seen>), Error> {

@@ -4,11 +4,11 @@
 use chat::{Op, PostPolicy};
 use conversations::Block;
 use conversations_view::Conversation;
+use rig::Network;
 use view::methods::{
     HostId, HostRandom, HostRoute, HostSession, HostVisible, KeySign, LivePublishTrack, LiveTracks,
     StoreGet,
 };
-use view::rig::Network;
 use view::testing::TestAppContext;
 
 fn minute(n: u64) -> u64 {

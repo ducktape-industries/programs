@@ -12,7 +12,7 @@ use crate::Forge;
 use crate::api::{Ask, SubmitForge};
 use crate::editor::{Destination, Saving};
 use crate::state::RepoTab;
-use forge::{EntryKind, Op, PageRequest, Query, Reply, Revision, TreeInfo};
+use forge_contract::{EntryKind, Op, PageRequest, Query, Reply, Revision, TreeInfo};
 
 /// What a commit of an edit is made of, once its reads have landed.
 pub(crate) struct Commission {
@@ -253,7 +253,7 @@ async fn commit(host: Host, order: Order) -> Result<Pushed, Error> {
     let held = host
         .put(PutBlobs {
             blobs: vec![NewBlob {
-                kind: forge::PACK_KIND.to_owned(),
+                kind: forge_contract::PACK_KIND.to_owned(),
                 body: BlobBody::Bytes(pack),
             }],
         })

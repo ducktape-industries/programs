@@ -126,23 +126,23 @@ pub(crate) fn heard_at(
 pub(crate) fn review_requested(
     ctx: &ExecCtx,
     agent: &Agent,
-    row: &conversations::MsgRow,
+    row: &conversations_contract::MsgRow,
     actor: &Principal,
 ) -> Result<Option<(ThreadRow, String, bool)>, Error> {
     let Some(notice) = row.notice() else {
         return Ok(None);
     };
-    let told_to_the_agent = posted_by(ctx, &row.message_id, forge::PROGRAM)?
-        && notice.kind == forge::NOTICE
+    let told_to_the_agent = posted_by(ctx, &row.message_id, forge_contract::PROGRAM)?
+        && notice.kind == forge_contract::NOTICE
         && notice.concerns.contains(&agent.number);
     if !told_to_the_agent {
         return Ok(None);
     }
-    let Some(at) = ::conversations::Address::of_root_key(&row.root_key) else {
+    let Some(at) = ::conversations_contract::Address::of_root_key(&row.root_key) else {
         return Ok(None);
     };
-    let in_a_change_of_forge = ctx.same_program(&at.resource.program, forge::PROGRAM)?;
-    let change = forge::change_named(&at.resource.kind, &at.resource.id);
+    let in_a_change_of_forge = ctx.same_program(&at.resource.program, forge_contract::PROGRAM)?;
+    let change = forge_contract::change_named(&at.resource.kind, &at.resource.id);
     let Some((repo, n)) = change.filter(|_| in_a_change_of_forge) else {
         return Ok(None);
     };
@@ -151,14 +151,14 @@ pub(crate) fn review_requested(
     if !requested {
         return Ok(None);
     }
-    let asked = forge::Query::Change {
+    let asked = forge_contract::Query::Change {
         repo: repo.to_owned(),
         n,
         page: PageRequest::default(),
     };
-    let change = match ctx.query(forge::PROGRAM, &asked)? {
-        forge::Reply::Change { change, .. } => change,
-        other => return Err(unexpected_reply(forge::PROGRAM, "Change", &other)),
+    let change = match ctx.query(forge_contract::PROGRAM, &asked)? {
+        forge_contract::Reply::Change { change, .. } => change,
+        other => return Err(unexpected_reply(forge_contract::PROGRAM, "Change", &other)),
     };
     if !change.reviewers.contains(&Principal::Account(agent.number)) {
         return Ok(None);
@@ -171,7 +171,7 @@ pub(crate) fn review_requested(
 }
 
 pub(crate) fn posted_by(ctx: &QueryCtx, message_id: &str, program: &str) -> Result<bool, Error> {
-    let named = |id: &str| ::conversations::namespace::is_of(message_id, id);
+    let named = |id: &str| ::conversations_contract::namespace::is_of(message_id, id);
     if named(program) {
         return Ok(true);
     }
@@ -413,7 +413,7 @@ pub(crate) fn open_thread(ctx: &ExecCtx, number: AccountNumber, place: Place) ->
 
 pub(crate) fn given(
     ctx: &ExecCtx,
-    resource: ::conversations::Resource,
+    resource: ::conversations_contract::Resource,
     agent: AccountNumber,
     by: AccountNumber,
 ) -> Result<Option<u64>, Error> {
@@ -707,7 +707,7 @@ pub(crate) fn also(ctx: &QueryCtx, id: u64) -> Result<Vec<Place>, Error> {
 
 pub(crate) fn bound_in_resource(
     ctx: &QueryCtx,
-    resource: &::conversations::Resource,
+    resource: &::conversations_contract::Resource,
 ) -> Result<Vec<u64>, Error> {
     let room = Place::Resource {
         resource: resource.clone(),
@@ -862,14 +862,14 @@ fn covers_post(
 }
 
 fn root_of(ctx: &QueryCtx, agent: AccountNumber, channel: &str, seq: u64) -> Result<u64, Error> {
-    let asked = conversations::Query::Thread {
+    let asked = conversations_contract::Query::Thread {
         resource: crate::rooms::address_of(channel)?.resource,
         root_seq: seq,
         viewer: vec![Principal::Account(agent)],
         page: PageRequest::first(1),
     };
     let opened = match crate::reading::said_for(ctx, agent, &asked) {
-        Ok(conversations::Reply::Thread { root, .. }) => root,
+        Ok(conversations_contract::Reply::Thread { root, .. }) => root,
         _ => None,
     };
     Ok(opened.and_then(|row| row.thread).unwrap_or(seq))
@@ -893,7 +893,7 @@ fn written_in(
     agent: AccountNumber,
     write: &crate::tools::Write,
 ) -> Result<Option<(String, Option<u64>, bool)>, Error> {
-    if ctx.same_program(&write.target, conversations::PROGRAM)? {
+    if ctx.same_program(&write.target, conversations_contract::PROGRAM)? {
         return room_written(ctx, agent, &write.payload);
     }
     if !ctx.same_program(&write.target, &ctx.env().program)? {
@@ -917,7 +917,7 @@ fn written_in(
         ))),
         crate::Op::Book {
             target, payload, ..
-        } if ctx.same_program(&target, conversations::PROGRAM)? => {
+        } if ctx.same_program(&target, conversations_contract::PROGRAM)? => {
             room_written(ctx, agent, &payload)
         }
         _ => Ok(None),
@@ -927,12 +927,12 @@ fn written_in(
 fn said_at(
     ctx: &QueryCtx,
     agent: AccountNumber,
-    resource: conversations::Resource,
+    resource: conversations_contract::Resource,
     seq: u64,
-) -> Option<conversations::Address> {
+) -> Option<conversations_contract::Address> {
     match crate::reading::message_for(ctx, agent, resource.clone(), seq) {
         Some(row) => crate::rooms::address(&row).ok(),
-        None => Some(conversations::Address::of(resource)),
+        None => Some(conversations_contract::Address::of(resource)),
     }
 }
 
@@ -941,29 +941,29 @@ fn room_written(
     agent: AccountNumber,
     payload: &[u8],
 ) -> Result<Option<(String, Option<u64>, bool)>, Error> {
-    let Ok(op) = abi::decode::<conversations::Op>(payload) else {
+    let Ok(op) = abi::decode::<conversations_contract::Op>(payload) else {
         return Ok(None);
     };
     let written = match op {
-        conversations::Op::Post { at, .. }
-        | conversations::Op::PostText { at, .. }
-        | conversations::Op::PostMls { at, .. } => {
+        conversations_contract::Op::Post { at, .. }
+        | conversations_contract::Op::PostText { at, .. }
+        | conversations_contract::Op::PostMls { at, .. } => {
             let thread = at.thread();
             Some((at, thread, true))
         }
-        conversations::Op::Edit { resource, seq, .. }
-        | conversations::Op::Delete { resource, seq } => {
+        conversations_contract::Op::Edit { resource, seq, .. }
+        | conversations_contract::Op::Delete { resource, seq } => {
             said_at(ctx, agent, resource, seq).map(|at| (at, Some(seq), true))
         }
-        conversations::Op::Notify { at, .. } => Some((at, None, false)),
-        conversations::Op::React { resource, seq, .. } => {
+        conversations_contract::Op::Notify { at, .. } => Some((at, None, false)),
+        conversations_contract::Op::React { resource, seq, .. } => {
             said_at(ctx, agent, resource, seq).map(|at| (at, None, false))
         }
-        conversations::Op::Listen { resource, .. }
-        | conversations::Op::SetNotices { resource, .. }
-        | conversations::Op::ChooseForMany { resource, .. }
-        | conversations::Op::Watch { resource, .. } => {
-            Some((conversations::Address::of(resource), None, false))
+        conversations_contract::Op::Listen { resource, .. }
+        | conversations_contract::Op::SetNotices { resource, .. }
+        | conversations_contract::Op::ChooseForMany { resource, .. }
+        | conversations_contract::Op::Watch { resource, .. } => {
+            Some((conversations_contract::Address::of(resource), None, false))
         }
         _ => None,
     };
@@ -992,30 +992,36 @@ fn located(ctx: &QueryCtx, agent: &Agent, place: &Place) -> Result<(), Error> {
     let resource = place.resource();
     match place {
         Place::Channel { channel } | Place::Thread { channel, .. } => {
-            let asked = chat::Query::Channel {
+            let asked = chat_contract::Query::Channel {
                 channel_id: channel.clone(),
             };
-            let found = match ctx.query(chat::PROGRAM, &asked)? {
-                chat::Reply::Channel(found) => found,
-                other => return Err(unexpected_reply(chat::PROGRAM, "Channel", &other)),
+            let found = match ctx.query(chat_contract::PROGRAM, &asked)? {
+                chat_contract::Reply::Channel(found) => found,
+                other => return Err(unexpected_reply(chat_contract::PROGRAM, "Channel", &other)),
             };
             if found.is_none() {
                 return Err(not_found(format!("there is no chat channel {channel}")));
             }
         }
         Place::Resource { .. } | Place::Part { .. } => {
-            let asked = conversations::Query::Access {
+            let asked = conversations_contract::Query::Access {
                 resource: resource.clone(),
             };
             match crate::place_names::ask(ctx, &asked)? {
-                conversations::Reply::Access(Some(_)) => {}
-                conversations::Reply::Access(None) => {
+                conversations_contract::Reply::Access(Some(_)) => {}
+                conversations_contract::Reply::Access(None) => {
                     return Err(not_found(format!(
                         "{} has no conversation: its program never opened one",
                         place.words()
                     )));
                 }
-                other => return Err(unexpected_reply(conversations::PROGRAM, "Access", &other)),
+                other => {
+                    return Err(unexpected_reply(
+                        conversations_contract::PROGRAM,
+                        "Access",
+                        &other,
+                    ));
+                }
             }
         }
     }
@@ -1023,15 +1029,21 @@ fn located(ctx: &QueryCtx, agent: &Agent, place: &Place) -> Result<(), Error> {
         return Ok(());
     };
     let channel = place.words();
-    let asked = conversations::Query::Thread {
+    let asked = conversations_contract::Query::Thread {
         resource,
         root_seq: root,
         viewer: vec![Principal::Account(agent.number)],
         page: PageRequest::every(),
     };
     let opened = match crate::reading::said_for(ctx, agent.number, &asked)? {
-        conversations::Reply::Thread { root, .. } => root,
-        other => return Err(unexpected_reply(conversations::PROGRAM, "Thread", &other)),
+        conversations_contract::Reply::Thread { root, .. } => root,
+        other => {
+            return Err(unexpected_reply(
+                conversations_contract::PROGRAM,
+                "Thread",
+                &other,
+            ));
+        }
     };
     let is_root = opened.is_some_and(|row| row.thread.is_none());
     if !is_root {

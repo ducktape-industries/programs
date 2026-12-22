@@ -22,13 +22,13 @@ fn bound_scheduler(ctx: &QueryCtx) -> Result<String, Error> {
 
 fn runs(ctx: &QueryCtx, account: AccountNumber) -> Result<(), Error> {
     let role = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity::Query::Runs {
+    let asked = identity_contract::Query::Runs {
         program: ctx.env().program.clone(),
         account,
     };
-    match ctx.query::<identity::Query, identity::Reply>(&role, &asked)? {
-        identity::Reply::Number(Some(number)) if number == account => Ok(()),
-        identity::Reply::Number(_) => Err(unauthorized(format!(
+    match ctx.query::<identity_contract::Query, identity_contract::Reply>(&role, &asked)? {
+        identity_contract::Reply::Number(Some(number)) if number == account => Ok(()),
+        identity_contract::Reply::Number(_) => Err(unauthorized(format!(
             "harness does not run account {account}: set the account's script to call harness before booking a run"
         ))),
         other => Err(unexpected_reply(&role, "Runs", &other)),

@@ -5,6 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use attribution::{Actor, Cause, Object, PageResponse, Source, Strength};
+use conversations::Conversations;
 use view::methods::{Changes, HostSession, Query as Ask, Session, StoreGet, StoreSet};
 use view::testing::TestNotifier;
 
@@ -25,7 +26,7 @@ fn mention(seq: u64, actor: Actor, kind: Kind) -> Change {
     Change {
         seq,
         source: Source {
-            program: <Conversations as Program>::NAME.into(),
+            program: conversations::PROGRAM.into(),
             object: Object::new(conversations::attributed::MESSAGE, format!("m{seq}")).unwrap(),
         },
         revision: 0,

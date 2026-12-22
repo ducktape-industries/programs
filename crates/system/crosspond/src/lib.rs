@@ -14,9 +14,7 @@ mod state;
 #[cfg(test)]
 mod tests;
 
-pub use abi::NetworkId;
 pub use crosspond_contract::*;
-pub use identity_contract::AccountNumber;
 pub use program::Crosspond;
 pub use queries::{Links, Relays};
 

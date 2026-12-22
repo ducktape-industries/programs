@@ -3,210 +3,27 @@
 //! Availability counts only unlimited accounts.
 mod attempts;
 mod readings;
-
-pub use attempts::{ASSIGNMENTS, Assignment, AttemptState};
-use readings::EVIDENCE;
-pub use readings::{CHECKS, Check};
-mod examples;
 mod status;
-mod ways;
-
-pub use status::{AccountStatus, Generation, NUMBER, registered};
-use status::{LABELS, LAST_NUMBER, number};
 #[cfg(test)]
 mod tests;
+mod ways;
 
 use ::program::kernel::{Range, error_from};
 use ::program::tools::Tools;
 use ::program::{
-    Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, ProgramId, QueryCtx,
-    already_exists, decoded, invalid, not_found, unauthorized, wrong_state,
+    Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, already_exists, decoded,
+    invalid, not_found, unauthorized, wrong_state,
 };
 use abi::role::halo::MAX_PAGE;
+pub use attempts::{ASSIGNMENTS, Assignment, AttemptState};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use contract::*;
 use model_wire::adapt::{Credential, Provider};
 use scheduler_contract::Schedule;
+pub use status::registered;
+use status::{LAST_NUMBER, number};
 use std::collections::BTreeMap;
 use store::{Item, KeyCodec, Map, Set};
-
-pub use contract::*;
-pub use halo_queue::{OpenCall, Queued};
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Held {
-    pub account: Account,
-    pub limited: Option<u64>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct AccountUse {
-    pub provider: String,
-    pub name: String,
-    pub reading: Option<Reading>,
-    pub at: u64,
-    pub answered: u64,
-    pub limited: u64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct LimitReason {
-    pub provider: String,
-    pub name: String,
-    pub until: Option<u64>,
-    pub limit: Option<Limit>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum UsageCheck {
-    Known,
-    Refresh,
-    After(u64),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Availability {
-    Available(u64),
-    Waiting { after: u64 },
-    NeedsUsage { after: u64 },
-    Limited { until: Option<u64> },
-    Unavailable(String),
-    Missing,
-}
-
-#[derive(
-    Clone,
-    Debug,
-    PartialEq,
-    Eq,
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    ::program::Ask,
-    ::program::Described,
-)]
-#[ask(Model)]
-#[answers]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum Query {
-    #[reads(ACCOUNTS, VERIFIED, WINDOWS, USAGE, LIMITS)]
-    #[ask(Reply::Accounts(PageResponse<crate::Held>))]
-    #[tool_query(description = "Every account, by provider and name: its node, base, kind, the account that added it, whether it waits for its node, is ready, lapsed or failed, and the time in unix milliseconds it is limited until; a page at a time.", example = crate::examples::accounts)]
-    Accounts { page: PageRequest },
-    #[reads(ACCOUNTS, ON_NODE, VERIFIED, WINDOWS, USAGE, LIMITS)]
-    #[ask(Reply::Node(PageResponse<crate::Held>))]
-    #[tool_query(description = "The accounts one node holds, as Accounts says them, a page at a time.", example = crate::examples::node)]
-    Node { node: Vec<u8>, page: PageRequest },
-    #[reads(ACCOUNTS, WAITING, SEALED)]
-    #[ask(Reply::Sealed(PageResponse<Sealed>))]
-    #[tool_query(description = "The accounts added to a node that it has not taken yet, each sealed to its key, a page at a time: what its placement opens.", example = crate::examples::sealed)]
-    Sealed { node: Vec<u8>, page: PageRequest },
-    #[ask(Reply::Pending(PageResponse<Row>))]
-    #[tool_query(description = "The calls named to a node and not answered yet that were asked with an expiry, each with its expiry entry, a page at a time; Calls answers every call named to a node.", example = crate::examples::pending)]
-    Pending { node: Vec<u8>, page: PageRequest } = 5,
-    #[ask(Reply::Ready(u64))]
-    #[tool_query(description = "How many of a provider's accounts a call to it may be named to now, each ready and held by a node model is placed on that has heard its calls: the unlimited ones, or with none, the one whose limit ends soonest; a call is taken from the queue while any is.", example = crate::examples::ready)]
-    Ready { provider: String },
-    #[ask(Reply::Delivering(bool))]
-    #[tool_query(description = "Whether a call a program asked with this streaming delivery is still open: its events still come as they are sent.", example = crate::examples::delivering)]
-    Delivering {
-        requester: ProgramId,
-        delivery: Delivery,
-    },
-    #[ask(Reply::Call(Option<Row>))]
-    #[tool_query(description = "A call asked with an expiry and still open, with its expiry entry; null once it ended or when it was asked without one. Calls answers every call named to a node.", example = crate::examples::call)]
-    Call { id: u64 },
-    #[reads(ACCOUNTS, USAGE, COUNTS)]
-    #[ask(Reply::Usage(PageResponse<crate::AccountUse>))]
-    #[tool_query(description = "Every account's usage as its provider last answered its node, or why the node could not read it, with when it read (0 for never), and the original cumulative counters by name (historically 2xx answers, now confirmed successful uses, and provider limits); a page at a time.", example = crate::examples::usage)]
-    Usage { page: PageRequest },
-    #[ask(Reply::Answerers(PageResponse<Vec<u8>>))]
-    #[tool_query(description = "The nodes that answer model calls now, each holding at least one account and with model placed on it, by key, a page at a time; a node whose accounts span two pages is answered on both.", example = crate::examples::answerers)]
-    Answerers { page: PageRequest },
-    #[ask(Reply::Calls(PageResponse<Call>))]
-    #[tool_query(description = "The calls named to a node and not answered yet, a page at a time: what its placement answers.", example = crate::examples::calls)]
-    Calls { node: Vec<u8>, page: PageRequest },
-    #[ask(Reply::Opener(Option<[u8; 32]>))]
-    #[tool_query(description = "The opener key model's params name, set by the validators' vote: a picture meant for model is sealed to it, and only the nodes model is placed on hold its secret; null while the params name none.", example = crate::examples::opener)]
-    Opener,
-    #[reads(ACCOUNTS, ORDER)]
-    #[ask(Reply::Order(Vec<String>))]
-    #[tool_query(description = "A provider's account names in the order model asks them: the order Order sets, each added at its end, then any it does not list, by name; at most the one page a call's pick reads.", example = crate::examples::order)]
-    Order { provider: String },
-    #[reads(OWNERS)]
-    #[ask(Reply::Owners(Option<u64>))]
-    #[tool_query(description = "The ownership group SetOwners named, whose members alone order model's accounts; null while none is named.", example = crate::examples::owners)]
-    Owners,
-    #[ask(Reply::Availability(crate::Availability))]
-    #[tool_query(description = "How many accounts can answer now; otherwise the opening or usage wait, earliest reset in Unix milliseconds (null if unknown), failure or empty pool. Known uses the last reading. Refresh requests a fresh check of logins: on NeedsUsage send AskUsage once and query with After that height, waiting on model writes while still needed.", example = crate::examples::availability)]
-    Availability { provider: String, usage: UsageCheck },
-    #[ask(Reply::Queued(PageResponse<halo_queue::Queued>))]
-    #[tool_query(description = "The calls waiting in the queue, named to no node yet, oldest first, a page at a time: each call's id, its requester, its ask and delivery, and the height it began to wait at.", example = crate::examples::queued)]
-    Queued { page: PageRequest },
-    #[reads(
-        ACCOUNTS, NUMBER, LABELS, VERIFIED, WINDOWS, USAGE, LIMITS, COUNTS, CHECKS, EVIDENCE
-    )]
-    #[ask(Reply::Status(PageResponse<crate::AccountStatus>))]
-    #[tool_query(description = "Shared account facts as of the query. Each row is one registration, not a promise to select it. Read Order for configured order. Named quota periods retain individual dates, extra provider fields are the last supplementary set. An inherited full-until has no matching old period left. Times are Unix milliseconds, zero reset and the maximum restriction mean unknown; usage is in millionths. Reading issues no provider requests.", example = crate::examples::status)]
-    Status { page: PageRequest },
-    #[reads(ACCOUNTS, LIMITS, REASONS)]
-    #[ask(Reply::Limits(PageResponse<crate::LimitReason>))]
-    #[tool_query(description = "Each account's limit as its provider stated it when it refused a call: until when the account is refused (unix milliseconds; null when it is not refused now) and which limit the provider said was hit (item: the window's name as its usage names it, null when the provider named none) with the provider's words; a page at a time.", example = crate::examples::limits)]
-    Limits { page: PageRequest },
-    #[ask(Reply::AvailabilityFor(crate::Availability))]
-    #[tool_query(description = "Same as Availability, filtered to accounts of provider whose credential kind supports capability (such as image generation).", example = crate::examples::availability_for)]
-    AvailabilityFor {
-        provider: String,
-        capability: Capability,
-        usage: UsageCheck,
-    },
-    #[ask(Reply::Ways(PageResponse<crate::sign_in::Offered>))]
-    #[tool_query(description = "Every way a person gives model's pool an account, by provider: a key the provider issues (plan false) or a plan's browser sign-in (plan true, with the provider's terms when it names them), a page at a time. SignIn opens a plan's sign-in page; the account is then made on the sign-in lane of the node that will hold it.", example = crate::examples::ways)]
-    Ways { page: PageRequest },
-    #[ask(Reply::SignIn(Option<crate::sign_in::Opening>))]
-    #[tool_query(description = "The page a plan's sign-in opens for the PKCE challenge (base64url SHA-256 of the verifier), state and nonce its signer drew, and the loopback address it returns to on the signer's computer (empty: the page shows a code to paste instead); null for a way that is no plan. The returned address or pasted code goes, sealed with the verifier, to the node's sign-in lane.", example = crate::examples::sign_in)]
-    SignIn {
-        provider: String,
-        way: String,
-        challenge: String,
-        state: String,
-        nonce: String,
-    },
-    #[ask(Reply::DeliveringCalls(PageResponse<halo_queue::OpenCall>))]
-    #[tool_query(description = "The calls a program asked with this streaming delivery that are still open, a page at a time: each call's id, the node it is named to (null while it waits in the queue) and the height it was named to that node or began to wait at. Read by the delivery, so it costs the same however many calls other requesters have open; Delivering says only whether there is one, and Calls and Queued answer every requester's calls whole.", example = crate::examples::delivering_calls)]
-    DeliveringCalls {
-        requester: ProgramId,
-        delivery: Delivery,
-        page: PageRequest,
-    },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum Reply {
-    Accounts(PageResponse<Held>),
-    Node(PageResponse<Held>),
-    Sealed(PageResponse<Sealed>),
-    Pending(PageResponse<Row>) = 5,
-    Ready(u64),
-    Delivering(bool),
-    Call(Option<Row>),
-    Usage(PageResponse<AccountUse>),
-    Answerers(PageResponse<Vec<u8>>),
-    Calls(PageResponse<Call>),
-    Opener(Option<[u8; 32]>),
-    Order(Vec<String>),
-    Owners(Option<u64>),
-    Availability(Availability),
-    Queued(PageResponse<halo_queue::Queued>),
-    Status(PageResponse<AccountStatus>),
-    Limits(PageResponse<LimitReason>),
-    AvailabilityFor(Availability),
-    Ways(PageResponse<crate::sign_in::Offered>),
-    SignIn(Option<crate::sign_in::Opening>),
-    DeliveringCalls(PageResponse<halo_queue::OpenCall>),
-}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Config {
@@ -219,31 +36,6 @@ pub struct SealedOpener {
     pub sealed: Vec<u8>,
 }
 
-type Key = (String, String);
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Kept {
-    node: Vec<u8>,
-    base: String,
-    kind: Kind,
-    owner: u64,
-    state: State,
-}
-
-impl Kept {
-    pub fn owner(&self) -> u64 {
-        self.owner
-    }
-
-    pub fn kind(&self) -> Kind {
-        self.kind
-    }
-
-    pub fn state(&self) -> &State {
-        &self.state
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 struct Before {
     node: Vec<u8>,
@@ -252,80 +44,17 @@ struct Before {
     owner: Option<u64>,
     state: State,
 }
-
-pub const ACCOUNTS: Map<Key, Kept> = Map::new("held/");
-pub const VERIFIED: Set<Key> = Set::new("verified/");
-pub const ON_NODE: Set<(Vec<u8>, Key)> = Set::new("on/");
-pub const SEALED: Map<Key, Vec<u8>> = Map::new("sealed/");
-pub const WAITING: Set<(Vec<u8>, Key)> = Set::new("waiting/");
-const LIMITS: Map<Key, u64> = Map::new("limited/");
-const REASONS: Map<Key, Limit> = Map::new("limit-reason/");
-const WINDOWS: Map<Key, Window> = Map::new("window/");
 const USED: Map<Key, u64> = Map::new("used/");
 const UNHEARD: Set<Vec<u8>> = Set::new("unheard/");
 const BEFORE: Map<Key, Before> = Map::new("account/");
 const MEMBERS: Set<Vec<u8>> = Set::new("members/");
-const USAGE: Map<Key, LastRead> = Map::new("usage/");
-const COUNTS: Map<Key, Counts> = Map::new("counts/");
 pub const USAGE_ASKED: Item<u64> = Item::new("usage-asked");
 pub const OPENERS: Map<Vec<u8>, SealedOpener> = Map::new("opener/");
-const ORDER: Map<String, Vec<String>> = Map::new("order/");
-const OWNERS: Item<u64> = Item::new("owners");
 pub const ARRIVED: Set<(String, u64)> = Set::new("arrived/");
 pub const RETURNED: Set<(String, String, u64)> = Set::new("returned/");
 const ARRIVED_FOR: Set<(String, u8, u64)> = Set::new("arrived_for/");
 const RETURNED_FOR: Set<(String, u8, String, u64)> = Set::new("returned_for/");
 const REQUIREMENTS: Map<u64, Capability> = Map::new("requirements/");
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-struct LastRead {
-    reading: Reading,
-    at: u64,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-struct Window {
-    reported: u64,
-    full_until: Option<u64>,
-    answered_at: Option<u64>,
-}
-
-impl Window {
-    fn of(ctx: &QueryCtx, key: &Key) -> Result<Self, Error> {
-        if let Some(window) = WINDOWS.get(ctx, key)? {
-            return Ok(window);
-        }
-        let mut window = Self::default();
-        if let Some(last) = USAGE.get(ctx, key)? {
-            window.read(&last, 0, ctx.env().time);
-        }
-        Ok(window)
-    }
-
-    fn read(&mut self, last: &LastRead, height: u64, now: u64) {
-        self.reported = height;
-        if self.answered_at.is_some_and(|at| at >= last.at) {
-            return;
-        }
-        let Reading::Windows(windows) = &last.reading else {
-            return;
-        };
-        if windows.iter().any(usage::account_wide) {
-            self.full_until = usage::full_until(windows, now);
-            self.answered_at = None;
-        }
-    }
-
-    fn limit(&self, ctx: &QueryCtx, key: &Key) -> Result<Option<u64>, Error> {
-        Ok(self.full_until.max(LIMITS.get(ctx, key)?))
-    }
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-struct Counts {
-    answered: u64,
-    limited: u64,
-}
 
 pub struct Model;
 
@@ -652,12 +381,12 @@ fn still_its(ctx: &ExecCtx, events: Vec<Event>) -> Result<Option<Vec<Event>>, Er
 }
 
 fn set_owners(ctx: &ExecCtx, group: u64) -> Result<(), Error> {
-    programs::by_the_vote_or_the_names_holder(ctx, "names model's owners group")?;
+    programs_contract::by_the_vote_or_the_names_holder(ctx, "names model's owners group")?;
     let guardian = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let asked = ownership::Query::Group { id: group };
-    match ctx.query::<ownership::Query, ownership::Reply>(&guardian, &asked)? {
-        ownership::Reply::Group(Some(_)) => {}
-        ownership::Reply::Group(None) => {
+    let asked = ownership_contract::Query::Group { id: group };
+    match ctx.query::<ownership_contract::Query, ownership_contract::Reply>(&guardian, &asked)? {
+        ownership_contract::Reply::Group(Some(_)) => {}
+        ownership_contract::Reply::Group(None) => {
             return Err(not_found(format!("ownership has no group {group}")));
         }
         other => return Err(::program::unexpected_reply(&guardian, "Group", &other)),
@@ -850,7 +579,7 @@ fn reorder(ctx: &ExecCtx, key: Key, at: u64) -> Result<(), Error> {
         ));
     };
     let sender = ctx.sender_account()?;
-    if !ownership::acts_for(ctx, &ownership::Party::Group(group), sender)? {
+    if !ownership_contract::acts_for(ctx, &ownership_contract::Party::Group(group), sender)? {
         return Err(unauthorized(format!(
             "{} account {} is moved by a member of owners group {group} alone",
             key.0, key.1

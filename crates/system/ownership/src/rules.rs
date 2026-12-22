@@ -1,13 +1,15 @@
 //! The rules: the guard's verdict on each run the kernel reports, and each owner's op, over the
 //! program's tables (the ownership program is never guarded).
-
 use ::program::kernel::error_from;
 use ::program::{
     AccountNumber, Error, ExecCtx, Principal, ProgramId, QueryCtx, Range, Reply, already_exists,
     corrupt, invalid, not_found, unauthorized, wrong_state,
 };
+pub(crate) use ownership_contract::acting_account;
+
 use abi::role;
 use identity_contract as identity;
+use identity_contract::account_of;
 use ownership_contract::Guard;
 use programs_contract::renames::ReadRenames as _;
 use programs_contract::renames::Renames;
@@ -252,28 +254,6 @@ fn is(ctx: &QueryCtx, party: &Party, actor: &Party) -> Result<bool, Error> {
             Ok(account.is_some_and(|account| MEMBERS.has(ctx, &(*group, account))))
         }
         _ => Ok(false),
-    }
-}
-
-pub fn acting_account(ctx: &QueryCtx, actor: &Party) -> Result<Option<AccountNumber>, Error> {
-    match actor {
-        Party::Account(number) => Ok(Some(*number)),
-        Party::Program(program) => account_of(ctx, program),
-        Party::Group(_) | Party::Vote => Ok(None),
-    }
-}
-
-pub(crate) fn account_of(
-    ctx: &QueryCtx,
-    program: &ProgramId,
-) -> Result<Option<AccountNumber>, Error> {
-    let identity = ctx.env().role(role::IDENTITY)?.clone();
-    let asked = identity::Query::OfProgram {
-        program: program.clone(),
-    };
-    match ctx.query(identity.clone(), &asked)? {
-        identity::Reply::Number(account) => Ok(account),
-        other => Err(::program::unexpected_reply(&identity, "OfProgram", &other)),
     }
 }
 

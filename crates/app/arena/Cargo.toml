@@ -6,8 +6,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+arena-contract = { path = "contract" }
 abi.workspace = true
-borsh.workspace = true
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
 sessions-contract = { path = "../sessions/contract" }

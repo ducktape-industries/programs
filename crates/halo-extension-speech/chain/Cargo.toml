@@ -7,11 +7,11 @@ license.workspace = true
 # The speech extension's chain side, the program voice was.
 
 [dependencies]
+speech-contract = { package = "halo-extension-speech-contract", path = "../contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 valset-contract = { path = "../../system/valset/contract" }
 identity-contract = { path = "../../system/identity/contract" }
-# `Register`, `Hooks` and `Label`: the name speech answers for a ring
-conversations = { path = "../../app/conversations" }
+conversations-contract = { path = "../../app/conversations/contract" }
 # the notifications role's interface: each ring is reported there while it rings
 notifications-contract = { path = "../../app/attribution/contract" }
 abi = { workspace = true }
@@ -20,16 +20,15 @@ describe = { path = "../../sdk/describe" }
 halo-queue = { path = "../../lib/halo-queue" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
-serde = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
+conversations = { path = "../../app/conversations" }
 access = { path = "../../system/access" }
 # seated at the notifications role in tests: a ring read back as the notice it is
 attribution = { path = "../../app/attribution" }
 awaits = { path = "../../system/awaits" }
 identity = { path = "../../system/identity" }
-ownership = { path = "../../system/ownership" }
 scheduler = { path = "../../system/scheduler" }
 valset = { path = "../../system/valset" }
 # `conformance::labels`: link_previews read as a view reads it

@@ -1,20 +1,20 @@
 //! The word index search reads: each word of a message's text and each of its `#tags`, kept as
 //! the message is written, chat-wide and room by room, so a search reads the messages holding its
 //! words and no others.
+pub(crate) use conversations_contract::Place;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 
 use ::program::{Error, ExecCtx, QueryCtx, Range, corrupt};
+
 use store::KeyCodec;
-use words::{Lists, pieces};
+use words::{Lists, fold, pieces};
 
 use crate::reader::Reader;
 use crate::sealed::is_sealed;
 use crate::state::{ROOM_WORDS, Stored, WORDS, newest_first, stored};
-use crate::text::fold;
-use crate::{Block, MsgRow, plain_text, tags};
 
-pub(crate) type Place = (u64, u64, String);
+use crate::{Block, MsgRow, plain_text, tags};
 
 pub(crate) type Entry = (String, u64, u64, String);
 

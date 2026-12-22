@@ -115,10 +115,13 @@ fn backed_by(ctx: &QueryCtx, change: &Change, woke: u64) -> Result<Option<WaitRo
     Ok(row.filter(|row| row.agent == change.recipient))
 }
 
-pub(crate) fn marked(ctx: &QueryCtx, woke: u64) -> Result<Option<wake::Marked>, Error> {
-    match ctx.query(wake::PROGRAM, &wake::Query::Marked { id: woke })? {
-        wake::Reply::Marked(marked) => Ok(marked),
-        other => Err(unexpected_reply(wake::PROGRAM, "Marked", &other)),
+pub(crate) fn marked(ctx: &QueryCtx, woke: u64) -> Result<Option<wake_contract::Marked>, Error> {
+    match ctx.query(
+        wake_contract::PROGRAM,
+        &wake_contract::Query::Marked { id: woke },
+    )? {
+        wake_contract::Reply::Marked(marked) => Ok(marked),
+        other => Err(unexpected_reply(wake_contract::PROGRAM, "Marked", &other)),
     }
 }
 
@@ -132,30 +135,30 @@ fn normalized(event: WaitFor) -> WaitFor {
     }
 }
 
-fn waking(event: &WaitFor) -> Option<wake::WaitFor> {
+fn waking(event: &WaitFor) -> Option<wake_contract::WaitFor> {
     let until = |until: &Until| match until {
-        Until::Merged => wake::Until::Merged,
-        Until::Closed => wake::Until::Closed,
-        Until::Either => wake::Until::Either,
+        Until::Merged => wake_contract::Until::Merged,
+        Until::Closed => wake_contract::Until::Closed,
+        Until::Either => wake_contract::Until::Either,
     };
     Some(match event {
-        WaitFor::Height { height } => wake::WaitFor::Height { height: *height },
-        WaitFor::Pod { name } => wake::WaitFor::Pod { name: name.clone() },
+        WaitFor::Height { height } => wake_contract::WaitFor::Height { height: *height },
+        WaitFor::Pod { name } => wake_contract::WaitFor::Pod { name: name.clone() },
         WaitFor::Message { .. } => return None,
-        WaitFor::Change { repo, n } => wake::WaitFor::Change {
+        WaitFor::Change { repo, n } => wake_contract::WaitFor::Change {
             repo: repo.clone(),
             n: *n,
         },
-        WaitFor::Ref { repo, reference } => wake::WaitFor::Ref {
+        WaitFor::Ref { repo, reference } => wake_contract::WaitFor::Ref {
             repo: repo.clone(),
             reference: reference.clone(),
         },
-        WaitFor::File { path } => wake::WaitFor::File { path: path.clone() },
+        WaitFor::File { path } => wake_contract::WaitFor::File { path: path.clone() },
         WaitFor::Settled {
             repo,
             n,
             until: how,
-        } => wake::WaitFor::Settled {
+        } => wake_contract::WaitFor::Settled {
             repo: repo.clone(),
             n: *n,
             until: until(how),
@@ -164,7 +167,7 @@ fn waking(event: &WaitFor) -> Option<wake::WaitFor> {
             repo,
             commit,
             context,
-        } => wake::WaitFor::Status {
+        } => wake_contract::WaitFor::Status {
             repo: repo.clone(),
             commit: commit.clone(),
             context: context.clone(),
@@ -172,11 +175,11 @@ fn waking(event: &WaitFor) -> Option<wake::WaitFor> {
     })
 }
 
-fn seen_by_wake(seen: Seen, event: &WaitFor) -> Result<wake::Seen, Error> {
+fn seen_by_wake(seen: Seen, event: &WaitFor) -> Result<wake_contract::Seen, Error> {
     Ok(match seen {
-        Seen::Ref { commit } => wake::Seen::Ref { commit },
-        Seen::Change { source, review } => wake::Seen::Change { source, review },
-        Seen::File { snapshot } => wake::Seen::File { snapshot },
+        Seen::Ref { commit } => wake_contract::Seen::Ref { commit },
+        Seen::Change { source, review } => wake_contract::Seen::Change { source, review },
+        Seen::File { snapshot } => wake_contract::Seen::File { snapshot },
         Seen::Message { .. } => {
             return Err(invalid(format!(
                 "seen names a message's seq, which says nothing of {}: name what you last read of that",
@@ -189,20 +192,20 @@ fn seen_by_wake(seen: Seen, event: &WaitFor) -> Result<wake::Seen, Error> {
 async fn arm(
     ctx: &Ctx,
     row: &WaitRow,
-    event: wake::WaitFor,
-    seen: Option<wake::Seen>,
+    event: wake_contract::WaitFor,
+    seen: Option<wake_contract::Seen>,
 ) -> Result<(), Error> {
-    let on = wake::Op::WakeMarked {
+    let on = wake_contract::Op::WakeMarked {
         listener: Some(row.thread),
         mark: Some(mark(row.id)),
         event,
         seen,
     };
     let armed = ctx
-        .call_raw_as(row.agent, wake::PROGRAM, abi::encode(&on))
+        .call_raw_as(row.agent, wake_contract::PROGRAM, abi::encode(&on))
         .await?;
     let woke = abi::decode::<u64>(&armed)
-        .map_err(|fault| unexpected_reply(wake::PROGRAM, "WakeMarked", &fault.sentence))?;
+        .map_err(|fault| unexpected_reply(wake_contract::PROGRAM, "WakeMarked", &fault.sentence))?;
     WAIT_WAKES.put(ctx, &row.id, &woke);
     Ok(())
 }
@@ -324,12 +327,12 @@ pub(crate) async fn unwait(ctx: &Ctx, wait: u64) -> Result<(), Error> {
     }
     if let Some(woke) = WAIT_WAKES.get(ctx, &wait)? {
         match wake_row(ctx, woke)? {
-            Some(wake::WakeRow { ended: None, .. }) => {
-                let cancel = wake::Op::Cancel { id: woke };
-                ctx.call_raw_as(row.agent, wake::PROGRAM, abi::encode(&cancel))
+            Some(wake_contract::WakeRow { ended: None, .. }) => {
+                let cancel = wake_contract::Op::Cancel { id: woke };
+                ctx.call_raw_as(row.agent, wake_contract::PROGRAM, abi::encode(&cancel))
                     .await?;
             }
-            Some(wake::WakeRow {
+            Some(wake_contract::WakeRow {
                 ended: Some(ended), ..
             }) => return fire(ctx, wait, ended.text).await,
             None => {}
@@ -346,11 +349,11 @@ fn gone(ctx: &ExecCtx, row: &WaitRow) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn wake_row(ctx: &QueryCtx, woke: u64) -> Result<Option<wake::WakeRow>, Error> {
-    let asked = wake::Query::Wake { id: woke };
-    match ctx.query(wake::PROGRAM, &asked)? {
-        wake::Reply::Wake(row) => Ok(row),
-        other => Err(unexpected_reply(wake::PROGRAM, "Wake", &other)),
+pub(crate) fn wake_row(ctx: &QueryCtx, woke: u64) -> Result<Option<wake_contract::WakeRow>, Error> {
+    let asked = wake_contract::Query::Wake { id: woke };
+    match ctx.query(wake_contract::PROGRAM, &asked)? {
+        wake_contract::Reply::Wake(row) => Ok(row),
+        other => Err(unexpected_reply(wake_contract::PROGRAM, "Wake", &other)),
     }
 }
 
@@ -452,10 +455,10 @@ pub(crate) fn woken(ctx: &ExecCtx, woke: u64, change: &Change) -> Result<Backed,
         return Ok(Backed::NoWait);
     };
     let told = match wake_row(ctx, woke)? {
-        Some(wake::WakeRow {
+        Some(wake_contract::WakeRow {
             ended: Some(ended), ..
         }) => end(ctx, row.id, ended.text)?,
-        Some(wake::WakeRow { ended: None, .. }) => None,
+        Some(wake_contract::WakeRow { ended: None, .. }) => None,
         None => {
             gone(ctx, &row)?;
             None

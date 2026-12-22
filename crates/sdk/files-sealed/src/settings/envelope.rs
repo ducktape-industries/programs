@@ -4,9 +4,9 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 
 use error::Error;
-use files::delivery::State;
-use files::sealed::{EPOCH, WRAP};
-use files::{BlobId, CHUNK_SIZE, Change, Content, EntryInfo, Node};
+use files_contract::delivery::State;
+use files_contract::sealed::{EPOCH, WRAP};
+use files_contract::{BlobId, CHUNK_SIZE, Change, Content, EntryInfo, Node};
 use rand_core::CryptoRng;
 
 use super::{Batch, Entry, Value};

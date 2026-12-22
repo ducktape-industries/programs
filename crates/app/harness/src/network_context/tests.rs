@@ -2,7 +2,7 @@ use ::program::BlobId;
 
 use super::notices::{changes, whole};
 use super::{ContextPiece as Piece, ContextTold as Told};
-use crate::wire::notice::words;
+use crate::wire::notice::notice_words;
 
 fn piece(section: &str, key: &str, text: &str) -> Piece {
     Piece {
@@ -30,14 +30,14 @@ fn the_whole_context_lists_each_section_and_asks_an_agent_without_an_entry_to_wr
             piece("Agents", "17", "chief (account 17): runs the board."),
         ],
     );
-    let said = words(&whole(&now, 17));
+    let said = notice_words(&whole(&now, 17));
     assert!(said.contains("## Network\nWhat this network is."), "{said}");
     assert!(
         said.contains("## Agents\n- chief (account 17): runs the board."),
         "{said}"
     );
     assert!(!said.contains("missing"), "{said}");
-    let unlisted = words(&whole(&now, 21));
+    let unlisted = notice_words(&whole(&now, 21));
     assert!(
         unlisted.contains("write /shared/network/agents/21.md"),
         "{unlisted}"
@@ -65,7 +65,7 @@ fn a_changed_context_tells_only_what_changed_and_nothing_when_its_words_are_the_
             ),
         ],
     );
-    let said = words(&changes(&before, &after).expect("something changed"));
+    let said = notice_words(&changes(&before, &after).expect("something changed"));
     assert!(!said.contains("What this network is."), "{said}");
     assert!(
         said.contains("- Agents: chief (account 17): runs the board and routes jobs."),

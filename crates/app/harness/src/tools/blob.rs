@@ -126,7 +126,7 @@ impl Tool for Put {
             Bytes::Source { path, at } => {
                 let at = snapshot(&at)?;
                 let source = |ctx: &::program::QueryCtx| read(ctx, &path, at);
-                crate::readers::read(ctx, seat.agent, ::files::PROGRAM, source)?.1
+                crate::readers::read(ctx, seat.agent, ::files_contract::PROGRAM, source)?.1
             }
         };
         let size = body.len();

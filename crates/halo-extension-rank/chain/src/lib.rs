@@ -4,8 +4,6 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::{BTreeMap, BTreeSet};
-
 use ::program::kernel::error_from;
 use ::program::tools::Tools;
 use ::program::{
@@ -14,11 +12,11 @@ use ::program::{
 };
 use abi::role::halo::MAX_PAGE;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use contract::*;
 use halo_queue::claimed_owner;
 use identity_contract::AccountNumber;
+use std::collections::{BTreeMap, BTreeSet};
 use store::{Map, Set};
-
-pub use contract::*;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct OwnersOffer {
@@ -153,12 +151,12 @@ fn asked_of(ctx: &QueryCtx, id: u64) -> Result<Vec<u8>, Error> {
 
 fn config(ctx: &QueryCtx) -> Result<Config, Error> {
     let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    let asked = ::programs::Query::Program(ctx.env().program.clone());
-    match ctx.query::<::programs::Query, ::programs::Reply>(programs, &asked)? {
-        ::programs::Reply::Program {
+    let asked = ::programs_contract::Query::Program(ctx.env().program.clone());
+    match ctx.query::<::programs_contract::Query, ::programs_contract::Reply>(programs, &asked)? {
+        ::programs_contract::Reply::Program {
             entry: Some(entry), ..
         } => decoded(PROGRAM, "Config", &entry.params),
-        ::programs::Reply::Program { entry: None, .. } => Ok(Config::default()),
+        ::programs_contract::Reply::Program { entry: None, .. } => Ok(Config::default()),
         _ => Err(wrong_state("programs answered Program with another reply")),
     }
 }

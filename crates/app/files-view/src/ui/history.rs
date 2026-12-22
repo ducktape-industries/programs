@@ -3,7 +3,7 @@
 //! is listed beside the snapshot open, its rows marked. Reads the
 //! history, the authors' names and the snapshot on screen; writes the
 //! route.
-use files::{BlobId, SnapshotRow};
+use files_contract::{BlobId, SnapshotRow};
 use view::design::{date, grouped};
 use view::{Div, Stateful};
 

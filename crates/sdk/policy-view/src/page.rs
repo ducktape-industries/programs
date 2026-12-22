@@ -4,7 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use ownership::{Linked, Ownership, PageRequest, Party, Policy, PolicyId, Writers};
+use ownership_contract::{
+    Contract as Ownership, Linked, PageRequest, Party, Policy, PolicyId, Writers,
+};
 use store::KeyCodec;
 use view::design::{Kind as ButtonKind, Ladder};
 use view::host::{Error, Page};
@@ -157,25 +159,25 @@ where
         return;
     };
     let held = page.read.ready().cloned();
-    let touched = |query: ownership::Query| {
+    let touched = |query: ownership_contract::Query| {
         change.is_none_or(|change| change.touches::<Ownership, _>(&query))
     };
     let governs = match shows {
-        Shows::Policy(id) => touched(ownership::Query::Policy { id }),
+        Shows::Policy(id) => touched(ownership_contract::Query::Policy { id }),
         Shows::Governing { program, key } => {
-            let record = touched(ownership::Query::Record {
+            let record = touched(ownership_contract::Query::Record {
                 program: program.clone(),
                 key: key.clone(),
             });
-            record || touched(ownership::Query::Effective { program, key })
+            record || touched(ownership_contract::Query::Effective { program, key })
         }
     };
     let policy = held.as_ref().and_then(|held| held.policy.clone());
     let edited = policy
         .as_ref()
-        .is_some_and(|policy| touched(ownership::Query::Policy { id: policy.id }));
+        .is_some_and(|policy| touched(ownership_contract::Query::Policy { id: policy.id }));
     let switched = policy.as_ref().is_some_and(|policy| {
-        touched(ownership::Query::Policies {
+        touched(ownership_contract::Query::Policies {
             owner: policy.owner.clone(),
             page: PageRequest::every(),
         })
@@ -183,7 +185,7 @@ where
     let read_again = governs || edited || switched;
     let sources = held.map(|held| held.sources).unwrap_or_default();
     let linked = sources.into_iter().any(|policy| {
-        touched(ownership::Query::Linked {
+        touched(ownership_contract::Query::Linked {
             policy,
             page: PageRequest::every(),
         })
@@ -198,9 +200,9 @@ where
 
 pub async fn read(host: Host, shows: Shows) -> Result<Read, Error> {
     let policy = match shows {
-        Shows::Policy(id) => host.query(ownership::ask::Policy { id }).await?,
+        Shows::Policy(id) => host.query(ownership_contract::ask::Policy { id }).await?,
         Shows::Governing { program, key } => {
-            host.query(ownership::ask::Effective { program, key })
+            host.query(ownership_contract::ask::Effective { program, key })
                 .await?
         }
     };
@@ -209,12 +211,18 @@ pub async fn read(host: Host, shows: Shows) -> Result<Read, Error> {
     for named in policy.iter().flat_map(parties) {
         match named {
             Party::Account(number) if !accounts.contains_key(&number) => {
-                if let Some(profile) = host.query(identity::ask::Profile { number }).await? {
-                    accounts.insert(number, identity::view::named(&profile.name, &profile.kind));
+                if let Some(profile) = host
+                    .query(identity_contract::ask::Profile { number })
+                    .await?
+                {
+                    accounts.insert(number, view::design::named(&profile.name, &profile.kind));
                 }
             }
             Party::Group(group) if !groups.contains_key(&group) => {
-                if let Some(found) = host.query(ownership::ask::Group { id: group }).await? {
+                if let Some(found) = host
+                    .query(ownership_contract::ask::Group { id: group })
+                    .await?
+                {
                     groups.insert(group, found.name);
                 }
             }
@@ -239,7 +247,7 @@ async fn sources(host: &Host, policy: &Policy) -> Result<Vec<PolicyId>, Error> {
     }
     let owner = policy.owner.clone();
     let owned = host
-        .query_all(|after| ownership::ask::Policies {
+        .query_all(|after| ownership_contract::ask::Policies {
             owner: owner.clone(),
             page: PageRequest {
                 after,
@@ -297,7 +305,7 @@ async fn under(
             return Ok((Vec::new(), None));
         };
         let page = host
-            .query(ownership::ask::Linked {
+            .query(ownership_contract::ask::Linked {
                 policy,
                 page: PageRequest {
                     after: inner.take(),
@@ -361,16 +369,24 @@ pub fn named(party: &Party, read: &Read) -> String {
 
 pub fn party_link(chain: &str, party: &Party) -> Option<String> {
     match party {
-        Party::Account(number) => ducklink::mint(chain, identity::PROGRAM, &[&number.to_string()]),
-        Party::Group(group) => {
-            ducklink::mint(chain, identity::PROGRAM, &["group", &group.to_string()])
+        Party::Account(number) => {
+            ducklink::mint(chain, identity_contract::PROGRAM, &[&number.to_string()])
         }
+        Party::Group(group) => ducklink::mint(
+            chain,
+            identity_contract::PROGRAM,
+            &["group", &group.to_string()],
+        ),
         Party::Program(_) | Party::Vote => None,
     }
 }
 
 pub fn policy_link(chain: &str, id: PolicyId) -> Option<String> {
-    ducklink::mint(chain, identity::PROGRAM, &["policy", &id.to_string()])
+    ducklink::mint(
+        chain,
+        identity_contract::PROGRAM,
+        &["policy", &id.to_string()],
+    )
 }
 
 pub fn label(key: &[u8]) -> String {

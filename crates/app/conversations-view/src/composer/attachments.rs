@@ -3,7 +3,7 @@
 //! put as chunk blobs and committed to files with the meta that says where it came from.
 use std::collections::BTreeMap;
 
-use conversations::message::Attachment;
+use conversations_contract::message::Attachment;
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 use view::methods::{BlobBody, NewBlob, Picked};
@@ -208,7 +208,8 @@ impl Draft {
 pub fn named(original: &str, taken: &[&str]) -> String {
     let name: String = original.nfc().collect();
     let one_segment = !name.is_empty() && !name.contains('/');
-    let name = match one_segment && files::paths::change_path(&format!("/{name}")).is_ok() {
+    let name = match one_segment && files_contract::paths::change_path(&format!("/{name}")).is_ok()
+    {
         true => name,
         false => FALLBACK.to_owned(),
     };
@@ -230,20 +231,28 @@ pub fn named(original: &str, taken: &[&str]) -> String {
 
 pub fn folder(channel: &str) -> String {
     let at = crate::place::address(channel);
-    if let Some(room) = chat::room_of(&at.root_key()) {
+    if let Some(room) = chat_contract::room_of(&at.root_key()) {
         return room;
     }
-    let mut path = chat::conversation_path(&at, 0);
+    let mut path = chat_contract::conversation_path(&at, 0);
     path.pop();
     path.join("/")
 }
 
 pub fn path(channel: &str, message: &str, name: &str) -> String {
-    format!("/{}/{}/{message}/{name}", chat::FILES_ROOT, folder(channel))
+    format!(
+        "/{}/{}/{message}/{name}",
+        chat_contract::FILES_ROOT,
+        folder(channel)
+    )
 }
 
 pub fn filed_for(channel: &str, message: &str, files_held: &[Attachment]) -> Vec<Attachment> {
-    let its_folder = format!("/{}/{}/{message}/", chat::FILES_ROOT, folder(channel));
+    let its_folder = format!(
+        "/{}/{}/{message}/",
+        chat_contract::FILES_ROOT,
+        folder(channel)
+    );
     files_held
         .iter()
         .filter(|file| {
@@ -271,7 +280,10 @@ pub fn meta(
     file: &Attaching,
 ) -> BTreeMap<String, String> {
     let mut meta = BTreeMap::from([
-        ("source.program".to_owned(), chat::PROGRAM.to_owned()),
+        (
+            "source.program".to_owned(),
+            chat_contract::PROGRAM.to_owned(),
+        ),
         ("source.channel".to_owned(), folder(channel)),
         ("source.message".to_owned(), message.to_owned()),
         ("name".to_owned(), file.original.clone()),
@@ -281,18 +293,18 @@ pub fn meta(
     meta
 }
 
-// A chunk blob per `files::CHUNK_SIZE` of the held file, in order, each
+// A chunk blob per `files_contract::CHUNK_SIZE` of the held file, in order, each
 // read by the host from the file, never through the view.
 pub fn blobs(file: u64, size: u64) -> Vec<NewBlob> {
-    (0..size.div_ceil(files::CHUNK_SIZE))
+    (0..size.div_ceil(files_contract::CHUNK_SIZE))
         .map(|index| {
-            let offset = index * files::CHUNK_SIZE;
+            let offset = index * files_contract::CHUNK_SIZE;
             NewBlob {
-                kind: files::CHUNK.into(),
+                kind: files_contract::CHUNK.into(),
                 body: BlobBody::Picked {
                     file,
                     offset,
-                    len: files::CHUNK_SIZE.min(size - offset),
+                    len: files_contract::CHUNK_SIZE.min(size - offset),
                 },
             }
         })
@@ -302,10 +314,10 @@ pub fn blobs(file: u64, size: u64) -> Vec<NewBlob> {
 // What the host sends for a file of `size` bytes: each chunk framed with
 // its kind (`<kind> <len>\0<body>`), as its progress counts them.
 pub fn framed(size: u64) -> u64 {
-    (0..size.div_ceil(files::CHUNK_SIZE))
+    (0..size.div_ceil(files_contract::CHUNK_SIZE))
         .map(|index| {
-            let len = files::CHUNK_SIZE.min(size - index * files::CHUNK_SIZE);
-            format!("{} {len}\0", files::CHUNK).len() as u64 + len
+            let len = files_contract::CHUNK_SIZE.min(size - index * files_contract::CHUNK_SIZE);
+            format!("{} {len}\0", files_contract::CHUNK).len() as u64 + len
         })
         .sum()
 }

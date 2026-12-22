@@ -2,13 +2,14 @@
 //! streams, who may answer them, and the queries it answers. HTTP's own wire is abi's.
 pub mod state;
 pub mod tools;
-pub use abi::role::halo::http;
-pub use store::{PageRequest, PageResponse};
 
+pub use ::program::{BlobId, ProgramId};
+use abi::NetworkId;
 use abi::kernel::scheduler::EntryId;
-use abi::role::halo::Capability;
-use abi::{AccountNumber, BlobId, NetworkId, ProgramId};
+pub use abi::role::halo::{Capability, http};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use identity_contract::AccountNumber;
+pub use store::{PageRequest, PageResponse};
 
 pub const DEFAULT_WAIT: u64 = 64;
 
@@ -277,6 +278,43 @@ pub struct Contract;
 
 impl program::Interface for Contract {
     const NAME: &'static str = PROGRAM;
+    type Op = Op;
     type Query = Query;
     type Reply = Reply;
+}
+
+pub mod tables {}
+
+#[test]
+fn op_variants_follow_the_roles_order() {
+    assert_eq!(
+        describe::variants::<Op>(),
+        [
+            "Register",
+            "Assign",
+            "-",
+            "Request",
+            "Answer",
+            "Events",
+            "EndStream",
+            "Expire",
+            "Unregister",
+            "Migrate",
+            "Endpoint",
+            "Servers",
+            "RequestInjecting"
+        ]
+    );
+}
+
+#[test]
+fn a_retired_ops_or_answers_tag_is_refused() {
+    let serve = (2u8, vec!["pods".to_owned()]);
+    assert!(abi::decode::<Op>(&abi::encode(&serve)).is_err());
+    let declined = (2u8, "not mine".to_owned());
+    assert!(abi::decode::<Answer>(&abi::encode(&declined)).is_err());
+    let node = (1u8, vec![7u8; 32]);
+    let nodes = (3u8, PageRequest::first(1));
+    assert!(abi::decode::<Query>(&abi::encode(&node)).is_err());
+    assert!(abi::decode::<Query>(&abi::encode(&nodes)).is_err());
 }

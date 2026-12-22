@@ -317,7 +317,7 @@ fn a_pushed_head_asks_for_the_blocks_since_the_top() {
     {
         let (tip, bytes) = (tip.clone(), bytes.clone());
         cx.host().handle::<ChainFacts>(move |ask| {
-            let page = view::rig::facts_page(&chain(*tip.borrow()), &ask);
+            let page = rig::facts_page(&chain(*tip.borrow()), &ask);
             *bytes.borrow_mut() += borsh::to_vec(&page).unwrap().len();
             Ok(page)
         });

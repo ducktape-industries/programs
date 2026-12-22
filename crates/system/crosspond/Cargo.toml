@@ -5,10 +5,10 @@ edition.workspace = true
 license.workspace = true
 
 [features]
-light = ["dep:approvals", "dep:commonware-codec", "dep:halo-contract", "dep:state-proof"]
+light = ["dep:approvals-contract", "dep:commonware-codec", "dep:halo-contract", "dep:state-proof"]
 
 [dependencies]
-approvals = { path = "../../app/approvals", optional = true }
+approvals-contract = { path = "../../app/approvals/contract", optional = true }
 halo-contract = { path = "../halo/contract", optional = true }
 crosspond-contract = { path = "contract" }
 valset-contract = { path = "../valset/contract" }

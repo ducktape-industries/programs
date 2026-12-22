@@ -2,16 +2,11 @@
 //! program told; the accounts it follows are its members.
 use crate::state::FOLLOWING;
 use crate::{Access, Posting, Readers};
-use program::live::{self, Grant};
-use program::{AccountNumber, Error, ExecCtx};
-use sha2::{Digest, Sha256};
+pub(crate) use conversations_contract::typing_room;
 
-pub fn typing_room(root_key: &str) -> String {
-    format!(
-        "typing/{}",
-        program::abi::hex(&Sha256::digest(root_key.as_bytes()))
-    )
-}
+use program::live::{self, Grant};
+
+use program::{AccountNumber, Error, ExecCtx};
 
 fn grant(access: &Access, sealed: bool, member: bool, account: Option<AccountNumber>) -> Grant {
     let reads = match &access.readers {

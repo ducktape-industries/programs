@@ -362,14 +362,16 @@ impl Pages {
                 }
             }
             Choice::Embed(link) => {
-                let show = pages::Show::Live;
+                let show = pages_contract::Show::Live;
                 doc.turn_into(menu.row, Kind::Embed { link, show });
                 let landing = doc.add_after(menu.row, Kind::Paragraph);
                 let row = landing.unwrap_or(menu.row);
                 self.land(Caret { row, at: 0 }, Vec::new(), window);
             }
             Choice::Page(page, name) => {
-                let Some(url) = ducklink::mint(&chain, pages::PROGRAM, &[&page.to_string()]) else {
+                let Some(url) =
+                    ducklink::mint(&chain, pages_contract::PROGRAM, &[&page.to_string()])
+                else {
                     return;
                 };
                 let start = joined.text.len();
@@ -736,12 +738,12 @@ impl Pages {
 /// Where a pages link points: a page, one of its blocks, one of its versions or one of its runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
-    Page(pages::PageId),
-    Block(pages::PageId, pages::BlockId),
-    Comments(pages::PageId, pages::BlockId),
-    Message(pages::PageId, Option<pages::BlockId>, u64),
-    Version(pages::PageId, u64),
-    Run(pages::PageId, u64),
+    Page(pages_contract::PageId),
+    Block(pages_contract::PageId, pages_contract::BlockId),
+    Comments(pages_contract::PageId, pages_contract::BlockId),
+    Message(pages_contract::PageId, Option<pages_contract::BlockId>, u64),
+    Version(pages_contract::PageId, u64),
+    Run(pages_contract::PageId, u64),
 }
 
 /// A page a link or a route asked for, or one the window's history returned the reader to.
@@ -752,7 +754,7 @@ pub(crate) struct Landing {
 }
 
 impl Target {
-    pub(crate) fn page(self) -> pages::PageId {
+    pub(crate) fn page(self) -> pages_contract::PageId {
         match self {
             Target::Page(page)
             | Target::Block(page, _)
@@ -770,7 +772,7 @@ pub(crate) enum Choice {
     Block(&'static str, &'static str, Kind),
     SubPage,
     Embed(String),
-    Page(pages::PageId, String),
+    Page(pages_contract::PageId, String),
     Person(mention_view::MentionChoice),
 }
 
@@ -804,7 +806,7 @@ pub(crate) fn target_of(tail: &[&str]) -> Option<Target> {
             ducklink::number(n)?,
         )),
         [page, "run", run] => Some(Target::Run(ducklink::number(page)?, ducklink::number(run)?)),
-        [page, block, comments] if *comments == pages::discussed::COMMENTS => Some(
+        [page, block, comments] if *comments == pages_contract::discussed::COMMENTS => Some(
             Target::Comments(ducklink::number(page)?, ducklink::number(block)?),
         ),
         [page, block] => Some(Target::Block(
@@ -815,9 +817,12 @@ pub(crate) fn target_of(tail: &[&str]) -> Option<Target> {
     }
 }
 
-pub(crate) fn link_target(url: &str, stored: &conversations::view::Stored) -> Option<Target> {
+pub(crate) fn link_target(
+    url: &str,
+    stored: &conversations_contract::view::Stored,
+) -> Option<Target> {
     let link = ducklink::Link::parse(url).ok()?;
-    if stored.current_program(&link.program) != pages::PROGRAM {
+    if stored.current_program(&link.program) != pages_contract::PROGRAM {
         return None;
     }
     let tail: Vec<&str> = link.tail.iter().map(|part| part.as_str()).collect();

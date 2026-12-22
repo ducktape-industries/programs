@@ -1,15 +1,15 @@
 //! One message as the frame draws it: a row the program served, folded
 //! with the name directory into author lines, bodies and styled runs, and
 //! grouped into runs the way Slack groups them.
-use chat::Principal;
-use conversations::{Block, Mark, MsgRow, Notice, Reaction, Span};
+use chat_contract::Principal;
+use conversations_contract::{Block, Mark, MsgRow, Notice, Reaction, Span};
 use view::HighlightStyle;
 use view::prelude::*;
 
 use crate::Conversation;
 use crate::names::mention_token;
 use crate::words;
-use conversations::view::Names;
+use conversations_contract::view::Names;
 
 /// One message as the frame draws it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,11 +49,11 @@ pub struct ChatMessage {
     pub height: u64,
     pub time: Option<u64>,
     pub reactions: Vec<Reaction>,
-    // a program's own post ([`conversations::program_post`]): shown as that program's event, not as a
+    // a program's own post ([`conversations_contract::program_post`]): shown as that program's event, not as a
     // code block
     pub system: Option<SystemLine>,
     pub origin: Option<Origin>,
-    pub(crate) post: Option<std::rc::Rc<harness::PostDetails>>,
+    pub(crate) post: Option<std::rc::Rc<harness_contract::PostDetails>>,
     pub joined: bool,
     pub failed: bool,
 }
@@ -81,7 +81,7 @@ pub struct SystemLine {
 // `<program>:<name>:<n>` and reads `<name> #<n> <event>`: `opened programs 213` is
 // `programs #213 opened`, about `forge:programs:213`.
 pub fn system_line(program: &str, namespace: &str, code: &str, channel: &str) -> SystemLine {
-    let own = chat::namespace::is_of(channel, namespace);
+    let own = chat_contract::namespace::is_of(channel, namespace);
     let about = || {
         let (rest, n) = code.rsplit_once(' ')?;
         let n: u64 = n.parse().ok()?;
@@ -93,7 +93,7 @@ pub fn system_line(program: &str, namespace: &str, code: &str, channel: &str) ->
             program: program.into(),
             namespace: namespace.into(),
             said: format!("{name} #{n} {event}"),
-            room: chat::namespace::id(namespace, &format!("{name}:{n}")),
+            room: chat_contract::namespace::id(namespace, &format!("{name}:{n}")),
         },
         None => SystemLine {
             program: program.into(),
@@ -140,14 +140,18 @@ pub fn chat_message(
     row: MsgRow,
     names: &Names,
     rooms: &crate::links::Rooms,
-    stored: &conversations::view::Stored,
+    stored: &conversations_contract::view::Stored,
 ) -> ChatMessage {
     let room = crate::message::room_id(&row);
-    let system = conversations::program_post(&row, names.program(&row.author))
+    let system = conversations_contract::program_post(&row, names.program(&row.author))
         .map(|(program, code)| system_line(program, stored.program(program), code, &room));
-    let joined = chat::joined_by(stored.program(chat::PROGRAM), &row.message_id, &row.blocks)
-        .filter(|_| !row.deleted)
-        .map(|by| words::joined(by.map(|by| names.author(by)).as_deref()));
+    let joined = chat_contract::joined_by(
+        stored.program(chat_contract::PROGRAM),
+        &row.message_id,
+        &row.blocks,
+    )
+    .filter(|_| !row.deleted)
+    .map(|by| words::joined(by.map(|by| names.author(by)).as_deref()));
     let is_joined = joined.is_some();
     let time = (row.seq != 0).then_some(row.time);
     let edited = row.rev > 0;
@@ -158,7 +162,7 @@ pub fn chat_message(
             vec![Block::paragraph(words::MESSAGE_DELETED)],
         )
     } else {
-        let blocks = conversations::citations::normalize(&row.blocks, &[]);
+        let blocks = conversations_contract::citations::normalize(&row.blocks, &[]);
         (
             message_body(&blocks, names),
             editable_markdown_with_mention_ids(&blocks),
@@ -198,11 +202,11 @@ pub fn chat_message(
 
 /// Whether the roster says `principal` is an agent: its face wears the
 /// agent tint.
-pub fn agent(names: &Names, principal: &chat::Principal) -> bool {
+pub fn agent(names: &Names, principal: &chat_contract::Principal) -> bool {
     matches!(
         names.kind(principal),
-        Some(chat::Kind::Program {
-            category: chat::Category::Agent,
+        Some(chat_contract::Kind::Program {
+            category: chat_contract::Category::Agent,
             ..
         })
     )
@@ -219,7 +223,7 @@ pub(crate) fn notice_spans(notice: &Notice, chain: &str) -> Vec<Span> {
         marks: link.into_iter().map(Mark::Link).collect(),
     };
     let mut spans = vec![subject];
-    if notice.status != conversations::message::Status::Note {
+    if notice.status != conversations_contract::message::Status::Note {
         spans.push(Span::plain(" "));
         spans.push(Span {
             text: notice.status.word().to_owned(),
@@ -243,10 +247,10 @@ pub(crate) fn notice_spans(notice: &Notice, chain: &str) -> Vec<Span> {
 }
 
 pub(crate) fn notice_tone(
-    status: conversations::message::Status,
+    status: conversations_contract::message::Status,
     theme: &view::Theme,
 ) -> view::Hsla {
-    use conversations::message::Status;
+    use conversations_contract::message::Status;
     match status {
         Status::Note => theme.muted,
         Status::Running => theme.accent,
@@ -337,7 +341,10 @@ pub fn mark_message_groups(messages: &mut [ChatMessage], boundary: Option<u64>) 
 /// The message as one run of plain text — the copy range's lines and the
 /// search hit's preview. A mention reads as the NAME it addresses.
 pub fn message_body(blocks: &[Block], names: &Names) -> String {
-    body_text(&conversations::citations::normalize(blocks, &[]), names)
+    body_text(
+        &conversations_contract::citations::normalize(blocks, &[]),
+        names,
+    )
 }
 
 fn body_text(blocks: &[Block], names: &Names) -> String {
@@ -359,8 +366,8 @@ fn body_text(blocks: &[Block], names: &Names) -> String {
             },
             Block::Divider => "────────".to_owned(),
             Block::Attachment(file) => file.name.clone(),
-            Block::Notice(notice) => conversations::notice_text(notice),
-            Block::Citations(citations) => conversations::citations::text(citations),
+            Block::Notice(notice) => conversations_contract::notice_text(notice),
+            Block::Citations(citations) => conversations_contract::citations::text(citations),
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -732,7 +739,10 @@ fn code_mark(range: std::ops::Range<usize>) -> view::wire::TextMark {
     }
 }
 
-pub(crate) fn citation_spans(citation: &conversations::Citation, index: usize) -> Vec<Span> {
+pub(crate) fn citation_spans(
+    citation: &conversations_contract::Citation,
+    index: usize,
+) -> Vec<Span> {
     let mut spans = vec![Span::plain(format!("[{}] ", index + 1))];
     spans.push(match &citation.source {
         Some(source) => Span {
@@ -749,7 +759,7 @@ pub(crate) fn citation_spans(citation: &conversations::Citation, index: usize) -
 }
 
 pub(crate) fn room_id(row: &MsgRow) -> String {
-    chat::room_of(&row.root_key).unwrap_or_default()
+    chat_contract::room_of(&row.root_key).unwrap_or_default()
 }
 
 #[cfg(test)]

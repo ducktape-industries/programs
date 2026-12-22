@@ -1,7 +1,7 @@
 //! The Accounts tab and one account.
 use super::*;
 use crate::decode::scheme;
-use identity::Account;
+use identity_contract::Account;
 use view::design::Ladder;
 
 pub(super) fn accounts(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement {

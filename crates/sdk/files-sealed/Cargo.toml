@@ -15,8 +15,8 @@ view = ["dep:view", "mls-view/view"]
 [dependencies]
 view = { path = "../view", optional = true }
 error = { path = "../error" }
-files = { path = "../../app/files" }
-identity = { path = "../../system/identity" }
+files-contract = { path = "../../app/files/contract" }
+identity-contract = { path = "../../system/identity/contract" }
 mls-view = { path = "../mls-view" }
 mls-member = { path = "../../lib/mls-member" }
 mls-groups = { path = "../../lib/mls-groups" }
@@ -32,5 +32,6 @@ hmac = "0.12"
 sha2.workspace = true
 
 [dev-dependencies]
+files = { path = "../../app/files" }
 mldsa.workspace = true
 rand_chacha.workspace = true

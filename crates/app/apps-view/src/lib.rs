@@ -1,7 +1,7 @@
 //! Apps: the first-party apps the connected node's catalog offers beside what this network runs, and
 //! adding one (its code put from the node's archive, then each name scheduled by its holder or the
 //! validators' vote) (README).
-use programs::{Change, NOTICE, Programs};
+use programs_contract::{Change, Contract as Programs, NOTICE};
 use schedule_view::{Reader, VOTE_FLOOR, Way, Whose};
 use serde::{Deserialize, Serialize};
 use view::methods::catalog::{CatalogCode, CatalogPut, Offered};
@@ -190,12 +190,12 @@ pub fn adding<'a>(
     Some(adding)
 }
 
-pub fn op(change: Change, way: Way) -> programs::Op {
+pub fn op(change: Change, way: Way) -> programs_contract::Op {
     let blocks = match way {
         Way::Held => NOTICE,
         Way::Vote => VOTE_FLOOR,
     };
-    programs::Op::ScheduleOverIn {
+    programs_contract::Op::ScheduleOverIn {
         blocks,
         change,
         expected: None,
@@ -230,17 +230,17 @@ fn steps(offered: &[Offered], plan: &Plan) -> Result<Vec<(Change, Way)>, String>
 
 async fn read_shelf(host: Host, reader: Reader, selected: Option<String>) -> Result<Shelf, Error> {
     let offered = schedule_view::offered(&host).await?;
-    let (height, programs, views) = host.query(programs::ask::Roster).await?;
+    let (height, programs, views) = host.query(programs_contract::ask::Roster).await?;
     let running: Vec<String> = programs
         .into_iter()
         .map(|entry| entry.program)
         .chain(views.into_iter().map(|view| view.name))
         .collect();
     let pending = host
-        .query_all(|after| programs::ask::Scheduled {
-            page: programs::PageRequest {
+        .query_all(|after| programs_contract::ask::Scheduled {
+            page: programs_contract::PageRequest {
                 after,
-                ..programs::PageRequest::every()
+                ..programs_contract::PageRequest::every()
             },
         })
         .await?;

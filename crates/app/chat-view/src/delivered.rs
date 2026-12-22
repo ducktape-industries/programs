@@ -1,10 +1,10 @@
 //! What chat draws beside a post it sent on to a linked network, in the slots conversations-view
-//! places (`conversations::frame::Accessory`): a mark while it is on its way, the mark and the
+//! places (`conversations_contract::frame::Accessory`): a mark while it is on its way, the mark and the
 //! network's name once it was taken there, a line under a refused post, and what a press opens.
 use std::collections::{BTreeMap, BTreeSet};
 
-use chat::LinkId;
-use conversations::frame::{Accessory, Piece, Slot, Tone};
+use chat_contract::LinkId;
+use conversations_contract::frame::{Accessory, Piece, Slot, Tone};
 
 use crate::queries::Deliveries;
 use crate::words;
@@ -14,7 +14,7 @@ pub(crate) const DETAIL: &str = "delivery.detail";
 /// What chat read of one post it sent on: what became of it, and the network its link goes to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Outcome {
-    pub(crate) delivery: chat::PeerDelivery,
+    pub(crate) delivery: chat_contract::PeerDelivery,
     pub(crate) over: Option<String>,
 }
 
@@ -112,7 +112,7 @@ pub(crate) fn accessories(
     slots: &[Slot],
 ) -> Vec<Accessory> {
     let offered = match (&outcome.delivery, &outcome.over) {
-        (chat::PeerDelivery::Owed, _) => {
+        (chat_contract::PeerDelivery::Owed, _) => {
             let mark = words::OWED_MARK.to_owned();
             marked(
                 message,
@@ -121,11 +121,11 @@ pub(crate) fn accessories(
                 detail_open,
             )
         }
-        (chat::PeerDelivery::Delivered, Some(network)) => {
+        (chat_contract::PeerDelivery::Delivered, Some(network)) => {
             let beside = [words::sent_on_to(network), words::SENT_ON_MARK.to_owned()];
             marked(message, beside, words::taken_by(network), detail_open)
         }
-        (chat::PeerDelivery::Delivered, None) => {
+        (chat_contract::PeerDelivery::Delivered, None) => {
             let mark = words::SENT_ON_MARK.to_owned();
             marked(
                 message,
@@ -134,7 +134,7 @@ pub(crate) fn accessories(
                 detail_open,
             )
         }
-        (chat::PeerDelivery::Refused(refusal), _) => {
+        (chat_contract::PeerDelivery::Refused(refusal), _) => {
             vec![refused(message, refusal.sentence.to_string(), detail_open)]
         }
     };

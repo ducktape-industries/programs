@@ -4,10 +4,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use program::schema::{CALLS_SECTION, SECTION, judge};
-use programs::{Change, NOTICE, Op, Scheduled};
+use programs_contract::{Change, NOTICE, Op, Scheduled};
 use schedule_view::{Reader, Undone, VOTE_FLOOR, Way, Whose};
 use serde::{Deserialize, Serialize};
-use valset::Motion;
+use valset_contract::Motion;
 use view::methods::catalog::{CatalogCode, CatalogPut, Offered};
 use view::methods::{BlobSection, OpCatalogPut, SectionAsk};
 use view::prelude::*;
@@ -281,7 +281,7 @@ impl Pack {
         if app.view {
             return schedule_view::adds(app);
         }
-        let entry = programs::Entry {
+        let entry = programs_contract::Entry {
             program: app.id.clone(),
             code: schedule_view::code_of(&app.code)?,
             params: runs.params.clone(),
@@ -307,8 +307,8 @@ impl Pack {
     }
 
     fn another_programs_judges(&self) -> bool {
-        let runs = self.runs.get(programs::PROGRAM);
-        let offered = self.offer(programs::PROGRAM);
+        let runs = self.runs.get(programs_contract::PROGRAM);
+        let offered = self.offer(programs_contract::PROGRAM);
         runs.zip(offered)
             .is_some_and(|(runs, offered)| runs.code != offered.code)
     }
@@ -410,9 +410,9 @@ impl Pack {
         Next::Send { steps, at }
     }
 
-    pub fn whole(&self, steps: &[(Op, Way)]) -> updates::Op {
+    pub fn whole(&self, steps: &[(Op, Way)]) -> updates_contract::Op {
         let changes = steps.iter().filter_map(|(op, _)| match op {
-            Op::ScheduleOver { scheduled, .. } => Some(updates::Named {
+            Op::ScheduleOver { scheduled, .. } => Some(updates_contract::Named {
                 height: scheduled.height,
                 program: scheduled.change.lands()?.to_owned(),
                 code: scheduled.change.code()?,
@@ -421,7 +421,7 @@ impl Pack {
                 let cancelled =
                     |landing: &&Landing| landing.app == *program && landing.at == *height;
                 let landing = self.landing.iter().find(cancelled)?;
-                Some(updates::Named {
+                Some(updates_contract::Named {
                     height: *height,
                     program: program.clone(),
                     code: schedule_view::code_of(&landing.code)?,
@@ -429,7 +429,7 @@ impl Pack {
             }
             _ => None,
         });
-        updates::Op::Whole {
+        updates_contract::Op::Whole {
             changes: changes.collect(),
         }
     }
@@ -569,7 +569,7 @@ pub async fn check(
         whole.found.is_empty() && names_something_new && pack.another_programs_judges();
     let (goes, after_programs) = match programs_goes_first {
         true => {
-            let first = [programs::PROGRAM.to_owned()];
+            let first = [programs_contract::PROGRAM.to_owned()];
             let first = together(&mut codes, reader, pack, &first).await?;
             let after = whole
                 .apps
@@ -734,12 +734,12 @@ pub async fn read(
     offered: Vec<Offered>,
     runs: BTreeMap<String, Runs>,
 ) -> Result<Pack, Error> {
-    let roles = host.query(programs::ask::Roles).await?;
+    let roles = host.query(programs_contract::ask::Roles).await?;
     let pending = host
-        .query_all(|after| programs::ask::Scheduled {
-            page: programs::PageRequest {
+        .query_all(|after| programs_contract::ask::Scheduled {
+            page: programs_contract::PageRequest {
                 after,
-                ..programs::PageRequest::every()
+                ..programs_contract::PageRequest::every()
             },
         })
         .await?;
@@ -788,11 +788,11 @@ async fn votes(host: &Host) -> Result<Votes, Error> {
     let mut votes = Votes::default();
     let mut after = None;
     loop {
-        let page = valset::PageRequest {
+        let page = valset_contract::PageRequest {
             after,
-            ..valset::PageRequest::every()
+            ..valset_contract::PageRequest::every()
         };
-        let (needed, page) = host.query(valset::ask::Motions { page }).await?;
+        let (needed, page) = host.query(valset_contract::ask::Motions { page }).await?;
         votes.needed = needed;
         for pending in page.items {
             votes.add(pending);
@@ -805,7 +805,7 @@ async fn votes(host: &Host) -> Result<Votes, Error> {
 }
 
 impl Votes {
-    fn add(&mut self, pending: valset::Pending) {
+    fn add(&mut self, pending: valset_contract::Pending) {
         let Motion::Role { role, op } = pending.motion else {
             return;
         };

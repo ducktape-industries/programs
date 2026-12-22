@@ -2,12 +2,12 @@
 //! a context and its usage. Each takes what the reads hold and gives a sentence or a few words;
 //! the screens decide where they go.
 use access_contract::Writers;
-use harness::Awaited;
-use harness::{
+use harness_contract::Awaited;
+use harness_contract::{
     AgentSetup, Asking, Body, Configured, Flow, Frame, Partial, ServerTool, Spoken, Stop, Thinking,
     ThreadRow, Usage, Window,
 };
-use identity::{Ownership, Party};
+use identity_contract::{Ownership, Party};
 use view::prelude::*;
 
 use crate::read::{Card, Detail, Roster, Transcript, Wait};
@@ -76,7 +76,7 @@ pub(crate) fn place_label(agent: u64, place: &str, roster: Option<&Roster>) -> S
     let Some(channel) = place.strip_prefix("chat/") else {
         return place.to_owned();
     };
-    match chat::dm_peers(channel) {
+    match chat_contract::dm_peers(channel) {
         Some((a, b)) => {
             let other = if a == agent { b } else { a };
             let name = roster.map_or_else(|| format!("account {other}"), |r| r.name(other));
@@ -211,16 +211,18 @@ pub(crate) fn mentions(text: &str, roster: Option<&Roster>) -> String {
     read
 }
 
-pub(crate) fn context_words(context: harness::Context, window: Option<u64>) -> String {
+pub(crate) fn context_words(context: harness_contract::Context, window: Option<u64>) -> String {
     match (context, window) {
-        (harness::Context::Measured(tokens), Some(window)) if window > 0 => format!(
+        (harness_contract::Context::Measured(tokens), Some(window)) if window > 0 => format!(
             "{} / {} tokens · {}%",
             design::grouped(tokens),
             design::grouped(window),
             tokens.saturating_mul(100) / window
         ),
-        (harness::Context::Measured(tokens), _) => format!("{} tokens", design::grouped(tokens)),
-        (harness::Context::Overflowed, _) => "over the model’s window".to_owned(),
+        (harness_contract::Context::Measured(tokens), _) => {
+            format!("{} tokens", design::grouped(tokens))
+        }
+        (harness_contract::Context::Overflowed, _) => "over the model’s window".to_owned(),
     }
 }
 
@@ -232,24 +234,24 @@ pub(crate) fn short(tokens: u64) -> String {
     }
 }
 
-pub(crate) fn full(context: harness::Context, window: Option<u64>) -> Option<u64> {
+pub(crate) fn full(context: harness_contract::Context, window: Option<u64>) -> Option<u64> {
     let window = window.filter(|window| *window > 0)?;
     Some(match context {
-        harness::Context::Measured(tokens) => tokens.saturating_mul(100) / window,
-        harness::Context::Overflowed => 100,
+        harness_contract::Context::Measured(tokens) => tokens.saturating_mul(100) / window,
+        harness_contract::Context::Overflowed => 100,
     })
 }
 
-pub(crate) fn context_short(context: harness::Context, window: Option<u64>) -> String {
+pub(crate) fn context_short(context: harness_contract::Context, window: Option<u64>) -> String {
     match (context, window.filter(|window| *window > 0)) {
-        (harness::Context::Measured(tokens), Some(window)) => format!(
+        (harness_contract::Context::Measured(tokens), Some(window)) => format!(
             "{} of {} · {}%",
             short(tokens),
             short(window),
             tokens.saturating_mul(100) / window
         ),
-        (harness::Context::Measured(tokens), None) => format!("{} tokens", short(tokens)),
-        (harness::Context::Overflowed, _) => "over the model’s window".to_owned(),
+        (harness_contract::Context::Measured(tokens), None) => format!("{} tokens", short(tokens)),
+        (harness_contract::Context::Overflowed, _) => "over the model’s window".to_owned(),
     }
 }
 
@@ -282,7 +284,7 @@ pub(crate) fn window_words(window: Window) -> String {
     }
 }
 
-pub(crate) fn snapshot_words(snapshot: &harness::BlobId) -> String {
+pub(crate) fn snapshot_words(snapshot: &harness_contract::BlobId) -> String {
     let short: String = snapshot
         .digest()
         .iter()
@@ -321,8 +323,8 @@ pub(crate) fn reach(view: &Agents, detail: &Detail, agent: u64) -> Reach {
         .filter(|place| !place.is_empty());
     let link = |place: &str| links::place_link(&view.chain, place).map(|(_, link)| link);
     let dm = view.me.filter(|me| *me != agent).map(|me| {
-        let channel = chat::dm_channel_id(me, agent);
-        harness::Place::Channel { channel }.key()
+        let channel = chat_contract::dm_channel_id(me, agent);
+        harness_contract::Place::Channel { channel }.key()
     });
     Reach {
         chat: place.and_then(link),
@@ -426,7 +428,7 @@ pub(crate) fn tools_words(detail: &Detail, name: &str) -> String {
 
 pub(crate) fn file_link(chain: &str, path: &str) -> Option<String> {
     let segments: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
-    ducklink::mint(chain, files::PROGRAM, &segments)
+    ducklink::mint(chain, files_contract::PROGRAM, &segments)
 }
 
 pub(crate) fn prompt_words(configured: &Configured) -> String {
@@ -528,7 +530,7 @@ pub(crate) fn revokes(name: &str) -> String {
     )
 }
 
-pub(crate) fn thread_words(thread: &harness::ThreadRow) -> Option<String> {
+pub(crate) fn thread_words(thread: &harness_contract::ThreadRow) -> Option<String> {
     match (thread.closed, thread_state(thread)) {
         (true, _) => Some(format!(
             "closed at block {}",
@@ -655,12 +657,12 @@ pub(crate) fn opened_words(shown: &Transcript, roster: Option<&Roster>) -> Strin
     )
 }
 
-pub(crate) fn author(author: &harness::Principal, roster: Option<&Roster>) -> String {
+pub(crate) fn author(author: &harness_contract::Principal, roster: Option<&Roster>) -> String {
     match author {
-        harness::Principal::Account(number) => {
+        harness_contract::Principal::Account(number) => {
             roster.map_or_else(|| format!("account {number}"), |r| r.name(*number))
         }
-        harness::Principal::Root => "the chain".to_owned(),
+        harness_contract::Principal::Root => "the chain".to_owned(),
     }
 }
 
@@ -717,7 +719,7 @@ pub(crate) fn size_words(text: &str) -> String {
 }
 
 pub(crate) fn open_label(program: &str) -> String {
-    match program == chat::PROGRAM {
+    match program == chat_contract::PROGRAM {
         true => "Open in chat".to_owned(),
         false => format!("Open in {program}"),
     }
@@ -831,16 +833,22 @@ pub(crate) fn armed_words(shown: &Transcript) -> Option<String> {
     Some(format!("Waits for {}", each.join(" · ")))
 }
 
-fn wait_for_words(event: &harness::WaitFor) -> String {
+fn wait_for_words(event: &harness_contract::WaitFor) -> String {
     match event {
-        harness::WaitFor::Height { height } => format!("block {}", design::grouped(*height)),
-        harness::WaitFor::Pod { name } => format!("pod {name} to end"),
-        harness::WaitFor::Message { channel, .. } => format!("a message in chat channel {channel}"),
-        harness::WaitFor::Change { repo, n } => format!("change {n} in {repo}"),
-        harness::WaitFor::Ref { repo, reference } => format!("{reference} in {repo}"),
-        harness::WaitFor::File { path } => format!("{path} in files"),
-        harness::WaitFor::Settled { repo, n, .. } => format!("change {n} in {repo}"),
-        harness::WaitFor::Status { repo, commit, .. } => format!("a check on {commit} in {repo}"),
+        harness_contract::WaitFor::Height { height } => {
+            format!("block {}", design::grouped(*height))
+        }
+        harness_contract::WaitFor::Pod { name } => format!("pod {name} to end"),
+        harness_contract::WaitFor::Message { channel, .. } => {
+            format!("a message in chat channel {channel}")
+        }
+        harness_contract::WaitFor::Change { repo, n } => format!("change {n} in {repo}"),
+        harness_contract::WaitFor::Ref { repo, reference } => format!("{reference} in {repo}"),
+        harness_contract::WaitFor::File { path } => format!("{path} in files"),
+        harness_contract::WaitFor::Settled { repo, n, .. } => format!("change {n} in {repo}"),
+        harness_contract::WaitFor::Status { repo, commit, .. } => {
+            format!("a check on {commit} in {repo}")
+        }
     }
 }
 
@@ -862,7 +870,7 @@ pub(crate) fn compacts_line(threshold: Option<u64>) -> String {
     }
 }
 
-pub(crate) fn failing_words(failing: &harness::FinalError) -> String {
+pub(crate) fn failing_words(failing: &harness_contract::FinalError) -> String {
     match failing.count {
         1 => format!(
             "Its last model ask got no answer at block {}: {}",

@@ -149,7 +149,7 @@ fn status(run: &Receipt, id: &str, k: &Look) -> Div {
     let tone = Tone::of_run(refusal.is_none());
     let badge = design::badge(
         SharedString::from(format!("{id}-status")),
-        activity::view::verdict(refusal.is_none()),
+        activity_contract::view::verdict(refusal.is_none()),
         &k.ladder,
         tone.ink(&k.theme),
         tone.ground(&k.theme),

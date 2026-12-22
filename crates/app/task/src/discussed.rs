@@ -2,17 +2,19 @@
 //! harness: its hooks, Follow, Retell, a notice per step that is no post (after Give for an owner
 //! told), the Delete of notices once sent for posts, Covers, CloseBound, BindFor and the Switch.
 use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx, invalid, unexpected_reply};
+pub(crate) use task_contract::{TASK, resource};
+
 use borsh::BorshSerialize;
-use conversations::{
+use conversations_contract::{
     Access, Address, Hearing, Hooks, Label, Level, Notice, Posting, Readers, Switch, Tags,
 };
 
 use crate::state::{PARTICIPANTS, STEPS, TASKS, WITHDRAWING};
+
 use crate::{Happened, PageRequest, Query, Reply, Stamp, TaskId, TaskRow, What};
 
-pub const TASK: &str = "task";
-const CONVERSATIONS: &str = conversations::PROGRAM;
-const HARNESS: &str = harness::PROGRAM;
+const CONVERSATIONS: &str = conversations_contract::PROGRAM;
+const HARNESS: &str = harness_contract::PROGRAM;
 
 fn tag(value: &impl BorshSerialize) -> u8 {
     abi::encode(value)[0]
@@ -50,20 +52,16 @@ pub(crate) fn hooks() -> Hooks {
     }
 }
 
-pub(crate) fn link(tail: &[String]) -> Option<conversations::Linked> {
+pub(crate) fn link(tail: &[String]) -> Option<conversations_contract::Linked> {
     let [task] = tail else {
         return None;
     };
     let task: TaskId = task.parse().ok()?;
-    Some(conversations::Linked {
+    Some(conversations_contract::Linked {
         kind: TASK.to_owned(),
         id: task.to_string(),
         seq: None,
     })
-}
-
-pub fn resource(task: TaskId) -> conversations::Resource {
-    conversations::Resource::new(crate::PROGRAM, TASK, &task.to_string())
 }
 
 fn send(ctx: &ExecCtx, target: &str, op: &impl BorshSerialize) {
@@ -80,18 +78,21 @@ pub(crate) fn register_hooks(ctx: &ExecCtx) {
     send(
         ctx,
         CONVERSATIONS,
-        &conversations::Op::Register { hooks: hooks() },
+        &conversations_contract::Op::Register { hooks: hooks() },
     );
 }
 
 pub(crate) fn set_threads(ctx: &ExecCtx, on: bool) -> Result<(), Error> {
-    programs::by_the_vote_or_the_names_holder(ctx, "turns threads in task's conversations")?;
+    programs_contract::by_the_vote_or_the_names_holder(
+        ctx,
+        "turns threads in task's conversations",
+    )?;
     switch_threads(ctx, on);
     Ok(())
 }
 
 fn switch_threads(ctx: &ExecCtx, on: bool) {
-    let op = conversations::Op::Switch {
+    let op = conversations_contract::Op::Switch {
         switch: Switch::Threads,
         on,
     };
@@ -109,12 +110,12 @@ pub(crate) fn register_hearing(ctx: &ExecCtx) {
     send(
         ctx,
         CONVERSATIONS,
-        &conversations::Op::RegisterHearing { hearing },
+        &conversations_contract::Op::RegisterHearing { hearing },
     );
 }
 
 pub(crate) fn follow(ctx: &ExecCtx, task: TaskId, account: AccountNumber) {
-    let op = conversations::Op::Follow {
+    let op = conversations_contract::Op::Follow {
         resource: resource(task),
         account,
         following: true,
@@ -123,7 +124,7 @@ pub(crate) fn follow(ctx: &ExecCtx, task: TaskId, account: AccountNumber) {
 }
 
 pub(crate) fn retell(ctx: &ExecCtx, task: TaskId) {
-    let op = conversations::Op::Retell {
+    let op = conversations_contract::Op::Retell {
         kind: TASK.to_owned(),
         id: task.to_string(),
     };
@@ -195,7 +196,7 @@ pub(crate) fn tell(
         What::Happened { link, .. } => link.clone(),
         _ => None,
     };
-    let op = conversations::Op::Notify {
+    let op = conversations_contract::Op::Notify {
         at: Address::of(resource(task.id)),
         message_id: notice_id(task.id, task.steps.saturating_sub(1)),
         notice: Notice {
@@ -203,7 +204,7 @@ pub(crate) fn tell(
             group: format!("task-{}", task.id),
             subject: task.title.clone(),
             link,
-            status: conversations::message::Status::Note,
+            status: conversations_contract::message::Status::Note,
             detail,
             concerns,
         },
@@ -255,11 +256,11 @@ fn notice_id(task: TaskId, step: u32) -> String {
 }
 
 fn standing_notice_of(ctx: &QueryCtx, task: TaskId, step: u32) -> Result<Option<u64>, Error> {
-    let asked = conversations::Query::MessageById {
+    let asked = conversations_contract::Query::MessageById {
         message_id: notice_id(task, step),
     };
-    let row = match ctx.query::<_, conversations::Reply>(CONVERSATIONS, &asked)? {
-        conversations::Reply::Message(row) => row,
+    let row = match ctx.query::<_, conversations_contract::Reply>(CONVERSATIONS, &asked)? {
+        conversations_contract::Reply::Message(row) => row,
         other => return Err(unexpected_reply(CONVERSATIONS, "MessageById", &other)),
     };
     let its_conversation = resource(task).key();
@@ -285,7 +286,7 @@ pub(crate) fn withdraw_post_notices(ctx: &ExecCtx, limit: u32) -> Result<bool, E
             continue;
         }
         if let Some(seq) = standing_notice_of(ctx, task, step)? {
-            let delete = conversations::Op::Delete {
+            let delete = conversations_contract::Op::Delete {
                 resource: resource(task),
                 seq,
             };
@@ -301,20 +302,20 @@ pub(crate) fn withdraw_post_notices(ctx: &ExecCtx, limit: u32) -> Result<bool, E
 pub(crate) fn cover(
     ctx: &ExecCtx,
     task: TaskId,
-    at: &conversations::Resource,
+    at: &conversations_contract::Resource,
     seq: Option<u64>,
     covered: bool,
 ) {
-    let op = harness::Op::Covers {
+    let op = harness_contract::Op::Covers {
         resource: resource(task),
-        place: harness::Place::of(Address::of(at.clone()), seq),
+        place: harness_contract::Place::of(Address::of(at.clone()), seq),
         covered,
     };
     send(ctx, HARNESS, &op);
 }
 
 fn give(ctx: &ExecCtx, task: TaskId, agent: AccountNumber, by: AccountNumber) {
-    let op = harness::Op::Give {
+    let op = harness_contract::Op::Give {
         resource: resource(task),
         agent,
         by,
@@ -323,10 +324,10 @@ fn give(ctx: &ExecCtx, task: TaskId, agent: AccountNumber, by: AccountNumber) {
 }
 
 pub(crate) fn bind_for(ctx: &ExecCtx, task: TaskId, account: AccountNumber, thread: u64) {
-    let op = harness::Op::BindFor {
+    let op = harness_contract::Op::BindFor {
         account,
         thread,
-        place: harness::Place::Resource {
+        place: harness_contract::Place::Resource {
             resource: resource(task),
             root: None,
         },
@@ -335,7 +336,7 @@ pub(crate) fn bind_for(ctx: &ExecCtx, task: TaskId, account: AccountNumber, thre
 }
 
 pub(crate) fn close_bound(ctx: &ExecCtx, task: TaskId) {
-    let op = harness::Op::CloseBound {
+    let op = harness_contract::Op::CloseBound {
         resource: resource(task),
     };
     send(ctx, HARNESS, &op);

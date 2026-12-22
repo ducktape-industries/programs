@@ -1,7 +1,7 @@
 //! Huddle discovery, explicit device checks, private invitations and live rooms.
 use std::collections::BTreeMap;
 
-use identity::Profile;
+use identity_contract::Profile;
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
 
@@ -200,7 +200,7 @@ pub struct Huddle {
     /// The calls ringing you, as the program lists them: the rings shown
     /// on the check.
     #[serde(skip)]
-    pub(crate) ringing: Reread<Vec<huddle::Listed>>,
+    pub(crate) ringing: Reread<Vec<huddle_contract::Listed>>,
     /// What identity calls each account the view has shown.
     #[serde(skip)]
     pub(crate) names: BTreeMap<u64, String>,
@@ -277,7 +277,12 @@ impl View for Huddle {
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.watch_calls(cx);
-        cx.follow_running(self, speech::PROGRAM, |view| &mut view.speech, |_, _| {});
+        cx.follow_running(
+            self,
+            speech_contract::PROGRAM,
+            |view| &mut view.speech,
+            |_, _| {},
+        );
         let hosted = cx.host().hosted();
         cx.land(async move { Ok(hosted.await) }, |view, hosted, cx| {
             let level = hosted.ok().flatten().map_or(0, |hosted| hosted.level);
@@ -429,8 +434,8 @@ impl Huddle {
     pub(crate) fn own_track(&self, device: Device) -> Option<LiveTrack> {
         let (call, me) = (self.call.as_ref()?, self.session.account?);
         let name = match device {
-            Device::Camera => huddle::camera_track(me),
-            Device::Microphone => huddle::microphone_track(me),
+            Device::Camera => huddle_contract::camera_track(me),
+            Device::Microphone => huddle_contract::microphone_track(me),
         };
         Some(LiveTrack {
             room: call.id.clone(),
@@ -669,7 +674,7 @@ impl Huddle {
         let (call, me) = (self.call.as_ref()?, self.session.account?);
         Some(LiveTrack {
             room: call.id.clone(),
-            name: huddle::screen_track(me),
+            name: huddle_contract::screen_track(me),
         })
     }
 
@@ -677,7 +682,7 @@ impl Huddle {
         let (call, me) = (self.call.as_ref()?, self.session.account?);
         Some(LiveTrack {
             room: call.id.clone(),
-            name: huddle::sound_track(me),
+            name: huddle_contract::sound_track(me),
         })
     }
 

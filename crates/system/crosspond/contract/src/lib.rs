@@ -1,17 +1,18 @@
 //! The crosspond program's interface: packets, their proofs and settlement, links, relays and doors,
 //! the ops and queries, and the room a relay frame keeps for its envelopes.
 pub mod tools;
+
+pub use ::program::crosspond::{PROTOCOL_ROLES, Version, is_protocol_role};
+pub use abi::NetworkId;
 pub use abi::carrier::crosspond::{Link, LinkId};
 pub use abi::chain::{
     BLOCK_ENVELOPE, BORSH_LENGTH, BORSH_TAG, BORSH_U64, FRAME_ENVELOPE, PROGRAM_ID,
 };
-pub use abi::prove::LONGEST_OP_PROOF;
-pub use abi::prove::{CertificateKind, Header, StateProof};
+pub use abi::prove::{CertificateKind, Header, LONGEST_OP_PROOF, StateProof};
 pub use abi::role::halo::{Coordinator, Coordinators};
-pub use identity_contract::HomeCard;
-
-use abi::{AccountNumber, BLOCK_BYTES, BlobId, NetworkId, Refusal};
+use abi::{BLOCK_BYTES, BlobId, Refusal};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use identity_contract::{AccountNumber, HomeCard};
 use std::collections::BTreeMap;
 
 pub const DELIVER_HEAD: usize =
@@ -79,8 +80,6 @@ pub struct Taken {
     pub at: u64,
     pub reported: Option<u64>,
 }
-
-pub use ::program::crosspond::{PROTOCOL_ROLES, Version, is_protocol_role};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Letters {
@@ -852,6 +851,7 @@ pub struct Contract;
 
 impl program::Interface for Contract {
     const NAME: &'static str = PROGRAM;
+    type Op = Op;
     type Query = Query;
     type Reply = Reply;
 }

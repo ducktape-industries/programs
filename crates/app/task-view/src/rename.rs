@@ -40,11 +40,11 @@ impl Tasks {
             return;
         }
         let task = renaming.task;
-        let op = ::task::Op::Retitle {
+        let op = ::task_contract::Op::Retitle {
             task,
             title: title.clone(),
         };
-        let sent = cx.host().ask::<Submit<::task::Task>>(op);
+        let sent = cx.host().ask::<Submit<::task_contract::Contract>>(op);
         cx.land(sent, move |view, sent, cx| {
             if let Some(said) = design::failure(&sent) {
                 view.renaming = Some(Renaming {

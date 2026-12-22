@@ -22,9 +22,9 @@ view::export_notifier!(SidebarNotices);
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::BlobId;
-use attribution::{Notice, PageRequest, PageResponse};
 use borsh::{BorshDeserialize, BorshSerialize};
-use programs::Programs;
+use notifications_contract::{Notice, PageRequest, PageResponse};
+use programs_contract::Contract as Programs;
 use serde::{Deserialize, Serialize};
 use view::design;
 use view::methods::{
@@ -457,8 +457,8 @@ impl View for Sidebar {
             Err(refusal) => cx.log_refused("programs' changes", &refusal),
         })
         .detach();
-        cx.follow_reads::<conversations::Conversations>(
-            &[&conversations::tables::HEADS],
+        cx.follow_reads::<conversations_contract::Contract>(
+            &[&conversations_contract::tables::HEADS],
             |view, change, cx| match change {
                 Ok(change) => {
                     view.tidy_heard(change.as_ref(), cx);
@@ -622,8 +622,8 @@ impl Sidebar {
         let asked = self.renames_asked;
         let host = cx.host().clone();
         let read = async move {
-            let (height, _, _) = host.query(programs::ask::Roster).await?;
-            host.query(programs::ask::Renames(height)).await
+            let (height, _, _) = host.query(programs_contract::ask::Roster).await?;
+            host.query(programs_contract::ask::Renames(height)).await
         };
         cx.land(read, move |view, renames, cx| {
             if view.renames_asked != asked {
@@ -696,8 +696,8 @@ impl Sidebar {
         );
     }
 
-    fn notices_ask(&self) -> Option<attribution::ask::Notices> {
-        Some(attribution::ask::Notices {
+    fn notices_ask(&self) -> Option<notifications_contract::ask::Notices> {
+        Some(notifications_contract::ask::Notices {
             recipient: self.account?,
             after: self.rows.noticed?,
             page: PageRequest::default(),
@@ -711,7 +711,7 @@ impl Sidebar {
         self.reading_head = true;
         let host = cx.host().clone();
         cx.land(
-            async move { host.query(attribution::ask::Head).await },
+            async move { host.query(notifications_contract::ask::Head).await },
             |view, head, cx| {
                 view.reading_head = false;
                 match head {
@@ -750,7 +750,7 @@ impl Sidebar {
         let catching_up = !self.rows.caught_up;
         let account = self.account;
         let read = notices.last().map(|notice| notice.change.seq);
-        let raising: Vec<attribution::Change> = (notices.into_iter())
+        let raising: Vec<notifications_contract::Change> = (notices.into_iter())
             .filter(|notice| model::told_the_person(notice, catching_up))
             .map(|notice| notice.change)
             .collect();
@@ -830,8 +830,10 @@ impl Sidebar {
 
     fn received(&mut self, through: u64, cx: &mut Context<Self>) {
         use view::methods::{Submit, Submitted};
-        let op = attribution::Op::Received { through };
-        let sent = cx.host().ask::<Submit<attribution::Attribution>>(op);
+        let op = notifications_contract::Op::Received { through };
+        let sent = cx
+            .host()
+            .ask::<Submit<notifications_contract::Contract>>(op);
         cx.land(sent, |_, sent, cx| match sent {
             Ok(Submitted::Refused { refusal, .. }) | Err(refusal) => {
                 cx.log_refused("telling the notices received", &refusal)
@@ -1221,7 +1223,7 @@ impl Sidebar {
     fn ask_icons(&mut self, cx: &mut Context<Self>) {
         let unasked: Vec<String> = (self.rail.rows.iter())
             .map(|row| row.program.clone())
-            .filter(|program| program != sidebar::PROGRAM)
+            .filter(|program| program != sidebar_contract::PROGRAM)
             .filter(|program| !self.icons.contains_key(program))
             .collect();
         if unasked.is_empty() {
@@ -1585,7 +1587,7 @@ impl Sidebar {
             }
             (Offer::Delete, Target::Folder(Some(folder))) => {
                 self.fold_held(Holder::Folder(folder), false, cx);
-                self.send_op(hierarchy::Op::DeleteFolder { folder }, cx);
+                self.send_op(hierarchy_contract::Op::DeleteFolder { folder }, cx);
                 window.focus(LIST);
             }
             (Offer::Desk, Target::Item(item)) => {
@@ -1594,10 +1596,10 @@ impl Sidebar {
             }
             (Offer::File, Target::Item(item)) => {
                 let filings = (workspace::address(&item.program, &item.item).into_iter())
-                    .map(|address| hierarchy::Filing {
+                    .map(|address| hierarchy_contract::Filing {
                         address,
-                        parent: hierarchy::Parent::Top,
-                        spot: hierarchy::Spot::Last,
+                        parent: hierarchy_contract::Parent::Top,
+                        spot: hierarchy_contract::Spot::Last,
                     })
                     .collect();
                 self.file(filings, cx);
@@ -1627,7 +1629,7 @@ impl Sidebar {
         cx.notify();
     }
 
-    fn folder_row(&self, folder: u64) -> Option<&hierarchy::Folder> {
+    fn folder_row(&self, folder: u64) -> Option<&hierarchy_contract::Folder> {
         let rows = self.levels.values().filter_map(Held::shown);
         rows.flat_map(|rows| rows.rows.iter())
             .find_map(|row| match row {
@@ -1654,10 +1656,10 @@ impl Sidebar {
         let (Some(folder), Some(address)) = (folder, workspace::address(program, item)) else {
             return;
         };
-        let filing = hierarchy::Filing {
+        let filing = hierarchy_contract::Filing {
             address,
-            parent: hierarchy::Parent::Folder(folder),
-            spot: hierarchy::Spot::Last,
+            parent: hierarchy_contract::Parent::Folder(folder),
+            spot: hierarchy_contract::Spot::Last,
         };
         self.file(vec![filing], cx);
     }
@@ -1686,19 +1688,19 @@ impl Sidebar {
         };
         let text = writing.field.text();
         let op = match writing.naming {
-            Naming::NewFolder(parent) => hierarchy::Op::CreateFolder {
+            Naming::NewFolder(parent) => hierarchy_contract::Op::CreateFolder {
                 name: text,
                 description: String::new(),
                 parent,
-                spot: hierarchy::Spot::Last,
+                spot: hierarchy_contract::Spot::Last,
             },
-            Naming::NewKept => hierarchy::Op::CreateKept {
+            Naming::NewKept => hierarchy_contract::Op::CreateKept {
                 name: text,
                 description: String::new(),
-                spot: hierarchy::Spot::Last,
+                spot: hierarchy_contract::Spot::Last,
             },
-            Naming::Rename(folder) => hierarchy::Op::RenameFolder { folder, name: text },
-            Naming::Describe(folder) => hierarchy::Op::DescribeFolder {
+            Naming::Rename(folder) => hierarchy_contract::Op::RenameFolder { folder, name: text },
+            Naming::Describe(folder) => hierarchy_contract::Op::DescribeFolder {
                 folder,
                 description: text,
             },
@@ -2148,7 +2150,7 @@ async fn icons_of(
     host: Host,
     wanted: Vec<String>,
 ) -> Result<Vec<(String, Result<String, Error>)>, Error> {
-    let (_, running, views) = host.query(programs::ask::Roster).await?;
+    let (_, running, views) = host.query(programs_contract::ask::Roster).await?;
     let codes: BTreeMap<String, BlobId> = (running.into_iter())
         .map(|entry| (entry.program, entry.code))
         .chain(views.into_iter().map(|view| (view.name, view.view)))
@@ -2186,7 +2188,7 @@ fn notice_page(page: PageResponse<Notice>) -> (Vec<Notice>, bool) {
 }
 
 fn shelved(row: &SlotRow) -> bool {
-    row.program != sidebar::PROGRAM && row.group.as_deref() != Some(SETTINGS_GROUP)
+    row.program != sidebar_contract::PROGRAM && row.group.as_deref() != Some(SETTINGS_GROUP)
 }
 
 fn flat(listing: Listing) -> FolderListing {

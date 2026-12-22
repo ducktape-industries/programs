@@ -1,20 +1,14 @@
 //! The `ownership` program: who may write each owned key a program holds. The kernel asks it once
 //! per run that wrote owned keys (`ownership::Ask::Guard`); it records each new key's owner and policy and
 //! admits a change only where the key's policy admits the actor.
-mod adopt;
-mod owners;
 mod program;
 mod rules;
 #[cfg(test)]
 mod tests;
 
 use ::program::{AccountNumber, ProgramId};
-pub use adopt::{adopt, again_next_block, by_itself, owner_of, rule_of, writers_of};
-pub use owners::{acts_for, recorded_owner, watch};
 pub use ownership_contract::*;
 pub use program::Ownership;
-pub use rules::acting_account;
-pub use store::{PageRequest, PageResponse};
 
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
@@ -218,33 +212,4 @@ fn writers(write: &Writers) -> describe::Value {
                 .collect(),
         ),
     }
-}
-
-#[test]
-fn op_variants_only_append() {
-    assert_eq!(
-        describe::variants::<Op>(),
-        [
-            "-",
-            "Create",
-            "Edit",
-            "Retire",
-            "Switch",
-            "Relink",
-            "Transfer",
-            "SetDefault",
-            "Adopt",
-            "Moved",
-            "Migrate",
-            "Index",
-            "CreateGroup",
-            "EditGroup",
-            "SetMembers",
-            "CreateFor",
-            "Offer",
-            "Withdraw",
-            "Take",
-            "Watch"
-        ]
-    );
 }

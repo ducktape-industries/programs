@@ -10,10 +10,12 @@ publish = false
 abi.workspace = true
 view = { path = "../view" }
 vote-view = { path = "../vote-view" }
-# who holds a name and the change itself (programs), the reader's validator voice (valset), an
-# ownership group, the account a key acts as (identity OfKey)
+programs-contract = { path = "../../system/programs/contract" }
+valset-contract = { path = "../../system/valset/contract" }
+ownership-contract = { path = "../../system/ownership/contract" }
+identity-contract = { path = "../../system/identity/contract" }
+serde.workspace = true
+
+[dev-dependencies]
 programs = { path = "../../system/programs" }
 valset = { path = "../../system/valset" }
-ownership = { path = "../../system/ownership" }
-identity = { path = "../../system/identity" }
-serde.workspace = true

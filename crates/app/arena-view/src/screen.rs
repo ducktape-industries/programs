@@ -2,8 +2,8 @@
 //! outside the combat surface.
 
 use super::*;
-use arena::game::{GOAL, SALVOS, VALUE};
-use arena::relays::Power;
+use arena_contract::game::{GOAL, SALVOS, VALUE};
+use arena_contract::relays::Power;
 use design::{space, text};
 
 impl Pulse {

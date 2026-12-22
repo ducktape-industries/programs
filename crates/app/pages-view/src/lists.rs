@@ -3,8 +3,8 @@
 //! `notify.items_of` with the page each asked address belongs to. Where a page sits is the workspace's.
 use std::collections::BTreeMap;
 
-use pages::Place;
-use pages::tables::{PAGES, REMOVED};
+use pages_contract::Place;
+use pages_contract::tables::{PAGES, REMOVED};
 use view::Notifier;
 use view::methods::{
     AnswerItemsOf, AnswerList, AnswerTitles, Change, HostSession, ItemsOfAnswer, ListAsks, ListRow,
@@ -77,12 +77,14 @@ impl Notifier for PagesLists {
                 .log(format!("Pages: the item asks refused: {refused}")),
         })
         .detach();
-        cx.follow_reads::<pages::Pages>(&[&PAGES, &REMOVED], |lists, change, cx| match change {
-            Ok(Some(change)) => lists.written(&change, cx),
-            Ok(None) => lists.read_places(Held::every, cx),
-            Err(refused) => cx
-                .host()
-                .log(format!("Pages: pages' changes refused: {refused}")),
+        cx.follow_reads::<pages_contract::Contract>(&[&PAGES, &REMOVED], |lists, change, cx| {
+            match change {
+                Ok(Some(change)) => lists.written(&change, cx),
+                Ok(None) => lists.read_places(Held::every, cx),
+                Err(refused) => cx
+                    .host()
+                    .log(format!("Pages: pages' changes refused: {refused}")),
+            }
         })
         .detach();
         Self::default()
@@ -130,7 +132,7 @@ impl PagesLists {
     }
 
     fn written(&mut self, change: &Change, cx: &mut Context<Self>) {
-        let pages = pages::written::pages(&change.keys);
+        let pages = pages_contract::written::pages(&change.keys);
         if !pages.is_empty() {
             self.read_places(|held| held.heard(&pages), cx);
         }

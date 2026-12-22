@@ -1,6 +1,6 @@
 //! Copy image: a picture a message carries onto the clipboard (`clipboard.image`), from the message's
 //! menu; a right press or a long press on one picture opens the menu that copies that one.
-use conversations::message::Attachment;
+use conversations_contract::message::Attachment;
 use view::prelude::*;
 use view::{Div, Stateful};
 

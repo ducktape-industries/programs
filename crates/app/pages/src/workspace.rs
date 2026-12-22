@@ -2,7 +2,7 @@
 //! page made is registered, filed under its parent for its maker in the same act, a removed page is
 //! ended, and the pages made before are registered a page at a time.
 use ::program::{AccountNumber, Error, ExecCtx};
-use hierarchy::{Op, Parent, Registration};
+use hierarchy_contract::{Op, Parent, Registration};
 use store::PageRequest;
 
 use crate::PageId;
@@ -26,7 +26,7 @@ pub(crate) fn register(ctx: &ExecCtx, pages: &[PageId]) {
     if resources.is_empty() {
         return;
     }
-    hierarchy::tell_the_workspace(ctx, &Op::Register { resources });
+    hierarchy_contract::tell_the_workspace(ctx, &Op::Register { resources });
 }
 
 pub(crate) fn register_made(
@@ -44,12 +44,12 @@ pub(crate) fn register_made(
         by,
         parent: Parent::Entry(above),
     };
-    hierarchy::tell_the_workspace(ctx, &made);
+    hierarchy_contract::tell_the_workspace(ctx, &made);
 }
 
 pub(crate) fn end(ctx: &ExecCtx, page: PageId) {
     let addresses: Vec<String> = address(ctx, page).into_iter().collect();
-    hierarchy::tell_the_workspace(ctx, &Op::End { addresses });
+    hierarchy_contract::tell_the_workspace(ctx, &Op::End { addresses });
 }
 
 pub(crate) fn register_existing(ctx: &ExecCtx, list: PageRequest) -> Result<(), Error> {
@@ -62,7 +62,7 @@ pub(crate) fn register_existing(ctx: &ExecCtx, list: PageRequest) -> Result<(), 
     }
     register(ctx, &live);
     if walked.next.is_none() {
-        hierarchy::tell_the_workspace(ctx, &Op::RegistersAll);
+        hierarchy_contract::tell_the_workspace(ctx, &Op::RegistersAll);
     }
     ctx.set_return_data(abi::encode(&walked.next));
     Ok(())

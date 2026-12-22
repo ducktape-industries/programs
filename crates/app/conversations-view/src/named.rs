@@ -1,7 +1,7 @@
 //! The rooms its embedder names (chat's rooms): asked again when the embedder moves `Given::rooms`
 //! and when a person starts a `#`, offered after that `#` and linked where a message's `#word` is
 //! one room's name alone; an embedder that never moves it names none.
-use conversations::frame::{NamedRooms, ROOMS, RoomsAsk};
+use conversations_contract::frame::{NamedRooms, ROOMS, RoomsAsk};
 use view::methods::{FrameAsk, FrameAsking};
 use view::prelude::*;
 
@@ -46,7 +46,7 @@ impl Conversation {
         };
         let asking = FrameAsking {
             kind: ROOMS.to_owned(),
-            body: conversations::frame::encode(&ask),
+            body: conversations_contract::frame::encode(&ask),
         };
         let answer = cx.host().ask::<FrameAsk>(asking);
         cx.land(answer, move |chat, answered, cx| {
@@ -55,7 +55,7 @@ impl Conversation {
             }
             let named = answered
                 .ok()
-                .and_then(|body| conversations::frame::decode::<NamedRooms>(&body))
+                .and_then(|body| conversations_contract::frame::decode::<NamedRooms>(&body))
                 .unwrap_or_default();
             if chat.named.rooms != named {
                 chat.named.rooms = named;

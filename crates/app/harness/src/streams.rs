@@ -13,7 +13,7 @@ pub(crate) async fn streamed(ctx: &Ctx, thread: u64, event: Event) -> Result<(),
 }
 
 pub(crate) async fn batch(ctx: &Ctx, thread: u64, events: Vec<Event>) -> Result<(), Error> {
-    let from_model = ctx.sent_by_program(model::PROGRAM)?;
+    let from_model = ctx.sent_by_program(model_contract::PROGRAM)?;
     if !from_model {
         return Err(unauthorized("only program model streams a model's reply"));
     }

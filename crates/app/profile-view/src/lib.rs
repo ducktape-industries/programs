@@ -5,7 +5,7 @@ mod render;
 mod tests;
 
 use mark::{Digest, LOGO};
-use profile::{BlobId, Profile};
+use profile_contract::{BlobId, Contract as Profile};
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
 
@@ -29,7 +29,7 @@ enum Access {
     Unsupported,
     ReadOnly,
     Membership {
-        group: profile::GroupId,
+        group: profile_contract::GroupId,
         account: u64,
         member: bool,
     },
@@ -68,38 +68,37 @@ impl View for Editor {
             Err(error) => editor.failed(error, cx),
         })
         .detach();
-        let logo = profile::ask::Entries { names: Vec::new() };
-        cx.follow_reads::<Profile>(&[&logo, &profile::ask::Owners], |editor, change, cx| {
-            match change {
+        let logo = profile_contract::ask::Entries { names: Vec::new() };
+        cx.follow_reads::<Profile>(
+            &[&logo, &profile_contract::ask::Owners],
+            |editor, change, cx| match change {
                 Ok(change) => {
-                    if change
-                        .as_ref()
-                        .is_none_or(|change| change.touches::<Profile, _>(&profile::Query::Owners))
-                    {
+                    if change.as_ref().is_none_or(|change| {
+                        change.touches::<Profile, _>(&profile_contract::Query::Owners)
+                    }) {
                         editor.permissions(cx);
                     }
                     editor.read(cx);
                 }
                 Err(error) => editor.failed(error, cx),
-            }
-        })
+            },
+        )
         .detach();
-        let membership = ownership::ask::InGroup {
+        let membership = ownership_contract::ask::InGroup {
             group: Default::default(),
             account: 0,
         };
-        cx.follow_reads::<ownership::Ownership>(
-            &[&membership],
-            |editor, change, cx| match change {
+        cx.follow_reads::<ownership_contract::Contract>(&[&membership], |editor, change, cx| {
+            match change {
                 Ok(change) => {
                     let changed = match editor.access.ready() {
                         Some(Access::Membership { group, account, .. }) => {
-                            let membership = ownership::Query::InGroup {
+                            let membership = ownership_contract::Query::InGroup {
                                 group: *group,
                                 account: *account,
                             };
                             change.as_ref().is_none_or(|change| {
-                                change.touches::<ownership::Ownership, _>(&membership)
+                                change.touches::<ownership_contract::Contract, _>(&membership)
                             })
                         }
                         None => true,
@@ -110,8 +109,8 @@ impl View for Editor {
                     }
                 }
                 Err(error) => editor.failed(error, cx),
-            },
-        )
+            }
+        })
         .detach();
     }
 }
@@ -227,21 +226,21 @@ impl Editor {
 }
 
 async fn access(host: Host, account: Option<u64>) -> Result<Access, Error> {
-    let kinds = host.query(profile::ask::Kinds).await?;
+    let kinds = host.query(profile_contract::ask::Kinds).await?;
     let supported = kinds
         .into_iter()
-        .any(|(name, kind)| name == LOGO && matches!(kind, profile::Kind::Blob { .. }));
+        .any(|(name, kind)| name == LOGO && matches!(kind, profile_contract::Kind::Blob { .. }));
     if !supported {
         return Ok(Access::Unsupported);
     }
     let Some(account) = account else {
         return Ok(Access::ReadOnly);
     };
-    let Some(group) = host.query(profile::ask::Owners).await? else {
+    let Some(group) = host.query(profile_contract::ask::Owners).await? else {
         return Ok(Access::ReadOnly);
     };
     let member = host
-        .query(ownership::ask::InGroup { group, account })
+        .query(ownership_contract::ask::InGroup { group, account })
         .await?;
     Ok(Access::Membership {
         group,
@@ -253,14 +252,14 @@ async fn access(host: Host, account: Option<u64>) -> Result<Access, Error> {
 async fn write(host: Host, picture: Option<(Digest, &'static str)>) -> Edit {
     let name = LOGO.to_owned();
     let op = match picture {
-        Some((digest, media)) => profile::Op::Set {
+        Some((digest, media)) => profile_contract::Op::Set {
             name,
-            value: profile::Value::Blob {
+            value: profile_contract::Value::Blob {
                 id: BlobId::Sha256(digest),
                 media: media.into(),
             },
         },
-        None => profile::Op::Clear { name },
+        None => profile_contract::Op::Clear { name },
     };
     match host.ask::<Submit<Profile>>(op).await {
         Ok(Submitted::Applied { .. }) => {}
@@ -272,10 +271,10 @@ async fn write(host: Host, picture: Option<(Digest, &'static str)>) -> Edit {
         }
     }
     if let Some((digest, _)) = picture {
-        let taken = blobs::Op::Taken {
+        let taken = blobs_contract::Op::Taken {
             blobs: vec![BlobId::Sha256(digest)],
         };
-        match host.ask::<Submit<blobs::Blobs>>(taken).await {
+        match host.ask::<Submit<blobs_contract::Contract>>(taken).await {
             Ok(Submitted::Applied { .. }) => {}
             Ok(Submitted::Refused { refusal, .. }) | Err(refusal) => {
                 return Edit::Failed(format!(

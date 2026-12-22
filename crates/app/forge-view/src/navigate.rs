@@ -8,7 +8,7 @@ use crate::state::{
     ChangeTab, Dock, Filter, Forge, Menu, Overlay, Page, RepoTab, SettingsForm, Sheet, change_key,
 };
 use crate::words;
-use forge::Reply;
+use forge_contract::Reply;
 
 impl Forge {
     fn moved(&mut self, cx: &mut Context<Self>) {
@@ -118,7 +118,7 @@ impl Forge {
             return;
         }
         let segments: Vec<String> = route.split('/').map(str::to_owned).collect();
-        let Some((name, rest)) = forge::repo_in(&segments) else {
+        let Some((name, rest)) = forge_contract::repo_in(&segments) else {
             return self.open_repos(cx);
         };
         match rest {
@@ -144,7 +144,7 @@ impl Forge {
         };
         let lines = segments
             .last()
-            .and_then(|last| forge::line_range(last))
+            .and_then(|last| forge_contract::line_range(last))
             .map(|(first, last)| (first as usize, last as usize));
         if lines.is_some() {
             segments.pop();
@@ -237,7 +237,7 @@ impl Forge {
             return String::new();
         };
         let path: Vec<String> = match self.nav.change {
-            Some(n) => forge::change_path(repo, n),
+            Some(n) => forge_contract::change_path(repo, n),
             None => std::iter::once(repo.clone())
                 .chain(self.code_route())
                 .collect(),
@@ -477,8 +477,10 @@ impl Forge {
         self.nav.goto = None;
         self.nav.cursor = Some(path.clone());
         match entry {
-            Some((forge::EntryKind::Directory, _)) if self.touch => self.nav.folder = Some(path),
-            Some((forge::EntryKind::Directory, _)) => {
+            Some((forge_contract::EntryKind::Directory, _)) if self.touch => {
+                self.nav.folder = Some(path)
+            }
+            Some((forge_contract::EntryKind::Directory, _)) => {
                 self.nav.expanded.insert(path);
             }
             Some((_, oid)) => {
@@ -630,7 +632,11 @@ impl Forge {
     }
 }
 
-fn linked(segments: &[String], refs: &[forge::RefInfo], hex: usize) -> Option<(Vec<u8>, String)> {
+fn linked(
+    segments: &[String],
+    refs: &[forge_contract::RefInfo],
+    hex: usize,
+) -> Option<(Vec<u8>, String)> {
     let named = (1..=segments.len()).rev().find_map(|at| {
         let name = segments[..at].join("/");
         ["refs/heads/", "refs/tags/"]
@@ -666,15 +672,16 @@ fn bare_path_reads_otherwise(path: &[String]) -> bool {
 
 fn change_of(route: &str) -> Option<(String, u64)> {
     let segments: Vec<String> = route.split('/').map(str::to_owned).collect();
-    let taken = view::wire::manifest::Taken::of_taken(route, forge::CHANGE_KIND);
-    let taken = taken.and_then(|taken| forge::change_named(forge::CHANGE_KIND, &taken.id));
-    taken.or_else(|| forge::change_link(&segments))
+    let taken = view::wire::manifest::Taken::of_taken(route, forge_contract::CHANGE_KIND);
+    let taken = taken
+        .and_then(|taken| forge_contract::change_named(forge_contract::CHANGE_KIND, &taken.id));
+    taken.or_else(|| forge_contract::change_link(&segments))
 }
 
 pub(crate) fn item_of(route: &str) -> String {
     change_of(route).map_or_else(
         || route.to_owned(),
-        |(repo, n)| forge::change_path(&repo, n).join("/"),
+        |(repo, n)| forge_contract::change_path(&repo, n).join("/"),
     )
 }
 

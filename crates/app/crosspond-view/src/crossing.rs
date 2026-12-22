@@ -2,8 +2,8 @@
 //! receipts, the ports and the holder, read from crosspond's queries while the view is open.
 use std::collections::BTreeSet;
 
-use crosspond::{
-    Crosspond, Holder, Link, LinkId, NetworkId, Packet, Query, Receipt, Reply, Status,
+use crosspond_contract::{
+    Contract as Crosspond, Holder, Link, LinkId, NetworkId, Packet, Query, Receipt, Reply, Status,
 };
 use view::Host;
 use view::design::{self, Ladder, Tone};
@@ -85,7 +85,7 @@ async fn read_crossing(host: Host, wanted: Option<LinkId>) -> Result<Crossing, E
     };
     let holder_name = match &holder {
         Holder::Account(number) => host
-            .query(identity::ask::Profile { number: *number })
+            .query(identity_contract::ask::Profile { number: *number })
             .await
             .ok()
             .flatten()

@@ -3,7 +3,7 @@
 use ::program::{
     Error, ExecCtx, QueryCtx, already_exists, invalid, not_found, unauthorized, wrong_state,
 };
-use approvals::{Answered, Target};
+use approvals_contract::{Answered, Target};
 use halo_contract as halo;
 
 use crate::admit::named;
@@ -63,9 +63,9 @@ fn granted(ctx: &QueryCtx) -> Result<halo::Grants, Error> {
 }
 
 fn consent(ctx: &QueryCtx, intro: &Introduction, n: u64) -> Result<(), Error> {
-    let asked = approvals::Query::Approval { n };
-    let answer: approvals::Reply = ctx.query(approvals::PROGRAM, &asked)?;
-    let approvals::Reply::Approval(Some(request)) = answer else {
+    let asked = approvals_contract::Query::Approval { n };
+    let answer: approvals_contract::Reply = ctx.query(approvals_contract::PROGRAM, &asked)?;
+    let approvals_contract::Reply::Approval(Some(request)) = answer else {
         return Err(not_found("no such approval"));
     };
     let invitation = &intro.invitation;

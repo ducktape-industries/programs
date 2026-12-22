@@ -1,7 +1,7 @@
 //! Who reads: the session the host hands over (the seated key and the
 //! account it holds), and what that lets them do in the open room.
-use chat::Principal;
-use conversations::view::Names;
+use chat_contract::Principal;
+use conversations_contract::view::Names;
 use view::methods::KeyState;
 use view::prelude::*;
 
@@ -143,7 +143,7 @@ impl Conversation {
         if self.names.ready().is_some() {
             return;
         }
-        let kept = view::store::get::<Vec<identity::Account>>(&cx.host(), KEPT_ROSTER);
+        let kept = view::store::get::<Vec<identity_contract::Account>>(&cx.host(), KEPT_ROSTER);
         cx.land(kept, |chat, kept, cx| {
             let Ok(Some(accounts)) = kept else {
                 return;
@@ -161,16 +161,16 @@ impl Conversation {
         let Some(change) = change else {
             return self.load_names(cx);
         };
-        for number in identity::written::accounts(&change.keys) {
-            let read = cx.host().query(identity::ask::Get { number });
+        for number in identity_contract::written::accounts(&change.keys) {
+            let read = cx.host().query(identity_contract::ask::Get { number });
             cx.land(read, move |chat, read, cx| match read {
                 Ok(account) => chat.account_landed(number, account, cx),
                 Err(refusal) => cx.log_refused("an account", &refusal),
             })
             .detach();
         }
-        for account in identity::written::answers(&change.keys) {
-            let read = cx.host().query(identity::ask::Answers { account });
+        for account in identity_contract::written::answers(&change.keys) {
+            let read = cx.host().query(identity_contract::ask::Answers { account });
             cx.land(read, move |chat, read, cx| match read {
                 Ok(answers) => chat.answers_landed(account, answers, cx),
                 Err(refusal) => cx.log_refused("whom an agent answers", &refusal),
@@ -182,7 +182,7 @@ impl Conversation {
     fn account_landed(
         &mut self,
         number: u64,
-        account: Option<identity::Account>,
+        account: Option<identity_contract::Account>,
         cx: &mut Context<Self>,
     ) {
         let Some(roster) = self.roster.ready_mut() else {
@@ -201,14 +201,14 @@ impl Conversation {
     fn answers_landed(
         &mut self,
         account: u64,
-        answers: Option<identity::Ownership>,
+        answers: Option<identity_contract::Ownership>,
         cx: &mut Context<Self>,
     ) {
         let Some(ownerships) = self.ownerships.ready_mut() else {
             return self.read_narrowed(cx);
         };
         match answers {
-            None | Some(identity::Ownership::Anyone) => ownerships.remove(&account),
+            None | Some(identity_contract::Ownership::Anyone) => ownerships.remove(&account),
             Some(ownership) => ownerships.insert(account, ownership),
         };
         cx.notify();
@@ -295,7 +295,7 @@ impl Conversation {
             return Some(Gate::Sealed);
         }
         let access = room.access.ready()?.as_ref()?;
-        (access.posting == conversations::Posting::Closed).then_some(Gate::Closed)
+        (access.posting == conversations_contract::Posting::Closed).then_some(Gate::Closed)
     }
 
     pub(crate) fn may_write(&self) -> bool {

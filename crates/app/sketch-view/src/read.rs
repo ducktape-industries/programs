@@ -1,5 +1,5 @@
 //! Open at a bounded set of object numbers and cross the gap with the same stream used live.
-use sketch::{Find, Head, Packet, PageRequest, Reason, Snapshot, ask};
+use sketch_contract::{Find, Head, Packet, PageRequest, Reason, Snapshot, ask};
 use std::collections::BTreeSet;
 use view::prelude::*;
 

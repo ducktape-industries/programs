@@ -3,8 +3,8 @@
 //! is an identified scope (`quickchats`, `quickchat-open`), so an id in one never meets the other's.
 use std::ops::Range;
 
-use quickchat::QuickchatRow;
 use quickchat_ask::Asking;
+use quickchat_contract::QuickchatRow;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
@@ -458,8 +458,8 @@ impl Quickchats {
         let frame = self.talk_link().map(|link| {
             view::embed("quickchat-talk", link)
                 .body()
-                .given(conversations::frame::encode(
-                    &conversations::frame::Given::default(),
+                .given(conversations_contract::frame::encode(
+                    &conversations_contract::frame::Given::default(),
                 ))
                 .flex_1()
                 .min_h_0()

@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use approvals::{
+use approvals_contract::{
     Answered, AnsweredRequest, Approval, LinkAction, LinkStatus, PageRequest, State, Target,
 };
 use futures::future::join_all;
@@ -82,11 +82,15 @@ impl Source {
             name: words::account(number),
             agent: false,
         };
-        let person = match self.host.query(identity::ask::Profile { number }).await {
+        let person = match self
+            .host
+            .query(identity_contract::ask::Profile { number })
+            .await
+        {
             Ok(Some(profile)) => Person {
                 number,
                 name: profile.name,
-                agent: matches!(profile.kind, identity::Kind::Program { .. }),
+                agent: matches!(profile.kind, identity_contract::Kind::Program { .. }),
             },
             Ok(None) => unnamed,
             Err(_) => return unnamed,
@@ -140,10 +144,12 @@ impl Source {
     }
 
     pub(crate) async fn waiting(self, signer: u64) -> Result<Waiting, Error> {
-        let every = self.host.query_all(|after| approvals::ask::Waiting {
-            signer,
-            page: PageRequest { after, limit: None },
-        });
+        let every = self
+            .host
+            .query_all(|after| approvals_contract::ask::Waiting {
+                signer,
+                page: PageRequest { after, limit: None },
+            });
         let every = every.await?;
         self.meet(every.iter().map(|approval| approval.asker)).await;
         let each = every.iter().map(async |approval| {
@@ -163,7 +169,7 @@ impl Source {
         after: Option<Vec<u8>>,
     ) -> Result<(Vec<Given>, Option<Vec<u8>>), Error> {
         let page = PageRequest { after, limit: None };
-        let asked = approvals::ask::History { signer, page };
+        let asked = approvals_contract::ask::History { signer, page };
         let found = self.host.query(asked).await?;
         self.meet(found.items.iter().map(|row| row.asker)).await;
         let each = found.items.into_iter().map(|row| self.given(row));
@@ -177,7 +183,7 @@ impl Source {
             Some(asks) => asks,
             None => match self
                 .host
-                .query(approvals::ask::Approval { n: row.n })
+                .query(approvals_contract::ask::Approval { n: row.n })
                 .await?
             {
                 Some(approval) => self.asks(row.n, &approval.target).await,
@@ -211,17 +217,21 @@ impl Source {
         let Some(n) = opened else {
             return Ok(None);
         };
-        let Some(approval) = self.host.query(approvals::ask::Approval { n }).await? else {
+        let Some(approval) = self
+            .host
+            .query(approvals_contract::ask::Approval { n })
+            .await?
+        else {
             return Ok(None);
         };
         let path = vec![n.to_string()];
         let status = self
             .host
-            .query(approvals::ask::LinkStatus { path: path.clone() });
+            .query(approvals_contract::ask::LinkStatus { path: path.clone() });
         let actions = async {
             match reader {
                 Some(reader) => {
-                    let asked = approvals::ask::LinkActions { path, reader };
+                    let asked = approvals_contract::ask::LinkActions { path, reader };
                     self.host.query(asked).await
                 }
                 None => Ok(Vec::new()),

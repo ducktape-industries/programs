@@ -2,7 +2,7 @@
 //! touches them; a message's menu, its strip or its sheet saves it or takes it out of Saved.
 use std::collections::BTreeSet;
 
-use chat::PageRequest;
+use chat_contract::PageRequest;
 use view::prelude::*;
 
 use crate::{Conversation, Pane, words};
@@ -20,7 +20,7 @@ impl Conversation {
         let id = room.id.clone();
         let (host, asked) = (cx.host(), id.clone());
         let read = async move {
-            let page = |after| conversations::ask::SavedIn {
+            let page = |after| conversations_contract::ask::SavedIn {
                 account: me,
                 resource: crate::place::resource(&asked),
                 page: PageRequest {
@@ -63,7 +63,7 @@ impl Conversation {
         if unplaced {
             return;
         }
-        let op = conversations::Op::Save {
+        let op = conversations_contract::Op::Save {
             resource: crate::place::resource(&channel_id),
             seq,
             saved: !self.is_saved(seq),

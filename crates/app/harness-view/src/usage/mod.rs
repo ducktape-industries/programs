@@ -5,7 +5,7 @@ mod moved;
 use crate::Agents;
 use chrono::NaiveDate;
 pub(crate) use display::{calls, metrics, tabs};
-use harness::{UsageFacet, UsageFacets, UsageRecord, UsageStat, UsageStatRow};
+use harness_contract::{UsageFacet, UsageFacets, UsageRecord, UsageStat, UsageStatRow};
 pub(crate) use moved::sums;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -270,14 +270,14 @@ async fn stats(
     limit: u64,
 ) -> Result<(Ranked, bool), Error> {
     let answer = host
-        .query(harness::ask::UsageStats {
+        .query(harness_contract::ask::UsageStats {
             agent,
             from: interval.from,
             to: interval.to,
             facets,
             step,
             spreads: Some(true),
-            page: harness::PageRequest::first(limit),
+            page: harness_contract::PageRequest::first(limit),
         })
         .await?;
     let ranked = Ranked {
@@ -352,12 +352,12 @@ async fn walk(
 ) -> Result<Calls, Error> {
     let shown = filter.as_ref().map_or(interval, |filter| filter.interval);
     let answer = host
-        .query(harness::ask::UsageCalls {
+        .query(harness_contract::ask::UsageCalls {
             agent,
             from: shown.from,
             to: shown.to,
             facet: filter.as_ref().and_then(|filter| filter.facet.clone()),
-            page: harness::PageRequest::resume(after.clone(), CALLS_WALKED),
+            page: harness_contract::PageRequest::resume(after.clone(), CALLS_WALKED),
         })
         .await?;
     Ok(Calls {

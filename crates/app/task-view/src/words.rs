@@ -21,7 +21,8 @@ fn mark(status: Word) -> &'static str {
 }
 
 pub fn landing_of(route: &str) -> Option<(u32, Option<u64>)> {
-    let taken = view::wire::manifest::Taken::of_taken(route.trim_matches('/'), ::task::TASK)?;
+    let taken =
+        view::wire::manifest::Taken::of_taken(route.trim_matches('/'), ::task_contract::TASK)?;
     Some((taken.id.parse().ok()?, taken.seq))
 }
 

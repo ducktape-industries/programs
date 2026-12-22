@@ -3,12 +3,7 @@
 mod program;
 
 pub use program::Sidebar;
-
-pub const PROGRAM: &str = "ducktape-industries/sidebar";
-
-pub type Op = ();
-pub type Query = ();
-pub type Reply = ();
+pub use sidebar_contract::*;
 
 pub fn describe((): &Op) -> describe::Description {
     describe::Description {

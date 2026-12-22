@@ -138,9 +138,9 @@ fn signed_by(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Principal>, Error> {
 
 fn reads_as(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Principal>, Error> {
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = ::identity::Query::ReadsAs { key: key.to_vec() };
-    match ctx.query::<::identity::Query, ::identity::Reply>(&identity, &asked) {
-        Ok(::identity::Reply::Number(number)) => Ok(number.map(Principal::Account)),
+    let asked = ::identity_contract::Query::ReadsAs { key: key.to_vec() };
+    match ctx.query::<::identity_contract::Query, ::identity_contract::Reply>(&identity, &asked) {
+        Ok(::identity_contract::Reply::Number(number)) => Ok(number.map(Principal::Account)),
         Ok(other) => Err(unexpected_reply(&identity, "Number", &other)),
         Err(refused) if refused.code == code::UNAUTHORIZED => Ok(None),
         Err(fault) => Err(fault),
@@ -162,9 +162,9 @@ fn proxied_by(ctx: &QueryCtx, program: &str) -> Result<bool, Error> {
 
 fn proxies(ctx: &QueryCtx) -> Result<Vec<ProgramId>, Error> {
     let role = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    let asked = programs::Query::Program(ctx.env().program.clone());
-    match ctx.query::<programs::Query, programs::Reply>(&role, &asked)? {
-        programs::Reply::Program { entry, .. } => match entry {
+    let asked = programs_contract::Query::Program(ctx.env().program.clone());
+    match ctx.query::<programs_contract::Query, programs_contract::Reply>(&role, &asked)? {
+        programs_contract::Reply::Program { entry, .. } => match entry {
             Some(entry) => proxied(&entry.params),
             None => Ok(Vec::new()),
         },

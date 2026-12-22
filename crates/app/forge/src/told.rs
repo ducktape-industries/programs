@@ -1,17 +1,17 @@
 //! What forge tells the notifications role: the accounts a change still asks to review it, one
 //! object for each change, reported whenever they differ from what the role holds for it, by each
 //! event that touches the change and by a walk over every open change (`TellReviews`).
-use std::collections::BTreeSet;
-
 use ::program::unexpected_reply;
 use ::program::{AccountNumber, Error, ExecCtx, Principal, ProgramId, QueryCtx, Reply};
+pub(crate) use forge_contract::REVIEW;
+use std::collections::BTreeSet;
+
 use notifications_contract::{Actor, Noted, Object, Reason, Report, Source, Strength};
-use store::PageRequest;
 
 use crate::state::{CHANGES, load_change};
-use crate::{CHANGE_KIND, Change, ChangeState, Op, Watched};
+use store::PageRequest;
 
-pub const REVIEW: &str = "review";
+use crate::{CHANGE_KIND, Change, ChangeState, Op, Watched};
 
 fn still_asked(ctx: &QueryCtx, repo: &str, change: &Change) -> Result<Vec<AccountNumber>, Error> {
     let mut accounts = BTreeSet::new();
@@ -82,7 +82,7 @@ pub(crate) fn tell_reviews(
             after: Some(next.clone()),
             limit,
         };
-        ownership::again_next_block(ctx, &again)?;
+        scheduler_contract::again_next_block(ctx, &again)?;
     }
     Ok(listed.next)
 }

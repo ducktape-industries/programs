@@ -3,11 +3,11 @@
 //! edited, so it is read again each time the rows are answered.
 use std::collections::HashMap;
 
-use ::task::{Happened, Step, What};
+use ::task_contract::{Happened, Step, What};
 use view::prelude::*;
 use view::renamed::Names;
 
-type Forge = Query<forge::Forge>;
+type Forge = Query<forge_contract::Contract>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Fact {
@@ -89,18 +89,21 @@ fn change_of(link: &str, chain: &str) -> Option<(String, String, u64)> {
     if !on_this_chain {
         return None;
     }
-    let (repo, n) = forge::change_link(&link.tail)?;
+    let (repo, n) = forge_contract::change_link(&link.tail)?;
     Some((link.program, repo, n))
 }
 
 async fn forge_change(host: &Host, link: &str, chain: &str) -> Option<(String, u64)> {
     let (program, repo, n) = change_of(link, chain)?;
-    let names_forge = (Names::default().same(host, &program, forge::PROGRAM).await).ok()?;
+    let names_forge = (Names::default()
+        .same(host, &program, forge_contract::PROGRAM)
+        .await)
+        .ok()?;
     names_forge.then_some((repo, n))
 }
 
-fn first() -> forge::PageRequest {
-    forge::PageRequest {
+fn first() -> forge_contract::PageRequest {
+    forge_contract::PageRequest {
         after: None,
         limit: Some(1),
     }
@@ -110,26 +113,26 @@ async fn read(host: Host, chain: String, fact: Fact) -> Option<(Fact, String)> {
     let words = match &fact {
         Fact::Opened(link) => {
             let (repo, n) = forge_change(&host, link, &chain).await?;
-            let asked = forge::Query::Change {
+            let asked = forge_contract::Query::Change {
                 repo,
                 n,
                 page: first(),
             };
             match host.ask::<Forge>(asked).await.ok()? {
-                forge::Reply::Change { change, .. } => change.body,
+                forge_contract::Reply::Change { change, .. } => change.body,
                 _ => return None,
             }
         }
         Fact::Commit(link, head) => {
             let (repo, _) = forge_change(&host, link, &chain).await?;
-            let asked = forge::Query::Log {
+            let asked = forge_contract::Query::Log {
                 repo,
-                from: forge::Revision::Oid(head.clone()),
+                from: forge_contract::Revision::Oid(head.clone()),
                 exclude: None,
                 page: first(),
             };
             match host.ask::<Forge>(asked).await.ok()? {
-                forge::Reply::Log { page, .. } => {
+                forge_contract::Reply::Log { page, .. } => {
                     let commit = page.items.into_iter().next()?;
                     String::from_utf8_lossy(&commit.message).into_owned()
                 }
@@ -138,9 +141,9 @@ async fn read(host: Host, chain: String, fact: Fact) -> Option<(Fact, String)> {
         }
         Fact::Review(link, id) => {
             let (repo, n) = forge_change(&host, link, &chain).await?;
-            let asked = forge::Query::Review { repo, n, id: *id };
+            let asked = forge_contract::Query::Review { repo, n, id: *id };
             match host.ask::<Forge>(asked).await.ok()? {
-                forge::Reply::Review { review, .. } => review.draft.body,
+                forge_contract::Reply::Review { review, .. } => review.draft.body,
                 _ => return None,
             }
         }

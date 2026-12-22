@@ -1,61 +1,12 @@
 //! tally: one count anyone adds to, kept per account and in total. The example program of
-//! docs/ducktape-for-self-improvement.md, which its view, tally-view, reads and writes.
-mod examples;
+//! docs/ducktape-for-self-improvement.md, which its view, tally-view, reads and writes through
+//! tally-contract.
 #[cfg(test)]
 mod tests;
 
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::tools::Tools;
 use program::{AccountNumber, Error, ExecCtx, Program, QueryCtx, invalid};
-use store::{Item, Map};
-
-pub const PROGRAM: &str = "tally";
-
-const TOTAL: Item<u64> = Item::new("total");
-const ADDED: Map<AccountNumber, u64> = Map::new("added/");
-
-#[derive(
-    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
-)]
-#[tool_about("One count anyone adds to, kept per account and in total.")]
-pub enum Op {
-    #[tool_op(
-        description = "Add to the count as your own account. Any account may. Returns the new total.",
-        returns = u64,
-        example = crate::examples::add
-    )]
-    Add { by: u64 },
-}
-
-#[derive(
-    Clone,
-    Debug,
-    PartialEq,
-    Eq,
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    ::program::Ask,
-    ::program::Described,
-)]
-#[tool_about("The total, and what each account has added.")]
-#[ask(Tally)]
-pub enum Query {
-    #[ask(Reply::Total(u64))]
-    #[reads(TOTAL)]
-    #[tool_query(description = "The total of every Add.", example = crate::examples::total)]
-    Total,
-    #[ask(Reply::Added(u64))]
-    #[reads(ADDED)]
-    #[tool_query(description = "What one account has added in all.", example = crate::examples::added)]
-    Added { account: AccountNumber },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Reply {
-    Total(u64),
-    Added(u64),
-}
+pub use tally_contract::*;
 
 pub struct Tally;
 

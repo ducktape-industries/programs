@@ -3,8 +3,8 @@
 //! saying what its turn is doing (WorkingTurns).
 use std::collections::{BTreeMap, BTreeSet};
 
-use harness::{Mark, PageRequest, Place};
-use pages::BlockId;
+use harness_contract::{Mark, PageRequest, Place};
+use pages_contract::BlockId;
 use view::methods::Change;
 use view::prelude::*;
 use working_view::Shown;
@@ -12,9 +12,9 @@ use working_view::Shown;
 use crate::Pages;
 
 impl Pages {
-    fn working_resource(&self) -> Option<conversations::Resource> {
+    fn working_resource(&self) -> Option<conversations_contract::Resource> {
         let doc = self.doc.as_ref()?;
-        Some(pages::discussed::resource(doc.page.id))
+        Some(pages_contract::discussed::resource(doc.page.id))
     }
 
     pub(crate) fn read_working(&mut self, cx: &mut Context<Self>) {
@@ -38,7 +38,7 @@ impl Pages {
         let Some(resource) = self.working_resource() else {
             return;
         };
-        let written = harness::marks_in_parts_written(&change.keys, &resource);
+        let written = harness_contract::marks_in_parts_written(&change.keys, &resource);
         if written.bound {
             return self.read_working(cx);
         }
@@ -49,7 +49,7 @@ impl Pages {
             .iter()
             .filter(|work| written.own.contains(&work.conversation))
             .filter_map(|work| Some((part_of(&work.place)?, work.conversation)));
-        let mut parts: Vec<(conversations::Address, BTreeSet<u64>)> = Vec::new();
+        let mut parts: Vec<(conversations_contract::Address, BTreeSet<u64>)> = Vec::new();
         for (at, conversation) in written.placed.into_iter().chain(held_at) {
             match parts.iter_mut().find(|(part, _)| *part == at) {
                 Some((_, conversations)) => {
@@ -65,11 +65,11 @@ impl Pages {
 
     fn working_of(
         &mut self,
-        at: conversations::Address,
+        at: conversations_contract::Address,
         conversations: BTreeSet<u64>,
         cx: &mut Context<Self>,
     ) {
-        let asked = harness::ask::MarksOf {
+        let asked = harness_contract::ask::MarksOf {
             at: at.clone(),
             conversations: conversations.iter().copied().collect(),
         };
@@ -107,7 +107,7 @@ impl Pages {
             };
             let name = self
                 .roster
-                .member(&conversations::Principal::Account(work.agent));
+                .member(&conversations_contract::Principal::Account(work.agent));
             marks.entry(block).or_default().push(Shown::of(
                 work,
                 self.turns.of(work.conversation),
@@ -120,19 +120,19 @@ impl Pages {
 
 async fn working_in(
     host: Host,
-    resource: Option<conversations::Resource>,
+    resource: Option<conversations_contract::Resource>,
 ) -> Result<Vec<Mark>, Error> {
     let Some(resource) = resource else {
         return Ok(Vec::new());
     };
-    host.query_all(|after| harness::ask::MarksInParts {
+    host.query_all(|after| harness_contract::ask::MarksInParts {
         resource: resource.clone(),
         page: PageRequest { after, limit: None },
     })
     .await
 }
 
-fn part_of(place: &Place) -> Option<conversations::Address> {
+fn part_of(place: &Place) -> Option<conversations_contract::Address> {
     let Place::Part { at, .. } = place else {
         return None;
     };
@@ -144,7 +144,7 @@ fn block_at(place: &Place) -> Option<BlockId> {
         return None;
     };
     match at.anchor.as_slice() {
-        [part] if part.kind == pages::discussed::BLOCK => part.id.parse().ok(),
+        [part] if part.kind == pages_contract::discussed::BLOCK => part.id.parse().ok(),
         _ => None,
     }
 }

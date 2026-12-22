@@ -3,8 +3,8 @@
 //! names, once, as the link is kept or its task reopens; only an open task's links are kept.
 use ::program::unexpected_reply;
 use ::program::{Error, ExecCtx, Principal, QueryCtx, code, unauthorized};
-use conversations::Posted;
-use forge::{CheckState, Verdict, Watched};
+use conversations_contract::Posted;
+use forge_contract::{CheckState, Verdict, Watched};
 
 use crate::discussed::{TASK, cover};
 use crate::rules::step;
@@ -19,10 +19,10 @@ enum Named {
         n: u64,
     },
     Place {
-        resource: conversations::Resource,
+        resource: conversations_contract::Resource,
     },
     Thread {
-        resource: conversations::Resource,
+        resource: conversations_contract::Resource,
         seq: u64,
     },
 }
@@ -35,24 +35,24 @@ fn named(ctx: &QueryCtx, address: &str) -> Result<Option<Named>, Error> {
     if another_task {
         return Ok(None);
     }
-    if !ctx.same_program(&link.program, forge::PROGRAM)? {
+    if !ctx.same_program(&link.program, forge_contract::PROGRAM)? {
         return placed(ctx, address);
     }
-    let here = conversations::this_chain(ctx);
+    let here = conversations_contract::this_chain(ctx);
     if here.as_ref() != Some(&link.chain) {
         return Ok(None);
     }
-    let change = forge::change_link(&link.tail);
+    let change = forge_contract::change_link(&link.tail);
     Ok(change.map(|(repo, n)| Named::Change { repo, n }))
 }
 
 fn placed(ctx: &QueryCtx, address: &str) -> Result<Option<Named>, Error> {
-    let program = conversations::PROGRAM;
-    let asked = conversations::Query::Linked {
+    let program = conversations_contract::PROGRAM;
+    let asked = conversations_contract::Query::Linked {
         link: address.to_owned(),
     };
-    let named = match ctx.query::<_, conversations::Reply>(program, &asked)? {
-        conversations::Reply::Linked(named) => named,
+    let named = match ctx.query::<_, conversations_contract::Reply>(program, &asked)? {
+        conversations_contract::Reply::Linked(named) => named,
         other => return Err(unexpected_reply(program, "Linked", &other)),
     };
     Ok(named.map(|(resource, seq)| match seq {
@@ -68,7 +68,7 @@ struct Heads {
 }
 
 fn heads(ctx: &QueryCtx, repo: &str, n: u64) -> Result<Heads, Error> {
-    let asked = forge::Query::Change {
+    let asked = forge_contract::Query::Change {
         repo: repo.to_owned(),
         n,
         page: PageRequest {
@@ -76,8 +76,8 @@ fn heads(ctx: &QueryCtx, repo: &str, n: u64) -> Result<Heads, Error> {
             limit: Some(1),
         },
     };
-    match ctx.query::<_, forge::Reply>(forge::PROGRAM, &asked) {
-        Ok(forge::Reply::Change {
+    match ctx.query::<_, forge_contract::Reply>(forge_contract::PROGRAM, &asked) {
+        Ok(forge_contract::Reply::Change {
             source_head,
             change,
             ..
@@ -85,7 +85,7 @@ fn heads(ctx: &QueryCtx, repo: &str, n: u64) -> Result<Heads, Error> {
             source: source_head,
             merged: change.merge_oid,
         }),
-        Ok(other) => Err(unexpected_reply(forge::PROGRAM, "Change", &other)),
+        Ok(other) => Err(unexpected_reply(forge_contract::PROGRAM, "Change", &other)),
         Err(missing) if missing.code == code::NOT_FOUND => Ok(Heads::default()),
         Err(failed) => Err(failed),
     }
@@ -154,12 +154,16 @@ pub(crate) fn subscribe(ctx: &ExecCtx) {
         n: 0,
         by: Principal::Root,
     });
-    let watch_forge = forge::Op::Watch {
+    let watch_forge = forge_contract::Op::Watch {
         deliver: tag(&forged),
     };
-    ctx.emit(forge::PROGRAM, &watch_forge, ::program::Reply::None);
+    ctx.emit(
+        forge_contract::PROGRAM,
+        &watch_forge,
+        ::program::Reply::None,
+    );
     let posted = Op::Posted(Posted {
-        resource: conversations::Resource::new("", "", ""),
+        resource: conversations_contract::Resource::new("", "", ""),
         seq: 0,
         message_id: String::new(),
         author: Principal::Root,
@@ -167,10 +171,14 @@ pub(crate) fn subscribe(ctx: &ExecCtx) {
         mentions: Vec::new(),
         notice: false,
     });
-    let watch_posts = conversations::Op::WatchPosts {
+    let watch_posts = conversations_contract::Op::WatchPosts {
         deliver: tag(&posted),
     };
-    ctx.emit(conversations::PROGRAM, &watch_posts, ::program::Reply::None);
+    ctx.emit(
+        conversations_contract::PROGRAM,
+        &watch_posts,
+        ::program::Reply::None,
+    );
 }
 
 fn account_of(ctx: &ExecCtx, by: Option<&Principal>) -> Result<AccountNumber, Error> {
@@ -288,7 +296,7 @@ fn linking_the_checked_commit(
 }
 
 pub(crate) fn forged(ctx: &ExecCtx, event: Watched) -> Result<(), Error> {
-    from(ctx, forge::PROGRAM)?;
+    from(ctx, forge_contract::PROGRAM)?;
     match event {
         Watched::Opened {
             repo, n, head, by, ..
@@ -350,7 +358,7 @@ pub(crate) fn forged(ctx: &ExecCtx, event: Watched) -> Result<(), Error> {
 
 fn linking_the_post(
     ctx: &QueryCtx,
-    resource: &conversations::Resource,
+    resource: &conversations_contract::Resource,
     thread: Option<u64>,
 ) -> Result<Vec<(TaskId, Option<String>)>, Error> {
     let is_this_program = resource.program == ctx.env().program;
@@ -378,7 +386,7 @@ fn linking_the_post(
 }
 
 pub(crate) fn posted(ctx: &ExecCtx, posted: Posted) -> Result<(), Error> {
-    from(ctx, conversations::PROGRAM)?;
+    from(ctx, conversations_contract::PROGRAM)?;
     let Posted {
         resource,
         seq,

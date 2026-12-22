@@ -1,0 +1,11 @@
+[package]
+name = "town-contract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+identity-contract = { path = "../../../system/identity/contract" }
+abi.workspace = true
+borsh.workspace = true
+program = { path = "../../../sdk/program" }

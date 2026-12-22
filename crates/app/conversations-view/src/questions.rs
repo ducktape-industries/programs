@@ -5,10 +5,10 @@ use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
-use chat::{PageRequest, PageResponse};
-use conversations::reread::RowsHeld;
-use conversations::view::Written;
-use conversations::{MsgRow, Rows};
+use chat_contract::{PageRequest, PageResponse};
+use conversations_contract::reread::RowsHeld;
+use conversations_contract::view::Written;
+use conversations_contract::{MsgRow, Rows};
 use view::prelude::*;
 
 use crate::room::{marked, room_of};
@@ -87,7 +87,7 @@ fn stand_page(
     land: impl Fn(&mut Conversation, Page, &mut Context<Conversation>) + 'static,
     reread: impl Fn(&mut Conversation, &mut Context<Conversation>) + 'static,
 ) -> PageQuestion {
-    let asked = conversations::ask::Reread {
+    let asked = conversations_contract::ask::Reread {
         read: read.clone(),
         held: held.named(),
     };
@@ -308,7 +308,7 @@ impl Conversation {
             return;
         }
         let id = room.id.clone();
-        let chosen = || conversations::ask::Reactors {
+        let chosen = || conversations_contract::ask::Reactors {
             resource: crate::place::resource(&id),
             seqs: seqs.clone(),
         };
@@ -332,7 +332,7 @@ impl Conversation {
     fn reactors_answered(
         &mut self,
         id: &str,
-        chosen: Vec<conversations::ReactedBy>,
+        chosen: Vec<conversations_contract::ReactedBy>,
         cx: &mut Context<Self>,
     ) {
         let Some(room) = self.room.as_mut().filter(|room| room.id == id) else {

@@ -1,8 +1,8 @@
 //! What Files follows while it is open: the session (who reads, on which chain), the links opened
 //! into it, and every block that wrote to `files`, ownership or identity. Every follower says what
 //! a refusal means to it; none ends on one.
-use files::tables::{CHAIN, GROUPS, WELCOMES};
-use identity::Identity;
+use files_contract::tables::{CHAIN, GROUPS, WELCOMES};
+use identity_contract::Contract as Identity;
 use view::prelude::*;
 
 use crate::Files;
@@ -24,18 +24,18 @@ impl Files {
             |view| &mut view.visits,
             |view, place, cx| view.return_to(place, cx),
         );
-        let stat = files::ask::Stat {
+        let stat = files_contract::ask::Stat {
             path: String::new(),
             at: None,
         };
-        let history = files::ask::History {
-            page: files::PageRequest::every(),
+        let history = files_contract::ask::History {
+            page: files_contract::PageRequest::every(),
         };
-        let guarded = files::ask::Guarded {
+        let guarded = files_contract::ask::Guarded {
             path: String::new(),
         };
-        let personal = files::ask::PersonalOf { account: 0 };
-        cx.follow_reads::<files::Files>(
+        let personal = files_contract::ask::PersonalOf { account: 0 };
+        cx.follow_reads::<files_contract::Contract>(
             &[
                 &stat, &history, &guarded, &personal, &CHAIN, &GROUPS, &WELCOMES,
             ],
@@ -50,8 +50,8 @@ impl Files {
             Err(refusal) => cx.log_refused("ownership's live heads", &refusal),
         })
         .detach();
-        let accounts = identity::ask::List {
-            page: identity::PageRequest::every(),
+        let accounts = identity_contract::ask::List {
+            page: identity_contract::PageRequest::every(),
         };
         cx.follow_reads::<Identity>(&[&accounts], |view, change, cx| match change {
             Ok(_) => {

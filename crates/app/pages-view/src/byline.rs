@@ -2,7 +2,7 @@
 //! wrote, who else changed it since the last version, and who commented on it.
 use std::collections::BTreeMap;
 
-use pages::BlockId;
+use pages_contract::BlockId;
 
 use crate::discussion::Commenters;
 use crate::sync::Tree;

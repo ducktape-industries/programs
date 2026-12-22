@@ -13,7 +13,7 @@ use crate::Settings;
 use crate::photo::Photo;
 use crate::queries::{Account, Seat};
 use crate::state::{Form, Problem};
-use identity::Identity;
+use identity_contract::Contract as Identity;
 
 const KIND: &str = "avatar";
 
@@ -144,7 +144,7 @@ impl Settings {
                     "the host held no blob for the picture".into(),
                 ));
             };
-            let op = identity::Op::SetProfile {
+            let op = identity_contract::Op::SetProfile {
                 account: number,
                 avatar: Some(abi::BlobId::Sha256(digest)),
                 bio,
@@ -161,7 +161,7 @@ impl Settings {
         if self.change_photo.busy || self.remove_photo.busy {
             return;
         }
-        let op = identity::Op::SetProfile {
+        let op = identity_contract::Op::SetProfile {
             account: number,
             avatar: None,
             bio,

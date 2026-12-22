@@ -1,4 +1,5 @@
 use super::*;
+use crate::UsageEgress;
 use program::MockHost;
 
 fn row() -> ThreadRow {

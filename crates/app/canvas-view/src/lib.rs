@@ -8,7 +8,7 @@ mod viewer;
 
 use std::collections::BTreeMap;
 
-use files::{BlobId, Change, Content, EntryInfo, PageRequest};
+use files_contract::{BlobId, Change, Content, EntryInfo, PageRequest};
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
@@ -118,17 +118,19 @@ impl View for Canvas {
             Err(refusal) => cx.log_refused("the frame it is drawn in", &refusal),
         })
         .detach();
-        let stat = files::ask::Stat {
+        let stat = files_contract::ask::Stat {
             path: String::new(),
             at: None,
         };
-        let shelf = files::ask::FindByExtension {
+        let shelf = files_contract::ask::FindByExtension {
             extension: EXTENSION.into(),
-            page: files::PageRequest::every(),
+            page: files_contract::PageRequest::every(),
         };
-        cx.follow_reads::<files::Files>(&[&stat, &shelf], |view, change, cx| match change {
-            Ok(_) => view.files_changed(cx),
-            Err(refusal) => cx.log_refused("the files' changes", &refusal),
+        cx.follow_reads::<files_contract::Contract>(&[&stat, &shelf], |view, change, cx| {
+            match change {
+                Ok(_) => view.files_changed(cx),
+                Err(refusal) => cx.log_refused("the files' changes", &refusal),
+            }
         })
         .detach();
         cx.follow::<ChainHeads>((), |view, head, cx| match head {
@@ -253,7 +255,7 @@ fn canvas_row(
         folder => folder,
     };
     let weight = match &entry.node {
-        files::Node::File { size, .. } => Some(design::byte_size(*size)),
+        files_contract::Node::File { size, .. } => Some(design::byte_size(*size)),
         _ => None,
     };
     let path = entry.path.clone();
@@ -813,7 +815,7 @@ impl Canvas {
 async fn read_pages(host: Host, mut after: Option<Vec<u8>>, pages: usize) -> Read {
     let mut canvases = Vec::new();
     for _ in 0..pages {
-        let asked = files::ask::FindByExtension {
+        let asked = files_contract::ask::FindByExtension {
             extension: EXTENSION.to_owned(),
             page: PageRequest { after, limit: None },
         };
@@ -831,17 +833,18 @@ async fn read_file(
     host: &Host,
     path: &str,
 ) -> Result<Option<(Option<BlobId>, BlobId, Vec<u8>)>, Error> {
-    let stat = files::ask::Stat {
+    let stat = files_contract::ask::Stat {
         path: path.to_owned(),
         at: None,
     };
     let (base, entry) = host.query(stat).await?;
     let object = match entry.map(|entry| entry.node) {
-        Some(files::Node::File { file, .. }) => file,
+        Some(files_contract::Node::File { file, .. }) => file,
         _ => return Ok(None),
     };
-    let file: files::FileObj = abi::decode(&view::pictures::read_blob(host, &object).await?)
-        .map_err(|refusal| view::host::malformed(refusal.sentence))?;
+    let file: files_contract::FileObj =
+        abi::decode(&view::pictures::read_blob(host, &object).await?)
+            .map_err(|refusal| view::host::malformed(refusal.sentence))?;
     let pieces = (file.pieces(0, file.size))
         .map_err(|index| view::host::malformed(format!("{path} lacks chunk {index}")))?;
     let pieces = (pieces.into_iter()).map(|piece| (piece.chunk, piece.within, piece.take));
@@ -850,7 +853,7 @@ async fn read_file(
 }
 
 async fn read_room(host: Host, path: String) -> Result<Result<Found, String>, Error> {
-    let stat = files::ask::Stat {
+    let stat = files_contract::ask::Stat {
         path: path.clone(),
         at: None,
     };
@@ -863,7 +866,7 @@ async fn read_room(host: Host, path: String) -> Result<Result<Found, String>, Er
                 document: Document::default(),
             }));
         }
-        Some(files::Node::File { .. }) => {}
+        Some(files_contract::Node::File { .. }) => {}
         Some(_) => return Ok(Err(format!("{path} is no file"))),
     }
     let Some((base, object, bytes)) = read_file(&host, &path).await? else {
@@ -880,9 +883,9 @@ async fn read_room(host: Host, path: String) -> Result<Result<Found, String>, Er
 }
 
 async fn chunked(host: &Host, bytes: &[u8]) -> Result<Option<Content>, Error> {
-    let blobs = (bytes.chunks(files::CHUNK_SIZE as usize))
+    let blobs = (bytes.chunks(files_contract::CHUNK_SIZE as usize))
         .map(|chunk| NewBlob {
-            kind: files::CHUNK.into(),
+            kind: files_contract::CHUNK.into(),
             body: BlobBody::Bytes(chunk.to_vec()),
         })
         .collect();
@@ -916,17 +919,19 @@ async fn commit(
     message: String,
     changes: Vec<Change>,
 ) -> Result<Written, Error> {
-    let commit = files::Op::Commit {
+    let commit = files_contract::Op::Commit {
         base,
         message,
         changes,
     };
-    Ok(match host.ask::<Submit<files::Files>>(commit).await? {
-        Submitted::Applied { until, .. } | Submitted::InDoubt { until, .. } => {
-            Written::Pending { until }
-        }
-        Submitted::Refused { .. } => Written::Refused,
-    })
+    Ok(
+        match host.ask::<Submit<files_contract::Contract>>(commit).await? {
+            Submitted::Applied { until, .. } | Submitted::InDoubt { until, .. } => {
+                Written::Pending { until }
+            }
+            Submitted::Refused { .. } => Written::Refused,
+        },
+    )
 }
 
 async fn write_room(

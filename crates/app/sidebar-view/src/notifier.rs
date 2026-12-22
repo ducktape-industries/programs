@@ -3,11 +3,11 @@
 //! on, it still stands and no device received it; worded as conversations' Label names its item.
 use std::collections::{BTreeMap, BTreeSet};
 
-use attribution::{Attribution, Change, Kind, Notice, PageRequest, Reason};
-use conversations::{Conversations, Resource};
-use huddle::told::{KNOCK, LET_IN, RING};
+use conversations_contract::Resource;
+use huddle_contract::told::{KNOCK, LET_IN, RING};
+use notifications_contract::{Change, Contract as Attribution, Kind, Notice, PageRequest, Reason};
 use view::methods::{
-    Change as Heads, NoticeOfChange, Notification, NotifyChange, Program, RecipientList, refusal,
+    Change as Heads, NoticeOfChange, Notification, NotifyChange, RecipientList, refusal,
 };
 use view::prelude::*;
 use view::{Notifier, store};
@@ -94,12 +94,13 @@ impl Notifier for SidebarNotices {
             Err(refused) => log_refused(cx, "the recipients", &refused),
         })
         .detach();
-        cx.follow_reads::<Attribution>(&[&attribution::tables::NOTICES], |notices, heads, cx| {
-            match heads {
+        cx.follow_reads::<Attribution>(
+            &[&notifications_contract::tables::NOTICES],
+            |notices, heads, cx| match heads {
                 Ok(heads) => notices.heads_moved(heads, cx),
                 Err(refused) => log_refused(cx, "attribution's live heads", &refused),
-            }
-        })
+            },
+        )
         .detach();
         Self::default()
     }
@@ -228,9 +229,9 @@ fn log_refused<T>(cx: &mut Context<T>, what: &str, refused: &view::host::Error) 
 }
 
 fn notices_to(account: u64, heads: &Heads) -> Vec<u64> {
-    let mine = attribution::tables::NOTICES.key(&account);
+    let mine = notifications_contract::tables::NOTICES.key(&account);
     let keys = heads.keys.iter().filter(|key| key.starts_with(&mine));
-    let decoded = keys.filter_map(|key| attribution::tables::NOTICES.key_of(key).ok());
+    let decoded = keys.filter_map(|key| notifications_contract::tables::NOTICES.key_of(key).ok());
     decoded.map(|(_, seq)| seq).collect()
 }
 
@@ -328,7 +329,7 @@ async fn sweep_page(
     after: Option<Vec<u8>>,
 ) -> Result<(Vec<NoticeOfChange>, Sweep), view::host::Error> {
     let read = host
-        .query(attribution::ask::LiveNotices {
+        .query(notifications_contract::ask::LiveNotices {
             recipient: account,
             page: PageRequest { after, limit: None },
         })
@@ -385,7 +386,7 @@ pub(crate) fn unanswered(failed: &view::host::Error) -> bool {
 async fn live_now(host: &Host, account: u64) -> Result<Vec<Notice>, view::host::Error> {
     let page = PageRequest::default();
     let live = host
-        .query(attribution::ask::LiveNotices {
+        .query(notifications_contract::ask::LiveNotices {
             recipient: account,
             page,
         })
@@ -400,14 +401,16 @@ async fn notices_after(
     account: u64,
     since: u64,
 ) -> Result<(Vec<Notice>, BTreeSet<u64>), view::host::Error> {
-    let received = host.query(attribution::ask::Received { account }).await?;
+    let received = host
+        .query(notifications_contract::ask::Received { account })
+        .await?;
     let received = received.unwrap_or(0);
     let mut page = PageRequest::default();
     let mut told = Vec::new();
     let mut untold = BTreeSet::new();
     loop {
         let read = host
-            .query(attribution::ask::Notices {
+            .query(notifications_contract::ask::Notices {
                 recipient: account,
                 after: since,
                 page,
@@ -438,7 +441,7 @@ pub(crate) async fn standing(
         return Ok(BTreeSet::new());
     }
     let standing = host
-        .query(attribution::ask::Standing {
+        .query(notifications_contract::ask::Standing {
             recipient: account,
             seqs,
         })
@@ -453,7 +456,10 @@ async fn notices_numbered(
 ) -> Result<Vec<Notice>, view::host::Error> {
     let mut told = Vec::new();
     for seq in seqs.into_iter().filter(|seq| *seq > passed) {
-        if let Some(notice) = host.query(attribution::ask::Notice { seq }).await? {
+        if let Some(notice) = host
+            .query(notifications_contract::ask::Notice { seq })
+            .await?
+        {
             told.push(notice);
         }
     }
@@ -485,7 +491,7 @@ async fn notice_of(
     }
     let source = source_of(change);
     let a_message = is_a_message(&source);
-    let addressed = !a_message || conversations::attributed::addressed(&change.reason);
+    let addressed = !a_message || conversations_contract::attributed::addressed(&change.reason);
     if addressed == sweeping {
         return Ok(None);
     }
@@ -517,9 +523,9 @@ fn raised_by_its_programs_own_notifier(change: &Change) -> bool {
         return false;
     };
     let own: &[&str] = match change.source.program.as_str() {
-        forge::PROGRAM => &[forge::REVIEW],
-        huddle::PROGRAM => &[RING, KNOCK, LET_IN],
-        speech::PROGRAM => &[speech::told::RING],
+        forge_contract::PROGRAM => &[forge_contract::REVIEW],
+        huddle_contract::PROGRAM => &[RING, KNOCK, LET_IN],
+        speech_contract::PROGRAM => &[speech_contract::told::RING],
         _ => &[],
     };
     own.contains(&reason.as_str())
@@ -543,7 +549,7 @@ pub(crate) async fn filed(
     };
     let program = place.program.clone();
     let Some(named) = host
-        .query(conversations::ask::Label { resource: place })
+        .query(conversations_contract::ask::Label { resource: place })
         .await?
     else {
         return Ok(None);
@@ -564,8 +570,8 @@ fn source_of(change: &Change) -> Resource {
 }
 
 fn is_a_message(source: &Resource) -> bool {
-    source.program == <Conversations as Program>::NAME
-        && source.kind == conversations::attributed::MESSAGE
+    source.program == conversations_contract::PROGRAM
+        && source.kind == conversations_contract::attributed::MESSAGE
 }
 
 async fn place_of(
@@ -575,7 +581,7 @@ async fn place_of(
 ) -> Result<Option<Resource>, view::host::Error> {
     if a_message {
         let Some(named) = host
-            .query(conversations::ask::Label {
+            .query(conversations_contract::ask::Label {
                 resource: source.clone(),
             })
             .await?
@@ -583,10 +589,10 @@ async fn place_of(
             return Ok(None);
         };
         let path: Vec<&str> = named.path.iter().map(String::as_str).collect();
-        return Ok(conversations::link::of(&path).map(|(at, _)| at.resource));
+        return Ok(conversations_contract::link::of(&path).map(|(at, _)| at.resource));
     }
     let place = host
-        .query(conversations::ask::PlaceOf {
+        .query(conversations_contract::ask::PlaceOf {
             object: source.clone(),
         })
         .await?;
@@ -597,7 +603,7 @@ async fn said(
     host: &Host,
     message_id: &str,
 ) -> Result<Option<notice_words::Said>, view::host::Error> {
-    let asked = conversations::ask::MessageById {
+    let asked = conversations_contract::ask::MessageById {
         message_id: message_id.to_owned(),
     };
     let Some(row) = host.query(asked).await? else {
@@ -606,7 +612,10 @@ async fn said(
     let Some(number) = row.author.account() else {
         return Ok(None);
     };
-    let Some(profile) = host.query(identity::ask::Profile { number }).await? else {
+    let Some(profile) = host
+        .query(identity_contract::ask::Profile { number })
+        .await?
+    else {
         return Ok(None);
     };
     let text = match row.notice() {
@@ -614,7 +623,7 @@ async fn said(
         None => row.text.clone(),
     };
     let by = match profile.kind {
-        identity::Kind::System(_) => None,
+        identity_contract::Kind::System(_) => None,
         _ => Some(profile.name),
     };
     Ok(Some(notice_words::Said { by, text }))

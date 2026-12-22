@@ -2,7 +2,7 @@
 //! page the program filling the hierarchy role keeps for an account is read and changed by that
 //! account alone; whether a page is one account's alone; and who has written each page.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, corrupt, invalid, not_found};
-use hierarchy::keeping;
+use hierarchy_contract::keeping;
 use store::PageRequest;
 
 use crate::state::{PAGES, RUNS, WRITERS, WRITERS_PASS, WRITTEN_THROUGH, WritersPass};

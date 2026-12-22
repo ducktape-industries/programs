@@ -2,7 +2,7 @@
 //! lands on the row it is let go over, and the filing that puts it there (`filed.rs`).
 use std::collections::{BTreeMap, BTreeSet};
 
-use pages::PageId;
+use pages_contract::PageId;
 use view::Point;
 use view::prelude::*;
 

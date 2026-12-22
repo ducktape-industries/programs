@@ -6,7 +6,7 @@ use view::prelude::*;
 use crate::queries::PAGE;
 use crate::state::Forge;
 use crate::{Stage, ui::code::join};
-use forge::{EntryKind, Query, Reply, TreeInfo};
+use forge_contract::{EntryKind, Query, Reply, TreeInfo};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Slot {

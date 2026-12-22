@@ -1,13 +1,13 @@
 //! A quote of a message link reads, for whoever may read the conversation it names, as who
 //! wrote the source and its first line; its blocks keep only the link. The link's program says
 //! which resource and seq its link names.
-use std::collections::BTreeMap;
-
 use ::program::{Error, QueryCtx};
-use ducklink::ChainId;
+pub(crate) use conversations_contract::this_chain;
+use std::collections::BTreeMap;
 
 use crate::reader::Reader;
 use crate::{Block, Mark, MsgRow, Span};
+use ducklink::ChainId;
 
 pub(crate) struct Quoting<'a> {
     ctx: &'a QueryCtx,
@@ -103,11 +103,4 @@ fn quoted_link(spans: &[Span]) -> Option<&str> {
         return None;
     };
     Some(target)
-}
-
-pub fn this_chain(ctx: &QueryCtx) -> Option<ChainId> {
-    let crosspond = crate::foreign::crosspond(ctx)?;
-    let genesis = crate::foreign::home(ctx, &crosspond).ok()?;
-    let label = String::from_utf8_lossy(&ctx.env().chain_id).into_owned();
-    ChainId::of(&label, &genesis)
 }

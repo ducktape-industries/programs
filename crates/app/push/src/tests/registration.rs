@@ -1,6 +1,8 @@
 use super::*;
+use crate::devices::Device;
 use crate::devices::{Contact, Enrollment, register, unregister};
 use identity_contract as identity;
+use store::{PageRequest, PageResponse};
 
 thread_local! {
     static MEMBERSHIP: Cell<Option<u64>> = const { Cell::new(Some(1)) };

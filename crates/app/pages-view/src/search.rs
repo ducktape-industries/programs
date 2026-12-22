@@ -3,7 +3,7 @@
 //! the older ones.
 use std::ops::Range;
 
-use pages::{BlockId, Hit, PageId, PageRequest, PageResponse, Place};
+use pages_contract::{BlockId, Hit, PageId, PageRequest, PageResponse, Place};
 use view::prelude::*;
 
 use crate::edit::Target;
@@ -128,7 +128,7 @@ impl Pages {
     fn read_hits(&mut self, place: Place, after: Option<Vec<u8>>, cx: Cx) {
         let mine = matches!(place, Place::Home(_));
         let asked = after.clone();
-        let ask = pages::ask::Search {
+        let ask = pages_contract::ask::Search {
             place,
             text: self.hits.asked.clone(),
             list: PageRequest { after, limit: None },

@@ -211,7 +211,7 @@ impl Host {
     /// program's `program.query`, with the same bytes, answered with the
     /// reply that answers it, or refused as an unexpected reply when the
     /// program answered another question.
-    /// `host.query(identity::ask::List { page })` is a page of accounts.
+    /// `host.query(identity_contract::ask::List { page })` is a page of accounts.
     pub fn query<A: program::Ask + 'static>(
         &self,
         ask: A,
@@ -227,7 +227,7 @@ impl Host {
     ///
     /// ```ignore
     /// let page = |after| PageRequest { after, limit: None };
-    /// let accounts = host.query_all(|after| identity::ask::List { page: page(after) }).await?;
+    /// let accounts = host.query_all(|after| identity_contract::ask::List { page: page(after) }).await?;
     /// ```
     ///
     /// It is [`all_pages`] over `host.query`, with the same rule for a
@@ -257,7 +257,7 @@ impl Host {
         subscription
             .map(|answer| answer.and_then(|bytes| D::decode_reply(&bytes).map_err(malformed)))
     }
-    pub async fn landed<P: methods::Program, T>(
+    pub async fn landed<P: methods::Interface, T>(
         &self,
         op: P::Op,
         mut shown: impl AsyncFnMut() -> Result<Option<T>, Error>,
@@ -495,7 +495,7 @@ impl Host {
         self.0.borrow_mut().stands_no_question = Some(refusal);
     }
 
-    pub(crate) fn drain_outbox(&self) -> Vec<Request> {
+    pub fn drain_outbox(&self) -> Vec<Request> {
         let mut registry = self.0.borrow_mut();
         let keep: std::collections::HashSet<_> = registry
             .pending
@@ -523,7 +523,7 @@ impl Host {
         }
     }
 
-    pub(crate) fn fulfill(&self, id: u64, answer: Answer, done: bool) {
+    pub fn fulfill(&self, id: u64, answer: Answer, done: bool) {
         let slot = {
             let mut registry = self.0.borrow_mut();
             if done {

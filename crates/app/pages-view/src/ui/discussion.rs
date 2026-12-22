@@ -1,8 +1,8 @@
 //! A page's discussion: a block's conversation, conversations-view in an embed, in a box of the
 //! page's flow right under its block, as tall as it holds up to its most or as the person drags
 //! it; and the side panel at the page's own conversation, where the page's activity is told.
-use conversations::frame::{self, Given};
-use pages::BlockId;
+use conversations_contract::frame::{self, Given};
+use pages_contract::BlockId;
 use view::design::{self, space};
 use view::prelude::*;
 use view::{Div, Stateful};

@@ -1,6 +1,6 @@
 //! How Nodes reads on screen, in Compute's form: on a desktop the network and its members beside
 //! the one picked; on a phone the list, and the one picked as its own page with Back.
-use valset::Motion;
+use valset_contract::Motion;
 use view::design::{Ladder, Nav};
 use view::prelude::*;
 use view::{Div, Stateful};

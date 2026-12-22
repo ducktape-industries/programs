@@ -166,7 +166,7 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
         | Op::MergeAsk { repo, .. }
         | Op::Dispatch { repo, .. } => Some(repo),
         Op::Retarget { repo, .. } | Op::Prune { repo, .. } => {
-            let continuing = ownership::by_itself(ctx).is_ok_and(|itself| itself);
+            let continuing = identity_contract::by_itself(ctx).is_ok_and(|itself| itself);
             (!continuing).then_some(repo.as_str())
         }
         Op::ChangeClose { repo, n } | Op::MergeLeave { repo, n } => {
@@ -223,10 +223,12 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Dispatch { repo, .. } => {
             vec![Need::write(repo_key(repo))]
         }
-        Op::Retarget { repo, .. } | Op::Prune { repo, .. } => match ownership::by_itself(ctx)? {
-            true => Vec::new(),
-            false => vec![Need::write(repo_key(repo))],
-        },
+        Op::Retarget { repo, .. } | Op::Prune { repo, .. } => {
+            match identity_contract::by_itself(ctx)? {
+                true => Vec::new(),
+                false => vec![Need::write(repo_key(repo))],
+            }
+        }
         Op::ChangeClose { repo, n } | Op::MergeLeave { repo, n } => {
             let sender = ctx.env().sender.clone();
             let authored = load_change(ctx, repo, *n)
@@ -477,7 +479,7 @@ pub(crate) fn prune(
             after: Some(after.clone()),
             limit,
         };
-        ownership::again_next_block(ctx, &again)?;
+        scheduler_contract::again_next_block(ctx, &again)?;
     }
     Ok(next)
 }

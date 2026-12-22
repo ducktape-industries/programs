@@ -1,6 +1,6 @@
 //! What fills a conversation's context, beside its transcript: one bar of where the window goes,
 //! the tokens by kind and by tool, and its largest frames, each opening beside it on a click.
-use harness::{ContextKind, ContextReport, FrameShare};
+use harness_contract::{ContextKind, ContextReport, FrameShare};
 use view::design::{Ladder, space};
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -150,7 +150,7 @@ fn part_row(
 
 fn tool_row(
     id: ElementId,
-    tool: &harness::ToolShare,
+    tool: &harness_contract::ToolShare,
     total: u64,
     ladder: &Ladder,
     theme: &Theme,

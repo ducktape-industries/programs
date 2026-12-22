@@ -21,7 +21,7 @@ use crate::state::{Filter, Menu, RepoTab, Sheet};
 use crate::tree::{self, Slot};
 use crate::words::{self, ref_label};
 use crate::{Forge, Stage};
-use forge::{BlobView, ChangeSummary, CommitInfo, Content, Query, Reply};
+use forge_contract::{BlobView, ChangeSummary, CommitInfo, Content, Query, Reply};
 use markdown::phone as document;
 
 pub(super) fn render(
@@ -956,7 +956,7 @@ fn default_head(
 
 fn switches(
     forge: &Forge,
-    settings: &forge::Settings,
+    settings: &forge_contract::Settings,
     owner: bool,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
@@ -1107,8 +1107,8 @@ pub(super) fn grant_sheet(
         .writers()
         .into_iter()
         .flat_map(|list| list.accounts())
-        .map(forge::Principal::Account);
-    let skip: Vec<forge::Principal> = forge
+        .map(forge_contract::Principal::Account);
+    let skip: Vec<forge_contract::Principal> = forge
         .repo()
         .map(|(info, _)| info.repo.owner.clone())
         .into_iter()

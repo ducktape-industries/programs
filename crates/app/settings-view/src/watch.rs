@@ -4,9 +4,9 @@
 use view::prelude::*;
 
 use crate::Settings;
-use identity::Identity;
-use ownership::{Ownership, Party};
-use valset::Valset;
+use identity_contract::Contract as Identity;
+use ownership_contract::{Contract as Ownership, Party};
+use valset_contract::Contract as Valset;
 
 impl Settings {
     pub(crate) fn watch(&mut self, cx: &mut Context<Self>) {
@@ -18,17 +18,17 @@ impl Settings {
             }
         })
         .detach();
-        let accounts = identity::ask::List {
-            page: identity::PageRequest::every(),
+        let accounts = identity_contract::ask::List {
+            page: identity_contract::PageRequest::every(),
         };
-        let managed = identity::ask::Managed {
+        let managed = identity_contract::ask::Managed {
             by: 0,
-            page: identity::PageRequest::every(),
+            page: identity_contract::PageRequest::every(),
         };
-        let narrowed = identity::ask::Narrowed {
-            page: identity::PageRequest::every(),
+        let narrowed = identity_contract::ask::Narrowed {
+            page: identity_contract::PageRequest::every(),
         };
-        let agreements = identity::ask::RemovalAgreements { account: 0 };
+        let agreements = identity_contract::ask::RemovalAgreements { account: 0 };
         cx.follow_reads::<Identity>(
             &[&accounts, &managed, &narrowed, &agreements],
             |view, head, cx| match head {
@@ -43,18 +43,18 @@ impl Settings {
         })
         .detach();
         let owner = Party::Vote;
-        let policies = ownership::ask::Policies {
+        let policies = ownership_contract::ask::Policies {
             owner: owner.clone(),
-            page: ownership::PageRequest::every(),
+            page: ownership_contract::PageRequest::every(),
         };
-        let defaults = ownership::ask::Defaults {
+        let defaults = ownership_contract::ask::Defaults {
             owner: owner.clone(),
-            page: ownership::PageRequest::every(),
+            page: ownership_contract::PageRequest::every(),
         };
-        let open = ownership::ask::Open {
+        let open = ownership_contract::ask::Open {
             owner: owner.clone(),
         };
-        let only_me = ownership::ask::OnlyMe { owner };
+        let only_me = ownership_contract::ask::OnlyMe { owner };
         cx.follow_reads::<Ownership>(
             &[&policies, &defaults, &open, &only_me],
             |view, head, cx| match head {

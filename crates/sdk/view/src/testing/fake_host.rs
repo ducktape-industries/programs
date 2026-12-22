@@ -81,13 +81,9 @@ enum Opens {
 /// Every request is recorded: [`requests`](Self::requests).
 #[derive(Clone, Default)]
 pub struct FakeHost(Rc<RefCell<State>>);
-
-#[cfg(feature = "rig")]
-pub(crate) struct WeakHost(Weak<RefCell<State>>);
-
-#[cfg(feature = "rig")]
+pub struct WeakHost(Weak<RefCell<State>>);
 impl WeakHost {
-    pub(crate) fn upgrade(&self) -> Option<FakeHost> {
+    pub fn upgrade(&self) -> Option<FakeHost> {
         self.0.upgrade().map(FakeHost)
     }
 }
@@ -215,7 +211,7 @@ impl FakeHost {
         }
     }
 
-    pub fn stand<P: methods::Program>(&self) -> Standings<P> {
+    pub fn stand<P: methods::Interface>(&self) -> Standings<P> {
         let mut state = self.0.borrow_mut();
         state.standing.entry(P::NAME.to_owned()).or_default();
         Standings {
@@ -283,8 +279,7 @@ impl FakeHost {
         let bytes = store.borrow().secrets.get(key).cloned()?;
         Some(methods::decode(&bytes).expect("a secret reads as the type asked"))
     }
-    #[cfg(feature = "rig")]
-    pub(crate) fn answer_with(
+    pub fn answer_with(
         &self,
         kind: &str,
         target: Option<&str>,
@@ -308,9 +303,7 @@ impl FakeHost {
             .refusals
             .insert(key, Box::new(move |request| (ends.borrow_mut())(request)));
     }
-
-    #[cfg(any(feature = "rig", feature = "scenario"))]
-    pub(crate) fn send_raw(&self, kind: &str, target: Option<&str>, payload: Vec<u8>) -> bool {
+    pub fn send_raw(&self, kind: &str, target: Option<&str>, payload: Vec<u8>) -> bool {
         let mut state = self.0.borrow_mut();
         let Some(stream) = find(&mut state.streams, kind, target).cloned() else {
             return false;
@@ -333,13 +326,11 @@ impl FakeHost {
     pub(crate) fn sent(&self) -> Vec<Request> {
         self.0.borrow().requests.clone()
     }
-
-    #[cfg(feature = "rig")]
-    pub(crate) fn downgrade(&self) -> WeakHost {
+    pub fn downgrade(&self) -> WeakHost {
         WeakHost(Rc::downgrade(&self.0))
     }
 
-    pub(crate) fn after_frame(&self, hook: impl FnMut(&FakeHost, &Frame, Option<&Node>) + 'static) {
+    pub fn after_frame(&self, hook: impl FnMut(&FakeHost, &Frame, Option<&Node>) + 'static) {
         self.0.borrow_mut().after_frame.push(Box::new(hook));
     }
 
@@ -391,7 +382,7 @@ impl FakeHost {
     pub(super) fn owe(&self, events: Vec<Event>) {
         self.0.borrow_mut().events.extend(events);
     }
-    pub(crate) fn take_events(&self) -> Vec<Event> {
+    pub fn take_events(&self) -> Vec<Event> {
         std::mem::take(&mut self.0.borrow_mut().events)
     }
     pub(super) fn only_heads(&self, events: &[Event]) -> bool {
@@ -408,7 +399,7 @@ impl FakeHost {
         !self.0.borrow().events.is_empty()
     }
 
-    pub(crate) fn accept(&self, frame: &Frame, host: &crate::host::Host, tree: Option<&Node>) {
+    pub fn accept(&self, frame: &Frame, host: &crate::host::Host, tree: Option<&Node>) {
         if let Some(icon) = tree.and_then(super::unbundled_icon) {
             panic!(
                 "{icon}: the app bundles no such icon (gpui-kit's AllAssets), so it draws nothing"
@@ -979,7 +970,7 @@ pub struct Standings<P> {
     marker: PhantomData<P>,
 }
 
-impl<P: methods::Program> Standings<P> {
+impl<P: methods::Interface> Standings<P> {
     pub fn moved(&self) {
         let mut state = self.host.0.borrow_mut();
         let state = &mut *state;

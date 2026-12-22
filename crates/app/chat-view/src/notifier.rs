@@ -5,8 +5,8 @@ use std::rc::Rc;
 
 use crate::heard::Heard;
 use crate::listed::{self, Beside, ChannelInfo, Moved};
-use chat::{PageRequest, Principal};
-use conversations::view::{Accounts, Names};
+use chat_contract::{PageRequest, Principal};
+use conversations_contract::view::{Accounts, Names};
 use view::Notifier;
 use view::prelude::*;
 
@@ -24,7 +24,7 @@ pub struct ChatNotices {
     beside: Beside,
     reading: Option<Task<()>>,
     moved: Moved,
-    stored: conversations::view::Stored,
+    stored: conversations_contract::view::Stored,
     begun: bool,
     lists: lists::Lists,
 }
@@ -45,28 +45,30 @@ impl Notifier for ChatNotices {
             Err(refusal) => log_refused(cx, "the session", &refusal),
         })
         .detach();
-        let rooms = chat::ask::Rooms {
+        let rooms = chat_contract::ask::Rooms {
             reader: None,
             page: PageRequest::every(),
             heads: true,
         };
-        cx.follow_reads::<chat::Chat>(&[&rooms], |notices, change, cx| match change {
+        cx.follow_reads::<chat_contract::Contract>(&[&rooms], |notices, change, cx| match change {
             Ok(change) => notices.chat_changed(Heard::Chat(change.as_ref()), cx),
             Err(refusal) => log_refused(cx, "chat's live heads", &refusal),
         })
         .detach();
-        let accounts = identity::ask::List {
-            page: identity::PageRequest::every(),
+        let accounts = identity_contract::ask::List {
+            page: identity_contract::PageRequest::every(),
         };
-        cx.follow_reads::<identity::Identity>(&[&accounts], |notices, change, cx| match change {
-            Ok(change) => notices.identity_moved(change.as_ref(), cx),
-            Err(refusal) => log_refused(cx, "identity's live heads", &refusal),
+        cx.follow_reads::<identity_contract::Contract>(&[&accounts], |notices, change, cx| {
+            match change {
+                Ok(change) => notices.identity_moved(change.as_ref(), cx),
+                Err(refusal) => log_refused(cx, "identity's live heads", &refusal),
+            }
         })
         .detach();
-        let renamed = conversations::ask::Renamed {
+        let renamed = conversations_contract::ask::Renamed {
             page: PageRequest::every(),
         };
-        cx.follow_reads::<::conversations::Conversations>(
+        cx.follow_reads::<::conversations_contract::Contract>(
             &[&rooms, &renamed],
             |notices, change, cx| match change {
                 Ok(change) => notices.chat_changed(Heard::Talk(change.as_ref()), cx),
@@ -115,7 +117,7 @@ impl ChatNotices {
     }
 
     fn chat_changed(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {
-        let renamed = conversations::ask::Renamed {
+        let renamed = conversations_contract::ask::Renamed {
             page: PageRequest::every(),
         };
         if heard.touches(&renamed) {
@@ -161,8 +163,8 @@ impl ChatNotices {
         let Some(change) = change else {
             return self.load_names(cx);
         };
-        for number in identity::written::accounts(&change.keys) {
-            let read = cx.host().query(identity::ask::Get { number });
+        for number in identity_contract::written::accounts(&change.keys) {
+            let read = cx.host().query(identity_contract::ask::Get { number });
             self.load(
                 read,
                 move |notices, read, cx| match read {

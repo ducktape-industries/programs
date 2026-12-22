@@ -36,9 +36,9 @@
 //! a host that carries many accounts' notices, each account
 //! `recipient.list` names, read and posted in that account's name
 //! (`Host::for_recipient`). For each reader it asks the program which calls
-//! ring them ([`huddle::Query::Ringing`]), which knocks wait at the doors of
-//! the calls they are in ([`huddle::Query::Doors`]) and which calls let
-//! them in ([`huddle::Query::LetIn`]) when it starts and when a block
+//! ring them ([`huddle_contract::Query::Ringing`]), which knocks wait at the doors of
+//! the calls they are in ([`huddle_contract::Query::Doors`]) and which calls let
+//! them in ([`huddle_contract::Query::LetIn`]) when it starts and when a block
 //! writes a call, a door or an ask of theirs; it reads no clock.
 //!
 //! What it posted for a reader it keeps under `rung/<signer>`: each tag
@@ -47,8 +47,8 @@
 //! that stands no more.
 use std::collections::BTreeMap;
 
-use huddle::{Door, Listed};
-use identity::Identity;
+use huddle_contract::{Door, Listed};
+use identity_contract::Contract as Identity;
 use view::methods::{RecipientList, refusal};
 use view::prelude::*;
 use view::{Entity, Notifier, store};
@@ -109,11 +109,12 @@ impl Notifier for HuddleNotices {
             Err(refused) => log_refused(cx, "the recipients", &refused),
         })
         .detach();
-        let ringing = huddle::ask::Ringing { account: 0 };
-        let doors = huddle::ask::Doors { account: 0 };
-        let let_in = huddle::ask::LetIn { account: 0 };
-        cx.follow_reads::<huddle::Huddle>(&[&ringing, &doors, &let_in], |notices, change, cx| {
-            match change {
+        let ringing = huddle_contract::ask::Ringing { account: 0 };
+        let doors = huddle_contract::ask::Doors { account: 0 };
+        let let_in = huddle_contract::ask::LetIn { account: 0 };
+        cx.follow_reads::<huddle_contract::Contract>(
+            &[&ringing, &doors, &let_in],
+            |notices, change, cx| match change {
                 Ok(change) => {
                     for reader in notices.readers.values() {
                         reader.update(cx, |reader, cx| {
@@ -124,8 +125,8 @@ impl Notifier for HuddleNotices {
                     }
                 }
                 Err(refusal) => log_refused(cx, "huddle's blocks", &refusal),
-            }
-        })
+            },
+        )
         .detach();
         Self::default()
     }
@@ -207,13 +208,13 @@ impl Reader {
         let Some(account) = self.session.account else {
             return false;
         };
-        let ringing = huddle::ask::Ringing { account };
-        let doors = huddle::ask::Doors { account };
-        let let_in = huddle::ask::LetIn { account };
+        let ringing = huddle_contract::ask::Ringing { account };
+        let doors = huddle_contract::ask::Doors { account };
+        let let_in = huddle_contract::ask::LetIn { account };
         change.is_none_or(|change| {
-            change.touches::<huddle::Huddle, _>(&ringing)
-                || change.touches::<huddle::Huddle, _>(&doors)
-                || change.touches::<huddle::Huddle, _>(&let_in)
+            change.touches::<huddle_contract::Contract, _>(&ringing)
+                || change.touches::<huddle_contract::Contract, _>(&doors)
+                || change.touches::<huddle_contract::Contract, _>(&let_in)
         })
     }
 
@@ -270,14 +271,17 @@ impl Reader {
 /// number where it names none).
 async fn postings(host: Host, account: u64, chain: String) -> Result<Postings, Error> {
     let mut postings = Vec::new();
-    for listed in host.query(huddle::ask::Ringing { account }).await? {
+    for listed in host
+        .query(huddle_contract::ask::Ringing { account })
+        .await?
+    {
         let Some(asked_at) = asked_at(&listed, account) else {
             continue;
         };
         let caller = name(&host, listed.call.caller).await;
         postings.push((tag(&listed.id), asked_at, notice(&listed, &caller, &chain)));
     }
-    for Door { call, waiting } in host.query(huddle::ask::Doors { account }).await? {
+    for Door { call, waiting } in host.query(huddle_contract::ask::Doors { account }).await? {
         for knocker in waiting {
             let who = name(&host, knocker.account).await;
             postings.push((
@@ -287,7 +291,7 @@ async fn postings(host: Host, account: u64, chain: String) -> Result<Postings, E
             ));
         }
     }
-    for listed in host.query(huddle::ask::LetIn { account }).await? {
+    for listed in host.query(huddle_contract::ask::LetIn { account }).await? {
         let Some(asked_at) = asked_at(&listed, account) else {
             continue;
         };
@@ -312,9 +316,10 @@ fn asked_at(listed: &Listed, account: u64) -> Option<u64> {
 
 /// What identity calls `account`, or their number.
 async fn name(host: &Host, account: u64) -> String {
-    let profile = host.ask::<Query<Identity>>(::identity::Query::Profile { number: account });
+    let profile =
+        host.ask::<Query<Identity>>(::identity_contract::Query::Profile { number: account });
     match profile.await {
-        Ok(::identity::Reply::Profile(Some(profile))) => profile.name,
+        Ok(::identity_contract::Reply::Profile(Some(profile))) => profile.name,
         _ => words::account(account),
     }
 }
@@ -335,10 +340,15 @@ pub(crate) fn notice(listed: &Listed, caller: &str, chain: &str) -> Notification
         body: words::huddle_with(listed.call.people().count()),
         tag: tag(&listed.id),
         // a notice without a link is one the centre cannot open, not a bad one
-        link: ducklink::mint(chain, huddle::PROGRAM, &["call", &listed.id]).unwrap_or_default(),
-        kind: NoticeKind::Call,
-        end_link: ducklink::mint(chain, huddle::PROGRAM, &["call", &listed.id, "leave"])
+        link: ducklink::mint(chain, huddle_contract::PROGRAM, &["call", &listed.id])
             .unwrap_or_default(),
+        kind: NoticeKind::Call,
+        end_link: ducklink::mint(
+            chain,
+            huddle_contract::PROGRAM,
+            &["call", &listed.id, "leave"],
+        )
+        .unwrap_or_default(),
         ..Notification::default()
     }
 }
@@ -353,7 +363,7 @@ pub(crate) fn let_in(id: &str, caller: &str, chain: &str) -> Notification {
         title: words::let_into(caller),
         body: String::new(),
         tag: let_in_tag(id),
-        link: ducklink::mint(chain, huddle::PROGRAM, &["call", id]).unwrap_or_default(),
+        link: ducklink::mint(chain, huddle_contract::PROGRAM, &["call", id]).unwrap_or_default(),
         kind: NoticeKind::Notice,
         end_link: String::new(),
         ..Notification::default()
@@ -365,7 +375,7 @@ pub(crate) fn knock(id: &str, knocker: u64, who: &str, chain: &str) -> Notificat
         title: words::asking_to_join(who),
         body: String::new(),
         tag: knock_tag(id, knocker),
-        link: ducklink::mint(chain, huddle::PROGRAM, &["call", id]).unwrap_or_default(),
+        link: ducklink::mint(chain, huddle_contract::PROGRAM, &["call", id]).unwrap_or_default(),
         kind: NoticeKind::Notice,
         end_link: String::new(),
         ..Notification::default()

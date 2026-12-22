@@ -1,5 +1,5 @@
 //! Phone conversation frames, expandable diagnostics and per-frame details.
-use harness::Body;
+use harness_contract::Body;
 use view::FontWeight;
 use view::design::{Ladder, space};
 use view::prelude::*;
@@ -507,7 +507,7 @@ fn facts_sheet(
     )
 }
 
-fn facts(frame: &harness::Frame) -> (String, Vec<(String, String)>) {
+fn facts(frame: &harness_contract::Frame) -> (String, Vec<(String, String)>) {
     let mut facts = vec![
         ("Frame".to_owned(), format!("#{}", frame.seq)),
         ("Block".to_owned(), design::grouped(frame.height)),

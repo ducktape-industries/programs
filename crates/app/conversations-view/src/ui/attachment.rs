@@ -3,7 +3,7 @@
 //! viewer), else a row with its name, Save (`file.save`) and its size once read.
 pub(crate) mod gallery;
 
-use conversations::message::Attachment;
+use conversations_contract::message::Attachment;
 use view::Img;
 use view::design::Ladder;
 use view::prelude::*;

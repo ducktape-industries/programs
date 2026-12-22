@@ -1,7 +1,7 @@
 //! Which of an agent's conversations wrote each agent post shown: harness's post facts for the
 //! panes' agent posts in one bounded read, and the label each post wears after its author's name.
-use chat::Principal;
-use conversations::view::Names;
+use chat_contract::Principal;
+use conversations_contract::view::Names;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use view::design::Ladder;
@@ -18,16 +18,19 @@ pub(crate) struct Origins {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Facts(Rc<BTreeMap<String, Rc<harness::PostDetails>>>);
+pub(crate) struct Facts(Rc<BTreeMap<String, Rc<harness_contract::PostDetails>>>);
 
 impl Facts {
-    pub(crate) fn post(&self, row: &conversations::MsgRow) -> Option<&Rc<harness::PostDetails>> {
+    pub(crate) fn post(
+        &self,
+        row: &conversations_contract::MsgRow,
+    ) -> Option<&Rc<harness_contract::PostDetails>> {
         self.0.get(row.source_message_id())
     }
 }
 
-impl From<harness::PageResponse<harness::PostDetails>> for Facts {
-    fn from(page: harness::PageResponse<harness::PostDetails>) -> Self {
+impl From<harness_contract::PageResponse<harness_contract::PostDetails>> for Facts {
+    fn from(page: harness_contract::PageResponse<harness_contract::PostDetails>) -> Self {
         Self(Rc::new(
             page.items
                 .into_iter()
@@ -38,7 +41,7 @@ impl From<harness::PageResponse<harness::PostDetails>> for Facts {
 }
 
 impl Conversation {
-    fn post_facts_ask(&self) -> Option<harness::ask::PostDetails> {
+    fn post_facts_ask(&self) -> Option<harness_contract::ask::PostDetails> {
         if !self.session.connected {
             return None;
         }
@@ -55,8 +58,8 @@ impl Conversation {
         if messages.is_empty() {
             return None;
         }
-        let page = harness::PageRequest::first(messages.len() as u64);
-        Some(harness::ask::PostDetails { messages, page })
+        let page = harness_contract::PageRequest::first(messages.len() as u64);
+        Some(harness_contract::ask::PostDetails { messages, page })
     }
 
     pub(crate) fn stand_post_facts(&mut self, cx: &mut Context<Self>) {
@@ -90,17 +93,22 @@ impl Conversation {
 }
 
 /// The label of the conversation `facts` name, for a post by `author`.
-pub(crate) fn origin(facts: &harness::PostFacts, author: &Principal, names: &Names) -> Origin {
+pub(crate) fn origin(
+    facts: &harness_contract::PostFacts,
+    author: &Principal,
+    names: &Names,
+) -> Origin {
     let conversation = format!("conversation {}", facts.conversation);
     let label = match &facts.bound {
         _ if facts.current => INBOX.to_owned(),
-        Some(harness::Place::Channel { channel }) => room_label(channel, author, names),
-        Some(harness::Place::Thread { channel, .. }) => {
+        Some(harness_contract::Place::Channel { channel }) => room_label(channel, author, names),
+        Some(harness_contract::Place::Thread { channel, .. }) => {
             format!("{} thread", room_label(channel, author, names))
         }
-        Some(place @ (harness::Place::Resource { .. } | harness::Place::Part { .. })) => {
-            place.words()
-        }
+        Some(
+            place @ (harness_contract::Place::Resource { .. }
+            | harness_contract::Place::Part { .. }),
+        ) => place.words(),
         None => conversation.clone(),
     };
     let tooltip = match &facts.topic {
@@ -115,7 +123,7 @@ pub(crate) fn origin(facts: &harness::PostFacts, author: &Principal, names: &Nam
 }
 
 fn room_label(channel: &str, author: &Principal, names: &Names) -> String {
-    if let Some((one, other)) = chat::dm_peers(channel) {
+    if let Some((one, other)) = chat_contract::dm_peers(channel) {
         let peer = match *author == Principal::Account(one) {
             true => other,
             false => one,

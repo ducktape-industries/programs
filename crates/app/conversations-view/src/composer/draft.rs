@@ -4,7 +4,7 @@
 //! edits.
 
 use super::{Attaching, Outcome, Target, preview};
-use conversations::message::{Attachment, Markup};
+use conversations_contract::message::{Attachment, Markup};
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
 use view::methods::{Call, HeldEnd, Submitted};

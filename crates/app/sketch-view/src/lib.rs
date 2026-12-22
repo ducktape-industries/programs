@@ -16,7 +16,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use gesture::{Batch, Drag, Gesture, Tool};
 use pending::{Paper, Settlement, Status};
 use scene::{Camera, Selection};
-use sketch::{Board, Change, Field, Head, Kind, PageRequest, Point, Value, ask};
+use sketch_contract::{Board, Change, Field, Head, Kind, PageRequest, Point, Value, ask};
 use std::collections::BTreeMap;
 use view::prelude::*;
 
@@ -104,7 +104,7 @@ struct Editor {
     question: agent::Question,
     rejected: Vec<(pending::Draft, String)>,
     notice: Option<String>,
-    target: Option<sketch::Area>,
+    target: Option<sketch_contract::Area>,
     through: u64,
     inline_edit: bool,
     hover: Option<u64>,
@@ -142,7 +142,7 @@ impl Session {
         format!("{}:{}", self.seed, self.sequence)
     }
     fn link(&self, board: u64) -> Option<String> {
-        ducklink::mint(&self.chain, sketch::PROGRAM, &[&board.to_string()])
+        ducklink::mint(&self.chain, sketch_contract::PROGRAM, &[&board.to_string()])
     }
     fn link_here(&self) -> Option<String> {
         self.link(self.route.board?)
@@ -172,7 +172,12 @@ impl View for Sketches {
         })
         .detach();
         view::Visits::follow(cx, |v| &mut v.visits, |v, place, cx| v.return_to(place, cx));
-        cx.follow_running(self, quickchat::PROGRAM, |v| &mut v.quickchat, |_, _| {});
+        cx.follow_running(
+            self,
+            quickchat_contract::PROGRAM,
+            |v| &mut v.quickchat,
+            |_, _| {},
+        );
         cx.follow::<WatchItemAsks>((), |_, asked, cx| {
             if let Ok(a) = asked {
                 let item = Route::parse(&a.route)
@@ -222,19 +227,19 @@ impl View for Sketches {
         })
         .detach();
         self.seed(cx);
-        let board = sketch::ask::Board {
+        let board = sketch_contract::ask::Board {
             board: 0,
             account: 0,
         };
-        let mine = sketch::ask::Mine {
+        let mine = sketch_contract::ask::Mine {
             account: 0,
-            page: sketch::PageRequest::every(),
+            page: sketch_contract::PageRequest::every(),
         };
-        cx.follow_reads::<sketch::Sketch>(&[&board, &mine], |v, event, cx| {
+        cx.follow_reads::<sketch_contract::Contract>(&[&board, &mine], |v, event, cx| {
             let Ok(change) = event else { return };
             let wrote = |board| {
                 let keys = change.as_ref().map(|c| &c.keys);
-                keys.is_none_or(|keys| sketch::written(keys, board))
+                keys.is_none_or(|keys| sketch_contract::written(keys, board))
             };
             for place in v.left_here().into_iter().filter(|p| wrote(p.1)) {
                 v.refresh(place, cx);
@@ -467,7 +472,7 @@ impl Editor {
             .map(|h| h.board.change)
             .unwrap_or_default()
     }
-    fn install(&mut self, held: u64, packets: Vec<sketch::Packet>) {
+    fn install(&mut self, held: u64, packets: Vec<sketch_contract::Packet>) {
         let Some((account, _)) = self.place else {
             return;
         };

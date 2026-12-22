@@ -15,7 +15,7 @@ const SELECTION_LOST: &str =
 #[derive(Default)]
 pub struct Question {
     pub note: TextField,
-    pub agents: Vec<harness::AskableAgent>,
+    pub agents: Vec<harness_contract::AskableAgent>,
     pub chosen: Option<u64>,
     pub loading: Option<Task<()>>,
     pub fault: Option<String>,
@@ -114,9 +114,9 @@ impl Sketches {
         };
         let host = cx.host();
         let read = async move {
-            host.query_all(|after| harness::ask::Askable {
+            host.query_all(|after| harness_contract::ask::Askable {
                 account,
-                page: harness::PageRequest { after, limit: None },
+                page: harness_contract::PageRequest { after, limit: None },
             })
             .await
         };
@@ -226,9 +226,11 @@ impl Sketches {
         let Some(n) = self.editor.question.opened else {
             return;
         };
-        if let Some(link) =
-            ducklink::mint(&self.session.chain, quickchat::PROGRAM, &[&n.to_string()])
-        {
+        if let Some(link) = ducklink::mint(
+            &self.session.chain,
+            quickchat_contract::PROGRAM,
+            &[&n.to_string()],
+        ) {
             cx.host().notify::<LinkWindow>(link);
         }
     }
@@ -243,7 +245,7 @@ fn request(
     link: &str,
     since: u64,
     selected: &Selection,
-    guards: &[sketch::Guard],
+    guards: &[sketch_contract::Guard],
 ) -> String {
     let guards: Vec<String> = guards.iter().map(guard_json).collect();
     let guards = guards.join(",");
@@ -263,13 +265,13 @@ fn request(
     )
 }
 
-fn guard_json(guard: &sketch::Guard) -> String {
+fn guard_json(guard: &sketch_contract::Guard) -> String {
     let fields: Vec<String> = guard.fields.iter().map(field_json).collect();
     let fields = fields.join(",");
     let (object, since) = (guard.object, guard.since);
     format!("{{\"object\":{object},\"since\":{since},\"fields\":[{fields}]}}")
 }
 
-fn field_json(field: &sketch::Field) -> String {
+fn field_json(field: &sketch_contract::Field) -> String {
     format!("\"{field:?}\"").to_lowercase()
 }

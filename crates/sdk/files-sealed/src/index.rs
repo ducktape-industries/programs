@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use error::Error;
-use files::{BlobId, Node};
+use files_contract::{BlobId, Node};
 use mls_view::mls_keys::Keys;
 
 use crate::{FilesHost, Held, Named, Opened, SEGMENT, fault};

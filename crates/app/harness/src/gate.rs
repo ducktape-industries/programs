@@ -33,7 +33,7 @@ pub(crate) fn sent_by_agent(ctx: &QueryCtx, agent: AccountNumber) -> bool {
 
 pub(crate) fn from_its_program(
     ctx: &QueryCtx,
-    resource: &::conversations::Resource,
+    resource: &::conversations_contract::Resource,
 ) -> Result<bool, Error> {
     ctx.sent_by_program(&resource.program)
 }
@@ -82,13 +82,13 @@ fn unclaimed(
     }
 }
 
-pub(crate) fn set_owners(ctx: &ExecCtx, group: ownership::GroupId) -> Result<(), Error> {
+pub(crate) fn set_owners(ctx: &ExecCtx, group: ownership_contract::GroupId) -> Result<(), Error> {
     crate::network_context::by_the_vote_or_the_names_holder(ctx, "names the owners group")?;
     let guardian = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let asked = ownership::Query::Group { id: group };
-    match ctx.query::<ownership::Query, ownership::Reply>(&guardian, &asked)? {
-        ownership::Reply::Group(Some(_)) => {}
-        ownership::Reply::Group(None) => {
+    let asked = ownership_contract::Query::Group { id: group };
+    match ctx.query::<ownership_contract::Query, ownership_contract::Reply>(&guardian, &asked)? {
+        ownership_contract::Reply::Group(Some(_)) => {}
+        ownership_contract::Reply::Group(None) => {
             return Err(not_found(format!("ownership has no group {group}")));
         }
         other => return Err(unexpected_reply(&guardian, "Group", &other)),
@@ -97,7 +97,7 @@ pub(crate) fn set_owners(ctx: &ExecCtx, group: ownership::GroupId) -> Result<(),
     Ok(())
 }
 
-pub(crate) fn owners(ctx: &QueryCtx) -> Result<Option<ownership::GroupId>, Error> {
+pub(crate) fn owners(ctx: &QueryCtx) -> Result<Option<ownership_contract::GroupId>, Error> {
     OWNERS.get(ctx)
 }
 
@@ -165,15 +165,17 @@ fn admits_to(
 
 fn policy_admits(
     ctx: &QueryCtx,
-    policy: ::ownership::PolicyId,
+    policy: ::ownership_contract::PolicyId,
     account: AccountNumber,
     agent: AccountNumber,
 ) -> Result<(), Error> {
     let ownership = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let asked = ::ownership::Query::Admits { policy, account };
-    match ctx.query::<::ownership::Query, ::ownership::Reply>(&ownership, &asked)? {
-        ::ownership::Reply::Admits(true) => Ok(()),
-        ::ownership::Reply::Admits(false) => Err(unauthorized(format!(
+    let asked = ::ownership_contract::Query::Admits { policy, account };
+    match ctx
+        .query::<::ownership_contract::Query, ::ownership_contract::Reply>(&ownership, &asked)?
+    {
+        ::ownership_contract::Reply::Admits(true) => Ok(()),
+        ::ownership_contract::Reply::Admits(false) => Err(unauthorized(format!(
             "account {account} may not bind agent {agent}'s conversations: policy {policy}, which its manager claimed them under, does not admit it"
         ))),
         other => Err(unexpected_reply(&ownership, "Admits", &other)),
@@ -183,17 +185,19 @@ fn policy_admits(
 fn claimed_under(
     ctx: &QueryCtx,
     agent: AccountNumber,
-) -> Result<Option<::ownership::PolicyId>, Error> {
+) -> Result<Option<::ownership_contract::PolicyId>, Error> {
     if !CONVERSATIONS.has(ctx, &agent) {
         return Ok(None);
     }
     let ownership = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let asked = ::ownership::Query::Record {
+    let asked = ::ownership_contract::Query::Record {
         program: ctx.env().program.clone(),
         key: CONVERSATIONS.key(&agent),
     };
-    match ctx.query::<::ownership::Query, ::ownership::Reply>(&ownership, &asked)? {
-        ::ownership::Reply::Record(record) => Ok(record.map(|record| record.policy)),
+    match ctx
+        .query::<::ownership_contract::Query, ::ownership_contract::Reply>(&ownership, &asked)?
+    {
+        ::ownership_contract::Reply::Record(record) => Ok(record.map(|record| record.policy)),
         other => Err(unexpected_reply(&ownership, "Record", &other)),
     }
 }
@@ -204,14 +208,14 @@ fn judged(
     account: AccountNumber,
     key: String,
 ) -> Result<(), Error> {
-    let asked = access::Query::Judge {
+    let asked = access_contract::Query::Judge {
         program: ctx.env().program.clone(),
         actor: vec![Party::Account(account)],
         needs: vec![Need::write(key)],
     };
-    match ctx.query::<access::Query, access::Reply>(access, &asked)? {
-        access::Reply::Judged(None) => Ok(()),
-        access::Reply::Judged(Some(refusal)) => Err(unauthorized(refusal)),
+    match ctx.query::<access_contract::Query, access_contract::Reply>(access, &asked)? {
+        access_contract::Reply::Judged(None) => Ok(()),
+        access_contract::Reply::Judged(Some(refusal)) => Err(unauthorized(refusal)),
         other => Err(unexpected_reply(access, "Judged", &other)),
     }
 }
@@ -351,7 +355,7 @@ fn of_the_owners(
     };
     match kind(ctx, agent)? {
         Some(Kind::Program { .. }) => {
-            ownership::acts_for(ctx, &ownership::Party::Group(group), account)
+            ownership_contract::acts_for(ctx, &ownership_contract::Party::Group(group), account)
         }
         _ => Ok(false),
     }

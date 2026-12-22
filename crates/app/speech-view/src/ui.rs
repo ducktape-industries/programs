@@ -7,7 +7,7 @@ use view::{Div, FontWeight, Input, Stateful};
 
 use crate::talk::{Moment, Row, Step};
 use crate::{Language, Stage, Voice, clock, dollars, other_of};
-use speech::words::Line;
+use speech_contract::words::Line;
 
 const WORKING_LINES: view::Rems = view::design::rem(36.);
 
@@ -337,20 +337,20 @@ impl Voice {
         let running = activity.tools.items.iter().find(|tool| {
             matches!(
                 tool.state,
-                harness::CallState::Showing
-                    | harness::CallState::Relaying
-                    | harness::CallState::Writing
+                harness_contract::CallState::Showing
+                    | harness_contract::CallState::Relaying
+                    | harness_contract::CallState::Writing
             )
         });
         let detail: AnyElement = match (&activity.state, running) {
-            (harness::ActivityState::Answering, _) => div()
+            (harness_contract::ActivityState::Answering, _) => div()
                 .max_h(WORKING_LINES)
                 .overflow_hidden()
                 .child(format!("writing: {}", activity.text))
                 .into_any_element(),
             (_, Some(tool)) => design::mono(tool.name.clone()).into_any_element(),
-            (harness::ActivityState::Retrying, None) => doing("retrying", theme),
-            (harness::ActivityState::Waiting, None) => doing("waiting", theme),
+            (harness_contract::ActivityState::Retrying, None) => doing("retrying", theme),
+            (harness_contract::ActivityState::Waiting, None) => doing("waiting", theme),
             _ => doing("thinking", theme),
         };
         let body = div()

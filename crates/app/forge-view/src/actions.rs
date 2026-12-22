@@ -11,8 +11,8 @@ use crate::api::SubmitForge;
 use crate::select::Writer;
 use crate::state::{Answer, ChangeForm, Forge, Pending, Progress, change_key};
 use crate::words;
-use forge::{Mergeability, Op, Principal, Revision, Settings, valid_repo_name};
-use identity::{Ownership, Party};
+use forge_contract::{Mergeability, Op, Principal, Revision, Settings, valid_repo_name};
+use identity_contract::{Ownership, Party};
 use policy_view::link;
 
 fn with_writer(list: &Ownership, party: Party) -> Option<Ownership> {
@@ -160,7 +160,7 @@ impl Forge {
         };
         let name = form.name.text().trim().to_owned();
         if !valid_repo_name(&name) {
-            form.error = forge::REPO_NAME_RULE.to_owned();
+            form.error = forge_contract::REPO_NAME_RULE.to_owned();
             cx.notify();
             return;
         }
@@ -324,7 +324,7 @@ impl Forge {
         let Some((change, source, target, _)) = self.change() else {
             return Some(MergeBlock::Loading);
         };
-        if change.state != forge::ChangeState::Open {
+        if change.state != forge_contract::ChangeState::Open {
             return Some(MergeBlock::NotOpen);
         }
         if source.is_none() || target.is_none() {
@@ -457,8 +457,8 @@ impl Forge {
     fn set_writers(&mut self, list: Ownership, label: &str, cx: &mut Context<Self>) {
         let repo = self.repo_name();
         let item = policy_view::Item {
-            program: forge::PROGRAM.to_owned(),
-            key: forge::tables::CUSTODY.key(&repo),
+            program: forge_contract::PROGRAM.to_owned(),
+            key: forge_contract::tables::CUSTODY.key(&repo),
             label: format!("{repo} writers"),
         };
         let owner = self.repo_owner_on_record();
@@ -466,8 +466,8 @@ impl Forge {
         let id = self.issue("settings".into(), label, cx);
         let host = cx.host();
         let work = async move {
-            let key = forge::repo_key(&repo);
-            let mut steps: Vec<_> = link::access_step(&host, forge::PROGRAM, &key, &write)
+            let key = forge_contract::repo_key(&repo);
+            let mut steps: Vec<_> = link::access_step(&host, forge_contract::PROGRAM, &key, &write)
                 .await?
                 .into_iter()
                 .collect();
@@ -516,12 +516,14 @@ impl Forge {
         let sent = text.clone();
         let post = async move {
             let message_id = host.ask::<HostId>("message".into()).await?;
-            host.ask::<Submit<::conversations::Conversations>>(conversations::Op::Post {
-                at,
-                message_id,
-                blocks: conversations::parse_message(&text),
-                in_timeline: false,
-            })
+            host.ask::<Submit<::conversations_contract::Contract>>(
+                conversations_contract::Op::Post {
+                    at,
+                    message_id,
+                    blocks: conversations_contract::parse_message(&text),
+                    in_timeline: false,
+                },
+            )
             .await
         };
         cx.land(post, move |forge, answer, cx| {

@@ -10,10 +10,13 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 abi.workspace = true
-arena = { path = "../arena" }
+arena-contract = { path = "../arena/contract" }
 serde.workspace = true
 view = { path = "../../sdk/view" }
 
 [package.metadata.ducktape]
 ships = true
 rides = "arena"
+
+[dev-dependencies]
+arena = { path = "../arena" }

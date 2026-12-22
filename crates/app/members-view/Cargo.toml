@@ -14,17 +14,15 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 program = { path = "../../sdk/program" }
 view = { path = "../../sdk/view" }
-identity = { path = "../../system/identity" }
-activity = { path = "../activity" }
-valset = { path = "../../system/valset" }
-programs = { path = "../../system/programs" }
-# the policies an account or a group owns, a group and its members
-ownership = { path = "../../system/ownership" }
+identity-contract = { path = "../../system/identity/contract" }
+activity-contract = { path = "../activity/contract" }
+valset-contract = { path = "../../system/valset/contract" }
+programs-contract = { path = "../../system/programs/contract" }
+ownership-contract = { path = "../../system/ownership/contract" }
 # one policy's page, alike in every view
 policy-view = { path = "../../sdk/policy-view" }
 serde.workspace = true
-# `dm_channel_id`: the room Open DM opens
-chat = { path = "../chat" }
+chat-contract = { path = "../chat/contract" }
 # mints the `duck://<chain>/chat/<room>` link Open DM opens
 ducklink = { path = "../../sdk/ducklink" }
 # a card's picture, by its blob id
@@ -32,8 +30,14 @@ abi.workspace = true
 
 # Typed fake-host tests use the program contracts.
 [dev-dependencies]
+identity = { path = "../../system/identity" }
+activity = { path = "../activity" }
+valset = { path = "../../system/valset" }
+programs = { path = "../../system/programs" }
+ownership = { path = "../../system/ownership" }
+chat = { path = "../chat" }
 # `examples/live.rs`: the view in the real app over the fake node
-view = { path = "../../sdk/view", features = ["rig"] }
+rig = { path = "../../sdk/rig" }
 abi.workspace = true
 # the screen export's frames
 serde_json.workspace = true

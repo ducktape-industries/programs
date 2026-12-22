@@ -1,6 +1,6 @@
 //! The links this view opens and is opened by: a thread's place shown by its program, the
 //! work-record link `<agent>/<place>`, a conversation by its number, `<agent>/~<conversation>`
-//! (`harness::conversation_of`, what a working mark opens), and `<agent>/<tab>[/<range>]`.
+//! (`harness_contract::conversation_of`, what a working mark opens), and `<agent>/<tab>[/<range>]`.
 use crate::usage::{Span, Tab};
 
 /// What a route handed to this view names: `<agent>[/<place>]`, delivered decoded and
@@ -49,7 +49,7 @@ pub fn work_link(chain: &str, agent: u64, place: &str) -> Option<String> {
     let agent = agent.to_string();
     let mut tail = vec![agent.as_str()];
     tail.extend(place.split('/').filter(|part| !part.is_empty()));
-    ducklink::mint(chain, harness::PROGRAM, &tail)
+    ducklink::mint(chain, harness_contract::PROGRAM, &tail)
 }
 
 #[cfg(test)]

@@ -111,7 +111,7 @@ pub(crate) fn rename(
         GUARDED.put(ctx, &path, &PathGuard { rev: row.rev + 1 });
         ctx.set(GUARDED.key(&landed), abi::encode(&row));
         if let Some(role) = &ownership {
-            let carried = ownership::Op::Moved {
+            let carried = ownership_contract::Op::Moved {
                 from_key: GUARDED.key(&path),
                 to_key: GUARDED.key(&landed),
             };
@@ -124,7 +124,7 @@ pub(crate) fn rename(
 }
 
 pub(crate) fn vacate(ctx: &ExecCtx, paths: Vec<String>) -> Result<(), Error> {
-    if !ownership::by_itself(ctx)? {
+    if !identity_contract::by_itself(ctx)? {
         return Err(unauthorized(
             "files alone vacates the guards a move carried away, in its own message",
         ));

@@ -11,8 +11,8 @@ mod sealed;
 mod searching;
 
 use files::{Change, Content, Op, Ownership, Party};
+use rig::Network;
 use view::methods::{HostRandom, HostSession, Session};
-use view::rig::Network;
 use view::testing::TestAppContext;
 
 use crate::Files;

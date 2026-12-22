@@ -2,7 +2,7 @@
 //! Entry freezes the divider from the centre's first answer, independent of later advances.
 use std::collections::BTreeMap;
 
-use conversations::ReadPosition;
+use conversations_contract::ReadPosition;
 use view::methods::{
     Hosted, Method, NoticeCounts, NotifySeenAll, PartRead, ReadPart, ReadPlace, ReadPlaces,
     ReadStart, StartReadDisplay, TellShown, WatchNoticeCounts, WatchReadParts, WatchReadPlaces,
@@ -44,13 +44,13 @@ fn kept_key(signer: &str) -> String {
 }
 
 fn place_key(room: &str) -> String {
-    conversations::link::path(&chat::address_of_place(room), None).join("/")
+    conversations_contract::link::path(&chat_contract::address_of_place(room), None).join("/")
 }
 
 fn room_of(conversation: &str) -> Option<String> {
     let path: Vec<&str> = conversation.split('/').collect();
-    let (at, _) = conversations::link::of(&path)?;
-    chat::room_of(&at.resource.key()).filter(|_| at.anchor.is_empty())
+    let (at, _) = conversations_contract::link::of(&path)?;
+    chat_contract::room_of(&at.resource.key()).filter(|_| at.anchor.is_empty())
 }
 
 impl Chat {
@@ -70,20 +70,23 @@ impl Chat {
             return;
         }
         let counts =
-            cx.follow::<WatchNoticeCounts>(chat::PROGRAM.into(), |chat, counts, cx| match counts {
-                Ok(counts) => chat.counts_landed(counts, cx),
-                Err(refusal) => cx.log_refused("how many notices each room holds unread", &refusal),
+            cx.follow::<WatchNoticeCounts>(chat_contract::PROGRAM.into(), |chat, counts, cx| {
+                match counts {
+                    Ok(counts) => chat.counts_landed(counts, cx),
+                    Err(refusal) => {
+                        cx.log_refused("how many notices each room holds unread", &refusal)
+                    }
+                }
             });
         self.reads.places.counting = Some(counts);
         if !scoped {
             let follow =
-                cx.follow::<WatchReadPlaces>(
-                    chat::PROGRAM.into(),
-                    |chat, places, cx| match places {
+                cx.follow::<WatchReadPlaces>(chat_contract::PROGRAM.into(), |chat, places, cx| {
+                    match places {
                         Ok(places) => chat.places_landed(places, cx),
                         Err(refusal) => cx.log_refused("where each room was read", &refusal),
-                    },
-                );
+                    }
+                });
             self.reads.places.following = Some(follow);
         }
         self.reads.places.carrying = Some(self.carry_reads(cx));

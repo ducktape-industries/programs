@@ -2,7 +2,6 @@
 //! wire types to `commit.rs`, which writes, and `queries.rs`, which reads. Who writes a
 //! path is the policy of its nearest guard at or above it (`guards.rs`), else anyone.
 mod adopt;
-pub mod client;
 mod commit;
 mod cursor;
 mod extensions;
@@ -24,7 +23,6 @@ mod tree;
 mod watchers;
 mod workspace;
 
-pub use ::program::{AccountNumber, BlobId, Ownership, Party, Principal, code};
 pub use files_contract::*;
 pub use program::Files;
 

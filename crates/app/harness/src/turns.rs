@@ -297,25 +297,30 @@ pub(crate) fn serves(ctx: &QueryCtx, service: &str) -> Result<bool, Error> {
     if ready(ctx, service)? > 0 {
         return Ok(true);
     }
-    let asked = model::Query::Availability {
+    let asked = model_contract::Query::Availability {
         provider: service.into(),
-        usage: model::UsageCheck::Known,
+        usage: model_contract::UsageCheck::Known,
     };
-    match ctx.query(model::PROGRAM, &asked)? {
-        model::Reply::Availability(status) => {
-            Ok(matches!(status, model::Availability::Waiting { .. }))
-        }
-        other => Err(unexpected_reply(model::PROGRAM, "Availability", &other)),
+    match ctx.query(model_contract::PROGRAM, &asked)? {
+        model_contract::Reply::Availability(status) => Ok(matches!(
+            status,
+            model_contract::Availability::Waiting { .. }
+        )),
+        other => Err(unexpected_reply(
+            model_contract::PROGRAM,
+            "Availability",
+            &other,
+        )),
     }
 }
 
 pub(crate) fn ready(ctx: &QueryCtx, service: &str) -> Result<u64, Error> {
-    let asked = model::Query::Ready {
+    let asked = model_contract::Query::Ready {
         provider: service.into(),
     };
-    match ctx.query(model::PROGRAM, &asked)? {
-        model::Reply::Ready(ready) => Ok(ready),
-        other => Err(unexpected_reply(model::PROGRAM, "Ready", &other)),
+    match ctx.query(model_contract::PROGRAM, &asked)? {
+        model_contract::Reply::Ready(ready) => Ok(ready),
+        other => Err(unexpected_reply(model_contract::PROGRAM, "Ready", &other)),
     }
 }
 
@@ -324,9 +329,9 @@ async fn request(
     asked: &Asked,
     head: http::Head,
     body: Vec<BlobId>,
-    delivery: model::Delivery,
+    delivery: model_contract::Delivery,
 ) -> Result<Vec<u8>, Error> {
-    let op = model::Op::Request {
+    let op = model_contract::Op::Request {
         provider: asked.service.clone(),
         prefer: None,
         head,
@@ -334,7 +339,8 @@ async fn request(
         delivery,
         wait: None,
     };
-    ctx.call_raw(model::PROGRAM, abi::encode(&op)).await
+    ctx.call_raw(model_contract::PROGRAM, abi::encode(&op))
+        .await
 }
 
 async fn call_model(
@@ -342,7 +348,7 @@ async fn call_model(
     asked: &Asked,
     head: http::Head,
     parts: Vec<BlobId>,
-    delivery: model::Delivery,
+    delivery: model_contract::Delivery,
     purpose: Option<&str>,
 ) -> Result<http::Response, Failure> {
     let prompted = !parts.is_empty();
@@ -1544,7 +1550,7 @@ async fn learn(ctx: &Ctx, id: u64, asked: Asked, model: Reach) -> Result<(), Err
         &asked,
         head,
         Vec::new(),
-        model::Delivery::Whole,
+        model_contract::Delivery::Whole,
         Some("metadata"),
     )
     .await;
@@ -1598,7 +1604,7 @@ async fn compact(
 ) -> Result<(), Error> {
     crate::usage::model_started(ctx, id, "summary")?;
     let head = wire::summary_head(asked.wire);
-    let delivery = model::Delivery::Events {
+    let delivery = model_contract::Delivery::Events {
         deliver: streamed_as(id),
     };
     let answer = call_model(ctx, &asked, head, parts, delivery, Some("summary")).await;
@@ -1651,7 +1657,7 @@ async fn compacted(
             let terminal = failure
                 .cause
                 .as_ref()
-                .is_some_and(|error| error.code == model::CUT);
+                .is_some_and(|error| error.code == model_contract::CUT);
             match terminal {
                 true => crate::summaries::failed(ctx, &mut thread, failure.text)?,
                 false => again = failed(ctx, &mut thread, failure)?,
@@ -1707,7 +1713,7 @@ async fn ask(
 ) -> Result<Calls, Error> {
     crate::usage::model_started(ctx, id, "")?;
     let head = wire::turn_head(asked.wire);
-    let delivery = model::Delivery::Batches {
+    let delivery = model_contract::Delivery::Batches {
         deliver: crate::streamed_batch_as(id),
     };
     let answer = call_model(ctx, &asked, head, parts, delivery, Some("")).await;

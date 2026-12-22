@@ -13,7 +13,7 @@ impl Text {
     pub(crate) fn key(self) -> &'static str {
         match self {
             Self::Description => "description",
-            Self::Instructions => chat::RULES,
+            Self::Instructions => chat_contract::RULES,
         }
     }
     pub(crate) fn draft(self, details: &crate::Details) -> &TextField {
@@ -53,11 +53,11 @@ impl Chat {
         let channel_id = self.room_id();
         let key = text.key().to_owned();
         let op = match clear {
-            true => chat::Op::RemoveChannelMeta {
+            true => chat_contract::Op::RemoveChannelMeta {
                 channel_id: channel_id.clone(),
                 key,
             },
-            false => chat::Op::SetChannelMeta {
+            false => chat_contract::Op::SetChannelMeta {
                 channel_id: channel_id.clone(),
                 key,
                 value,
@@ -68,7 +68,7 @@ impl Chat {
         };
         details.metadata_pending = true;
         self.notice.clear();
-        let submit = cx.host().ask::<Submit<chat::Chat>>(op);
+        let submit = cx.host().ask::<Submit<chat_contract::Contract>>(op);
         cx.land(submit, move |chat, result, cx| {
             let same_room = chat.room_id() == channel_id;
             if let Some(details) = chat.details.as_mut().filter(|_| same_room) {

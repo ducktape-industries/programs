@@ -1,9 +1,9 @@
 //! Typed reads of the chat program. Every list takes a `PageRequest` and answers a
 //! `PageResponse`; `next` is the cursor of the page after it.
-use chat::{LinkId, MemberRow, PageRequest, Principal, ask};
-use conversations::MsgRow;
-use conversations::view::{Accounts, Names};
-use identity::Ownership;
+use chat_contract::{LinkId, MemberRow, PageRequest, Principal, ask};
+use conversations_contract::MsgRow;
+use conversations_contract::view::{Accounts, Names};
+use identity_contract::Ownership;
 use std::collections::{BTreeMap, BTreeSet};
 use view::prelude::*;
 
@@ -22,16 +22,17 @@ fn every(after: Option<Vec<u8>>) -> PageRequest {
     }
 }
 
-pub(crate) async fn stored(host: Host) -> Result<conversations::view::Stored, Error> {
+pub(crate) async fn stored(host: Host) -> Result<conversations_contract::view::Stored, Error> {
     let names = host
-        .query_all(|after| conversations::ask::Renamed { page: every(after) })
+        .query_all(|after| conversations_contract::ask::Renamed { page: every(after) })
         .await?;
-    Ok(conversations::view::Stored::of(names))
+    Ok(conversations_contract::view::Stored::of(names))
 }
 
 pub(crate) async fn roster(host: Host) -> Result<Names, Error> {
     let links = host.clone();
-    ::conversations::view::roster(move |ask| host.query(ask), move |ask| links.query(ask)).await
+    ::conversations_contract::view::roster(move |ask| host.query(ask), move |ask| links.query(ask))
+        .await
 }
 
 pub(crate) async fn accounts(host: Host, held: Option<Accounts>) -> Result<Accounts, Error> {
@@ -45,10 +46,10 @@ pub(crate) async fn accounts(host: Host, held: Option<Accounts>) -> Result<Accou
 }
 
 pub(crate) async fn narrowed(host: Host) -> Result<Vec<(u64, Ownership)>, Error> {
-    host.query_all(|after| identity::ask::Narrowed {
-        page: identity::PageRequest {
+    host.query_all(|after| identity_contract::ask::Narrowed {
+        page: identity_contract::PageRequest {
             after,
-            ..identity::PageRequest::every()
+            ..identity_contract::PageRequest::every()
         },
     })
     .await
@@ -56,11 +57,11 @@ pub(crate) async fn narrowed(host: Host) -> Result<Vec<(u64, Ownership)>, Error>
 
 pub(crate) async fn link_names(
     host: Host,
-    links: std::collections::BTreeSet<::conversations::LinkId>,
-) -> Result<BTreeMap<::conversations::LinkId, String>, Error> {
+    links: std::collections::BTreeSet<::conversations_contract::LinkId>,
+) -> Result<BTreeMap<::conversations_contract::LinkId, String>, Error> {
     let mut named = BTreeMap::new();
     for link in links {
-        if let Some(row) = host.query(crosspond::ask::Link { link }).await? {
+        if let Some(row) = host.query(crosspond_contract::ask::Link { link }).await? {
             named.insert(link, row.name);
         }
     }
@@ -69,7 +70,7 @@ pub(crate) async fn link_names(
 
 /// The posts a linked room sent on: what became of each, the link it went over, new links' names.
 pub(crate) struct Deliveries {
-    pub(crate) told: Vec<(String, chat::PeerDelivery)>,
+    pub(crate) told: Vec<(String, chat_contract::PeerDelivery)>,
     pub(crate) over: Vec<(String, LinkId)>,
     pub(crate) named: BTreeMap<LinkId, String>,
 }
@@ -118,7 +119,7 @@ pub(crate) async fn deliveries(
 
 pub(crate) async fn listening(host: Host, account: u64) -> Result<Vec<String>, Error> {
     let rooms = host
-        .query_all(|after| conversations::ask::Listening {
+        .query_all(|after| conversations_contract::ask::Listening {
             account,
             page: every(after),
         })
@@ -129,7 +130,7 @@ pub(crate) async fn listening(host: Host, account: u64) -> Result<Vec<String>, E
 // The rooms `account` wrote in.
 pub(crate) async fn posted_in(host: Host, account: u64) -> Result<Vec<String>, Error> {
     let rooms = host
-        .query_all(|after| conversations::ask::PostedIn {
+        .query_all(|after| conversations_contract::ask::PostedIn {
             account,
             page: every(after),
         })
@@ -164,19 +165,19 @@ pub(crate) async fn search_hits(
     let found = match text.strip_prefix('#') {
         Some(tag) if !tag.is_empty() => {
             let tag = tag.to_owned();
-            host.query(conversations::ask::TagSearch {
+            host.query(conversations_contract::ask::TagSearch {
                 tag,
                 viewer,
-                resource: (channel_id).as_deref().map(chat::room),
+                resource: (channel_id).as_deref().map(chat_contract::room),
                 page: asked,
             })
             .await?
         }
         _ => {
-            host.query(conversations::ask::TextSearch {
+            host.query(conversations_contract::ask::TextSearch {
                 text,
                 viewer,
-                resource: (channel_id).as_deref().map(chat::room),
+                resource: (channel_id).as_deref().map(chat_contract::room),
                 page: asked,
             })
             .await?
@@ -185,8 +186,8 @@ pub(crate) async fn search_hits(
     Ok((found.items, found.next))
 }
 
-fn rooms_of(resources: Vec<conversations::Resource>) -> Vec<String> {
+fn rooms_of(resources: Vec<conversations_contract::Resource>) -> Vec<String> {
     (resources.iter())
-        .filter_map(|room| chat::room_of(&room.key()))
+        .filter_map(|room| chat_contract::room_of(&room.key()))
         .collect()
 }

@@ -1,21 +1,11 @@
 //! Egress request evidence linked to the model response or tool execution that made it.
 use crate::{PageRequest, PageResponse};
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub(crate) use harness_contract::{REQUESTS, UsageEgress};
+
 use program::{Error, ExecCtx, QueryCtx};
+
 use store::Map;
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct UsageEgress {
-    pub service: String,
-    pub method: String,
-    pub target: String,
-    pub started: u64,
-    pub answered: u64,
-    pub failed: Option<bool>,
-    pub status: Option<u16>,
-}
-
-pub(crate) const REQUESTS: Map<(u64, String, u64), super::UsageKey> = Map::new("usage-egress/");
 pub(crate) const COUNTS: Map<(u64, String), u64> = Map::new("usage-egress-count/");
 
 pub(crate) fn keep(
@@ -133,8 +123,8 @@ pub(crate) fn request(
     if !is_egress {
         return None;
     }
-    match abi::decode::<::egress::Op>(payload).ok()? {
-        ::egress::Op::Request { request, .. } => Some(request),
+    match abi::decode::<::egress_contract::Op>(payload).ok()? {
+        ::egress_contract::Op::Request { request, .. } => Some(request),
         _ => None,
     }
 }

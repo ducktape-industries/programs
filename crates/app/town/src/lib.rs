@@ -1,73 +1,11 @@
 //! Town's empty field: session-local authoritative movement and its shared
 //! program/view types. Chain state only declares the room and player grants.
-
 mod handler;
-pub mod model;
-pub mod replay;
-pub mod wire;
 
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{Error, ExecCtx, Program, QueryCtx};
+pub use town_contract::*;
 
-pub use model::{Facing, Intent, Player, Pose, Position, Vector, sample};
-pub use wire::{decode_intent, decode_player, encode_intent, encode_player, player_key};
-
-pub const PROGRAM: &str = "ducktape-industries/town";
-pub const ROOM: &str = "field";
 pub const COMMIT_EVERY: u64 = 60;
-
-/// Chain operations never accept a player row or a client-selected position.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    program::Described,
-)]
-#[tool_about(
-    "A shared space people walk around in together. Town's empty playable field: declares its live session; authenticated movement runs in the session, not in chain transactions."
-)]
-pub enum Op {
-    #[tool_op(
-        description = "Prepare the fixed Town room's live grants and session declaration. Idempotent; changes no player position."
-    )]
-    Prepare,
-}
-
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    program::Described,
-)]
-pub enum Query {
-    #[tool_query(
-        description = "The fixed Town room and its tick/commit cadence. Player positions are session state, not chain state."
-    )]
-    Room,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Room {
-    pub program: String,
-    pub room: String,
-    pub tick_micros: u64,
-    pub commit_every: u64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Reply {
-    Room(Room),
-}
 
 pub struct Town;
 

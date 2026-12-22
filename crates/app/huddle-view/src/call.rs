@@ -1,9 +1,9 @@
 //! Call membership, private admission and owned asynchronous starts.
 use std::collections::{BTreeMap, BTreeSet};
 
-use huddle::{Listed, Op, Place, Standing};
-use identity::{Identity, Kind as Account, Profile};
-use speech::words::Fragment;
+use huddle_contract::{Listed, Op, Place, Standing};
+use identity_contract::{Contract as Identity, Kind as Account, Profile};
+use speech_contract::words::Fragment;
 use view::live::{Received, subscribe};
 use view::methods::{
     ClipboardWrite, LinkPane, LiveAnnounce, LiveStart, LiveSubscribe, LiveTrack, Submitted,
@@ -246,17 +246,18 @@ impl Huddle {
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
-        let listing = huddle::ask::PublicRooms {
+        let listing = huddle_contract::ask::PublicRooms {
             page: store::PageRequest::default(),
         };
-        let ringing = huddle::ask::Ringing { account: 0 };
-        let knocks = huddle::ask::Knocks {
+        let ringing = huddle_contract::ask::Ringing { account: 0 };
+        let knocks = huddle_contract::ask::Knocks {
             call: String::new(),
         };
-        cx.follow_reads::<huddle::Huddle>(&[&listing, &ringing, &knocks], |view, change, cx| {
-            match change {
+        cx.follow_reads::<huddle_contract::Contract>(
+            &[&listing, &ringing, &knocks],
+            |view, change, cx| match change {
                 Ok(change) => {
-                    let listing = huddle::ask::PublicRooms {
+                    let listing = huddle_contract::ask::PublicRooms {
                         page: store::PageRequest::default(),
                     };
                     let refresh_entry = view.screen == Screen::Entry && touches(&change, &listing);
@@ -267,10 +268,10 @@ impl Huddle {
                     let Some(account) = view.session.account else {
                         return;
                     };
-                    let knocks_at = |id: &str| huddle::ask::Knocks {
+                    let knocks_at = |id: &str| huddle_contract::ask::Knocks {
                         call: id.to_owned(),
                     };
-                    let ringing = huddle::ask::Ringing { account };
+                    let ringing = huddle_contract::ask::Ringing { account };
                     if touches(&change, &ringing) {
                         view.read_calls(cx);
                     }
@@ -286,8 +287,8 @@ impl Huddle {
                     }
                 }
                 Err(refusal) => cx.log_refused("huddle's blocks", &refusal),
-            }
-        })
+            },
+        )
         .detach();
         cx.follow::<HostRoute>((), |_, route, cx| match route {
             Ok(route) => {
@@ -348,7 +349,9 @@ impl Huddle {
             return;
         };
         self.arriving = Some(id.clone());
-        let asked = cx.host().query(huddle::ask::Call { id: id.clone() });
+        let asked = cx
+            .host()
+            .query(huddle_contract::ask::Call { id: id.clone() });
         cx.land(asked, move |view, call, cx| {
             // called off, or a later link's arrival is the one on its way
             if view.arriving.as_deref() != Some(id.as_str()) {
@@ -373,7 +376,7 @@ impl Huddle {
     fn arrive_known(
         &mut self,
         id: String,
-        call: huddle::Call,
+        call: huddle_contract::Call,
         me: u64,
         touch: bool,
         cx: &mut Context<Self>,
@@ -383,9 +386,11 @@ impl Huddle {
         let asked = id.clone();
         let open = async move {
             let public = host
-                .query(huddle::ask::PublicRoom { id: asked.clone() })
+                .query(huddle_contract::ask::PublicRoom { id: asked.clone() })
                 .await?;
-            let held = host.query(huddle::ask::HeldAt { call: asked }).await?;
+            let held = host
+                .query(huddle_contract::ask::HeldAt { call: asked })
+                .await?;
             Ok::<_, Error>((public.is_some(), held.is_some()))
         };
         cx.land(open, move |view, open, cx| {
@@ -426,7 +431,7 @@ impl Huddle {
         if self.session.account.is_none() {
             return;
         }
-        let asked = cx.host().query(huddle::ask::InPlace {
+        let asked = cx.host().query(huddle_contract::ask::InPlace {
             place: place.clone(),
         });
         cx.land(asked, move |view, placed, cx| match placed {
@@ -445,18 +450,20 @@ impl Huddle {
             return;
         };
         let place = Place {
-            channel: chat::dm_channel_id(me, account),
+            channel: chat_contract::dm_channel_id(me, account),
             thread: None,
         };
-        let op = chat::Op::CreateDmChannel {
+        let op = chat_contract::Op::CreateDmChannel {
             counterpart: account,
             name: self.name(account),
         };
         let host = cx.host();
         let asked = place.clone();
         let opened = async move {
-            let opened = host.ask::<Submit<chat::Chat>>(op).await;
-            let placed = host.query(huddle::ask::InPlace { place: asked }).await;
+            let opened = host.ask::<Submit<chat_contract::Contract>>(op).await;
+            let placed = host
+                .query(huddle_contract::ask::InPlace { place: asked })
+                .await;
             (opened, placed)
         };
         cx.spawn(async move |view, cx| {
@@ -478,28 +485,33 @@ impl Huddle {
     /// The call's start post at `place`: its link, under the id
     /// `huddle-<call>`, so the room keeps one post and its thread for it.
     fn post_start(&mut self, id: &str, place: Place, cx: &mut Context<Self>) {
-        let Some(link) = ducklink::mint(&self.session.chain_id, huddle::PROGRAM, &["call", id])
-        else {
+        let Some(link) = ducklink::mint(
+            &self.session.chain_id,
+            huddle_contract::PROGRAM,
+            &["call", id],
+        ) else {
             return;
         };
-        let room = chat::room(&place.channel);
+        let room = chat_contract::room(&place.channel);
         let at = match place.thread {
-            Some(root) => conversations::Address::at(
+            Some(root) => conversations_contract::Address::at(
                 room,
-                vec![conversations::Part::new(
-                    conversations::address::MESSAGE,
+                vec![conversations_contract::Part::new(
+                    conversations_contract::address::MESSAGE,
                     &root.to_string(),
                 )],
             ),
-            None => conversations::Address::of(room),
+            None => conversations_contract::Address::of(room),
         };
-        let op = conversations::Op::Post {
+        let op = conversations_contract::Op::Post {
             at,
             message_id: start_post(id),
-            blocks: conversations::parse_message(&link),
+            blocks: conversations_contract::parse_message(&link),
             in_timeline: false,
         };
-        let posted = cx.host().ask::<Submit<conversations::Conversations>>(op);
+        let posted = cx
+            .host()
+            .ask::<Submit<conversations_contract::Contract>>(op);
         cx.land(posted, |view, posted, cx| {
             if let Some(why) = refused(posted) {
                 view.call_failed(&why, cx);
@@ -537,9 +549,9 @@ impl Huddle {
                 return Ok::<_, Error>(place.thread);
             }
             let row = host
-                .query(conversations::ask::MessageById { message_id: asked })
+                .query(conversations_contract::ask::MessageById { message_id: asked })
                 .await?;
-            let room = chat::room(&place.channel).key();
+            let room = chat_contract::room(&place.channel).key();
             Ok(row.filter(|row| row.root_key == room).map(|row| row.seq))
         };
         cx.land(thread, move |view, thread, cx| match thread {
@@ -566,15 +578,16 @@ impl Huddle {
         let mut route = vec!["huddle".to_owned(), id.clone(), channel];
         route.extend(thread.map(|thread| thread.to_string()));
         let route: Vec<&str> = route.iter().map(String::as_str).collect();
-        let Some(link) = ducklink::mint(&self.session.chain_id, speech::PROGRAM, &route) else {
+        let Some(link) = ducklink::mint(&self.session.chain_id, speech_contract::PROGRAM, &route)
+        else {
             return;
         };
         let lend = VoiceLend {
             room: id.clone(),
-            track: huddle::voice_track(me),
-            to: speech::PROGRAM.to_owned(),
-            hears: vec![huddle::MICROPHONES.to_owned()],
-            tracks: vec![huddle::words_track(me)],
+            track: huddle_contract::voice_track(me),
+            to: speech_contract::PROGRAM.to_owned(),
+            hears: vec![huddle_contract::MICROPHONES.to_owned()],
+            tracks: vec![huddle_contract::words_track(me)],
         };
         let lent = id.clone();
         let task = cx
@@ -655,7 +668,7 @@ impl Huddle {
         let id = door.id.clone();
         let knocked = cx
             .host()
-            .ask::<Submit<huddle::Huddle>>(Op::Knock { call: id.clone() });
+            .ask::<Submit<huddle_contract::Contract>>(Op::Knock { call: id.clone() });
         cx.land(knocked, move |view, knocked, cx| {
             let Some(why) = refused(knocked) else { return };
             if let Some(door) = view.door.as_mut().filter(|door| door.id == id) {
@@ -690,8 +703,12 @@ impl Huddle {
         let host = cx.host();
         let read = id.clone();
         let asked = async move {
-            let call = host.query(huddle::ask::Call { id: read.clone() }).await?;
-            let knocks = host.query(huddle::ask::Knocks { call: read }).await?;
+            let call = host
+                .query(huddle_contract::ask::Call { id: read.clone() })
+                .await?;
+            let knocks = host
+                .query(huddle_contract::ask::Knocks { call: read })
+                .await?;
             Ok::<_, Error>((call, knocks))
         };
         cx.spawn(async move |view, cx| {
@@ -706,7 +723,7 @@ impl Huddle {
                     Err(refusal) => return view.call_failed(&refusal.message, cx),
                 };
                 match call {
-                    None | Some(huddle::Call { ended: Some(_), .. }) => {
+                    None | Some(huddle_contract::Call { ended: Some(_), .. }) => {
                         view.door = None;
                         view.say(words::CALL_ENDED.into());
                     }
@@ -801,7 +818,7 @@ impl Huddle {
         cx.reread_then(
             self,
             |view| &mut view.ringing,
-            |_, cx| cx.host().query(huddle::ask::Ringing { account }),
+            |_, cx| cx.host().query(huddle_contract::ask::Ringing { account }),
             Self::read_calls,
             Self::ringing_landed,
         );
@@ -848,7 +865,9 @@ impl Huddle {
     pub(crate) fn read_knocks(&mut self, cx: &mut Context<Self>) {
         let Some(call) = &self.call else { return };
         let id = call.id.clone();
-        let knocks = cx.host().query(huddle::ask::Knocks { call: id.clone() });
+        let knocks = cx
+            .host()
+            .query(huddle_contract::ask::Knocks { call: id.clone() });
         cx.land(knocks, move |view, knocks, cx| {
             let waiting: Vec<u64> = match knocks {
                 Ok(Some(knocks)) => knocks
@@ -911,7 +930,11 @@ impl Huddle {
     /// The link to the call the room is in, as a ring's notice carries it.
     pub(crate) fn call_link(&self) -> Option<String> {
         let call = self.call.as_ref()?;
-        ducklink::mint(&self.session.chain_id, huddle::PROGRAM, &["call", &call.id])
+        ducklink::mint(
+            &self.session.chain_id,
+            huddle_contract::PROGRAM,
+            &["call", &call.id],
+        )
     }
 
     /// Whether Copy link still says the link was copied.
@@ -937,9 +960,9 @@ impl Huddle {
             self.names.insert(account, words::account(account));
             let profile = cx
                 .host()
-                .ask::<Query<Identity>>(::identity::Query::Profile { number: account });
+                .ask::<Query<Identity>>(::identity_contract::Query::Profile { number: account });
             cx.land(profile, move |view, profile, cx| {
-                if let Ok(::identity::Reply::Profile(Some(profile))) = profile {
+                if let Ok(::identity_contract::Reply::Profile(Some(profile))) = profile {
                     view.names.insert(account, profile.name);
                     cx.notify();
                 }
@@ -958,7 +981,7 @@ impl Huddle {
             let mut after = None;
             loop {
                 let (profiles, next) = host
-                    .query(::identity::ask::Profiles { after, limit: 100 })
+                    .query(::identity_contract::ask::Profiles { after, limit: 100 })
                     .await?;
                 people.extend(
                     profiles
@@ -1063,7 +1086,7 @@ impl Huddle {
                 invited,
             },
         };
-        let started = cx.host().ask::<Submit<huddle::Huddle>>(op);
+        let started = cx.host().ask::<Submit<huddle_contract::Contract>>(op);
         cx.land(started, move |view, started, cx| {
             view.start_finished(request, id, started, cx);
         })
@@ -1201,7 +1224,9 @@ impl Huddle {
     }
 
     fn read_place(&mut self, id: String, cx: &mut Context<Self>) {
-        let held = cx.host().query(huddle::ask::HeldAt { call: id.clone() });
+        let held = cx
+            .host()
+            .query(huddle_contract::ask::HeldAt { call: id.clone() });
         cx.land(held, move |view, held, cx| {
             let Some(call) = view.call.as_mut().filter(|call| call.id == id) else {
                 return;
@@ -1269,7 +1294,7 @@ impl Huddle {
         let id = call.id.clone();
         let joined = cx
             .host()
-            .ask::<Submit<huddle::Huddle>>(Op::Join { call: id.clone() });
+            .ask::<Submit<huddle_contract::Contract>>(Op::Join { call: id.clone() });
         cx.land(joined, move |view, joined, cx| {
             let Some(why) = refused(joined) else { return };
             let Some(call) = view.call.as_mut().filter(|call| call.id == id) else {
@@ -1291,7 +1316,7 @@ impl Huddle {
         if Some(who) == me {
             return;
         }
-        if announce.name == huddle::microphone_track(who) {
+        if announce.name == huddle_contract::microphone_track(who) {
             match announce.up {
                 true => {
                     let camera = call.cameras.contains(&who);
@@ -1308,7 +1333,7 @@ impl Huddle {
             let count = call.count();
             cx.host().notify::<HostTitle>(words::in_the_room(count));
             self.ask_names(vec![who], cx);
-        } else if announce.name == huddle::camera_track(who) {
+        } else if announce.name == huddle_contract::camera_track(who) {
             match announce.up {
                 true => call.cameras.insert(who),
                 false => call.cameras.remove(&who),
@@ -1318,22 +1343,22 @@ impl Huddle {
                 person.picture = MediaState::default();
                 person.clock(self.ticks, announce.up);
             }
-        } else if announce.name == huddle::screen_track(who) {
+        } else if announce.name == huddle_contract::screen_track(who) {
             match announce.up {
                 true => call.screens.insert(who),
                 false => call.screens.remove(&who),
             };
-        } else if announce.name == huddle::sound_track(who) {
+        } else if announce.name == huddle_contract::sound_track(who) {
             match announce.up {
                 true => call.sounds.insert(who),
                 false => call.sounds.remove(&who),
             };
-        } else if announce.name == huddle::voice_track(who) {
+        } else if announce.name == huddle_contract::voice_track(who) {
             match announce.up {
                 true => call.voices.insert(who, self.ticks),
                 false => call.voices.remove(&who),
             };
-        } else if announce.name == huddle::words_track(who) {
+        } else if announce.name == huddle_contract::words_track(who) {
             match announce.up {
                 true => {
                     let id = call.id.clone();
@@ -1479,7 +1504,7 @@ impl Huddle {
 
     /// Sends `op`; a refusal is said in the room.
     fn send(&mut self, op: Op, cx: &mut Context<Self>) {
-        let sent = cx.host().ask::<Submit<huddle::Huddle>>(op);
+        let sent = cx.host().ask::<Submit<huddle_contract::Contract>>(op);
         cx.land(sent, |view, sent, cx| {
             if let Some(why) = refused(sent) {
                 view.call_failed(&why, cx);
@@ -1494,7 +1519,7 @@ impl Huddle {
 fn touches<Q: ::program::Reads>(change: &Option<view::methods::Change>, query: &Q) -> bool {
     change
         .as_ref()
-        .is_none_or(|change| change.touches::<huddle::Huddle, _>(query))
+        .is_none_or(|change| change.touches::<huddle_contract::Contract, _>(query))
 }
 
 fn start_post(call: &str) -> String {

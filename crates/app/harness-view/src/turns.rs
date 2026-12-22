@@ -1,6 +1,6 @@
 //! The phone Usage screen's newest turns: the turns among the open conversation's last page of
 //! frames, read while the screen shows and again after each turn it takes.
-use harness::{Body, Frame};
+use harness_contract::{Body, Frame};
 use view::prelude::*;
 
 use crate::{Agents, Screen};

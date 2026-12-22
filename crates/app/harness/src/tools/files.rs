@@ -10,7 +10,7 @@ pub(crate) use edit::Edit;
 use std::collections::BTreeMap;
 
 use ::program::{BlobId, Error, ExecCtx, HashKind, QueryCtx, invalid};
-use files::{Change, Content, EntryInfo, Node, Ownership, Party, Query, Reply};
+use files_contract::{Change, Content, EntryInfo, Node, Ownership, Party, Query, Reply};
 use identity_contract::AccountNumber;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -20,15 +20,15 @@ use super::{
     LISTED, ReadTool, Run, Seat, Tool, blob, cursor_schema, lines, next, object, page, principal,
     unexpected,
 };
-pub(crate) use files::client::{named_snapshot, snapshot};
+pub(crate) use files_contract::client::{named_snapshot, snapshot};
 
 pub(crate) fn resolved(
     ctx: &QueryCtx,
     agent: AccountNumber,
     at: Option<BlobId>,
 ) -> Result<Option<BlobId>, Error> {
-    crate::readers::read(ctx, agent, files::PROGRAM, |ctx| {
-        files::client::resolved(ctx, at)
+    crate::readers::read(ctx, agent, files_contract::PROGRAM, |ctx| {
+        files_contract::client::resolved(ctx, at)
     })
 }
 
@@ -38,8 +38,8 @@ pub(crate) fn stat(
     path: &str,
     at: Option<&BlobId>,
 ) -> Result<Option<EntryInfo>, Error> {
-    crate::readers::read(ctx, agent, files::PROGRAM, |ctx| {
-        files::client::stat(ctx, path, at)
+    crate::readers::read(ctx, agent, files_contract::PROGRAM, |ctx| {
+        files_contract::client::stat(ctx, path, at)
     })
 }
 
@@ -49,8 +49,8 @@ pub(crate) fn read_all(
     path: &str,
     at: Option<&BlobId>,
 ) -> Result<Vec<u8>, Error> {
-    crate::readers::read(ctx, agent, files::PROGRAM, |ctx| {
-        files::client::read_all(ctx, path, at)
+    crate::readers::read(ctx, agent, files_contract::PROGRAM, |ctx| {
+        files_contract::client::read_all(ctx, path, at)
     })
 }
 pub(super) use text_reads::sought::{
@@ -77,7 +77,7 @@ fn limit_schema(what: &str) -> Value {
 }
 
 fn ask(ctx: &QueryCtx, agent: AccountNumber, query: Query) -> Result<Reply, Error> {
-    crate::readers::query(ctx, agent, files::PROGRAM, &query)
+    crate::readers::query(ctx, agent, files_contract::PROGRAM, &query)
 }
 
 fn entry(entry: &EntryInfo) -> Value {
@@ -96,7 +96,7 @@ fn entry(entry: &EntryInfo) -> Value {
     value
 }
 
-fn listing(snapshot: Option<BlobId>, entries: &files::PageResponse<EntryInfo>) -> Value {
+fn listing(snapshot: Option<BlobId>, entries: &files_contract::PageResponse<EntryInfo>) -> Value {
     json!({
         "snapshot": snapshot.as_ref().map(blob),
         "entries": entries.items.iter().map(entry).collect::<Vec<_>>(),
@@ -140,7 +140,7 @@ impl Tool for List {
         };
         match ask(ctx, seat.agent, query)? {
             Reply::Listing { snapshot, entries } => Ok(Run::Done(listing(snapshot, &entries))),
-            other => Err(unexpected(files::PROGRAM, "List", &other)),
+            other => Err(unexpected(files_contract::PROGRAM, "List", &other)),
         }
     }
 }
@@ -309,7 +309,7 @@ impl ReadTool for Find {
         };
         match ask(ctx, seat.agent, query)? {
             Reply::Listing { snapshot, entries } => Ok(listing(snapshot, &entries)),
-            other => Err(unexpected(files::PROGRAM, "Find", &other)),
+            other => Err(unexpected(files_contract::PROGRAM, "Find", &other)),
         }
     }
 }
@@ -470,13 +470,13 @@ fn committing(
 ) -> super::Write {
     let message =
         message.unwrap_or_else(|| format!("harness thread {} call {}", seat.thread, seat.call));
-    let op = files::Op::Commit {
+    let op = files_contract::Op::Commit {
         base,
         message,
         changes,
     };
     super::Write {
-        target: files::PROGRAM.into(),
+        target: files_contract::PROGRAM.into(),
         payload: abi::encode(&op),
         rollback: false,
     }
@@ -484,8 +484,8 @@ fn committing(
 
 fn list_set(ctx: &ExecCtx, path: String, list: Option<WriteList>) -> Option<super::Write> {
     let checker = ::program::access_checker(&ctx.env().roles)?.clone();
-    let set = access::Op::Set {
-        program: files::PROGRAM.into(),
+    let set = access_contract::Op::Set {
+        program: files_contract::PROGRAM.into(),
         key: path,
         list: list.map(Ownership::from),
     };
@@ -496,44 +496,49 @@ fn list_set(ctx: &ExecCtx, path: String, list: Option<WriteList>) -> Option<supe
     })
 }
 
-fn writers(list: &WriteList) -> ownership::Writers {
+fn writers(list: &WriteList) -> ownership_contract::Writers {
     match list {
-        WriteList::Creator => ownership::Writers::Owner,
-        WriteList::Listed { accounts, programs } => ownership::Writers::Listed(
+        WriteList::Creator => ownership_contract::Writers::Owner,
+        WriteList::Listed { accounts, programs } => ownership_contract::Writers::Listed(
             accounts
                 .iter()
-                .map(|number| ownership::Party::Account(*number))
-                .chain(programs.iter().cloned().map(ownership::Party::Program))
+                .map(|number| ownership_contract::Party::Account(*number))
+                .chain(
+                    programs
+                        .iter()
+                        .cloned()
+                        .map(ownership_contract::Party::Program),
+                )
                 .collect(),
         ),
-        WriteList::Anyone => ownership::Writers::Anyone,
+        WriteList::Anyone => ownership_contract::Writers::Anyone,
     }
 }
 
 fn guarded_at(ctx: &ExecCtx, agent: AccountNumber, path: &str) -> Result<bool, Error> {
     match ask(ctx, agent, Query::Guarded { path: path.into() })? {
         Reply::Guarded(nearest) => Ok(nearest.as_deref() == Some(path)),
-        other => Err(unexpected(files::PROGRAM, "Guarded", &other)),
+        other => Err(unexpected(files_contract::PROGRAM, "Guarded", &other)),
     }
 }
 
 fn policy_with(
     ctx: &ExecCtx,
-    owner: &ownership::Party,
-    write: &ownership::Writers,
-) -> Result<Option<ownership::PolicyId>, Error> {
+    owner: &ownership_contract::Party,
+    write: &ownership_contract::Writers,
+) -> Result<Option<ownership_contract::PolicyId>, Error> {
     let role = ctx.env().role(abi::role::OWNERSHIP)?.clone();
     let mut page = PageRequest::every();
     loop {
-        let asked = ownership::Query::Policies {
+        let asked = ownership_contract::Query::Policies {
             owner: owner.clone(),
             page,
         };
         let policies = match ctx.query(role.clone(), &asked)? {
-            ownership::Reply::Policies(policies) => policies,
+            ownership_contract::Reply::Policies(policies) => policies,
             other => return Err(unexpected(&role, "Policies", &other)),
         };
-        let same = |policy: &&ownership::Policy| {
+        let same = |policy: &&ownership_contract::Policy| {
             policy.write == *write && !policy.retired && policy.switched_to.is_none()
         };
         if let Some(policy) = policies.items.iter().find(same) {
@@ -549,7 +554,7 @@ fn policy_with(
     }
 }
 
-fn owned(ctx: &ExecCtx, op: &ownership::Op) -> Result<super::Write, Error> {
+fn owned(ctx: &ExecCtx, op: &ownership_contract::Op) -> Result<super::Write, Error> {
     Ok(super::Write {
         target: ctx.env().role(abi::role::OWNERSHIP)?.clone(),
         payload: abi::encode(op),
@@ -557,10 +562,14 @@ fn owned(ctx: &ExecCtx, op: &ownership::Op) -> Result<super::Write, Error> {
     })
 }
 
-fn relinked(ctx: &ExecCtx, path: &str, policy: ownership::PolicyId) -> Result<super::Write, Error> {
-    let relink = ownership::Op::Relink {
-        program: files::PROGRAM.into(),
-        key: files::guard_key(path),
+fn relinked(
+    ctx: &ExecCtx,
+    path: &str,
+    policy: ownership_contract::PolicyId,
+) -> Result<super::Write, Error> {
+    let relink = ownership_contract::Op::Relink {
+        program: files_contract::PROGRAM.into(),
+        key: files_contract::guard_key(path),
         policy,
     };
     owned(ctx, &relink)
@@ -583,14 +592,14 @@ fn set_list(
     let write = list.as_ref().map(writers);
     let guarded = guarded_at(ctx, agent, &path)?;
     let mut writes: Vec<super::Write> = list_set(ctx, path.clone(), list).into_iter().collect();
-    let files_op = |op: files::Op| super::Write {
-        target: files::PROGRAM.into(),
+    let files_op = |op: files_contract::Op| super::Write {
+        target: files_contract::PROGRAM.into(),
         payload: abi::encode(&op),
         rollback: false,
     };
     let Some(write) = write else {
         if guarded {
-            writes.push(files_op(files::Op::Unguard { path }));
+            writes.push(files_op(files_contract::Op::Unguard { path }));
         }
         if writes.is_empty() {
             return Ok(Run::Done(answer));
@@ -598,20 +607,20 @@ fn set_list(
         return Ok(answered(writes, answer));
     };
     if !guarded {
-        writes.push(files_op(files::Op::Guard { path: path.clone() }));
+        writes.push(files_op(files_contract::Op::Guard { path: path.clone() }));
     }
-    if let Some(policy) = policy_with(ctx, &ownership::Party::Account(agent), &write)? {
+    if let Some(policy) = policy_with(ctx, &ownership_contract::Party::Account(agent), &write)? {
         writes.push(relinked(ctx, &path, policy)?);
         return Ok(answered(writes, answer));
     }
-    let create = ownership::Op::Create {
+    let create = ownership_contract::Op::Create {
         name: path.clone(),
         write,
     };
     writes.push(owned(ctx, &create)?);
     let then = move |ctx: &ExecCtx, output: &[u8]| {
-        let policy =
-            abi::decode::<ownership::PolicyId>(output).map_err(::program::kernel::error_from)?;
+        let policy = abi::decode::<ownership_contract::PolicyId>(output)
+            .map_err(::program::kernel::error_from)?;
         Ok(answered(vec![relinked(ctx, &path, policy)?], answer))
     };
     Ok(Run::Then {
@@ -733,11 +742,11 @@ pub(crate) fn chunked(
     bytes: &[u8],
 ) -> Result<Content, Error> {
     let chunks = bytes
-        .chunks(files::CHUNK_SIZE as usize)
+        .chunks(files_contract::CHUNK_SIZE as usize)
         .enumerate()
         .map(|(index, chunk)| {
             let line = [held_for_the_call, &(index as u64).to_be_bytes()].concat();
-            ctx.blob_put_on(HashKind::Sha256, files::CHUNK, chunk, line)
+            ctx.blob_put_on(HashKind::Sha256, files_contract::CHUNK, chunk, line)
         })
         .collect::<Result<_, _>>()?;
     Ok(Content::Chunks {

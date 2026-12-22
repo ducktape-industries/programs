@@ -1,0 +1,15 @@
+[package]
+name = "hierarchy-contract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+program = { path = "../../../sdk/program" }
+store = { path = "../../../sdk/store" }
+identity-contract = { path = "../../../system/identity/contract" }
+
+[dev-dependencies]
+describe = { path = "../../../sdk/describe" }

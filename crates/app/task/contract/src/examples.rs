@@ -1,0 +1,332 @@
+//! A working value of each task op and query, as `#[tool_op]` and `#[tool_query]` name them:
+//! what an agent edits rather than build one from the schema.
+use crate::{Op, PageRequest, Query, Status};
+use ::program::Principal;
+
+fn first_page() -> PageRequest {
+    PageRequest {
+        after: None,
+        limit: Some(20),
+    }
+}
+
+pub(crate) fn create() -> Op {
+    Op::Create {
+        title: "Inline video playback in chat".into(),
+        owner: Some(21),
+        requester: Some(18),
+        now: "reading files-view's player".into(),
+        links: vec!["duck://example-0a1b2c3d/@ducktape-industries/pages/1795920001".into()],
+    }
+}
+
+pub(crate) fn set_now() -> Op {
+    Op::SetNow {
+        task: 1104,
+        now: "waiting on review of change 1500".into(),
+    }
+}
+
+pub(crate) fn set_status() -> Op {
+    Op::SetStatus {
+        task: 1104,
+        status: Status::Active,
+    }
+}
+
+pub(crate) fn hand() -> Op {
+    Op::Hand {
+        task: 1330,
+        owner: 21,
+        conversation: 4871,
+    }
+}
+
+pub(crate) fn assign() -> Op {
+    Op::Assign {
+        task: 1104,
+        owner: Some(21),
+    }
+}
+
+pub(crate) fn retitle() -> Op {
+    Op::Retitle {
+        task: 1104,
+        title: "Inline video playback in chat and pages".into(),
+    }
+}
+
+pub(crate) fn link() -> Op {
+    Op::Link {
+        task: 1104,
+        link: "duck://example-0a1b2c3d/@ducktape-industries/forge/programs/change/1500".into(),
+    }
+}
+
+pub(crate) fn unlink() -> Op {
+    Op::Unlink {
+        task: 1104,
+        link: "duck://example-0a1b2c3d/@ducktape-industries/forge/programs/change/1500".into(),
+    }
+}
+
+pub(crate) fn open() -> Op {
+    Op::Open {
+        title: "Inline video playback in chat".into(),
+        owner: Some(21),
+        requester: Some(18),
+        now: "reading files-view's player".into(),
+        links: vec!["duck://example-0a1b2c3d/@ducktape-industries/pages/1795920001".into()],
+        brief: "Videos in chat play in place, without opening a file window.".into(),
+    }
+}
+
+pub(crate) fn set_brief() -> Op {
+    Op::SetBrief {
+        task: 1104,
+        brief: "Videos in chat and pages play in place.".into(),
+    }
+}
+
+pub(crate) fn forged() -> Op {
+    Op::Forged(forge_contract::Watched::Merged {
+        repo: "programs".into(),
+        n: 1500,
+        oid: "0123456789abcdef0123456789abcdef01234567".into(),
+        by: Principal::Account(21),
+    })
+}
+
+pub(crate) fn posted() -> Op {
+    Op::Posted(conversations_contract::Posted {
+        resource: conversations_contract::Resource::new(
+            "ducktape-industries/pages",
+            "page",
+            "1795920001",
+        ),
+        seq: 12,
+        message_id: "message-1".into(),
+        author: Principal::Account(18),
+        thread: None,
+        mentions: vec![21],
+        notice: false,
+    })
+}
+
+pub(crate) fn hear() -> Op {
+    Op::Hear { limit: 200 }
+}
+
+pub(crate) fn withdraw_post_notices() -> Op {
+    Op::WithdrawPostNotices { limit: 200 }
+}
+
+pub(crate) fn index() -> Op {
+    Op::Index { limit: 200 }
+}
+
+pub(crate) fn note() -> Op {
+    Op::Note {
+        task: 1104,
+        text: "ada picked mp4 over webm".into(),
+    }
+}
+
+pub(crate) fn task() -> Query {
+    Query::Task { task: 1104 }
+}
+
+pub(crate) fn tasks() -> Query {
+    Query::Tasks {
+        status: Status::Active,
+        page: first_page(),
+    }
+}
+
+pub(crate) fn links() -> Query {
+    Query::Links {
+        task: 1104,
+        page: first_page(),
+    }
+}
+
+pub(crate) fn steps() -> Query {
+    Query::Steps {
+        task: 1104,
+        page: first_page(),
+    }
+}
+
+pub(crate) fn river() -> Query {
+    Query::River { page: first_page() }
+}
+
+pub(crate) fn lines() -> Query {
+    Query::Lines { page: first_page() }
+}
+
+pub(crate) fn link_previews() -> Query {
+    Query::LinkPreviews(::store::labels::LinkPreviews {
+        paths: vec![vec!["1104".into()]],
+        page: first_page(),
+    })
+}
+
+pub(crate) fn link_standings() -> Query {
+    Query::LinkStandings(::store::standings::LinkStandings {
+        paths: vec![vec!["1104".into()]],
+        page: first_page(),
+    })
+}
+
+pub(crate) fn linked() -> Query {
+    Query::Link {
+        tail: vec!["1104".into()],
+    }
+}
+
+pub(crate) fn discussable() -> Query {
+    Query::Discussable {
+        kind: crate::TASK.into(),
+        id: "1104".into(),
+    }
+}
+
+pub(crate) fn hearing() -> Query {
+    Query::Hearing {
+        kind: crate::TASK.into(),
+        id: "1104".into(),
+    }
+}
+
+pub(crate) fn may_post() -> Query {
+    Query::MayPost {
+        kind: crate::TASK.into(),
+        id: "1104".into(),
+        sender: ::program::Principal::Account(15),
+    }
+}
+
+pub(crate) fn label() -> Query {
+    Query::Label {
+        kind: crate::TASK.into(),
+        id: "1104".into(),
+    }
+}
+
+pub(crate) fn involved() -> Query {
+    Query::Involved {
+        account: 21,
+        page: first_page(),
+    }
+}
+
+pub(crate) fn newest_steps() -> Query {
+    Query::NewestSteps {
+        task: 1104,
+        page: first_page(),
+    }
+}
+
+pub(crate) fn brief() -> Query {
+    Query::Brief { task: 1104 }
+}
+
+pub(crate) fn link_stamps() -> Query {
+    Query::LinkStamps {
+        task: 1104,
+        page: first_page(),
+    }
+}
+
+pub(crate) fn participants() -> Query {
+    Query::Participants {
+        task: 1104,
+        page: first_page(),
+    }
+}
+
+pub(crate) fn set_link_kind() -> Op {
+    Op::SetLinkKind {
+        task: 1104,
+        link: "duck://example-0a1b2c3d/@ducktape-industries/pages/1796200001".into(),
+        kind: "Specification".into(),
+    }
+}
+
+pub(crate) fn link_kinds() -> Query {
+    Query::LinkKinds {
+        task: 1104,
+        page: first_page(),
+    }
+}
+
+pub(crate) fn file_by_status() -> Op {
+    Op::FileByStatus { limit: 200 }
+}
+
+pub(crate) fn set_threads() -> Op {
+    Op::SetThreads { on: false }
+}
+
+pub(crate) fn newest_in_status() -> Query {
+    Query::NewestInStatus {
+        status: Status::Active,
+        page: first_page(),
+    }
+}
+
+pub(crate) fn numbered() -> Query {
+    Query::Numbered {
+        tasks: vec![1104, 1105],
+        page: first_page(),
+    }
+}
+
+pub(crate) fn counts() -> Query {
+    Query::Counts
+}
+
+pub(crate) fn kinded_links() -> Query {
+    Query::KindedLinks {
+        task: 1104,
+        page: first_page(),
+    }
+}
+
+pub(crate) fn kinded_links_of() -> Query {
+    Query::KindedLinksOf {
+        task: 1104,
+        links: vec!["duck://example-0a1b2c3d/@ducktape-industries/pages/1799050801".into()],
+        page: first_page(),
+    }
+}
+
+pub(crate) fn register_existing() -> Op {
+    Op::RegisterExisting { list: first_page() }
+}
+
+pub(crate) fn open_under() -> Op {
+    Op::OpenUnder {
+        title: "File a new task under the room it was asked in".into(),
+        owner: Some(21),
+        requester: Some(15),
+        now: "reading task's Open and the workspace's File".into(),
+        links: vec!["duck://example-0a1b2c3d/@ducktape-industries/chat/general/42".into()],
+        brief: "A task made in a work room sits under that room in Workspace.".into(),
+        parent: "@ducktape-industries/chat/channel-18df9127f1a3eef4-1792310773949584".into(),
+    }
+}
+
+pub(crate) fn kept() -> Op {
+    Op::Kept {
+        rest: "1610".into(),
+    }
+}
+
+pub(crate) fn alone() -> Query {
+    Query::Alone {
+        rest: "1610".into(),
+        account: 15,
+    }
+}

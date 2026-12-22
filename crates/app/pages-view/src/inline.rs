@@ -2,7 +2,7 @@
 //! mentions held whole, with the edits typing and the mark buttons make to them.
 use view::wire::{Mark, TextMark, TextRange, TextToken};
 
-pub(crate) use pages::markdown::Names;
+pub(crate) use pages_contract::markdown::Names;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Inline {
@@ -24,7 +24,7 @@ impl Inline {
     }
 
     pub(crate) fn typing_in(&self, at: usize) -> bool {
-        (pages::markdown::bare_links(&self.text).into_iter()).any(|link| {
+        (pages_contract::markdown::bare_links(&self.text).into_iter()).any(|link| {
             let linked = (self.marks.iter()).any(|mark| {
                 matches!(mark.mark, Mark::Link(_))
                     & ((mark.range.start as usize) < link.end)
@@ -54,7 +54,7 @@ impl Inline {
             let came_whole = (inserted.start <= link.start) & (link.end <= inserted.end);
             (was_in & caret_away) | came_whole
         };
-        let linked: Vec<TextMark> = pages::markdown::bare_links(&self.text)
+        let linked: Vec<TextMark> = pages_contract::markdown::bare_links(&self.text)
             .into_iter()
             .filter(|link| !marked(link) & settled(link))
             .map(|link| TextMark {

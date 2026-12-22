@@ -12,10 +12,10 @@ use identity_contract::FOREIGN;
 use messaging_protocol::{Chunk, File, Messaging, Named};
 use protocol::Protocol;
 
-use conversations::foreign::{foreign_profile, issued};
-use conversations::message::{Attachment, every_block};
-use conversations::{Block, Carried, Event, Mark, Notice, Span, Told};
-pub use conversations::{foreign_handle, foreign_of, is_foreign};
+use conversations_contract::foreign::{foreign_profile, issued};
+use conversations_contract::message::{Attachment, every_block};
+use conversations_contract::{Block, Carried, Event, Mark, Notice, Span, Told};
+pub use conversations_contract::{foreign_of, is_foreign};
 
 use crate::state::{CHANNELS, DELIVERED_OVER, DELIVERIES, MEMBERS, PEERS, channel};
 use crate::{
@@ -62,7 +62,7 @@ fn link_of(
 }
 
 fn mentions(blocks: &[Block]) -> impl Iterator<Item = &Principal> {
-    let spans = conversations::every_block(blocks).flat_map(Block::spans);
+    let spans = conversations_contract::every_block(blocks).flat_map(Block::spans);
     (spans.flat_map(|span| &span.marks)).filter_map(|mark| match mark {
         Mark::Mention(principal) => Some(principal),
         _ => None,
@@ -711,19 +711,20 @@ fn files_of(ctx: &QueryCtx, blocks: &[Block]) -> Result<Vec<File>, Error> {
 }
 
 fn file_of(ctx: &QueryCtx, attached: &Attachment) -> Result<Option<File>, Error> {
-    let asked = conversations::Query::Attached {
+    let asked = conversations_contract::Query::Attached {
         path: attached.path.clone(),
         snapshot: attached.snapshot,
     };
-    let conversations = conversations::PROGRAM;
+    let conversations = conversations_contract::PROGRAM;
     let object = match ctx.query(conversations, &asked)? {
-        conversations::Reply::Attached(object) => object,
+        conversations_contract::Reply::Attached(object) => object,
         other => return Err(unexpected_reply(conversations, "Attached", &other)),
     };
     let Some(blob) = object.and_then(|object| ctx.blob_get(object)) else {
         return Ok(None);
     };
-    let held: files::FileObj = abi::decode(&blob.body).map_err(::program::kernel::error_from)?;
+    let held: files_contract::FileObj =
+        abi::decode(&blob.body).map_err(::program::kernel::error_from)?;
     let mut chunks = Vec::new();
     for chunk in held.chunks {
         let BlobId::Sha256(sha256) = chunk else {
@@ -803,7 +804,7 @@ pub(crate) fn pond(
     let message_id = crate::namespace::id(&crosspond, &format!("welcome-{link}"));
     crate::discussed::send(
         ctx,
-        &conversations::Op::Relay {
+        &conversations_contract::Op::Relay {
             resource: crate::discussed::resource(&id),
             author: sender.clone(),
             write: Carried::Post {
@@ -817,7 +818,7 @@ pub(crate) fn pond(
 }
 
 pub(crate) fn open_pond(ctx: &ExecCtx, link: LinkId) -> Result<(), Error> {
-    if !ownership::by_itself(ctx)? {
+    if !identity_contract::by_itself(ctx)? {
         let chat = ctx.env().program.clone();
         ctx.emit(chat, &Op::OpenPond { link }, Answer::None);
         return Ok(());
@@ -867,10 +868,10 @@ fn first_eight_hex_digits(network: &[u8]) -> String {
 fn record_handed_to(ctx: &ExecCtx, id: &str, owner: &Principal) -> Result<(), Error> {
     let ownership_role = ctx.env().role(abi::role::OWNERSHIP)?.clone();
     let to = match owner {
-        Principal::Account(account) => ownership::Party::Account(*account),
-        Principal::Root => ownership::Party::Vote,
+        Principal::Account(account) => ownership_contract::Party::Account(*account),
+        Principal::Root => ownership_contract::Party::Vote,
     };
-    let transfer = ownership::Op::Transfer {
+    let transfer = ownership_contract::Op::Transfer {
         program: ctx.env().program.clone(),
         key: CHANNELS.key(&id.to_owned()),
         to,

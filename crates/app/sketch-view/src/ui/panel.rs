@@ -2,7 +2,7 @@
 use super::*;
 use crate::drawing::{dash_glyph, fill_glyph};
 use design::fonts;
-use sketch::{Dash, Field, Font, Object, Shade};
+use sketch_contract::{Dash, Field, Font, Object, Shade};
 
 const INKS: [(Color, &str); 12] = [
     (Color::Ink, "Black"),

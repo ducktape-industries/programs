@@ -29,7 +29,7 @@ use crate::sources::SourceText;
 use crate::state::Anchor;
 use crate::words::path_text;
 use crate::words::{self, file_status, why_no_lines};
-use forge::{FileDiff, LineKind};
+use forge_contract::{FileDiff, LineKind};
 
 const GUTTER: Rems = design::rem(40.);
 const MARKER: Rems = design::rem(16.);

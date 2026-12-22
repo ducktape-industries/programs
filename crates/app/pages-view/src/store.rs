@@ -2,7 +2,7 @@
 //! and what landed on it since, an edit's op and its frame, pictures from duckfs, and names.
 use std::collections::{BTreeMap, BTreeSet};
 
-use pages::{BlockEdit, Listed, PageId, Place};
+use pages_contract::{BlockEdit, Listed, PageId, Place};
 use view::methods::{BulkStep, Bulked, OpBulk, Submit, Submitted, encode};
 use view::pictures::{picture_in_chunks, read_blob};
 use view::prelude::*;
@@ -72,16 +72,19 @@ pub(crate) fn in_reading_order(
     found
 }
 
-pub(crate) async fn open(host: Host, page: PageId) -> Result<Option<(pages::Page, Sync)>, Error> {
-    let Some(row) = host.query(pages::ask::Page { page }).await? else {
+pub(crate) async fn open(
+    host: Host,
+    page: PageId,
+) -> Result<Option<(pages_contract::Page, Sync)>, Error> {
+    let Some(row) = host.query(pages_contract::ask::Page { page }).await? else {
         return Ok(None);
     };
     let blocks = host
-        .query_all(|after| pages::ask::Blocks {
+        .query_all(|after| pages_contract::ask::Blocks {
             page,
-            list: pages::PageRequest {
+            list: pages_contract::PageRequest {
                 after,
-                ..pages::PageRequest::every()
+                ..pages_contract::PageRequest::every()
             },
         })
         .await?;
@@ -89,8 +92,12 @@ pub(crate) async fn open(host: Host, page: PageId) -> Result<Option<(pages::Page
     Ok(Some((row, sync)))
 }
 
-pub(crate) async fn since(host: Host, page: PageId, after: u64) -> Result<pages::Since, Error> {
-    host.query(pages::ask::Since {
+pub(crate) async fn since(
+    host: Host,
+    page: PageId,
+    after: u64,
+) -> Result<pages_contract::Since, Error> {
+    host.query(pages_contract::ask::Since {
         page,
         after,
         limit: None,
@@ -104,17 +111,17 @@ pub(crate) async fn make(
     place: Place,
     title: String,
 ) -> Result<Submitted, Error> {
-    let op = pages::Op::CreatePage {
+    let op = pages_contract::Op::CreatePage {
         page,
         place,
         parent: None,
         title,
     };
-    host.ask::<Submit<pages::Pages>>(op).await
+    host.ask::<Submit<pages_contract::Contract>>(op).await
 }
 
 pub(crate) async fn remove(host: Host, page: PageId) -> Result<Submitted, Error> {
-    host.ask::<Submit<pages::Pages>>(pages::Op::RemovePage { page })
+    host.ask::<Submit<pages_contract::Contract>>(pages_contract::Op::RemovePage { page })
         .await
 }
 
@@ -123,14 +130,14 @@ pub(crate) async fn edit(
     page: PageId,
     tag: u64,
     edits: Vec<BlockEdit>,
-    makes: Vec<pages::Op>,
+    makes: Vec<pages_contract::Op>,
 ) -> Result<Submitted, Error> {
-    let edit = pages::Op::Edit { page, tag, edits };
+    let edit = pages_contract::Op::Edit { page, tag, edits };
     if makes.is_empty() {
-        return host.ask::<Submit<pages::Pages>>(edit).await;
+        return host.ask::<Submit<pages_contract::Contract>>(edit).await;
     }
     let steps = makes.iter().chain([&edit]).map(|op| BulkStep {
-        target: pages::PROGRAM.to_owned(),
+        target: pages_contract::PROGRAM.to_owned(),
         body: encode(op),
         fills: Vec::new(),
     });
@@ -148,40 +155,44 @@ pub(crate) async fn random(host: Host) -> Result<u64, Error> {
 }
 
 pub(crate) async fn picture(host: Host, path: String) -> Result<Option<Picture>, Error> {
-    let (_, entry) = host.query(files::ask::Stat { path, at: None }).await?;
-    let Some(files::Node::File { file, .. }) = entry.map(|entry| entry.node) else {
+    let (_, entry) = host
+        .query(files_contract::ask::Stat { path, at: None })
+        .await?;
+    let Some(files_contract::Node::File { file, .. }) = entry.map(|entry| entry.node) else {
         return Ok(None);
     };
-    let object: files::FileObj = abi::decode(&read_blob(&host, &file).await?)
+    let object: files_contract::FileObj = abi::decode(&read_blob(&host, &file).await?)
         .map_err(|refusal| view::host::malformed(refusal.sentence))?;
     picture_in_chunks(&host, &object.chunks, view::file_preview::Shows::default()).await
 }
 
 pub(crate) async fn name(host: Host, account: u64) -> Result<Option<String>, Error> {
     let profile = host
-        .query(identity::ask::Profile { number: account })
+        .query(identity_contract::ask::Profile { number: account })
         .await?;
     Ok(profile.map(|profile| profile.name))
 }
 
-pub(crate) async fn names(host: Host) -> Result<(Names, conversations::view::Names), Error> {
+pub(crate) async fn names(
+    host: Host,
+) -> Result<(Names, conversations_contract::view::Names), Error> {
     let accounts = host
-        .query_all(|after| identity::ask::List {
-            page: identity::PageRequest {
+        .query_all(|after| identity_contract::ask::List {
+            page: identity_contract::PageRequest {
                 after,
-                ..identity::PageRequest::every()
+                ..identity_contract::PageRequest::every()
             },
         })
         .await?;
     ::view::store::set(&host, KEPT_ROSTER, Some(&accounts));
     let shown = shown(&accounts);
-    let roster = conversations::view::named(accounts, |ask| host.query(ask)).await?;
+    let roster = conversations_contract::view::named(accounts, |ask| host.query(ask)).await?;
     Ok((shown, roster))
 }
 
 pub(crate) const KEPT_ROSTER: &str = "roster";
 
-pub(crate) fn shown(accounts: &[identity::Account]) -> Names {
+pub(crate) fn shown(accounts: &[identity_contract::Account]) -> Names {
     accounts
         .iter()
         .map(|account| (account.number, account.card.name.clone()))
@@ -190,10 +201,13 @@ pub(crate) fn shown(accounts: &[identity::Account]) -> Names {
 
 pub(crate) async fn kept_names(
     host: Host,
-) -> Result<Option<(Names, conversations::view::Names)>, Error> {
-    let kept = ::view::store::get::<Vec<identity::Account>>(&host, KEPT_ROSTER).await?;
+) -> Result<Option<(Names, conversations_contract::view::Names)>, Error> {
+    let kept = ::view::store::get::<Vec<identity_contract::Account>>(&host, KEPT_ROSTER).await?;
     Ok(kept.map(|accounts| {
         let shown = shown(&accounts);
-        (shown, conversations::view::Names::from_accounts(accounts))
+        (
+            shown,
+            conversations_contract::view::Names::from_accounts(accounts),
+        )
     }))
 }

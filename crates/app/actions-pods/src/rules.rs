@@ -5,19 +5,18 @@ use ::program::{
     BlobId, Cause, Ctx, Error, QueryCtx, code, decoded, invalid, unauthorized, unexpected_reply,
     wrong_state,
 };
-use actions::{CheckRow, Output, PageRequest, State};
+pub(crate) use actions_pods_contract::{ON_A_MACHINE, PODS, PROGRESS, RUNS};
+
+use actions_contract::{CheckRow, Output, PageRequest, State};
+
 use scheduler_contract::Schedule as _;
 use serde_json::{Value, json};
-use store::Map;
 
 use crate::{Config, Event, LogRead, Op, PROGRAM, PodRow, Progress, RunRow};
+use store::Map;
 
 pub(crate) const OFFERED: Map<u64, u64> = Map::new("o/");
-pub(crate) const RUNS: Map<u64, RunRow> = Map::new("runs/");
-pub(crate) const PODS: Map<u64, PodRow> = Map::new("held/");
 pub(crate) const STARTED: Map<u64, u64> = Map::new("started/");
-pub(crate) const ON_A_MACHINE: Map<u64, u64> = Map::new("on-a-machine/");
-pub(crate) const PROGRESS: Map<u64, Progress> = Map::new("progress/");
 
 struct Ending {
     state: State,
@@ -41,7 +40,7 @@ struct Asked {
 }
 
 pub(crate) async fn offered(ctx: Ctx, check: u64) -> Result<(), Error> {
-    ctx.sent_by(actions::PROGRAM)?;
+    ctx.sent_by(actions_contract::PROGRAM)?;
     if OFFERED.has(&ctx, &check) {
         return Ok(());
     }
@@ -91,8 +90,11 @@ pub(crate) async fn run(ctx: Ctx, check: u64) -> Result<(), Error> {
         }
     };
     PODS.put(&ctx, &check, &PodRow { run: None });
-    let claim = actions::Op::Claim { check };
-    if let Err(refused) = ctx.call_raw(actions::PROGRAM, abi::encode(&claim)).await {
+    let claim = actions_contract::Op::Claim { check };
+    if let Err(refused) = ctx
+        .call_raw(actions_contract::PROGRAM, abi::encode(&claim))
+        .await
+    {
         PODS.remove(&ctx, &check);
         if refused.code != code::WRONG_STATE {
             let why = format!("the claim was refused: {}", refused.message);
@@ -142,12 +144,14 @@ fn asked_run(ctx: &QueryCtx, check: &CheckRow, block_ms: u64) -> Result<Asked, S
 
 fn config(ctx: &QueryCtx) -> Result<Config, Error> {
     let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    let asked = ::programs::Query::Program(ctx.env().program.clone());
-    match ctx.query::<::programs::Query, ::programs::Reply>(programs.clone(), &asked)? {
-        ::programs::Reply::Program {
+    let asked = ::programs_contract::Query::Program(ctx.env().program.clone());
+    match ctx
+        .query::<::programs_contract::Query, ::programs_contract::Reply>(programs.clone(), &asked)?
+    {
+        ::programs_contract::Reply::Program {
             entry: Some(entry), ..
         } => decoded(PROGRAM, "Config", &entry.params),
-        ::programs::Reply::Program { entry: None, .. } => Ok(Config::default()),
+        ::programs_contract::Reply::Program { entry: None, .. } => Ok(Config::default()),
         other => Err(unexpected_reply(&programs, "Program", &other)),
     }
 }
@@ -159,11 +163,11 @@ pub(crate) async fn register(ctx: Ctx) -> Result<(), Error> {
             "the params name no labels, and registering none would take this runner off actions",
         ));
     }
-    let register = actions::Op::Register {
+    let register = actions_contract::Op::Register {
         labels,
         deliver: crate::offered_as(),
     };
-    ctx.call_raw(actions::PROGRAM, abi::encode(&register))
+    ctx.call_raw(actions_contract::PROGRAM, abi::encode(&register))
         .await?;
     Ok(())
 }
@@ -262,23 +266,35 @@ async fn stop_run(ctx: &Ctx, id: u64) {
 }
 
 fn check_row(ctx: &QueryCtx, id: u64) -> Result<CheckRow, Error> {
-    let asked = actions::Query::Check { id };
-    match ctx.query::<actions::Query, actions::Reply>(actions::PROGRAM, &asked)? {
-        actions::Reply::Check(Some(row)) => Ok(row),
-        actions::Reply::Check(None) => Err(wrong_state(format!("actions holds no check {id}"))),
-        other => Err(unexpected_reply(actions::PROGRAM, "Check", &other)),
+    let asked = actions_contract::Query::Check { id };
+    match ctx.query::<actions_contract::Query, actions_contract::Reply>(
+        actions_contract::PROGRAM,
+        &asked,
+    )? {
+        actions_contract::Reply::Check(Some(row)) => Ok(row),
+        actions_contract::Reply::Check(None) => {
+            Err(wrong_state(format!("actions holds no check {id}")))
+        }
+        other => Err(unexpected_reply(actions_contract::PROGRAM, "Check", &other)),
     }
 }
 
 fn checks_of_commit(ctx: &QueryCtx, check: &CheckRow) -> Result<Vec<CheckRow>, Error> {
-    let asked = actions::Query::Checks {
+    let asked = actions_contract::Query::Checks {
         repo: check.repo.clone(),
         commit: check.commit.clone(),
         page: PageRequest::every(),
     };
-    match ctx.query::<actions::Query, actions::Reply>(actions::PROGRAM, &asked)? {
-        actions::Reply::Checks(page) => Ok(page.items),
-        other => Err(unexpected_reply(actions::PROGRAM, "Checks", &other)),
+    match ctx.query::<actions_contract::Query, actions_contract::Reply>(
+        actions_contract::PROGRAM,
+        &asked,
+    )? {
+        actions_contract::Reply::Checks(page) => Ok(page.items),
+        other => Err(unexpected_reply(
+            actions_contract::PROGRAM,
+            "Checks",
+            &other,
+        )),
     }
 }
 
@@ -361,13 +377,14 @@ pub(crate) fn line_for(job: &str, lines: &[String], holds: impl Fn(&str) -> bool
 }
 
 fn holds(ctx: &QueryCtx, check: &CheckRow, reference: &str) -> bool {
-    let asked = forge::Query::Compare {
+    let asked = forge_contract::Query::Compare {
         repo: check.repo.clone(),
-        from: forge::Revision::Oid(check.commit.clone()),
-        into: forge::Revision::Ref(reference.as_bytes().to_vec()),
+        from: forge_contract::Revision::Oid(check.commit.clone()),
+        into: forge_contract::Revision::Ref(reference.as_bytes().to_vec()),
     };
-    let compared = ctx.query::<forge::Query, forge::Reply>(forge::PROGRAM, &asked);
-    matches!(compared, Ok(forge::Reply::Compare { comparison, .. }) if comparison.ahead == 0)
+    let compared =
+        ctx.query::<forge_contract::Query, forge_contract::Reply>(forge_contract::PROGRAM, &asked);
+    matches!(compared, Ok(forge_contract::Reply::Compare { comparison, .. }) if comparison.ahead == 0)
 }
 
 fn label(check: &CheckRow) -> String {
@@ -410,7 +427,7 @@ fn log_at(ctx: &QueryCtx, check: &CheckRow) -> String {
 }
 
 // Every output the run put as a blob, recorded on the check by its path under `$OUT`, its blob
-// and its size, where a check that needs this job finds it (`actions::Query::Outputs`).
+// and its size, where a check that needs this job finds it (`actions_contract::Query::Outputs`).
 async fn record(ctx: &Ctx, check: u64, outputs: &[Value]) -> Result<(), String> {
     let mut files = Vec::new();
     for output in outputs {
@@ -425,8 +442,8 @@ async fn record(ctx: &Ctx, check: u64, outputs: &[Value]) -> Result<(), String> 
             size,
         });
     }
-    let said = actions::Op::Outputs { check, files };
-    ctx.call_raw(actions::PROGRAM, abi::encode(&said))
+    let said = actions_contract::Op::Outputs { check, files };
+    ctx.call_raw(actions_contract::PROGRAM, abi::encode(&said))
         .await
         .map(|_| ())
         .map_err(|refused| refused.message)
@@ -435,10 +452,15 @@ async fn record(ctx: &Ctx, check: u64, outputs: &[Value]) -> Result<(), String> 
 // What the jobs a check needs produced, each a blob input at `needs/<job>/<path>` of its run's
 // work tree.
 fn needed(ctx: &QueryCtx, check: u64) -> Result<Vec<Value>, String> {
-    let asked = actions::Query::Needs { check };
-    let needs = match ctx.query::<actions::Query, actions::Reply>(actions::PROGRAM, &asked) {
-        Ok(actions::Reply::Needs(needs)) => needs,
-        Ok(other) => return Err(unexpected_reply(actions::PROGRAM, "Needs", &other).message),
+    let asked = actions_contract::Query::Needs { check };
+    let needs = match ctx.query::<actions_contract::Query, actions_contract::Reply>(
+        actions_contract::PROGRAM,
+        &asked,
+    ) {
+        Ok(actions_contract::Reply::Needs(needs)) => needs,
+        Ok(other) => {
+            return Err(unexpected_reply(actions_contract::PROGRAM, "Needs", &other).message);
+        }
         Err(refused) => return Err(refused.message),
     };
     let mut inputs = Vec::new();
@@ -446,10 +468,17 @@ fn needed(ctx: &QueryCtx, check: u64) -> Result<Vec<Value>, String> {
         let Some(met) = need.check else {
             return Err(format!("needs `{}`, which no passed check met", need.job));
         };
-        let asked = actions::Query::Outputs { check: met };
-        let files = match ctx.query::<actions::Query, actions::Reply>(actions::PROGRAM, &asked) {
-            Ok(actions::Reply::Outputs(row)) => row.map(|row| row.files).unwrap_or_default(),
-            Ok(other) => return Err(unexpected_reply(actions::PROGRAM, "Outputs", &other).message),
+        let asked = actions_contract::Query::Outputs { check: met };
+        let files = match ctx.query::<actions_contract::Query, actions_contract::Reply>(
+            actions_contract::PROGRAM,
+            &asked,
+        ) {
+            Ok(actions_contract::Reply::Outputs(row)) => {
+                row.map(|row| row.files).unwrap_or_default()
+            }
+            Ok(other) => {
+                return Err(unexpected_reply(actions_contract::PROGRAM, "Outputs", &other).message);
+            }
             Err(refused) => return Err(refused.message),
         };
         for file in files {
@@ -492,13 +521,15 @@ fn blob_value(blob: &BlobId) -> Value {
 }
 
 async fn report(ctx: &Ctx, check: u64, ending: Ending) {
-    let report = actions::Op::Report {
+    let report = actions_contract::Op::Report {
         check,
         state: ending.state,
         summary: ending.summary,
         log: ending.log,
     };
-    let _ = ctx.call_raw(actions::PROGRAM, abi::encode(&report)).await;
+    let _ = ctx
+        .call_raw(actions_contract::PROGRAM, abi::encode(&report))
+        .await;
 }
 
 fn said(raw: &[u8]) -> (String, Value) {

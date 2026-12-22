@@ -6,6 +6,7 @@ pub struct Contract;
 
 impl program::Interface for Contract {
     const NAME: &'static str = "inbox";
+    type Op = ();
     type Query = Query;
     type Reply = Reply;
 }

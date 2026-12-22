@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use files::paths::Roots;
-use files::{BlobId, DiffEntry, EntryInfo, Node, Party, SnapshotRow};
+use files_contract::paths::Roots;
+use files_contract::{BlobId, DiffEntry, EntryInfo, Node, Party, SnapshotRow};
 use serde::{Deserialize, Serialize};
 use view::borsh_bytes;
 use view::design::Pages;

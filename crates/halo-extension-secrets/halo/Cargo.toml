@@ -12,7 +12,10 @@ license.workspace = true
 abi = { workspace = true }
 borsh = { workspace = true }
 delivery = { workspace = true }
-halo = { path = "../../system/halo" }
+halo-contract = { path = "../../system/halo/contract" }
 program = { path = "../../sdk/program" }
 secrets = { path = "../../app/secrets" }
 sha2 = { workspace = true }
+
+[dev-dependencies]
+halo = { path = "../../system/halo" }

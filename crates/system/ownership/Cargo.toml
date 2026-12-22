@@ -12,7 +12,6 @@ scheduler-contract = { path = "../scheduler/contract" }
 identity-contract = { path = "../identity/contract" }
 abi = { workspace = true }
 design = { path = "../../sdk/design" }
-access = { path = "../access" }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }

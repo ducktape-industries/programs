@@ -88,7 +88,7 @@ impl View for Counter {
         &[Capability::Host, Capability::Program, Capability::Op];
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        cx.follow_reads::<Tally>(&[&tally::ask::Total], |view, change, cx| match change {
+        cx.follow_reads::<Tally>(&[&tally_contract::ask::Total], |view, change, cx| match change {
             Ok(_) => view.reread(cx),
             Err(refusal) => cx.log_refused("the changes", &refusal),
         })
@@ -99,7 +99,7 @@ impl View for Counter {
 
 impl Counter {
     fn add(&mut self, cx: &mut Context<Self>) {
-        let submit = cx.host().ask::<Submit<Tally>>(tally::Op::Add { by: 1 });
+        let submit = cx.host().ask::<Submit<Tally>>(Op::Add { by: 1 });
         self.adding = Some(cx.land(submit, |view, answer, cx| {
             view.adding = None;
             view.failed = design::failure(&answer);
@@ -109,7 +109,7 @@ impl Counter {
 }
 
 async fn total(host: Host) -> Result<u64, Error> {
-    host.query(tally::ask::Total).await
+    host.query(tally_contract::ask::Total).await
 }
 ```
 
@@ -123,7 +123,7 @@ async fn total(host: Host) -> Result<u64, Error> {
 | Updated by | programs `Set` under the same id: state, account and id stay | packed into its program's code, or listed alone with `SetView` |
 | Wrong here | a clock, randomness, a network call (egress answers in a later block) | a fetch, a timer, a direct read of a node |
 
-**How they talk.** The view links the program's crate, a plain library, so it gets the program's types and nothing else. `Query<Tally>` and `Submit<Tally>` are typed by them. A query is answered at the node the view is connected to, from the state at that block. An op is signed by the reader's key and lands as a frame in a later block. `follow_reads::<Tally>` tells the view each block that wrote a table its question reads, and the view reads again (`Reread` makes sure a read in flight still lands).
+**How they talk.** The view links the program's contract crate, so it gets the program's types and nothing else, never its code: another program that honours the same contract could stand behind it. `Query<Tally>` and `Submit<Tally>` are typed by them (`Tally` is `tally_contract::Contract`). A query is answered at the node the view is connected to, from the state at that block. An op is signed by the reader's key and lands as a frame in a later block. `follow_reads::<Tally>` tells the view each block that wrote a table its question reads, and the view reads again (`Reread` makes sure a read in flight still lands).
 
 **When to write which.**
 
@@ -187,12 +187,12 @@ What they answer for the example program, deployed under the id `probe-tally` (i
 
 ## 4. Your first program
 
-A program is a crate in a repository of your own: its own Cargo workspace, which takes the SDK from this repository by git at the commit your network runs (§3, `Sources`). The workspace root, as [`examples/Cargo.toml`](../examples/Cargo.toml) has it (the example takes the SDK by path, since it lives here):
+A program is a crate, with its contract beside it, in a repository of your own: its own Cargo workspace, which takes the SDK from this repository by git at the commit your network runs (§3, `Sources`). The workspace root, as [`examples/Cargo.toml`](../examples/Cargo.toml) has it (the example takes the SDK by path, since it lives here):
 
 ```toml
 [workspace]
 resolver = "2"
-members = ["tally", "tally-view"]
+members = ["tally", "tally/contract", "tally/program", "tally/describe", "tally-view"]
 
 [workspace.package]
 edition = "2024"
@@ -205,6 +205,7 @@ describe = { git = "duck://duckpond-725bcad1/forge/programs", rev = "<commit>" }
 view = { git = "duck://duckpond-725bcad1/forge/programs", rev = "<commit>" }
 borsh-json = { git = "duck://duckpond-725bcad1/forge/programs", rev = "<commit>" }
 tally = { path = "tally" }
+tally-contract = { path = "tally/contract" }
 borsh = { version = "1", default-features = false, features = ["derive", "std", "unstable__schema"] }
 serde = { version = "1", features = ["derive"] }
 
@@ -233,18 +234,17 @@ version.workspace = true
 publish = false
 
 [dependencies]
-borsh = { workspace = true }
 describe = { workspace = true }
 program = { workspace = true }
-store = { workspace = true }
+tally-contract = { workspace = true }
 
 [dev-dependencies]
 borsh-json = { workspace = true }
 ```
 
-The crate is a plain library, so a view and other programs link it with no exports in it. Beside it are its two wasm crates, each one line: [`tally/program`](../examples/tally/program/src/lib.rs) (`tally-program`) holds the two wasm exports (`program::export!(tally::Tally);`), and [`tally/describe`](../examples/tally/describe/src/lib.rs) (`tally-describe`) is the `ducktape.describe` module (`describe::export!(tally::Op, tally::describe);`): an op's bytes in, what a person reads out. A program whose ops can take something away adds a third, `warning/`, that says what ([the programs guide](../crates/system/programs/README.md) §7). `tools/pack.sh` builds both in one cargo invocation. The whole program is [`examples/tally/src/lib.rs`](../examples/tally/src/lib.rs). What each part of it is:
+What others speak to it by is a crate of its own, [`tally/contract`](../examples/tally/contract/src/lib.rs) (`tally-contract`): the program's name, `Op`, `Query`, `Reply` and `Contract`, which implements `program::Interface` with them. A view and other programs link that crate alone. Also beside the program are its two wasm crates, each one line: [`tally/program`](../examples/tally/program/src/lib.rs) (`tally-program`) holds the two wasm exports (`program::export!(tally::Tally);`), and [`tally/describe`](../examples/tally/describe/src/lib.rs) (`tally-describe`) is the `ducktape.describe` module (`describe::export!(tally::Op, tally::describe);`): an op's bytes in, what a person reads out. A program whose ops can take something away adds a third, `warning/`, that says what ([the programs guide](../crates/system/programs/README.md) §7). `tools/pack.sh` builds both in one cargo invocation. The rest of the program is [`examples/tally/src/lib.rs`](../examples/tally/src/lib.rs). What each part of it is:
 
-- **The interface.** `Op`, `Query` and `Reply` are borsh enums that derive `BorshSchema`. `#[derive(program::Ask)]` with `#[ask(Reply::Total(u64))]` on a query names its reply, so a view asks `tally::ask::Total` and gets a `u64`. `#[reads(TOTAL)]` names the tables it reads, so a view asks again only after a block that wrote one. ([the programs guide](../crates/system/programs/README.md) §2)
+- **The interface.** `Op`, `Query` and `Reply` are borsh enums that derive `BorshSchema`. `#[derive(program::Ask)]` with `#[ask(Reply::Total(u64))]` on a query names its reply, so a view asks `tally_contract::ask::Total` and gets a `u64`. `#[reads(TOTAL)]` names the tables it reads, so a view asks again only after a block that wrote one. ([the programs guide](../crates/system/programs/README.md) §2)
 - **What it tells an agent.** `#[derive(program::Described)]`: `#[tool_about]` on each enum, and `#[tool_op]` or `#[tool_query]` on each variant, with a description, a `returns` type and an example. `network_schema` reads these back. A program that leaves them out reads as undescribed. ([the programs guide](../crates/system/programs/README.md) §2)
 - **State.** `Item` and `Map` from `store`, each one prefix in the program's own key space. ([the programs guide](../crates/system/programs/README.md) §3)
 - **Rules.** Check, then write. A refusal is an `Error` whose code tells the caller what to do (`invalid`, `not_found`, `unauthorized`, …). ([the programs guide](../crates/system/programs/README.md) §4)
@@ -300,7 +300,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 serde = { workspace = true }
-tally = { workspace = true }
+tally-contract = { workspace = true }
 view = { workspace = true }
 ```
 
@@ -317,10 +317,10 @@ fn add_one_sends_add_and_a_change_reads_the_total_again() {
     cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<Submit<Tally>>(),
-        [tally::Op::Add { by: 1 }]
+        [Op::Add { by: 1 }]
     );
     cx.host()
-        .handle::<Query<Tally>>(|_| Ok(tally::Reply::Total(5)));
+        .handle::<Query<Tally>>(|_| Ok(tally_contract::Reply::Total(5)));
     cx.host().stream::<Changes<Tally>>().send(None);
     cx.run_until_parked();
     assert!(cx.has_text("Total: 5"), "{:?}", cx.texts());
@@ -331,7 +331,7 @@ A view is a wasm cdylib on `view`. It keeps serde state (the host saves it acros
 
 What the example uses, and where each is explained in the [view README](../crates/sdk/view/README.md):
 
-- `cx.follow_reads::<Tally>(&[&tally::ask::Total], ..)`: a stream, one item per block that wrote what `Total` reads ("Hearing a program's blocks").
+- `cx.follow_reads::<Tally>(&[&tally_contract::ask::Total], ..)`: a stream, one item per block that wrote what `Total` reads ("Hearing a program's blocks").
 - `Reread<u64>` and `cx.reread(..)`: a read that lands even while blocks keep arriving, then reads once more.
 - `cx.host().ask::<Submit<Tally>>(op)` and `cx.land(..)`: a write and its answer. `design::failure` words a refusal the way every screen does.
 - `design::button`, `design::refused`, `design::quiet`, `design::space`, `Theme`: the design kit. Use it and every screen reads the same on a desktop and under a finger.
@@ -411,7 +411,7 @@ network_query {"program": "programs", "query": {"sources": null}}
 1. **Put the code.** `ducktape blob put --kind program --wait` uploads it, and returns once two thirds of the validators hold it. The programs role schedules only code the blobs role holds, of kind `program` ([roles.md](roles.md), "Updating a program"). An agent on harness puts the file with `blob_put` (kind `program`), which answers `entry`: the blob as a blobs Put names it, `{"id": {"sha256": "<code id>"}, "kind": "program", "len": <framed length>}`. It sends blobs `{"put": {"blobs": [<entry>]}}` with that entry as it is, and waits until blobs `{"held": {"blob": ..}}` answers. `len` is the framed length, the code's size plus `program <size>` and its NUL, never the file's size: a bundle whose `len` is wrong is accepted and never held. For a 953,758-byte code, `len` is 953,773; the bundle was held within a block.
 2. **Read what runs.** `Program` names the code under the id now. Keep it: it is your way back.
 3. **Compare the interfaces.** `cargo run -p founding --bin schema-diff -- OLD NEW`, in the programs checkout, with OLD the running code (§10 fetches it) and NEW yours. `+` is an append that old bytes read the same, and `!` breaks what clients and stored ops hold. Stop at any `!`. ([README](../README.md), "Loop")
-4. **Schedule over what runs.** `ScheduleOver { expected, scheduled }` takes the change only while `expected` names what is under the id, both just before its height and once every change already waiting for that id has landed: the code step 2 read, or `null` for a new id. So two agents shipping one program from the same base can't both land: the second is refused `wrong_state`, naming what is really there or waiting. Stop and read when that happens, and never retry blindly. Plain `Schedule` (tag 0) is retired and refused as an op that does not decode; only a programs role older than `ScheduleOver` still takes it. A change lands no earlier than `programs::NOTICE` (60) blocks after the block that carries the op, so say how far ahead rather than at which block: `ScheduleOverIn { blocks, change, expected }` is the same check with the height counted from the block that carries it, whenever that is, and an account's `blocks` under `NOTICE` is refused naming the floor. `ScheduleOver`'s absolute height can go stale while the op waits to land (its refusal names the first block it would take): send it only to a programs role older than `ScheduleOverIn`. Under an id that already runs, the code is swapped and the state, the account and the id stay. Under a new id, the program is admitted, its `init` gets `params`, and identity registers its account.
+4. **Schedule over what runs.** `ScheduleOver { expected, scheduled }` takes the change only while `expected` names what is under the id, both just before its height and once every change already waiting for that id has landed: the code step 2 read, or `null` for a new id. So two agents shipping one program from the same base can't both land: the second is refused `wrong_state`, naming what is really there or waiting. Stop and read when that happens, and never retry blindly. Plain `Schedule` (tag 0) is retired and refused as an op that does not decode; only a programs role older than `ScheduleOver` still takes it. A change lands no earlier than `programs_contract::NOTICE` (60) blocks after the block that carries the op, so say how far ahead rather than at which block: `ScheduleOverIn { blocks, change, expected }` is the same check with the height counted from the block that carries it, whenever that is, and an account's `blocks` under `NOTICE` is refused naming the floor. `ScheduleOver`'s absolute height can go stale while the op waits to land (its refusal names the first block it would take): send it only to a programs role older than `ScheduleOverIn`. Under an id that already runs, the code is swapped and the state, the account and the id stay. Under a new id, the program is admitted, its `init` gets `params`, and identity registers its account.
 5. **Check it landed.** Past the height, `Program` names your code id and `Sources` names your commit.
 6. **Roll back** the same way: `ScheduleOver` a `Set` of the code id you kept in step 2, with `expected` your own code id. A new program goes with `{"remove": "tally"}`, expected your code id too. A removal drops the program's state and keeps its holder: a later `Set` of the same id admits it fresh, `init` and all, with nothing it kept before.
 
@@ -515,7 +515,7 @@ ducktape op programs '{"schedule_over": {"expected": .., "scheduled": {..}}}' --
 ## 14. Traps
 
 - The code id is the sha256 of the framed blob, not of the file. `pack.sh` prints the right one.
-- A change sooner than `programs::NOTICE` blocks after its own block is refused. The refusal names the first block it would take.
+- A change sooner than `programs_contract::NOTICE` blocks after its own block is refused. The refusal names the first block it would take.
 - A `ScheduleOver` refused `wrong_state` means someone else's deploy got there first or is waiting. Read what's there before anything else.
 - A blob you put isn't code the network may run until the blobs role holds it.
 - A view whose SDK pin is older than a reply it reads can't decode it.

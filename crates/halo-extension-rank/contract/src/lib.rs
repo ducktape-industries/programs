@@ -145,3 +145,12 @@ pub enum Reply {
     Pool(PageResponse<Pooled>) = 4,
     Node(PageResponse<Pooled>),
 }
+
+pub struct Contract;
+
+impl ::program::Interface for Contract {
+    const NAME: &'static str = PROGRAM;
+    type Op = Op;
+    type Query = Query;
+    type Reply = Reply;
+}

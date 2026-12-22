@@ -13,14 +13,16 @@ abi = { workspace = true }
 borsh = { workspace = true }
 contract = { package = "halo-extension-compute-contract", path = "../contract" }
 describe = { path = "../../sdk/describe" }
-files = { path = "../../app/files" }
+files-contract = { path = "../../app/files/contract" }
 halo-queue = { path = "../../lib/halo-queue" }
-ownership = { path = "../../system/ownership" }
+ownership-contract = { path = "../../system/ownership/contract" }
 program = { path = "../../sdk/program" }
 serde_json = { workspace = true }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+files = { path = "../../app/files" }
+ownership = { path = "../../system/ownership" }
 blob = { workspace = true }
 programs = { path = "../../system/programs" }
 access = { path = "../../system/access" }

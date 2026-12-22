@@ -75,8 +75,8 @@ pub use web::{Artifact, PageSocket, SocketEvent, Web, WebHandle, WebState, artif
 /// [`design`](crate::design) program, and the [`methods`](crate::methods)
 /// program whole: the method markers (`HostSession`, `Changes`, `Submit`)
 /// and the request and reply types beside them. A program's types come
-/// from the program's crate; an explicit import of a name wins over this
-/// glob (`use forge::Query;`).
+/// from its contract crate; an explicit import of a name wins over this
+/// glob (`use forge_contract::Query;`).
 pub mod prelude {
     pub use crate::design::TextType;
     pub use crate::host::Error;
@@ -117,8 +117,6 @@ pub mod picture;
 pub mod pictures;
 pub mod preview;
 pub mod ranges;
-#[cfg(feature = "rig")]
-pub mod rig;
 pub mod schema;
 pub mod scroll;
 pub mod store;

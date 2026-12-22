@@ -68,7 +68,7 @@ impl Zoom {
     }
 }
 
-type Place = (pages::PageId, u64);
+type Place = (pages_contract::PageId, u64);
 
 #[derive(Default)]
 pub(crate) struct Diagrams {

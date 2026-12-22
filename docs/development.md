@@ -2,7 +2,13 @@
 
 ## Programs and roles
 
-A view links its program by path and reads its types. A program is a cdylib
+Whatever speaks to a program (a view, the app, another program) links that
+program's contract crate, its folder's `contract/`: the program's name, its
+`Op`, `Query` and `Reply`, the rows they carry and `Contract`, the type that
+names it. A program's own code is linked by its wasm crates, by an
+extension's own node code, by founding and `rig`, which seat real programs,
+and by tests' `[dev-dependencies]`. founding's build script refuses any other
+link, and a program with no contract. A program is a cdylib
 for wasm32 the host loads by blob id; a view is a cdylib for wasm32 the
 desktop loads from a file. The host (runtime, state, blobs, node, consensus,
 the daemon and the CLI) lives in ducktape; tests link it at the revision

@@ -453,7 +453,7 @@ pub(super) fn small(
 }
 
 pub(super) fn face(
-    account: &identity::Account,
+    account: &identity_contract::Account,
     picture: Option<std::sync::Arc<view::Image>>,
     size: Face,
     k: &Look,
@@ -462,9 +462,11 @@ pub(super) fn face(
     let off = design::note(&kind).is_some();
     let name = &account.card.name;
     let avatar = match kind {
-        identity::Kind::System(_) => module_face(name, size, k),
-        identity::Kind::Program { .. } => design::agent_avatar(name, picture, size, &k.theme),
-        identity::Kind::User | identity::Kind::Foreign { .. } => {
+        identity_contract::Kind::System(_) => module_face(name, size, k),
+        identity_contract::Kind::Program { .. } => {
+            design::agent_avatar(name, picture, size, &k.theme)
+        }
+        identity_contract::Kind::User | identity_contract::Kind::Foreign { .. } => {
             design::avatar_with(name, picture, size, &k.theme)
         }
     };
@@ -610,7 +612,9 @@ pub(super) fn tx_line(view: &Explorer, tx: &TxRow, who: Who, cx: Cx, k: &Look) -
     let (height, position) = (tx.height, tx.index);
     let applied = tx.applied;
     let label = match applied {
-        Some(applied) => activity::view::label(&tx.target, applied, &grouped(height), position),
+        Some(applied) => {
+            activity_contract::view::label(&tx.target, applied, &grouped(height), position)
+        }
         None => format!(
             "{}, block {} · {position}",
             abi::shown_name(&tx.target),

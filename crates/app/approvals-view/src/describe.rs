@@ -3,7 +3,7 @@
 //! role's program runs once the validators carry it.
 use std::collections::BTreeMap;
 
-use approvals::Target;
+use approvals_contract::Target;
 use futures::future::join_all;
 use view::methods::{Description, Field, ProgramDescribe, Value};
 use view::prelude::*;
@@ -165,7 +165,7 @@ impl Source {
     }
 
     async fn role_program(&self, role: &str) -> Result<String, String> {
-        let roles = self.host.query(programs::ask::Roles).await;
+        let roles = self.host.query(programs_contract::ask::Roles).await;
         let roles = roles.map_err(|refusal| design::sentence(&refusal))?;
         roles
             .get(role)

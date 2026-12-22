@@ -1,11 +1,11 @@
 //! Nodes and slots: a halo lists itself and tells what its computer can do; its owner says what it
 //! runs, which grants it takes and whether the chain places there too, where each program's placers
 //! or the vote place within its grants row. A slot answers its program's live code in programs.
-
 use ::program::kernel::error_from;
 use ::program::{
     Error, ExecCtx, QueryCtx, Range, already_exists, invalid, not_found, unauthorized, wrong_state,
 };
+
 use abi::BlobId;
 use abi::carrier::halo::Granted;
 use abi::role::halo::Code;
@@ -974,10 +974,6 @@ pub(crate) fn slot_of(
         Some(id) => held(ctx, id),
         None => Ok(None),
     }
-}
-
-pub fn slots_key(program: &str) -> Vec<u8> {
-    PLACED_FOR.key(&program.to_owned())
 }
 
 pub(crate) fn placement(ctx: &QueryCtx, id: PlacementId) -> Result<Option<Placement>, Error> {

@@ -2,6 +2,7 @@
 //! or an extension's chain (crates/halo-extension-<name>/chain, named <name>) whose folder holds its
 //! program/ and describe/ crates is a program, and one with a warning/ crate marks what its ops
 //! take away; a view that ships says so (`ships`, `rides`).
+//! Whatever speaks to a program links its contract crate, never the program (`coupled`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -184,31 +185,37 @@ pub fn calls(
     }
     let mut calls = BTreeMap::new();
     for (name, manifest) in &crates.homes {
-        let at = |why: String| format!("{}: {why}", manifest.display());
-        let text = fs::read_to_string(manifest).map_err(|why| at(why.to_string()))?;
-        let table: Table = toml::from_str(&text).map_err(|why| at(why.to_string()))?;
-        let Some(dependencies) = table.get("dependencies").and_then(Value::as_table) else {
-            continue;
-        };
         let home = manifest.parent().unwrap_or(Path::new("."));
+        let spoken = contract(home).join("Cargo.toml");
         let mut called = BTreeSet::new();
-        for (dependency, spec) in dependencies {
-            let own = spec
-                .get("path")
-                .and_then(Value::as_str)
-                .map(|path| home.join(path));
-            let inherited = spec.get("workspace").and_then(Value::as_bool) == Some(true);
-            let listed = shared
-                .and_then(|shared| shared.get(dependency))
-                .and_then(|listed| listed.get("path"))
-                .and_then(Value::as_str)
-                .filter(|_| inherited)
-                .map(|path| workspace_dir.join(path));
-            let Some(folder) = own.or(listed).and_then(|path| path.canonicalize().ok()) else {
+        for manifest in [Some(manifest), spoken.is_file().then_some(&spoken)]
+            .into_iter()
+            .flatten()
+        {
+            let table = table(manifest)?;
+            let Some(dependencies) = table.get("dependencies").and_then(Value::as_table) else {
                 continue;
             };
-            if let Some(callee) = program_at(&folders, &folder) {
-                called.insert(callee.to_owned());
+            let folder = manifest.parent().unwrap_or(Path::new("."));
+            for (dependency, spec) in dependencies {
+                let named = spec
+                    .get("path")
+                    .and_then(Value::as_str)
+                    .map(|path| folder.join(path));
+                let inherited = spec.get("workspace").and_then(Value::as_bool) == Some(true);
+                let listed = shared
+                    .and_then(|shared| shared.get(dependency))
+                    .and_then(|listed| listed.get("path"))
+                    .and_then(Value::as_str)
+                    .filter(|_| inherited)
+                    .map(|path| workspace_dir.join(path));
+                let linked = named.or(listed).and_then(|path| path.canonicalize().ok());
+                let Some(linked) = linked else {
+                    continue;
+                };
+                if let Some(callee) = program_at(&folders, &linked) {
+                    called.insert(callee.to_owned());
+                }
             }
         }
         called.remove(name);
@@ -219,18 +226,160 @@ pub fn calls(
     Ok(calls)
 }
 
+pub const SEATS: [&str; 2] = ["founding", "rig"];
+
+pub fn coupled(roots: &[&Path], workspaces: &[&Path]) -> Result<Vec<String>, String> {
+    let mut shared = Vec::new();
+    for workspace in workspaces {
+        let table = table(&workspace.join("Cargo.toml"))?;
+        let listed = table
+            .get("workspace")
+            .and_then(|workspace| workspace.get("dependencies"))
+            .and_then(Value::as_table)
+            .cloned();
+        shared.push((canonical(workspace)?, listed.unwrap_or_default()));
+    }
+    let mut manifests = Vec::new();
+    for root in roots {
+        walk(&canonical(root)?, &mut manifests)?;
+    }
+    let homes: Vec<&Path> = manifests
+        .iter()
+        .filter_map(|manifest| manifest.parent())
+        .filter(|home| {
+            ["program", "describe"]
+                .iter()
+                .all(|shape| home.join(shape).join("Cargo.toml").is_file())
+        })
+        .collect();
+    let mut faults = Vec::new();
+    for home in &homes {
+        if !contract(home).join("Cargo.toml").is_file() {
+            faults.push(format!("{} has no contract crate", home.display()));
+        }
+    }
+    for manifest in &manifests {
+        let table = table(manifest)?;
+        let Some(name) = table
+            .get("package")
+            .and_then(|package| package.get("name"))
+            .and_then(Value::as_str)
+            .filter(|name| !SEATS.contains(name))
+        else {
+            continue;
+        };
+        let folder = manifest.parent().unwrap_or(Path::new("."));
+        let (workspace, listed) = shared
+            .iter()
+            .filter(|(workspace, _)| folder.starts_with(workspace))
+            .max_by_key(|(workspace, _)| workspace.as_os_str().len())
+            .ok_or_else(|| format!("{} is in no workspace", manifest.display()))?;
+        let targets = table.get("target").and_then(Value::as_table);
+        let sections = targets
+            .into_iter()
+            .flat_map(|targets| targets.values())
+            .filter_map(Value::as_table)
+            .chain([&table])
+            .flat_map(|section| {
+                [
+                    section.get("dependencies"),
+                    section.get("build-dependencies"),
+                ]
+            })
+            .filter_map(|dependencies| dependencies?.as_table());
+        for (dependency, spec) in sections.flatten() {
+            let inherited = spec.get("workspace").and_then(Value::as_bool) == Some(true);
+            let (base, spec) = match listed.get(dependency) {
+                Some(listed) if inherited => (workspace.as_path(), listed),
+                _ => (folder, spec),
+            };
+            let Some(linked) = spec
+                .get("path")
+                .and_then(Value::as_str)
+                .and_then(|path| base.join(path).canonicalize().ok())
+            else {
+                continue;
+            };
+            let program = homes.iter().find(|home| ***home == linked);
+            if program.is_some_and(|home| linked != folder && !inside(home, folder)) {
+                faults.push(format!("{name} links {dependency}"));
+            }
+        }
+    }
+    faults.sort();
+    Ok(faults)
+}
+
+fn own(home: &Path) -> &Path {
+    match home.parent() {
+        Some(extension) if home.ends_with("chain") => extension,
+        _ => home,
+    }
+}
+
+fn contract(home: &Path) -> PathBuf {
+    own(home).join("contract")
+}
+
+pub fn contracts(crates: &Crates, root: &Path) -> Result<String, String> {
+    let mut rows = String::new();
+    for (program, manifest) in &crates.homes {
+        let folder = contract(manifest.parent().unwrap_or(Path::new(".")));
+        let at = folder
+            .strip_prefix(root)
+            .map_err(|why| format!("{}: {why}", folder.display()))?;
+        rows.push_str(&format!("({program:?}, {at:?}), "));
+    }
+    Ok(format!(
+        "pub const CONTRACTS: &[(&str, &str)] = &[{rows}];\n"
+    ))
+}
+
+fn inside(home: &Path, folder: &Path) -> bool {
+    let node = home
+        .file_name()
+        .map(|name| format!("halo-extension-{}", name.to_string_lossy()));
+    let extension = folder.parent().and_then(Path::file_name);
+    folder.starts_with(own(home))
+        || extension.map(|name| name.to_string_lossy().into_owned()) == node
+}
+
+fn canonical(path: &Path) -> Result<PathBuf, String> {
+    path.canonicalize()
+        .map_err(|why| format!("{}: {why}", path.display()))
+}
+
+fn table(manifest: &Path) -> Result<Table, String> {
+    let at = |why: String| format!("{}: {why}", manifest.display());
+    let text = fs::read_to_string(manifest).map_err(|why| at(why.to_string()))?;
+    toml::from_str(&text).map_err(|why| at(why.to_string()))
+}
+
+fn walk(folder: &Path, manifests: &mut Vec<PathBuf>) -> Result<(), String> {
+    let entries = fs::read_dir(folder).map_err(|why| format!("{}: {why}", folder.display()))?;
+    let manifest = folder.join("Cargo.toml");
+    if manifest.is_file() {
+        manifests.push(manifest);
+    }
+    let mut folders: Vec<PathBuf> = entries
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .filter(|path| path.is_dir() && !path.is_symlink())
+        .collect();
+    folders.sort();
+    for folder in folders {
+        let named = folder.file_name().and_then(|name| name.to_str());
+        if !matches!(named, Some("vendor" | "target" | "src" | ".git")) {
+            walk(&folder, manifests)?;
+        }
+    }
+    Ok(())
+}
+
 fn program_at<'a>(folders: &'a BTreeMap<PathBuf, String>, folder: &Path) -> Option<&'a str> {
-    if let Some(program) = folders.get(folder) {
-        return Some(program);
-    }
-    if folder.file_name()? != "contract" {
-        return None;
-    }
-    let parent = folder.parent()?;
-    let owner = folders
-        .get(parent)
-        .or_else(|| folders.get(&parent.join("chain")))?;
-    Some(owner)
+    folders
+        .iter()
+        .find(|(home, _)| *home == folder || contract(home) == folder)
+        .map(|(_, program)| program.as_str())
 }
 
 pub fn crate_of(id: &str) -> &str {
@@ -452,18 +601,26 @@ mod tests {
     }
 
     #[test]
-    fn a_program_calls_each_program_crate_or_contract_its_manifest_links() {
+    fn a_program_calls_each_program_its_own_manifest_or_its_contracts_links() {
         let root = tree();
         let path = root.path();
         let chat = "[dependencies]\nbase-contract = { path = \"../../system/base/contract\" }\nlone = { workspace = true }\nview = { path = \"../chat-view\" }\nmissing = { path = \"../gone\" }\nchat = { path = \".\" }\n";
         program(path, "app/chat", "chat");
         write(path, "app/chat", "chat", chat);
         write(path, "system/base/contract", "base-contract", "");
+        program(path, "app/deep", "deep");
+        let deep = "[dependencies]\nbase-contract = { path = \"../../../system/base/contract\" }\n";
+        write(path, "app/deep/contract", "deep-contract", deep);
         let workspace = "[workspace.dependencies]\nlone = { path = \"app/lone\" }\n";
         let calls = calls(&read(path).unwrap(), workspace, path).unwrap();
         let chat = calls.get("chat").cloned().unwrap_or_default();
         assert_eq!(chat, ["base", "lone"]);
-        assert_eq!(calls.len(), 1, "base and lone call nothing");
+        assert_eq!(
+            calls.get("deep").cloned().unwrap_or_default(),
+            ["base"],
+            "a call its contract makes is its own"
+        );
+        assert_eq!(calls.len(), 2, "base and lone call nothing");
         let written = called(&calls);
         assert!(written.contains("\"chat\" => &[\"base\", \"lone\", ],"));
     }
@@ -627,5 +784,97 @@ mod tests {
         let refused = read(root.path()).unwrap_err();
         let why = "halo-extension-odd sits in another folder; an extension's chain crate is named by its extension";
         assert!(refused.ends_with(why), "{refused}");
+    }
+
+    fn faults(root: &Path) -> Vec<String> {
+        coupled(&[&root.join("crates")], &[root]).unwrap()
+    }
+
+    #[test]
+    fn whatever_speaks_to_a_program_links_its_contract() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path();
+        let links = |to: &str| format!("[dependencies]\n{to}\n");
+        let chat = "chat = { path = \"../chat\" }";
+        fs::write(
+            path.join("Cargo.toml"),
+            "[workspace.dependencies]\nchat = { path = \"crates/app/chat\" }\n",
+        )
+        .unwrap();
+        program(path, "crates/app/chat", "chat");
+        let own = links("chat = { path = \"..\" }");
+        write(path, "crates/app/chat/program", "chat-program", &own);
+        let bare = faults(path);
+        assert_eq!(bare.len(), 1, "{bare:?}");
+        assert!(
+            bare[0].ends_with("app/chat has no contract crate"),
+            "{bare:?}"
+        );
+
+        write(path, "crates/app/chat/contract", "chat-contract", "");
+        let speaks = links("chat-contract = { path = \"../chat/contract\" }");
+        let tested = format!("{speaks}[dev-dependencies]\n{chat}\n");
+        write(path, "crates/app/chat-view", "chat-view", &tested);
+        write(path, "crates/app/founding", "founding", &links(chat));
+        let node = links("chat = { path = \"../../app/chat\" }");
+        write(path, "crates/halo-extension-chat/halo", "chat-halo", &node);
+        assert!(faults(path).is_empty());
+
+        write(path, "crates/app/a", "a", &links(chat));
+        write(
+            path,
+            "crates/halo-extension-files/halo",
+            "files-halo",
+            &node,
+        );
+        let optional = "chat = { path = \"../chat\", optional = true }";
+        write(path, "crates/app/b", "b", &links(optional));
+        write(path, "crates/app/c", "c", &links("chat.workspace = true"));
+        let native = format!("[target.'cfg(unix)'.dependencies]\n{chat}\n");
+        write(path, "crates/app/d", "d", &native);
+        let all = [
+            "a links chat",
+            "b links chat",
+            "c links chat",
+            "d links chat",
+            "files-halo links chat",
+        ];
+        assert_eq!(faults(path), all);
+    }
+
+    #[test]
+    fn an_extensions_node_code_links_its_own_chain_and_no_other() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path();
+        fs::write(path.join("Cargo.toml"), "[workspace]\n").unwrap();
+        for name in ["run", "peek"] {
+            let folder = format!("crates/halo-extension-{name}");
+            program(path, &format!("{folder}/chain"), name);
+            write(
+                path,
+                &format!("{folder}/contract"),
+                &format!("{name}-contract"),
+                "",
+            );
+        }
+        let halo = "[dependencies]\nrun = { path = \"../chain\" }\npeek = { path = \"../../halo-extension-peek/chain\" }\n";
+        write(path, "crates/halo-extension-run/halo", "run-halo", halo);
+        assert_eq!(faults(path), ["run-halo links peek"]);
+    }
+
+    #[test]
+    fn a_programs_contract_sits_in_its_folder_and_an_extensions_beside_its_chain() {
+        let root = tree();
+        let path = root.path();
+        program(path, "halo-extension-run/chain", "run");
+        let listed = contracts(&read(path).unwrap(), path).unwrap();
+        assert!(
+            listed.contains("(\"chat\", \"app/chat/contract\")"),
+            "{listed}"
+        );
+        assert!(
+            listed.contains("(\"run\", \"halo-extension-run/contract\")"),
+            "{listed}"
+        );
     }
 }

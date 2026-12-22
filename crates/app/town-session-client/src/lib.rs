@@ -14,7 +14,7 @@ pub mod receipts;
 
 use abi::session::{Call, Event, Input, Sent};
 use std::collections::{BTreeMap, BTreeSet};
-use town::{Player, Pose, model, replay, wire};
+use town_contract::{Player, Pose, model, replay, wire};
 use view_wire::methods::{SessionEvent, SessionInput, SessionItem, SessionWrite};
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -8,7 +8,7 @@ use crate::{Bounds, EntryKind, Query, Reply, Repo, Settings};
 use ::program::{
     BlobId, Error, ExecCtx, HashKind, capacity, code, invalid, not_found, stale, wrong_state,
 };
-use files::{EntryInfo, Node};
+use files_contract::{EntryInfo, Node};
 use gitcore::merge::{Clash, Conflict};
 use gitcore::wire::pktline::{self, Pkt};
 use gitcore::{Hash, Kind, Mode, Object, Oid, Signature, Tree, TreeEntry, pack};
@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 
 use super::{ask, commit_of, every, revision};
 use ::program::unexpected_reply;
-use files::client::{beneath, read_all, resolved, snapshot, stat};
+use files_contract::client::{beneath, read_all, resolved, snapshot, stat};
 use text_reads::edits::{applied, steps};
 
 type Objects = BTreeMap<Oid, Object>;
@@ -363,7 +363,11 @@ fn sourced(
     let mut puts = Vec::new();
     for entry in beneath(ctx, &prefix, at)? {
         let Some(inside) = entry.path.strip_prefix(&prefix) else {
-            return Err(unexpected_reply(files::PROGRAM, "Find", &entry.path));
+            return Err(unexpected_reply(
+                files_contract::PROGRAM,
+                "Find",
+                &entry.path,
+            ));
         };
         if let Some(put) = put_of(ctx, under(path, inside), &entry, at)? {
             puts.push(put);

@@ -3,7 +3,7 @@
 //! one policy, which only a read of every one of them says.
 use std::collections::{BTreeMap, BTreeSet};
 
-use ownership::{PageRequest, Party, Policy, PolicyId, Scope, ScopeDefault, Writers};
+use ownership_contract::{PageRequest, Party, Policy, PolicyId, Scope, ScopeDefault, Writers};
 use serde::{Deserialize, Serialize};
 use view::host::Error;
 use view::prelude::*;
@@ -68,31 +68,34 @@ impl Holdings {
 // `owner`'s side, read whole: every page of their policies and of their defaults.
 pub async fn holdings(host: Host, owner: Party) -> Result<Holdings, Error> {
     let policies = host
-        .query_all(|after| ownership::ask::Policies {
+        .query_all(|after| ownership_contract::ask::Policies {
             owner: owner.clone(),
             page: page(after),
         })
         .await?;
     let open = host
-        .query(ownership::ask::Open {
+        .query(ownership_contract::ask::Open {
             owner: owner.clone(),
         })
         .await?;
     let only_me = host
-        .query(ownership::ask::OnlyMe {
+        .query(ownership_contract::ask::OnlyMe {
             owner: owner.clone(),
         })
         .await?;
     let defaults = host
-        .query_all(|after| ownership::ask::Defaults {
+        .query_all(|after| ownership_contract::ask::Defaults {
             owner: owner.clone(),
             page: page(after),
         })
         .await?;
     let mut names = BTreeMap::new();
     for number in listed_accounts_once(&policies) {
-        if let Some(profile) = host.query(identity::ask::Profile { number }).await? {
-            names.insert(number, identity::view::named(&profile.name, &profile.kind));
+        if let Some(profile) = host
+            .query(identity_contract::ask::Profile { number })
+            .await?
+        {
+            names.insert(number, view::design::named(&profile.name, &profile.kind));
         }
     }
     Ok(Holdings {
@@ -108,7 +111,7 @@ pub async fn holdings(host: Host, owner: Party) -> Result<Holdings, Error> {
 // How many items are on policy `id`: ownership keeps no count, so every page of them is read.
 pub async fn items(host: Host, id: PolicyId) -> Result<usize, Error> {
     let linked = host
-        .query_all(|after| ownership::ask::Linked {
+        .query_all(|after| ownership_contract::ask::Linked {
             policy: id,
             page: page(after),
         })

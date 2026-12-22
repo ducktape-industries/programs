@@ -83,7 +83,7 @@ pub(crate) struct Menu {
 
 #[derive(Serialize, Deserialize)]
 pub struct Pages {
-    pub(crate) kept: Option<pages::PageId>,
+    pub(crate) kept: Option<pages_contract::PageId>,
     #[serde(skip)]
     pub(crate) visits: view::Visits,
     #[serde(skip)]
@@ -95,22 +95,22 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) names: Names,
     #[serde(skip)]
-    pub(crate) roster: conversations::view::Names,
+    pub(crate) roster: conversations_contract::view::Names,
     #[serde(skip)]
-    pub(crate) editing: Loadable<Vec<pages::Editor>>,
+    pub(crate) editing: Loadable<Vec<pages_contract::Editor>>,
     #[serde(skip)]
     pub(crate) places: (places::Held, Option<places::Held>),
     // where the workspace files the places' pages, and the order under each unfolded page
     #[serde(skip)]
     pub(crate) filed: Live<filed::Placings>,
     #[serde(skip)]
-    pub(crate) orders: BTreeMap<pages::PageId, Live<Vec<pages::PageId>>>,
+    pub(crate) orders: BTreeMap<pages_contract::PageId, Live<Vec<pages_contract::PageId>>>,
     #[serde(skip)]
-    pub(crate) working: view::Reread<Vec<harness::Mark>>,
+    pub(crate) working: view::Reread<Vec<harness_contract::Mark>>,
     #[serde(skip)]
     pub(crate) turns: working_view::Turns,
     #[serde(skip)]
-    pub(crate) page_rows: BTreeMap<pages::PageId, view::Standing>,
+    pub(crate) page_rows: BTreeMap<pages_contract::PageId, view::Standing>,
     #[serde(skip)]
     pub(crate) cursor: Option<view::Standing>,
     #[serde(skip)]
@@ -133,7 +133,7 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) heads: Option<Task<()>>,
     #[serde(skip)]
-    pub(crate) reading: Option<pages::PageId>,
+    pub(crate) reading: Option<pages_contract::PageId>,
     #[serde(skip)]
     pub(crate) focus: Option<u64>,
     #[serde(skip)]
@@ -146,15 +146,15 @@ pub struct Pages {
     pub(crate) wide: bool,
     pub(crate) removing: bool,
     #[serde(default)]
-    pub(crate) unfolded: BTreeSet<pages::PageId>,
+    pub(crate) unfolded: BTreeSet<pages_contract::PageId>,
     #[serde(skip)]
-    pub(crate) unfolding: Option<pages::PageId>,
+    pub(crate) unfolding: Option<pages_contract::PageId>,
     #[serde(skip)]
     pub(crate) drag: Option<tree::Drag>,
     #[serde(skip)]
     pub(crate) sizing: Option<columns::Sizing>,
     #[serde(skip)]
-    pub(crate) drawn_rows: BTreeMap<pages::PageId, Bounds<Pixels>>,
+    pub(crate) drawn_rows: BTreeMap<pages_contract::PageId, Bounds<Pixels>>,
     #[serde(skip)]
     pub(crate) menu: Option<Menu>,
     #[serde(skip)]
@@ -204,7 +204,7 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) labels: view::labels::Labels,
     #[serde(skip)]
-    pub(crate) embeds: BTreeMap<(pages::PageId, u64), bool>,
+    pub(crate) embeds: BTreeMap<(pages_contract::PageId, u64), bool>,
     #[serde(skip)]
     pub(crate) diagrams: crate::diagrams::Diagrams,
     #[serde(skip)]
@@ -224,9 +224,9 @@ impl Default for Pages {
             me: None,
             my_name: None,
             names: Names::new(),
-            roster: conversations::view::Names::empty(),
+            roster: conversations_contract::view::Names::empty(),
             editing: Loadable::Idle,
-            places: (places::Held::new(pages::Place::Shared), None),
+            places: (places::Held::new(pages_contract::Place::Shared), None),
             filed: Live::default(),
             orders: BTreeMap::new(),
             working: Default::default(),

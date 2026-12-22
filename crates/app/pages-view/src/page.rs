@@ -1,8 +1,8 @@
 //! The open page against the pages program: follows the session, links and the program; lists each
 //! place's pages, opens, makes and removes them. What is typed in them is `unsent.rs`.
-use conversations::tables::PART_HEADS;
-use pages::tables::{OPEN_BLOCK, PAGES, REMOVED};
-use pages::{PageId, Place};
+use conversations_contract::tables::PART_HEADS;
+use pages_contract::tables::{OPEN_BLOCK, PAGES, REMOVED};
+use pages_contract::{PageId, Place};
 use view::methods::Submitted;
 use view::prelude::*;
 
@@ -44,21 +44,22 @@ impl Pages {
             Err(refused) => cx.log_refused("the host's create asks", &refused),
         })
         .detach();
-        cx.follow_reads::<pages::Pages>(&[&PAGES, &REMOVED, &OPEN_BLOCK], |view, change, cx| {
-            match change {
+        cx.follow_reads::<pages_contract::Contract>(
+            &[&PAGES, &REMOVED, &OPEN_BLOCK],
+            |view, change, cx| match change {
                 Ok(Some(change)) => view.pages_written(&change, cx),
                 Ok(None) => {
                     view.read_tree(cx);
                     view.read_editing(cx);
                 }
                 Err(refusal) => cx.log_refused("pages' changes", &refusal),
-            }
-        })
+            },
+        )
         .detach();
-        let renamed = conversations::ask::Renamed {
-            page: conversations::PageRequest::every(),
+        let renamed = conversations_contract::ask::Renamed {
+            page: conversations_contract::PageRequest::every(),
         };
-        cx.follow_reads::<conversations::Conversations>(
+        cx.follow_reads::<conversations_contract::Contract>(
             &[&renamed, &PART_HEADS],
             |view, change, cx| match change {
                 Ok(Some(change)) => {
@@ -70,15 +71,18 @@ impl Pages {
             },
         )
         .detach();
-        let working = harness::ask::MarksInParts {
-            resource: pages::discussed::resource(0),
-            page: harness::PageRequest::every(),
+        let working = harness_contract::ask::MarksInParts {
+            resource: pages_contract::discussed::resource(0),
+            page: harness_contract::PageRequest::every(),
         };
-        cx.follow_reads::<harness::Harness>(&[&working], |view, change, cx| match change {
-            Ok(Some(change)) => view.harness_written(&change, cx),
-            Ok(None) => view.read_working(cx),
-            Err(refusal) => cx.log_refused("harness' changes", &refusal),
-        })
+        cx.follow_reads::<harness_contract::Contract>(
+            &[&working],
+            |view, change, cx| match change {
+                Ok(Some(change)) => view.harness_written(&change, cx),
+                Ok(None) => view.read_working(cx),
+                Err(refusal) => cx.log_refused("harness' changes", &refusal),
+            },
+        )
         .detach();
     }
 
@@ -137,7 +141,7 @@ impl Pages {
     }
 
     pub(crate) fn pages_written(&mut self, change: &view::methods::Change, cx: &mut Context<Self>) {
-        let pages = pages::written::pages(&change.keys);
+        let pages = pages_contract::written::pages(&change.keys);
         if !pages.is_empty() {
             self.read_places(|held| held.heard(&pages), cx);
         }
@@ -286,7 +290,7 @@ impl Pages {
                     continue;
                 };
                 let text = row.field.text();
-                let bare = pages::markdown::bare_links(&text).into_iter();
+                let bare = pages_contract::markdown::bare_links(&text).into_iter();
                 links.extend(bare.map(|range| text[range].to_owned()));
                 if let crate::block::Kind::Embed { link, .. } = &row.block.kind {
                     links.push(link.clone());
@@ -311,7 +315,7 @@ impl Pages {
     }
 
     pub(crate) fn link(&self, page: PageId) -> Option<String> {
-        ducklink::mint(&self.chain, pages::PROGRAM, &[&page.to_string()])
+        ducklink::mint(&self.chain, pages_contract::PROGRAM, &[&page.to_string()])
     }
 
     pub(crate) fn open(&mut self, page: PageId, cx: &mut Context<Self>) {
@@ -516,17 +520,17 @@ fn target_of_route(route: &str) -> Option<crate::edit::Target> {
 
 fn taken_target(route: &str) -> Option<crate::edit::Target> {
     use crate::edit::Target;
-    let taken = view::wire::manifest::Taken::of_marked(route, pages::discussed::PAGE)?;
+    let taken = view::wire::manifest::Taken::of_marked(route, pages_contract::discussed::PAGE)?;
     let page = ducklink::number(&taken.id)?;
     match taken.anchor.first() {
-        Some((kind, block)) if kind == pages::discussed::BLOCK => {
+        Some((kind, block)) if kind == pages_contract::discussed::BLOCK => {
             let block = ducklink::number(block)?;
             Some(match taken.seq {
                 Some(seq) => Target::Message(page, Some(block), seq),
                 None => Target::Comments(page, block),
             })
         }
-        Some((kind, run)) if kind == pages::discussed::RUN => {
+        Some((kind, run)) if kind == pages_contract::discussed::RUN => {
             Some(Target::Run(page, ducklink::number(run)?))
         }
         None => Some(match taken.seq {

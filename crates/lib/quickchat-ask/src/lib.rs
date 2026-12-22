@@ -194,13 +194,13 @@ fn end(asking: Option<&mut Asking>, question: Option<&Question>, asked: &Asked) 
 
 /// Sends `question` once and says how it went, looking for its message where the answer does not.
 pub async fn send(host: Host, question: &Question) -> Asked {
-    let op = quickchat::Op::Ask {
+    let op = quickchat_contract::Op::Ask {
         agent: question.agent,
         message_id: question.message_id.clone(),
-        blocks: conversations::parse_message(&question.text),
+        blocks: conversations_contract::parse_message(&question.text),
     };
-    let taken = match host.ask::<Submit<quickchat::Quickchat>>(op).await {
-        Ok(Submitted::Applied { output, .. }) => match quickchat::view::opened(&output) {
+    let taken = match host.ask::<Submit<quickchat_contract::Contract>>(op).await {
+        Ok(Submitted::Applied { output, .. }) => match quickchat_contract::view::opened(&output) {
             Some(quickchat) => return Asked::Opened(quickchat),
             None => None,
         },
@@ -222,9 +222,9 @@ pub async fn send(host: Host, question: &Question) -> Asked {
 /// The quickchat a message was posted in, once it is.
 pub async fn posted(host: &Host, message_id: String) -> Result<Option<u64>, Error> {
     let row = host
-        .query(conversations::ask::MessageById { message_id })
+        .query(conversations_contract::ask::MessageById { message_id })
         .await?;
-    Ok(row.and_then(|row| quickchat::view::of_conversation(&row.root_key)))
+    Ok(row.and_then(|row| quickchat_contract::view::of_conversation(&row.root_key)))
 }
 
 fn message_id(bytes: &[u8]) -> String {

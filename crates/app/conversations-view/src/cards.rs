@@ -1,7 +1,7 @@
 //! A link to a message drawn as the view SDK's link card, or under a notice with no subject as a
 //! remark: its place as the place's program names it (conversations `PlaceLabel`) with the message
 //! as it reads now (`Quotes`), opened at the place's own link where its program gives one.
-use conversations::MsgRow;
+use conversations_contract::MsgRow;
 
 use crate::{Conversation, links};
 

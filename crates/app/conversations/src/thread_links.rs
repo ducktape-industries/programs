@@ -1,19 +1,19 @@
 //! The duck:// links the messages of each thread write, newest message first: kept as a message is
 //! written, edited and deleted, and noted for the messages kept before that by `IndexThreadLinks`.
+use ::program::{Error, ExecCtx, QueryCtx, invalid};
+pub(crate) use conversations_contract::THREAD_LINKS;
 use std::collections::BTreeSet;
 
-use ::program::{Error, ExecCtx, QueryCtx, invalid};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use store::{Item, PageRequest, PageResponse, Set};
+
+use store::{Item, PageRequest, PageResponse};
 
 use crate::message::Mark;
-use crate::state::{MESSAGES, newest_first};
+use crate::state::{MESSAGES, RootKey, newest_first};
+
 use crate::{Block, MsgRow};
 
-type RootKey = String;
 type Thread = (RootKey, u64);
-
-pub const THREAD_LINKS: Set<(RootKey, u64, u64, String)> = Set::new("thread-link/");
 pub const INDEXING: Item<LinksIndexing> = Item::new("thread-links-indexing");
 
 /// How far `IndexThreadLinks` has read the messages.

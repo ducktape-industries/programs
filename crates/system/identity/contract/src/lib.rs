@@ -1,15 +1,21 @@
 //! The identity program's interface: what an account is and how others read it, the ops the kernel
 //! and crosspond send it and the queries it answers.
+mod acting;
 pub mod examples;
-pub use abi::{AccountNumber, FOREIGN};
-
-pub use abi::carrier::crosspond::LinkId;
-pub use program::{Ownership, Party};
-pub use store::{PageRequest, PageResponse};
+#[cfg(not(target_arch = "wasm32"))]
+pub mod mock;
+pub mod view;
+mod warning;
 
 use abi::ProgramId;
+pub use abi::carrier::crosspond::LinkId;
+pub use abi::{AccountNumber, FOREIGN};
+pub use acting::{account_of, by_itself};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{BlobId, Scheme};
+pub use program::{Ownership, Party};
+pub use store::{PageRequest, PageResponse};
+pub use warning::warning;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Kind {
@@ -1069,14 +1075,12 @@ fn account_asked(
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-pub mod mock;
-
 /// The identity program as its callers speak to it.
 pub struct Contract;
 
 impl program::Interface for Contract {
     const NAME: &'static str = PROGRAM;
+    type Op = Op;
     type Query = Query;
     type Reply = Reply;
 }
@@ -1145,4 +1149,137 @@ pub mod written {
             .filter_map(|key| ANSWERS.key_of(key).ok())
             .collect()
     }
+}
+
+#[test]
+fn op_variants_only_append() {
+    assert_eq!(
+        describe::variants::<Op>(),
+        [
+            "-",
+            "Create",
+            "CreateAgent",
+            "AddKey",
+            "RemoveKey",
+            "SetName",
+            "SetProfile",
+            "Suspend",
+            "Resume",
+            "Revoke",
+            "SetOwnership",
+            "SetScript",
+            "-",
+            "Migrate",
+            "SetManager",
+            "SetStatus",
+            "RevokeMany",
+            "AddReaderKey",
+            "Index",
+            "Foreign",
+            "PublishDeviceEntry",
+            "RetireDeviceEntry",
+            "ForeignCard",
+            "FoundDeviceGroup",
+            "CommitDeviceGroup",
+            "PublishDeviceKeyPackages",
+            "SetAccountMlsKey",
+            "ShareSecret",
+            "NodeAccount",
+            "Invite",
+            "WithdrawInvite",
+            "CreateInvited",
+            "AddKeyInvited",
+            "PublishRecoveryKey",
+            "SealToRecoveryKey",
+        ]
+    );
+}
+
+#[test]
+fn query_and_reply_variants_only_append() {
+    assert_eq!(
+        describe::variants::<Query>(),
+        [
+            "OfKey",
+            "OfProgram",
+            "Profile",
+            "Profiles",
+            "Runs",
+            "Get",
+            "Generation",
+            "Resolve",
+            "List",
+            "Managed",
+            "Answers",
+            "Hears",
+            "Narrowed",
+            "Status",
+            "RemovalAgreements",
+            "ReadsAs",
+            "ReaderKeys",
+            "OfForeign",
+            "ForeignNamed",
+            "Device",
+            "Devices",
+            "Removals",
+            "Founder",
+            "LinkPreviews",
+            "Being",
+            "HomeCard",
+            "DeviceGroup",
+            "AccountLeaves",
+            "DeviceGroupCommits",
+            "DeviceGroupWelcome",
+            "DeviceKeyPackages",
+            "DeviceGroupChain",
+            "SharedSecret",
+            "Departed",
+            "Departures",
+            "Invite",
+            "Invites",
+            "DeviceEntry",
+            "DeviceEntries",
+            "GroupsWithout",
+            "RecoveryKeys",
+            "RecoveryKeysToSeal",
+            "RecoverySeals",
+        ]
+    );
+    assert_eq!(
+        describe::variants::<Reply>(),
+        [
+            "Number",
+            "Profile",
+            "Profiles",
+            "Account",
+            "Generation",
+            "Resolved",
+            "Accounts",
+            "Answers",
+            "Hears",
+            "Narrowed",
+            "Status",
+            "RemovalAgreements",
+            "ReaderKeys",
+            "Numbers",
+            "Device",
+            "Devices",
+            "Removals",
+            "LinkPreviews",
+            "Being",
+            "HomeCard",
+            "DeviceGroup",
+            "AccountLeaves",
+            "Sealed",
+            "Welcome",
+            "KeyPackages",
+            "Departed",
+            "SharedSecret",
+            "Departures",
+            "Invites",
+            "Programs",
+            "RecoveryKeys",
+            "RecoverySeals",
+        ]
+    );
 }

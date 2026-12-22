@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+actions-pods-contract = { path = "contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 valset-contract = { path = "../../system/valset/contract" }
 abi = { workspace = true }
@@ -12,16 +13,16 @@ borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
-# the checks it claims and reports, and the compute runs it asks for them
-actions = { path = "../actions" }
+actions-contract = { path = "../actions/contract" }
 compute = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
-# whether a check's commit is in a ref's history, which picks its cache line
-forge = { path = "../forge" }
+forge-contract = { path = "../forge/contract" }
 serde_json = { workspace = true }
-# the params it reads from the programs role
-programs = { path = "../../system/programs" }
+programs-contract = { path = "../../system/programs/contract" }
 
 [dev-dependencies]
+actions = { path = "../actions" }
+forge = { path = "../forge" }
+programs = { path = "../../system/programs" }
 awaits-contract = { path = "../../system/awaits/contract" }
 access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }

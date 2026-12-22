@@ -705,7 +705,7 @@ impl Find {
 
 pub(crate) struct Grep;
 
-const GREP_BYTES: u64 = ::files::CHUNK_SIZE;
+const GREP_BYTES: u64 = ::files_contract::CHUNK_SIZE;
 
 #[derive(Clone, Copy)]
 struct Place {

@@ -16,10 +16,10 @@ pub(crate) use binding::{
 pub use draft::{Draft, MentionChoice, Send, focus};
 pub(crate) use draft::{editor_id, matching_choices};
 
-use chat::Principal;
-use conversations::Op;
-use conversations::message::Attachment;
-use conversations::{Block, MsgRow, parse_message};
+use chat_contract::Principal;
+use conversations_contract::Op;
+use conversations_contract::message::Attachment;
+use conversations_contract::{Block, MsgRow, parse_message};
 use serde::{Deserialize, Serialize};
 use view::host::Error;
 
@@ -90,7 +90,7 @@ pub fn op(id: String, send: &Send, files: &[Attachment], target: &Target) -> Res
             channel,
             seq,
             base_rev,
-        } => conversations::Op::Edit {
+        } => conversations_contract::Op::Edit {
             resource: crate::place::resource(&channel),
             seq,
             blocks,

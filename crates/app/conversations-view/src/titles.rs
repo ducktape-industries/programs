@@ -3,7 +3,7 @@
 //! each read once it shows here and again on each block of a program that touches it.
 use std::collections::BTreeMap;
 
-use conversations::{Address, Resource};
+use conversations_contract::{Address, Resource};
 use program::Reads;
 use view::Task;
 use view::methods::Change;
@@ -100,7 +100,9 @@ impl Conversation {
             return;
         }
         let resource = held.asked.clone();
-        let asked = cx.host().query(conversations::ask::Label { resource });
+        let asked = cx
+            .host()
+            .query(conversations_contract::ask::Label { resource });
         let read = cx.land(asked, move |chat, answered, cx| {
             let answered = match answered {
                 Ok(label) => Some(label.map(|label| label.title)),
@@ -153,7 +155,7 @@ impl Conversation {
         let at = held.asked.clone();
         let asked = cx
             .host()
-            .query(conversations::ask::PlaceLabel { at: at.clone() });
+            .query(conversations_contract::ask::PlaceLabel { at: at.clone() });
         let read = cx.land(asked, move |chat, answered, cx| {
             let answered = match answered {
                 Ok(label) => Some(label.map(|label| PlaceName {
@@ -179,12 +181,12 @@ impl Conversation {
     }
 
     fn follow_name_writers(&mut self, at: &Address, cx: &mut Context<Self>) {
-        let conversations = <conversations::Conversations as program::Interface>::NAME;
+        let conversations = <conversations_contract::Contract as program::Interface>::NAME;
         let owner = at.resource.program.as_str();
-        let title = conversations::ask::Label {
+        let title = conversations_contract::ask::Label {
             resource: at.resource.clone(),
         };
-        let place = conversations::ask::PlaceLabel { at: at.clone() };
+        let place = conversations_contract::ask::PlaceLabel { at: at.clone() };
         for writer in [owner, conversations] {
             if self.titles.followed.contains_key(writer) {
                 continue;
@@ -206,7 +208,7 @@ impl Conversation {
     fn names_touched(&mut self, writer: &str, change: Option<&Change>, cx: &mut Context<Self>) {
         let titles: Vec<String> = (self.titles.by_resource.iter())
             .filter(|(_, held)| {
-                let label = conversations::ask::Label {
+                let label = conversations_contract::ask::Label {
                     resource: held.asked.clone(),
                 };
                 touched(&label, writer, change)
@@ -215,7 +217,7 @@ impl Conversation {
             .collect();
         let places: Vec<String> = (self.titles.by_place.iter())
             .filter(|(_, held)| {
-                let label = conversations::ask::PlaceLabel {
+                let label = conversations_contract::ask::PlaceLabel {
                     at: held.asked.clone(),
                 };
                 touched(&label, writer, change)

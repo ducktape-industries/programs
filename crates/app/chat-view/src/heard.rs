@@ -1,6 +1,5 @@
 //! A block of chat or of conversations, or `None` when any may have been missed: each read asks it
 //! whether it wrote what the read reads, as its own program declares it.
-use program::Program;
 use view::methods::Change;
 
 #[derive(Clone, Copy)]
@@ -40,10 +39,12 @@ impl Heard<'_> {
             under.is_none_or(|under| !under.is_empty())
         };
         match self {
-            Heard::Chat(Some(change)) => change.touches::<::chat::Chat, _>(read),
-            Heard::Talk(Some(change)) => change.touches::<::conversations::Conversations, _>(read),
-            Heard::Chat(None) => reads(::chat::Chat::NAME),
-            Heard::Talk(None) => reads(::conversations::Conversations::NAME),
+            Heard::Chat(Some(change)) => change.touches::<::chat_contract::Contract, _>(read),
+            Heard::Talk(Some(change)) => {
+                change.touches::<::conversations_contract::Contract, _>(read)
+            }
+            Heard::Chat(None) => reads(::chat_contract::PROGRAM),
+            Heard::Talk(None) => reads(::conversations_contract::PROGRAM),
         }
     }
 }

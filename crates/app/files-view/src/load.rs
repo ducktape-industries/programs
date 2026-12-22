@@ -3,7 +3,7 @@
 //! only what changed; and who reads, the name their home is called by.
 use view::prelude::*;
 
-use files::BlobId;
+use files_contract::BlobId;
 
 use crate::state::{Opened, Route, parent_of};
 use crate::{Files, queries};

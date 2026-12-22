@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use describe::{Description, Field, Value, field};
 
-use conversations::{notice_text, plain_text};
+use conversations_contract::{notice_text, plain_text};
 
 use crate::{Op, PeerMessage, PeerWrite, PostPolicy, Principal, dm_peers, is_direct};
 

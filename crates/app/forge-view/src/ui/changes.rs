@@ -11,7 +11,7 @@ use crate::state::{ChangeForm, Filter};
 use crate::ui::components::{badge, button, empty_state, heading, id, quiet, waiting};
 use crate::ui::{pending, staged};
 use crate::words;
-use forge::{ChangeState, ChangeSummary, Reply, ReviewCounts};
+use forge_contract::{ChangeState, ChangeSummary, Reply, ReviewCounts};
 use view::design::Ladder;
 
 pub(crate) fn render(
@@ -156,7 +156,7 @@ fn summary_at(reply: &Reply, at: usize) -> Option<(&ChangeSummary, bool)> {
 }
 
 struct Marks {
-    authors: BTreeMap<forge::Principal, String>,
+    authors: BTreeMap<forge_contract::Principal, String>,
     active: usize,
     walked: bool,
 }
@@ -479,7 +479,7 @@ fn reviewers(
     if forge.names.ready().is_none() {
         return waiting(words::READING_ROSTER, theme);
     }
-    let toggle = |forge: &mut Forge, key: forge::Principal| {
+    let toggle = |forge: &mut Forge, key: forge_contract::Principal| {
         if let Some(form) = forge.change_form_mut() {
             if let Some(at) = form.reviewers.iter().position(|held| *held == key) {
                 form.reviewers.remove(at);
@@ -516,8 +516,8 @@ pub(crate) fn people_picker(
     forge: &Forge,
     key: &str,
     needle: &str,
-    picked: impl Fn(&forge::Principal) -> bool,
-    pick: impl Fn(&mut Forge, forge::Principal) + Clone + 'static,
+    picked: impl Fn(&forge_contract::Principal) -> bool,
+    pick: impl Fn(&mut Forge, forge_contract::Principal) + Clone + 'static,
     cx: &mut Context<Forge>,
     theme: &Theme,
     ladder: &Ladder,
@@ -528,7 +528,7 @@ pub(crate) fn people_picker(
     let needle = needle.trim().to_lowercase();
     names
         .people()
-        .map(forge::Principal::Account)
+        .map(forge_contract::Principal::Account)
         .filter(|person| {
             let name = names.name(person).unwrap_or_default().to_lowercase();
             needle.is_empty() || name.contains(&needle)

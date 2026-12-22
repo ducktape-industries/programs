@@ -15,27 +15,28 @@ view = { path = "../../sdk/view" }
 # `relative` for the view's line height, which the SDK does not re-export
 gpui.workspace = true
 serde.workspace = true
-# the program's types
-huddle = { path = "../huddle" }
-# a huddle's place: its start post, and the direct room a call to one person is held in
-chat = { path = "../chat" }
-conversations = { path = "../conversations" }
-# the speech program a huddle lends its room to, by its id, and the words its voices carry
-speech = { path = "../../halo-extension-speech/chain" }
+huddle-contract = { path = "../huddle/contract" }
+chat-contract = { path = "../chat/contract" }
+conversations-contract = { path = "../conversations/contract" }
+speech-contract = { package = "halo-extension-speech-contract", path = "../../halo-extension-speech/contract" }
 # `Reads`: which tables a query reads, asked of each block's change
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
-# the identity program the names are asked of: its types, its exports off
-identity = { path = "../../system/identity" }
+identity-contract = { path = "../../system/identity/contract" }
 # a ring's link (`duck://<chain>/huddle/call/<id>`)
 ducklink = { path = "../../sdk/ducklink" }
 
 [dev-dependencies]
+huddle = { path = "../huddle" }
+chat = { path = "../chat" }
+conversations = { path = "../conversations" }
+speech = { path = "../../halo-extension-speech/chain" }
+identity = { path = "../../system/identity" }
 # the run-outs huddle books, read off the mock chain's emissions and run in their block
 abi.workspace = true
 scheduler-contract = { path = "../../system/scheduler/contract" }
 # `examples/live.rs`: the view in the real app over the fake node
-view = { path = "../../sdk/view", features = ["rig"] }
+rig = { path = "../../sdk/rig" }
 # `examples/frames.rs`: the frames the view draws as the JSON the app's
 # `--render-tree` reads
 serde_json.workspace = true

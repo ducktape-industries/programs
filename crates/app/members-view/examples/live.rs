@@ -1,7 +1,6 @@
 //! `cargo run -p members-view --example live`: Members in the real app
 //! over a fake node with a few people, an agent and a resident node.
 use valset::{Motion, Op};
-use view::rig;
 
 fn main() {
     rig::run(identity::PROGRAM, |net| {

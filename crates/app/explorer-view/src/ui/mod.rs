@@ -560,7 +560,7 @@ fn txs_once(txs: Vec<&TxRow>) -> Vec<&TxRow> {
         .collect()
 }
 
-fn frames_once(frames: Vec<&activity::Frame>) -> Vec<&activity::Frame> {
+fn frames_once(frames: Vec<&activity_contract::Frame>) -> Vec<&activity_contract::Frame> {
     view::keyed(frames, |frame| tx_id(frame.height, frame.position))
         .map(|(_, frame)| frame)
         .collect()
@@ -572,7 +572,9 @@ fn tx_row(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> Stateful<Div> {
     let place = format!("{} · {position}", grouped(height));
     let applied = tx.applied;
     let label = match applied {
-        Some(applied) => activity::view::label(&tx.target, applied, &grouped(height), position),
+        Some(applied) => {
+            activity_contract::view::label(&tx.target, applied, &grouped(height), position)
+        }
         None => format!("{}, block {place}", abi::shown_name(&tx.target)),
     };
     let color = applied.map(|applied| verdict(applied, theme).1);
@@ -661,9 +663,9 @@ fn tx_route(tx: &TxRow) -> Route {
 
 fn frame_rows(
     list: Rows,
-    listing: &Paged<activity::Frame, Explorer>,
+    listing: &Paged<activity_contract::Frame, Explorer>,
     number: u64,
-    select: impl Fn(&[activity::Frame]) -> Vec<&activity::Frame> + 'static,
+    select: impl Fn(&[activity_contract::Frame]) -> Vec<&activity_contract::Frame> + 'static,
 ) -> Rows {
     let picked = frames_once(select(listing.rows()));
     let routes = picked.into_iter().map(frame_route).collect();
@@ -710,19 +712,25 @@ fn read_older(view: &mut Explorer, cx: &mut Context<Explorer>) {
     listing.show(held..held + 1, cx);
 }
 
-fn frame_route(frame: &activity::Frame) -> Route {
+fn frame_route(frame: &activity_contract::Frame) -> Route {
     Route::Tx {
         height: frame.height,
         position: frame.position,
     }
 }
 
-fn frame_row(view: &Explorer, frame: &activity::Frame, cx: Cx, theme: &Theme) -> Stateful<Div> {
+fn frame_row(
+    view: &Explorer,
+    frame: &activity_contract::Frame,
+    cx: Cx,
+    theme: &Theme,
+) -> Stateful<Div> {
     let (height, position) = (frame.height, frame.position);
     let id = tx_id(height, position);
     let now = view.chain.now();
     let (_, color, _) = verdict(frame.applied, theme);
-    let label = activity::view::label(&frame.target, frame.applied, &grouped(height), position);
+    let label =
+        activity_contract::view::label(&frame.target, frame.applied, &grouped(height), position);
     let mark = div()
         .id(SharedString::from(format!(
             "explorer-tx-mark-{height}-{position}"
@@ -755,7 +763,7 @@ fn outcome(run: &Receipt, theme: &Theme) -> (&'static str, Hsla, Hsla) {
 }
 
 fn verdict(applied: bool, theme: &Theme) -> (&'static str, Hsla, Hsla) {
-    let word = activity::view::verdict(applied);
+    let word = activity_contract::view::verdict(applied);
     if applied {
         (word, theme.success, theme.success_soft)
     } else {

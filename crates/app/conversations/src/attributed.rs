@@ -1,60 +1,21 @@
 //! What conversations tells the notifications role as a message is posted, edited or deleted: who
 //! it is for (mentioned, a direct message's counterpart, a thread's people, listeners, a notice's
 //! concerns), none where they turned it off (a direct room's agent aside), and who watches.
+use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Reply, unexpected_reply};
+pub use conversations_contract::attributed::*;
 use std::collections::BTreeSet;
 
-use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Reply, unexpected_reply};
-use borsh::{BorshDeserialize, BorshSerialize};
 use notifications_contract::{Actor, Noted, Object, Reason, Relation, Report, Source, Strength};
+
 use store::{PageRequest, PageResponse};
 
 use crate::listen::{InRoom, in_room, listeners, manager, watchers};
+
 use crate::state::{MESSAGE_IDS, message};
-use crate::{AccountNumber, Block, Kind, Mark, MsgRow, Principal, RoomMention};
 
-pub use conversations_contract::attributed::{
-    AGENTS, CHANNEL, DIRECT, HERE, LISTEN, MESSAGE, NOTICE, REACTION, THREAD, WATCH,
-};
+use crate::{AccountNumber, Kind, MsgRow, Principal, RoomMention};
 
-pub fn addressed(reason: &Reason) -> bool {
-    match reason {
-        Reason::Mention => true,
-        Reason::Defined(reason) => [DIRECT, CHANNEL, HERE, NOTICE].contains(&reason.as_str()),
-        _ => false,
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
-pub struct Reacted {
-    pub message_id: String,
-    pub emoji: String,
-}
-
-pub fn mentioned(blocks: &[Block]) -> impl Iterator<Item = AccountNumber> + '_ {
-    crate::every_block(blocks)
-        .flat_map(Block::spans)
-        .flat_map(|span| &span.marks)
-        .filter_map(|mark| match mark {
-            Mark::Mention(Principal::Account(number)) => Some(*number),
-            _ => None,
-        })
-}
-
-pub fn room_mentions(blocks: &[Block]) -> impl Iterator<Item = RoomMention> + '_ {
-    crate::every_block(blocks)
-        .flat_map(Block::spans)
-        .flat_map(|span| &span.marks)
-        .filter_map(|mark| match mark {
-            Mark::RoomMention(mention) => Some(*mention),
-            _ => None,
-        })
-}
-
-pub fn calls_agents(row: &MsgRow) -> bool {
-    let top_level = row.thread.is_none();
-    let calls = room_mentions(&row.blocks).any(RoomMention::wakes_agents);
-    top_level && calls
-}
+pub use conversations_contract::attributed::{AGENTS, LISTEN, MESSAGE, REACTION, THREAD, WATCH};
 
 pub fn calls_people(row: &MsgRow) -> Option<&'static str> {
     let calls: Vec<RoomMention> = room_mentions(&row.blocks).collect();

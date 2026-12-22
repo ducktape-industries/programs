@@ -23,21 +23,20 @@ pub(crate) fn posting(tool: &str, input: &str) -> Option<(crate::Place, String)>
 pub(crate) fn posts(tool: &str) -> bool {
     tool == <chat::Post as Tool>::NAME
 }
-
 pub(crate) use chat::{Destination, destination};
 
 use ::program::{
     BlobId, Error, ExecCtx, Principal, ProgramId, QueryCtx, invalid, unexpected_reply,
 };
-use identity_contract::AccountNumber;
-use serde::de::DeserializeOwned;
 
 use crate::schema::Keeps;
+use identity_contract::AccountNumber;
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use store::PageRequest;
 
 use crate::ToolInfo;
 use crate::codec::unquoted;
+use store::PageRequest;
 
 pub(crate) struct Seat<'a> {
     pub thread: u64,
@@ -84,7 +83,7 @@ pub(crate) enum Run {
         about: String,
     },
     Model {
-        request: model::Op,
+        request: model_contract::Op,
         then: Following,
     },
 }
@@ -423,9 +422,7 @@ pub(crate) fn acknowledged(_output: &[u8]) -> Result<Value, Error> {
 pub(crate) fn object(properties: Value, required: &[&str]) -> Value {
     json!({ "type": "object", "properties": properties, "required": required })
 }
-
 pub(crate) use store::LISTED;
-
 pub(crate) use text_reads::{WHOLE_UP_TO, lines};
 
 pub(crate) fn ahead(ctx: &ExecCtx, blocks: u64) -> Result<u64, Error> {

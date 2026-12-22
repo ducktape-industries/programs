@@ -6,8 +6,8 @@ use view::prelude::*;
 use super::{Item, Press};
 use crate::ui::badge;
 use crate::{Conversation, Menu, Pane};
-use chat::Principal;
-use conversations::view::Names;
+use chat_contract::Principal;
+use conversations_contract::view::Names;
 use view::design::Ladder;
 
 pub(crate) const SEND_MESSAGE: &str = "chat-card-send-message";
@@ -103,7 +103,7 @@ pub(crate) fn who(
             background,
         ));
     }
-    let anyone = identity::Ownership::Anyone;
+    let anyone = identity_contract::Ownership::Anyone;
     let answers = (chat.ownerships.ready())
         .filter(|_| agent)
         .map(|ownerships| {

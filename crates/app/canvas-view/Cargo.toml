@@ -11,7 +11,7 @@ crate-type = ["cdylib"]
 [dependencies]
 abi.workspace = true
 view = { path = "../../sdk/view" }
-files = { path = "../files" }
+files-contract = { path = "../files/contract" }
 canvas-files = { path = "../../lib/canvas-files" }
 futures.workspace = true
 serde.workspace = true
@@ -20,3 +20,6 @@ base64.workspace = true
 
 [package.metadata.ducktape]
 ships = true
+
+[dev-dependencies]
+files = { path = "../files" }

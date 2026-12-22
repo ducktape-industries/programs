@@ -20,13 +20,10 @@ futures.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ducklink = { path = "../../sdk/ducklink" }
-# a forge link to lines of a file at a commit: its parse and forge's Lines read
-forge = { path = "../forge" }
-chat = { path = "../chat" }
-conversations = { path = "../conversations", features = ["document"] }
-# the huddle live in a room and the rooms holding one: huddle's places
-huddle = { path = "../huddle" }
-files = { path = "../files" }
+chat-contract = { path = "../chat/contract" }
+conversations-contract = { path = "../conversations/contract", features = ["document"] }
+huddle-contract = { path = "../huddle/contract" }
+files-contract = { path = "../files/contract" }
 # the closed folders and where threads open, sealed in the account's personal Files folder for chat
 files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
 # a canvas link's card: where the canvas view keeps each frame's picture and their index
@@ -36,13 +33,8 @@ unicode-normalization.workspace = true
 words = { path = "../../lib/words" }
 # the picker's emoji: Unicode's whole set in CLDR order, names, shortcodes, skin tones
 emojis = "0.9"
-identity = { path = "../../system/identity" }
-# the name of the link a user of another network comes over, read when the roster names a new one
-crosspond = { path = "../../system/crosspond" }
-access = { path = "../../system/access" }
-harness = { path = "../harness" }
-# the workspace folder that files each room: the room list's folders and the create form's filing
-hierarchy = { path = "../hierarchy" }
+crosspond-contract = { path = "../../system/crosspond/contract" }
+hierarchy-contract = { path = "../hierarchy/contract" }
 # an agent's writing/thinking mark beside the message it answers, every conversation view's
 working-view = { path = "../../sdk/working-view" }
 program = { path = "../../sdk/program", features = ["serde"] }
@@ -60,8 +52,7 @@ mls-view = { path = "../../sdk/mls-view", features = ["view"] }
 conversations-sealed = { path = "../../sdk/conversations-sealed" }
 # armored data: an age file to people's device keys, and its ASCII armor
 delivery = { workspace = true }
-# who can edit a room or a message: ownership's answers, in policy-view's words
-ownership = { path = "../../system/ownership" }
+ownership-contract = { path = "../../system/ownership/contract" }
 policy-view = { path = "../../sdk/policy-view" }
 # code blocks, tables and headings drawn as forge-view draws them, with no parser
 markdown = { path = "../../sdk/markdown" }
@@ -72,12 +63,22 @@ json-render = { path = "../../sdk/json-render" }
 toml.workspace = true
 borsh.workspace = true
 borsh-json = { path = "../../lib/borsh-json" }
-programs = { path = "../../system/programs" }
+programs-contract = { path = "../../system/programs/contract" }
 
 [dev-dependencies]
+forge = { path = "../forge" }
+huddle = { path = "../huddle" }
+files = { path = "../files" }
+identity = { path = "../../system/identity" }
+crosspond = { path = "../../system/crosspond" }
+access = { path = "../../system/access" }
+harness = { path = "../harness" }
+hierarchy = { path = "../hierarchy" }
+ownership = { path = "../../system/ownership" }
+programs = { path = "../../system/programs" }
 criterion = "=0.8.2"
 # `examples/live.rs` and the chain-backed tests: the fake node
-view = { path = "../../sdk/view", features = ["rig"] }
+rig = { path = "../../sdk/rig" }
 # the sealed-room tests seat the real chat program on the rig
 chat = { path = "../chat" }
 conversations = { path = "../conversations", features = ["document"] }

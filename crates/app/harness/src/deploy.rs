@@ -14,11 +14,12 @@ pub(crate) fn validate(
         return Ok(());
     };
     let candidate = match change {
-        programs::Change::Set(entry) | programs::Change::Publish { entry, .. } => entry,
+        programs_contract::Change::Set(entry)
+        | programs_contract::Change::Publish { entry, .. } => entry,
         _ => return Ok(()),
     };
-    let asked = programs::Query::Program(candidate.program.clone());
-    let programs::Reply::Program { entry, .. } = ctx.query(&programs_role, &asked)? else {
+    let asked = programs_contract::Query::Program(candidate.program.clone());
+    let programs_contract::Reply::Program { entry, .. } = ctx.query(&programs_role, &asked)? else {
         return Err(Error::new(
             code::CORRUPT,
             "programs Program returned another reply",
@@ -71,15 +72,19 @@ pub(crate) fn validate(
         return Ok(());
     }
     let compared = ctx.query(
-        forge::PROGRAM,
-        &forge::Query::Compare {
+        forge_contract::PROGRAM,
+        &forge_contract::Query::Compare {
             repo: live_source.repo,
-            from: forge::Revision::Oid(live_source.commit),
-            into: forge::Revision::Oid(candidate_source.commit),
+            from: forge_contract::Revision::Oid(live_source.commit),
+            into: forge_contract::Revision::Oid(candidate_source.commit),
         },
     )?;
-    let forge::Reply::Compare { comparison, .. } = compared else {
-        return Err(unexpected_reply(forge::PROGRAM, "Compare", &compared));
+    let forge_contract::Reply::Compare { comparison, .. } = compared else {
+        return Err(unexpected_reply(
+            forge_contract::PROGRAM,
+            "Compare",
+            &compared,
+        ));
     };
     let base = comparison.base.as_deref();
     if base == Some(comparison.from.as_str()) {
@@ -106,10 +111,10 @@ pub(crate) fn validate(
 }
 
 fn forge_holds(ctx: &QueryCtx, repo: &str) -> Result<bool, Error> {
-    let asked = forge::Query::Repo {
+    let asked = forge_contract::Query::Repo {
         repo: repo.to_owned(),
     };
-    match ctx.query::<_, forge::Reply>(forge::PROGRAM, &asked) {
+    match ctx.query::<_, forge_contract::Reply>(forge_contract::PROGRAM, &asked) {
         Ok(_) => Ok(true),
         Err(refused) if refused.code == code::NOT_FOUND => Ok(false),
         Err(refused) => Err(refused),
@@ -120,7 +125,7 @@ fn scheduled(
     ctx: &QueryCtx,
     target: &str,
     payload: &[u8],
-) -> Result<Option<(String, programs::Change)>, Error> {
+) -> Result<Option<(String, programs_contract::Change)>, Error> {
     let roles = &ctx.env().roles;
     let Some(programs_role) = roles.get(abi::role::PROGRAMS).cloned() else {
         return Ok(None);
@@ -138,11 +143,11 @@ fn scheduled(
     } else {
         return Ok(None);
     };
-    let change = match abi::decode::<programs::Op>(&op)
+    let change = match abi::decode::<programs_contract::Op>(&op)
         .map_err(|fault| ::program::invalid(fault.sentence))?
     {
-        programs::Op::ScheduleOver { scheduled, .. } => scheduled.change,
-        programs::Op::ScheduleOverIn { change, .. } => change,
+        programs_contract::Op::ScheduleOver { scheduled, .. } => scheduled.change,
+        programs_contract::Op::ScheduleOverIn { change, .. } => change,
         _ => return Ok(None),
     };
     Ok(Some((programs_role, change)))

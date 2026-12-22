@@ -1,5 +1,10 @@
 //! The sessions program's interface: its ops and queries over the sessions abi::session describes.
+mod rules;
+
+pub use abi::session::*;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use program::live::{self, Grant};
+pub use rules::PROGRAM;
 
 /// The sessions role's ops.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -60,10 +65,6 @@ pub enum Reply {
     Sessions(Vec<(Session, Row)>),
 }
 
-pub use abi::session::*;
-
-use program::live::{self, Grant};
-
 /// What the node leading a room's session does there, acting as the room's program: publish the
 /// session's state and hear every player's inputs.
 pub fn leading() -> Grant {
@@ -104,4 +105,23 @@ pub fn own_account(ctx: &program::ExecCtx) -> Result<u64, program::Error> {
         )),
         other => Err(program::unexpected_reply(&role, "Account", &other)),
     }
+}
+
+#[test]
+fn op_variants_only_append() {
+    assert_eq!(
+        describe::variants::<Op>(),
+        [
+            "Declare", "Claim", "Commit", "Release", "Settle", "Unsigned"
+        ]
+    );
+}
+
+pub struct Contract;
+
+impl ::program::Interface for Contract {
+    const NAME: &'static str = PROGRAM;
+    type Op = Op;
+    type Query = Query;
+    type Reply = Reply;
 }

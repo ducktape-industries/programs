@@ -4,7 +4,7 @@
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use conversations::MsgRow;
+use conversations_contract::MsgRow;
 
 use crate::ui::{badge, button, empty_state};
 use crate::words;
@@ -208,7 +208,7 @@ fn header(
         chat.toggle_details(cx);
         cx.notify();
     });
-    let direct = chat::is_direct(&room.id);
+    let direct = chat_contract::is_direct(&room.id);
     let peer = chat.dm_peer();
     let mut title = div().flex().items_center().gap(design::space::SM);
     let picture = chat.dm_peer_picture(cx);
@@ -257,7 +257,7 @@ fn header(
     let unanswered = chat
         .my_account()
         .and_then(|me| crate::names::dm_peer_of(me, &room.id))
-        .map(chat::Principal::Account)
+        .map(chat_contract::Principal::Account)
         .and_then(|peer| {
             let name = chat.names.ready()?.member(&peer);
             let why = chat.unanswered(&peer)?;
@@ -508,7 +508,7 @@ fn hit_list(
 fn hit(chat: &Chat, row: &MsgRow, cx: &mut Context<Chat>, theme: &Theme) -> AnyElement {
     let names = chat.names.ready();
     let at = crate::place::of(row);
-    let room = match chat::is_direct(&at) {
+    let room = match chat_contract::is_direct(&at) {
         true => names.zip(chat.my_account()).and_then(|(names, me)| {
             let peer = crate::names::direct_peer_of(names, me, &at)?;
             Some(names.member(&peer))

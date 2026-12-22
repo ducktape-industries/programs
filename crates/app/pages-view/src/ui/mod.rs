@@ -122,11 +122,11 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
     let theme = k.theme;
     let place = |id: &'static str,
                  label: &'static str,
-                 folder: Option<pages::Place>,
+                 folder: Option<pages_contract::Place>,
                  found: &Loadable<Vec<Found>>,
                  cx: Cx| {
         let searching = view.searching();
-        let mine = matches!(folder, Some(pages::Place::Home(_)));
+        let mine = matches!(folder, Some(pages_contract::Place::Home(_)));
         let hits = (folder.is_some() & searching)
             .then(|| tree::hits(view, format!("{id}-hits"), mine, cx, k));
         let list = match (&folder, found.ready(), searching) {
@@ -192,7 +192,7 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
                 .child(place(
                     "pages-shared",
                     words::SHARED,
-                    Some(pages::Place::Shared),
+                    Some(pages_contract::Place::Shared),
                     &view.shared,
                     cx,
                 ))
@@ -209,7 +209,10 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
                 .p(space::MD)
                 .border_t_1()
                 .border_color(theme.border)
-                .child(design::mono(words::place_line(pages::PROGRAM)).text_color(theme.muted)),
+                .child(
+                    design::mono(words::place_line(pages_contract::PROGRAM))
+                        .text_color(theme.muted),
+                ),
         )
 }
 

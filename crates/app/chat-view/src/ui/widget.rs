@@ -61,9 +61,10 @@ fn first_line(text: &Text) -> String {
         Ok(markdown) => markdown,
         Err(why) => return why.clone(),
     };
-    let blocks = conversations::parse_message(markdown);
+    let blocks = conversations_contract::parse_message(markdown);
     let said = blocks.iter().find_map(|block| match block {
-        conversations::Block::Paragraph(spans) | conversations::Block::Quote(spans) => Some(
+        conversations_contract::Block::Paragraph(spans)
+        | conversations_contract::Block::Quote(spans) => Some(
             spans
                 .iter()
                 .map(|span| span.text.as_str())
@@ -338,11 +339,11 @@ fn markdown_view(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let unnamed = conversations::view::Names::empty();
+    let unnamed = conversations_contract::view::Names::empty();
     let names = chat.names.ready().unwrap_or(&unnamed);
-    let parsed = conversations::parse_message(said);
-    let mentions = conversations::document::Mentions::NameOnly;
-    let document = conversations::document::read(&parsed, names, mentions);
+    let parsed = conversations_contract::parse_message(said);
+    let mentions = conversations_contract::document::Mentions::NameOnly;
+    let document = conversations_contract::document::read(&parsed, names, mentions);
     let on_link: markdown::OnLink = Rc::new(cx.listener(|chat, link: &String, _, cx| {
         chat.open_link(link.clone(), cx);
     }));

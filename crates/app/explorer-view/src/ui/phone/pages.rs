@@ -263,7 +263,12 @@ fn accounts(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
         .into_any_element()
 }
 
-fn account_line(view: &Explorer, account: &identity::Account, cx: Cx, k: &Look) -> Stateful<Div> {
+fn account_line(
+    view: &Explorer,
+    account: &identity_contract::Account,
+    cx: Cx,
+    k: &Look,
+) -> Stateful<Div> {
     let number = account.number;
     let sent = view.sent_by(number);
     let about = format!(

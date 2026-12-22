@@ -1,6 +1,6 @@
 //! How Updates reads on screen: on a desktop the shelf (check or update all, the apps that differ,
 //! the rest) beside the picked app; on a phone the shelf on its page and each app on one of its own.
-use programs::Op;
+use programs_contract::Op;
 use schedule_view::{Way, Whose};
 use view::design::{Kind, Ladder, Nav, Tone};
 use view::prelude::*;
@@ -488,7 +488,7 @@ fn cast_words(pack: &Pack) -> Option<String> {
 }
 
 fn after_programs_words(shelf: &Shelf, checked: &Checked) -> Option<String> {
-    let programs = title(shelf, programs::PROGRAM);
+    let programs = title(shelf, programs_contract::PROGRAM);
     Some(match checked.after_programs.as_slice() {
         [] => return None,
         [app] => {

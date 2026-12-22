@@ -28,7 +28,7 @@ pub(crate) async fn screenshot(
     let asked = abi::encode(&ScreenAsk {
         longest,
         to,
-        opener: model::PROGRAM.to_owned(),
+        opener: model_contract::PROGRAM.to_owned(),
         bound,
     });
     let shot: Shot = hosted::awaited(ctx, SCREEN, asked, "screen answer").await?;
@@ -183,13 +183,13 @@ fn character(name: &str) -> Option<Key> {
 
 async fn opener(ctx: &Ctx) -> Result<[u8; 32], Refused> {
     let asked = QueryAsk {
-        program: model::PROGRAM.to_owned(),
-        query: abi::encode(&model::Query::Opener),
+        program: model_contract::PROGRAM.to_owned(),
+        query: abi::encode(&model_contract::Query::Opener),
     };
     let answer = hosted::awaited(ctx, QUERY, abi::encode(&asked), "model answer").await?;
     match answer {
-        model::Reply::Opener(Some(key)) => Ok(key),
-        model::Reply::Opener(None) => Err(Refused::new(
+        model_contract::Reply::Opener(Some(key)) => Ok(key),
+        model_contract::Reply::Opener(None) => Err(Refused::new(
             503,
             "model's params name no opener key yet, so a screenshot has no one to be sealed to",
         )),

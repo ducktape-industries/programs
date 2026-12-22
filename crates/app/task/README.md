@@ -52,7 +52,7 @@ A task opened with `OpenUnder` sits in the workspace under the resource it was m
 
 ## Kept in a Personal Workspace
 
-A task filed in an account's Personal Workspace (a kept folder of the program filling the hierarchy role, `crates/app/hierarchy/README.md`) is read and changed by that account alone. Which tasks sit there is the workspace's fact: task keeps no copy and asks hierarchy `Kept` live, at the one boundary every op and query passes (`src/kept.rs`, built on `hierarchy::keeping`), for every task an op or query names and for every row of a list it answers at once. Where no hierarchy role is filled nothing is kept.
+A task filed in an account's Personal Workspace (a kept folder of the program filling the hierarchy role, `crates/app/hierarchy/README.md`) is read and changed by that account alone. Which tasks sit there is the workspace's fact: task keeps no copy and asks hierarchy `Kept` live, at the one boundary every op and query passes (`src/kept.rs`, built on `hierarchy_contract::keeping`), for every task an op or query names and for every row of a list it answers at once. Where no hierarchy role is filled nothing is kept.
 
 - Queries naming a kept task (`Task`, `Brief`, `Links`, `Steps`, `NewestSteps`, `LinkStamps`, `Participants`, `LinkKinds`, `KindedLinks`, `KindedLinksOf`) refuse anyone but its owner; the listings (`Tasks`, `River`, `Involved`, `NewestInStatus`, `Numbered`, `Lines`) leave it out for anyone else; its link label and `Label` read as none. A query is read for the account its key acts as, else reads as (identity-contract `Reading`); the chain itself reads everything.
 - Ops naming a kept task (`SetNow`, `SetStatus`, `Assign`, `Retitle`, `Link`, `Unlink`, `Note`, `SetBrief`, `SetLinkKind`, `Hand`) refuse anyone but its owner.

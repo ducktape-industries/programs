@@ -15,17 +15,15 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 view = { path = "../../sdk/view" }
 abi.workspace = true
-access = { path = "../../system/access" }
 borsh.workspace = true
-chat = { path = "../chat" }
-conversations = { path = "../conversations", features = ["document"] }
+chat-contract = { path = "../chat/contract" }
+conversations-contract = { path = "../conversations/contract", features = ["document"] }
 ducklink = { path = "../../sdk/ducklink" }
-forge = { path = "../forge" }
-identity = { path = "../../system/identity" }
+forge-contract = { path = "../forge/contract" }
+identity-contract = { path = "../../system/identity/contract" }
 # a chat block's keys read back (`notifier.rs`): which thread a reply answered
 store = { path = "../../sdk/store" }
-# who can edit a repository or a change: ownership's answers, in policy-view's words
-ownership = { path = "../../system/ownership" }
+ownership-contract = { path = "../../system/ownership/contract" }
 policy-view = { path = "../../sdk/policy-view" }
 # documents read, highlighted and drawn: the SDK's, with its parser
 markdown = { path = "../../sdk/markdown", features = ["parse"] }
@@ -39,9 +37,15 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+access = { path = "../../system/access" }
+chat = { path = "../chat" }
+conversations = { path = "../conversations", features = ["document"] }
+forge = { path = "../forge" }
+identity = { path = "../../system/identity" }
+ownership = { path = "../../system/ownership" }
 access-contract = { path = "../../system/access/contract" }
 # `examples/live.rs`: the view in the real app over the fake node
-view = { path = "../../sdk/view", features = ["rig"] }
+rig = { path = "../../sdk/rig" }
 founding = { path = "../../sdk/founding" }
 program = { path = "../../sdk/program" }
 # the roster's roles a test answers: whether access still gates

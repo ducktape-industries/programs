@@ -741,7 +741,7 @@ pub(crate) fn retarget(
             after: Some(after.clone()),
             limit,
         };
-        ownership::again_next_block(ctx, &again)?;
+        scheduler_contract::again_next_block(ctx, &again)?;
     }
     Ok(next)
 }

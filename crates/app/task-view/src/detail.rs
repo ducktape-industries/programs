@@ -336,17 +336,17 @@ fn card(
 
 fn talk(view: &Tasks, cx: &mut Context<Tasks>) -> Option<AnyElement> {
     let link = view.talk_link()?;
-    let given = conversations::frame::Given {
+    let given = conversations_contract::frame::Given {
         rows: Some(view.rows_rev),
         latest: true,
-        ..conversations::frame::Given::default()
+        ..conversations_contract::frame::Given::default()
     };
     let asked = cx
         .listener(|view: &mut Tasks, asked: &view::FrameAsked, _, cx| view.frame_asked(asked, cx));
     Some(
         view::embed("task-talk-frame", link)
             .body()
-            .given(conversations::frame::encode(&given))
+            .given(conversations_contract::frame::encode(&given))
             .on_ask(asked)
             .shares_layer()
             .flex_1()

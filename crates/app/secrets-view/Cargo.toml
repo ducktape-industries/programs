@@ -13,10 +13,8 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 view = { path = "../../sdk/view" }
-# The program crate: its types and the program this view names it by
-secrets = { path = "../secrets" }
-# who asks, by name
-identity = { path = "../../system/identity" }
+secrets-contract = { path = "../secrets/contract" }
+identity-contract = { path = "../../system/identity/contract" }
 # a value sealed to the vault's node, and one delivered to this device opened
 delivery = { workspace = true }
 abi = { workspace = true }
@@ -27,5 +25,7 @@ ships = true
 rides = "secrets"
 
 [dev-dependencies]
+secrets = { path = "../secrets" }
+identity = { path = "../../system/identity" }
 # the vault node's key, made from a seed the test opens the sealed value with
 ed25519-dalek = { workspace = true }

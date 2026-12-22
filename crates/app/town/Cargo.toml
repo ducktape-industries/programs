@@ -6,10 +6,10 @@ license.workspace = true
 publish = false
 
 [dependencies]
+town-contract = { path = "contract" }
 sessions-contract = { path = "../sessions/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 abi.workspace = true
-borsh.workspace = true
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
 

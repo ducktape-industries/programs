@@ -1,29 +1,14 @@
 //! Each account's saved messages: an account saves a message for itself and takes it back out;
 //! they list newest saved first, and by room for the marks a room shows.
 use ::program::{Error, ExecCtx, QueryCtx};
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use serde::{Deserialize, Serialize};
+pub(crate) use conversations_contract::SavedMessage;
+
 use store::{PageRequest, PageResponse};
 
 use crate::reader::Reader;
 use crate::state::{SAVED, SAVED_AT, message, newest_first, stored};
-use crate::{AccountNumber, MsgRow};
 
-#[derive(
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    Serialize,
-    Deserialize,
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-)]
-pub struct SavedMessage {
-    pub saved_at: u64,
-    pub message: MsgRow,
-}
+use crate::AccountNumber;
 
 pub(crate) fn save(
     ctx: &ExecCtx,

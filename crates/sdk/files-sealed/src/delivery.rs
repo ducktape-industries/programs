@@ -1,6 +1,6 @@
 //! A one-use recipient for a personal folder key. The request authenticates the complete destination.
 use error::Error;
-use files::delivery::{Envelope, Kem, Recipient, Request};
+use files_contract::delivery::{Envelope, Kem, Recipient, Request};
 use hkdf::Hkdf;
 use ml_kem::kem::{Decapsulate, Encapsulate, KeyExport};
 use ml_kem::{Seed, SharedKey, ml_kem_768, ml_kem_1024};

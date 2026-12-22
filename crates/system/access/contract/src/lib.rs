@@ -1,11 +1,11 @@
 //! The access program's interface: write lists found nearest-first, its check, queries and readers.
 pub mod examples;
-pub use abi::carrier::access::{Readable, Reader};
-pub use abi::kernel::access::{Action, Need, Ownership, Party, Resource};
-pub use store::{PageRequest, PageResponse};
 
 use abi::ProgramId;
+pub use abi::carrier::access::{Readable, Reader};
+pub use abi::kernel::access::{Action, Need, Ownership, Party, Resource};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use store::{PageRequest, PageResponse};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Writers {
@@ -164,6 +164,7 @@ pub struct Contract;
 
 impl program::Interface for Contract {
     const NAME: &'static str = PROGRAM;
+    type Op = Op;
     type Query = Query;
     type Reply = Reply;
 }
@@ -181,4 +182,12 @@ mod tests {
         };
         assert!(abi::decode::<Op>(&abi::encode(&check)).is_err());
     }
+}
+
+#[test]
+fn op_variants_only_append() {
+    assert_eq!(
+        describe::variants::<Op>(),
+        ["-", "Set", "Move", "Migrate", "Index", "SetReaders"]
+    );
 }

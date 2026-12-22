@@ -6,19 +6,17 @@ license.workspace = true
 
 [dependencies]
 programs-contract = { path = "../programs/contract" }
-crosspond-contract = { path = "../crosspond/contract" }
 access-contract = { path = "../access/contract" }
 identity-contract = { path = "contract" }
 mls-groups = { path = "../../lib/mls-groups" }
 abi = { workspace = true }
-access = { path = "../access" }
-design = { path = "../../sdk/design" }
 describe = { path = "../../sdk/describe" }
-borsh = { workspace = true }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+access = { path = "../access" }
+design = { path = "../../sdk/design" }
 # `conformance::labels`: link_previews read as a view reads it
 conformance = { path = "../../sdk/conformance" }
 # `mls_groups::testing`: openmls devices that found and commit a device group

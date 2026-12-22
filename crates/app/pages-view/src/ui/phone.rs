@@ -82,7 +82,7 @@ fn places(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         _ => None,
     };
     let new = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
-        let place = view.home().unwrap_or(pages::Place::Shared);
+        let place = view.home().unwrap_or(pages_contract::Place::Shared);
         view.new_page(place, cx)
     });
     design::page(

@@ -20,7 +20,7 @@ pub(crate) fn for_vault(node: &[u8], seeds: &Seeds, value: &[u8]) -> Result<Vec<
         .try_into()
         .map_err(|_| format!("a node's key is {KEY} bytes"))?;
     let recipient = delivery::node_recipient(&node).map_err(|refused| refused.to_string())?;
-    let plain = abi::encode(&(secrets::PROGRAM.to_owned(), value.to_vec()));
+    let plain = abi::encode(&(secrets_contract::PROGRAM.to_owned(), value.to_vec()));
     delivery::seal(recipient, seeds, &plain).map_err(|refused| refused.to_string())
 }
 

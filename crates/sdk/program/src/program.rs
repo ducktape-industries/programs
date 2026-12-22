@@ -14,10 +14,10 @@ use crate::{Cause, Error, ExecCtx, MessageId, Need, Outcome, QueryCtx, Resource,
 /// A program: its name on the node, the types it speaks and what it does
 /// with each op and query. A read-only program names `()` as its `Op`. The
 /// bounds are borsh on both sides: a program's own request rides a method
-/// with no second encoding around it. A view names the program by this
-/// type (`Query<chat::Chat>`, `Submit<forge::Forge>`,
-/// `Changes<identity::Identity>`), and the method encodes `NAME` as the
-/// target.
+/// with no second encoding around it. Whatever speaks to the program names
+/// it by its contract's [`Interface`] (`Query<chat_contract::Contract>`,
+/// `Submit<forge_contract::Contract>`), and the method encodes that `NAME`
+/// as the target.
 pub trait Program {
     /// The id the program runs under: the target a view's method names.
     const NAME: &'static str;
@@ -122,13 +122,13 @@ pub trait Program {
 /// `Query`, so its bytes are the enum's). A caller asks it and gets that
 /// reply, typed, with no arm for the others.
 ///
-/// `#[derive(Ask)]` on a program's `Query` writes them: `#[ask(Program)]`
+/// `#[derive(Ask)]` on a program's `Query` writes them: `#[ask(Contract)]`
 /// on the enum, and on each variant a caller asks alone the reply that
 /// answers it, `#[ask(Reply::List(PageResponse<Row>))]` (or a reply's
 /// named fields, `#[ask(Reply::Thread { root: Option<Row>, replies:
 /// PageResponse<Row> })]`, answered as their tuple). Each such variant
 /// becomes a type of the same name and fields in a `pub mod ask` beside
-/// the enum (`identity::ask::List { page }`). A field type that shares a
+/// the enum (`identity_contract::ask::List { page }`). A field type that shares a
 /// variant's name is written by its full path (`crate::Profile`).
 pub trait Ask: Into<<Self::Program as Interface>::Query> {
     type Program: Interface;
@@ -139,16 +139,18 @@ pub trait Ask: Into<<Self::Program as Interface>::Query> {
 }
 
 /// What a caller speaks to a program: its name and the borsh types of its
-/// queries and replies. Every [`Program`] is one; a program's contract
+/// ops, queries and replies. Every [`Program`] is one; a program's contract
 /// crate declares its own, so callers ask it without linking the program.
 pub trait Interface {
     const NAME: &'static str;
+    type Op: BorshSerialize + BorshDeserialize + Debug;
     type Query: BorshSerialize + BorshDeserialize + Debug;
     type Reply: BorshSerialize + BorshDeserialize;
 }
 
 impl<P: Program> Interface for P {
     const NAME: &'static str = <P as Program>::NAME;
+    type Op = <P as Program>::Op;
     type Query = <P as Program>::Query;
     type Reply = <P as Program>::Reply;
 }
@@ -162,8 +164,8 @@ impl<P: Program> Interface for P {
 /// the `Map`/`Set`/`Item` consts the program answers that question from
 /// (`#[reads(MESSAGES, REACTIONS)]`), each asked `owns(&key)`. A question
 /// answered partly from another program's tables names them in a second
-/// attribute, that program first (`#[reads(chat::Chat:
-/// chat::tables::ANSWERED, chat::tables::MESSAGES)]`), so a follower of
+/// attribute, that program's contract first (`#[reads(chat_contract::Contract:
+/// chat_contract::tables::ANSWERED, chat_contract::tables::MESSAGES)]`), so a follower of
 /// that program's blocks re-reads the question too. One answered by a
 /// program that one of its fields names, known only when it is asked (a
 /// hook), says `#[reads_every_block_of(resource.program)]`: every block of
@@ -372,7 +374,7 @@ pub mod exports {
 ///
 /// The exports are global symbols, so a wasm crate has one `export!`: it is
 /// the one line of a program's `<name>-program` crate, which nothing links,
-/// and the program crate other crates link (forge links chat) holds none.
+/// and the program crate founding and tests link holds none.
 #[macro_export]
 macro_rules! export {
     ($program:ty) => {

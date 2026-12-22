@@ -1,7 +1,7 @@
 //! Which requests, and which ops of one request, are alike: the same act in everything that will
 //! run but one thing, which the group then lists whole. What differs anywhere else, or cannot be
 //! read, stands alone, so nothing different hides among similar ones.
-use approvals::Answered;
+use approvals_contract::Answered;
 use serde_json::Value as Json;
 
 use crate::describe::{Asks, Said};

@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 
 use error::Error;
-use files::delivery::{Admission, Grant, Kem, State};
-use files::{Op, ask};
+use files_contract::delivery::{Admission, Grant, Kem, State};
+use files_contract::{Op, ask};
 use mls_view::mls_keys::Store as _;
 use rand_chacha::ChaCha20Rng;
 use rand_core::SeedableRng;
@@ -86,7 +86,7 @@ async fn random(host: &Host) -> Result<ChaCha20Rng, Error> {
 
 async fn free(host: &Host, device: &Device, program: &str) -> Result<String, Error> {
     let Some(owner) = host
-        .query(identity::ask::Profile {
+        .query(identity_contract::ask::Profile {
             number: device.account,
         })
         .await?
@@ -197,7 +197,7 @@ async fn hand_over(
 ) -> Result<(), Error> {
     let path = &state.folder;
     let epoch = state.personal.epoch;
-    let mut page = files::PageRequest::default();
+    let mut page = files_contract::PageRequest::default();
     loop {
         let asked = ask::FolderRequests {
             path: path.clone(),

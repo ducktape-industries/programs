@@ -1,42 +1,5 @@
 //! A page's blocks as markdown and back: the one reader and writer pages, its view and every
 //! client share, over pages' own kinds, marks and block tree.
-mod inline;
-mod read;
 #[cfg(test)]
 mod tests;
-mod write;
-
-use std::collections::BTreeMap;
-
-use crate::{AccountNumber, Kind, Marked};
-
-pub use inline::{bare_links, mentioned, read_inline, write_inline};
-pub use read::read;
-pub use write::write;
-
-pub type Names = BTreeMap<AccountNumber, String>;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Node {
-    pub kind: Kind,
-    pub text: String,
-    pub marks: Vec<Marked>,
-    pub checked: bool,
-    pub children: Vec<Node>,
-}
-
-impl Node {
-    pub fn new(kind: Kind, (text, marks): (String, Vec<Marked>)) -> Self {
-        Self {
-            kind,
-            text,
-            marks,
-            checked: false,
-            children: Vec::new(),
-        }
-    }
-
-    pub fn empty(kind: Kind) -> Self {
-        Self::new(kind, (String::new(), Vec::new()))
-    }
-}
+pub use pages_contract::markdown::*;

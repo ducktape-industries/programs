@@ -10,5 +10,5 @@ crate-type = ["cdylib"]
 
 [dependencies]
 serde = { workspace = true }
-tally = { workspace = true }
+tally-contract = { workspace = true }
 view = { workspace = true }

@@ -1,7 +1,7 @@
 //! The explorer's sentences, once: every sentence both designs show (the phone's are Expo's,
 //! `src/network/words.ts`, mobile dev 266633c). A form's words live in `acting.rs`, and why a
 //! program page lists no capability in `state.rs` (`Unlisted::sentence`).
-use ::programs::{Change, NOTICE, Pending};
+use ::programs_contract::{Change, NOTICE, Pending};
 use view::methods::Manifested;
 
 use crate::decode::{ago, grouped, plural, scheme, short, size};
@@ -36,8 +36,8 @@ pub(crate) const NO_COUNT: &str = "–";
 pub(crate) const VIEW_ONLY: &str = "view only";
 pub(crate) const NO_PARAMS: &str = "none";
 
-pub(crate) fn built_from(source: &::programs::Provenance) -> String {
-    use ::programs::Provenance;
+pub(crate) fn built_from(source: &::programs_contract::Provenance) -> String {
+    use ::programs_contract::Provenance;
     match source {
         Provenance::Commit(source) => {
             let commit = source.commit.get(..7).unwrap_or(&source.commit);
@@ -268,7 +268,7 @@ pub(crate) fn validator_key(key: &[u8]) -> String {
     format!("ed25519 {}", short(key))
 }
 
-pub(crate) fn key_line(account: &identity::Account, at: usize, signer: &[u8]) -> String {
+pub(crate) fn key_line(account: &identity_contract::Account, at: usize, signer: &[u8]) -> String {
     let key = &account.keys()[at];
     let label = key
         .label

@@ -1,5 +1,5 @@
 //! Board geometry in document coordinates; a camera belongs to one reader.
-use sketch::{Area, End, Kind, Object, Point, Side, Snapshot};
+use sketch_contract::{Area, End, Kind, Object, Point, Side, Snapshot};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub type Selection = BTreeSet<u64>;
@@ -297,7 +297,7 @@ impl Scene {
                 .min_by(|l, r| d2(site(*l), p).total_cmp(&d2(site(*r), p)))
             {
                 return End::Bound {
-                    target: sketch::Target::Object(id),
+                    target: sketch_contract::Target::Object(id),
                     side,
                 };
             }
@@ -368,8 +368,8 @@ impl Scene {
             let hollow = matches!(obj.kind, Kind::Rectangle | Kind::Ellipse | Kind::Diamond)
                 && obj.text().is_empty()
                 && !matches!(
-                    obj.value(sketch::Field::Fill),
-                    Some(sketch::Value::Fill(Some(_)))
+                    obj.value(sketch_contract::Field::Fill),
+                    Some(sketch_contract::Value::Fill(Some(_)))
                 );
             inside(r) && !(hollow && inside(-r))
         })

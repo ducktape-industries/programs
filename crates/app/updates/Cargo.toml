@@ -5,8 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+updates-contract = { path = "contract" }
 abi = { workspace = true }
-borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
 # the changes still to land, as programs lists them

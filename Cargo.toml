@@ -10,17 +10,19 @@
 #                   grammar), the view contract (`view-wire`,
 #                   `view`, `design`, `policy-view`, `markdown`, `json-render`,
 #                   `json-render-spec`, `schema-view`), `conformance` (the
-#                   role suite a program proves it fills a role with), and `protocol` (what
+#                   role suite a program proves it fills a role with), `rig` (the fake node a
+#                   view's tests run against), and `protocol` (what
 #                   crosses a link to a `crosspond/<name>` role: its versions, records and the
 #                   `entry!` a program takes other networks' ops by)
 #   crates/protocols/ each protocol a `crosspond/<name>` role speaks: its wire op and answer
 #                   and its committed version records (`release-protocol`)
 #   crates/system/  the boot set: programs, valset, identity and blobs, one
 #                   crate each in the same shape as the app programs
-#   crates/app/     the app programs (each a library, its wasm exports in its
+#   crates/app/     the app programs (each a library, what others speak to it
+#                   by in its `contract/` crate, its wasm exports in its
 #                   `program/` crate and its describe module in its
 #                   `describe/` crate) and the views (each a cdylib over the
-#                   program crates it reads)
+#                   contract crates of the programs it speaks to)
 #   crates/halo-extension-*/ an extension each: its `contract`, its program
 #                   (`chain`) and the code its halo placements run (`halo`)
 #   crates/lib/     libraries a program links: gitcore (git objects, packs,
@@ -30,8 +32,8 @@
 #                   canvas-files (where a canvas's room lives in files, for
 #                   the canvas view and chat's cards)
 #
-# A view links its program by path and reads its types; a view is a cdylib for
-# wasm32-unknown-unknown on `view`. The host that runs the programs
+# A view links its program's contract crate, never its code; a view is a cdylib
+# for wasm32-unknown-unknown on `view`. The host that runs the programs
 # (runtime, state, blob, host, node, consensus, the daemon) lives in ducktape,
 # and so does the kernel ABI every program speaks: `abi` below is ducktape's
 # own `crates/kernel/abi` at the rev the host is pinned to, so the host and

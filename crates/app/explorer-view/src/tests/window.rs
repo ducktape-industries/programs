@@ -5,14 +5,14 @@ fn the_window_follows_the_head_and_stops_where_the_archive_does() {
     let mut window = Chain::default();
     let blocks = chain(30);
     let ask = |before| view::methods::FactsAsk { before, limit: 20 };
-    window.land(None, view::rig::facts_page(&blocks, &ask(None)));
+    window.land(None, rig::facts_page(&blocks, &ask(None)));
     assert_eq!((window.top(), window.blocks.len()), (Some(30), 20));
     assert!(!window.complete, "a full page may have more below it");
-    window.land(Some(11), view::rig::facts_page(&blocks, &ask(Some(11))));
+    window.land(Some(11), rig::facts_page(&blocks, &ask(Some(11))));
     assert_eq!(window.blocks.len(), 31);
     assert!(window.complete);
     let more = chain(32);
-    window.land(None, view::rig::facts_page(&more, &ask(None)));
+    window.land(None, rig::facts_page(&more, &ask(None)));
     assert_eq!((window.top(), window.blocks.len()), (Some(32), 33));
     assert!(
         window
@@ -27,7 +27,7 @@ fn the_window_follows_the_head_and_stops_where_the_archive_does() {
     );
     assert_eq!(window.block(11).map(|block| block.txs), Some(2));
     let far = chain(400);
-    window.land(None, view::rig::facts_page(&far, &ask(None)));
+    window.land(None, rig::facts_page(&far, &ask(None)));
     assert_eq!((window.top(), window.blocks.len()), (Some(400), 20));
     assert!(!window.complete && window.transactions() == 0);
 }
@@ -37,12 +37,12 @@ fn a_page_cut_short_reads_on_until_the_lowest_listed_block() {
     let mut window = Chain::default();
     let blocks = chain(30);
     let ask = |before| view::methods::FactsAsk { before, limit: 20 };
-    let mut short = view::rig::facts_page(&blocks, &ask(None));
+    let mut short = rig::facts_page(&blocks, &ask(None));
     short.blocks.truncate(5);
     window.land(None, short);
     assert_eq!((window.top(), window.blocks.len()), (Some(30), 5));
     assert!(!window.complete, "a page cut by its bytes is not the end");
-    let mut listed = view::rig::facts_page(&blocks, &ask(Some(26)));
+    let mut listed = rig::facts_page(&blocks, &ask(Some(26)));
     listed.blocks.retain(|block| block.height >= 20);
     listed.listed_from = Some(20);
     window.land(Some(26), listed);
@@ -207,7 +207,7 @@ fn a_read_below_that_reaches_no_lower_stops_and_keeps_the_window() {
             before: None,
             limit: 1,
         };
-        Ok(view::rig::facts_page(&chain(14), &top))
+        Ok(rig::facts_page(&chain(14), &top))
     });
     let head = |height: u64| Head {
         height,
@@ -251,7 +251,7 @@ fn a_refused_window_says_why_and_retry_reads_again() {
     assert!(cx.has_text("this node serves no blocks"));
     let chain_ = chain(12);
     cx.host()
-        .handle::<ChainFacts>(move |ask| Ok(view::rig::facts_page(&chain_, &ask)));
+        .handle::<ChainFacts>(move |ask| Ok(rig::facts_page(&chain_, &ask)));
     cx.simulate_click("explorer-retry");
     cx.run_until_parked();
     assert!(cx.has_text("Latest activity"));
@@ -265,7 +265,7 @@ fn a_snapshot_restores_without_reading_the_window_again() {
     quiet_host(&restored);
     restored
         .host()
-        .handle::<ChainTxs>(|range| Ok(view::rig::tx_page(&chain(12), &range)));
+        .handle::<ChainTxs>(|range| Ok(rig::tx_page(&chain(12), &range)));
     restored.restore::<Explorer>(&bytes).unwrap();
     restored.run_until_parked();
     assert!(restored.has_text("6f6f6f6f…6f6f"), "{:?}", restored.texts());

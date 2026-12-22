@@ -4,8 +4,8 @@ use view::prelude::*;
 
 #[derive(Default)]
 pub(crate) struct Entry {
-    pub(crate) rooms: Vec<huddle::PublicRoom>,
-    pub(crate) active: Vec<huddle::Listed>,
+    pub(crate) rooms: Vec<huddle_contract::PublicRoom>,
+    pub(crate) active: Vec<huddle_contract::Listed>,
     pub(crate) next: Option<Vec<u8>>,
     pub(crate) status: DirectoryStatus,
     pub(crate) generation: u64,
@@ -26,7 +26,7 @@ pub(crate) enum Intent {
     Private,
     NewPublic,
     Join(String),
-    Place(huddle::Place),
+    Place(huddle_contract::Place),
 }
 
 impl Huddle {
@@ -70,7 +70,7 @@ impl Huddle {
             return;
         }
         let generation = self.entry.generation;
-        let query = huddle::ask::PublicRooms {
+        let query = huddle_contract::ask::PublicRooms {
             page: store::PageRequest {
                 after: self.entry.next.clone(),
                 limit: None,
@@ -108,7 +108,7 @@ impl Huddle {
         let Some(account) = self.session.account else {
             return;
         };
-        let response = cx.host().query(huddle::ask::Mine { account });
+        let response = cx.host().query(huddle_contract::ask::Mine { account });
         cx.land(response, move |view, result, cx| {
             if view.entry.active_generation != generation {
                 return;

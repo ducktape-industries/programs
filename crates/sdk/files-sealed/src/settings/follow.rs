@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 
 use borsh::BorshDeserialize;
 use error::Error;
-use files::delivery::{Admission, State};
-use files::{BlobId, CHUNK_SIZE, Op, PageRequest, PersonalUpdate, WriteMode, ask};
+use files_contract::delivery::{Admission, State};
+use files_contract::{BlobId, CHUNK_SIZE, Op, PageRequest, PersonalUpdate, WriteMode, ask};
 use mls_view::mls_keys::Store as _;
 use rand_chacha::ChaCha20Rng;
 use rand_core::SeedableRng;
@@ -380,7 +380,7 @@ async fn follow(
     values: &mut Values,
 ) -> Result<Followed, Error> {
     let generation = host
-        .query(identity::ask::Generation {
+        .query(identity_contract::ask::Generation {
             key: seat.signer.clone(),
         })
         .await?;
@@ -476,7 +476,7 @@ async fn exchange(
         let blobs = chunks
             .into_iter()
             .map(|bytes| NewBlob {
-                kind: files::CHUNK.into(),
+                kind: files_contract::CHUNK.into(),
                 body: BlobBody::Bytes(bytes),
             })
             .collect();

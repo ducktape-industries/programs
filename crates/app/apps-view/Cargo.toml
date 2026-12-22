@@ -18,11 +18,11 @@ view = { path = "../../sdk/view" }
 # whose a name is to change, and sending changes that way
 schedule-view = { path = "../../sdk/schedule-view" }
 vote-view = { path = "../../sdk/vote-view" }
-# what runs and what is scheduled
-programs = { path = "../../system/programs" }
+programs-contract = { path = "../../system/programs/contract" }
 serde.workspace = true
 
 [dev-dependencies]
+programs = { path = "../../system/programs" }
 # the programs a fake host answers for: votes and voices, and the account a key acts as
 valset = { path = "../../system/valset" }
 identity = { path = "../../system/identity" }

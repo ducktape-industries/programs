@@ -1,7 +1,7 @@
 //! A policy, a party and a default's scope, in the words a person reads.
 use std::collections::BTreeMap;
 
-use ownership::{Party, Scope, Writers};
+use ownership_contract::{Party, Scope, Writers};
 
 use crate::kind;
 

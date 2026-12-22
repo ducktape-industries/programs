@@ -79,7 +79,7 @@ fn missing(view: &Explorer, number: u64, cx: Cx, k: &Look) -> AnyElement {
 }
 
 fn head(
-    account: &identity::Account,
+    account: &identity_contract::Account,
     picture: Option<std::sync::Arc<view::Image>>,
     kind: &str,
     k: &Look,
@@ -118,7 +118,7 @@ fn head(
         )
 }
 
-fn figures(view: &Explorer, account: &identity::Account, k: &Look) -> Stateful<Div> {
+fn figures(view: &Explorer, account: &identity_contract::Account, k: &Look) -> Stateful<Div> {
     let total = view.sent_by(account.number);
     facts(
         "explorer-account-facts",
@@ -140,7 +140,7 @@ fn figures(view: &Explorer, account: &identity::Account, k: &Look) -> Stateful<D
     )
 }
 
-fn devices(view: &Explorer, account: &identity::Account, k: &Look) -> Vec<AnyElement> {
+fn devices(view: &Explorer, account: &identity_contract::Account, k: &Look) -> Vec<AnyElement> {
     let keys = account.keys();
     let now = view.chain.now();
     let head = section(

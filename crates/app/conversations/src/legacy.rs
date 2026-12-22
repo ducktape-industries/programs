@@ -1,54 +1,21 @@
 //! The device groups and account keys conversations kept before identity owned them: what an
 //! account's leaves stand on until one of its devices founds its group in identity, and only while
 //! identity counts no departure for it. Frozen rows, read here and never written again.
+use ::program::{Error, ProgramId, QueryCtx, wrong_state};
+pub(crate) use conversations_contract::{ACCOUNT_KEYS, ACCOUNT_UPLOADS, AccountKey, SWEPT};
 use std::collections::BTreeMap;
 
-use ::program::{Error, ProgramId, QueryCtx, wrong_state};
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use mls_groups::{Asked, Group, Offers, Registry};
-use serde::{Deserialize, Serialize};
-use store::{Item, Map};
 
 use crate::AccountNumber;
 use crate::state::{ARCHIVE_CHAINS, DEVICE_GENERATIONS};
-
-pub const ACCOUNT_KEYS: Map<(String, AccountNumber), AccountKey> = Map::new("mls-account-key/");
-pub const ACCOUNT_UPLOADS: Map<(String, AccountNumber, u64), (u64, Vec<u8>)> =
-    Map::new("mls-account-upload/");
-pub const SWEPT: Item<Swept> = Item::new("mls-swept");
-
-#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Swept {
-    pub seq: u64,
-    pub after_room: Option<String>,
-}
-
-#[derive(
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    Serialize,
-    Deserialize,
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-)]
-pub struct AccountKey {
-    pub devices: String,
-    pub epoch: u64,
-    pub mls_signature_key: [u8; 32],
-    pub sealed: Vec<u8>,
-    pub uploads: u64,
-    pub retired: bool,
-}
 
 pub(crate) struct Legacy;
 
 impl Registry for Legacy {
     const OFFERS: Offers = Offers::OneProgram;
 
-    fn device(ctx: &QueryCtx, key: &[u8]) -> Result<Option<::identity::Device>, Error> {
+    fn device(ctx: &QueryCtx, key: &[u8]) -> Result<Option<::identity_contract::Device>, Error> {
         Asked::device(ctx, key)
     }
 
@@ -69,7 +36,7 @@ impl Registry for Legacy {
         program: &ProgramId,
         accounts: &[AccountNumber],
         device: &[u8],
-    ) -> Result<Vec<Option<::identity::AccountLeaf>>, Error> {
+    ) -> Result<Vec<Option<::identity_contract::AccountLeaf>>, Error> {
         let answered = Asked::account_leaves(ctx, program, accounts, device)?;
         let unmoved: Vec<AccountNumber> = (accounts.iter().zip(&answered))
             .filter(|(_, moved)| moved.is_none())
@@ -103,7 +70,7 @@ fn leaf(
     account: AccountNumber,
     device: &[u8],
     departed: u64,
-) -> Result<Option<::identity::AccountLeaf>, Error> {
+) -> Result<Option<::identity_contract::AccountLeaf>, Error> {
     let Some((generation, kept)) = device_group(ctx, program, account)? else {
         return Ok(None);
     };
@@ -113,7 +80,7 @@ fn leaf(
     let live = kept_live.filter(|_| departed == 0);
     let acts = (kept.leaves.iter().flatten())
         .any(|leaf| leaf.device == device && leaf.account == account && !leaf.rejoining);
-    Ok(Some(::identity::AccountLeaf {
+    Ok(Some(::identity_contract::AccountLeaf {
         generation,
         epoch: kept.epoch,
         behind: kept.behind,

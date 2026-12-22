@@ -1,7 +1,7 @@
 //! Whether a files commit touches a town manifest, read from the keys its block writes through
 //! files' own tables. Unknown or malformed keys fail open to a Stat pass.
 //! Identity deliberately stays conservative: no public Written account mapping.
-use files::tables::{
+use files_contract::tables::{
     CHANGED, COUNT, DIFFS, GUARDED, HEAD, HISTORY, RECORDED_FROM, SNAPSHOTS, TOUCHED, WATCHERS,
 };
 use view::methods::Change;

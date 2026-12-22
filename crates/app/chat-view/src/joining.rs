@@ -1,7 +1,7 @@
 //! Joining: the reader's seat in each room, as chat answers it with the room, and Browse channels'
 //! rooms and their member counts.
 use crate::ChannelInfo;
-use chat::Op;
+use chat_contract::Op;
 use view::prelude::*;
 
 use crate::Chat;
@@ -13,7 +13,9 @@ pub(crate) struct Browsed<'a> {
 }
 
 fn browsable(info: &ChannelInfo) -> bool {
-    !chat::is_direct(&info.channel.id) && !info.channel.archived && !info.channel.members_only()
+    !chat_contract::is_direct(&info.channel.id)
+        && !info.channel.archived
+        && !info.channel.members_only()
 }
 
 impl Chat {
@@ -36,7 +38,7 @@ impl Chat {
 
     pub(crate) fn joined_here(&self) -> bool {
         self.room_info().is_some_and(|info| {
-            !chat::is_direct(&info.channel.id) && self.sits_in(&info.channel.id)
+            !chat_contract::is_direct(&info.channel.id) && self.sits_in(&info.channel.id)
         })
     }
 

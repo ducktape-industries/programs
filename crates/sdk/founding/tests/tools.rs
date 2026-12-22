@@ -1,6 +1,9 @@
+use std::collections::BTreeSet;
+
 use borsh_json::discover::{Side, unfold};
 use borsh_json::tools::{check, read, section};
 use borsh_json::{Interface, decode, encode, spelled, variants};
+use serde_json::Value;
 
 fn every() -> impl Iterator<Item = &'static str> {
     founding::PROGRAMS
@@ -122,4 +125,73 @@ fn no_link_a_program_publishes_names_a_network_that_exists() {
         );
     }
     assert!(named.is_empty(), "{named:#?}");
+}
+
+const NAMES_ANOTHER_THING: [&str; 8] = [
+    "kind", "name", "place", "port", "provider", "role", "roles", "wire",
+];
+
+fn misnamed(example: &Value, field: &str, run: &BTreeSet<String>, found: &mut Vec<String>) {
+    match example {
+        Value::String(text) => {
+            let path = text
+                .strip_prefix("duck://")
+                .and_then(|link| link.split_once('/'))
+                .map_or(text.as_str(), |(_, path)| path);
+            let first = path.split('/').next().unwrap_or_default();
+            let short = !run.contains(first)
+                && run
+                    .iter()
+                    .any(|id| id.contains('/') && founding::catalog::crate_of(id) == first);
+            let names_a_program = !text.is_empty() && !NAMES_ANOTHER_THING.contains(&field);
+            let unrun = field == "program" && !run.contains(text);
+            if names_a_program && (short || unrun) {
+                found.push(format!("{field}: {text}"));
+            }
+        }
+        Value::Array(items) => {
+            let mut owner = false;
+            for item in items {
+                if !owner {
+                    misnamed(item, field, run, found);
+                }
+                owner = item
+                    .as_str()
+                    .is_some_and(|text| text.starts_with('@') && !text.contains('/'));
+            }
+        }
+        Value::Object(fields) => fields
+            .iter()
+            .for_each(|(field, value)| misnamed(value, field, run, found)),
+        _ => {}
+    }
+}
+
+#[test]
+fn every_example_names_another_program_as_a_founding_runs_it() {
+    let run: BTreeSet<String> = founding::catalog::offers(founding::CATALOG)
+        .unwrap()
+        .into_iter()
+        .map(|offer| offer.id)
+        .collect();
+    let mut wrong = Vec::new();
+    for program in every() {
+        let schema = borsh::to_vec(&founding::schema(program).unwrap()).unwrap();
+        let interface = Interface::read(&schema).unwrap();
+        let told = section(&interface, &founding::tools(program).unwrap()).unwrap();
+        let told: Value = serde_json::from_slice(&told).unwrap();
+        for side in ["ops", "queries"] {
+            for (name, variant) in told[side].as_object().into_iter().flatten() {
+                let mut found = Vec::new();
+                misnamed(&variant["example"], "", &run, &mut found);
+                if !found.is_empty() {
+                    wrong.push(format!("{program} {side} {name}: {found:?}"));
+                }
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "an example is sent as it stands, so it names a program by its whole id: {wrong:#?}"
+    );
 }

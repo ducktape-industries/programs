@@ -3,8 +3,8 @@
 //! leave it, and the presses that set the device up, add waiting devices and seal a folder.
 use std::sync::Arc;
 
-use files::{BlobId, Change, EntryInfo, Layout, Node, SealedState};
-use ownership::{Party, PolicyId};
+use files_contract::{BlobId, Change, EntryInfo, Layout, Node, SealedState};
+use ownership_contract::{Party, PolicyId};
 use policy_view::Holdings;
 use serde::{Deserialize, Serialize};
 use view::design::{Ladder, space};
@@ -288,7 +288,7 @@ pub(crate) async fn write(
         Protection::Personal(_) => words::SEALED_MESSAGE,
     };
     let op = writing.op(base, public, sealed_changes);
-    host.ask::<Submit<files::Files>>(op).await
+    host.ask::<Submit<files_contract::Contract>>(op).await
 }
 
 impl Files {

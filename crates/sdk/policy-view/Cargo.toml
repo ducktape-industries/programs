@@ -7,24 +7,24 @@ publish = false
 
 # What every view shows of the ownership program's policies: the kinds of
 # item a default names, a policy in words, and one owner's side read whole.
-# It links the program crates, as every view does.
+# It links their contract crates, as every view does.
 [dependencies]
 access-contract = { path = "../../system/access/contract" }
-identity = { path = "../../system/identity" }
-ownership = { path = "../../system/ownership" }
-# `link`: access's own list, set beside a policy while programs' Roles still binds access
-access = { path = "../../system/access" }
+identity-contract = { path = "../../system/identity/contract" }
+ownership-contract = { path = "../../system/ownership/contract" }
 program = { path = "../program" }
 # the links a policy's page mints to Members
 ducklink = { path = "../ducklink" }
 # an item's key read back as its text
 store = { path = "../store" }
-programs = { path = "../../system/programs" }
+programs-contract = { path = "../../system/programs/contract" }
 serde.workspace = true
 view = { path = "../view" }
 
 # The test that holds `KINDS` to the kinds each program's owned tables claim.
 [dev-dependencies]
+ownership = { path = "../../system/ownership" }
+programs = { path = "../../system/programs" }
 chat = { path = "../../app/chat" }
 conversations = { path = "../../app/conversations" }
 forge = { path = "../../app/forge" }

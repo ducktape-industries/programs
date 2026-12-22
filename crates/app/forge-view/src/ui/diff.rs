@@ -21,7 +21,7 @@ use crate::state::Anchor;
 use crate::ui::components::{PRESS_TARGET, badge, empty_state, id, path_text, quiet};
 use crate::ui::staged;
 use crate::words::{self, file_status, why_no_lines};
-use forge::{Content, FileDiff, LineKind, Query, Reply};
+use forge_contract::{Content, FileDiff, LineKind, Query, Reply};
 use view::design::Ladder;
 
 pub(crate) type Route<E> = Rc<dyn Fn(&E, &mut Window, &mut App)>;

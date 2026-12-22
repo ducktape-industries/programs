@@ -407,7 +407,7 @@ impl Program for Adopter {
         match op {
             Adopting::Write(key) => ctx.set_with(key, b"v".to_vec(), Some("test.old")),
             Adopting::Adopt(items) => crate::adopt(ctx, items)?,
-            Adopting::Page(key) => match crate::by_itself(ctx)? {
+            Adopting::Page(key) => match identity_contract::by_itself(ctx)? {
                 true => ctx.set_with(key, b"v".to_vec(), Some("test.old")),
                 false => {
                     ctx.emit("adopter", &Adopting::Page(key), Wanted::None);

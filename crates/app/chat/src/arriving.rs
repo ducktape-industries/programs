@@ -7,8 +7,8 @@ use ::program::{
     Error, ExecCtx, MessageId, Outcome, Principal, QueryCtx, Reply as Answer, unauthorized,
 };
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use conversations::message::Attachment;
-use conversations::{Block, Carried};
+use conversations_contract::message::Attachment;
+use conversations_contract::{Block, Carried};
 use crosspond_contract as role;
 use messaging_protocol::{File, Messaging};
 use protocol::Protocol;
@@ -297,11 +297,11 @@ fn own_path(ctx: &QueryCtx, room: &str, message_id: &str, link: LinkId, file: &F
 fn put(ctx: &ExecCtx, room: &str, head: &Arriving, puts: &[File]) -> MessageId {
     let message_id = message_of(&head.write);
     let changes = (puts.iter())
-        .map(|file| files::Change::Put {
+        .map(|file| files_contract::Change::Put {
             path: own_path(ctx, room, message_id, head.link, file),
             exec: false,
             meta: BTreeMap::new(),
-            content: files::Content::Chunks {
+            content: files_contract::Content::Chunks {
                 size: file.size,
                 chunks: (file.chunks.iter())
                     .map(|chunk| BlobId::Sha256(chunk.sha256))
@@ -309,12 +309,12 @@ fn put(ctx: &ExecCtx, room: &str, head: &Arriving, puts: &[File]) -> MessageId {
             },
         })
         .collect();
-    let commit = files::Op::Commit {
+    let commit = files_contract::Op::Commit {
         base: None,
         message: format!("the files {message_id} attaches, from link {}", head.link),
         changes,
     };
-    ctx.emit(files::PROGRAM, &commit, Answer::Wanted)
+    ctx.emit(files_contract::PROGRAM, &commit, Answer::Wanted)
 }
 
 pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
@@ -392,7 +392,7 @@ fn moved_block(ctx: &QueryCtx, link: LinkId, block: Block) -> Result<Block, Erro
 }
 
 fn relay(ctx: &ExecCtx, room: &str, author: &Principal, write: Carried, answer: Answer) {
-    let op = conversations::Op::Relay {
+    let op = conversations_contract::Op::Relay {
         resource: crate::discussed::resource(room),
         author: author.clone(),
         write,

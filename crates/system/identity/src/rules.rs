@@ -1476,7 +1476,7 @@ pub(crate) fn set_manager(
         answer(ctx, number, answers.settled(Some(&Party::Account(manager))));
     }
     if let Some(checker) = ::program::access_checker(&ctx.env().roles).cloned() {
-        let cleared = access::Op::Set {
+        let cleared = access_contract::Op::Set {
             program: ctx.env().program.clone(),
             key: account_key(number),
             list: None,

@@ -3,7 +3,7 @@
 //! ever kept without the other. The page opens once the program's copy holds its link.
 use std::collections::BTreeSet;
 
-use pages::PageId;
+use pages_contract::PageId;
 use view::prelude::*;
 use view::wire::{Mark, TextMark, TextRange};
 
@@ -67,13 +67,13 @@ impl Pages {
             .collect()
     }
 
-    pub(crate) fn makes(&mut self, key: Key) -> Vec<pages::Op> {
+    pub(crate) fn makes(&mut self, key: Key) -> Vec<pages_contract::Op> {
         let pages = self.unmade_in(key, |sync| &sync.shadow);
         let Some(place) = self.held(key).map(|doc| doc.page.place.clone()) else {
             return Vec::new();
         };
         (pages.into_iter())
-            .map(|page| pages::Op::CreatePage {
+            .map(|page| pages_contract::Op::CreatePage {
                 page,
                 place: place.clone(),
                 parent: Some(key.1),

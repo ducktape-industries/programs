@@ -9,4 +9,4 @@ crate-type = ["cdylib"]
 
 [dependencies]
 describe = { path = "../../../sdk/describe" }
-identity = { path = ".." }
+identity-contract = { path = "../contract" }

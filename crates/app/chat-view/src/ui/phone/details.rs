@@ -8,8 +8,8 @@ use super::parts::{self, face, quiet, waiting};
 use crate::ChannelInfo;
 use crate::words;
 use crate::{Chat, Details, DetailsSheet, Room};
-use chat::Principal;
-use conversations::view::Names;
+use chat_contract::Principal;
+use conversations_contract::view::Names;
 use view::FontWeight;
 use view::design::Ladder;
 
@@ -21,7 +21,7 @@ pub(super) fn screen(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let dm = chat::is_direct(&room.id);
+    let dm = chat_contract::is_direct(&room.id);
     let title = match dm {
         true => words::CONVERSATION_DETAILS,
         false => words::CHANNEL_DETAILS,
@@ -325,7 +325,7 @@ fn owner_actions(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
-    if chat::is_direct(&info.channel.id) || !chat.may_change_room() {
+    if chat_contract::is_direct(&info.channel.id) || !chat.may_change_room() {
         return Vec::new();
     }
     let rename = cx.listener(|chat, _: &ClickEvent, _window, cx| {

@@ -1,10 +1,10 @@
 //! What Explorer follows while it is open: the chain's heads, the session,
 //! links opened into it, and the live heads of the programs whose lists it
 //! shows. Every follower says what a refusal means to it; none ends on one.
-use activity::Activity;
-use identity::Identity;
-use programs::Programs;
-use valset::Valset;
+use activity_contract::Contract as Activity;
+use identity_contract::Contract as Identity;
+use programs_contract::Contract as Programs;
+use valset_contract::Contract as Valset;
 use view::prelude::*;
 
 use crate::Explorer;
@@ -31,8 +31,8 @@ impl Explorer {
             |view| &mut view.visits,
             |view, place, cx| view.return_to(&place, cx),
         );
-        let accounts = identity::ask::List {
-            page: identity::PageRequest::every(),
+        let accounts = identity_contract::ask::List {
+            page: identity_contract::PageRequest::every(),
         };
         cx.follow_reads::<Identity>(&[&accounts], |view, head, cx| match head {
             Ok(_) => view.read_accounts(cx),
@@ -55,12 +55,12 @@ impl Explorer {
         // a write to activity: the open account's listing asks its first
         // page again, read in place or telling it is behind
         // (`Explorer::reread_first`); the counts are read again
-        let used = activity::ask::Used {
-            page: activity::PageRequest::every(),
+        let used = activity_contract::ask::Used {
+            page: activity_contract::PageRequest::every(),
         };
-        let acted = activity::ask::Acted {
+        let acted = activity_contract::ask::Acted {
             account: 0,
-            page: activity::PageRequest::every(),
+            page: activity_contract::PageRequest::every(),
         };
         cx.follow_reads::<Activity>(&[&used, &acted], |view, head, cx| match head {
             Ok(_) => {

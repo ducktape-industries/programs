@@ -14,29 +14,22 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 # the @ picker every view shares, over chat's roster of who a mention may name
 mention-view = { path = "../../sdk/mention-view" }
-chat = { path = "../chat" }
-conversations = { path = "../conversations" }
+conversations-contract = { path = "../conversations/contract" }
 view = { path = "../../sdk/view" }
 serde.workspace = true
 borsh.workspace = true
-# each page's blocks, the edits sent and what landed on it
-pages = { path = "../pages" }
-# a picture block's image: its file's chunks, which the host reads and decodes at the size drawn
-files = { path = "../files" }
+pages-contract = { path = "../pages/contract" }
+files-contract = { path = "../files/contract" }
 # whether an embed names a canvas, which a page opens at first
 canvas-files = { path = "../../lib/canvas-files" }
 abi.workspace = true
-# who reads, whose home holds their pages, and every name a mention shows
-identity = { path = "../../system/identity" }
+identity-contract = { path = "../../system/identity/contract" }
 # a page's and a comment's `duck://` link
 ducklink = { path = "../../sdk/ducklink" }
 # a search's terms and where they stand in a found block's text, as pages cuts them
 words = { path = "../../lib/words" }
-# a table cell's characters, full or half width, for its columns' widths
-# who works now at the page's blocks, and the mark each agent shows beside one
-harness = { path = "../harness" }
-# which page sits under which: the workspace files a sub-page under its page
-hierarchy = { path = "../hierarchy" }
+harness-contract = { path = "../harness/contract" }
+hierarchy-contract = { path = "../hierarchy/contract" }
 working-view = { path = "../../sdk/working-view" }
 # a mermaid block's diagram: rusty-mermaid 0.2.0, vendored (crates/vendor/rusty-mermaid-*/README.ducktape.md),
 # parses and lays it out, and its colours and canvas commands are gpui's
@@ -45,7 +38,14 @@ rusty-mermaid-core = { path = "../../vendor/rusty-mermaid-core" }
 rusty-mermaid-diagrams = { path = "../../vendor/rusty-mermaid-diagrams" }
 
 [dev-dependencies]
-view = { path = "../../sdk/view", features = ["rig"] }
+chat = { path = "../chat" }
+conversations = { path = "../conversations" }
+pages = { path = "../pages" }
+files = { path = "../files" }
+identity = { path = "../../system/identity" }
+harness = { path = "../harness" }
+hierarchy = { path = "../hierarchy" }
+rig = { path = "../../sdk/rig" }
 serde_json.workspace = true
 
 [package.metadata.ducktape]

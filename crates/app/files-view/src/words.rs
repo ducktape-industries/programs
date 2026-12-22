@@ -3,7 +3,7 @@
 //! things from here and never type a sentence the other also types.
 use std::sync::Arc;
 
-use files::{Change, DiffEntry, DiffKind, EntryInfo, Node, Principal, SnapshotRow};
+use files_contract::{Change, DiffEntry, DiffKind, EntryInfo, Node, Principal, SnapshotRow};
 use view::Image;
 use view::design::{byte_size, date, grouped, plural};
 
@@ -442,10 +442,10 @@ pub fn seal_role(role: crate::sealing::Role) -> &'static str {
     }
 }
 
-pub fn search_layout(layout: &files::Layout) -> &'static str {
+pub fn search_layout(layout: &files_contract::Layout) -> &'static str {
     match layout {
-        files::Layout::Company => "Company nodes",
-        files::Layout::Shared => "Readers' devices",
+        files_contract::Layout::Company => "Company nodes",
+        files_contract::Layout::Shared => "Readers' devices",
     }
 }
 

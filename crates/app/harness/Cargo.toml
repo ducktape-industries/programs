@@ -5,45 +5,40 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+harness-contract = { path = "contract" }
 egress-contract = { path = "../egress/contract" }
 crosspond-contract = { path = "../../system/crosspond/contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 programs-contract = { path = "../../system/programs/contract" }
 valset-contract = { path = "../../system/valset/contract" }
 identity-contract = { path = "../../system/identity/contract" }
-egress = { path = "../egress" }
 # a tool file's `workspace` step: a tool call routed to a machine's workspace placement
 workspace = { package = "halo-extension-workspace-contract", path = "../../halo-extension-workspace/contract" }
 rank = { package = "halo-extension-rank-contract", path = "../../halo-extension-rank/contract" }
 # a tool file's `compute` step: a confined run compute hands to an offering node in turn
 compute = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
-# a model call: harness asks a provider, model names a ready account's node
-model = { path = "../../halo-extension-model/chain" }
-ownership = { path = "../../system/ownership" }
-access = { path = "../../system/access" }
+model-contract = { package = "halo-extension-model-contract", path = "../../halo-extension-model/contract" }
+ownership-contract = { path = "../../system/ownership/contract" }
+access-contract = { path = "../../system/access/contract" }
 abi = { workspace = true }
 blob = { workspace = true }
 design = { path = "../../sdk/design" }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
-programs = { path = "../../system/programs" }
 # `#[derive(program::Ask)]`: each query asked alone, typed by its reply
 store = { path = "../../sdk/store" }
-activity = { path = "../activity" }
+activity-contract = { path = "../activity/contract" }
 # the notifications role's interface: the changes its program hands harness about an agent
 notifications-contract = { path = "../attribution/contract" }
-identity = { path = "../../system/identity" }
-chat = { path = "../chat" }
-conversations = { path = "../conversations" }
+chat-contract = { path = "../chat/contract" }
+conversations-contract = { path = "../conversations/contract" }
 # whether a post's spec block reads, by the reading the conversations view draws it with
 json-render-spec = { path = "../../sdk/json-render-spec" }
 ducklink = { path = "../../sdk/ducklink" }
-files = { path = "../files" }
-forge = { path = "../forge" }
-# whose own room a change notice names
-# a wake's end is heard in the conversation whose turn armed it
-wake = { path = "../wake" }
+files-contract = { path = "../files/contract" }
+forge-contract = { path = "../forge/contract" }
+wake-contract = { path = "../wake/contract" }
 # files_diff's unified patch
 gitcore = { path = "../../lib/gitcore" }
 # line ranges, outlines, Rust items and literal search as tools read them
@@ -60,6 +55,18 @@ serde_json = { workspace = true }
 toml = { workspace = true }
 
 [dev-dependencies]
+egress = { path = "../egress" }
+model = { path = "../../halo-extension-model/chain" }
+ownership = { path = "../../system/ownership" }
+access = { path = "../../system/access" }
+programs = { path = "../../system/programs" }
+activity = { path = "../activity" }
+identity = { path = "../../system/identity" }
+chat = { path = "../chat" }
+conversations = { path = "../conversations" }
+files = { path = "../files" }
+forge = { path = "../forge" }
+wake = { path = "../wake" }
 sha2 = { workspace = true }
 # the program the tests seat at the notifications role
 attribution = { path = "../attribution" }

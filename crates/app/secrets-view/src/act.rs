@@ -1,6 +1,6 @@
 //! What the view sends: each answer to the person's press as one async run of ops, ending in the
 //! words of the first refusal, or nothing.
-use secrets::{Access, For, Op, SecretKind, To};
+use secrets_contract::{Access, For, Op, SecretKind, To};
 use view::methods::{HostRandom, Submit};
 use view::prelude::*;
 
@@ -14,7 +14,7 @@ fn said(error: Error) -> String {
 }
 
 async fn send(host: &Host, op: Op) -> Done {
-    let answer = host.ask::<Submit<secrets::Secrets>>(op).await;
+    let answer = host.ask::<Submit<secrets_contract::Contract>>(op).await;
     match design::failure(&answer) {
         Some(refused) => Err(refused),
         None => Ok(()),
@@ -32,7 +32,10 @@ pub(crate) async fn make(host: Host, name: String, label: String) -> Done {
 }
 
 pub(crate) async fn put(host: Host, name: String, value: String) -> Done {
-    let vault = host.query(secrets::ask::Vault).await.map_err(said)?;
+    let vault = host
+        .query(secrets_contract::ask::Vault)
+        .await
+        .map_err(said)?;
     let node = vault.ok_or_else(|| crate::words::NO_VAULT.to_owned())?;
     let drawn = host
         .ask::<HostRandom>(sealing::DRAWN as u32)

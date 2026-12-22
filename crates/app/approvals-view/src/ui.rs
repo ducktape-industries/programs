@@ -256,12 +256,12 @@ fn standing(shown: &Shown) -> String {
     said.collect()
 }
 
-fn tone(tone: approvals::Tone) -> design::Tone {
+fn tone(tone: approvals_contract::Tone) -> design::Tone {
     match tone {
-        approvals::Tone::Quiet => design::Tone::Quiet,
-        approvals::Tone::Good => design::Tone::Good,
-        approvals::Tone::Warning => design::Tone::Warning,
-        approvals::Tone::Danger => design::Tone::Danger,
+        approvals_contract::Tone::Quiet => design::Tone::Quiet,
+        approvals_contract::Tone::Good => design::Tone::Good,
+        approvals_contract::Tone::Warning => design::Tone::Warning,
+        approvals_contract::Tone::Danger => design::Tone::Danger,
     }
 }
 
@@ -494,7 +494,7 @@ fn verbs(
     let stands = view.stopped.get(&shown.asked.n).map(|stop| stop.stands);
     let offered = shown.actions.iter().enumerate().filter(|(_, action)| {
         let ran = stands == Some(Stands::Unrecorded);
-        !ran || action.label == approvals::APPROVE
+        !ran || action.label == approvals_contract::APPROVE
     });
     let buttons = offered.map(|(at, action)| {
         let press = cx.listener(move |view: &mut Requests, _: &ClickEvent, _, cx| view.act(at, cx));
@@ -502,7 +502,7 @@ fn verbs(
             0 => design::Kind::Primary,
             _ => design::Kind::Outline,
         };
-        let label = match action.label == approvals::APPROVE {
+        let label = match action.label == approvals_contract::APPROVE {
             true => words::approve_after(stands).to_owned(),
             false => action.label.clone(),
         };

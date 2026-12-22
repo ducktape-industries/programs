@@ -5,40 +5,39 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+chat-contract = { path = "contract" }
+scheduler-contract = { path = "../../system/scheduler/contract" }
 programs-contract = { path = "../../system/programs/contract" }
 crosspond-contract = { path = "../../system/crosspond/contract" }
 identity-contract = { path = "../../system/identity/contract" }
-ownership = { path = "../../system/ownership" }
-# `programs::Query::Program`: chat reads its own params, the proxies `Query::As` trusts
-programs = { path = "../../system/programs" }
+ownership-contract = { path = "../../system/ownership/contract" }
 abi = { workspace = true }
 design = { path = "../../sdk/design" }
-# each room made is registered with the program filling the hierarchy role
-hierarchy = { path = "../hierarchy" }
+hierarchy-contract = { path = "../hierarchy/contract" }
 # where a bare link typed in prose ends (`ducklink::bare_end`)
 ducklink = { path = "../../sdk/ducklink" }
-attribution = { path = "../attribution" }
-conversations = { path = "../conversations" }
-# `files::Query::Stat` and `files::FileObj`: the objects an attachment names, held as it posts
-files = { path = "../files" }
+conversations-contract = { path = "../conversations/contract" }
+files-contract = { path = "../files/contract" }
 describe = { path = "../../sdk/describe" }
-identity = { path = "../../system/identity" }
 mls-check = { path = "../../lib/mls-check" }
 mls-groups = { path = "../../lib/mls-groups" }
 # the crosspond/messaging wire chat speaks to linked networks, and the entry it takes it by
 messaging-protocol = { path = "../../protocols/messaging" }
 protocol = { path = "../../sdk/protocol" }
-# `crosspond::ask::Link`: the name of the link a user of another network comes over
-crosspond = { path = "../../system/crosspond" }
 borsh = { workspace = true }
 program = { path = "../../sdk/program", features = ["serde"] }
-# `#[derive(program::Ask)]` on `Query`
-serde = { workspace = true }
 sha2.workspace = true
 store = { path = "../../sdk/store" }
 unicode-normalization = { workspace = true }
 
 [dev-dependencies]
+ownership = { path = "../../system/ownership" }
+programs = { path = "../../system/programs" }
+hierarchy = { path = "../hierarchy" }
+attribution = { path = "../attribution" }
+conversations = { path = "../conversations" }
+files = { path = "../files" }
+identity = { path = "../../system/identity" }
 # `conformance::labels`: link_previews read as a view reads it
 conformance = { path = "../../sdk/conformance" }
 mls-groups = { path = "../../lib/mls-groups", features = ["testing"] }

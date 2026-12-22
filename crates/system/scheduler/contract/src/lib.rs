@@ -1,8 +1,8 @@
 //! The scheduler program's interface: a run booked for a later height, its entry and receipt.
 pub mod tools;
-pub use abi::kernel::scheduler::{Entry, EntryId};
 
 use abi::ProgramId;
+pub use abi::kernel::scheduler::{Entry, EntryId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -86,6 +86,21 @@ impl Schedule for program::Ctx {
     }
 }
 
+pub fn again_next_block(
+    ctx: &program::ExecCtx,
+    op: &impl BorshSerialize,
+) -> Result<(), program::Error> {
+    let env = ctx.env();
+    let scheduler = env.role(abi::role::SCHEDULER)?.clone();
+    let next = Op::Schedule {
+        height: env.height.saturating_add(1),
+        target: env.program.clone(),
+        payload: abi::encode(op),
+    };
+    ctx.emit(scheduler, &next, program::Reply::None);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::Op;
@@ -103,4 +118,21 @@ mod tests {
         };
         assert!(abi::decode::<Op>(&abi::encode(&ran)).is_err());
     }
+}
+
+#[test]
+fn op_variants_only_append() {
+    assert_eq!(
+        describe::variants::<Op>(),
+        ["Schedule", "Cancel", "-", "Migrate", "Index"]
+    );
+}
+
+pub struct Contract;
+
+impl ::program::Interface for Contract {
+    const NAME: &'static str = PROGRAM;
+    type Op = Op;
+    type Query = Query;
+    type Reply = Reply;
 }

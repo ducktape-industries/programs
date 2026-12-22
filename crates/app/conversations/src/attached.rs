@@ -54,7 +54,7 @@ fn hold(ctx: &ExecCtx, root_key: &str, seq: u64, file: &Named) -> Result<(), Err
             "files names a file object the network does not hold",
         ));
     };
-    let held: files::FileObj = abi::decode(&blob.body)
+    let held: files_contract::FileObj = abi::decode(&blob.body)
         .map_err(|refusal| corrupt("file", object.digest(), refusal.sentence))?;
     let line = line(root_key, seq, file);
     for id in std::iter::once(object).chain(held.chunks) {
@@ -68,19 +68,20 @@ fn hold(ctx: &ExecCtx, root_key: &str, seq: u64, file: &Named) -> Result<(), Err
 }
 
 fn file_object(ctx: &QueryCtx, (path, snapshot): &Named) -> Option<BlobId> {
-    let asked = files::Query::Stat {
+    let asked = files_contract::Query::Stat {
         path: path.clone(),
         at: Some(BlobId::Sha256(*snapshot)),
     };
-    let answer = ctx.query::<files::Query, files::Reply>(files::PROGRAM, &asked);
-    let Ok(files::Reply::Stat {
+    let answer =
+        ctx.query::<files_contract::Query, files_contract::Reply>(files_contract::PROGRAM, &asked);
+    let Ok(files_contract::Reply::Stat {
         entry: Some(entry), ..
     }) = answer
     else {
         return None;
     };
     match entry.node {
-        files::Node::File { file, .. } => Some(file),
+        files_contract::Node::File { file, .. } => Some(file),
         _ => None,
     }
 }

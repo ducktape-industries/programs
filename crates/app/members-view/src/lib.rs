@@ -31,14 +31,14 @@ mod status;
 mod ui;
 mod words;
 
-use programs::PageRequest;
+use programs_contract::PageRequest;
 use serde::{Deserialize, Serialize};
 use view::design::{self, Ladder, Pages};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use identity::Identity;
-use valset::Valset;
+use identity_contract::Contract as Identity;
+use valset_contract::Contract as Valset;
 
 pub use activity::Recent;
 
@@ -187,14 +187,16 @@ impl Group {
         }
     }
 
-    fn of(kind: &identity::Kind) -> Group {
+    fn of(kind: &identity_contract::Kind) -> Group {
         match kind {
-            identity::Kind::User | identity::Kind::Foreign { .. } => Group::People,
-            identity::Kind::Program {
-                category: identity::Category::Agent,
+            identity_contract::Kind::User | identity_contract::Kind::Foreign { .. } => {
+                Group::People
+            }
+            identity_contract::Kind::Program {
+                category: identity_contract::Category::Agent,
                 ..
             } => Group::Agents,
-            identity::Kind::System(_) => Group::Programs,
+            identity_contract::Kind::System(_) => Group::Programs,
         }
     }
 
@@ -225,13 +227,13 @@ struct Row {
     number: u64,
     name: String,
     bio: Option<String>,
-    /// what the account is; labelled as it is drawn ([`identity::view::kind`])
+    /// what the account is; labelled as it is drawn ([`view::design::kind`])
     #[serde(with = "view::borsh_bytes")]
-    kind: identity::Kind,
+    kind: identity_contract::Kind,
     devices: Vec<Device>,
     /// the valset seat of a key this account holds, where it holds one
     #[serde(with = "view::borsh_bytes")]
-    seat: Option<valset::Role>,
+    seat: Option<valset_contract::Role>,
     // the card's picture; a snapshot from before it reads as none
     #[serde(default, with = "view::borsh_bytes")]
     avatar: Option<abi::BlobId>,
@@ -246,19 +248,19 @@ impl Row {
 
     fn manager(&self) -> Option<u64> {
         match self.kind {
-            identity::Kind::Program { manager, .. } => Some(manager),
+            identity_contract::Kind::Program { manager, .. } => Some(manager),
             _ => None,
         }
     }
 
     /// An agent's standing: active, suspended or revoked. `None` for a
     /// person or a program, which have none.
-    fn standing(&self) -> Option<identity::Standing> {
+    fn standing(&self) -> Option<identity_contract::Standing> {
         match self.kind {
-            identity::Kind::Program { standing, .. } => Some(standing),
-            identity::Kind::User | identity::Kind::System(_) | identity::Kind::Foreign { .. } => {
-                None
-            }
+            identity_contract::Kind::Program { standing, .. } => Some(standing),
+            identity_contract::Kind::User
+            | identity_contract::Kind::System(_)
+            | identity_contract::Kind::Foreign { .. } => None,
         }
     }
 
@@ -267,13 +269,17 @@ impl Row {
     /// once), else `Program · chat`.
     fn kind_word(&self) -> String {
         match &self.kind {
-            identity::Kind::User | identity::Kind::Foreign { .. } => words::USER.into(),
-            kind @ identity::Kind::Program { .. } => match design::runs(kind) {
+            identity_contract::Kind::User | identity_contract::Kind::Foreign { .. } => {
+                words::USER.into()
+            }
+            kind @ identity_contract::Kind::Program { .. } => match design::runs(kind) {
                 Some(runs) => format!("{} · {runs}", words::AGENT),
                 None => words::AGENT.into(),
             },
-            identity::Kind::System(program) if *program == self.name => words::PROGRAM.into(),
-            identity::Kind::System(program) => format!("{} · {program}", words::PROGRAM),
+            identity_contract::Kind::System(program) if *program == self.name => {
+                words::PROGRAM.into()
+            }
+            identity_contract::Kind::System(program) => format!("{} · {program}", words::PROGRAM),
         }
     }
 
@@ -314,9 +320,9 @@ fn standing_badge(
     theme: &Theme,
 ) -> Option<Stateful<Div>> {
     let (foreground, background) = match row.standing()? {
-        identity::Standing::Active => (theme.success, theme.success_soft),
-        identity::Standing::Suspended => (theme.warning, theme.warning_soft),
-        identity::Standing::Revoked => (theme.danger, theme.danger_soft),
+        identity_contract::Standing::Active => (theme.success, theme.success_soft),
+        identity_contract::Standing::Suspended => (theme.warning, theme.warning_soft),
+        identity_contract::Standing::Revoked => (theme.danger, theme.danger_soft),
     };
     Some(design::badge(
         id,
@@ -329,10 +335,10 @@ fn standing_badge(
 
 /// A key's valset seat as a badge: a validator in the success colours, a
 /// resident quiet (Nodes' memberships drew them so).
-fn valset_badge(seat: valset::Role, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+fn valset_badge(seat: valset_contract::Role, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     let (word, foreground, background) = match seat {
-        valset::Role::Validator => (words::VALIDATOR, theme.success, theme.success_soft),
-        valset::Role::Resident => (words::RESIDENT, theme.muted, theme.surface_raised),
+        valset_contract::Role::Validator => (words::VALIDATOR, theme.success, theme.success_soft),
+        valset_contract::Role::Resident => (words::RESIDENT, theme.muted, theme.surface_raised),
     };
     design::badge("members-validator", word, ladder, foreground, background)
 }
@@ -453,10 +459,10 @@ impl View for Members {
             |view, place, cx| view.return_to(&place, cx),
         );
         // the roster joins two programs: a block of either re-reads it
-        let accounts = identity::ask::List {
-            page: identity::PageRequest::every(),
+        let accounts = identity_contract::ask::List {
+            page: identity_contract::PageRequest::every(),
         };
-        let status = identity::ask::Status { account: 0 };
+        let status = identity_contract::ask::Status { account: 0 };
         cx.follow_reads::<Identity>(&[&accounts, &status], |view, bump, cx| match bump {
             Ok(_) => {
                 view.read(cx);
@@ -475,7 +481,12 @@ impl View for Members {
             Err(refusal) => cx.log_refused("ownership's live heads", &refusal),
         })
         .detach();
-        cx.follow_running(self, chat::PROGRAM, |view| &mut view.chat, |_, _| {});
+        cx.follow_running(
+            self,
+            chat_contract::PROGRAM,
+            |view| &mut view.chat,
+            |_, _| {},
+        );
         self.read(cx);
         self.read_activity(cx);
         self.read_status(cx);
@@ -770,8 +781,8 @@ impl Members {
         let me = self.me.filter(|me| *me != row.number)?;
         ducklink::mint(
             &self.chain,
-            chat::PROGRAM,
-            &[&chat::dm_channel_id(me, row.number)],
+            chat_contract::PROGRAM,
+            &[&chat_contract::dm_channel_id(me, row.number)],
         )
     }
 
@@ -816,19 +827,20 @@ async fn roster(host: Host) -> Result<Vec<Row>, Error> {
         ..PageRequest::every()
     };
     let accounts = host
-        .query_all(|after| identity::ask::List { page: page(after) })
+        .query_all(|after| identity_contract::ask::List { page: page(after) })
         .await?;
     let members = host
-        .query_all(|after| valset::ask::Memberships { page: page(after) })
+        .query_all(|after| valset_contract::ask::Memberships { page: page(after) })
         .await?;
     let mut names = view::renamed::Names::default();
     let mut rows = Vec::new();
-    let shown = |account: &&identity::Account| {
-        identity::view::account_listed(account) && identity::view::listed(&account.kind())
+    let shown = |account: &&identity_contract::Account| {
+        identity_contract::view::account_listed(account)
+            && identity_contract::view::listed(&account.kind())
     };
     for account in accounts.iter().filter(shown) {
         let harnessed = match account.kind() {
-            identity::Kind::Program {
+            identity_contract::Kind::Program {
                 script: Some(script),
                 ..
             } => names.same(&host, &script.calls, HARNESS).await?,
@@ -845,7 +857,11 @@ fn keys(rows: &[Row], number: u64) -> Option<Vec<&[u8]>> {
     Some(row.devices.iter().map(|device| &device.key[..]).collect())
 }
 
-fn row(account: &identity::Account, members: &[valset::Membership], harnessed: bool) -> Row {
+fn row(
+    account: &identity_contract::Account,
+    members: &[valset_contract::Membership],
+    harnessed: bool,
+) -> Row {
     Row {
         harnessed,
         number: account.number,

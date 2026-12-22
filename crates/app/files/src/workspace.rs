@@ -2,7 +2,7 @@
 //! path is carried to its new path and a removed path is ended, so a filed path follows its file
 //! and leaves the workspace with it. files registers nothing: a path is not listed as Ungrouped.
 use ::program::ExecCtx;
-use hierarchy::Op;
+use hierarchy_contract::Op;
 
 pub(crate) enum Told {
     Ended(Vec<String>),
@@ -35,6 +35,6 @@ pub(crate) fn tell(ctx: &ExecCtx, told: &[Told]) {
         }
     }
     for op in &runs {
-        hierarchy::tell_the_workspace(ctx, op);
+        hierarchy_contract::tell_the_workspace(ctx, op);
     }
 }

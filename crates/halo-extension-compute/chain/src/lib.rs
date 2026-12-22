@@ -1,7 +1,6 @@
 //! The compute extension's chain side: a node's owner offers confined runs; compute hands each run to
 //! the node with room whose offer and slot's terms take it, holding fewest, else queues it by kind till
 //! a place frees and its account's turn comes; its node's beats, kept files and end answer it; Lost hands it again.
-mod examples;
 mod migrate;
 #[cfg(test)]
 mod tests;
@@ -12,87 +11,15 @@ use ::program::{
     Awaiting, BlobId, Ctx, Error, ExecCtx, Program, ProgramId, QueryCtx, invalid, not_found,
     unauthorized, wrong_state,
 };
-use std::collections::BTreeMap;
-
 use abi::role::halo::MAX_PAGE;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use contract::*;
 use halo_queue::claimed_owner;
 use identity_contract::{self as identity, AccountNumber};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use store::{Map, Set};
 
-pub use contract::*;
-pub use halo_queue::Terms;
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum State {
-    Queued(Queued),
-    Assigned { row: Row, stopping: bool },
-    Handed { call: Call, stopping: bool },
-}
-
-#[derive(
-    Clone,
-    Debug,
-    PartialEq,
-    Eq,
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    ::program::Ask,
-    ::program::Described,
-)]
-#[ask(Compute)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum Query {
-    #[ask(Reply::Offer(Option<crate::Offer>))]
-    #[tool_query(description = "A node's offer, or null.", example = crate::examples::offer)]
-    Offer { node: Vec<u8> } = 0,
-    #[ask(Reply::Offers(PageResponse<(Vec<u8>, crate::Offer)>))]
-    #[tool_query(description = "Every node's offer by its key, a page at a time.", example = crate::examples::offers)]
-    Offers { page: PageRequest } = 1,
-    #[ask(Reply::Pending(PageResponse<Row>))]
-    #[tool_query(description = "The runs handed to a node, before compute held handed runs with no expiry, that it has not ended, a page at a time; Handed answers every run handed to it.", example = crate::examples::pending)]
-    Pending { node: Vec<u8>, page: PageRequest } = 3,
-    #[ask(Reply::Run(Option<State>))]
-    #[tool_query(description = "A run still open: queued, or handed to a node, with that node and whether it is stopping; null once it ended.", example = crate::examples::run)]
-    Run { id: u64 } = 4,
-    #[ask(Reply::Queued(PageResponse<crate::Queued>))]
-    #[tool_query(description = "The runs waiting for a node with room whose slot takes them, oldest first, a page at a time.", example = crate::examples::queued)]
-    Queued { page: PageRequest } = 5,
-    #[ask(Reply::Terms(crate::Terms))]
-    #[tool_query(description = "The terms the placement ACL or the vote rules on a node's compute slot: the labels a want names it by, whether it takes only a want naming one of them, and the accounts that may call it; none ruled reads as no labels, open to anyone.", example = crate::examples::terms)]
-    Terms { node: Vec<u8> } = 6,
-    #[ask(Reply::Handed(PageResponse<Call>))]
-    #[tool_query(description = "The runs handed to a node that it has not ended, a page at a time.", example = crate::examples::handed)]
-    Handed { node: Vec<u8>, page: PageRequest } = 8,
-    #[ask(Reply::AtOnce(u32))]
-    #[tool_query(description = "How many runs a node's compute slot runs at once: what its owner said with AtOnce, else 8.", example = crate::examples::at_once)]
-    AtOnce { node: Vec<u8> } = 10,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum Reply {
-    Offer(Option<Offer>) = 0,
-    Offers(PageResponse<(Vec<u8>, Offer)>) = 1,
-    Pending(PageResponse<Row>) = 3,
-    Run(Option<State>) = 4,
-    Queued(PageResponse<Queued>) = 5,
-    Terms(Terms) = 6,
-    Handed(PageResponse<Call>) = 8,
-    AtOnce(u32) = 10,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct OwnersOffer {
-    pub owner: AccountNumber,
-    pub offer: Offer,
-}
-
-pub const OFFERS: Map<Vec<u8>, OwnersOffer> = Map::new("offers/");
 pub const STOPPING: Set<u64> = Set::new("stopping/");
 pub const AT_ONCE_SAID: Map<Vec<u8>, OwnersAtOnce> = Map::new("at_once/");
 pub const WAITING: Set<(Vec<u8>, u64)> = Set::new("waiting/");
@@ -755,10 +682,10 @@ pub fn within(keep: &str, path: &str) -> bool {
     }
 }
 
-pub fn kept_by_compute(policy: &ownership::Policy, program: &str) -> bool {
+pub fn kept_by_compute(policy: &ownership_contract::Policy, program: &str) -> bool {
     match &policy.write {
-        ownership::Writers::Listed(parties) => {
-            parties.contains(&ownership::Party::Program(program.to_owned()))
+        ownership_contract::Writers::Listed(parties) => {
+            parties.contains(&ownership_contract::Party::Program(program.to_owned()))
         }
         _ => false,
     }
@@ -769,24 +696,24 @@ fn writable(ctx: &QueryCtx, account: AccountNumber, files_kept: &[KeptFile]) -> 
     let ownership_program = ctx.env().role(abi::role::OWNERSHIP)?.clone();
     let mut admitted: Vec<String> = Vec::new();
     for file in files_kept {
-        let asked = files::Query::Guarded {
+        let asked = files_contract::Query::Guarded {
             path: file.path.clone(),
         };
-        let answer = ctx.query_raw(files::PROGRAM, abi::encode(&asked))?;
+        let answer = ctx.query_raw(files_contract::PROGRAM, abi::encode(&asked))?;
         let guard = match abi::decode(&answer).map_err(error_from)? {
-            files::Reply::Guarded(guard) => guard,
+            files_contract::Reply::Guarded(guard) => guard,
             _ => return Err(wrong_state("files answered Guarded with another reply")),
         };
         let Some(guard) = guard.filter(|guard| !admitted.contains(guard)) else {
             continue;
         };
-        let asked = ownership::Query::Effective {
-            program: files::PROGRAM.into(),
-            key: files::guard_key(&guard),
+        let asked = ownership_contract::Query::Effective {
+            program: files_contract::PROGRAM.into(),
+            key: files_contract::guard_key(&guard),
         };
         let answer = ctx.query_raw(ownership_program.clone(), abi::encode(&asked))?;
         let policy = match abi::decode(&answer).map_err(error_from)? {
-            ownership::Reply::Policy(policy) => policy,
+            ownership_contract::Reply::Policy(policy) => policy,
             _ => {
                 return Err(wrong_state(
                     "ownership answered Effective with another reply",
@@ -820,26 +747,31 @@ async fn committed(ctx: &Ctx, id: u64, run: &Run, kept: &KeptFiles) -> Result<Bl
         )));
     }
     writable(ctx, run.account, &kept.files)?;
-    let head = ctx.query_raw(files::PROGRAM, abi::encode(&files::Query::Head))?;
+    let head = ctx.query_raw(
+        files_contract::PROGRAM,
+        abi::encode(&files_contract::Query::Head),
+    )?;
     let base = match abi::decode(&head).map_err(error_from)? {
-        files::Reply::Head(row) => row.map(|row| row.id),
+        files_contract::Reply::Head(row) => row.map(|row| row.id),
         _ => return Err(wrong_state("files answered Head with another reply")),
     };
-    let commit = files::Op::Commit {
+    let commit = files_contract::Op::Commit {
         base,
         message: format!("compute run {id}: {}", kept.line),
         changes: puts(&kept.files),
     };
-    let answer = ctx.call_raw(files::PROGRAM, abi::encode(&commit)).await?;
+    let answer = ctx
+        .call_raw(files_contract::PROGRAM, abi::encode(&commit))
+        .await?;
     abi::decode(&answer).map_err(error_from)
 }
 
-fn puts(files_kept: &[KeptFile]) -> Vec<files::Change> {
-    let put = |file: &KeptFile| files::Change::Put {
+fn puts(files_kept: &[KeptFile]) -> Vec<files_contract::Change> {
+    let put = |file: &KeptFile| files_contract::Change::Put {
         path: file.path.clone(),
         exec: file.exec,
         meta: Default::default(),
-        content: files::Content::Chunks {
+        content: files_contract::Content::Chunks {
             size: file.size,
             chunks: file.chunks.clone(),
         },

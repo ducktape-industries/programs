@@ -186,7 +186,7 @@ async fn halo_program(ctx: &Ctx) -> Result<String, Error> {
 async fn placed(ctx: &Ctx, halo: &str, node: &[u8]) -> Result<bool, Error> {
     let mut after = None;
     loop {
-        let asked = halo::Query::Placements {
+        let asked = halo_contract::Query::Placements {
             node: node.to_vec(),
             after,
             limit: Some(MAX_PAGE),
@@ -196,7 +196,7 @@ async fn placed(ctx: &Ctx, halo: &str, node: &[u8]) -> Result<bool, Error> {
             query: abi::encode(&asked),
         };
         let answer = ctx.call_raw(QUERY, abi::encode(&asked)).await?;
-        let halo::Reply::Placements {
+        let halo_contract::Reply::Placements {
             placements, next, ..
         } = abi::decode(&answer).map_err(program::kernel::error_from)?
         else {

@@ -124,9 +124,9 @@ fn reads_as(ctx: &QueryCtx) -> Result<Option<AccountNumber>, Error> {
 
 fn admits(ctx: &QueryCtx, policy: u64, account: AccountNumber) -> Result<bool, Error> {
     let ownership = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let asked = ownership::Query::Admits { policy, account };
-    match ctx.query::<ownership::Query, ownership::Reply>(&ownership, &asked)? {
-        ownership::Reply::Admits(admitted) => Ok(admitted),
+    let asked = ownership_contract::Query::Admits { policy, account };
+    match ctx.query::<ownership_contract::Query, ownership_contract::Reply>(&ownership, &asked)? {
+        ownership_contract::Reply::Admits(admitted) => Ok(admitted),
         other => Err(unexpected_reply(&ownership, "Admits", &other)),
     }
 }

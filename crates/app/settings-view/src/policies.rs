@@ -1,7 +1,7 @@
 //! What the Policies pane's presses do: its reads (the reader's policies, and the items on one
 //! policy for its Remove and Move sheets), its sheets, and each op it sends the ownership program.
 //! A refusal lands on the sheet it came from.
-use ownership::{Ownership, Party, Scope, Writers};
+use ownership_contract::{Contract as Ownership, Party, Scope, Writers};
 use view::methods::Change;
 use view::prelude::*;
 
@@ -45,18 +45,18 @@ impl Settings {
         let touched = match change {
             None => true,
             Some(change) => [
-                ownership::Query::Policies {
+                ownership_contract::Query::Policies {
                     owner: owner.clone(),
-                    page: ownership::PageRequest::every(),
+                    page: ownership_contract::PageRequest::every(),
                 },
-                ownership::Query::Defaults {
+                ownership_contract::Query::Defaults {
                     owner: owner.clone(),
-                    page: ownership::PageRequest::every(),
+                    page: ownership_contract::PageRequest::every(),
                 },
-                ownership::Query::Open {
+                ownership_contract::Query::Open {
                     owner: owner.clone(),
                 },
-                ownership::Query::OnlyMe { owner },
+                ownership_contract::Query::OnlyMe { owner },
             ]
             .iter()
             .any(|query| change.touches::<Ownership, _>(query)),
@@ -160,14 +160,14 @@ impl Settings {
             let form = &mut view.policy_form;
             form.person.busy = false;
             form.person.problem = match found {
-                Ok(Found::Party(identity::Party::Account(number))) => {
+                Ok(Found::Party(identity_contract::Party::Account(number))) => {
                     if typed.trim_start_matches('#').parse::<u64>().is_err() {
                         form.names.insert(number, typed);
                     }
                     form.listed(Party::Account(number));
                     None
                 }
-                Ok(Found::Party(identity::Party::Program(program))) => {
+                Ok(Found::Party(identity_contract::Party::Program(program))) => {
                     form.listed(Party::Program(program));
                     None
                 }
@@ -204,23 +204,23 @@ impl Settings {
             Choice::Specific => Writers::Listed(form.listed.clone()),
         };
         let op = match editing {
-            Some(policy) => ownership::Op::Edit {
+            Some(policy) => ownership_contract::Op::Edit {
                 policy,
                 name,
                 write,
             },
-            None => ownership::Op::Create { name, write },
+            None => ownership_contract::Op::Create { name, write },
         };
         self.land_policy_op(op, |view| &mut view.policy_form.name, cx);
     }
 
     pub(crate) fn retire_policy(&mut self, policy: u64, cx: &mut Context<Self>) {
-        let op = ownership::Op::Retire { policy };
+        let op = ownership_contract::Op::Retire { policy };
         self.land_policy_op(op, |view| &mut view.policy_write, cx);
     }
 
     pub(crate) fn switch_policy(&mut self, from: u64, to: u64, cx: &mut Context<Self>) {
-        let op = ownership::Op::Switch { from, to };
+        let op = ownership_contract::Op::Switch { from, to };
         self.land_policy_op(op, |view| &mut view.policy_write, cx);
     }
 
@@ -238,13 +238,13 @@ impl Settings {
             self.close_policy_sheet(cx);
             return;
         }
-        let op = ownership::Op::SetDefault { scope, policy };
+        let op = ownership_contract::Op::SetDefault { scope, policy };
         self.land_policy_op(op, |view| &mut view.policy_write, cx);
     }
 
     fn land_policy_op(
         &mut self,
-        op: ownership::Op,
+        op: ownership_contract::Op,
         form: fn(&mut Settings) -> &mut Form,
         cx: &mut Context<Self>,
     ) {

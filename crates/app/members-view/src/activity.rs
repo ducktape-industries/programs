@@ -2,7 +2,7 @@
 //! account acted in, each the program it went to, whether it applied and its place on the chain.
 //! A phone's rows are titled by what each transaction did, as the Expo app's are; the desk's
 //! list their frames and read no transaction (#378).
-use ::activity::{Frame, PageRequest};
+use ::activity_contract::{Frame, PageRequest};
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
 
@@ -59,7 +59,7 @@ pub async fn recent(host: Host, account: u64, titled: bool) -> Result<Recent, Er
             most: 0,
         })
         .await?;
-    let acted = ::activity::ask::Acted {
+    let acted = ::activity_contract::ask::Acted {
         account,
         page: PageRequest::first(SHOWN as u64),
     };

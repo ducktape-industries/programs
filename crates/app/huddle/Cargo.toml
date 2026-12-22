@@ -6,22 +6,23 @@ license.workspace = true
 publish = false
 
 [dependencies]
+huddle-contract = { path = "contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
-# `chat::Query::Channel` and `Seated`: who may post at the place a call is held
-chat = { path = "../chat" }
+chat-contract = { path = "../chat/contract" }
 describe = { path = "../../sdk/describe" }
 # `#[derive(program::Ask)]`: each query asked alone, typed by its reply
 program = { path = "../../sdk/program" }
 # the notifications role's interface: each ring, knock and letting in is reported there
 notifications-contract = { path = "../attribution/contract" }
-# `Register`, `Hooks` and `Label`: the name huddle answers for what it asks of a person
-conversations = { path = "../conversations" }
+conversations-contract = { path = "../conversations/contract" }
 # `Schedule`: each ask's run-out booked for the block it runs out at
 scheduler-contract = { path = "../../system/scheduler/contract" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+chat = { path = "../chat" }
+conversations = { path = "../conversations" }
 # seated at the notifications role in tests: an ask read back as the notice it is
 attribution = { path = "../attribution" }
 # `mock::answer_identity`: the profiles attribution asks for

@@ -1,14 +1,19 @@
 //! The ownership program's interface: the guard the kernel sends it for each run's owned writes.
+pub mod adopt;
 pub mod examples;
-use std::fmt;
+mod owners;
+mod rules;
 
 pub use abi::kernel::ownership::{Guard, Write, follows_key, record_key};
 use access_contract::Party as Lister;
+pub use adopt::{adopt, owner_of, rule_of, writers_of};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use owners::{acts_for, recorded_owner, watch};
 use program::{AccountNumber, ProgramId};
+pub use rules::acting_account;
+use std::fmt;
 use store::{Map, Set};
 pub use store::{PageRequest, PageResponse};
-
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub const PROGRAM: &str = "ownership";
 
@@ -373,6 +378,7 @@ pub struct Contract;
 
 impl program::Interface for Contract {
     const NAME: &'static str = PROGRAM;
+    type Op = Op;
     type Query = Query;
     type Reply = Reply;
 }
@@ -391,4 +397,33 @@ mod tests {
         });
         assert!(abi::decode::<Op>(&abi::encode(&guard)).is_err());
     }
+}
+
+#[test]
+fn op_variants_only_append() {
+    assert_eq!(
+        describe::variants::<Op>(),
+        [
+            "-",
+            "Create",
+            "Edit",
+            "Retire",
+            "Switch",
+            "Relink",
+            "Transfer",
+            "SetDefault",
+            "Adopt",
+            "Moved",
+            "Migrate",
+            "Index",
+            "CreateGroup",
+            "EditGroup",
+            "SetMembers",
+            "CreateFor",
+            "Offer",
+            "Withdraw",
+            "Take",
+            "Watch"
+        ]
+    );
 }

@@ -15,7 +15,7 @@ use crate::Forge;
 use crate::id;
 use crate::state::{ReviewRefusal, ReviewSession, verdict_label};
 use crate::words::{self, VERDICTS};
-use forge::Verdict;
+use forge_contract::Verdict;
 use view::design::short_hex;
 
 pub(super) fn render(

@@ -5,22 +5,18 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+task-contract = { path = "contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
-# a task's conversation: task registers its hooks, answers them and says who follows it
-conversations = { path = "../conversations" }
+conversations-contract = { path = "../conversations/contract" }
 # a task's owner and requester are its relations, told to the notifications role while it is open
 notifications-contract = { path = "../attribution/contract" }
-# a finished task asks harness to close the conversations bound there
-harness = { path = "../harness" }
+harness-contract = { path = "../harness/contract" }
 # identity says which accounts involved are agents: every step wakes them, and none is sent to a person
 identity-contract = { path = "../../system/identity/contract" }
-# `SetThreads`: only the vote or the holder of task's name turns threads in its conversations
-programs = { path = "../../system/programs" }
-# task hears forge's change events for the changes its tasks link, named by forge's change links
-forge = { path = "../forge" }
-# a task opened under a parent is filed under it by the program filling the hierarchy role
-hierarchy = { path = "../hierarchy" }
+programs-contract = { path = "../../system/programs/contract" }
+forge-contract = { path = "../forge/contract" }
+hierarchy-contract = { path = "../hierarchy/contract" }
 # a link's network, program and tail, to ask the program it names which resource it names
 ducklink = { path = "../../sdk/ducklink" }
 describe = { path = "../../sdk/describe" }
@@ -28,6 +24,11 @@ program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+conversations = { path = "../conversations" }
+harness = { path = "../harness" }
+programs = { path = "../../system/programs" }
+forge = { path = "../forge" }
+hierarchy = { path = "../hierarchy" }
 # the program the tests seat at the notifications role, whose ops task's reports decode as
 attribution = { path = "../attribution" }
 # a fake crosspond says which network the tests' links are on

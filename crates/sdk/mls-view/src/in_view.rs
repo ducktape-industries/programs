@@ -9,7 +9,7 @@ use crate::recovery::Opened;
 use crate::{Device, Status};
 
 impl Device for Host {
-    const KIND: identity::DeviceKind = identity::DeviceKind::Person;
+    const KIND: identity_contract::DeviceKind = identity_contract::DeviceKind::Person;
 
     async fn status(&self) -> Result<Status, Error> {
         let status = self.ask::<ChainStatus>(()).await?;
@@ -27,8 +27,8 @@ impl Device for Host {
         self.ask::<KeySign>(signing).await
     }
 
-    async fn submit(&self, op: identity::Op) -> Result<(), Error> {
-        match self.ask::<Submit<identity::Identity>>(op).await? {
+    async fn submit(&self, op: identity_contract::Op) -> Result<(), Error> {
+        match self.ask::<Submit<identity_contract::Contract>>(op).await? {
             Submitted::Applied { .. } => Ok(()),
             Submitted::Refused { refusal, .. } => Err(refusal),
             Submitted::InDoubt { .. } => Err(Error::new("in_doubt", "no answer came back")),

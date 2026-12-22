@@ -35,9 +35,9 @@ fn source_message(
     ctx: &QueryCtx,
     by: AccountNumber,
     source: &PromptSource,
-) -> Result<conversations::MsgRow, Error> {
-    let asked = conversations::Query::MessagesAroundAt {
-        at: conversations::Address::of(chat::room(&source.channel)),
+) -> Result<conversations_contract::MsgRow, Error> {
+    let asked = conversations_contract::Query::MessagesAroundAt {
+        at: conversations_contract::Address::of(chat_contract::room(&source.channel)),
         seq: source.seq,
         page: store::PageRequest {
             after: None,
@@ -46,10 +46,10 @@ fn source_message(
         viewer: vec![Principal::Account(by)],
     };
     let rows = match crate::place_names::ask(ctx, &asked)? {
-        conversations::Reply::Messages(rows) => rows,
+        conversations_contract::Reply::Messages(rows) => rows,
         other => {
             return Err(unexpected_reply(
-                conversations::PROGRAM,
+                conversations_contract::PROGRAM,
                 "MessagesAround",
                 &other,
             ));
@@ -103,7 +103,7 @@ fn brief(
     path: &str,
     body: &str,
     source: &PromptSource,
-    message: &conversations::MsgRow,
+    message: &conversations_contract::MsgRow,
     reason: &str,
 ) -> String {
     let author = match &message.author {
@@ -185,15 +185,17 @@ async fn repass(
             let held = [line, &(index as u64).to_be_bytes()].concat();
             parts.push(ctx.blob_put_on(HashKind::Sha256, crate::PART, text.into_bytes(), held)?);
         }
-        let request = model::Op::Request {
+        let request = model_contract::Op::Request {
             provider: provider.clone(),
             prefer: None,
             head: crate::wire::turn_head(wire),
             body: parts,
-            delivery: model::Delivery::Whole,
+            delivery: model_contract::Delivery::Whole,
             wait: None,
         };
-        let answer = ctx.call_raw(model::PROGRAM, abi::encode(&request)).await;
+        let answer = ctx
+            .call_raw(model_contract::PROGRAM, abi::encode(&request))
+            .await;
         ctx.blob_release_lines(line.to_vec());
         let response: http::Response = match answer {
             Ok(bytes) => abi::decode(&bytes).map_err(::program::kernel::error_from)?,
@@ -244,10 +246,10 @@ async fn put_as(
 ) -> Result<BlobId, Error> {
     let held = [line, b"/file"].concat();
     let content = crate::tools::files::chunked(ctx, &held, &bytes)?;
-    let commit = files::Op::Commit {
+    let commit = files_contract::Op::Commit {
         base: Some(base),
         message,
-        changes: vec![files::Change::Put {
+        changes: vec![files_contract::Change::Put {
             path,
             exec: false,
             meta: BTreeMap::new(),
@@ -255,7 +257,7 @@ async fn put_as(
         }],
     };
     let answer = ctx
-        .call_raw_as(agent, files::PROGRAM, abi::encode(&commit))
+        .call_raw_as(agent, files_contract::PROGRAM, abi::encode(&commit))
         .await;
     ctx.blob_release_lines(line.to_vec());
     abi::decode(&answer?).map_err(::program::kernel::error_from)
@@ -305,10 +307,10 @@ fn before_revise(ctx: &QueryCtx, path: &str) -> Result<(BlobId, Option<Vec<u8>>)
 }
 
 fn files_head(ctx: &QueryCtx) -> Result<BlobId, Error> {
-    match ctx.query(files::PROGRAM, &files::Query::Head)? {
-        files::Reply::Head(Some(head)) => Ok(head.id),
-        files::Reply::Head(None) => Err(not_found("files holds no snapshot to write on")),
-        other => Err(unexpected_reply(files::PROGRAM, "Head", &other)),
+    match ctx.query(files_contract::PROGRAM, &files_contract::Query::Head)? {
+        files_contract::Reply::Head(Some(head)) => Ok(head.id),
+        files_contract::Reply::Head(None) => Err(not_found("files holds no snapshot to write on")),
+        other => Err(unexpected_reply(files_contract::PROGRAM, "Head", &other)),
     }
 }
 

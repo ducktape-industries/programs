@@ -270,7 +270,7 @@ fn the_list_groups_people_then_agents_then_programs_and_chooses_no_one() {
     }
     assert!(cx.host().requests::<Query<Activity>>().is_empty());
     let followed = cx.host().requests::<NamedChanges>().into_iter();
-    let of_identity = followed.filter(|program| program == <Identity as Program>::NAME);
+    let of_identity = followed.filter(|program| program == identity::PROGRAM);
     assert_eq!(of_identity.count(), 1);
 }
 

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["tally", "tally/program", "tally/describe", "tally-view"]
+members = ["tally", "tally/contract", "tally/program", "tally/describe", "tally-view"]
 
 [workspace.package]
 edition = "2024"
@@ -14,6 +14,7 @@ describe = { path = "../crates/sdk/describe" }
 view = { path = "../crates/sdk/view" }
 borsh-json = { path = "../crates/lib/borsh-json" }
 tally = { path = "tally" }
+tally-contract = { path = "tally/contract" }
 borsh = { version = "1", default-features = false, features = ["derive", "std", "unstable__schema"] }
 serde = { version = "1", features = ["derive"] }
 

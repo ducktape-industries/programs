@@ -322,7 +322,7 @@ fn a_changed_system_prompt_is_told_as_the_lines_that_changed() {
         "harness system-changed\n{}\n\nWhere it said:\nTwo.\nit now says:\nTwo, edited.\n\nAfter the line:\nThree.\nit now also says:\nFour.",
         crate::wire::notice::SYSTEM_CHANGED
     );
-    assert_eq!(crate::wire::notice::words(&told), expected);
+    assert_eq!(crate::wire::notice::notice_words(&told), expected);
     let back = crate::kept_system::changes(&sent, &sent);
     assert_eq!(back, crate::HarnessNotice::SystemRestored);
 }

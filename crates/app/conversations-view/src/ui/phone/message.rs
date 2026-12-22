@@ -13,8 +13,8 @@ use crate::ui::message::{RowDeps, Seen, Shared};
 use crate::ui::reply_mark::Replies;
 use crate::words;
 use crate::{Conversation, Mode, Pane};
-use conversations::Reaction;
-use conversations::frame::Slot;
+use conversations_contract::Reaction;
+use conversations_contract::frame::Slot;
 use view::design::Ladder;
 
 const CHIP_HEIGHT: Rems = design::rem(30.);
@@ -190,7 +190,7 @@ fn marks(
 // the face over a draft, in the column a post's face takes
 pub(super) fn still_face(
     chat: &Conversation,
-    author: &chat::Principal,
+    author: &chat_contract::Principal,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,

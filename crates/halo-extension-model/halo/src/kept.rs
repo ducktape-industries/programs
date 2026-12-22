@@ -43,9 +43,9 @@ pub(crate) fn drawing(event: &Event) -> Result<Drawing, String> {
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(data)
             .map_err(|error| format!("the image the provider drew is not base64: {error}"))?;
-        let pieces = bytes.chunks(files::CHUNK_SIZE as usize);
+        let pieces = bytes.chunks(files_contract::CHUNK_SIZE as usize);
         drawing.images.push((pieces.len(), bytes.len() as u64));
-        let blobs = pieces.map(|piece| (files::CHUNK.to_owned(), piece.to_vec()));
+        let blobs = pieces.map(|piece| (files_contract::CHUNK.to_owned(), piece.to_vec()));
         drawing.ask.blobs.extend(blobs);
     }
     Ok(drawing)

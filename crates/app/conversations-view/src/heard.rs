@@ -29,7 +29,7 @@ impl Heard<'_> {
     pub(crate) fn touches(self, read: &dyn program::Reads) -> bool {
         match self {
             Heard::Whole => true,
-            Heard::Block(change) => change.touches::<::conversations::Conversations, _>(read),
+            Heard::Block(change) => change.touches::<::conversations_contract::Contract, _>(read),
         }
     }
 }

@@ -5,9 +5,9 @@ pub(crate) mod gallery;
 
 pub(crate) use view::pictures::Picture;
 
-use conversations::Block;
-use conversations::message::Attachment;
-use files::{BlobId, Change, Content};
+use conversations_contract::Block;
+use conversations_contract::message::Attachment;
+use files_contract::{BlobId, Change, Content};
 use futures::StreamExt;
 use view::file_preview::{Preview, Shows, of_type};
 use view::prelude::*;
@@ -30,7 +30,7 @@ const COMMENT_MOST: u64 = u16::MAX as u64;
 
 pub(crate) type FileKey = (String, [u8; 32]);
 
-type Filing = (u64, String, String, files::FileObj);
+type Filing = (u64, String, String, files_contract::FileObj);
 
 fn held(
     channel: &str,
@@ -46,7 +46,7 @@ fn held(
             };
             let chunks = chunks.iter().copied().map(BlobId::Sha256).collect();
             let path = attachments::path(channel, message, &file.name);
-            let change = files::FileObj {
+            let change = files_contract::FileObj {
                 meta: attachments::meta(channel, message, uploader, file),
                 size: file.size,
                 chunks,
@@ -228,7 +228,7 @@ impl Conversation {
         }
         release_all(&pasted.files, cx);
         let key = target.key();
-        let blocks = conversations::parse_message(pasted.text.trim());
+        let blocks = conversations_contract::parse_message(pasted.text.trim());
         let pasted_quote = matches!(target, Target::Post { .. }) && blocks.len() == 1;
         let quoted = pasted_quote
             .then(|| {
@@ -434,11 +434,11 @@ impl Conversation {
         target: &Target,
         id: u64,
         path: String,
-        selected: files::FileObj,
+        selected: files_contract::FileObj,
         said: String,
         cx: &mut Context<Self>,
     ) {
-        let op = files::Op::Commit {
+        let op = files_contract::Op::Commit {
             base: None,
             message: said,
             changes: vec![Change::Put {
@@ -451,11 +451,11 @@ impl Conversation {
                 },
             }],
         };
-        let ask = cx.host().ask::<Submit<files::Files>>(op);
+        let ask = cx.host().ask::<Submit<files_contract::Contract>>(op);
         let on = target.clone();
         cx.spawn(async move |this, cx| {
             let host = cx.host();
-            let mut moved = host.changes(files::Files::NAME, &[&files::tables::HEAD]);
+            let mut moved = host.changes(files_contract::PROGRAM, &[&files_contract::tables::HEAD]);
             let landed = async {
                 let answer = ask.await;
                 let until = match &answer {
@@ -528,12 +528,12 @@ impl Conversation {
     pub(crate) fn remove_filed(&mut self, filed: Vec<(String, [u8; 32])>, cx: &mut Context<Self>) {
         for (path, snapshot) in filed {
             let name = path.rsplit('/').next().unwrap_or_default().to_owned();
-            let op = files::Op::Commit {
+            let op = files_contract::Op::Commit {
                 base: Some(BlobId::Sha256(snapshot)),
                 message: words::unattached(&name),
                 changes: vec![Change::Remove { path }],
             };
-            let ask = cx.host().ask::<Submit<files::Files>>(op);
+            let ask = cx.host().ask::<Submit<files_contract::Contract>>(op);
             cx.spawn(async move |this, cx| {
                 let answer = ask.await;
                 if let Some(said) = design::failure(&answer) {
@@ -574,7 +574,7 @@ impl Conversation {
         let Some(message) = messages.iter().find(|message| message.seq == seq) else {
             return Vec::new();
         };
-        conversations::every_block(&message.blocks)
+        conversations_contract::every_block(&message.blocks)
             .filter_map(|block| match block {
                 Block::Attachment(file) => Some(file.clone()),
                 _ => None,
@@ -603,7 +603,7 @@ impl Conversation {
         let posted = room
             .held_rows()
             .filter(|row| !row.deleted)
-            .flat_map(|row| conversations::every_block(&row.blocks))
+            .flat_map(|row| conversations_contract::every_block(&row.blocks))
             .filter_map(|block| match block {
                 Block::Attachment(file) => Some(file),
                 _ => None,
@@ -754,12 +754,13 @@ impl Conversation {
         if self.files_moved.is_some() {
             return;
         }
-        let commits: &[&dyn program::Reads] = &[&files::tables::HEAD];
-        let follow = cx.follow_reads::<files::Files>(commits, |chat, change, cx| match change {
-            Ok(Some(_)) => chat.files_block(cx),
-            Ok(None) => chat.files_reopened(cx),
-            Err(refusal) => cx.log_refused(words::FILES_MOVED, &refusal),
-        });
+        let commits: &[&dyn program::Reads] = &[&files_contract::tables::HEAD];
+        let follow =
+            cx.follow_reads::<files_contract::Contract>(commits, |chat, change, cx| match change {
+                Ok(Some(_)) => chat.files_block(cx),
+                Ok(None) => chat.files_reopened(cx),
+                Err(refusal) => cx.log_refused(words::FILES_MOVED, &refusal),
+            });
         self.files_moved = Some(follow);
     }
 
@@ -838,10 +839,10 @@ impl Conversation {
         let host = cx.host();
         self.file_changes.diff = Some(cx.spawn(async move |this, cx| {
             let touched = async {
-                let Some(head) = host.query(files::ask::Head).await? else {
+                let Some(head) = host.query(files_contract::ask::Head).await? else {
                     return Ok((from, Vec::new()));
                 };
-                let diff = files::ask::Diff {
+                let diff = files_contract::ask::Diff {
                     from,
                     to: head.id,
                     prefix,
@@ -1089,16 +1090,16 @@ impl Conversation {
 async fn held_at(
     host: &Host,
     path: &str,
-    selected: &files::FileObj,
+    selected: &files_contract::FileObj,
 ) -> Result<Option<[u8; 32]>, String> {
-    let stat = files::ask::Stat {
+    let stat = files_contract::ask::Stat {
         path: path.to_owned(),
         at: None,
     };
     let answer = host.query(stat).await;
     let (snapshot, entry) = answer.map_err(|refusal| design::sentence(&refusal))?;
     match (snapshot, entry.map(|entry| entry.node)) {
-        (Some(BlobId::Sha256(snapshot)), Some(files::Node::File { file, .. })) => {
+        (Some(BlobId::Sha256(snapshot)), Some(files_contract::Node::File { file, .. })) => {
             let stored = file_object(host, &file)
                 .await
                 .map_err(|error| design::sentence(&error))?;
@@ -1135,7 +1136,7 @@ async fn read_attachment(
         Ok(Some(id)) => file_object(&host, &id).await?,
         _ => {
             let recorded = Some(BlobId::Sha256(file.snapshot));
-            let asked = conversations::ask::Attached {
+            let asked = conversations_contract::ask::Attached {
                 path: file.path.clone(),
                 snapshot: file.snapshot,
             };
@@ -1147,7 +1148,8 @@ async fn read_attachment(
                 return Ok(Found::Absent(at));
             };
             let object = file_object(&host, &id).await?;
-            let reusable = at == recorded && !object.meta.contains_key(files::sealed::WRAP);
+            let reusable =
+                at == recorded && !object.meta.contains_key(files_contract::sealed::WRAP);
             if reusable {
                 view::store::set(&host, &key, Some(&id));
             }
@@ -1189,7 +1191,7 @@ async fn read_attachment(
     }))
 }
 
-async fn file_object(host: &Host, id: &BlobId) -> Result<files::FileObj, Error> {
+async fn file_object(host: &Host, id: &BlobId) -> Result<files_contract::FileObj, Error> {
     abi::decode(&blob(host, id).await?).map_err(|refusal| view::host::malformed(refusal.sentence))
 }
 
@@ -1197,7 +1199,7 @@ async fn named_at(
     host: &Host,
     file: &Attachment,
 ) -> Result<(Option<BlobId>, Option<BlobId>), Error> {
-    let stat = |at| files::ask::Stat {
+    let stat = |at| files_contract::ask::Stat {
         path: file.path.clone(),
         at,
     };
@@ -1207,7 +1209,7 @@ async fn named_at(
         answer => answer?,
     };
     let object = match entry.map(|entry| entry.node) {
-        Some(files::Node::File { file, .. }) => Some(file),
+        Some(files_contract::Node::File { file, .. }) => Some(file),
         _ => None,
     };
     Ok((at, object))
@@ -1215,7 +1217,7 @@ async fn named_at(
 
 async fn range(
     host: &Host,
-    object: &files::FileObj,
+    object: &files_contract::FileObj,
     offset: u64,
     len: u64,
 ) -> Result<Vec<u8>, Error> {
@@ -1225,7 +1227,7 @@ async fn range(
     view::pictures::read_pieces(host, pieces).await
 }
 
-async fn holds_a_site(host: &Host, object: &files::FileObj) -> Result<bool, Error> {
+async fn holds_a_site(host: &Host, object: &files_contract::FileObj) -> Result<bool, Error> {
     let Some(last) = object.size.checked_sub(END_RECORD_BYTES) else {
         return Ok(false);
     };

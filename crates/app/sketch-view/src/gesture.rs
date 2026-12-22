@@ -1,7 +1,7 @@
 //! A gesture has one owner until release or cancellation; commits carry its starting revision.
 use crate::scene::{Camera, Scene, Selection, between, minus};
 use borsh::{BorshDeserialize, BorshSerialize};
-use sketch::{Action, Area, End, Field, Guard, Kind, Point, Value};
+use sketch_contract::{Action, Area, End, Field, Guard, Kind, Point, Value};
 use std::collections::BTreeMap;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -206,7 +206,10 @@ impl Gesture {
                 return batch;
             }
             Drag::Rotate(object, from) => {
-                let area = scene.objects.get(&object).and_then(sketch::Object::area);
+                let area = scene
+                    .objects
+                    .get(&object)
+                    .and_then(sketch_contract::Object::area);
                 if let Some(area) = area.filter(|_| start != at) {
                     let to = turned(area, from, start, at);
                     batch.set(object, since, vec![Value::Rotation(to)]);
@@ -293,7 +296,7 @@ pub fn duplicate(scene: &Scene, ids: &Selection, by: Point, since: u64, nonce: &
                 Value::Start(end) | Value::End(end) => {
                     if let Some(anchor) = end.bound().filter(|n| ids.contains(n)) {
                         if let End::Bound { target, .. } = end {
-                            *target = sketch::Target::New(anchor.to_string())
+                            *target = sketch_contract::Target::New(anchor.to_string())
                         }
                     } else if let Some(p) = scene.point(end) {
                         *end = End::Free(p.shift(by));

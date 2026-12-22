@@ -98,7 +98,7 @@ pub fn details(
     let (Some(details), Some(info)) = (chat.details.as_ref(), chat.room_info()) else {
         return div().id("chat-details-pane");
     };
-    let dm = chat::is_direct(&info.channel.id);
+    let dm = chat_contract::is_direct(&info.channel.id);
     let title = match dm {
         true => words::CONVERSATION_DETAILS,
         false => words::CHANNEL_DETAILS,

@@ -13,7 +13,7 @@ blob = { workspace = true }
 borsh = { workspace = true }
 contract = { package = "halo-extension-workspace-contract", path = "../contract" }
 halo-queue = { path = "../../lib/halo-queue" }
-model = { path = "../../halo-extension-model/chain" }
+model-contract = { package = "halo-extension-model-contract", path = "../../halo-extension-model/contract" }
 model-wire = { path = "../../lib/model-wire" }
 program = { path = "../../sdk/program" }
 programs-contract = { path = "../../system/programs/contract" }

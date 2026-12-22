@@ -1,0 +1,165 @@
+//! What harness itself tells a conversation, kept as the facts of each kind: a wait or wake over, a
+//! booked run, a work conversation closed, a room's rules, the network's context, the system prompt,
+//! text another conversation of the same agent handed it.
+use crate::{ContextPiece, ModelKept, Place, Spot};
+use ::program::Principal;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+
+/// One notice of harness's own, by kind.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum HarnessNotice {
+    /// A wait the agent made ended, with what its wake said happened.
+    WaitOver { wait: u64, what: String },
+    /// A wake the agent armed itself ended, with what it said happened.
+    WakeOver { wake: u64, what: String },
+    /// A booked run ran as the agent: what its target answered, or why it refused.
+    Ran {
+        entry: u64,
+        booked: u64,
+        height: u64,
+        target: String,
+        failed: bool,
+        answer: String,
+    },
+    /// A work conversation this one opened closed, with the topic it set.
+    WorkClosed {
+        conversation: u64,
+        place: Option<Place>,
+        height: u64,
+        topic: Option<String>,
+    },
+    /// A chat room's rules as they read now, or none.
+    Rules {
+        channel: String,
+        name: String,
+        rules: Option<RoomRules>,
+    },
+    /// The network's context whole, with each entry section the agent has no entry in yet.
+    Context {
+        root: String,
+        pieces: Vec<ContextPiece>,
+        missing: Vec<MissingEntry>,
+    },
+    /// What changed in the network's context since the conversation was told it.
+    ContextChanged {
+        root: String,
+        changed: Vec<ContextPiece>,
+        removed: Vec<ContextPiece>,
+    },
+    /// The system prompt changed after it was cached: these hunks apply in its place.
+    SystemChanged { hunks: Vec<PromptHunk> },
+    /// The system prompt reads again as the one the conversation was sent.
+    SystemRestored,
+    /// This conversation renews a closed one, whose waits and unanswered messages are here now.
+    Renewed { from: u64, height: u64 },
+    /// A model change was asked for this conversation.
+    ModelChange { from: ModelKept, to: ModelKept },
+    /// What a streamed tool call said after its call was answered: a note, its end, or how it was lost.
+    Call {
+        tool: String,
+        call: String,
+        about: String,
+        said: CallSaid,
+    },
+    /// A notice too large for the model to take whole, by its kind.
+    LeftOut { kind: String, note: String },
+    /// Another conversation of the same agent handed this one text.
+    Handed {
+        from: u64,
+        place: Option<Place>,
+        height: u64,
+        text: String,
+    },
+    /// The messages that gave the agent its turn and that its turn ended without answering.
+    Unanswered { calls: Vec<UnansweredCall> },
+    /// A conversation given work ended its turn with nothing left to wake it: the places it was given.
+    Resting { given: Vec<String> },
+}
+
+/// A message owed an answer where it was said: its line, who said it and where.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct UnansweredCall {
+    pub owed: u64,
+    pub author: Principal,
+    pub name: String,
+    pub place: Spot,
+    pub seq: Option<u64>,
+}
+
+/// A room's rules: the meta's own text, or the file a path in it names.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct RoomRules {
+    pub path: Option<String>,
+    pub text: String,
+}
+
+/// An entry section the agent has no entry in, and the file its entry goes in.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct MissingEntry {
+    pub section: String,
+    pub file: String,
+}
+
+/// Lines the system prompt no longer has and lines it has now; after names the line an addition follows.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct PromptHunk {
+    pub gone: Vec<String>,
+    pub added: Vec<String>,
+    pub after: Option<String>,
+}
+
+/// What a streamed call said, or how its end was lost.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum CallSaid {
+    /// A note the call sent while it runs.
+    Notes { said: String },
+    /// The call's end, as its stream said it.
+    Ended { said: String },
+    /// The call never started its stream.
+    NotStarted { why: String },
+    /// The stream broke off before its end.
+    BrokeOff { why: String, running_on: String },
+    /// The stream closed with no body before its end event.
+    ClosedEarly { status: u16, running_on: String },
+    /// The service answered without a stream's end.
+    EndedUnsaid { status: u16, body: String },
+    /// The answer was no HTTP response.
+    NotHttp { fault: String },
+    /// A harness update replaced the stream it watched.
+    Replaced,
+    /// Egress no longer holds its stream, and a harness update cut off the run that listened.
+    Cut { running_on: String },
+    /// Egress no longer holds its stream, and harness never heard its end.
+    Missed { running_on: String },
+}
+
+impl HarnessNotice {
+    pub fn kind(&self) -> &'static str {
+        match self {
+            HarnessNotice::WaitOver { .. } => "wait-over",
+            HarnessNotice::WakeOver { .. } => "wake-over",
+            HarnessNotice::Ran { .. } => "run",
+            HarnessNotice::WorkClosed { .. } => "work-closed",
+            HarnessNotice::Rules { .. } => "rules",
+            HarnessNotice::Context { .. } => "context",
+            HarnessNotice::ContextChanged { .. } => "context-changed",
+            HarnessNotice::SystemChanged { .. } => "system-changed",
+            HarnessNotice::SystemRestored => "system-restored",
+            HarnessNotice::Renewed { .. } => "renewed",
+            HarnessNotice::ModelChange { .. } => "model-change",
+            HarnessNotice::Call { .. } => "call",
+            HarnessNotice::LeftOut { .. } => "left-out",
+            HarnessNotice::Handed { .. } => "handed",
+            HarnessNotice::Unanswered { .. } => "unanswered",
+            HarnessNotice::Resting { .. } => "resting",
+        }
+    }
+
+    pub fn left_out(self, note: String) -> HarnessNotice {
+        let kind = match &self {
+            HarnessNotice::LeftOut { kind, .. } => kind.clone(),
+            other => other.kind().to_owned(),
+        };
+        HarnessNotice::LeftOut { kind, note }
+    }
+}

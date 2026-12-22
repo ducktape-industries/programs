@@ -56,7 +56,7 @@ impl Conversation {
             ));
             parts.push(format!("Cached {}", design::grouped(turn.usage.cache_read)));
             let percent = match (turn.context, turn.window) {
-                (harness::Context::Measured(tokens), Some(window)) => {
+                (harness_contract::Context::Measured(tokens), Some(window)) => {
                     tokens.saturating_mul(100).checked_div(window)
                 }
                 _ => None,

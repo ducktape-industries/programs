@@ -2,7 +2,7 @@
 //! task the program filling the hierarchy role keeps for an account is read and changed by that
 //! account alone; and whether a task is one account's alone.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
-use hierarchy::keeping;
+use hierarchy_contract::keeping;
 use store::standings::Standing;
 
 use crate::state::{PARTICIPANTS, TASKS};

@@ -6,7 +6,7 @@ license.workspace = true
 
 [dependencies]
 view = { path = "../../sdk/view" }
-quickchat = { path = "../../app/quickchat" }
-conversations = { path = "../../app/conversations" }
+quickchat-contract = { path = "../../app/quickchat/contract" }
+conversations-contract = { path = "../../app/conversations/contract" }
 serde.workspace = true
 borsh.workspace = true

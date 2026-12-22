@@ -10,7 +10,7 @@ use crate::ui::components::{
 };
 use crate::ui::{pending, staged};
 use crate::words;
-use forge::{Checks, Query, Reply, RepoCard};
+use forge_contract::{Checks, Query, Reply, RepoCard};
 use view::Rems;
 use view::design::{Ladder, widths};
 

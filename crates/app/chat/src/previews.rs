@@ -2,7 +2,7 @@
 //! message in it, read from conversations' `Quotes` as the reader (`As`) and worded as there.
 use ::program::preview::{Preview, PreviewBody};
 use ::program::{Error, QueryCtx, unexpected_reply};
-use conversations::{MsgRow, PageRequest};
+use conversations_contract::{MsgRow, PageRequest};
 
 use crate::reader::Reader;
 
@@ -21,7 +21,9 @@ pub(crate) fn label(
         return Ok(Some(room));
     };
     match message(ctx, reader, &linked.id, seq)? {
-        Some(row) => Ok(Some(conversations::message_label(ctx, &room, &row)?)),
+        Some(row) => Ok(Some(conversations_contract::message_label(
+            ctx, &room, &row,
+        )?)),
         None => Ok(None),
     }
 }
@@ -46,7 +48,7 @@ pub(crate) fn preview(
         }));
     };
     match message(ctx, reader, &linked.id, seq)? {
-        Some(row) => Ok(Some(conversations::message_preview(
+        Some(row) => Ok(Some(conversations_contract::message_preview(
             ctx, &room, &row, lines,
         )?)),
         None => Ok(None),
@@ -64,7 +66,7 @@ fn room_title(ctx: &QueryCtx, reader: &Reader, room: &str) -> Result<Option<Stri
 }
 
 fn message(ctx: &QueryCtx, reader: &Reader, room: &str, seq: u64) -> Result<Option<MsgRow>, Error> {
-    let quotes = conversations::Query::Quotes {
+    let quotes = conversations_contract::Query::Quotes {
         sources: vec![(crate::discussed::resource(room), seq)],
         page: PageRequest {
             after: None,
@@ -72,15 +74,19 @@ fn message(ctx: &QueryCtx, reader: &Reader, room: &str, seq: u64) -> Result<Opti
         },
     };
     let asked = match reader.account(ctx)? {
-        Some(reader) => conversations::Query::As {
+        Some(reader) => conversations_contract::Query::As {
             reader,
             query: abi::encode(&quotes),
         },
         None => quotes,
     };
-    let program = conversations::PROGRAM;
-    match ctx.query::<conversations::Query, conversations::Reply>(program, &asked)? {
-        conversations::Reply::Quoted(page) => Ok(page.items.into_iter().find_map(|(_, row)| row)),
+    let program = conversations_contract::PROGRAM;
+    match ctx
+        .query::<conversations_contract::Query, conversations_contract::Reply>(program, &asked)?
+    {
+        conversations_contract::Reply::Quoted(page) => {
+            Ok(page.items.into_iter().find_map(|(_, row)| row))
+        }
         other => Err(unexpected_reply(program, "Quoted", &other)),
     }
 }

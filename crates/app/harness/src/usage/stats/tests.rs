@@ -1,5 +1,6 @@
 use super::*;
 use crate::usage::insert;
+use crate::{Timing, Usage, UsageCause, UsageKind};
 use program::MockHost;
 
 fn model(agent: u64, conversation: u64, time: u64, input: u64, took: Option<u64>) -> UsageRecord {

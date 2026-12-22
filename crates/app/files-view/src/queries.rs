@@ -1,7 +1,7 @@
 //! Typed reads of `files`, its roots (its entry's params in the programs role), ownership and
 //! identity. A folder is read at the snapshot its first answer names and restarts at the head when
 //! that is pruned; a file is read as its object's blobs, which never change.
-use files::{BlobId, PageRequest};
+use files_contract::{BlobId, PageRequest};
 use policy_view::item;
 use view::prelude::*;
 
@@ -35,7 +35,7 @@ pub(crate) async fn folder(
             break read;
         }
     };
-    entries.sort_by_key(|entry| !matches!(entry.node, files::Node::Dir { .. }));
+    entries.sort_by_key(|entry| !matches!(entry.node, files_contract::Node::Dir { .. }));
     let guard = guard(&host, &path, reader).await?;
     Ok(Folder {
         path,
@@ -48,7 +48,7 @@ pub(crate) async fn folder(
 
 struct Pruned;
 
-type Listed = (Option<BlobId>, Vec<files::EntryInfo>);
+type Listed = (Option<BlobId>, Vec<files_contract::EntryInfo>);
 
 async fn listing(host: &Host, path: &str) -> Result<Result<Listed, Pruned>, Error> {
     let mut snapshot = None;
@@ -56,7 +56,7 @@ async fn listing(host: &Host, path: &str) -> Result<Result<Listed, Pruned>, Erro
     let mut after = None;
     loop {
         let asked = host
-            .query(files::ask::List {
+            .query(files_contract::ask::List {
                 path: path.to_owned(),
                 at: snapshot,
                 page: PageRequest {
@@ -80,7 +80,7 @@ async fn listing(host: &Host, path: &str) -> Result<Result<Listed, Pruned>, Erro
 }
 
 fn pruned(refusal: &Error) -> bool {
-    refusal.code == files::code::NOT_FOUND
+    refusal.code == files_contract::code::NOT_FOUND
 }
 
 async fn guard(host: &Host, path: &str, reader: Option<u64>) -> Result<Option<Guard>, Error> {
@@ -88,18 +88,18 @@ async fn guard(host: &Host, path: &str, reader: Option<u64>) -> Result<Option<Gu
         return Ok(None);
     }
     let at = host
-        .query(files::ask::Guarded {
+        .query(files_contract::ask::Guarded {
             path: path.to_owned(),
         })
         .await?;
     let owner = host
-        .query(files::ask::Owner {
+        .query(files_contract::ask::Owner {
             path: path.to_owned(),
         })
         .await?;
     let admits = match &at {
         Some(at) => {
-            let reader = reader.map(ownership::Party::Account);
+            let reader = reader.map(ownership_contract::Party::Account);
             let standing = item::standing(host.clone(), guard_item(at), reader).await?;
             standing.admits
         }
@@ -108,8 +108,13 @@ async fn guard(host: &Host, path: &str, reader: Option<u64>) -> Result<Option<Gu
     Ok(Some(Guard { at, admits, owner }))
 }
 
-pub(crate) async fn entry(host: Host, path: String) -> Result<Option<files::EntryInfo>, Error> {
-    let (_, entry) = host.query(files::ask::Stat { path, at: None }).await?;
+pub(crate) async fn entry(
+    host: Host,
+    path: String,
+) -> Result<Option<files_contract::EntryInfo>, Error> {
+    let (_, entry) = host
+        .query(files_contract::ask::Stat { path, at: None })
+        .await?;
     Ok(entry)
 }
 
@@ -170,13 +175,13 @@ async fn open_file(
     shows: Shows,
 ) -> Result<Opened, Error> {
     let (snapshot, entry) = host
-        .query(files::ask::Stat {
+        .query(files_contract::ask::Stat {
             path: path.to_owned(),
             at: None,
         })
         .await?;
     let (bytes, whole, drawn, chunks) = match entry.as_ref().map(|entry| &entry.node) {
-        Some(files::Node::File { file, .. }) => {
+        Some(files_contract::Node::File { file, .. }) => {
             let object = file_object(host, file).await?;
             let first = range(host, &object, 0, PREVIEW.min(object.size)).await?;
             let whole = first.len() as u64 == object.size;
@@ -214,12 +219,12 @@ pub(crate) async fn head(host: &Host, file: &BlobId) -> Result<(Vec<u8>, bool), 
     Ok((first, whole))
 }
 
-async fn file_object(host: &Host, file: &BlobId) -> Result<files::FileObj, Error> {
+async fn file_object(host: &Host, file: &BlobId) -> Result<files_contract::FileObj, Error> {
     let bytes = view::pictures::read_blob(host, file).await?;
     abi::decode(&bytes).map_err(|refusal| view::host::malformed(refusal.sentence))
 }
 
-fn chunks_of(object: &files::FileObj) -> Option<Vec<[u8; 32]>> {
+fn chunks_of(object: &files_contract::FileObj) -> Option<Vec<[u8; 32]>> {
     (object.chunks.iter())
         .map(|chunk| match chunk {
             BlobId::Sha256(digest) => Some(*digest),
@@ -230,7 +235,7 @@ fn chunks_of(object: &files::FileObj) -> Option<Vec<[u8; 32]>> {
 
 async fn range(
     host: &Host,
-    object: &files::FileObj,
+    object: &files_contract::FileObj,
     offset: u64,
     len: u64,
 ) -> Result<Vec<u8>, Error> {
@@ -242,7 +247,7 @@ async fn range(
 
 async fn drawn_of(
     host: &Host,
-    object: &files::FileObj,
+    object: &files_contract::FileObj,
     path: &str,
     first: &[u8],
     whole: bool,
@@ -262,7 +267,7 @@ async fn drawn_of(
 
 pub(crate) async fn history(host: Host) -> Result<History, Error> {
     let newest = host
-        .query(files::ask::History {
+        .query(files_contract::ask::History {
             page: PageRequest::first(HISTORY_PAGE),
         })
         .await?;
@@ -273,10 +278,10 @@ pub(crate) async fn history(host: Host) -> Result<History, Error> {
 }
 
 pub(crate) async fn snapshot(host: Host, id: BlobId) -> Result<Snapshot, Error> {
-    let row = host.query(files::ask::Snapshot { id }).await?;
+    let row = host.query(files_contract::ask::Snapshot { id }).await?;
     let changes = match row.as_ref().and_then(|row| row.parent) {
         Some(from) => {
-            host.query(files::ask::Diff {
+            host.query(files_contract::ask::Diff {
                 from,
                 to: id,
                 prefix: String::new(),
@@ -290,17 +295,17 @@ pub(crate) async fn snapshot(host: Host, id: BlobId) -> Result<Snapshot, Error> 
 
 pub(crate) async fn name(host: Host, account: u64) -> Result<Option<String>, Error> {
     let profile = host
-        .query(identity::ask::Profile { number: account })
+        .query(identity_contract::ask::Profile { number: account })
         .await?;
     Ok(profile.map(|profile| profile.name))
 }
 
 pub(crate) async fn names(host: Host) -> Result<Names, Error> {
     let accounts = host
-        .query_all(|after| identity::ask::List {
-            page: identity::PageRequest {
+        .query_all(|after| identity_contract::ask::List {
+            page: identity_contract::PageRequest {
                 after,
-                ..identity::PageRequest::every()
+                ..identity_contract::PageRequest::every()
             },
         })
         .await?;
@@ -311,10 +316,13 @@ pub(crate) async fn names(host: Host) -> Result<Names, Error> {
     Ok(Names(names))
 }
 
-pub(crate) async fn roots(host: Host) -> Result<files::paths::Roots, Error> {
+pub(crate) async fn roots(host: Host) -> Result<files_contract::paths::Roots, Error> {
     let (_, entry) = host
-        .query(programs::ask::Program(files::PROGRAM.into()))
+        .query(programs_contract::ask::Program(
+            files_contract::PROGRAM.into(),
+        ))
         .await?;
     let params = entry.map(|entry| entry.params).unwrap_or_default();
-    files::paths::Roots::of(&params).map_err(|refusal| view::host::malformed(refusal.message))
+    files_contract::paths::Roots::of(&params)
+        .map_err(|refusal| view::host::malformed(refusal.message))
 }

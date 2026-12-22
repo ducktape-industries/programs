@@ -8,7 +8,7 @@ pub(crate) use access::{Personal, Protection, Ready};
 use std::collections::BTreeMap;
 use std::ops::Deref;
 
-use files::{BlobId, Change, Content, FileObj, Layout, Node, Op, SealedState};
+use files_contract::{BlobId, Change, Content, FileObj, Layout, Node, Op, SealedState};
 use files_sealed::crypt::{SEGMENT, Secret};
 use files_sealed::{Opened, crypt_secret, fault, folder_of, nonce, readers};
 use mls_view::mls_keys::{Ending, Keys};
@@ -23,10 +23,13 @@ pub(crate) type Folders = files_sealed::Folders<Host>;
 pub(crate) type Held = files_sealed::Held<Host>;
 pub(crate) type Slot = files_sealed::Slot<Host>;
 
-fn kinds(layout: &Layout) -> &'static [identity::DeviceKind] {
+fn kinds(layout: &Layout) -> &'static [identity_contract::DeviceKind] {
     match layout {
-        Layout::Company => &[identity::DeviceKind::Person, identity::DeviceKind::Node],
-        Layout::Shared => &[identity::DeviceKind::Person],
+        Layout::Company => &[
+            identity_contract::DeviceKind::Person,
+            identity_contract::DeviceKind::Node,
+        ],
+        Layout::Shared => &[identity_contract::DeviceKind::Person],
     }
 }
 
@@ -44,7 +47,10 @@ async fn landed(
     done: impl Fn(&SealedState) -> bool,
 ) -> Result<SealedState, Error> {
     let shown = async || Ok::<_, Error>(state(host, folder).await?.filter(&done));
-    match host.landed::<::files::Files, _>(op, shown).await? {
+    match host
+        .landed::<::files_contract::Contract, _>(op, shown)
+        .await?
+    {
         Some(sealed) => Ok(sealed),
         None => Err(Error::new(
             "wrong_state",
@@ -172,8 +178,11 @@ impl Writing<'_> {
             .ok_or_else(|| fault("could not wrap a file's key"))?;
         let sealed = self.seal_name(id, name)?;
         Ok(BTreeMap::from([
-            (files::sealed::EPOCH.to_owned(), self.epoch.to_string()),
-            (files::sealed::WRAP.to_owned(), wrap),
+            (
+                files_contract::sealed::EPOCH.to_owned(),
+                self.epoch.to_string(),
+            ),
+            (files_contract::sealed::WRAP.to_owned(), wrap),
             (NAME.to_owned(), sealed),
         ]))
     }
@@ -199,7 +208,7 @@ impl Writing<'_> {
             let sealed = crypt::seal_segment(&dek, index, last, &plain)
                 .ok_or_else(|| fault("could not seal a segment"))?;
             let blob = NewBlob {
-                kind: files::CHUNK.into(),
+                kind: files_contract::CHUNK.into(),
                 body: BlobBody::Bytes(sealed),
             };
             let put = host.put(PutBlobs { blobs: vec![blob] }).await?;

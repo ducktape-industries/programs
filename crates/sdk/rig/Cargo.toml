@@ -1,0 +1,30 @@
+# The fake node a view runs against outside a network: a native chain of the real programs behind
+# the node's own HTTP surface, and the same chain behind `FakeHost` for a test. A view takes it as
+# a dev-dependency.
+[package]
+name = "rig"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+abi = { workspace = true }
+access = { path = "../../system/access" }
+base64 = { workspace = true }
+blobs = { path = "../../system/blobs" }
+borsh = { workspace = true }
+commonware-cryptography = { workspace = true, features = ["std"] }
+futures = { workspace = true }
+identity = { path = "../../system/identity" }
+identity-contract = { path = "../../system/identity/contract" }
+keyscheme = { workspace = true }
+program = { path = "../program", features = ["serde"] }
+programs = { path = "../../system/programs" }
+serde_json = { workspace = true }
+sha1 = { version = "0.10" }
+sha2 = { workspace = true }
+valset = { path = "../../system/valset" }
+valset-contract = { path = "../../system/valset/contract" }
+view = { path = "../view" }
+view-wire = { path = "../view-wire" }

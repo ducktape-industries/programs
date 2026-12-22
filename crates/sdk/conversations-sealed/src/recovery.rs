@@ -3,7 +3,7 @@
 //! anything is archived under it; and a device that joined by the words takes the archive keys they
 //! opened as if it had been in those groups.
 use error::Error;
-use identity::{PageRequest, RecoveryKey};
+use identity_contract::{PageRequest, RecoveryKey};
 use mls_keys::Store as _;
 use mls_view::recovery::{Opened, RANDOM, SCHEME, seal};
 use mls_view::{Device, fault, mls_member};
@@ -33,7 +33,7 @@ async fn seal_to_each<C: Client>(
     let program = kept::<C>(host, held).await?;
     let mut page = PageRequest::first(PAGE.into());
     loop {
-        let asked = identity::ask::RecoveryKeysToSeal {
+        let asked = identity_contract::ask::RecoveryKeysToSeal {
             program: program.clone(),
             account: held.account,
             page,
@@ -82,7 +82,7 @@ async fn seal_to<C: Client>(
         random,
     )
     .map_err(|refused| fault(format!("a recovery key takes no seal: {refused:?}")))?;
-    let op = identity::Op::SealToRecoveryKey {
+    let op = identity_contract::Op::SealToRecoveryKey {
         key: to.key,
         program: program.to_owned(),
         generation,

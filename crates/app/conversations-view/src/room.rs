@@ -1,10 +1,10 @@
 //! The open room: opening, landing, paging history, the threads open in it and
 //! what the reader has read.
 use crate::heard::Heard;
-use chat::PageRequest;
-use conversations::MsgRow;
-use conversations::reread::RowsHeld;
-use conversations::view::Written;
+use chat_contract::PageRequest;
+use conversations_contract::MsgRow;
+use conversations_contract::reread::RowsHeld;
+use conversations_contract::view::Written;
 use std::collections::{BTreeMap, BTreeSet};
 use view::prelude::*;
 
@@ -88,7 +88,7 @@ impl Conversation {
             .collect()
     }
 
-    pub(crate) fn busy(&self, pane: Pane) -> Option<conversations::Holder> {
+    pub(crate) fn busy(&self, pane: Pane) -> Option<conversations_contract::Holder> {
         let room = self.room.as_ref()?;
         let held = match pane {
             Pane::Timeline if !room.landed => &room.busy,
@@ -114,7 +114,7 @@ impl Conversation {
         let (Some(me), Some(room)) = (self.my_account(), &self.room) else {
             return;
         };
-        let asked = conversations::ask::Busy {
+        let asked = conversations_contract::ask::Busy {
             resource: crate::place::resource(&room.id),
             thread: None,
             for_account: me,
@@ -135,7 +135,7 @@ impl Conversation {
         if !room.threads.contains_key(&root) {
             return;
         }
-        let asked = conversations::ask::Busy {
+        let asked = conversations_contract::ask::Busy {
             resource: crate::place::resource(&room.id),
             thread: Some(root),
             for_account: me,
@@ -394,7 +394,7 @@ impl Conversation {
             return;
         };
         let at = crate::place::address(&landing.place);
-        let landed = conversations::frame::Landed {
+        let landed = conversations_contract::frame::Landed {
             at,
             seq: landing.seq,
         };
@@ -402,7 +402,7 @@ impl Conversation {
             return;
         };
         landing.told = true;
-        let kind = conversations::frame::LANDED.to_owned();
+        let kind = conversations_contract::frame::LANDED.to_owned();
         let tell = view::methods::FrameAsking { kind, body };
         cx.host().notify::<view::methods::FrameTell>(tell);
     }
@@ -752,7 +752,11 @@ impl Conversation {
 
     // The names moved: a room kept under another name than it was followed under is followed and
     // read again.
-    fn stored_landed(&mut self, stored: conversations::view::Stored, cx: &mut Context<Self>) {
+    fn stored_landed(
+        &mut self,
+        stored: conversations_contract::view::Stored,
+        cx: &mut Context<Self>,
+    ) {
         let kept = |chat: &Self| {
             let at = chat
                 .room
@@ -782,7 +786,7 @@ impl Conversation {
         let id = room.id.clone();
         let landed = room.landed;
         let written = (!heard.whole()).then(|| {
-            conversations::view::messages_written(
+            conversations_contract::view::messages_written(
                 heard.keys(),
                 &crate::place::address(&id),
                 &self.stored,
@@ -801,7 +805,7 @@ impl Conversation {
                 .ready()
                 .and_then(|rows| Some((rows.first()?.seq, rows.last()?.seq)))
                 .filter(|(first, last)| {
-                    touched(&conversations::ask::MessagesAroundAt {
+                    touched(&conversations_contract::ask::MessagesAroundAt {
                         at: crate::place::address(&id),
                         seq: first.midpoint(*last),
                         viewer: viewer.clone(),
@@ -809,7 +813,7 @@ impl Conversation {
                     })
                 })
                 .map(|_| Reread::Span),
-            false => touched(&conversations::ask::Roots {
+            false => touched(&conversations_contract::ask::Roots {
                 at: crate::place::address(&id),
                 viewer: viewer.clone(),
                 page: page.clone(),
@@ -832,7 +836,7 @@ impl Conversation {
         }
         let saved = (self.my_account()).map(|me| {
             let kept = self.stored.resource(&crate::place::resource(&id));
-            conversations::tables::SAVED_AT.key(&(me, kept.key()))
+            conversations_contract::tables::SAVED_AT.key(&(me, kept.key()))
         });
         let saved_again = saved.is_some_and(|saved| {
             heard.whole() || heard.keys().iter().any(|key| key.starts_with(&saved))
@@ -851,7 +855,7 @@ impl Conversation {
                 (Some(written), false) => written.replies.iter().any(|(at, _)| *at == root),
                 _ => true,
             };
-            let asked = conversations::ask::Thread {
+            let asked = conversations_contract::ask::Thread {
                 resource: crate::place::resource(&id),
                 root_seq: root,
                 viewer: viewer.clone(),
@@ -1359,19 +1363,24 @@ impl Conversation {
             return self.read_thread(root, reply, target, cx);
         };
         let at = crate::place::address(&room.id);
-        let Ok(body) = borsh::to_vec(&conversations::frame::ThreadOpen { at, root }) else {
+        let Ok(body) = borsh::to_vec(&conversations_contract::frame::ThreadOpen { at, root })
+        else {
             return;
         };
-        let kind = conversations::frame::THREAD_OPEN.to_owned();
+        let kind = conversations_contract::frame::THREAD_OPEN.to_owned();
         let asked = cx
             .host()
             .ask::<view::methods::FrameAsk>(view::methods::FrameAsking { kind, body });
         cx.land(asked, move |chat, answered, cx| {
             let opened = (answered.ok())
                 .and_then(|body| {
-                    conversations::frame::decode::<conversations::frame::ThreadOpened>(&body)
+                    conversations_contract::frame::decode::<
+                        conversations_contract::frame::ThreadOpened,
+                    >(&body)
                 })
-                .is_some_and(|opened| opened == conversations::frame::ThreadOpened::Opened);
+                .is_some_and(|opened| {
+                    opened == conversations_contract::frame::ThreadOpened::Opened
+                });
             if !opened {
                 chat.read_thread(root, reply, target, cx);
                 cx.notify();
@@ -1735,18 +1744,18 @@ impl Conversation {
         holds_head && landing.is_some() && landing == newest_root
     }
 
-    fn head_asked(&self) -> Option<conversations::ask::Heads> {
+    fn head_asked(&self) -> Option<conversations_contract::ask::Heads> {
         let room = self.room.as_ref()?;
         let at = crate::place::address(&room.id);
         let whole_resource = at.anchor.is_empty();
-        whole_resource.then(|| conversations::ask::Heads {
+        whole_resource.then(|| conversations_contract::ask::Heads {
             resources: vec![at.resource],
         })
     }
 
-    fn access_asked(&self) -> Option<conversations::ask::Access> {
+    fn access_asked(&self) -> Option<conversations_contract::ask::Access> {
         let room = self.room.as_ref()?;
-        Some(conversations::ask::Access {
+        Some(conversations_contract::ask::Access {
             resource: crate::place::resource(&room.id),
         })
     }
@@ -1773,13 +1782,13 @@ impl Conversation {
         .detach();
     }
 
-    fn afar_asked(&self) -> Option<conversations::ask::Nameable> {
+    fn afar_asked(&self) -> Option<conversations_contract::ask::Nameable> {
         let room = self.room.as_ref()?;
         let accounts: Vec<u64> = self.names.ready()?.foreigners().collect();
         if accounts.is_empty() {
             return None;
         }
-        Some(conversations::ask::Nameable {
+        Some(conversations_contract::ask::Nameable {
             resource: crate::place::resource(&room.id),
             accounts,
         })
@@ -1797,7 +1806,7 @@ impl Conversation {
             };
             let seated = read.map(|numbers| {
                 (numbers.into_iter())
-                    .map(chat::Principal::Account)
+                    .map(chat_contract::Principal::Account)
                     .collect()
             });
             keep(&mut room.afar, seated, "the room's people elsewhere", cx);
@@ -1831,9 +1840,9 @@ impl Conversation {
         }
     }
 
-    fn switches_asked(&self) -> Option<conversations::ask::Switches> {
+    fn switches_asked(&self) -> Option<conversations_contract::ask::Switches> {
         let room = self.room.as_ref()?;
-        Some(conversations::ask::Switches {
+        Some(conversations_contract::ask::Switches {
             program: crate::place::resource(&room.id).program,
         })
     }
@@ -1868,20 +1877,25 @@ impl Conversation {
         };
         match &room.switches {
             Loadable::Ready(switches) | Loadable::Reloading(switches, _) => {
-                !switches.contains(&(conversations::Switch::Threads, false))
+                !switches.contains(&(conversations_contract::Switch::Threads, false))
             }
-            Loadable::Failed(_) => conversations::Switch::Threads.default_on(),
+            Loadable::Failed(_) => conversations_contract::Switch::Threads.default_on(),
             Loadable::Idle | Loadable::Loading(_) => false,
         }
     }
 
-    fn seal_asked(&self) -> Option<(conversations::ask::Group, conversations::ask::Sealing)> {
+    fn seal_asked(
+        &self,
+    ) -> Option<(
+        conversations_contract::ask::Group,
+        conversations_contract::ask::Sealing,
+    )> {
         let room = self.room.as_ref()?;
         let resource = crate::place::resource(&room.id);
-        let group = conversations::ask::Group {
+        let group = conversations_contract::ask::Group {
             resource: resource.clone(),
         };
-        let sealing = conversations::ask::Sealing {
+        let sealing = conversations_contract::ask::Sealing {
             resources: vec![resource],
         };
         Some((group, sealing))

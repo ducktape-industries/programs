@@ -3,7 +3,7 @@
 use crate::composer::{Draft, Event, MentionChoice, Outcome, Send, Target};
 use crate::names::mention_token;
 use crate::{Conversation, Mode};
-use conversations::MsgRow;
+use conversations_contract::MsgRow;
 use futures::StreamExt;
 use view::Host;
 use view::prelude::*;
@@ -31,7 +31,7 @@ impl Keyboard {
 }
 
 fn room_mention_choices() -> impl Iterator<Item = MentionChoice> {
-    conversations::RoomMention::EVERY
+    conversations_contract::RoomMention::EVERY
         .into_iter()
         .map(|mention| MentionChoice {
             token: format!("@{}", mention.word()),
@@ -46,13 +46,13 @@ fn room_mention_choices() -> impl Iterator<Item = MentionChoice> {
         })
 }
 
-fn whom_it_calls(mention: conversations::RoomMention) -> &'static str {
+fn whom_it_calls(mention: conversations_contract::RoomMention) -> &'static str {
     match mention {
-        conversations::RoomMention::Channel | conversations::RoomMention::All => {
+        conversations_contract::RoomMention::Channel | conversations_contract::RoomMention::All => {
             "everyone in the room"
         }
-        conversations::RoomMention::Here => "everyone in the room who is in the app",
-        conversations::RoomMention::Agents => "every agent in the room",
+        conversations_contract::RoomMention::Here => "everyone in the room who is in the app",
+        conversations_contract::RoomMention::Agents => "every agent in the room",
     }
 }
 
@@ -380,14 +380,16 @@ impl Conversation {
 
 impl Conversation {}
 
-fn handed(op: &conversations::Op) -> Option<view::methods::Call> {
+fn handed(op: &conversations_contract::Op) -> Option<view::methods::Call> {
     let handed =
-        <Submit<::conversations::Conversations> as view::methods::Method>::encode_request(op);
+        <Submit<::conversations_contract::Contract> as view::methods::Method>::encode_request(op);
     view::methods::decode(&handed).ok()
 }
 
-pub(crate) async fn submit(host: &Host, op: conversations::Op) -> Sent {
-    let posted = host.ask::<Submit<::conversations::Conversations>>(op).await;
+pub(crate) async fn submit(host: &Host, op: conversations_contract::Op) -> Sent {
+    let posted = host
+        .ask::<Submit<::conversations_contract::Contract>>(op)
+        .await;
     Sent::of(design::failure(&posted))
 }
 

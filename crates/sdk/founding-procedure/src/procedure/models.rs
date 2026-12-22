@@ -3,8 +3,8 @@
 //! leading back to the providers, or leaves it for later; then picks a model its ready providers list.
 
 use abi::founding::{Action, Choice, Input, InputKind, Reply};
-use model::sign_in::{Answer, Begun, DRAWN, Given, Offered, SEALING};
-use model::{Availability, PROGRAM, PageRequest, UsageCheck};
+use model_contract::sign_in::{Answer, Begun, DRAWN, Given, Offered, SEALING};
+use model_contract::{Availability, PROGRAM, PageRequest, UsageCheck};
 use model_wire::naming::{self, Model};
 
 use super::call;
@@ -30,7 +30,7 @@ async fn availability(
     provider: &str,
     usage: UsageCheck,
 ) -> Result<Availability, Refused> {
-    let ask = model::ask::Availability {
+    let ask = model_contract::ask::Availability {
         usage,
         provider: provider.to_owned(),
     };
@@ -42,7 +42,7 @@ async fn pooled(port: &impl Port) -> Result<Vec<String>, Refused> {
     let mut after = None;
     loop {
         let page = PageRequest { after, limit: None };
-        let held = call::asked(port, PROGRAM, model::ask::Status { page }).await?;
+        let held = call::asked(port, PROGRAM, model_contract::ask::Status { page }).await?;
         for status in held.items {
             if !providers.contains(&status.account.provider) {
                 providers.push(status.account.provider);
@@ -79,7 +79,7 @@ async fn ways(port: &impl Port) -> Result<Vec<Offered>, Refused> {
     let mut after = None;
     loop {
         let page = PageRequest { after, limit: None };
-        let listed = call::asked(port, PROGRAM, model::ask::Ways { page }).await?;
+        let listed = call::asked(port, PROGRAM, model_contract::ask::Ways { page }).await?;
         ways.extend(listed.items);
         match listed.next {
             Some(next) => after = Some(next),
@@ -219,7 +219,7 @@ async fn given_in(port: &impl Port, offered: &Offered) -> Result<Option<Given>, 
         }));
     }
     let begun = Begun::new(&call::random(port, DRAWN).await?)?;
-    let ask = model::ask::SignIn {
+    let ask = model_contract::ask::SignIn {
         provider: provider.to_owned(),
         way: way.to_owned(),
         challenge: begun.challenge(),
@@ -251,15 +251,15 @@ async fn signed_in(port: &impl Port, node: &[u8]) -> Result<bool, Refused> {
         Given::Key { name, .. } | Given::Code { name, .. } => name.clone(),
     };
     let drawn = call::random(port, SEALING).await?;
-    let body = model::sign_in::request(PROGRAM, node, &given, &drawn)?;
-    let lane = model::sign_in::lane(PROGRAM);
+    let body = model_contract::sign_in::request(PROGRAM, node, &given, &drawn)?;
+    let lane = model_contract::sign_in::lane(PROGRAM);
     let answer = call::laned(port, node, lane, body).await?;
     let made = abi::decode(&answer).map_err(|refusal| refusal.sentence)?;
     let (base, kind, sealed) = match made {
         Answer::Made { base, kind, sealed } => (base, kind, sealed),
         Answer::Failed(why) => return Err(why),
     };
-    let op = model::Op::Add {
+    let op = model_contract::Op::Add {
         node: node.to_vec(),
         name,
         base,
@@ -271,7 +271,7 @@ async fn signed_in(port: &impl Port, node: &[u8]) -> Result<bool, Refused> {
 }
 
 async fn usage(port: &impl Port, provider: &str, since: u64) -> Result<Availability, Refused> {
-    call::send(port, PROGRAM, &model::Op::AskUsage).await?;
+    call::send(port, PROGRAM, &model_contract::Op::AskUsage).await?;
     loop {
         match availability(port, provider, UsageCheck::After(since)).await? {
             Availability::NeedsUsage { after } => call::written(port, PROGRAM, after).await?,
@@ -322,23 +322,26 @@ async fn ready(port: &impl Port, provider: &str, action: &Action) -> Result<(), 
     }
 }
 
-async fn listed(port: &impl Port, provider: &str) -> Result<Vec<harness::ProviderModel>, Refused> {
-    let list = harness::Op::ListModels {
+async fn listed(
+    port: &impl Port,
+    provider: &str,
+) -> Result<Vec<harness_contract::ProviderModel>, Refused> {
+    let list = harness_contract::Op::ListModels {
         provider: provider.to_owned(),
     };
-    let count: u64 = call::made(port, harness::PROGRAM, &list).await?;
+    let count: u64 = call::made(port, harness_contract::PROGRAM, &list).await?;
     let mut models = Vec::new();
     if count == 0 {
         return Ok(models);
     }
     let mut after = None;
     loop {
-        let page = harness::PageRequest { after, limit: None };
-        let ask = harness::ask::ProviderModels {
+        let page = harness_contract::PageRequest { after, limit: None };
+        let ask = harness_contract::ask::ProviderModels {
             provider: provider.to_owned(),
             page,
         };
-        let listed = call::asked(port, harness::PROGRAM, ask).await?;
+        let listed = call::asked(port, harness_contract::PROGRAM, ask).await?;
         models.extend(listed.items);
         match listed.next {
             Some(next) => after = Some(next),
@@ -348,7 +351,10 @@ async fn listed(port: &impl Port, provider: &str) -> Result<Vec<harness::Provide
     Ok(models)
 }
 
-async fn chosen(port: &impl Port, listed: &[harness::ProviderModel]) -> Result<Selected, Refused> {
+async fn chosen(
+    port: &impl Port,
+    listed: &[harness_contract::ProviderModel],
+) -> Result<Selected, Refused> {
     let models: Vec<Model> = listed
         .iter()
         .map(|model| Model {

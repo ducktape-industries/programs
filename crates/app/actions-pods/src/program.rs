@@ -22,11 +22,11 @@ impl Program for ActionsPods {
 
     fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
         let config: Config = decoded(PROGRAM, "Config", params)?;
-        let register = actions::Op::Register {
+        let register = actions_contract::Op::Register {
             labels: config.registered(),
             deliver: crate::offered_as(),
         };
-        ctx.emit(actions::PROGRAM, &register, Wanted::None);
+        ctx.emit(actions_contract::PROGRAM, &register, Wanted::None);
         Ok(())
     }
 

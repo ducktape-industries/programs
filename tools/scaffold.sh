@@ -1,6 +1,6 @@
 #!/bin/sh
 # `make new-program NAME=x` / `make new-view NAME=x-view`, from the repo root: a program in valset's shape (its
-# library, and its program/ and describe/ crates, the two wasm it ships) or
+# library, its contract/ crate, which whatever speaks to it links, and its program/ and describe/ crates, the two wasm it ships) or
 # a view in members-view's shape under crates/app, which every list finds by its folder; a program adds its
 # line to founding's Cargo.toml. `make scaffold-check` builds and tests both. Usage: tools/scaffold.sh program <name> | view <name>-view
 set -eu
@@ -20,7 +20,7 @@ program() {
     tail -n 1 "$FOUNDING" | grep -Eq "$LINKS" || { echo "$FOUNDING: its program links are not its last lines; nothing was written. Fix $0." >&2; exit 1; }
     # The program type: TitleCase of the program name.
     title=$(echo "$name" | awk -F- '{ for (i = 1; i <= NF; i++) printf "%s%s", toupper(substr($i, 1, 1)), substr($i, 2) }')
-    mkdir -p "$dir/src" "$dir/program/src" "$dir/describe/src"
+    mkdir -p "$dir/src" "$dir/contract/src" "$dir/program/src" "$dir/describe/src"
     cat > "$dir/program/Cargo.toml" <<EOF
 [package]
 name = "$name-program"
@@ -65,33 +65,41 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-abi = { workspace = true }
-borsh = { workspace = true }
+$name-contract = { path = "contract" }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 EOF
-    cat > "$dir/src/lib.rs" <<EOF
-//! The \`$name\` program: one count, to be replaced by what it keeps. A view
-//! links the types, rules and [\`$title\`] program as they are; its wasm is its
-//! program/ and describe/ crates'. The layout, in reading order:
-//!
-//! - \`lib.rs\` (here): the types on the wire, all borsh, and [\`describe()\`]
-//! - \`program.rs\`: [\`$title\`], the program: its name and types, which
-//!   a view names it by, then one match over every op and one over every
-//!   query
-//! - \`rules.rs\`: what each op checks and writes, over \`store\`
-//! - \`tests.rs\`: the program natively over \`program::MockHost\`
-mod program;
-mod rules;
-#[cfg(test)]
-mod tests;
+    cat > "$dir/contract/Cargo.toml" <<EOF
+[package]
+name = "$name-contract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
 
-pub use program::$title;
+[dependencies]
+borsh = { workspace = true }
+program = { path = "../../../sdk/program" }
 
+[dev-dependencies]
+describe = { path = "../../../sdk/describe" }
+EOF
+    cat > "$dir/contract/src/lib.rs" <<EOF
+//! The \`$name\` program's contract: the ops it takes and the questions it answers, for whoever
+//! speaks to it. Any program that honours it can stand behind it.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub const PROGRAM: &str = "$name";
+
+/// What a view, the app or another program names this program by.
+pub struct Contract;
+
+impl ::program::Interface for Contract {
+    const NAME: &'static str = PROGRAM;
+    type Op = Op;
+    type Query = Query;
+    type Reply = Reply;
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Op {
@@ -99,9 +107,9 @@ pub enum Op {
 }
 
 /// A read. Each variant names the reply that answers it, so a view asks
-/// it alone (\`host.query($snake::ask::Count)\`) and gets that reply.
+/// it alone (\`host.query(${snake}_contract::ask::Count)\`) and gets that reply.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Ask)]
-#[ask($title)]
+#[ask(Contract)]
 pub enum Query {
     #[ask(Reply::Count(u64))]
     Count,
@@ -111,6 +119,34 @@ pub enum Query {
 pub enum Reply {
     Count(u64),
 }
+
+// Old op bytes are described with the current code (\`describe\`): the op
+// enum only grows at its end. Append a new variant here; never reorder, and
+// never delete one: retire it (crates/system/programs/README.md, "Retire, never delete").
+#[test]
+fn op_variants_only_append() {
+    assert_eq!(describe::variants::<Op>(), ["Bump"]);
+}
+EOF
+    cat > "$dir/src/lib.rs" <<EOF
+//! The \`$name\` program: one count, to be replaced by what it keeps. Its
+//! wasm is its program/ and describe/ crates', and whatever speaks to it links
+//! its contract/ alone. The layout, in reading order:
+//!
+//! - \`contract/src/lib.rs\`: the types on the wire, all borsh, and \`Contract\`,
+//!   which a view or another program names this one by
+//! - \`lib.rs\` (here): [\`describe()\`]
+//! - \`program.rs\`: [\`$title\`], the program: one match over every op and
+//!   one over every query
+//! - \`rules.rs\`: what each op checks and writes, over \`store\`
+//! - \`tests.rs\`: the program natively over \`program::MockHost\`
+mod program;
+mod rules;
+#[cfg(test)]
+mod tests;
+
+pub use ${snake}_contract::*;
+pub use program::$title;
 
 /// An op as a person reads it: a title and its fields. The source of the
 /// \`ducktape.describe\` module this program ships (its describe/ crate).
@@ -123,14 +159,6 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
     };
     describe::Description { title, fields }
-}
-
-// Old op bytes are described with the current code (\`describe\`): the op
-// enum only grows at its end. Append a new variant here; never reorder, and
-// never delete one: retire it (crates/system/programs/README.md, "Retire, never delete").
-#[test]
-fn op_variants_only_append() {
-    assert_eq!(describe::variants::<Op>(), ["Bump"]);
 }
 EOF
     cat > "$dir/src/program.rs" <<EOF
@@ -217,9 +245,9 @@ EOF
     { grep -Ev "$LINKS" "$FOUNDING"; { grep -E "$LINKS" "$FOUNDING"; echo "$name = { path = \"../../app/$name\" }"; } | LC_ALL=C sort; } > "$FOUNDING.new"
     mv "$FOUNDING.new" "$FOUNDING"
     cat <<EOF
-$dir/{Cargo.toml,src/{lib,program,rules,tests}.rs}, $dir/{program,describe}/{Cargo.toml,src/lib.rs} and its line in $FOUNDING; the workspace, the Makefile and founding find it by its folder.
+$dir/{Cargo.toml,src/{lib,program,rules,tests}.rs}, $dir/{contract,program,describe}/{Cargo.toml,src/lib.rs} and its line in $FOUNDING; the workspace, the Makefile and founding find it by its folder.
 Next:
-  1. write the contract (Op/Query/Reply and describe() in lib.rs, the program in program.rs, its rules in rules.rs); \`make dev P=$name\` builds and tests it
+  1. write the contract (Op/Query/Reply in contract/src/lib.rs), describe() in lib.rs, the program in program.rs, its rules in rules.rs; \`make dev P=$name\` builds and tests it
   2. \`make new-view NAME=$name-view\` for its screen
   3. found it: a [[programs]] entry (id "$name", code "$snake.wasm") in crates/sdk/founding/founding.toml, and in qa's founding.toml
      (code "@PROGRAMS@/$snake.wasm"); a founding packs into it the view that rides it (step 2 writes one)
@@ -252,9 +280,9 @@ crate-type = ["cdylib"]
 
 [dependencies]
 view = { path = "../../sdk/view" }
-# The program crate: its types and the program this view
-# names it by, no host import.
-$program = { path = "../$program" }
+# The program's contract: its types and the name this view speaks to it
+# by, never its code.
+$program-contract = { path = "../$program/contract" }
 serde.workspace = true
 
 [dev-dependencies]
@@ -298,7 +326,7 @@ impl View for $title {
     /// Follows the program and reads the count: on the first mount and
     /// after every redeploy, which restores the view from its snapshot.
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        cx.follow::<Changes<$program_snake::$title>>((), |view, _, cx| view.read(cx))
+        cx.follow::<Changes<${program_snake}_contract::Contract>>((), |view, _, cx| view.read(cx))
             .detach();
         self.read(cx);
         self.heading = Some(cx.new(|_| Heading {
@@ -352,7 +380,7 @@ impl $title {
 }
 
 async fn count(host: Host) -> Result<u64, Error> {
-    host.query($program_snake::ask::Count).await
+    host.query(${program_snake}_contract::ask::Count).await
 }
 
 export_view!($title);
@@ -368,7 +396,7 @@ use view::testing::TestAppContext;
 fn ready() -> TestAppContext {
     let mut cx = TestAppContext::new();
     cx.host()
-        .handle::<Query<$program_snake::$title>>(|_| Ok($program_snake::Reply::Count(5)));
+        .handle::<Query<${program_snake}_contract::Contract>>(|_| Ok(${program_snake}_contract::Reply::Count(5)));
     cx.open::<$title>();
     cx.run_until_parked();
     cx
@@ -379,9 +407,9 @@ fn ready() -> TestAppContext {
 #[test]
 fn a_refused_re_read_says_why() {
     let mut cx = ready();
-    let bumps = cx.host().stream::<Changes<$program_snake::$title>>();
+    let bumps = cx.host().stream::<Changes<${program_snake}_contract::Contract>>();
     cx.host()
-        .refuse::<Query<$program_snake::$title>>("unavailable", "The count cannot be read.");
+        .refuse::<Query<${program_snake}_contract::Contract>>("unavailable", "The count cannot be read.");
     bumps.send(Some(Change {
         height: 2,
         keys: Vec::new(),
@@ -409,7 +437,7 @@ fn the_ready_screen_shows_the_count() {
     std::fs::write(out.join("manifest.json"), serde_json::to_vec_pretty(&listed).unwrap()).unwrap();
 }
 EOF
-    grep -q 'Count' "crates/app/$program/src/lib.rs" || echo "note: $program has no Query::Count; the screen's count() in $dir/src/lib.rs asks it, so step 1 comes before step 2"
+    grep -q 'Count' "crates/app/$program/contract/src/lib.rs" || echo "note: $program has no Query::Count; the screen's count() in $dir/src/lib.rs asks it, so step 1 comes before step 2"
     cat <<EOF
 $dir/{Cargo.toml,src/lib.rs,src/tests.rs}; it ships riding $program ([package.metadata.ducktape] in its Cargo.toml).
 Next:
@@ -428,7 +456,7 @@ case "$kind" in
 esac
 # Import order and line width follow the name, so rustfmt has the last word.
 if [ "$kind" = program ]; then
-    ${CARGO:-cargo} fmt -p "$name" -p "$name-program" -p "$name-describe"
+    ${CARGO:-cargo} fmt -p "$name" -p "$name-contract" -p "$name-program" -p "$name-describe"
 else
     ${CARGO:-cargo} fmt -p "$name"
 fi

@@ -1,5 +1,5 @@
 //! The reader's Fold long messages setting, kept on this device: while it is on, conversations-view
-//! draws a long message shut until the reader opens it (`conversations::frame::Given::fold`).
+//! draws a long message shut until the reader opens it (`conversations_contract::frame::Given::fold`).
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};

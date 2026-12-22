@@ -223,7 +223,7 @@ impl Chat {
             .filter_map(|live| live.follows.clone())
             .collect();
         if !named.is_empty() {
-            programs.insert(files::PROGRAM.to_owned());
+            programs.insert(files_contract::PROGRAM.to_owned());
         }
         self.widgets
             .following
@@ -255,12 +255,12 @@ impl Chat {
                 let failed = matches!(live.shown, Shown::Failed { .. });
                 let reads = live.follows.as_deref() == Some(program);
                 let texts = matches!(&live.shown, Shown::Ready { text: Some(_), .. });
-                let texts = texts && program == files::PROGRAM;
+                let texts = texts && program == files_contract::PROGRAM;
                 (path.clone(), failed || reads || texts)
             })
             .collect();
         for (path, reads) in moved {
-            if reads || program == files::PROGRAM {
+            if reads || program == files_contract::PROGRAM {
                 self.refresh_widget(&path, reads, cx);
             }
         }
@@ -325,13 +325,13 @@ async fn read(host: &Host, path: &str, known: Option<File>, ask: bool, reader: &
         shown: Some(Shown::Failed { title, why }),
         follows: None,
     };
-    let stat = files::ask::Stat {
+    let stat = files_contract::ask::Stat {
         path: path.to_owned(),
         at: None,
     };
     let object = match host.query(stat).await {
         Ok((_, Some(entry))) => match entry.node {
-            files::Node::File { file, .. } => file,
+            files_contract::Node::File { file, .. } => file,
             _ => return failed(None, None, words::widget_not_a_file(path)),
         },
         Ok((_, None)) => return failed(None, None, words::widget_not_a_file(path)),
@@ -389,7 +389,10 @@ async fn read(host: &Host, path: &str, known: Option<File>, ask: bool, reader: &
         }
         Err(why) => {
             let title = Some(widget.title.clone());
-            (Shown::Failed { title, why }, programs::PROGRAM.to_owned())
+            (
+                Shown::Failed { title, why },
+                programs_contract::PROGRAM.to_owned(),
+            )
         }
     };
     Landed {
@@ -408,7 +411,7 @@ async fn contents(host: &Host, object: &BlobId) -> Result<String, String> {
 pub(crate) async fn file_bytes(host: &Host, object: &BlobId) -> Result<Vec<u8>, String> {
     let read = view::pictures::read_blob(host, object).await;
     let read = read.map_err(|refusal| design::sentence(&refusal))?;
-    let file: files::FileObj = abi::decode(&read).map_err(|refusal| refusal.sentence)?;
+    let file: files_contract::FileObj = abi::decode(&read).map_err(|refusal| refusal.sentence)?;
     let pieces = (file.pieces(0, file.size)).map_err(|_| words::NOT_THERE.to_owned())?;
     let pieces = (pieces.into_iter()).map(|piece| (piece.chunk, piece.within, piece.take));
     let bytes = view::pictures::read_pieces(host, pieces).await;
@@ -442,13 +445,13 @@ async fn beside(host: &Host, source: &TextSource, rows: &[Value], reader: &Reade
         object,
         text,
     };
-    let stat = files::ask::Stat {
+    let stat = files_contract::ask::Stat {
         path: path.clone(),
         at: None,
     };
     let object = match host.query(stat).await {
         Ok((_, Some(entry))) => match entry.node {
-            files::Node::File { file, .. } => file,
+            files_contract::Node::File { file, .. } => file,
             _ => return Some(read(None, Err(words::widget_no_text(&path)))),
         },
         Ok((_, None)) => return Some(read(None, Err(words::widget_no_text(&path)))),

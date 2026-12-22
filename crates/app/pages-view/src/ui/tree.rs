@@ -3,7 +3,7 @@
 //! while the field searches, each place's hits with the words found marked.
 use std::rc::Rc;
 
-use pages::{Hit, PageId};
+use pages_contract::{Hit, PageId};
 use view::HighlightStyle;
 use view::design::{self, space};
 use view::prelude::*;

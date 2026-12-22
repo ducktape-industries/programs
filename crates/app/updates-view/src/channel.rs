@@ -2,7 +2,7 @@
 //! live code, and saying go to every one that waits for the reader's (README).
 use std::collections::BTreeMap;
 
-use release::Release;
+use release_contract::Contract as Release;
 use serde::{Deserialize, Serialize};
 use view::methods::catalog::Offered;
 use view::methods::{Submit, Submitted};
@@ -54,12 +54,12 @@ pub async fn read(
     offered: Vec<Offered>,
     runs: BTreeMap<String, Runs>,
 ) -> Result<Channels, Error> {
-    let every = |after| release::PageRequest {
+    let every = |after| release_contract::PageRequest {
         after,
-        ..release::PageRequest::every()
+        ..release_contract::PageRequest::every()
     };
     let latest = host
-        .query_all(|after| release::ask::Latest {
+        .query_all(|after| release_contract::ask::Latest {
             page: every(after),
             asker: account,
         })
@@ -88,8 +88,8 @@ pub async fn read(
             yours: newest.gives_go,
         });
     }
-    let first = release::ask::Follows {
-        page: release::PageRequest::first(1),
+    let first = release_contract::ask::Follows {
+        page: release_contract::PageRequest::first(1),
     };
     let follows = !host.query(first).await?.items.is_empty();
     Ok(Channels {
@@ -100,17 +100,17 @@ pub async fn read(
     })
 }
 
-fn released_code(what: &release::What) -> Option<(String, String)> {
+fn released_code(what: &release_contract::What) -> Option<(String, String)> {
     let (name, code) = match what {
-        release::What::Program { name, code, .. } => (name, code),
-        release::What::View { name, code } => (name, code),
-        release::What::Core { .. } => return None,
+        release_contract::What::Program { name, code, .. } => (name, code),
+        release_contract::What::View { name, code } => (name, code),
+        release_contract::What::Core { .. } => return None,
     };
     Some((name.clone(), schedule_view::code_id(&code.blob)))
 }
 
-fn stands(state: &release::State) -> Option<Stands> {
-    use release::State;
+fn stands(state: &release_contract::State) -> Option<Stands> {
+    use release_contract::State;
     Some(match state {
         State::Announced | State::Withdrawn => Stands::Waits,
         State::Failed { why } => Stands::Failed(why.clone()),
@@ -128,7 +128,7 @@ pub async fn go_latest(host: &Host) -> Result<Option<String>, Error> {
     let mut after = None;
     loop {
         let sent = host
-            .ask::<Submit<Release>>(release::Op::GoLatest { after })
+            .ask::<Submit<Release>>(release_contract::Op::GoLatest { after })
             .await;
         if let Some(problem) = design::failure(&sent) {
             return Ok(Some(problem));

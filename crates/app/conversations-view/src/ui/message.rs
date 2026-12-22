@@ -10,10 +10,10 @@ use crate::threads_open::StripShows;
 use crate::ui::badge;
 use crate::ui::reply_mark::Replies;
 use crate::{Control, Conversation, Mode, Pane};
-use chat::Principal;
-use conversations::frame::Slot;
-use conversations::view::Names;
-use conversations::{Block, Span};
+use chat_contract::Principal;
+use conversations_contract::frame::Slot;
+use conversations_contract::view::Names;
+use conversations_contract::{Block, Span};
 mod controls;
 pub(crate) mod rich;
 use crate::copy_picture::Holder;
@@ -54,7 +54,7 @@ pub(crate) struct Seen {
     diagnostics: Option<String>,
     focused: bool,
     specs: u64,
-    quotes: Vec<Option<conversations::MsgRow>>,
+    quotes: Vec<Option<conversations_contract::MsgRow>>,
     links: Vec<Option<u64>>,
     embeds: (bool, f32),
     labels: Vec<Option<String>>,
@@ -96,7 +96,7 @@ impl Seen {
                 .as_ref()
                 .and_then(|room| room.reactors.get(&seq))
                 .cloned(),
-            files: conversations::every_block(&message.blocks)
+            files: conversations_contract::every_block(&message.blocks)
                 .filter_map(|block| match block {
                     Block::Attachment(file) => Some(file),
                     _ => None,
@@ -909,7 +909,7 @@ fn blocks(
 pub(crate) struct Whose<'a> {
     pub(crate) author: Option<&'a Principal>,
     pub(crate) holder: Option<Holder>,
-    pub(crate) carded: Option<&'a conversations::message::Attachment>,
+    pub(crate) carded: Option<&'a conversations_contract::message::Attachment>,
 }
 
 pub(crate) fn drawn(
@@ -942,8 +942,8 @@ fn found_drawn(
 ) -> Vec<(bool, AnyElement)> {
     let empty = Names::empty();
     let names = chat.names.ready().unwrap_or(&empty);
-    let sites = |file: &conversations::message::Attachment| chat.holds_a_site(file);
-    let depths = conversations::list_depths(blocks);
+    let sites = |file: &conversations_contract::message::Attachment| chat.holds_a_site(file);
+    let depths = conversations_contract::list_depths(blocks);
     let chain = &chat.session.chain_id;
     pieces(
         blocks,
@@ -1479,7 +1479,7 @@ fn block_view(
                 .min_w(px(0.)),
             )
             .into_any_element(),
-        Block::Paragraph(spans) => match conversations::list_item(spans) {
+        Block::Paragraph(spans) => match conversations_contract::list_item(spans) {
             Some((marker, item)) => div()
                 .id(format!("{key}-item"))
                 .cursor_text()
@@ -1490,8 +1490,10 @@ fn block_view(
                         .min_w(LIST_MARKER)
                         .text_color(theme.muted)
                         .child(match marker {
-                            conversations::ListMarker::Bullet => "•".to_owned(),
-                            conversations::ListMarker::Ordered(number) => format!("{number}."),
+                            conversations_contract::ListMarker::Bullet => "•".to_owned(),
+                            conversations_contract::ListMarker::Ordered(number) => {
+                                format!("{number}.")
+                            }
                         }),
                 )
                 .child(

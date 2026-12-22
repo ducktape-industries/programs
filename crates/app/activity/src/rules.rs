@@ -1,16 +1,14 @@
 //! The rules: a frame kept under the account it acted as, its count by program, and the pages read
 //! back. Every frame, and every frame by signing key, is the node's to list.
-
 use ::program::{AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, code, hook};
-use programs_contract::renames::ReadRenames as _;
+pub(crate) use activity_contract::{ACTED, USED};
 
+use programs_contract::renames::ReadRenames as _;
 use programs_contract::renames::Renames;
-use store::{Map, Mentions, PageRequest, PageResponse};
+use store::{Mentions, PageRequest, PageResponse};
 
 use crate::{Frame, Used};
 
-pub(crate) const ACTED: Map<(AccountNumber, u64, u32), Frame> = Map::new("a/");
-pub(crate) const USED: Map<(AccountNumber, ProgramId), u64> = Map::new("u/");
 const NAMING: Mentions<(AccountNumber, ProgramId)> = Mentions::new("n/", "named-walk");
 
 fn newest_first(frame: &Frame) -> (u64, u32) {

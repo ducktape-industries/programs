@@ -20,14 +20,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use forge::{ChangeSummary, PageRequest, Principal, Query, Reply};
+use forge_contract::{ChangeSummary, PageRequest, Principal, Query, Reply};
 use view::host::{all_pages, malformed};
 use view::methods::{AnswerItemsOf, ItemsOfAnswer, RecipientList, WatchItemsOfAsks, refusal};
 use view::prelude::*;
 use view::{Entity, Notifier, store};
 
-type Ask = view::methods::Query<forge::Forge>;
-type Who = view::methods::Query<identity::Identity>;
+type Ask = view::methods::Query<forge_contract::Contract>;
+type Who = view::methods::Query<identity_contract::Contract>;
 
 fn asked_key(signer: &str) -> String {
     format!("asked/{signer}")
@@ -96,24 +96,29 @@ impl Notifier for ForgeNotices {
             Err(refused) => log_refused(cx, "the item asks", &refused),
         })
         .detach();
-        let requests = forge::ask::ReviewRequests {
+        let requests = forge_contract::ask::ReviewRequests {
             principal: Principal::Account(0),
             page: PageRequest::every(),
         };
-        cx.follow_reads::<forge::Forge>(&[&requests], |notices, change, cx| match change {
-            Ok(change) => {
-                let change = change.as_ref();
-                notices.each_reader(cx, |reader, cx| {
-                    let touched = reader.asked_query().is_some_and(|query| {
-                        change.is_none_or(|change| change.touches::<forge::Forge, _>(&query))
+        cx.follow_reads::<forge_contract::Contract>(
+            &[&requests],
+            |notices, change, cx| match change {
+                Ok(change) => {
+                    let change = change.as_ref();
+                    notices.each_reader(cx, |reader, cx| {
+                        let touched = reader.asked_query().is_some_and(|query| {
+                            change.is_none_or(|change| {
+                                change.touches::<forge_contract::Contract, _>(&query)
+                            })
+                        });
+                        if touched {
+                            reader.read(cx);
+                        }
                     });
-                    if touched {
-                        reader.read(cx);
-                    }
-                });
-            }
-            Err(refusal) => log_refused(cx, "forge's live heads", &refusal),
-        })
+                }
+                Err(refusal) => log_refused(cx, "forge's live heads", &refusal),
+            },
+        )
         .detach();
         cx.follow::<HostScreen>((), |notices, routes, cx| match routes {
             Ok(routes) => {
@@ -139,7 +144,7 @@ fn log_refused<T>(cx: &mut Context<T>, what: &str, refusal: &Error) {
 
 fn on_screen(route: &str) -> Option<(String, u64)> {
     let segments: Vec<String> = route.split('/').map(str::to_owned).collect();
-    forge::change_link(&segments)
+    forge_contract::change_link(&segments)
 }
 
 impl ForgeNotices {
@@ -318,7 +323,9 @@ impl Reader {
             self.host.notify::<NotifyPost>(post);
             return;
         };
-        let asked = self.host.ask::<Who>(identity::Query::Profile { number });
+        let asked = self
+            .host
+            .ask::<Who>(identity_contract::Query::Profile { number });
         let (run, tag) = (self.run, post.tag.clone());
         cx.land(asked, move |reader, profile, _| {
             let standing = matches!(&reader.announced, Some(Some(asked)) if asked.contains(&tag));
@@ -326,7 +333,7 @@ impl Reader {
                 return;
             }
             let who = match profile {
-                Ok(identity::Reply::Profile(Some(profile))) => profile.name,
+                Ok(identity_contract::Reply::Profile(Some(profile))) => profile.name,
                 _ => format!("account {number}"),
             };
             reader.host.notify::<NotifyPost>(Notification {
@@ -339,7 +346,7 @@ impl Reader {
 
     fn notice(&self, change: &ChangeSummary) -> Notification {
         let n = change.n.to_string();
-        let segments: Vec<&str> = forge::repo_segments(&change.repo)
+        let segments: Vec<&str> = forge_contract::repo_segments(&change.repo)
             .into_iter()
             .chain([n.as_str()])
             .collect();
@@ -347,7 +354,7 @@ impl Reader {
             title: "Your review is requested".into(),
             body: format!("{} #{n}: {}", change.repo, change.title),
             tag: tag(&change.repo, change.n),
-            link: ducklink::mint(&self.session.chain_id, forge::PROGRAM, &segments)
+            link: ducklink::mint(&self.session.chain_id, forge_contract::PROGRAM, &segments)
                 .unwrap_or_default(),
             attention: true,
             ..Notification::default()

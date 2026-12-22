@@ -3,7 +3,7 @@ use crate::attach::gallery::{Action, Direction, Draw, Gallery, Step};
 use crate::attach::{Place, Tile};
 use crate::copy_picture::Holder;
 use crate::{Conversation, words};
-use conversations::message::Attachment;
+use conversations_contract::message::Attachment;
 use view::design::Ladder;
 use view::prelude::*;
 use view::wire::interactivity::TouchPhase;

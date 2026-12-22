@@ -71,22 +71,24 @@ pub(crate) async fn tell(ctx: &Ctx, id: u64, gave_up: Option<GaveUp>) {
     let agent = row.agent.to_string();
     let mut tail = vec![agent.as_str()];
     tail.extend(row.place.split('/').filter(|part| !part.is_empty()));
-    let op = conversations::Op::Notify {
+    let op = conversations_contract::Op::Notify {
         at: place.thread_address(thread),
         message_id: format!("harness-refused-{}-{height}", row.id),
-        notice: conversations::Notice {
+        notice: conversations_contract::Notice {
             kind: "turn".into(),
             group: format!("refused {}", row.id),
             subject: format!("conversation {}", row.id),
             link: ducklink::path(&ctx.env().program, &tail),
-            status: conversations::message::Status::Failed,
+            status: conversations_contract::message::Status::Failed,
             detail,
             concerns: Vec::new(),
         },
         by: None,
         text: None,
     };
-    let _ = ctx.call_raw(conversations::PROGRAM, abi::encode(&op)).await;
+    let _ = ctx
+        .call_raw(conversations_contract::PROGRAM, abi::encode(&op))
+        .await;
 }
 
 pub(crate) fn described(

@@ -11,7 +11,7 @@ use crate::ui::components::{button, dropdown, id, ref_label};
 use crate::ui::{PAGE_X, pending, reading, scroller, staged};
 use crate::words;
 use crate::{Forge, Stage};
-use forge::Reply;
+use forge_contract::Reply;
 use view::design::Ladder;
 
 const ROWS_W: Pixels = px(664.);
@@ -216,10 +216,10 @@ fn grant_field(
     let grant = cx.listener(|forge, _: &ClickEvent, _, cx| forge.grant(cx));
     let typed = form.grant.text();
     let needle = typed.trim();
-    let searching = !needle.is_empty() && forge::Principal::parse(needle).is_none();
+    let searching = !needle.is_empty() && forge_contract::Principal::parse(needle).is_none();
     let matches = match searching {
         true => {
-            let fill = |forge: &mut Forge, person: forge::Principal| {
+            let fill = |forge: &mut Forge, person: forge_contract::Principal| {
                 if let (Some(form), Some(number)) = (&mut forge.repo_settings, person.account()) {
                     form.grant.reset(number.to_string());
                 }

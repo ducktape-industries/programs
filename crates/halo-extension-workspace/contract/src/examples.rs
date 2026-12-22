@@ -50,7 +50,7 @@ pub(crate) fn route_carrying() -> Op {
 pub(crate) fn act() -> Op {
     Op::Act {
         id: CALL,
-        program: "files".into(),
+        program: "ducktape-industries/files".into(),
         request: CarriedRequest::Query(r#""head""#.into()),
         ask: "5f3a9c0d1e2b4a6f8c7d9e0f1a2b3c4d".into(),
     }

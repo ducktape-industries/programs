@@ -3,7 +3,7 @@
 //! kit's look; nearest Expo screen
 //! `mobile/app/(tabs)/forge/[repo]/code/[...path].tsx`. Reads the snapshot
 //! on screen; writes Back.
-use files::{BlobId, DiffEntry, SnapshotRow};
+use files_contract::{BlobId, DiffEntry, SnapshotRow};
 use view::FontWeight;
 use view::design::{date, grouped};
 

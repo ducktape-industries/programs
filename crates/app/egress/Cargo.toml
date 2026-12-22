@@ -9,12 +9,11 @@ programs-contract = { path = "../../system/programs/contract" }
 egress-contract = { path = "contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 valset-contract = { path = "../../system/valset/contract" }
-identity-contract = { path = "../../system/identity/contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
-identity = { path = "../../system/identity" }
-ownership = { path = "../../system/ownership" }
+identity-contract = { path = "../../system/identity/contract" }
+ownership-contract = { path = "../../system/ownership/contract" }
 program = { path = "../../sdk/program" }
 # who may serve: a key's egress placement on halo, as the queue's placed_on reads it
 halo-queue = { path = "../../lib/halo-queue" }
@@ -22,6 +21,8 @@ halo-queue = { path = "../../lib/halo-queue" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+identity = { path = "../../system/identity" }
+ownership = { path = "../../system/ownership" }
 blob = { workspace = true }
 halo = { path = "../../system/halo" }
 programs = { path = "../../system/programs" }

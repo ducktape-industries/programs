@@ -10,7 +10,7 @@ use ::program::{BlobId, Ctx, Error, ExecCtx, HashKind, QueryCtx, Range, all, cod
 use abi::role::reads;
 use base64::Engine;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use files::{EntryInfo, Node};
+use files_contract::{EntryInfo, Node};
 
 use crate::calls::refusal;
 use crate::state::{
@@ -234,10 +234,12 @@ fn webp(bytes: &[u8]) -> Option<(u32, u32)> {
     }
 }
 
-pub(crate) fn of_message(blocks: &[conversations::Block]) -> Vec<Picture> {
-    conversations::every_block(blocks)
+pub(crate) fn of_message(blocks: &[conversations_contract::Block]) -> Vec<Picture> {
+    conversations_contract::every_block(blocks)
         .filter_map(|block| match block {
-            conversations::Block::Attachment(file) if file.content_type.starts_with("image/") => {
+            conversations_contract::Block::Attachment(file)
+                if file.content_type.starts_with("image/") =>
+            {
                 Some(Picture {
                     name: file.name.clone(),
                     source: PictureSource::File {
@@ -246,14 +248,14 @@ pub(crate) fn of_message(blocks: &[conversations::Block]) -> Vec<Picture> {
                     },
                 })
             }
-            conversations::Block::Attachment(_)
-            | conversations::Block::Paragraph(_)
-            | conversations::Block::Code { .. }
-            | conversations::Block::Quote(_)
-            | conversations::Block::Divider
-            | conversations::Block::Notice(_)
-            | conversations::Block::Citations(_)
-            | conversations::Block::Details { .. } => None,
+            conversations_contract::Block::Attachment(_)
+            | conversations_contract::Block::Paragraph(_)
+            | conversations_contract::Block::Code { .. }
+            | conversations_contract::Block::Quote(_)
+            | conversations_contract::Block::Divider
+            | conversations_contract::Block::Notice(_)
+            | conversations_contract::Block::Citations(_)
+            | conversations_contract::Block::Details { .. } => None,
         })
         .collect()
 }

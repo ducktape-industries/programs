@@ -15,17 +15,16 @@ crate-type = ["cdylib", "rlib"]
 abi.workspace = true
 view = { path = "../../sdk/view" }
 error = { path = "../../sdk/error" }
-programs = { path = "../../system/programs" }
+programs-contract = { path = "../../system/programs/contract" }
 ducklink = { path = "../../sdk/ducklink" }
-sidebar = { path = "../sidebar" }
-hierarchy = { path = "../hierarchy" }
-attribution = { path = "../attribution" }
-conversations = { path = "../conversations" }
-# the reasons forge, huddle and speech report that their own notifiers still raise: skipped here
-forge = { path = "../forge" }
-huddle = { path = "../huddle" }
-speech = { path = "../../halo-extension-speech/chain" }
-identity = { path = "../../system/identity" }
+sidebar-contract = { path = "../sidebar/contract" }
+hierarchy-contract = { path = "../hierarchy/contract" }
+notifications-contract = { path = "../attribution/contract" }
+conversations-contract = { path = "../conversations/contract" }
+forge-contract = { path = "../forge/contract" }
+huddle-contract = { path = "../huddle/contract" }
+speech-contract = { package = "halo-extension-speech-contract", path = "../../halo-extension-speech/contract" }
+identity-contract = { path = "../../system/identity/contract" }
 # the words a notice is shown in, the same on every reader
 notice-words = { path = "../../lib/notice-words" }
 # Desk's rows, sealed in the account's personal Files folder for the sidebar
@@ -34,13 +33,20 @@ borsh.workspace = true
 serde.workspace = true
 # Tidy's shared record and the desk-tidy answer (groups and removals) an agent writes
 serde_json.workspace = true
-# the quickchat Tidy asks its agent in, opened from the person's account
-quickchat = { path = "../quickchat" }
+quickchat-contract = { path = "../quickchat/contract" }
 quickchat-ask = { path = "../../lib/quickchat-ask" }
-# the agents the person may pick to tidy, as harness answers them (`Askable`)
-harness = { path = "../harness" }
+harness-contract = { path = "../harness/contract" }
 
 [dev-dependencies]
+programs = { path = "../../system/programs" }
+sidebar = { path = "../sidebar" }
+hierarchy = { path = "../hierarchy" }
+attribution = { path = "../attribution" }
+conversations = { path = "../conversations" }
+forge = { path = "../forge" }
+identity = { path = "../../system/identity" }
+quickchat = { path = "../quickchat" }
+harness = { path = "../harness" }
 view = { path = "../../sdk/view", features = ["scenario"] }
 
 [package.metadata.ducktape]

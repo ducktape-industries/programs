@@ -5,7 +5,7 @@ use crate::{
     *,
 };
 use design::{fonts, ink as sizes, spacing};
-use sketch::{Color, Dash, Font, Object, Shade};
+use sketch_contract::{Color, Dash, Font, Object, Shade};
 use view::wire::{
     CanvasCommand as Draw, CanvasLineCap as Cap, CanvasLineJoin as Join, CanvasSegment as Seg,
     CanvasShape as Shape, CanvasStroke as Stroke,
@@ -485,7 +485,7 @@ impl Editor {
         t: &Theme,
         pen: Hsla,
         at: Point,
-        area: Option<sketch::Area>,
+        area: Option<sketch_contract::Area>,
     ) -> AnyElement {
         let s = self.camera.scale;
         let size = text_size(obj) * s;
@@ -527,7 +527,7 @@ impl Editor {
             }
         }
     }
-    pub fn text_box(&self, kind: Kind, area: sketch::Area) -> view::Div {
+    pub fn text_box(&self, kind: Kind, area: sketch_contract::Area) -> view::Div {
         let s = self.camera.scale;
         let [x, y] = self.camera.screen(area.origin);
         let boxed = div()
@@ -549,7 +549,7 @@ impl Editor {
     fn preview_line(&self, obj: &Object) -> Option<(Point, Point)> {
         let scene = &self.paper.scene;
         let mut ends = obj.ends();
-        let endpoint = |end: &sketch::End, field| {
+        let endpoint = |end: &sketch_contract::End, field| {
             let p = scene.point(end)?;
             if let Some(g) = &self.gesture {
                 match &g.drag {

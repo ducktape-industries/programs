@@ -5,10 +5,10 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use chat::Principal;
-use conversations::Block;
-use conversations::{Group, Op};
-use conversations::{SealedRow, WrapRow};
+use chat_contract::Principal;
+use conversations_contract::Block;
+use conversations_contract::{Group, Op};
+use conversations_contract::{SealedRow, WrapRow};
 use mls_view::mls_keys::{Ending, Keys};
 use mls_view::{is_live, mine_live, publish, ready, targets_of};
 use view::prelude::*;
@@ -20,7 +20,7 @@ use crate::member::{
 };
 use crate::words;
 
-const PEOPLE: &[identity::DeviceKind] = &[identity::DeviceKind::Person];
+const PEOPLE: &[identity_contract::DeviceKind] = &[identity_contract::DeviceKind::Person];
 
 #[derive(Debug)]
 pub(crate) struct RoomSeal {
@@ -96,16 +96,16 @@ fn trimmed(key: Vec<u8>, tail: usize) -> Vec<u8> {
 pub(crate) fn seal_moved(
     heard: crate::heard::Heard<'_>,
     channel: &str,
-    stored: &conversations::view::Stored,
+    stored: &conversations_contract::view::Stored,
 ) -> bool {
     let id = stored.resource(&crate::place::resource(channel)).key();
-    let epoch = conversations::tables::ROOM_EPOCHS.key(&id);
-    let group = conversations::tables::GROUPS.key(&id);
+    let epoch = conversations_contract::tables::ROOM_EPOCHS.key(&id);
+    let group = conversations_contract::tables::GROUPS.key(&id);
     let wraps = trimmed(
-        conversations::tables::WRAPS.key(&(id.clone(), [0u8; 32], 0u64)),
+        conversations_contract::tables::WRAPS.key(&(id.clone(), [0u8; 32], 0u64)),
         40,
     );
-    let commits = trimmed(conversations::tables::COMMITS.key(&(id, 0u64)), 8);
+    let commits = trimmed(conversations_contract::tables::COMMITS.key(&(id, 0u64)), 8);
     devices_moved(heard)
         || heard.talk_keys().iter().any(|key| {
             *key == epoch || *key == group || key.starts_with(&wraps) || key.starts_with(&commits)
@@ -115,18 +115,21 @@ pub(crate) fn seal_moved(
 pub(crate) fn device_group_moved(
     heard: crate::heard::Heard<'_>,
     me: u64,
-    stored: &conversations::view::Stored,
+    stored: &conversations_contract::view::Stored,
 ) -> bool {
-    let first = conversations_sealed::devices_place(stored.program(chat::PROGRAM), me, 0);
+    let first = conversations_sealed::devices_place(stored.program(chat_contract::PROGRAM), me, 0);
     let every_generation = first.strip_suffix('0').unwrap_or(&first).to_owned();
-    let groups = trimmed(conversations::tables::GROUPS.key(&every_generation), 2);
+    let groups = trimmed(
+        conversations_contract::tables::GROUPS.key(&every_generation),
+        2,
+    );
     devices_moved(heard) || heard.talk_keys().iter().any(|key| key.starts_with(&groups))
 }
 
 pub(crate) fn identity_moved(
     change: Option<&view::methods::Change>,
     me: u64,
-    stored: &conversations::view::Stored,
+    stored: &conversations_contract::view::Stored,
 ) -> bool {
     use identity_contract::tables::{
         ACCOUNT_MLS_KEYS, DEPARTED, DEVICE_GROUP_CHAINS, DEVICE_GROUP_GENERATIONS, DEVICE_OFFERS,
@@ -135,7 +138,7 @@ pub(crate) fn identity_moved(
     let Some(change) = change else {
         return true;
     };
-    let first = conversations_sealed::devices_place(stored.program(chat::PROGRAM), me, 0);
+    let first = conversations_sealed::devices_place(stored.program(chat_contract::PROGRAM), me, 0);
     let mine = first.strip_suffix('0').unwrap_or(&first).to_owned();
     change.keys.iter().any(|key| {
         let departed = DEPARTED.key_of(key).is_ok();
@@ -154,7 +157,7 @@ pub(crate) fn identity_moved(
 
 async fn keep_devices(host: &Host, slot: &Slot, me: u64, pressed: bool) -> Result<bool, Error> {
     let held = ready(host, slot, me).await?;
-    let moved = async |room: &conversations::Resource| {
+    let moved = async |room: &conversations_contract::Resource| {
         let channel = crate::place::of_root_key(&room.key());
         commit(host, &held, &channel, me).await.map(|_| ())
     };
@@ -189,7 +192,10 @@ async fn send_archives(host: &Host, slot: &Slot, me: u64) -> Result<(), Error> {
 }
 
 pub(crate) fn devices_moved(heard: crate::heard::Heard<'_>) -> bool {
-    let packages = trimmed(conversations::tables::KEY_PACKAGES.key(&[0u8; 32]), 32);
+    let packages = trimmed(
+        conversations_contract::tables::KEY_PACKAGES.key(&[0u8; 32]),
+        32,
+    );
     heard.talk_missed()
         || heard
             .talk_keys()
@@ -249,10 +255,10 @@ pub(crate) async fn readers(host: &Host, channel: &str) -> Result<Option<Vec<u64
 }
 
 async fn read_by(host: &Host, channel: &str) -> Result<(Option<Vec<u64>>, bool), Error> {
-    if let Some((a, b)) = chat::dm_peers(channel) {
+    if let Some((a, b)) = chat_contract::dm_peers(channel) {
         return Ok((Some(vec![a, b]), false));
     }
-    let asked = chat::ask::Channel {
+    let asked = chat_contract::ask::Channel {
         channel_id: channel.to_owned(),
     };
     let Some(info) = host.query(asked).await? else {
@@ -285,7 +291,7 @@ async fn people(host: &Host, readers: &[u64], known: Option<bool>) -> Result<boo
     let program = |account: &u64| {
         matches!(
             names.kind(&Principal::Account(*account)),
-            Some(chat::Kind::Program { .. })
+            Some(chat_contract::Kind::Program { .. })
         )
     };
     Ok(!readers.iter().any(program))
@@ -303,12 +309,12 @@ async fn read_room(
     let accounts = read.clone().unwrap_or_default();
     let targets = targets_of::<Mls>(host, &accounts, PEOPLE).await?;
     let group = host
-        .query(conversations::ask::Group {
+        .query(conversations_contract::ask::Group {
             resource: crate::place::resource(channel),
         })
         .await?;
     let sealing = host
-        .query(conversations::ask::Sealing {
+        .query(conversations_contract::ask::Sealing {
             resources: vec![crate::place::resource(channel)],
         })
         .await?;
@@ -318,7 +324,7 @@ async fn read_room(
         let peer_live = (accounts.iter())
             .filter(|account| **account != me)
             .all(|account| targets.get(account).is_some_and(|held| !held.is_empty()));
-        let direct = chat::dm_peers(channel).is_some();
+        let direct = chat_contract::dm_peers(channel).is_some();
         let all_people = match read {
             Some(readers) => people(host, &readers, known_people).await?,
             None => false,
@@ -335,7 +341,7 @@ async fn read_room(
             let keys = held.keys(host);
             let device = keys.agreement().await?;
             let wraps = host
-                .query(conversations::ask::Wraps {
+                .query(conversations_contract::ask::Wraps {
                     resource: crate::place::resource(channel),
                     devices: vec![device],
                 })
@@ -401,7 +407,7 @@ async fn commit_once(host: &Host, held: &Held, channel: &str, me: u64) -> Result
     let committing = held.local.client.turn(channel);
     let _committing = committing.lock().await;
     let accounts = readers(host, channel).await?.unwrap_or_default();
-    let asked = conversations::ask::Group {
+    let asked = conversations_contract::ask::Group {
         resource: crate::place::resource(channel),
     };
     let group = host
@@ -428,7 +434,7 @@ async fn commit_once(host: &Host, held: &Held, channel: &str, me: u64) -> Result
         made?
     };
     let epoch = group.epoch;
-    let op = conversations::Op::Commit {
+    let op = conversations_contract::Op::Commit {
         resource: crate::place::resource(channel),
         commit,
         welcome,
@@ -474,7 +480,7 @@ async fn landed(
 ) -> Result<Group, Error> {
     let shown = async || Ok::<_, Error>(host.query(asked_group(channel)).await?.filter(&done));
     match host
-        .landed::<::conversations::Conversations, _>(op, shown)
+        .landed::<::conversations_contract::Contract, _>(op, shown)
         .await?
     {
         Some(group) => Ok(group),
@@ -484,7 +490,7 @@ async fn landed(
 
 async fn seal_room(host: &Host, slot: &Slot, channel: &str, me: u64) -> Result<(), Error> {
     let held = ready(host, slot, me).await?;
-    let seal = conversations::Op::SealGroup {
+    let seal = conversations_contract::Op::SealGroup {
         resource: crate::place::resource(channel),
     };
     let land = landed(host, seal, channel, |_| true);
@@ -501,7 +507,7 @@ pub(crate) async fn person(host: &Host, peer: u64, known: Option<bool>) -> Resul
     let names = crate::queries::roster(host.clone()).await?;
     Ok(!matches!(
         names.kind(&Principal::Account(peer)),
-        Some(chat::Kind::Program { .. })
+        Some(chat_contract::Kind::Program { .. })
     ))
 }
 
@@ -510,7 +516,7 @@ async fn is_sealed(host: &Host, channel: &str) -> Result<bool, Error> {
         return Ok(true);
     }
     let sealing = host
-        .query(conversations::ask::Sealing {
+        .query(conversations_contract::ask::Sealing {
             resources: vec![crate::place::resource(channel)],
         })
         .await?;
@@ -607,7 +613,8 @@ async fn post_mls(
         message,
         in_timeline: in_channel,
     };
-    host.ask::<Submit<::conversations::Conversations>>(op).await
+    host.ask::<Submit<::conversations_contract::Contract>>(op)
+        .await
 }
 
 async fn post_as_account(
@@ -618,7 +625,7 @@ async fn post_as_account(
     loop {
         let sent = send_as_account(host, held, &post).await?;
         let taken = matches!(&sent, Submitted::Refused { refusal, .. }
-            if refusal.message == conversations::GENERATION_TAKEN);
+            if refusal.message == conversations_contract::GENERATION_TAKEN);
         if !taken {
             return Ok(sent);
         }
@@ -652,7 +659,7 @@ async fn send_as_account(
         generation_id,
     };
     let posted = host
-        .ask::<Submit<::conversations::Conversations>>(op)
+        .ask::<Submit<::conversations_contract::Contract>>(op)
         .await?;
     if let Submitted::Refused { .. } = posted {
         return Ok(posted);
@@ -678,7 +685,11 @@ pub(crate) async fn post(host: &Host, seal: Shared, me: u64, op: Op) -> Option<S
             (at.resource.id, message_id, blocks, thread, in_timeline)
         }
         op => {
-            return design::failure(&host.ask::<Submit<::conversations::Conversations>>(op).await);
+            return design::failure(
+                &host
+                    .ask::<Submit<::conversations_contract::Contract>>(op)
+                    .await,
+            );
         }
     };
     if blocks
@@ -705,7 +716,7 @@ pub(crate) fn header_line(chat: &Chat) -> Option<String> {
     let peer = crate::names::dm_peer_of(me, &room.id)?;
     let names = chat.names.ready()?;
     let peer = Principal::Account(peer);
-    let program = matches!(names.kind(&peer), Some(chat::Kind::Program { .. }));
+    let program = matches!(names.kind(&peer), Some(chat_contract::Kind::Program { .. }));
     Some(match program {
         true => words::not_sealed(&names.member(&peer)),
         false => words::SEAL_PENDING.to_owned(),
@@ -737,7 +748,7 @@ impl Chat {
     fn peer_kind(&self, peer: u64) -> Option<bool> {
         let names = self.names.ready()?;
         let kind = names.kind(&Principal::Account(peer))?;
-        Some(!matches!(kind, chat::Kind::Program { .. }))
+        Some(!matches!(kind, chat_contract::Kind::Program { .. }))
     }
 
     pub(crate) fn direct_peer(&self, channel: &str) -> Option<(String, u64, u64, Option<bool>)> {
@@ -947,7 +958,7 @@ impl Chat {
         match read {
             Ok(Read::Open { sealable, .. }) => {
                 self.seals.rooms.remove(&id);
-                let direct = chat::dm_peers(&id).is_some();
+                let direct = chat_contract::dm_peers(&id).is_some();
                 if !direct {
                     match sealable {
                         true => self.seals.sealable.insert(id.clone()),
@@ -1059,7 +1070,7 @@ pub(crate) async fn shown(
         return Ok((shown, false));
     }
     let old = host
-        .query(conversations::ask::Sealed {
+        .query(conversations_contract::ask::Sealed {
             resource: crate::place::resource(&channel),
             seqs: unkept.clone(),
         })
@@ -1107,7 +1118,7 @@ async fn recover(
     let (Some(&first), Some(&last)) = (lost.first(), lost.last()) else {
         return Ok(recovered);
     };
-    let asked = conversations::ask::MlsSealed {
+    let asked = conversations_contract::ask::MlsSealed {
         resource: crate::place::resource(channel),
         after: first.saturating_sub(1),
         limit: u32::try_from(last - first + 1).unwrap_or(u32::MAX),

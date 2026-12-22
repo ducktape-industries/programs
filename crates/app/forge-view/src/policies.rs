@@ -1,7 +1,7 @@
 //! Who can edit the open repository, its settings and the open change, as the ownership program
 //! says (through `policy_view::item`), and what the reader may do by it. An item with no record
 //! keeps the rule it had before policies; settings with none follow the repository's.
-use ownership::{Ownership, Party};
+use ownership_contract::{Contract as Ownership, Party};
 use policy_view::{Editing, Item, item};
 use view::design::Ladder;
 use view::methods::Change;
@@ -35,8 +35,8 @@ impl Forge {
     fn repo_item(&self) -> Option<Item> {
         let name = self.nav.repo.clone()?;
         Some(Item {
-            program: forge::PROGRAM.to_owned(),
-            key: forge::tables::CUSTODY.key(&name),
+            program: forge_contract::PROGRAM.to_owned(),
+            key: forge_contract::tables::CUSTODY.key(&name),
             label: name,
         })
     }
@@ -44,8 +44,8 @@ impl Forge {
     fn settings_item(&self) -> Option<Item> {
         let name = self.nav.repo.clone()?;
         Some(Item {
-            program: forge::PROGRAM.to_owned(),
-            key: forge::tables::SETTINGS_CUSTODY.key(&name),
+            program: forge_contract::PROGRAM.to_owned(),
+            key: forge_contract::tables::SETTINGS_CUSTODY.key(&name),
             label: format!("{name}'s settings"),
         })
     }
@@ -53,8 +53,8 @@ impl Forge {
     fn change_item(&self) -> Option<Item> {
         let (repo, n) = (self.nav.repo.clone()?, self.nav.change?);
         Some(Item {
-            program: forge::PROGRAM.to_owned(),
-            key: forge::tables::AUTHORSHIP.key(&(repo, n)),
+            program: forge_contract::PROGRAM.to_owned(),
+            key: forge_contract::tables::AUTHORSHIP.key(&(repo, n)),
             label: format!("change #{n}"),
         })
     }
@@ -149,7 +149,7 @@ impl Forge {
 
     pub(crate) fn ownership_moved(&mut self, change: Option<Change>, cx: &mut Context<Self>) {
         if let Some(repo) = self.repo_item() {
-            let effective = ownership::Query::Effective {
+            let effective = ownership_contract::Query::Effective {
                 program: repo.program,
                 key: repo.key,
             };

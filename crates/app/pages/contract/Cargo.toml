@@ -1,0 +1,18 @@
+[package]
+name = "pages-contract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+conversations-contract = { path = "../../conversations/contract" }
+ducklink = { path = "../../../sdk/ducklink" }
+program = { path = "../../../sdk/program" }
+store = { path = "../../../sdk/store" }
+sha2 = { workspace = true }
+words = { path = "../../../lib/words" }
+
+[dev-dependencies]
+describe = { path = "../../../sdk/describe" }

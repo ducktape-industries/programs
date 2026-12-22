@@ -2,19 +2,20 @@
 //! its blocks' names, where its objects sit) and the ops it sends there: Register, RegisterHearing,
 //! RegisterPartLabel, RegisterPlaceOf, its switches, a page's Retell, Follow, and run edit entries.
 use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
+pub use pages_contract::discussed::*;
+
 use borsh::BorshSerialize;
-use conversations::{Access, Carried, Hand, Held, Hooks, Notice, Posting, Readers, Switch, Tags};
+use conversations_contract::{
+    Access, Carried, Hand, Held, Hooks, Notice, Posting, Readers, Switch, Tags,
+};
 
 use crate::state::{BLOCKS, PAGES};
-use crate::{Op, PageId, Place, Query, Reply, TITLE, rules};
 
-pub const PAGE: &str = "page";
-pub const BLOCK: &str = "block";
-pub const RUN: &str = "run";
-pub const COMMENTS: &str = "comments";
+use crate::{Op, PageId, Place, Query, Reply, rules};
+
 const EDIT: &str = "edit";
 const EDITED: &str = "Edited";
-const CONVERSATIONS: &str = conversations::PROGRAM;
+const CONVERSATIONS: &str = conversations_contract::PROGRAM;
 
 fn tag(value: &impl BorshSerialize) -> u8 {
     abi::encode(value)[0]
@@ -67,38 +68,26 @@ pub(crate) fn hooks(handing: bool) -> Hooks {
     }
 }
 
-pub(crate) fn link(tail: &[String]) -> Option<conversations::Linked> {
+pub(crate) fn link(tail: &[String]) -> Option<conversations_contract::Linked> {
     let [page] = tail else {
         return None;
     };
     let page: PageId = page.parse().ok()?;
-    Some(conversations::Linked {
+    Some(conversations_contract::Linked {
         kind: PAGE.to_owned(),
         id: page.to_string(),
         seq: None,
     })
 }
 
-pub fn resource(page: PageId) -> conversations::Resource {
-    conversations::Resource::new(crate::PROGRAM, PAGE, &page.to_string())
-}
-
-pub fn block_address(page: PageId, block: crate::BlockId) -> conversations::Address {
-    if block == TITLE {
-        return conversations::Address::of(resource(page));
-    }
-    let part = conversations::Part::new(BLOCK, &block.to_string());
-    conversations::Address::at(resource(page), vec![part])
-}
-
-pub(crate) fn send(ctx: &ExecCtx, op: &conversations::Op) {
+pub(crate) fn send(ctx: &ExecCtx, op: &conversations_contract::Op) {
     ctx.emit(CONVERSATIONS, op, ::program::Reply::None);
 }
 
 pub(crate) fn register(ctx: &ExecCtx) -> Result<(), Error> {
     let handing = crate::held::holds_history(ctx)?;
     let hooks = hooks(handing);
-    send(ctx, &conversations::Op::Register { hooks });
+    send(ctx, &conversations_contract::Op::Register { hooks });
     let hearing = tags(
         &Query::Hearing {
             kind: String::new(),
@@ -106,22 +95,25 @@ pub(crate) fn register(ctx: &ExecCtx) -> Result<(), Error> {
         },
         &Reply::Hearing(None),
     );
-    send(ctx, &conversations::Op::RegisterHearing { hearing });
     send(
         ctx,
-        &conversations::Op::RegisterPartLabel {
+        &conversations_contract::Op::RegisterHearing { hearing },
+    );
+    send(
+        ctx,
+        &conversations_contract::Op::RegisterPartLabel {
             part_label: part_label_tags(),
         },
     );
     send(
         ctx,
-        &conversations::Op::RegisterPlaceOf {
+        &conversations_contract::Op::RegisterPlaceOf {
             place_of: place_of_tags(),
         },
     );
     let switches = [(Switch::NotifyParent, true), (Switch::Threads, false)];
     for (switch, on) in switches {
-        send(ctx, &conversations::Op::Switch { switch, on });
+        send(ctx, &conversations_contract::Op::Switch { switch, on });
     }
     Ok(())
 }
@@ -155,17 +147,20 @@ pub(crate) fn tell_edited(ctx: &ExecCtx, page: PageId, by: AccountNumber, run: u
         group: format!("{page_id}.{run}"),
         subject: EDITED.to_owned(),
         link: ducklink::path(&program, &[&page_id, RUN, &run]),
-        status: conversations::message::Status::Note,
+        status: conversations_contract::message::Status::Note,
         detail: String::new(),
         concerns: Vec::new(),
     };
     let write = Carried::Notify {
         thread: None,
-        message_id: conversations::namespace::id(&program, &format!("{EDIT}.{page_id}.{run}")),
+        message_id: conversations_contract::namespace::id(
+            &program,
+            &format!("{EDIT}.{page_id}.{run}"),
+        ),
         notice,
         text: None,
     };
-    let relay = conversations::Op::Relay {
+    let relay = conversations_contract::Op::Relay {
         resource: resource(page),
         author: Principal::Account(by),
         write,
@@ -176,7 +171,7 @@ pub(crate) fn tell_edited(ctx: &ExecCtx, page: PageId, by: AccountNumber, run: u
 pub(crate) fn discuss(ctx: &ExecCtx) -> Result<(), Error> {
     register(ctx)?;
     if crate::held::holds_history(ctx)? {
-        let offer = ownership::Op::Offer {
+        let offer = ownership_contract::Op::Offer {
             to: CONVERSATIONS.into(),
         };
         crate::held::tell_ownership(ctx, &offer)?;
@@ -187,7 +182,7 @@ pub(crate) fn discuss(ctx: &ExecCtx) -> Result<(), Error> {
 pub(crate) fn retell(ctx: &ExecCtx, page: PageId) {
     send(
         ctx,
-        &conversations::Op::Retell {
+        &conversations_contract::Op::Retell {
             kind: PAGE.to_owned(),
             id: page.to_string(),
         },
@@ -197,7 +192,7 @@ pub(crate) fn retell(ctx: &ExecCtx, page: PageId) {
 pub(crate) fn follow(ctx: &ExecCtx, page: PageId, account: AccountNumber) {
     send(
         ctx,
-        &conversations::Op::Follow {
+        &conversations_contract::Op::Follow {
             resource: resource(page),
             account,
             following: true,
@@ -243,16 +238,16 @@ pub(crate) fn hearing(
     ctx: &QueryCtx,
     kind: &str,
     id: &str,
-) -> Result<Option<conversations::Hearing>, Error> {
+) -> Result<Option<conversations_contract::Hearing>, Error> {
     let Some(page) = page_of(kind, id) else {
         return Ok(None);
     };
     let Some(row) = PAGES.get(ctx, &page)? else {
         return Ok(None);
     };
-    Ok(Some(conversations::Hearing {
+    Ok(Some(conversations_contract::Hearing {
         owner: Some(row.by),
-        level: conversations::Level::All,
+        level: conversations_contract::Level::All,
     }))
 }
 
@@ -278,14 +273,14 @@ pub(crate) fn label(
     ctx: &QueryCtx,
     kind: &str,
     id: &str,
-) -> Result<Option<conversations::Label>, Error> {
+) -> Result<Option<conversations_contract::Label>, Error> {
     let Some(path) = link_path(kind, id) else {
         return Ok(None);
     };
     let Some(title) = crate::kept::link_label(ctx, &path)? else {
         return Ok(None);
     };
-    Ok(Some(conversations::Label { title, path }))
+    Ok(Some(conversations_contract::Label { title, path }))
 }
 
 fn link_path(kind: &str, id: &str) -> Option<Vec<String>> {
@@ -308,7 +303,7 @@ pub(crate) fn place_of(
     ctx: &QueryCtx,
     kind: &str,
     id: &str,
-) -> Result<Option<conversations::Address>, Error> {
+) -> Result<Option<conversations_contract::Address>, Error> {
     let Some(path) = link_path(kind, id) else {
         return Ok(None);
     };
@@ -319,7 +314,7 @@ pub(crate) fn place_of(
         return Ok(None);
     }
     if kind != BLOCK {
-        return Ok(Some(conversations::Address::of(resource(page))));
+        return Ok(Some(conversations_contract::Address::of(resource(page))));
     }
     let Ok(block) = path[1].parse::<crate::BlockId>() else {
         return Ok(None);
@@ -332,8 +327,8 @@ pub(crate) fn part_label(
     ctx: &QueryCtx,
     kind: &str,
     id: &str,
-    anchor: &[conversations::Part],
-) -> Result<Option<conversations::Label>, Error> {
+    anchor: &[conversations_contract::Part],
+) -> Result<Option<conversations_contract::Label>, Error> {
     let Some(page) = page_of(kind, id) else {
         return Ok(None);
     };
@@ -358,7 +353,7 @@ pub(crate) fn part_label(
         return Ok(None);
     };
     let first_line = row.text.lines().next().unwrap_or_default().to_owned();
-    Ok(Some(conversations::Label {
+    Ok(Some(conversations_contract::Label {
         title: first_line,
         path: vec![page.to_string(), block.to_string(), COMMENTS.to_owned()],
     }))

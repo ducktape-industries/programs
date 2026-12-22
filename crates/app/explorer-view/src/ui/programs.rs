@@ -9,7 +9,7 @@ use crate::Network;
 use crate::acting::{self, Asked, Edit, FormField, Path};
 use crate::decode::{self, bytes_preview};
 use crate::state::{Declared, Unlisted, blob_ref};
-use ::programs::{NOTICE, Pending};
+use ::programs_contract::{NOTICE, Pending};
 use view::design::Ladder;
 
 pub(super) fn programs(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement {
@@ -169,7 +169,7 @@ fn listed(
 }
 
 fn stamp(network: &Network, name: &str, theme: &Theme) -> Option<AnyElement> {
-    let source @ ::programs::Provenance::Commit(_) = network.source_of(name)? else {
+    let source @ ::programs_contract::Provenance::Commit(_) = network.source_of(name)? else {
         return None;
     };
     let built = mono(words::built_from(source)).text_color(theme.muted);
@@ -300,7 +300,9 @@ pub(super) fn program(
         .child(copy);
     let sizes = blob.map(|blob| words::code_size(blob, listed));
     let built = network.source_of(name).map(|source| match source {
-        ::programs::Provenance::Commit(_) => mono(words::built_from(source)).into_any_element(),
+        ::programs_contract::Provenance::Commit(_) => {
+            mono(words::built_from(source)).into_any_element()
+        }
         _ => muted(&words::built_from(source), theme),
     });
     let params = entry.map(|entry| {

@@ -3,7 +3,7 @@
 //! a read replaces it. Which page sits under which is the workspace's (`filed.rs`).
 use std::collections::BTreeSet;
 
-use pages::{Listed, PageId, Place};
+use pages_contract::{Listed, PageId, Place};
 use view::prelude::*;
 
 pub(crate) struct Held {
@@ -119,20 +119,20 @@ fn put(listed: &mut Vec<Listed>, asked: &[PageId], read: Vec<Listed>) -> bool {
 }
 
 pub(crate) async fn read(host: Host, place: Place, asked: Asked) -> Result<Vec<Listed>, Error> {
-    let page = |after| pages::PageRequest {
+    let page = |after| pages_contract::PageRequest {
         after,
-        ..pages::PageRequest::every()
+        ..pages_contract::PageRequest::every()
     };
     match asked {
         Asked::Whole => {
-            host.query_all(|after| pages::ask::Placed {
+            host.query_all(|after| pages_contract::ask::Placed {
                 place: place.clone(),
                 list: page(after),
             })
             .await
         }
         Asked::Pages(asked) => {
-            host.query_all(|after| pages::ask::PagesOf {
+            host.query_all(|after| pages_contract::ask::PagesOf {
                 place: place.clone(),
                 pages: asked.clone(),
                 list: page(after),

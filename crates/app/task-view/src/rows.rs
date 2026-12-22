@@ -1,11 +1,11 @@
-//! The task's steps as rows of its conversation (`conversations::frame::Row`), newest first: a row a
+//! The task's steps as rows of its conversation (`conversations_contract::frame::Row`), newest first: a row a
 //! step, checks on one commit of a linked change and a whole run of posts in one linked place each
 //! folded into one row under a key that stays, over every step held, and the task's own messages left out.
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
 
-use ::task::{Happened, Status, Step, What};
-use conversations::frame::{Piece, Row, Rows, Tone};
+use ::task_contract::{Happened, Status, Step, What};
+use conversations_contract::frame::{Piece, Row, Rows, Tone};
 
 use crate::read::status_word;
 use crate::told::{Told, lines};

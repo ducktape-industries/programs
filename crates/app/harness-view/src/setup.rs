@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
 
-use harness::{AgentSetup, BlobId, Config, Configured, ServerTool, Thinking};
+use harness_contract::{AgentSetup, BlobId, Config, Configured, ServerTool, Thinking};
 
 use crate::create::{base_of, write_file};
 use crate::{Agents, read};
@@ -193,9 +193,10 @@ impl Agents {
                 let host = cx.host();
                 let writing = async move {
                     let file = read::file(&host, &path, at.map(BlobId::Sha256)).await?;
-                    let written = harness::config::with_front(&file, &config, &provider).map_err(
-                        |malformed| format!("The file takes no new front matter: {malformed}."),
-                    )?;
+                    let written = harness_contract::config::with_front(&file, &config, &provider)
+                        .map_err(|malformed| {
+                        format!("The file takes no new front matter: {malformed}.")
+                    })?;
                     write_file(&host, path, at, written.into_bytes(), message).await
                 };
                 let sent = async move { Ok::<_, Error>(writing.await) };

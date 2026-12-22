@@ -9,9 +9,9 @@ mod words;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use harness::AskableAgent;
-use quickchat::QuickchatRow;
+use harness_contract::AskableAgent;
 use quickchat_ask::{Asked, Asking};
+use quickchat_contract::QuickchatRow;
 use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::methods::{Change, HostRoute, HostShowing, HostTitle};
@@ -30,7 +30,9 @@ pub(crate) struct Shown {
 
 impl Shown {
     fn title(&self) -> &str {
-        self.named.as_deref().unwrap_or(quickchat::UNTITLED)
+        self.named
+            .as_deref()
+            .unwrap_or(quickchat_contract::UNTITLED)
     }
 }
 
@@ -137,10 +139,13 @@ impl View for Quickchats {
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
-        cx.follow_reads::<quickchat::Quickchat>(&[&mine()], |view, change, cx| match change {
-            Ok(change) => view.heard(change, cx),
-            Err(refused) => cx.log_refused("quickchat's changes", &refused),
-        })
+        cx.follow_reads::<quickchat_contract::Contract>(
+            &[&mine()],
+            |view, change, cx| match change {
+                Ok(change) => view.heard(change, cx),
+                Err(refused) => cx.log_refused("quickchat's changes", &refused),
+            },
+        )
         .detach();
         self.reread(cx);
         self.read_list(cx);
@@ -150,10 +155,10 @@ impl View for Quickchats {
 export_view!(Quickchats);
 
 /// The query whose tables hold every row this view and its notifier show.
-pub(crate) fn mine() -> quickchat::ask::Mine {
-    quickchat::ask::Mine {
+pub(crate) fn mine() -> quickchat_contract::ask::Mine {
+    quickchat_contract::ask::Mine {
         account: 0,
-        page: quickchat::PageRequest::every(),
+        page: quickchat_contract::PageRequest::every(),
     }
 }
 
@@ -189,8 +194,10 @@ impl Quickchats {
         let page = move |after| {
             let host = host.clone();
             async move {
-                let page = quickchat::PageRequest { after, limit: None };
-                let mine = host.query(quickchat::ask::Mine { account, page }).await?;
+                let page = quickchat_contract::PageRequest { after, limit: None };
+                let mine = host
+                    .query(quickchat_contract::ask::Mine { account, page })
+                    .await?;
                 Ok((mine.items, mine.next))
             }
         };
@@ -222,8 +229,10 @@ impl Quickchats {
             let mut agents = Vec::new();
             let mut after = None;
             loop {
-                let page = harness::PageRequest { after, limit: None };
-                let read = host.query(harness::ask::Askable { account, page }).await?;
+                let page = harness_contract::PageRequest { after, limit: None };
+                let read = host
+                    .query(harness_contract::ask::Askable { account, page })
+                    .await?;
                 agents.extend(read.items);
                 match read.next {
                     Some(next) => after = Some(next),
@@ -249,7 +258,7 @@ impl Quickchats {
             }
             return self.reread(cx);
         };
-        let written = quickchat::view::written(&change.keys, self.account);
+        let written = quickchat_contract::view::written(&change.keys, self.account);
         if self
             .opened
             .is_some_and(|opened| written.rows.contains(&opened))
@@ -274,7 +283,9 @@ impl Quickchats {
         let read = async move {
             let mut rows = Vec::new();
             for quickchat in due {
-                let row = host.query(quickchat::ask::Quickchat { quickchat }).await;
+                let row = host
+                    .query(quickchat_contract::ask::Quickchat { quickchat })
+                    .await;
                 rows.push((quickchat, row));
             }
             Ok::<_, Error>(rows)
@@ -442,8 +453,8 @@ impl Quickchats {
         if unchanged {
             return self.stop_renaming(cx);
         }
-        let op = quickchat::Op::Retitle { quickchat, title };
-        let submit = cx.host().ask::<Submit<quickchat::Quickchat>>(op);
+        let op = quickchat_contract::Op::Retitle { quickchat, title };
+        let submit = cx.host().ask::<Submit<quickchat_contract::Contract>>(op);
         self.submitting = Some(cx.land(submit, |view, answer, cx| {
             view.submitting = None;
             match design::failure(&answer) {
@@ -460,13 +471,13 @@ impl Quickchats {
 
     fn talk_link(&self) -> Option<String> {
         let chain = self.chain.as_ref()?;
-        let at = conversations::Address {
-            resource: quickchat::resource(quickchat::PROGRAM, self.opened?),
+        let at = conversations_contract::Address {
+            resource: quickchat_contract::resource(quickchat_contract::PROGRAM, self.opened?),
             anchor: Vec::new(),
         };
-        let path = conversations::link::path(&at, None);
+        let path = conversations_contract::link::path(&at, None);
         let path: Vec<&str> = path.iter().map(String::as_str).collect();
-        ducklink::mint(chain, conversations::PROGRAM, &path)
+        ducklink::mint(chain, conversations_contract::PROGRAM, &path)
     }
 
     fn settle(&mut self, cx: &mut Context<Self>) {
@@ -497,7 +508,9 @@ impl Quickchats {
         }
         let asking_already = self.naming.is_some();
         if !asking_already {
-            let read = cx.host().query(identity::ask::Profile { number: agent });
+            let read = cx
+                .host()
+                .query(identity_contract::ask::Profile { number: agent });
             self.naming = Some(cx.land(read, move |view, profile, cx| {
                 view.naming = None;
                 let name = profile.ok().flatten().map(|profile| profile.name);
@@ -515,7 +528,9 @@ async fn read_quickchat(host: Host, opened: Option<u64>) -> Result<Option<Shown>
     let Some(quickchat) = opened else {
         return Ok(None);
     };
-    let row = host.query(quickchat::ask::Quickchat { quickchat }).await?;
+    let row = host
+        .query(quickchat_contract::ask::Quickchat { quickchat })
+        .await?;
     Ok(row.map(|row| Shown {
         id: row.id,
         agent: row.agent,

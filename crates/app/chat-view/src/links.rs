@@ -8,24 +8,26 @@ pub fn channel_link(chain: &str, channel: &str, seq: Option<u64>) -> Option<Stri
     let seq = seq.map(|seq| seq.to_string());
     let mut tail = vec![channel];
     tail.extend(seq.as_deref());
-    ducklink::mint(chain, ::chat::PROGRAM, &tail)
+    ducklink::mint(chain, ::chat_contract::PROGRAM, &tail)
 }
 
 pub fn route_target(route: &str) -> Option<(String, u64)> {
     let path: Vec<&str> = route.split('/').collect();
-    if let Some((at, seq)) = conversations::link::of_chat(conversations::link::CHAT_AT, &path) {
+    if let Some((at, seq)) =
+        conversations_contract::link::of_chat(conversations_contract::link::CHAT_AT, &path)
+    {
         return Some((crate::place::of_root_key(&at.root_key()), seq));
     }
-    let taken = view::wire::manifest::Taken::of_taken(route, ::chat::ROOM)?;
+    let taken = view::wire::manifest::Taken::of_taken(route, ::chat_contract::ROOM)?;
     let seq = taken.seq.unwrap_or(0);
     if taken.anchor.is_empty() {
         return Some((taken.id, seq));
     }
     let anchor = (taken.anchor.iter())
-        .map(|(kind, id)| conversations::Part::new(kind, id))
+        .map(|(kind, id)| conversations_contract::Part::new(kind, id))
         .collect();
-    let at = conversations::Address::at(::chat::room(&taken.id), anchor);
-    Some((::chat::place(&at), seq))
+    let at = conversations_contract::Address::at(::chat_contract::room(&taken.id), anchor);
+    Some((::chat_contract::place(&at), seq))
 }
 
 /// A route the host handed: the place it opens, the seq it lands on, and whether a frame embeds it.
@@ -37,7 +39,8 @@ pub struct Opened {
 
 pub fn opened(route: &str) -> Option<Opened> {
     let path: Vec<&str> = route.split('/').collect();
-    let embedded = conversations::link::of_chat(conversations::link::CHAT_EMBEDDED, &path);
+    let embedded =
+        conversations_contract::link::of_chat(conversations_contract::link::CHAT_EMBEDDED, &path);
     if let Some((at, seq)) = embedded {
         let place = crate::place::of_root_key(&at.root_key());
         return Some(Opened {
@@ -59,7 +62,7 @@ pub fn opened(route: &str) -> Option<Opened> {
 /// None when no link can be minted (no chain yet).
 pub fn pressed_link(link: String, chain: &str) -> Option<String> {
     match link.parse::<u64>() {
-        Ok(account) => ducklink::mint(chain, identity::PROGRAM, &[&account.to_string()]),
+        Ok(account) => ducklink::mint(chain, identity_contract::PROGRAM, &[&account.to_string()]),
         Err(_) => Some(link),
     }
 }

@@ -1,12 +1,12 @@
 //! The validators program's interface: its members and queries, its ops and votes.
 pub mod protocol;
-use protocol::{Adoption, Core, Import, Start, Upgrade};
 pub mod tools;
+
 pub use abi::carrier::valset::{Grant, INVITE_NAMESPACE, Invite, registered_halo};
 pub use abi::kernel::validators::{Genesis, MAX_MEMBERS, Member, QueryPolicy};
-pub use store::{PageRequest, PageResponse};
-
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use protocol::{Adoption, Core, Import, Start, Upgrade};
+pub use store::{PageRequest, PageResponse};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Op {
@@ -203,6 +203,7 @@ pub struct Contract;
 
 impl program::Interface for Contract {
     const NAME: &'static str = PROGRAM;
+    type Op = Op;
     type Query = Query;
     type Reply = Reply;
 }
@@ -223,4 +224,12 @@ mod tests {
         assert!(spoken(&vec!["a".to_owned(); MAX_SPOKEN]).is_ok());
         assert!(spoken(&vec!["a".to_owned(); MAX_SPOKEN + 1]).is_err());
     }
+}
+
+#[test]
+fn op_variants_only_append() {
+    assert_eq!(
+        describe::variants::<Op>(),
+        ["Enroll", "Leave", "Vote", "SetHalo", "ClearHalo", "Declare"]
+    );
 }

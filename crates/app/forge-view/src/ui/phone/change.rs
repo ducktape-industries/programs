@@ -23,7 +23,7 @@ use crate::select::{ChangeEvent, Standings};
 use crate::state::{ChangeTab, Sheet, change_key, verdict_label};
 use crate::words::{self, path_text};
 use ::markdown::phone as document;
-use forge::{
+use forge_contract::{
     Change, ChangeState, CheckState, Content, FileDiff, Principal, Reply, Review, Verdict,
 };
 use view::design::short_hex;
@@ -569,7 +569,7 @@ fn replies(
 
 fn reply_line(
     forge: &Forge,
-    row: &conversations::MsgRow,
+    row: &conversations_contract::MsgRow,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
     theme: &Theme,
@@ -1103,11 +1103,11 @@ fn line_comments(
 fn link_copied(forge: &Forge, n: u64, ladder: &Ladder, theme: &Theme) -> Option<AnyElement> {
     let repo = forge.repo_name();
     let number = n.to_string();
-    let segments: Vec<&str> = forge::repo_segments(&repo)
+    let segments: Vec<&str> = forge_contract::repo_segments(&repo)
         .into_iter()
         .chain([number.as_str()])
         .collect();
-    let link = forge.link(forge::PROGRAM, &segments)?;
+    let link = forge.link(forge_contract::PROGRAM, &segments)?;
     (forge.copied.as_ref() == Some(&link)).then(|| {
         parts::notice(
             id("forge-change-link-copied"),
@@ -1163,11 +1163,11 @@ fn actions(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
     // nothing to copy while no chain is known: the row waits for one
     let repo = forge.repo_name();
     let number = change.n.to_string();
-    let segments: Vec<&str> = forge::repo_segments(&repo)
+    let segments: Vec<&str> = forge_contract::repo_segments(&repo)
         .into_iter()
         .chain([number.as_str()])
         .collect();
-    let copy = forge.link(forge::PROGRAM, &segments).map(|link| {
+    let copy = forge.link(forge_contract::PROGRAM, &segments).map(|link| {
         let copy = cx.listener(move |forge, _: &ClickEvent, _, cx| {
             cx.host()
                 .notify::<view::methods::ClipboardWrite>(link.clone());

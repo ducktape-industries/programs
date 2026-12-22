@@ -3,7 +3,7 @@
 //! answering the ring, and withdrawn once speech says the ring ended.
 use std::collections::{BTreeMap, BTreeSet};
 
-use speech::{Listed, Speech};
+use speech_contract::{Contract as Speech, Listed};
 use view::methods::{
     HostSession, NoticeKind, Notification, NotifyPost, NotifySeen, RecipientList, Session, refusal,
 };
@@ -59,9 +59,9 @@ impl Notifier for VoiceNotices {
             Err(refused) => log_refused(cx, "the recipients", &refused),
         })
         .detach();
-        let ringing = speech::ask::Ringing {
+        let ringing = speech_contract::ask::Ringing {
             account: 0,
-            page: speech::PageRequest::first(RINGS_PAGE),
+            page: speech_contract::PageRequest::first(RINGS_PAGE),
         };
         cx.follow_reads::<Speech>(&[&ringing], |notices, change, cx| match change {
             Ok(change) => {
@@ -91,7 +91,11 @@ pub fn tag(ring: &str) -> String {
 }
 
 pub fn notice(listed: &Listed, chain: &str) -> Notification {
-    let link = ducklink::mint(chain, speech::PROGRAM, &[&listed.ring.room, &listed.id]);
+    let link = ducklink::mint(
+        chain,
+        speech_contract::PROGRAM,
+        &[&listed.ring.room, &listed.id],
+    );
     Notification {
         title: format!("Account {} is calling", listed.ring.by),
         body: listed.ring.reason.clone(),
@@ -140,9 +144,9 @@ impl Reader {
         let Some(account) = self.session.account else {
             return false;
         };
-        let asked = speech::ask::Ringing {
+        let asked = speech_contract::ask::Ringing {
             account,
-            page: speech::PageRequest::first(RINGS_PAGE),
+            page: speech_contract::PageRequest::first(RINGS_PAGE),
         };
         change.is_none_or(|change| change.touches::<Speech, _>(&asked))
     }
@@ -155,9 +159,9 @@ impl Reader {
         let reading = async move {
             let mut rings = Vec::new();
             let mut height = None;
-            let mut page = speech::PageRequest::first(RINGS_PAGE);
+            let mut page = speech_contract::PageRequest::first(RINGS_PAGE);
             loop {
-                let asked = speech::ask::Ringing {
+                let asked = speech_contract::ask::Ringing {
                     account,
                     page: page.clone(),
                 };

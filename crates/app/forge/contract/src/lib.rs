@@ -2,16 +2,22 @@
 //! follows, the forge_* tools' arguments, and how a git object is named among the network's blobs.
 mod ci_contract;
 mod contract;
+mod conversation;
 mod examples;
+mod links;
 mod objects;
 mod read_contract;
 mod review_contract;
 pub mod tables;
+mod told;
 pub mod tool;
 
 pub use ci_contract::*;
 pub use contract::*;
+pub use conversation::{NOTICE, change_conversation, change_id, change_named};
+pub use links::{change_link, change_path, line_range};
 pub use objects::{blob_id_of, hash_kind_of, hash_of, oid_of};
+pub use told::REVIEW;
 
 pub const PROGRAM: &str = "ducktape-industries/forge";
 
@@ -28,6 +34,7 @@ pub struct Contract;
 
 impl ::program::Interface for Contract {
     const NAME: &'static str = PROGRAM;
+    type Op = Op;
     type Query = Query;
     type Reply = Reply;
 }

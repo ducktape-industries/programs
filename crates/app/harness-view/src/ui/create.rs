@@ -14,7 +14,7 @@ use crate::create::{
     Answers, CREATE_INTRO, Changers, Draft, EDIT_INTRO, PROVIDER_PICK_HINT, VENDOR_HINT,
     proposed_path,
 };
-use harness::Thinking;
+use harness_contract::Thinking;
 
 pub(super) fn render(
     view: &Agents,

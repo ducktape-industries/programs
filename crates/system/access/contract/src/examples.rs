@@ -7,7 +7,7 @@ use crate::{Op, PageRequest, Query, Reader};
 const PATH: &str = "/home/tech/notes";
 
 fn files() -> String {
-    "files".into()
+    "ducktape-industries/files".into()
 }
 
 pub(crate) fn set() -> Op {
@@ -71,7 +71,7 @@ pub(crate) fn index() -> Op {
 
 pub(crate) fn set_readers() -> Op {
     Op::SetReaders {
-        program: "actions-pods".into(),
+        program: "ducktape-industries/files".into(),
         policy: Some(152),
     }
 }
@@ -93,7 +93,7 @@ pub(crate) fn readers() -> Query {
 
 pub(crate) fn judge() -> Query {
     Query::Judge {
-        program: "harness".into(),
+        program: "ducktape-industries/harness".into(),
         actor: vec![Party::Account(17)],
         needs: vec![Need::write("threads/4871".to_owned())],
     }

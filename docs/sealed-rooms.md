@@ -46,7 +46,7 @@ company folders, which also seats a `Node`-kind device).
 `PublishKeyPackages { key_packages, last_resort }` publishes one-time KeyPackages, and a
 last-resort one that replaces the device's last, for the device whose key signs the frame. Each
 is of cipher suite 1, its leaf signs with the device's chat MLS key, and its basic credential is
-`chat::credential(chain id, account)`. An add takes a one-time one up; it takes the last-resort
+`chat_contract::credential(chain id, account)`. An add takes a one-time one up; it takes the last-resort
 one only once none is left. KeyPackages are kept under the MLS key they were made for, and
 `KeyPackages { devices }` answers, for each device, one under its current key, so a device that
 replaces its entry is never added with a stale one. chat-view (through mls-view) keeps 8 one-time ones and a last-resort one, and
@@ -54,7 +54,7 @@ publishes 8 more when chat offers it only its last resort.
 
 ## The group
 
-`Group { channel_id }` answers the room's group: `group_id = chat::group_id(chain id, channel)`,
+`Group { channel_id }` answers the room's group: `group_id = chat_contract::group_id(chain id, channel)`,
 its epoch, its leaves (device key, account, MLS key, and `added`, the epoch whose commit added
 the leaf, whose Welcome it joins by), whether it is Behind, and the accounts seated since its last
 commit.

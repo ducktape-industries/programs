@@ -5,7 +5,7 @@ use ::program::{
     Error, ExecCtx, MessageId, Outcome, Principal, QueryCtx, Reply, code, corrupt, invalid,
     not_found, unauthorized, unexpected_reply, wrong_state,
 };
-use forge::{CheckState, Content, EntryKind, Watched};
+use forge_contract::{CheckState, Content, EntryKind, Watched};
 use store::Item;
 
 use crate::state::{
@@ -33,7 +33,7 @@ const RUN_OUTPUT_LINE: &[u8] = b"r";
 const LANE_OUTPUT_LINE: &[u8] = b"o";
 
 pub(crate) fn retire(ctx: &ExecCtx, from: u64) -> Result<(), Error> {
-    programs::by_the_vote_or_the_names_holder(ctx, "retires actions")?;
+    programs_contract::by_the_vote_or_the_names_holder(ctx, "retires actions")?;
     RETIRED_FROM.put(ctx, &from);
     Ok(())
 }
@@ -53,7 +53,7 @@ fn refused_once_retired(ctx: &ExecCtx, instead: &str) -> Result<(), Error> {
 }
 
 pub(crate) fn watched(ctx: &ExecCtx, event: Watched) -> Result<(), Error> {
-    ctx.sent_by(forge::PROGRAM)?;
+    ctx.sent_by(forge_contract::PROGRAM)?;
     if retired(ctx)? {
         return Ok(());
     }
@@ -167,14 +167,14 @@ fn report_commit_status(ctx: &ExecCtx, check: &CheckRow) {
         State::Failed => CheckState::Failed,
         State::Errored | State::Superseded | State::Skipped => CheckState::Errored,
     };
-    let op = forge::Op::Status {
+    let op = forge_contract::Op::Status {
         repo: check.repo.clone(),
         commit: check.commit.clone(),
         context: format!("{}#{}", check.workflow, check.job.id),
         state,
         url: check.log.clone(),
     };
-    ctx.emit(forge::PROGRAM, &op, Reply::Wanted);
+    ctx.emit(forge_contract::PROGRAM, &op, Reply::Wanted);
 }
 
 fn started<'a>(repo: &'a str, commit: &'a str, event: Event, by: Option<Principal>) -> Started<'a> {
@@ -261,7 +261,7 @@ fn workflow_files(ctx: &QueryCtx, repo: &str, commit: &str) -> Result<Files, Err
     let mut files = Vec::new();
     let mut after = None;
     loop {
-        let asked = forge::Query::Tree {
+        let asked = forge_contract::Query::Tree {
             repo: repo.to_owned(),
             at: commit.to_owned(),
             path: WORKFLOWS.as_bytes().to_vec(),
@@ -270,9 +270,11 @@ fn workflow_files(ctx: &QueryCtx, repo: &str, commit: &str) -> Result<Files, Err
                 ..PageRequest::every()
             },
         };
-        let page = match ctx.query::<forge::Query, forge::Reply>(forge::PROGRAM, &asked) {
-            Ok(forge::Reply::Tree { page, .. }) => page,
-            Ok(other) => return Err(unexpected_reply(forge::PROGRAM, "Tree", &other)),
+        let page = match ctx
+            .query::<forge_contract::Query, forge_contract::Reply>(forge_contract::PROGRAM, &asked)
+        {
+            Ok(forge_contract::Reply::Tree { page, .. }) => page,
+            Ok(other) => return Err(unexpected_reply(forge_contract::PROGRAM, "Tree", &other)),
             Err(refused) if refused.code == code::NOT_FOUND => return Ok(files),
             Err(refused) => return Err(refused),
         };
@@ -292,14 +294,16 @@ fn workflow_files(ctx: &QueryCtx, repo: &str, commit: &str) -> Result<Files, Err
 }
 
 fn text_of(ctx: &QueryCtx, repo: &str, oid: &str) -> Result<Result<String, String>, Error> {
-    let asked = forge::Query::Blob {
+    let asked = forge_contract::Query::Blob {
         repo: repo.to_owned(),
         oid: oid.to_owned(),
         range: None,
     };
-    let blob = match ctx.query::<forge::Query, forge::Reply>(forge::PROGRAM, &asked)? {
-        forge::Reply::Blob { blob, .. } => blob,
-        other => return Err(unexpected_reply(forge::PROGRAM, "Blob", &other)),
+    let blob = match ctx
+        .query::<forge_contract::Query, forge_contract::Reply>(forge_contract::PROGRAM, &asked)?
+    {
+        forge_contract::Reply::Blob { blob, .. } => blob,
+        other => return Err(unexpected_reply(forge_contract::PROGRAM, "Blob", &other)),
     };
     Ok(match blob.content {
         Content::Text => String::from_utf8(blob.bytes).map_err(|_| "it is not UTF-8".to_owned()),
@@ -359,14 +363,14 @@ fn record(
 ) -> Result<RunRow, Error> {
     let run = stored(ctx, started, workflow, named, error)?;
     if let Some(error) = &run.error {
-        let op = forge::Op::Status {
+        let op = forge_contract::Op::Status {
             repo: run.repo.clone(),
             commit: run.commit.clone(),
             context: run.workflow.clone(),
             state: CheckState::Errored,
             url: None,
         };
-        ctx.emit(forge::PROGRAM, &op, Reply::Wanted);
+        ctx.emit(forge_contract::PROGRAM, &op, Reply::Wanted);
         notify_errored_run(ctx, &run, error);
     }
     Ok(run)
@@ -868,22 +872,22 @@ fn tell_red(ctx: &ExecCtx, run: &RunRow, red: Red) {
         Some(Principal::Account(account)) => vec![*account],
         _ => Vec::new(),
     };
-    let post = conversations::Op::Notify {
-        at: conversations::Address::of(chat::room(channel)),
+    let post = conversations_contract::Op::Notify {
+        at: conversations_contract::Address::of(chat_contract::room(channel)),
         message_id: red.message_id,
-        notice: conversations::Notice {
+        notice: conversations_contract::Notice {
             kind: "check".into(),
             group: red.group,
             subject: format!("{workflow} on {} {place}", run.repo),
             link: red.log.and_then(log_link),
-            status: conversations::message::Status::Failed,
+            status: conversations_contract::message::Status::Failed,
             detail,
             concerns,
         },
         by: None,
         text: None,
     };
-    ctx.emit(conversations::PROGRAM, &post, Reply::Wanted);
+    ctx.emit(conversations_contract::PROGRAM, &post, Reply::Wanted);
 }
 
 fn log_link(log: &str) -> Option<String> {

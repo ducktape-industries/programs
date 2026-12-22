@@ -8,10 +8,10 @@ use std::path::{Path, PathBuf};
 use crate::{Account, Card, Category, Control, Kind, Life, Standing, view};
 
 const READS: [&str; 4] = [
-    "identity::ask::List {",
-    "identity::ask::Managed {",
+    "identity_contract::ask::List {",
+    "identity_contract::ask::Managed {",
     "ask::Accounts {",
-    "harness::ask::Cards {",
+    "harness_contract::ask::Cards {",
 ];
 
 const FILTERS: [&str; 4] = [
@@ -24,7 +24,7 @@ const FILTERS: [&str; 4] = [
 const LOOKUPS: [(&str, &str); 7] = [
     (
         "app/chat-view/src/notifier.rs",
-        "follows the list; conversations::view::Accounts holds it and names it by Names::from_accounts",
+        "follows the list; conversations_contract::view::Accounts holds it and names it by Names::from_accounts",
     ),
     (
         "app/files-view/src/queries.rs",
@@ -44,7 +44,7 @@ const LOOKUPS: [(&str, &str); 7] = [
     ),
     (
         "app/forge-view/src/sync.rs",
-        "follows the list; its names are conversations::view::roster's",
+        "follows the list; its names are conversations_contract::view::roster's",
     ),
     (
         "app/town-view/src/village_data.rs",
@@ -70,10 +70,10 @@ fn only_a_revoked_program_account_goes_unlisted() {
     assert!(!view::listed(&program(Standing::Revoked)));
     assert!(!view::standing_listed(Standing::Revoked));
     assert_eq!(
-        view::named("scout", &program(Standing::Revoked)),
+        design::named("scout", &program(Standing::Revoked)),
         "scout (revoked)"
     );
-    assert_eq!(view::named("ada", &Kind::User), "ada");
+    assert_eq!(design::named("ada", &Kind::User), "ada");
 }
 
 fn account(control: Control) -> Account {
@@ -173,7 +173,7 @@ fn every_view_reading_a_list_of_accounts_filters_it() {
     }
     assert!(
         unfiltered.is_empty(),
-        "these read a list of accounts and never call identity::view::listed: {unfiltered:?}"
+        "these read a list of accounts and never call identity_contract::view::listed: {unfiltered:?}"
     );
     let stale: Vec<_> = LOOKUPS
         .iter()

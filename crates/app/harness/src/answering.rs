@@ -2,7 +2,7 @@
 //! binds and let go as it lets go. The turn reads them for a person's untagged word. A forge change
 //! that names the agent its reviewer is where it hears, never a place it answers.
 use ::program::{Error, ExecCtx, Principal, QueryCtx, unexpected_reply};
-use conversations::Resource;
+use conversations_contract::Resource;
 use identity_contract::{AccountNumber, Standing};
 use store::{Map, PageRequest};
 
@@ -88,19 +88,19 @@ fn in_the_order_they_said_so(
 
 fn reviews(ctx: &QueryCtx, agent: AccountNumber, place: &Place) -> Result<bool, Error> {
     let resource = place.resource();
-    let in_forge = ctx.same_program(&resource.program, forge::PROGRAM)?;
-    let change = forge::change_named(&resource.kind, &resource.id);
+    let in_forge = ctx.same_program(&resource.program, forge_contract::PROGRAM)?;
+    let change = forge_contract::change_named(&resource.kind, &resource.id);
     let Some((repo, n)) = change.filter(|_| in_forge) else {
         return Ok(false);
     };
-    let asked = forge::Query::Change {
+    let asked = forge_contract::Query::Change {
         repo: repo.to_owned(),
         n,
         page: PageRequest::default(),
     };
-    let change = match ctx.query(forge::PROGRAM, &asked)? {
-        forge::Reply::Change { change, .. } => change,
-        other => return Err(unexpected_reply(forge::PROGRAM, "Change", &other)),
+    let change = match ctx.query(forge_contract::PROGRAM, &asked)? {
+        forge_contract::Reply::Change { change, .. } => change,
+        other => return Err(unexpected_reply(forge_contract::PROGRAM, "Change", &other)),
     };
     Ok(change.reviewers.contains(&Principal::Account(agent)))
 }

@@ -1,5 +1,5 @@
 use super::*;
-use approvals::{Answer as Decision, Answered, Approval, State, Target};
+use approvals_contract::{Answer as Decision, Answered, Approval, State, Target};
 use halo_contract::{self as halo, Capability};
 
 const SIGNER: u64 = 12;
@@ -58,13 +58,13 @@ impl Program for Permissions {
 
 struct Requests;
 impl Program for Requests {
-    const NAME: &'static str = approvals::PROGRAM;
+    const NAME: &'static str = approvals_contract::PROGRAM;
     type Op = ();
-    type Query = approvals::Query;
-    type Reply = approvals::Reply;
+    type Query = approvals_contract::Query;
+    type Reply = approvals_contract::Reply;
 
     fn query(_: &QueryCtx, query: Self::Query) -> Result<Self::Reply, Error> {
-        let approvals::Query::Approval { n } = query else {
+        let approvals_contract::Query::Approval { n } = query else {
             panic!()
         };
         let vote = halo::Op::Grants {
@@ -80,7 +80,7 @@ impl Program for Requests {
                 Answered::Ran
             },
         };
-        Ok(approvals::Reply::Approval(Some(Approval {
+        Ok(approvals_contract::Reply::Approval(Some(Approval {
             n,
             asker: if n == 3 { SIGNER } else { ALICE },
             target: Target::Vote {
@@ -106,7 +106,7 @@ fn permit(chain: &MockChain, enabled: bool) {
 fn offer() -> MockChain {
     let mut chain = seated(roles());
     chain.seat::<Permissions>(halo::PROGRAM);
-    chain.seat::<Requests>(approvals::PROGRAM);
+    chain.seat::<Requests>(approvals_contract::PROGRAM);
     chain.at(0, GENESIS);
     let anchor = Anchor {
         network: THERE,

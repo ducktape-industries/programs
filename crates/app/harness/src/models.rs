@@ -32,7 +32,7 @@ pub(crate) async fn list(ctx: &Ctx, provider: String) -> Result<(), Error> {
 }
 
 async fn asked(ctx: &Ctx, provider: &str) -> Result<Vec<Offered>, String> {
-    let request = model::Op::Request {
+    let request = model_contract::Op::Request {
         provider: provider.to_owned(),
         prefer: None,
         head: http::Head {
@@ -41,10 +41,12 @@ async fn asked(ctx: &Ctx, provider: &str) -> Result<Vec<Offered>, String> {
             headers: Vec::new(),
         },
         body: Vec::new(),
-        delivery: model::Delivery::Whole,
+        delivery: model_contract::Delivery::Whole,
         wait: None,
     };
-    let answer = ctx.call_raw(model::PROGRAM, abi::encode(&request)).await;
+    let answer = ctx
+        .call_raw(model_contract::PROGRAM, abi::encode(&request))
+        .await;
     let answer = answer.map_err(|error| error.to_string())?;
     let response: http::Response = abi::decode(&answer).map_err(|error| error.to_string())?;
     if response.status != 200 {

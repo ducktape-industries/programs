@@ -13,7 +13,7 @@ const ENVELOPE: &[u8] = b"files sealed 1";
 const VERSION: u8 = 1;
 pub const NONCE: usize = 24;
 const TAG: u64 = 16;
-pub const SEGMENT: u64 = files::CHUNK_SIZE - TAG;
+pub const SEGMENT: u64 = files_contract::CHUNK_SIZE - TAG;
 
 pub type Secret = [u8; 32];
 
@@ -183,7 +183,7 @@ pub fn sealed_size(size: u64) -> u64 {
 }
 
 pub fn plain_size(sealed: u64) -> Option<u64> {
-    let chunks = sealed.div_ceil(files::CHUNK_SIZE);
+    let chunks = sealed.div_ceil(files_contract::CHUNK_SIZE);
     sealed.checked_sub(chunks * TAG)
 }
 

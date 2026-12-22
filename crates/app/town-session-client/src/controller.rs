@@ -9,7 +9,7 @@ use crate::{
     receipts::{self, Receipts, Token},
 };
 use std::collections::BTreeMap;
-use town::{Intent, Pose, wire};
+use town_contract::{Intent, Pose, wire};
 use view_wire::methods::{Queued, SessionItem};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,7 +22,7 @@ pub enum Error {
     NotJoined,
     NotActivated,
     Rejected(String),
-    Refused(town::replay::Error),
+    Refused(town_contract::replay::Error),
 }
 impl From<crate::Error> for Error {
     fn from(e: crate::Error) -> Self {
@@ -284,7 +284,7 @@ impl Controller {
     fn execution_result(&self, resolved: &receipts::Resolved) -> Result<(), Error> {
         // A known higher accepted seq makes this lower input impossible now;
         // it is superseded, NOT claimed executed. Rendering follows authority.
-        if resolved.result == Err(town::replay::Error::StaleSequence)
+        if resolved.result == Err(town_contract::replay::Error::StaleSequence)
             && resolved.request.receipt.as_ref().is_some_and(|r| {
                 self.mirror
                     .watermark(self.account, &r.key)

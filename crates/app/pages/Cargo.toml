@@ -5,29 +5,27 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+pages-contract = { path = "contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
 # each account a note or a version mentions is told through the notifications role
 notifications-contract = { path = "../attribution/contract" }
-# a page's comments are its conversation: pages registers, answers its hooks and hands its notes
-conversations = { path = "../conversations" }
-# the records of the keys conversations takes over as the notes move (ownership Offer)
-ownership = { path = "../../system/ownership" }
+conversations-contract = { path = "../conversations/contract" }
+ownership-contract = { path = "../../system/ownership/contract" }
 describe = { path = "../../sdk/describe" }
-# the program filling the hierarchy role hears each page made and removed
-hierarchy = { path = "../hierarchy" }
+hierarchy-contract = { path = "../hierarchy/contract" }
 # the link an edit entry gives the run it opens (`pages/<page>/run/<n>`)
 ducklink = { path = "../../sdk/ducklink" }
 # the name a markdown mention shows: the mentioned account's card
 identity-contract = { path = "../../system/identity/contract" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
-# a block shape's hash, the same in the program and in the view
-sha2 = { workspace = true }
 # how a page's text and a search's terms are cut into words, as chat's search cuts them
 words = { path = "../../lib/words" }
 
 [dev-dependencies]
+conversations = { path = "../conversations" }
+hierarchy = { path = "../hierarchy" }
 # the program the tests seat at the notifications role
 attribution = { path = "../attribution" }
 # `conformance::labels`: link_previews read as a view reads it

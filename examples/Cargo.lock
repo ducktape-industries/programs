@@ -1122,9 +1122,17 @@ dependencies = [
 name = "tally"
 version = "0.1.0"
 dependencies = [
- "borsh",
  "borsh-json",
  "describe",
+ "program",
+ "tally-contract",
+]
+
+[[package]]
+name = "tally-contract"
+version = "0.1.0"
+dependencies = [
+ "borsh",
  "program",
  "store",
 ]
@@ -1150,7 +1158,7 @@ name = "tally-view"
 version = "0.1.0"
 dependencies = [
  "serde",
- "tally",
+ "tally-contract",
  "view",
 ]
 

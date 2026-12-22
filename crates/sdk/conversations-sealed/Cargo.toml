@@ -9,15 +9,17 @@ publish = false
 # group, the account's device group and the archive its devices keep of each epoch they enter, for
 # any client that signs (chat-view is one).
 [dependencies]
-conversations = { path = "../../app/conversations" }
+conversations-contract = { path = "../../app/conversations/contract" }
 error = { path = "../error" }
 futures.workspace = true
-identity = { path = "../../system/identity" }
+identity-contract = { path = "../../system/identity/contract" }
 mls-keys = { path = "../mls-keys" }
 mls-member = { path = "../../lib/mls-member" }
 mls-view = { path = "../mls-view" }
 
 [dev-dependencies]
+conversations = { path = "../../app/conversations" }
+identity = { path = "../../system/identity" }
 # two people's devices over the real identity, conversations and chat on one `MockChain`
 abi.workspace = true
 borsh.workspace = true

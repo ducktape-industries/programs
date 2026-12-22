@@ -6,8 +6,8 @@ mod schema;
 
 use std::collections::BTreeMap;
 
-use chat::Principal;
-use conversations::view::Names;
+use chat_contract::Principal;
+use conversations_contract::view::Names;
 use serde::Deserialize;
 use serde_json::Value;
 use view::{Hsla, Theme};

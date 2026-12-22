@@ -13,7 +13,7 @@
 //! yes for every op; nothing here asks again.
 use std::collections::BTreeMap;
 
-use files::{BlobId, Change, Content, Node, Ownership, Party};
+use files_contract::{BlobId, Change, Content, Node, Ownership, Party};
 use policy_view::link;
 use view::methods::{BlobBody, NewBlob, PutBlobs, Submitted};
 use view::prelude::*;
@@ -188,9 +188,9 @@ pub(crate) fn files_of(form: &Form) -> Vec<Vec<NewBlob>> {
         Write::NewFile { .. } | Write::Edit { .. } => {
             let text = form.text.text().into_bytes();
             let chunks = text
-                .chunks(files::CHUNK_SIZE as usize)
+                .chunks(files_contract::CHUNK_SIZE as usize)
                 .map(|chunk| NewBlob {
-                    kind: files::CHUNK.into(),
+                    kind: files_contract::CHUNK.into(),
                     body: BlobBody::Bytes(chunk.to_vec()),
                 });
             vec![chunks.collect()]
@@ -456,7 +456,7 @@ impl Files {
                 return;
             }
         };
-        let op = files::Op::Commit {
+        let op = files_contract::Op::Commit {
             base: form.base,
             message: message.clone(),
             changes: changes.clone(),
@@ -468,7 +468,7 @@ impl Files {
             list,
             read: Vec::new(),
         };
-        let ask = cx.host().ask::<Submit<files::Files>>(op);
+        let ask = cx.host().ask::<Submit<files_contract::Contract>>(op);
         cx.land(ask, move |view, answer, cx| view.landed(sent, answer, cx))
             .detach();
         cx.notify();
@@ -726,7 +726,7 @@ pub(crate) fn path_in(folder: &str, name: &str) -> Result<String, String> {
 }
 
 fn checked(path: &str) -> Result<(), String> {
-    files::paths::change_path(path)
+    files_contract::paths::change_path(path)
         .map(drop)
         .map_err(|refusal| refusal.message)
 }

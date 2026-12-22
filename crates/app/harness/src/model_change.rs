@@ -1,14 +1,15 @@
 //! A conversation changes its model only when the destination has answered on its existing history.
 use crate::agents::{Agent, thread};
+pub(crate) use harness_contract::CHANGES;
+
 use crate::state::{MODEL_KEPT, THREADS};
+
 use crate::{
     Body, Configured, Context, HarnessNotice, ModelChange, ModelChangeState, ModelKept, Op,
     ThreadRow,
 };
-use ::program::{Ctx, Error, ExecCtx, QueryCtx, wrong_state};
-use store::Map;
 
-pub(crate) const CHANGES: Map<u64, ModelChange> = Map::new("model-change/");
+use ::program::{Ctx, Error, ExecCtx, QueryCtx, wrong_state};
 
 pub(crate) fn read(ctx: &QueryCtx, id: u64) -> Result<Option<ModelChange>, Error> {
     CHANGES.get(ctx, &id)

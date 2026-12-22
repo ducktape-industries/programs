@@ -1,15 +1,16 @@
 //! The compute extension's ops: a node owner's offer of confined runs and how many its slot runs at
 //! once, a run compute hands to a node with room, and the beats and kept ends its placements send back.
 //! A run streams `alive` beats and `note` lines; an `ended` or `refused` event comes before its answer.
-use abi::BlobId;
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use identity_contract::AccountNumber;
-
-pub use abi::role::halo::http::Response;
-pub use halo_queue::{Call, DEFAULT_WAIT, Delivery, End, Event, Queued, Row};
-pub use store::{PageRequest, PageResponse};
-
+mod asks;
 mod examples;
+
+use abi::BlobId;
+pub use abi::role::halo::http::Response;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use halo_queue::{Call, DEFAULT_WAIT, Delivery, End, Event, Queued, Row, Terms};
+use identity_contract::AccountNumber;
+use store::Map;
+pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/compute";
 pub const PACKS: &str = "/shared/compute/packs";
@@ -163,4 +164,83 @@ pub enum Op {
     Fill { node: Vec<u8> } = 18,
     #[tool_op(description = "Anyone: compute names Lost to halo as the op it hears each node that stops running it by. compute's placed code sends it when it loads and halo names no such op for compute yet.", example = crate::examples::hear)]
     Hear = 19,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum State {
+    Queued(Queued),
+    Assigned { row: Row, stopping: bool },
+    Handed { call: Call, stopping: bool },
+}
+
+#[derive(
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    ::program::Ask,
+    ::program::Described,
+)]
+#[ask(Contract)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Query {
+    #[ask(Reply::Offer(Option<crate::Offer>))]
+    #[tool_query(description = "A node's offer, or null.", example = crate::asks::offer)]
+    Offer { node: Vec<u8> } = 0,
+    #[ask(Reply::Offers(PageResponse<(Vec<u8>, crate::Offer)>))]
+    #[tool_query(description = "Every node's offer by its key, a page at a time.", example = crate::asks::offers)]
+    Offers { page: PageRequest } = 1,
+    #[ask(Reply::Pending(PageResponse<Row>))]
+    #[tool_query(description = "The runs handed to a node, before compute held handed runs with no expiry, that it has not ended, a page at a time; Handed answers every run handed to it.", example = crate::asks::pending)]
+    Pending { node: Vec<u8>, page: PageRequest } = 3,
+    #[ask(Reply::Run(Option<State>))]
+    #[tool_query(description = "A run still open: queued, or handed to a node, with that node and whether it is stopping; null once it ended.", example = crate::asks::run)]
+    Run { id: u64 } = 4,
+    #[ask(Reply::Queued(PageResponse<crate::Queued>))]
+    #[tool_query(description = "The runs waiting for a node with room whose slot takes them, oldest first, a page at a time.", example = crate::asks::queued)]
+    Queued { page: PageRequest } = 5,
+    #[ask(Reply::Terms(crate::Terms))]
+    #[tool_query(description = "The terms the placement ACL or the vote rules on a node's compute slot: the labels a want names it by, whether it takes only a want naming one of them, and the accounts that may call it; none ruled reads as no labels, open to anyone.", example = crate::asks::terms)]
+    Terms { node: Vec<u8> } = 6,
+    #[ask(Reply::Handed(PageResponse<Call>))]
+    #[tool_query(description = "The runs handed to a node that it has not ended, a page at a time.", example = crate::asks::handed)]
+    Handed { node: Vec<u8>, page: PageRequest } = 8,
+    #[ask(Reply::AtOnce(u32))]
+    #[tool_query(description = "How many runs a node's compute slot runs at once: what its owner said with AtOnce, else 8.", example = crate::asks::at_once)]
+    AtOnce { node: Vec<u8> } = 10,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Reply {
+    Offer(Option<Offer>) = 0,
+    Offers(PageResponse<(Vec<u8>, Offer)>) = 1,
+    Pending(PageResponse<Row>) = 3,
+    Run(Option<State>) = 4,
+    Queued(PageResponse<Queued>) = 5,
+    Terms(Terms) = 6,
+    Handed(PageResponse<Call>) = 8,
+    AtOnce(u32) = 10,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct OwnersOffer {
+    pub owner: AccountNumber,
+    pub offer: Offer,
+}
+
+pub const OFFERS: Map<Vec<u8>, OwnersOffer> = Map::new("offers/");
+
+pub struct Contract;
+
+impl ::program::Interface for Contract {
+    const NAME: &'static str = PROGRAM;
+    type Op = Op;
+    type Query = Query;
+    type Reply = Reply;
 }

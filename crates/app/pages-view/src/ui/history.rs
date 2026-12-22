@@ -4,7 +4,7 @@ use view::design::{self, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful, Textarea};
 
-use pages::{Run, RunState, Version};
+use pages_contract::{Run, RunState, Version};
 
 use crate::history::{Line, difference, lines, version_lines};
 use crate::{Cx, Kit, Pages, words};

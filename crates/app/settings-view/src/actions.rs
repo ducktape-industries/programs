@@ -6,7 +6,7 @@ use view::prelude::*;
 use crate::queries::Found;
 use crate::state::{Answering, Choice, Form, Problem, Section, Sheet, TTL};
 use crate::{Settings, queries};
-use identity::{Identity, Ownership, Party};
+use identity_contract::{Contract as Identity, Ownership, Party};
 
 impl Settings {
     pub(crate) fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
@@ -136,7 +136,7 @@ impl Settings {
         self.create_account.problem = None;
         self.create_account.busy = true;
         cx.notify();
-        let op = identity::Op::Create {
+        let op = identity_contract::Op::Create {
             name,
             scheme: abi::Scheme::Ed25519,
         };
@@ -155,7 +155,7 @@ impl Settings {
         let Some(account) = self.session.account else {
             return;
         };
-        let op = identity::Op::RemoveKey {
+        let op = identity_contract::Op::RemoveKey {
             account,
             key: key.clone(),
         };
@@ -192,7 +192,7 @@ impl Settings {
             cx.notify();
             return;
         }
-        let op = identity::Op::SetName {
+        let op = identity_contract::Op::SetName {
             account: number,
             name,
         };
@@ -360,7 +360,7 @@ impl Settings {
         }
         answering.pick.problem = None;
         answering.form.problem = None;
-        let op = identity::Op::SetOwnership {
+        let op = identity_contract::Op::SetOwnership {
             account: number,
             ownership,
         };
@@ -381,7 +381,7 @@ impl Settings {
             cx.notify();
             return;
         }
-        let op = identity::Op::CreateAgent { name };
+        let op = identity_contract::Op::CreateAgent { name };
         self.submit_agent_op(op, |v| &mut v.create_agent, self.sheet, Self::created, cx);
     }
 
@@ -416,13 +416,13 @@ impl Settings {
         let mine = |account: u64| {
             matches!(self.account.ready(), Some(Some(queries::Seat::Account(a)))
             if a.agents.iter().any(|agent| {
-                agent.number == account && agent.standing() != identity::Standing::Revoked
+                agent.number == account && agent.standing() != identity_contract::Standing::Revoked
             }))
         };
         let op = design::unhex(self.agent_key.text.text().trim())
-            .and_then(|bytes| abi::decode::<identity::Op>(&bytes).ok())
+            .and_then(|bytes| abi::decode::<identity_contract::Op>(&bytes).ok())
             .filter(
-                |op| matches!(op, identity::Op::AddKey { consent, .. } if mine(consent.account)),
+                |op| matches!(op, identity_contract::Op::AddKey { consent, .. } if mine(consent.account)),
             );
         let Some(op) = op else {
             self.agent_key.problem = Some(Problem::NotAKeyRequest);
@@ -438,13 +438,13 @@ impl Settings {
         );
     }
 
-    pub(crate) fn set_standing(&mut self, op: identity::Op, cx: &mut Context<Self>) {
+    pub(crate) fn set_standing(&mut self, op: identity_contract::Op, cx: &mut Context<Self>) {
         self.submit_agent_op(op, |v| &mut v.agent_standing, self.sheet, |_, _| {}, cx);
     }
 
     fn submit_agent_op(
         &mut self,
-        op: identity::Op,
+        op: identity_contract::Op,
         form: impl Fn(&mut Settings) -> &mut Form + 'static,
         from: Option<Sheet>,
         then: fn(&mut Settings, &[u8]),
@@ -540,7 +540,7 @@ impl Settings {
     }
 
     fn stand_device_invite(&mut self, made: DeviceInvite, cx: &mut Context<Self>) {
-        let op = identity::Op::Invite {
+        let op = identity_contract::Op::Invite {
             key: made.key.clone(),
         };
         let ask = cx.host().ask::<Submit<Identity>>(op);
@@ -574,8 +574,11 @@ impl Settings {
             return;
         };
         let host = cx.host();
-        let page = identity::PageRequest { after, limit: None };
-        let work = async move { host.query(identity::ask::Invites { maker, page }).await };
+        let page = identity_contract::PageRequest { after, limit: None };
+        let work = async move {
+            host.query(identity_contract::ask::Invites { maker, page })
+                .await
+        };
         self.device.standing = Loadable::Idle;
         cx.load(self, work, |view| &mut view.device.standing);
     }
@@ -584,7 +587,7 @@ impl Settings {
         if self.device.busy {
             return;
         }
-        let op = identity::Op::WithdrawInvite { key: key.clone() };
+        let op = identity_contract::Op::WithdrawInvite { key: key.clone() };
         self.device.busy = true;
         cx.notify();
         let ask = cx.host().ask::<Submit<Identity>>(op);

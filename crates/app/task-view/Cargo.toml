@@ -13,15 +13,11 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 view = { path = "../../sdk/view" }
-# The program crate: its types and the program this view
-# names it by, no host import.
-task = { path = "../task" }
-identity = { path = "../../system/identity" }
-# the task's own conversation, embedded, and the rows of its steps handed to it
-conversations = { path = "../conversations" }
-forge = { path = "../forge" }
-# the sessions of a task: harness's BoundHere and StandingOf, and what each turn is doing
-harness = { path = "../harness" }
+task-contract = { path = "../task/contract" }
+identity-contract = { path = "../../system/identity/contract" }
+conversations-contract = { path = "../conversations/contract" }
+forge-contract = { path = "../forge/contract" }
+harness-contract = { path = "../harness/contract" }
 working-view = { path = "../../sdk/working-view" }
 futures.workspace = true
 # a row opens its task by the task's duck:// link
@@ -29,6 +25,11 @@ ducklink = { path = "../../sdk/ducklink" }
 serde.workspace = true
 
 [dev-dependencies]
+task = { path = "../task" }
+identity = { path = "../../system/identity" }
+conversations = { path = "../conversations" }
+forge = { path = "../forge" }
+harness = { path = "../harness" }
 # the fake host answers the program lookups a link's label reads
 programs-contract = { path = "../../system/programs/contract" }
 

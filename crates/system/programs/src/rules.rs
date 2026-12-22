@@ -186,11 +186,11 @@ fn made_in_its_namespace(ctx: &QueryCtx, name: &str, account: AccountNumber) -> 
     )))
 }
 
-fn group_exists(ctx: &QueryCtx, group: ownership::GroupId) -> Result<bool, Error> {
+fn group_exists(ctx: &QueryCtx, group: ownership_contract::GroupId) -> Result<bool, Error> {
     let role = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let asked = ownership::Query::Group { id: group };
-    match ctx.query::<ownership::Query, ownership::Reply>(role.clone(), &asked)? {
-        ownership::Reply::Group(found) => Ok(found.is_some()),
+    let asked = ownership_contract::Query::Group { id: group };
+    match ctx.query::<ownership_contract::Query, ownership_contract::Reply>(role.clone(), &asked)? {
+        ownership_contract::Reply::Group(found) => Ok(found.is_some()),
         other => Err(unexpected_reply(&role, "Group", &other)),
     }
 }

@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+actions-contract = { path = "contract" }
 sessions-contract = { path = "../sessions/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 abi = { workspace = true }
@@ -12,20 +13,21 @@ borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
-# the events forge tells a watcher, and the workflow files read through it
-forge = { path = "../forge" }
-# where a push's red check is told
-chat = { path = "../chat" }
-conversations = { path = "../conversations" }
+forge-contract = { path = "../forge/contract" }
+chat-contract = { path = "../chat/contract" }
+conversations-contract = { path = "../conversations/contract" }
 # the room a push's branch is told in
 # a check's log as a path on the reader's chain
 ducklink = { path = "../../sdk/ducklink" }
-# `Retire`: only the vote or the holder of actions' name retires it
-programs = { path = "../../system/programs" }
+programs-contract = { path = "../../system/programs/contract" }
 serde = { workspace = true }
 toml = { workspace = true }
 
 [dev-dependencies]
+forge = { path = "../forge" }
+chat = { path = "../chat" }
+conversations = { path = "../conversations" }
+programs = { path = "../../system/programs" }
 access = { path = "../../system/access" }
 ownership = { path = "../../system/ownership" }
 scheduler = { path = "../../system/scheduler" }

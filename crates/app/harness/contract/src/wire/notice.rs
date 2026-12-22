@@ -1,0 +1,302 @@
+//! The one text a notice of harness's own reads as to a model: `harness`, its kind and its keys on
+//! the first line, each left out when it has no value, then what it carries.
+use crate::{
+    CallSaid, ContextPiece, HarnessNotice, MissingEntry, ModelKept, Place, PromptHunk, RoomRules,
+    UnansweredCall,
+};
+
+pub fn notice_words(notice: &HarnessNotice) -> String {
+    let (keys, carried) = parts(notice);
+    let mut head = vec!["harness".to_owned(), notice.kind().to_owned()];
+    head.extend(keys);
+    let mut said = head.join(" ");
+    if !carried.is_empty() {
+        said.push('\n');
+        said.push_str(&carried);
+    }
+    said
+}
+
+fn parts(notice: &HarnessNotice) -> (Vec<String>, String) {
+    match notice {
+        HarnessNotice::WaitOver { wait, what } => (vec![format!("wait={wait}")], what.clone()),
+        HarnessNotice::WakeOver { wake, what } => (vec![format!("wake={wake}")], what.clone()),
+        HarnessNotice::Ran {
+            entry,
+            booked,
+            height,
+            target,
+            failed,
+            answer,
+        } => {
+            let outcome = match failed {
+                true => "refused",
+                false => "answered",
+            };
+            let keys = vec![
+                format!("entry={entry}"),
+                format!("booked={booked}"),
+                format!("block={height}"),
+                format!("target={target}"),
+                outcome.to_owned(),
+            ];
+            (keys, answer.clone())
+        }
+        HarnessNotice::WorkClosed {
+            conversation,
+            place,
+            height,
+            topic,
+        } => {
+            let mut keys = vec![format!("conversation={conversation}")];
+            keys.extend(place_keys(place.as_ref()));
+            keys.push(format!("block={height}"));
+            (keys, topic.clone().unwrap_or_default())
+        }
+        HarnessNotice::Rules {
+            channel,
+            name,
+            rules,
+        } => {
+            let mut keys = vec![
+                format!("room={}", super::heard::quoted(name)),
+                format!("channel={channel}"),
+            ];
+            let carried = match rules {
+                Some(RoomRules { path, text }) => {
+                    keys.extend(path.iter().map(|path| format!("file={path}")));
+                    text.clone()
+                }
+                None => {
+                    keys.push("none".to_owned());
+                    String::new()
+                }
+            };
+            (keys, carried)
+        }
+        HarnessNotice::Context {
+            root,
+            pieces,
+            missing,
+        } => (vec![format!("root={root}")], context_whole(pieces, missing)),
+        HarnessNotice::ContextChanged {
+            root,
+            changed,
+            removed,
+        } => (
+            vec![format!("root={root}")],
+            context_changes(changed, removed),
+        ),
+        HarnessNotice::SystemChanged { hunks } => (Vec::new(), system_changes(hunks)),
+        HarnessNotice::SystemRestored => (Vec::new(), SYSTEM_RESTORED.to_owned()),
+        HarnessNotice::Renewed { from, height } => (
+            vec![format!("from={from}"), format!("block={height}")],
+            RENEWED.to_owned(),
+        ),
+        HarnessNotice::ModelChange { from, to } => (Vec::new(), model_changes(from, to)),
+        HarnessNotice::Call {
+            tool,
+            call,
+            about,
+            said,
+        } => {
+            let mut keys = vec![
+                format!("tool={tool}"),
+                format!("call={call}"),
+                format!("about={}", super::heard::quoted(about)),
+            ];
+            let (said_keys, carried) = call_said(said);
+            keys.extend(said_keys);
+            (keys, carried)
+        }
+        HarnessNotice::LeftOut { kind, note } => (vec![format!("of={kind}")], note.clone()),
+        HarnessNotice::Handed {
+            from,
+            place,
+            height,
+            text,
+        } => {
+            let mut keys = vec![format!("from={from}")];
+            keys.extend(place_keys(place.as_ref()));
+            keys.push(format!("block={height}"));
+            (keys, text.clone())
+        }
+        HarnessNotice::Unanswered { calls } => (Vec::new(), unanswered(calls)),
+        HarnessNotice::Resting { given } => (
+            given
+                .iter()
+                .map(|place| format!("given={}", super::heard::quoted(place)))
+                .collect(),
+            RESTING.to_owned(),
+        ),
+    }
+}
+
+fn unanswered(calls: &[UnansweredCall]) -> String {
+    let mut said = UNANSWERED.to_owned();
+    for call in calls {
+        said.push('\n');
+        said.push_str(&super::heard::owed_words(call));
+    }
+    said
+}
+
+fn place_keys(place: Option<&Place>) -> Vec<String> {
+    let Some(place) = place else {
+        return Vec::new();
+    };
+    let post = super::heard::address_words(&place.address());
+    let mut keys = vec![format!("post={post}")];
+    keys.extend(place.root().map(|root| format!("thread={root}")));
+    keys
+}
+
+fn call_said(said: &CallSaid) -> (Vec<String>, String) {
+    let running = |running_on: &str| format!("running-on={running_on}");
+    match said {
+        CallSaid::Notes { said } => (vec!["notes".to_owned()], said.clone()),
+        CallSaid::Ended { said } => (vec!["ended".to_owned()], said.clone()),
+        CallSaid::NotStarted { why } => (vec!["not-started".to_owned()], why.clone()),
+        CallSaid::BrokeOff { why, running_on } => (
+            vec!["broke-off".to_owned(), running(running_on)],
+            format!("{why}\n{CALL_MAY_RUN}"),
+        ),
+        CallSaid::ClosedEarly { status, running_on } => (
+            vec![
+                "closed-early".to_owned(),
+                format!("status={status}"),
+                running(running_on),
+            ],
+            format!("{CALL_CLOSED_EARLY}\n{CALL_MAY_RUN}"),
+        ),
+        CallSaid::EndedUnsaid { status, body } => (
+            vec!["ended-unsaid".to_owned(), format!("status={status}")],
+            body.clone(),
+        ),
+        CallSaid::NotHttp { fault } => (vec!["not-http".to_owned()], fault.clone()),
+        CallSaid::Replaced => (
+            vec!["unheard".to_owned(), "why=replaced".to_owned()],
+            CALL_REPLACED.to_owned(),
+        ),
+        CallSaid::Cut { running_on } => (
+            vec![
+                "unheard".to_owned(),
+                "why=cut".to_owned(),
+                running(running_on),
+            ],
+            CALL_MAY_RUN.to_owned(),
+        ),
+        CallSaid::Missed { running_on } => (
+            vec![
+                "unheard".to_owned(),
+                "why=missed".to_owned(),
+                running(running_on),
+            ],
+            CALL_MAY_RUN.to_owned(),
+        ),
+    }
+}
+
+pub const CALL_CLOSED_EARLY: &str =
+    "The service that streamed it stopped before its end, as a restart there does.";
+const RENEWED: &str = "Its waits and unanswered messages are here now.";
+const UNANSWERED: &str = "Your turn ended without answering these messages, each of which gave you the turn. Answer each in its thread (reply_to its thread's root, the message itself when it was said at a top level that keeps threads), with post (or network_call) naming its owed id. If this turn ends with one still unanswered, harness closes it as unanswered and marks it so where it was said.";
+const RESTING: &str = "This conversation carries work given to you, and your turn ended with nothing left to wake it: no call open, no wait, no booked run (a wait on a files path counts for nothing, since nothing has to write it). Take the work's next step now, or wait for the event that brings it from whoever owns it: a change, a check on a forge commit (status), a ref, a run's end, or a message from whoever acts next; or hand it on by tagging the agent who acts next, whose answer wakes you. Finished or handed on, close it with the program that gave it. You are told this once until something new reaches this conversation.";
+const CALL_REPLACED: &str = "Its result is lost: run it again if you still need it.";
+pub const CALL_MAY_RUN: &str = "This is not its result: what it ran may still be running there, so check before running it again.";
+pub const SYSTEM_CHANGED: &str = "Until the next summary these changes apply in place of the system prompt this conversation was sent, and replace any earlier list of them:";
+pub const SYSTEM_RESTORED: &str = "The system prompt reads again as the one this conversation was sent: any earlier list of changes to it no longer applies.";
+
+fn context_whole(pieces: &[ContextPiece], missing: &[MissingEntry]) -> String {
+    let mut sections: Vec<&str> = Vec::new();
+    let named = pieces.iter().map(|piece| piece.section.as_str());
+    let unwritten = missing.iter().map(|entry| entry.section.as_str());
+    for section in named.chain(unwritten) {
+        if !sections.contains(&section) {
+            sections.push(section);
+        }
+    }
+    let mut said = Vec::new();
+    for section in sections {
+        said.push(format!("## {section}"));
+        let in_section = pieces.iter().filter(|piece| piece.section == section);
+        said.extend(in_section.map(piece_line));
+        let unwritten = missing.iter().filter(|entry| entry.section == section);
+        said.extend(unwritten.map(|entry| {
+            format!(
+                "- Your own entry is missing: write {}, what you do and when to tag you.",
+                entry.file
+            )
+        }));
+    }
+    said.join("\n")
+}
+
+fn piece_line(piece: &ContextPiece) -> String {
+    match piece.key.is_empty() {
+        true => piece.text.clone(),
+        false => format!("- {}", piece.text),
+    }
+}
+
+fn context_changes(changed: &[ContextPiece], removed: &[ContextPiece]) -> String {
+    let now = changed.iter().map(|piece| match piece.key.is_empty() {
+        true => format!("## {} now reads:\n{}", piece.section, piece.text),
+        false => format!("- {}: {}", piece.section, piece.text),
+    });
+    let gone = removed.iter().map(|piece| match piece.key.is_empty() {
+        true => format!("## {} was removed.", piece.section),
+        false => format!("- removed from {}: {}", piece.section, piece.text),
+    });
+    now.chain(gone).collect::<Vec<_>>().join("\n")
+}
+
+fn system_changes(hunks: &[PromptHunk]) -> String {
+    let mut said = vec![SYSTEM_CHANGED.to_owned()];
+    said.extend(hunks.iter().map(hunk_words));
+    said.join("\n\n")
+}
+
+fn hunk_words(hunk: &PromptHunk) -> String {
+    let gone = hunk.gone.join("\n");
+    let added = hunk.added.join("\n");
+    match (hunk.gone.is_empty(), hunk.added.is_empty(), &hunk.after) {
+        (false, false, _) => format!("Where it said:\n{gone}\nit now says:\n{added}"),
+        (false, true, _) => format!("It no longer says:\n{gone}"),
+        (true, _, Some(before)) => format!("After the line:\n{before}\nit now also says:\n{added}"),
+        (true, _, None) => format!("At its start it now also says:\n{added}"),
+    }
+}
+
+pub fn model_changes(from: &ModelKept, to: &ModelKept) -> String {
+    let named = |kept: &ModelKept| format!("{}/{}", kept.provider, kept.model);
+    let mut parts = vec![match named(from) == named(to) {
+        true => format!("model unchanged ({})", named(to)),
+        false => format!("model {} → {}", named(from), named(to)),
+    }];
+    let settings = [
+        (
+            "max_tokens",
+            Some(from.max_tokens.to_string()),
+            Some(to.max_tokens.to_string()),
+        ),
+        (
+            "thinking",
+            from.thinking.map(|thinking| thinking.word().to_owned()),
+            to.thinking.map(|thinking| thinking.word().to_owned()),
+        ),
+        (
+            "compact_at",
+            from.compact_at.map(|tokens| tokens.to_string()),
+            to.compact_at.map(|tokens| tokens.to_string()),
+        ),
+        ("service", from.service.clone(), to.service.clone()),
+    ];
+    let shown = |value: Option<String>| value.unwrap_or_else(|| "default".to_owned());
+    for (name, before, after) in settings {
+        if before != after {
+            parts.push(format!("{name} {} → {}", shown(before), shown(after)));
+        }
+    }
+    parts.join(", ")
+}

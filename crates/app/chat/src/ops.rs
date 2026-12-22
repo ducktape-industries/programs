@@ -340,7 +340,7 @@ pub(crate) fn lists_for_involved(ctx: &ExecCtx, id: &str) -> Result<bool, Error>
 pub(crate) fn moderate(ctx: &ExecCtx, channel_id: &str, seq: u64) -> Result<(), Error> {
     let room = channel(ctx, channel_id)?;
     touch_channel_for_policy(ctx, &room);
-    let delete = conversations::Op::Delete {
+    let delete = conversations_contract::Op::Delete {
         resource: crate::discussed::resource(&room.id),
         seq,
     };

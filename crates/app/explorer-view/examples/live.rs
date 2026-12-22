@@ -8,7 +8,6 @@ use conversations::{Address, Op as Said};
 use programs::{Change, Scheduled};
 use valset::{Motion, Valset};
 use view::methods::Query;
-use view::rig;
 
 fn main() {
     let unprivileged = std::env::var_os("READER").is_some_and(|reader| reader == "none");

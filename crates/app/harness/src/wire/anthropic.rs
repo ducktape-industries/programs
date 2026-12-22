@@ -2,18 +2,18 @@
 //! message, separators, a close that asks for a streamed reply) so earlier messages are reused
 //! blobs, a reply read back as a turn whole or one server-sent event at a time, an on-demand
 //! compaction's summary, and a model's context window from the models endpoint.
-use abi::role::halo::http::{Head, Method, Response};
+use abi::role::halo::http::Response;
+pub(crate) use harness_contract::{messages_head, messages_model};
 use serde_json::{Map, Value, json};
 
 use super::{Answered, Header, Reply, Summarized, Summary};
+
 use crate::pictures::{Look, Looks};
+
 use crate::{
-    Awaited, Body, Flow, Forming, Frame, Partial, Role, Said, ServerTool, Stop, Thinking, Usage,
-    tools,
+    Body, Flow, Forming, Frame, Partial, Role, Said, ServerTool, Stop, Thinking, Usage, tools,
 };
 
-pub(crate) const VERSION: &str = "2023-06-01";
-pub(crate) const COMPACTION_BETA: &str = "compact-2026-09-04";
 pub(crate) const WEB_SEARCH: &str = "web_search_20250305";
 pub(crate) const WEB_FETCH: &str = "web_fetch_20250910";
 pub(crate) const CLOSE: &str = r#"],"stream":true}"#;
@@ -29,38 +29,6 @@ pub(crate) fn summarize(instruction: &str) -> String {
 const IMAGE_BASE64: u64 = 5 * 1024 * 1024;
 pub(super) const IMAGE_SIDE: u32 = 8000;
 pub(super) const LONGEST_IMAGE_SIDE_LOOKED_AT: u32 = 1568;
-
-pub(crate) fn head() -> Head {
-    let headers = vec![
-        ("anthropic-version".into(), VERSION.into()),
-        ("content-type".into(), "application/json".into()),
-        ("anthropic-beta".into(), COMPACTION_BETA.into()),
-    ];
-    Head {
-        method: Method::Post,
-        target: "/v1/messages".into(),
-        headers,
-    }
-}
-
-pub(crate) fn model(name: &str) -> Head {
-    Head {
-        method: Method::Get,
-        target: format!("/v1/models/{name}"),
-        headers: vec![("anthropic-version".into(), VERSION.into())],
-    }
-}
-
-pub(crate) fn awaited(asked: &Head) -> Option<Awaited> {
-    if let Some(name) = asked.target.strip_prefix("/v1/models/")
-        && *asked == model(name)
-    {
-        return Some(Awaited::Window {
-            name: name.to_owned(),
-        });
-    }
-    (*asked == head()).then_some(Awaited::Summary)
-}
 
 fn cached() -> Value {
     json!({ "type": "ephemeral", "ttl": "1h" })
@@ -160,13 +128,13 @@ pub(crate) fn image_side(width: u32, height: u32) -> Result<(), String> {
 fn blocks(body: &Body, looks: &[Look], foreign: bool) -> Vec<Value> {
     match body {
         Body::Heard { items } => {
-            let text = super::heard::words(items);
+            let text = super::heard::heard_words(items);
             let mut blocks: Vec<Value> = text_block(&text).into_iter().collect();
             blocks.extend(looks.iter().flat_map(seen));
             blocks
         }
         Body::Harness { notice } => {
-            let text = super::notice::words(notice);
+            let text = super::notice::notice_words(notice);
             let mut blocks: Vec<Value> = text_block(&text).into_iter().collect();
             blocks.extend(looks.iter().flat_map(seen));
             blocks
@@ -386,13 +354,6 @@ pub(crate) fn message(
 
 pub(crate) fn summary_message(block: &str) -> String {
     format!(r#"{{"role":"assistant","content":[{block}]}}"#)
-}
-
-pub(crate) fn summary_words(block: &str) -> String {
-    serde_json::from_str::<Value>(block)
-        .ok()
-        .and_then(|value| value["content"].as_str().map(str::to_owned))
-        .unwrap_or_else(|| block.to_owned())
 }
 
 pub(crate) fn summary_text(text: &str) -> String {

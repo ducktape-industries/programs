@@ -1,8 +1,8 @@
 //! Nodes: the connected network, its members and the validators' vote, laid out as Compute is.
-use programs::Programs;
+use programs_contract::Contract as Programs;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use valset::Valset;
+use valset_contract::Contract as Valset;
 use view::methods;
 use view::prelude::*;
 
@@ -329,7 +329,7 @@ impl Nodes {
         matches!(&self.pick, Pick::Member(key) if Some(key) == this)
     }
 
-    pub(crate) fn scheduled_ahead(&self) -> Option<Vec<&programs::Pending>> {
+    pub(crate) fn scheduled_ahead(&self) -> Option<Vec<&programs_contract::Pending>> {
         let schedule = self.voting.scheduled.ready()?;
         let tip = self.status.ready().map_or(0, |status| status.height);
         let ahead = schedule.changes.iter().filter(|change| change.height > tip);

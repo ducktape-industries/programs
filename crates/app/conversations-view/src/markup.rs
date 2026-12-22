@@ -1,13 +1,13 @@
 //! What a message's blocks draw as: chat's own, a gallery, a page, or the table or heading
-//! `conversations::document` reads out of the paragraphs that spell one (a mention in it pressing through
+//! `conversations_contract::document` reads out of the paragraphs that spell one (a mention in it pressing through
 //! to its account).
 use std::rc::Rc;
 
-use chat::Principal;
-use conversations::document::{self, Mentions};
-use conversations::message::Attachment;
-use conversations::view::{Names, Stored};
-use conversations::{Block, Mark};
+use chat_contract::Principal;
+use conversations_contract::document::{self, Mentions};
+use conversations_contract::message::Attachment;
+use conversations_contract::view::{Names, Stored};
+use conversations_contract::{Block, Mark};
 use markdown::OnLink;
 use view::file_preview::{Preview, Shows, of_type};
 use view::prelude::*;
@@ -64,7 +64,8 @@ pub(crate) fn nested(id: &str, depth: usize, drawn: AnyElement) -> AnyElement {
 }
 
 pub(crate) fn embeds_links(author: Option<&Principal>, host_draws_embeds: bool) -> bool {
-    let foreign = matches!(author, Some(Principal::Account(number)) if chat::is_foreign(*number));
+    let foreign =
+        matches!(author, Some(Principal::Account(number)) if chat_contract::is_foreign(*number));
     host_draws_embeds && !foreign
 }
 

@@ -132,7 +132,7 @@ pub(crate) fn set_ownership() -> Op {
 
 pub(crate) fn set_script() -> Op {
     let script = Script {
-        calls: "harness".into(),
+        calls: "ducktape-industries/harness".into(),
         config: "/home/scout/md".into(),
     };
     Op::SetScript {
@@ -147,7 +147,7 @@ pub(crate) fn of_key() -> Query {
 
 pub(crate) fn of_program() -> Query {
     Query::OfProgram {
-        program: "chat".into(),
+        program: "ducktape-industries/chat".into(),
     }
 }
 
@@ -164,7 +164,7 @@ pub(crate) fn profiles() -> Query {
 
 pub(crate) fn runs() -> Query {
     Query::Runs {
-        program: "harness".into(),
+        program: "ducktape-industries/harness".into(),
         account: 21,
     }
 }
@@ -334,7 +334,7 @@ pub(crate) fn home_card() -> Query {
 pub(crate) fn publish_device_entry() -> Op {
     Op::PublishDeviceEntry {
         kind: DeviceKind::Person,
-        program: "chat".into(),
+        program: "ducktape-industries/chat".into(),
         agreement_key: [0; 32],
         mls_signature_key: [0; 32],
         signature: vec![0; 64],
@@ -343,7 +343,7 @@ pub(crate) fn publish_device_entry() -> Op {
 
 pub(crate) fn retire_device_entry() -> Op {
     Op::RetireDeviceEntry {
-        program: "chat".into(),
+        program: "ducktape-industries/chat".into(),
     }
 }
 
@@ -361,14 +361,14 @@ pub(crate) fn devices() -> Query {
 pub(crate) fn device_entry() -> Query {
     Query::DeviceEntry {
         key: key(),
-        program: "chat".into(),
+        program: "ducktape-industries/chat".into(),
     }
 }
 
 pub(crate) fn device_entries() -> Query {
     Query::DeviceEntries {
         account: 21,
-        program: "chat".into(),
+        program: "ducktape-industries/chat".into(),
         page: PageRequest::first(20),
     }
 }
@@ -393,7 +393,7 @@ pub(crate) fn link_previews() -> Query {
 
 pub(crate) fn found_device_group() -> Op {
     Op::FoundDeviceGroup {
-        program: "chat".into(),
+        program: "ducktape-industries/chat".into(),
         generation: 0,
         chain: vec![],
     }
@@ -401,7 +401,7 @@ pub(crate) fn found_device_group() -> Op {
 
 pub(crate) fn commit_device_group() -> Op {
     Op::CommitDeviceGroup {
-        program: "chat".into(),
+        program: "ducktape-industries/chat".into(),
         commit: vec![0; 4],
         welcome: None,
         chain: vec![0; 48],
@@ -410,7 +410,7 @@ pub(crate) fn commit_device_group() -> Op {
 
 pub(crate) fn publish_device_key_packages() -> Op {
     Op::PublishDeviceKeyPackages {
-        program: "chat".into(),
+        program: "ducktape-industries/chat".into(),
         key_packages: vec![vec![0; 4]],
         last_resort: None,
     }
@@ -418,7 +418,7 @@ pub(crate) fn publish_device_key_packages() -> Op {
 
 pub(crate) fn set_account_mls_key() -> Op {
     Op::SetAccountMlsKey {
-        program: "chat".into(),
+        program: "ducktape-industries/chat".into(),
         generation: 0,
         epoch: 1,
         mls_signature_key: [0; 32],
@@ -428,7 +428,7 @@ pub(crate) fn set_account_mls_key() -> Op {
 
 pub(crate) fn share_secret() -> Op {
     Op::ShareSecret {
-        program: "chat".into(),
+        program: "ducktape-industries/chat".into(),
         name: [0; 32],
         generation: 0,
         epoch: 1,
@@ -446,7 +446,7 @@ pub(crate) fn publish_recovery_key() -> Op {
 pub(crate) fn seal_to_recovery_key() -> Op {
     Op::SealToRecoveryKey {
         key: key(),
-        program: "chat".into(),
+        program: "ducktape-industries/chat".into(),
         generation: 0,
         epoch: 1,
         sealed: vec![0; 48],
@@ -462,7 +462,7 @@ pub(crate) fn recovery_keys() -> Query {
 
 pub(crate) fn recovery_keys_to_seal() -> Query {
     Query::RecoveryKeysToSeal {
-        program: "chat".into(),
+        program: "ducktape-industries/chat".into(),
         account: 21,
         page: PageRequest::first(20),
     }
@@ -477,14 +477,14 @@ pub(crate) fn recovery_seals() -> Query {
 
 pub(crate) fn device_group() -> Query {
     Query::DeviceGroup {
-        program: "chat".into(),
+        program: "ducktape-industries/chat".into(),
         account: 21,
     }
 }
 
 pub(crate) fn account_leaves() -> Query {
     Query::AccountLeaves {
-        program: "chat".into(),
+        program: "ducktape-industries/chat".into(),
         accounts: vec![21],
         device: key(),
     }
@@ -492,7 +492,7 @@ pub(crate) fn account_leaves() -> Query {
 
 pub(crate) fn device_group_commits() -> Query {
     Query::DeviceGroupCommits {
-        program: "chat".into(),
+        program: "ducktape-industries/chat".into(),
         account: 21,
         generation: 0,
         from: 0,
@@ -502,7 +502,7 @@ pub(crate) fn device_group_commits() -> Query {
 
 pub(crate) fn device_group_welcome() -> Query {
     Query::DeviceGroupWelcome {
-        program: "chat".into(),
+        program: "ducktape-industries/chat".into(),
         account: 21,
         generation: 0,
         epoch: 0,
@@ -511,14 +511,14 @@ pub(crate) fn device_group_welcome() -> Query {
 
 pub(crate) fn device_key_packages() -> Query {
     Query::DeviceKeyPackages {
-        program: "chat".into(),
+        program: "ducktape-industries/chat".into(),
         devices: vec![key()],
     }
 }
 
 pub(crate) fn device_group_chain() -> Query {
     Query::DeviceGroupChain {
-        program: "chat".into(),
+        program: "ducktape-industries/chat".into(),
         account: 21,
         generation: 0,
         from: 0,
@@ -528,7 +528,7 @@ pub(crate) fn device_group_chain() -> Query {
 
 pub(crate) fn shared_secret() -> Query {
     Query::SharedSecret {
-        program: "chat".into(),
+        program: "ducktape-industries/chat".into(),
         account: 21,
         name: [0; 32],
     }

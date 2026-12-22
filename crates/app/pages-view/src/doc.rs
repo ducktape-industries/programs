@@ -5,9 +5,9 @@ use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use pages::markdown;
-use pages::text::{self as splices, transform};
-use pages::{BlockEdit, BlockId, Change, Event, Marked, Splice, Style};
+use pages_contract::markdown;
+use pages_contract::text::{self as splices, transform};
+use pages_contract::{BlockEdit, BlockId, Change, Event, Marked, Splice, Style};
 use view::TextField;
 use view::wire::{Mark, TextChange, WidgetCommand, carry_marks};
 
@@ -43,7 +43,7 @@ pub(crate) struct Asked {
 
 /// A page open in the editor.
 pub(crate) struct Doc {
-    pub(crate) page: pages::Page,
+    pub(crate) page: pages_contract::Page,
     pub(crate) rows: Vec<Row>,
     pub(crate) next: u64,
     pub(crate) sync: Sync,
@@ -277,7 +277,7 @@ fn caret(field: &TextField, row: u64, at: usize) -> WidgetCommand {
 }
 
 impl Doc {
-    pub(crate) fn of(page: pages::Page, sync: Sync, mut next: u64) -> Self {
+    pub(crate) fn of(page: pages_contract::Page, sync: Sync, mut next: u64) -> Self {
         let mut rows = blocks::rows_of(&sync.heard);
         if rows.len() == 1 {
             let blank = Block::new(Kind::Paragraph, Inline::default());
@@ -465,7 +465,7 @@ impl Doc {
         None
     }
 
-    pub(crate) fn reread(&mut self, page: pages::Page, sync: Sync) -> Vec<WidgetCommand> {
+    pub(crate) fn reread(&mut self, page: pages_contract::Page, sync: Sync) -> Vec<WidgetCommand> {
         self.reshaped();
         let shown = self.shown_texts();
         let before = std::mem::replace(&mut self.sync, sync).shadow;
@@ -1253,7 +1253,7 @@ impl Doc {
 }
 
 fn reading_order(tree: &Tree) -> Vec<BlockId> {
-    let mut out = vec![pages::TITLE];
+    let mut out = vec![pages_contract::TITLE];
     let mut stack: Vec<BlockId> = tree.children(None).into_iter().rev().collect();
     while let Some(id) = stack.pop() {
         out.push(id);

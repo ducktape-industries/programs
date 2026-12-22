@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use harness::BlobId;
+use harness_contract::BlobId;
 use view::Task;
 use view::methods::BlobGet;
 use view::pictures::blob_get_id;
@@ -51,7 +51,7 @@ fn kept(body: Option<Vec<u8>>) -> Kept {
     let Some(body) = body else {
         return Kept::Gone;
     };
-    match harness::result_text(&body) {
+    match harness_contract::result_text(&body) {
         Some(text) => Kept::Text(text.into()),
         None => Kept::Unread(NO_RESULT.into()),
     }

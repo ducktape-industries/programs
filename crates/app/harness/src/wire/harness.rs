@@ -1,14 +1,18 @@
 //! The harness wire (`model-wire`) to the service that runs each provider's adapter: a thread's
 //! request in the same parts as any wire, each assistant message with the lane that wrote it, a
 //! turn's events folded into a [`Partial`], and the reply the stream ends in taken whole.
+use abi::role::halo::http::{Head, Method, Response};
+pub(crate) use harness_contract::{harness_model, json_head, summary_head};
 use std::collections::BTreeMap;
 
-use abi::role::halo::http::{Head, Method, Response};
 use model_wire::{Block, Class, Event, Failure, Message, Shown, UserBlock};
+
 use serde_json::{Map, Value, json};
 
 use super::{Answered, Foreign, Header, Summarized, Summary};
+
 use crate::pictures::{Look, Looks};
+
 use crate::{Body, Flow, Forming, Frame, Partial, Role, Said, tools};
 
 pub(crate) type Lanes = BTreeMap<u64, model_wire::Lane>;
@@ -27,42 +31,8 @@ pub(crate) fn summarize(target: &model_wire::Target, instruction: &str) -> Strin
     format!("],{}", &tail[1..])
 }
 
-fn json_head(method: Method, target: String) -> Head {
-    let headers = match method {
-        Method::Post => vec![("content-type".into(), "application/json".into())],
-        Method::Get | Method::Delete | Method::Put | Method::Patch => Vec::new(),
-    };
-    Head {
-        method,
-        target,
-        headers,
-    }
-}
-
 pub(crate) fn turn_head() -> Head {
     json_head(Method::Post, model_wire::TURN.into())
-}
-
-pub(crate) fn summary_head() -> Head {
-    let mut head = json_head(Method::Post, model_wire::SUMMARY.into());
-    head.headers
-        .push(("accept".into(), "text/event-stream".into()));
-    head
-}
-
-pub(crate) fn model(name: &str) -> Head {
-    json_head(Method::Get, model_wire::model_path(name))
-}
-
-pub(crate) fn awaited(asked: &Head) -> Option<crate::Awaited> {
-    if let Some(name) = asked.target.strip_prefix(model_wire::MODELS)
-        && *asked == model(name)
-    {
-        return Some(crate::Awaited::Window {
-            name: name.to_owned(),
-        });
-    }
-    (*asked == summary_head()).then_some(crate::Awaited::Summary)
 }
 
 pub(crate) fn header(header: &Header) -> String {
@@ -151,13 +121,13 @@ fn user_blocks(body: &Body, looks: &[Look]) -> Vec<UserBlock> {
     let shows = || looks.iter().flat_map(shown);
     match body {
         Body::Heard { items } => {
-            let text = super::heard::words(items);
+            let text = super::heard::heard_words(items);
             let mut blocks = vec![UserBlock::Text { text }];
             blocks.extend(shows().map(user_block));
             blocks
         }
         Body::Harness { notice } => {
-            let text = super::notice::words(notice);
+            let text = super::notice::notice_words(notice);
             let mut blocks = vec![UserBlock::Text { text }];
             blocks.extend(shows().map(user_block));
             blocks
@@ -368,12 +338,6 @@ pub(crate) fn own_summary(block: &str, by: Option<(String, Option<String>)>) -> 
         lane.account = account;
     }
     summary_message(lane, &summary.text, summary.sealed)
-}
-
-pub(crate) fn summary_words(block: &str) -> String {
-    serde_json::from_str::<model_wire::Summarized>(block)
-        .map(|summary| summary.text)
-        .unwrap_or_else(|_| block.to_owned())
 }
 
 fn failure(response: &Response) -> Failure {

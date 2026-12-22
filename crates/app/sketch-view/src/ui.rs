@@ -2,7 +2,7 @@
 //! is framed in Pages and in a window; only the explicit inline editor takes input.
 use crate::{drawing::ink, gesture::TOOLS, *};
 use design::{WidthClass, space, spacing, widths};
-use sketch::Color;
+use sketch_contract::Color;
 use view::Div;
 
 #[derive(Clone, Copy)]
@@ -553,7 +553,7 @@ impl Sketches {
             (Label::Title, _) => return None,
             (Label::Object(id), _) => (e.paper.scene.area(id)?, e.paper.scene.objects.get(&id)),
             (Label::New(at), _) => (
-                sketch::Area {
+                sketch_contract::Area {
                     origin: at,
                     width: e.default_size()[0],
                     height: e.default_size()[1],

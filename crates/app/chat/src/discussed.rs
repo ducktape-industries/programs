@@ -2,15 +2,17 @@
 //! a chat link names) and what it does as a write lands in one: seat its author and whom it
 //! mentions, and send the write over the room's link.
 use ::program::{Error, ExecCtx, Origin, Principal, QueryCtx, unauthorized, unexpected_reply};
+pub(crate) use chat_contract::{ROOM, resource};
+
 use borsh::BorshSerialize;
-use conversations::{Access, Event, Hand, Held, Hooks, Posting, Readers, Tags, Told};
-use identity_contract as role;
+use conversations_contract::{Access, Event, Hand, Held, Hooks, Posting, Readers, Tags, Told};
 
 use crate::state::{CHANNELS, MEMBERS};
+use identity_contract as role;
+
 use crate::{ChannelRow, Op, Query, Reply, dm_peers, is_direct, rules};
 
-pub const ROOM: &str = "room";
-const CONVERSATIONS: &str = conversations::PROGRAM;
+const CONVERSATIONS: &str = conversations_contract::PROGRAM;
 
 fn tag(value: &impl BorshSerialize) -> u8 {
     abi::encode(value)[0]
@@ -80,11 +82,15 @@ fn told_tag() -> u8 {
     }))
 }
 
-pub(crate) fn send(ctx: &ExecCtx, op: &conversations::Op) {
+pub(crate) fn send(ctx: &ExecCtx, op: &conversations_contract::Op) {
     send_answered(ctx, op, ::program::Reply::None);
 }
 
-pub(crate) fn send_answered(ctx: &ExecCtx, op: &conversations::Op, reply: ::program::Reply) {
+pub(crate) fn send_answered(
+    ctx: &ExecCtx,
+    op: &conversations_contract::Op,
+    reply: ::program::Reply,
+) {
     ctx.emit(CONVERSATIONS, op, reply);
 }
 
@@ -93,43 +99,13 @@ pub(crate) fn kept(ctx: &QueryCtx) -> Result<String, Error> {
 }
 
 pub(crate) fn kept_as(ctx: &QueryCtx, program: &str) -> Result<String, Error> {
-    let asked = conversations::Query::KeptAs {
+    let asked = conversations_contract::Query::KeptAs {
         program: program.to_owned(),
     };
     match ctx.query(CONVERSATIONS, &asked)? {
-        conversations::Reply::KeptAs(kept) => Ok(kept),
+        conversations_contract::Reply::KeptAs(kept) => Ok(kept),
         other => Err(unexpected_reply(CONVERSATIONS, "KeptAs", &other)),
     }
-}
-
-pub fn resource(room: &str) -> conversations::Resource {
-    conversations::Resource::new(crate::PROGRAM, ROOM, room)
-}
-
-pub fn room_of(key: &str) -> Option<String> {
-    if conversations::address::part_key(key).is_some() {
-        return None;
-    }
-    let resource = conversations::Resource::of_key(key)?;
-    (resource.program == crate::PROGRAM && resource.kind == ROOM).then_some(resource.id)
-}
-
-pub fn place(at: &conversations::Address) -> String {
-    let own = at.timeline().is_empty();
-    match own.then(|| room_of(&at.resource.key())).flatten() {
-        Some(room) => room,
-        None => at.place_key(),
-    }
-}
-
-pub fn address_of_place(place: &str) -> conversations::Address {
-    conversations::Address::of_place_key(place)
-        .unwrap_or_else(|| conversations::Address::of(resource(place)))
-}
-
-pub fn address_of_root_key(root_key: &str) -> conversations::Address {
-    conversations::Address::of_root_key(root_key)
-        .unwrap_or_else(|| conversations::Address::of(resource(root_key)))
 }
 
 pub(crate) fn hearing_tags() -> Tags {
@@ -165,13 +141,22 @@ pub(crate) fn naming_tags() -> Tags {
 }
 
 pub(crate) fn register(ctx: &ExecCtx) {
-    send(ctx, &conversations::Op::Register { hooks: hooks() });
+    send(
+        ctx,
+        &conversations_contract::Op::Register { hooks: hooks() },
+    );
     let hearing = hearing_tags();
-    send(ctx, &conversations::Op::RegisterHearing { hearing });
+    send(
+        ctx,
+        &conversations_contract::Op::RegisterHearing { hearing },
+    );
     let members = members_tags();
-    send(ctx, &conversations::Op::RegisterMembers { members });
+    send(
+        ctx,
+        &conversations_contract::Op::RegisterMembers { members },
+    );
     let naming = naming_tags();
-    send(ctx, &conversations::Op::RegisterNaming { naming });
+    send(ctx, &conversations_contract::Op::RegisterNaming { naming });
 }
 
 pub(crate) fn in_room(
@@ -210,7 +195,7 @@ pub(crate) fn nameable(
 pub(crate) fn discuss(ctx: &ExecCtx) -> Result<(), Error> {
     register(ctx);
     if crate::held::holds_history(ctx)? {
-        let offer = ownership::Op::Offer {
+        let offer = ownership_contract::Op::Offer {
             to: CONVERSATIONS.into(),
         };
         crate::held::tell_ownership(ctx, &offer)?;
@@ -221,7 +206,7 @@ pub(crate) fn discuss(ctx: &ExecCtx) -> Result<(), Error> {
 pub(crate) fn retell(ctx: &ExecCtx, room: &str) {
     send(
         ctx,
-        &conversations::Op::Retell {
+        &conversations_contract::Op::Retell {
             kind: ROOM.to_owned(),
             id: room.to_owned(),
         },
@@ -234,7 +219,7 @@ pub(crate) fn follow(ctx: &ExecCtx, room: &str, principal: &Principal, following
     };
     send(
         ctx,
-        &conversations::Op::Follow {
+        &conversations_contract::Op::Follow {
             resource: resource(room),
             account: *account,
             following,
@@ -295,13 +280,13 @@ pub(crate) fn may_post(
     Ok(room.admits(sender, seated))
 }
 
-pub(crate) fn link(tail: &[String]) -> Option<conversations::Linked> {
+pub(crate) fn link(tail: &[String]) -> Option<conversations_contract::Linked> {
     let (room, seq) = match tail {
         [room] => (room, None),
         [room, seq] => (room, Some(seq.parse().ok()?)),
         _ => return None,
     };
-    Some(conversations::Linked {
+    Some(conversations_contract::Linked {
         kind: ROOM.to_owned(),
         id: room.clone(),
         seq,
@@ -341,12 +326,12 @@ pub(crate) fn label(
     ctx: &QueryCtx,
     kind: &str,
     id: &str,
-) -> Result<Option<conversations::Label>, Error> {
+) -> Result<Option<conversations_contract::Label>, Error> {
     if kind != ROOM || !CHANNELS.has(ctx, &id.to_owned()) {
         return Ok(None);
     }
     let room = crate::state::channel(ctx, id)?;
-    Ok(Some(conversations::Label {
+    Ok(Some(conversations_contract::Label {
         title: room.name,
         path: vec![room.id],
     }))
@@ -356,7 +341,7 @@ pub(crate) fn hearing(
     ctx: &QueryCtx,
     kind: &str,
     id: &str,
-) -> Result<Option<conversations::Hearing>, Error> {
+) -> Result<Option<conversations_contract::Hearing>, Error> {
     let is_a_room = kind == ROOM;
     let Some(peers_here) = peers_here(id).filter(|_| is_a_room) else {
         return Ok(None);
@@ -370,9 +355,9 @@ pub(crate) fn hearing(
     let [agent] = agents[..] else {
         return Ok(None);
     };
-    Ok(Some(conversations::Hearing {
+    Ok(Some(conversations_contract::Hearing {
         owner: Some(agent),
-        level: conversations::Level::All,
+        level: conversations_contract::Level::All,
     }))
 }
 

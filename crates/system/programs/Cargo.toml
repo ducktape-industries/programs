@@ -10,15 +10,16 @@ programs-contract = { path = "contract" }
 valset-contract = { path = "../valset/contract" }
 abi = { workspace = true }
 blob = { workspace = true }
-ownership = { path = "../ownership" }
-identity = { path = "../identity" }
-access = { path = "../access" }
-describe = { path = "../../sdk/describe" }
+ownership-contract = { path = "../ownership/contract" }
+access-contract = { path = "../access/contract" }
 borsh = { workspace = true }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+ownership = { path = "../ownership" }
+identity = { path = "../identity" }
+access = { path = "../access" }
 activity = { path = "../../app/activity" }
 halo = { path = "../halo" }
 scheduler = { path = "../scheduler" }

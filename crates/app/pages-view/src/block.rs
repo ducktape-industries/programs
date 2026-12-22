@@ -1,6 +1,6 @@
 //! The editor's block in pages' own kinds: what it is, whether a to-do is done, its words, the
 //! blocks inside it and a table's cells.
-pub(crate) use pages::Kind;
+pub(crate) use pages_contract::Kind;
 
 use crate::inline::Inline;
 

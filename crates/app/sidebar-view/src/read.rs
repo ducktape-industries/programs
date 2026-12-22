@@ -3,8 +3,8 @@
 //! A notice linking elsewhere is the item's pane's to read; the centre's next unread resumes.
 use std::collections::BTreeSet;
 
-use conversations::{Address, Conversations};
-use view::methods::{Program, ReadPlace, SlotItem, SlotOldestUnread, TellShown};
+use conversations_contract::Address;
+use view::methods::{ReadPlace, SlotItem, SlotOldestUnread, TellShown};
 use view::prelude::*;
 
 #[derive(Default)]
@@ -32,7 +32,7 @@ pub(crate) async fn read_through(
                 walked = Walked::Waiting;
                 break;
             };
-            let place = conversations::link::path(&at, None).join("/");
+            let place = conversations_contract::link::path(&at, None).join("/");
             if !told.insert(place.clone()) {
                 break;
             }
@@ -49,7 +49,7 @@ pub(crate) async fn read_through(
         }
     }
     for at in involved {
-        let place = conversations::link::path(&at, None).join("/");
+        let place = conversations_contract::link::path(&at, None).join("/");
         if !told.insert(place.clone()) {
             continue;
         }
@@ -69,16 +69,16 @@ pub(crate) async fn read_through(
 
 async fn head_of(host: &Host, at: &Address) -> Result<Option<u64>, view::host::Error> {
     if at.anchor.is_empty() {
-        let asked = conversations::ask::Newest {
+        let asked = conversations_contract::ask::Newest {
             resources: vec![at.resource.clone()],
         };
         let newest = host.query(asked).await?;
         return Ok(newest.into_iter().next().map(|(_, head, _)| head));
     }
-    let asked = conversations::ask::PartHeads {
+    let asked = conversations_contract::ask::PartHeads {
         resource: at.resource.clone(),
         parts: vec![at.anchor.clone()],
-        page: conversations::PageRequest::first(1),
+        page: conversations_contract::PageRequest::first(1),
     };
     let heads = host.query(asked).await?;
     Ok(heads.items.into_iter().next().map(|part| part.head))
@@ -86,10 +86,10 @@ async fn head_of(host: &Host, at: &Address) -> Result<Option<u64>, view::host::E
 
 fn conversation_of(link: &str) -> Option<Address> {
     let link = ducklink::Link::parse(link).ok()?;
-    if link.program != <Conversations as Program>::NAME {
+    if link.program != conversations_contract::PROGRAM {
         return None;
     }
     let tail: Vec<&str> = link.tail.iter().map(String::as_str).collect();
-    let (at, seq) = conversations::link::of(&tail)?;
+    let (at, seq) = conversations_contract::link::of(&tail)?;
     seq.map(|_| at)
 }

@@ -12,9 +12,11 @@ use crate::state::THREADS;
 use crate::waits::Backed;
 
 pub(crate) fn from_wake(ctx: &QueryCtx, change: &Change) -> Result<bool, Error> {
-    Ok(ctx.same_program(&change.source.program, wake::PROGRAM)?
-        && change.source.object.kind() == wake::KIND
-        && change.reason == Reason::Result)
+    Ok(
+        ctx.same_program(&change.source.program, wake_contract::PROGRAM)?
+            && change.source.object.kind() == wake_contract::KIND
+            && change.reason == Reason::Result,
+    )
 }
 
 fn own_listener(ctx: &QueryCtx, id: u64, agent: AccountNumber) -> Result<Option<u64>, Error> {

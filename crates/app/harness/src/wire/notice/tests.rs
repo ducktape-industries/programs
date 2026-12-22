@@ -16,7 +16,7 @@ fn a_wait_over_names_its_wait_then_what_its_wake_said() {
         what: "block 10 has come".into(),
     };
     assert_eq!(
-        words(&notice),
+        notice_words(&notice),
         "harness wait-over wait=7\nblock 10 has come"
     );
 }
@@ -32,11 +32,11 @@ fn a_run_says_whether_its_target_answered_or_refused() {
         answer: "{}".into(),
     };
     assert_eq!(
-        words(&ran(false)),
+        notice_words(&ran(false)),
         "harness run entry=12 booked=100 block=160 target=forge answered\n{}"
     );
     assert_eq!(
-        words(&ran(true)),
+        notice_words(&ran(true)),
         "harness run entry=12 booked=100 block=160 target=forge refused\n{}"
     );
 }
@@ -53,9 +53,9 @@ fn a_closed_work_conversation_names_its_place_and_carries_its_topic_only_when_it
         topic: topic.map(str::to_owned),
     };
     let head = "harness work-closed conversation=5074 post=ducktape-industries/chat:room:j-w thread=4 block=900";
-    assert_eq!(words(&closed(None)), head);
+    assert_eq!(notice_words(&closed(None)), head);
     assert_eq!(
-        words(&closed(Some("Building j-w"))),
+        notice_words(&closed(Some("Building j-w"))),
         format!("{head}\nBuilding j-w")
     );
 }
@@ -72,11 +72,11 @@ fn rules_name_their_room_and_file_and_say_none_once_they_are_gone() {
         text: "Be brief.".into(),
     }));
     assert_eq!(
-        words(&from_file),
+        notice_words(&from_file),
         "harness rules room=\"general\" channel=general file=/rules.md\nBe brief."
     );
     assert_eq!(
-        words(&rules(None)),
+        notice_words(&rules(None)),
         "harness rules room=\"general\" channel=general none"
     );
 }
@@ -95,7 +95,7 @@ fn the_whole_context_lists_each_section_and_the_entry_still_missing() {
         }],
     };
     let expected = "harness context root=/prompts/network\n## network\nA network.\n## agents\n- chief: routes.\n- Your own entry is missing: write /prompts/network/agents/21.md, what you do and when to tag you.";
-    assert_eq!(words(&notice), expected);
+    assert_eq!(notice_words(&notice), expected);
 }
 
 #[test]
@@ -106,13 +106,13 @@ fn a_changed_context_says_what_reads_anew_and_what_went() {
         removed: vec![piece("agents", "21", "tech: builds.")],
     };
     let expected = "harness context-changed root=/prompts/network\n## rules now reads:\nNew rules.\n- removed from agents: tech: builds.";
-    assert_eq!(words(&notice), expected);
+    assert_eq!(notice_words(&notice), expected);
 }
 
 #[test]
 fn a_restored_system_prompt_and_a_renewal_say_what_follows() {
     assert_eq!(
-        words(&HarnessNotice::SystemRestored),
+        notice_words(&HarnessNotice::SystemRestored),
         format!("harness system-restored\n{SYSTEM_RESTORED}")
     );
     let renewed = HarnessNotice::Renewed {
@@ -120,7 +120,7 @@ fn a_restored_system_prompt_and_a_renewal_say_what_follows() {
         height: 900,
     };
     assert_eq!(
-        words(&renewed),
+        notice_words(&renewed),
         "harness renewed from=5000 block=900\nIts waits and unanswered messages are here now."
     );
 }
@@ -135,7 +135,7 @@ fn a_removed_line_is_told_as_no_longer_said() {
         }],
     };
     assert_eq!(
-        words(&notice),
+        notice_words(&notice),
         format!("harness system-changed\n{SYSTEM_CHANGED}\n\nIt no longer says:\nOld.")
     );
 }
@@ -153,14 +153,14 @@ fn a_streamed_call_names_itself_then_what_it_said_or_how_it_was_lost() {
         said: "{\"line\":\"run 1 is running\"}".into(),
     });
     assert_eq!(
-        words(&notes),
+        notice_words(&notes),
         format!("{head} notes\n{{\"line\":\"run 1 is running\"}}")
     );
     let missed = call(CallSaid::Missed {
         running_on: "pods".into(),
     });
     assert_eq!(
-        words(&missed),
+        notice_words(&missed),
         format!("{head} unheard why=missed running-on=pods\n{CALL_MAY_RUN}")
     );
     let closed = call(CallSaid::ClosedEarly {
@@ -168,7 +168,7 @@ fn a_streamed_call_names_itself_then_what_it_said_or_how_it_was_lost() {
         running_on: "shell-host".into(),
     });
     assert_eq!(
-        words(&closed),
+        notice_words(&closed),
         format!(
             "{head} closed-early status=200 running-on=shell-host\n{CALL_CLOSED_EARLY}\n{CALL_MAY_RUN}"
         )
@@ -183,7 +183,7 @@ fn a_notice_left_out_keeps_its_kind_and_carries_the_note() {
     };
     let left_out = notice.left_out("frame 9 is too large".into());
     assert_eq!(
-        words(&left_out),
+        notice_words(&left_out),
         "harness left-out of=wait-over\nframe 9 is too large"
     );
 }
@@ -197,14 +197,14 @@ fn a_handed_text_names_the_conversation_that_handed_it_and_its_place_when_it_has
         text: "STEER: rebase first.".into(),
     };
     assert_eq!(
-        words(&handed(None)),
+        notice_words(&handed(None)),
         "harness handed from=4854 block=900\nSTEER: rebase first."
     );
     let bound = Some(Place::Channel {
         channel: "j-w".into(),
     });
     assert_eq!(
-        words(&handed(bound)),
+        notice_words(&handed(bound)),
         "harness handed from=4854 post=ducktape-industries/chat:room:j-w block=900\nSTEER: rebase first."
     );
 }

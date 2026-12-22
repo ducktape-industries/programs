@@ -3,8 +3,8 @@
 //! pages under it gives their order. A sub-page is moved by filing it there.
 use std::collections::BTreeSet;
 
-use hierarchy::{Child, Filing, Parent, Placed, Spot};
-use pages::PageId;
+use hierarchy_contract::{Child, Filing, Parent, Placed, Spot};
+use pages_contract::PageId;
 use view::design;
 use view::methods::Submitted;
 use view::prelude::*;
@@ -16,11 +16,11 @@ pub(crate) type Placings = Vec<(String, Option<Parent>)>;
 
 /// The address the workspace files a page under.
 pub(crate) fn address(page: PageId) -> Option<String> {
-    ducklink::path(pages::PROGRAM, &[&page.to_string()])
+    ducklink::path(pages_contract::PROGRAM, &[&page.to_string()])
 }
 
 fn page_of(address: &str) -> Option<PageId> {
-    let tail = address.strip_prefix(&ducklink::path(pages::PROGRAM, &[])?)?;
+    let tail = address.strip_prefix(&ducklink::path(pages_contract::PROGRAM, &[])?)?;
     tail.strip_prefix('/')?.parse().ok()
 }
 
@@ -50,13 +50,13 @@ impl Pages {
             .collect()
     }
 
-    fn filed_ask(&self) -> Option<hierarchy::ask::Where> {
+    fn filed_ask(&self) -> Option<hierarchy_contract::ask::Where> {
         let addresses: Vec<String> = self
             .listed_pages()
             .into_iter()
             .filter_map(address)
             .collect();
-        (!addresses.is_empty()).then_some(hierarchy::ask::Where { addresses })
+        (!addresses.is_empty()).then_some(hierarchy_contract::ask::Where { addresses })
     }
 
     /// The places' pages moved: where the workspace files them is asked, standing.
@@ -146,11 +146,11 @@ impl Pages {
                     parent: Parent::Entry(above),
                     spot,
                 };
-                hierarchy::Op::File {
+                hierarchy_contract::Op::File {
                     filings: vec![filing],
                 }
             }
-            None => hierarchy::Op::Unfile {
+            None => hierarchy_contract::Op::Unfile {
                 addresses: vec![moved],
             },
         };
@@ -160,9 +160,9 @@ impl Pages {
         self.send_filing(op, cx);
     }
 
-    fn send_filing(&mut self, op: hierarchy::Op, cx: Cx) {
+    fn send_filing(&mut self, op: hierarchy_contract::Op, cx: Cx) {
         let host = cx.host();
-        let sent = async move { host.ask::<Submit<hierarchy::Hierarchy>>(op).await };
+        let sent = async move { host.ask::<Submit<hierarchy_contract::Contract>>(op).await };
         cx.land(sent, |view, sent, cx| {
             match sent {
                 Ok(Submitted::Applied { .. }) => {}
@@ -178,17 +178,17 @@ impl Pages {
     }
 }
 
-fn level_ask(page: PageId) -> Option<hierarchy::ask::Level> {
-    Some(hierarchy::ask::Level {
+fn level_ask(page: PageId) -> Option<hierarchy_contract::ask::Level> {
+    Some(hierarchy_contract::ask::Level {
         parent: Parent::Entry(address(page)?),
-        page: hierarchy::PageRequest {
+        page: hierarchy_contract::PageRequest {
             after: None,
             limit: None,
         },
     })
 }
 
-fn ordered(level: hierarchy::PageResponse<Placed>) -> Vec<PageId> {
+fn ordered(level: hierarchy_contract::PageResponse<Placed>) -> Vec<PageId> {
     (level.items.iter())
         .filter_map(|placed| match placed {
             Placed::Entry(entry) => page_of(&entry.address),
