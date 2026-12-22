@@ -2,7 +2,7 @@
 //! as the id that program runs under now.
 
 use ::program::tools::Tools;
-use ::program::{Error, ExecCtx, Program, QueryCtx};
+use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::kernel;
 
 use crate::rules::{
@@ -68,7 +68,12 @@ impl Program for Ownership {
             Op::Offer { to } => rules::offer(ctx, id_now(ctx, &to)?),
             Op::Withdraw { to } => rules::withdraw(ctx, id_now(ctx, &to)?),
             Op::Take { from, keys } => rules::take(ctx, id_now(ctx, &from)?, keys),
+            Op::Watch { deliver } => rules::watch(ctx, deliver),
         }
+    }
+
+    fn reply(_: &ExecCtx, _: &MessageId, _: &Outcome) -> Result<(), Error> {
+        Ok(())
     }
 
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
@@ -113,6 +118,9 @@ impl Program for Ownership {
                 Reply::Admits(rules::admits_account(ctx, policy, account)?)
             }
             Query::Revision { policy } => Reply::Revision(rules::revision(ctx, policy)?),
+            Query::Watching { program } => {
+                Reply::Watching(rules::watching(ctx, &id_now(ctx, &program)?)?)
+            }
         })
     }
 }

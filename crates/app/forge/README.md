@@ -102,8 +102,8 @@ A walk that must outlast forge's writes reads `RefsAfter`, whose cursor is a ref
 Review-request pages can be empty **with a next cursor**: continue until
 `next == None`.
 
-Repos sort by descending activity height then name, and leave archived ones out
-(`ArchivedRepos` lists those, by name). Refs use byte-name order,
+Repos, RepoCards and OwnedRepos sort by descending activity height then name, and leave archived
+ones out (`ArchivedRepos` lists those, by name). Refs use byte-name order,
 trees use Git entry order, diffs use path-byte order, changes use ascending item
 number, and reviews use submission order. ReviewRequests pages the account's own
 changes (`INVOLVED`) by repository then item number.
@@ -150,6 +150,8 @@ and decode a `forge::Reply` from the concatenated `Respond` bytes.
 | `ArchivedRepos { page }` | `page<RepoInfo>`: the archived repositories, which `Repos` leaves out, in name order |
 | `Boundaries { repo, oids }` | `boundaries: Vec<String>`: which of `oids` (at most `Bounds.page_size`) are commits forge holds without a parent. Only a push whose request names a commit `shallow` (git's own line from a shallow clone) lands one so; every history walk stops there, `Shallow` names one it reaches `shallow`, and once the parents land, by a push to any repository, it is no boundary |
 | `RepoCards { page }` | `page<RepoCard>`: `Repos` as a listing shows it, the most recently active first: each repository's record, its branch and tag counts, its open changes from a branch, and its head branch's commit (oid, summary, author, the statuses the repository requires (`RequireStatus`) counted on it as passed/failed/pending, a required one not reported yet or superseded counted pending, and the README's first paragraph there, each at most 350 characters), `None` while the head is unborn or this node cannot read it |
+| `RepoCount` | `repos`: how many repositories are not archived, which is how many `Repos` and `RepoCards` list over all their pages |
+| `OwnedRepos { owner: Party::Account(21), page }` | `page<RepoCard>`: the owner's repositories but the archived ones, the most recently active first, as `RepoCards` shows them. The owner is an `ownership_contract::Party`, whom ownership records now; a program is read as the account it acts as |
 
 `Advertise` and `Upload` speak Git's own smart-HTTP framing, so they carry no
 Borsh height envelope. They are not UI list APIs. `Upload` answers `ls-refs`
@@ -214,6 +216,32 @@ chat's to tell: forge reads no chat table to answer a query. Read/unread markers
 and dismissals are local view state, not notification records or new operations.
 Authors, reviewers and filters are accounts (`Principal`), never keys:
 an account acts through any of its keys.
+
+## What the listings read
+
+A listing reads rows forge keeps, never a repository's refs or changes to count them. Each
+repository has one row in `REPO_INDEX`: its owner by ownership's record, and its branches, tags and
+open changes from a branch. `REPOS_BY_OWNER` is the activity index by that owner, and `REPO_COUNT`
+how many repositories the activity index holds. `src/listing.rs` moves them, called by the only
+functions that write what they are made from: `state::save_repo` (activity, archive and restore),
+`set_ref`, `delete_ref` and `save_change`.
+
+Who owns a repository is ownership's to say, and a `Transfer` there writes nothing here, so forge
+watches ownership (`ownership::watch`): each hand-over arrives as `Transferred { event }`, and forge
+reads the record again rather than believe the event, so anyone may send one and none is out of
+date.
+
+A repository made before this index has no row until its next write or the walk `IndexRepos { limit }`
+gives it one. `RepoCards` counts such a repository's refs and changes as it answers; `RepoCount` and
+`OwnedRepos` are refused `wrong_state` until the walk is done, since a part of them would read as
+the whole. forge's `init` does the walk on a new network.
+
+An owner forge keeps is current only if it was read while ownership was telling forge of hand-overs,
+and `IndexRepos` is what has it begin. So the call that has it begin starts the walk over from the
+first repository, even one that was done, and the walk reads the owner again of every repository
+that has a row already. That covers a row made by a write between forge's upgrade and its first
+`IndexRepos`, and a network that binds the ownership role after forge ran: there `IndexRepos` is
+sent again until it is done.
 
 ## Blobs, diffs, and mergeability
 
@@ -292,7 +320,8 @@ whose custody row (`forge::tables::CUSTODY.key(repo)`) and settings row
 (`forge::tables::SETTINGS_CUSTODY.key(repo)`) its owner transfers to `Party::Group(id)`
 (ownership `Transfer`). Any account the group lists then manages both; to let a second group
 push, one of them makes the group a policy listing it (`CreateFor`) and relinks the custody row
-to it. The `owner` a repository's row keeps stays the account that created it.
+to it. The `owner` a repository's row keeps stays the account that created it; `OwnedRepos` lists
+the repository under whom ownership records.
 A repository may sit in a space: its name is ~account/name, where account is the number of an
 account the identity role holds (a person, an agent, a program's own account, an account of a
 linked network), so forge knows no kind of identity, only what the role's `Profile` answers.
@@ -335,6 +364,8 @@ not independent object-retention roots; a surviving change is what needs its OID
 | `Prune { repo: r, prefix: b"refs/heads/".to_vec(), after: None, limit: 128 }` | deletes a page of branches whose work landed (the head reaches them, or a merged change landed that exact head) that are unprotected and no open change's source or target, and sends the next page; the next page's cursor or null |
 | `Retarget { repo: r, from: b"refs/heads/dev".to_vec(), into: b"refs/heads/main".to_vec(), after: None, limit: 128 }` | a page of open changes into `dev` target `main` and the next page is sent; the next page's cursor or null |
 | `TellReviews { after: None, limit: 128 }` | a page of open changes with reviewers told to the notifications role where it holds other askers than the change, and the next page is sent; the next page's cursor or null |
+| `IndexRepos { limit: 128 }` | the next repositories from before the listings' index get their rows ("What the listings read"), and ownership tells forge of each hand-over from then on; whether the walk is done |
+| `Transferred { event }` | what ownership sends when an item of forge's is handed over: a repository is listed under the owner its record names now; empty output |
 | `Protect { repo: r, branch: b"refs/heads/dev".to_vec(), protected: true }` | adds (`false`: removes) a protected branch; empty output |
 | `Status { repo: r, commit: c, context: "ci/test".into(), state: CheckState::Passed, url: Some(log) }` | the sender's status of `c` in that context; empty output |
 | `Archive { repo: r, archived: true }` | archives the repository (`false`: restores it); empty output |

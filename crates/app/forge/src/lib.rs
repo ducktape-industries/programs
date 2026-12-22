@@ -35,6 +35,7 @@ mod diffs;
 mod halo;
 mod line;
 mod links;
+mod listing;
 mod objects;
 mod ops;
 mod queries;

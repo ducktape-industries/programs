@@ -242,6 +242,11 @@
               18,
               "Take",
               "Op__Take"
+            ],
+            [
+              19,
+              "Watch",
+              "Op__Watch"
             ]
           ]
         }
@@ -576,6 +581,21 @@
               [
                 "to",
                 "Party"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Watch",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "deliver",
+                "Vec<u8>"
               ]
             ]
           }
@@ -1067,6 +1087,11 @@
               12,
               "Revision",
               "Query__Revision"
+            ],
+            [
+              13,
+              "Watching",
+              "Query__Watching"
             ]
           ]
         }
@@ -1300,6 +1325,21 @@
       }
     ],
     [
+      "Query__Watching",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Record",
       {
         "struct": {
@@ -1387,6 +1427,11 @@
               11,
               "Revision",
               "Reply__Revision"
+            ],
+            [
+              12,
+              "Watching",
+              "Reply__Watching"
             ]
           ]
         }
@@ -1531,6 +1576,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Watching",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Vec<u8>>"
             ]
           }
         }

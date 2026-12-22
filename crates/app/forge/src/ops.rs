@@ -41,7 +41,7 @@ pub(crate) fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
         ));
     }
     save_bounds(ctx, &bounds);
-    Ok(())
+    crate::listing::index_repos(ctx, 1).map(drop)
 }
 
 pub(crate) fn touch(ctx: &ExecCtx, name: &str, height: u64) -> Result<(), Error> {
@@ -90,6 +90,7 @@ pub(crate) fn create(
     };
     crate::state::SETTINGS_CUSTODY.put(ctx, &name.to_owned(), &settings);
     REPOS_DEFAULTING_TO_OWNER.insert(ctx, &name.to_owned());
+    crate::listing::created(ctx, name, actor)?;
     save_repo(ctx, name, &repo)
 }
 
@@ -187,6 +188,8 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
         | Op::Migrate { .. }
         | Op::Unreached { .. }
         | Op::TellReviews { .. }
+        | Op::IndexRepos { .. }
+        | Op::Transferred { .. }
         | Op::MergeStage { .. }
         | Op::Trigger { .. }
         | Op::Rerun { .. }
@@ -268,7 +271,9 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Heard { .. }
         | Op::AdoptRequired { .. }
         | Op::Unreached { .. }
-        | Op::TellReviews { .. } => Vec::new(),
+        | Op::TellReviews { .. }
+        | Op::IndexRepos { .. }
+        | Op::Transferred { .. } => Vec::new(),
     };
     Ok(needs)
 }

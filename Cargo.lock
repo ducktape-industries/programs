@@ -3081,6 +3081,7 @@ dependencies = [
  "gitcore",
  "halo-extension-compute-contract",
  "identity-contract",
+ "ownership-contract",
  "program 0.1.0",
  "programs-contract",
  "scheduler-contract",

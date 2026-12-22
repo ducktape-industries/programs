@@ -18,7 +18,9 @@ use crate::queries::{
     advertise, closure, entries, history, listing, protected_branches, ref_names, refs, refs_after,
     repos, shallow, upload,
 };
-use crate::reads::{blob, comparison, comparisons, diff, lines, log, repo_cards, tree};
+use crate::reads::{
+    blob, comparison, comparisons, diff, lines, log, owned_repos, repo_cards, tree,
+};
 use crate::state::{load_bounds, load_repo};
 use crate::watchers::watch;
 use crate::*;
@@ -262,6 +264,14 @@ impl Program for Forge {
                     left: crate::line::last_left(ctx, repo, *n)?,
                 }
             }
+            Query::RepoCount => Reply::RepoCount {
+                height,
+                repos: crate::listing::count(ctx)?,
+            },
+            Query::OwnedRepos { owner, page } => Reply::OwnedRepos {
+                height,
+                page: owned_repos(ctx, &bounds, owner, &listing(page)?)?,
+            },
             Query::Check { id } => Reply::Check {
                 height,
                 check: crate::ci::check(ctx, *id)?,
@@ -526,6 +536,11 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
                 None
             })
         }
+        Op::IndexRepos { limit } => crate::listing::index_repos(ctx, limit).map(|done| {
+            ctx.set_return_data(abi::encode(&done));
+            None
+        }),
+        Op::Transferred { event } => crate::listing::heard(ctx, event).map(|()| None),
         Op::Retarget {
             repo,
             from,

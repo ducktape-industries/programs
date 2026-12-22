@@ -3,8 +3,8 @@
 
 use ::program::kernel::error_from;
 use ::program::{
-    AccountNumber, Error, ExecCtx, Principal, ProgramId, QueryCtx, Range, already_exists, corrupt,
-    invalid, not_found, unauthorized, wrong_state,
+    AccountNumber, Error, ExecCtx, Principal, ProgramId, QueryCtx, Range, Reply, already_exists,
+    corrupt, invalid, not_found, unauthorized, wrong_state,
 };
 use abi::role;
 use identity_contract as identity;
@@ -14,9 +14,9 @@ use programs_contract::renames::Renames;
 use store::{Item, Map, Mentions, PageRequest, PageResponse, Set};
 
 use crate::{
-    Adopted, DEFAULTS, GROUP_STAMPS, GROUPS, Group, GroupId, LINKED, Linked, MEMBERS, ONLY_ME,
-    ONLY_ME_POLICIES, OPEN, OPEN_POLICY, OWNED, POLICIES, POLICY_STAMPS, Party, Policy, PolicyId,
-    RECORDS, Record, Rows, Rule, Scope, ScopeDefault, Writers,
+    Adopted, DEFAULTS, GROUP_STAMPS, GROUPS, Group, GroupId, KeyEvent, LINKED, Linked, MEMBERS,
+    ONLY_ME, ONLY_ME_POLICIES, OPEN, OPEN_POLICY, OWNED, POLICIES, POLICY_STAMPS, Party, Policy,
+    PolicyId, RECORDS, Record, Rows, Rule, Scope, ScopeDefault, WATCHERS, Writers,
 };
 
 pub(crate) const NEXT: Item<PolicyId> = Item::new("next");
@@ -588,8 +588,30 @@ pub(crate) fn transfer(
         owner: to,
         kind: record.kind.clone(),
     };
-    record_replaced(ctx, (program, key), &record, &handed);
+    record_replaced(ctx, (program.clone(), key.clone()), &record, &handed);
+    tell(ctx, program, &KeyEvent::Transferred { key })
+}
+
+fn tell(ctx: &ExecCtx, program: ProgramId, event: &KeyEvent) -> Result<(), Error> {
+    let Some(mut payload) = WATCHERS.get(ctx, &program)? else {
+        return Ok(());
+    };
+    payload.extend(abi::encode(event));
+    ctx.emit_raw(program, payload, Reply::Wanted);
     Ok(())
+}
+
+pub(crate) fn watch(ctx: &ExecCtx, deliver: Vec<u8>) -> Result<(), Error> {
+    let program = itself(ctx)?;
+    match deliver.is_empty() {
+        true => WATCHERS.remove(ctx, &program),
+        false => WATCHERS.put(ctx, &program, &deliver),
+    }
+    Ok(())
+}
+
+pub(crate) fn watching(ctx: &QueryCtx, program: &ProgramId) -> Result<Option<Vec<u8>>, Error> {
+    WATCHERS.get(ctx, program)
 }
 
 fn rekey(ctx: &ExecCtx, record: &Record, from: &At, to: &At) {
@@ -696,6 +718,10 @@ pub(crate) fn set_default(ctx: &ExecCtx, scope: Scope, id: Option<PolicyId>) -> 
 pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
     FOLLOWS.put(ctx, &to.to_owned(), &from.to_owned());
     MOVED.put(ctx, &from.to_owned(), &to.to_owned());
+    if let Some(deliver) = WATCHERS.get(ctx, &from.to_owned())? {
+        WATCHERS.remove(ctx, &from.to_owned());
+        WATCHERS.put(ctx, &to.to_owned(), &deliver);
+    }
     let renamed = Renames::of(from, to);
     for id in POLICY_NAMING.naming(ctx, from)? {
         let at = Some(POLICIES.key(&id));

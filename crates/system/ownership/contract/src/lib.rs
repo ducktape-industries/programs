@@ -187,6 +187,14 @@ pub enum Op {
         from: ProgramId,
         keys: Vec<(Vec<u8>, Vec<u8>)>,
     },
+    #[tool_op(description = "From a program, in its own message as its own account: be told each time one of its owned keys is handed to another owner (Transfer), as a message of deliver followed by the borsh of a KeyEvent. The event names the key; whose it is now is Record's to say. A refusal of that message never undoes the transfer. An empty deliver stops it.", example = crate::examples::watch)]
+    Watch { deliver: Vec<u8> },
+}
+
+// What ownership tells a program that watches its own keys, after the bytes its `Watch` named.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum KeyEvent {
+    Transferred { key: Vec<u8> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -280,6 +288,10 @@ pub enum Query {
     #[reads(POLICIES, POLICY_STAMPS, GROUP_STAMPS)]
     #[tool_query(description = "A policy's revision: the largest number ownership's one network-wide edit sequence stamped on it, on each policy its switches lead to, and on each group those name as owner or writer. Any edit of one of them raises it, so a program that kept the revision it acted at sees a change by one comparison. Null for no such policy.", example = crate::examples::revision)]
     Revision { policy: PolicyId },
+    #[ask(Reply::Watching(Option<Vec<u8>>))]
+    #[reads(WATCHERS)]
+    #[tool_query(description = "The bytes that open each message by which ownership tells program that a key of its was handed over, as the program's own Watch set them; null for a program that does not watch.", example = crate::examples::watching)]
+    Watching { program: ProgramId },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -296,6 +308,7 @@ pub enum Reply {
     InGroup(bool),
     Admits(bool),
     Revision(Option<u64>),
+    Watching(Option<Vec<u8>>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -351,6 +364,9 @@ pub const MEMBERS: Set<(GroupId, AccountNumber)> = Set::new("member/");
 pub const POLICY_STAMPS: Map<PolicyId, u64> = Map::new("policy-stamp/");
 
 pub const GROUP_STAMPS: Map<GroupId, u64> = Map::new("group-stamp/");
+
+// the programs told when a key of theirs is handed over, each with the bytes its messages open with
+pub const WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("watcher/");
 
 /// The ownership program as its callers speak to it.
 pub struct Contract;

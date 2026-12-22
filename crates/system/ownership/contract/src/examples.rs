@@ -143,6 +143,16 @@ pub(crate) fn take() -> Op {
     }
 }
 
+pub(crate) fn watch() -> Op {
+    Op::Watch { deliver: vec![54] }
+}
+
+pub(crate) fn watching() -> Query {
+    Query::Watching {
+        program: "ducktape-industries/forge".into(),
+    }
+}
+
 pub(crate) fn group() -> Query {
     Query::Group { id: GROUP }
 }

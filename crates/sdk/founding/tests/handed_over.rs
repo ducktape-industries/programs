@@ -1,5 +1,6 @@
 //! What a network founded from the template does with a room and a repository their owner hands
-//! over: the new owner changes them, the old one no longer does.
+//! over: the new owner changes them, the old one no longer does, and forge lists the repository as
+//! the new owner's.
 use borsh::BorshSerialize;
 use identity_contract::mock::answer_identity;
 use ownership::Party;
@@ -60,6 +61,17 @@ fn hand_to_bo(chain: &MockChain, program: &str, key: Vec<u8>) {
         .unwrap();
 }
 
+fn repositories_of(chain: &MockChain, owner: u64) -> Vec<String> {
+    let asked = forge::Query::OwnedRepos {
+        owner: Party::Account(owner),
+        page: forge::PageRequest::first(8),
+    };
+    let forge::Reply::OwnedRepos { page, .. } = chain.query(forge::PROGRAM, &asked).unwrap() else {
+        panic!("OwnedRepos answers cards")
+    };
+    page.items.into_iter().map(|card| card.name).collect()
+}
+
 fn is_bos_alone<O: BorshSerialize>(chain: &MockChain, program: &str, op: &O) {
     let refused = chain.submit(signed(ADA), program, op).unwrap_err();
     assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
@@ -113,12 +125,15 @@ fn a_repository_handed_over_is_its_new_owners_to_change() {
         hash: program::HashKind::Sha1,
     };
     chain.submit(signed(ADA), forge::PROGRAM, &create).unwrap();
+    assert_eq!(repositories_of(&chain, 1), [notes()]);
     for key in [
         forge::tables::CUSTODY.key(&notes()),
         forge::tables::SETTINGS_CUSTODY.key(&notes()),
     ] {
         hand_to_bo(&chain, forge::PROGRAM, key);
     }
+    assert_eq!(repositories_of(&chain, 1), [""; 0]);
+    assert_eq!(repositories_of(&chain, BO_ACCOUNT), [notes()]);
     let changes = [
         forge::Op::Prune {
             repo: notes(),

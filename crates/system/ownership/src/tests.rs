@@ -13,6 +13,7 @@ mod groups;
 mod handing;
 mod revisions;
 mod transferred;
+mod watching;
 
 type Writes = Vec<(String, Option<String>)>;
 

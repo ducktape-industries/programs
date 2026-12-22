@@ -29,6 +29,19 @@ and kind kept. The giver, in its own message as its own account, sends `Offer { 
 the giver keeps no record of is passed over, and once its record left, the giver deletes its
 key with nothing guarding it. Chat hands its message ids and custom emoji to conversations so.
 
+## Hearing of a hand-over
+
+`Transfer` changes who owns a key without the key's program running. A program that keeps something
+by its keys' owners sends `Watch { deliver }`, in its own message as its own account
+(`ownership::watch`, which sends nothing where it watches already): from then on each `Transfer` of a
+key of its sends it `deliver ++ borsh(KeyEvent::Transferred { key })`. `deliver` is the opening byte of
+the program's own op that takes the event, and an empty one stops it. The event says which key; its
+owner now is `Record`'s to say, so a program reads it there and needs no check of who sent the event.
+A refusal of the message never undoes the hand-over. A claim, `Adopt`, `Moved` and `Take` are the
+program's own doing and tell it nothing. `Watching { program }` answers the bytes a program watches
+with, and a renamed program goes on watching under its new id. forge lists each repository under its
+owner this way.
+
 ## Parties
 
 An owner, and each party a `Listed` policy names, is an account, a program (which acts as its

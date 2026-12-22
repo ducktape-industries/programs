@@ -51,11 +51,17 @@ pub fn load_repo(ctx: &QueryCtx, name: &str) -> Result<Repo, Error> {
 // Stores the record and moves it in the activity index, so the index holds exactly one row per
 // repository that is not archived.
 pub fn save_repo(ctx: &ExecCtx, name: &str, repo: &Repo) -> Result<(), Error> {
-    if let Some(old) = REPOS.get(ctx, &name.to_owned())? {
-        ACTIVITY.remove(ctx, &(newest_first(old.last_activity), name.to_owned()));
+    let old = REPOS.get(ctx, &name.to_owned())?;
+    let from = old
+        .map(|old| activity_row(name, &old))
+        .filter(|row| ACTIVITY.has(ctx, row));
+    let to = (!archived(ctx, name)).then(|| activity_row(name, repo));
+    crate::listing::moved(ctx, name, from.as_ref(), to.as_ref())?;
+    if let Some(row) = &from {
+        ACTIVITY.remove(ctx, row);
     }
-    if !archived(ctx, name) {
-        ACTIVITY.insert(ctx, &(newest_first(repo.last_activity), name.to_owned()));
+    if let Some(row) = &to {
+        ACTIVITY.insert(ctx, row);
     }
     REPOS.put(ctx, &name.to_owned(), repo);
     Ok(())
@@ -74,8 +80,11 @@ pub(crate) fn wrote(ctx: &ExecCtx) -> Result<(), Error> {
     Ok(())
 }
 
-fn newest_first(height: u64) -> u64 {
-    u64::MAX - height
+pub(crate) type ActivityRow = (u64, String);
+
+pub(crate) fn activity_row(name: &str, repo: &Repo) -> ActivityRow {
+    let newest_first = u64::MAX - repo.last_activity;
+    (newest_first, name.to_owned())
 }
 
 pub fn repo_hash(repo: &Repo) -> Hash {
@@ -114,6 +123,7 @@ pub fn set_ref(ctx: &ExecCtx, name: &str, reference: &[u8], target: &Oid) -> Res
     let old = REFS.get(ctx, &key)?;
     remember_initial_ref(ctx, &key, &old);
     let head_moved = old.as_deref() != Some(target.as_bytes());
+    crate::listing::ref_moves(ctx, name, reference, old.is_some(), true)?;
     REFS.put(ctx, &key, &target.as_bytes().to_vec());
     crate::collect::reached_bytes(ctx, &[old.as_deref(), Some(target.as_bytes())])?;
     moved(ctx, name, reference, old, Some(target.to_hex()))?;
@@ -128,6 +138,7 @@ pub fn delete_ref(ctx: &ExecCtx, name: &str, reference: &[u8]) -> Result<(), Err
     let key = ref_key(name, reference);
     let old = REFS.get(ctx, &key)?;
     remember_initial_ref(ctx, &key, &old);
+    crate::listing::ref_moves(ctx, name, reference, old.is_some(), false)?;
     REFS.remove(ctx, &key);
     crate::collect::reached_bytes(ctx, &[old.as_deref()])?;
     crate::collect::root_gone(ctx)?;
@@ -237,6 +248,9 @@ pub fn load_change(ctx: &QueryCtx, repo: &str, n: u64) -> Result<Change, Error> 
 pub fn save_change(ctx: &ExecCtx, repo: &str, change: &Change) -> Result<(), Error> {
     let row = (repo.to_owned(), change.n);
     let old = CHANGES.get(ctx, &row)?;
+    let was_open = old.as_ref().and_then(open_source_branch).is_some();
+    let is_open = open_source_branch(change).is_some();
+    crate::listing::change_moves(ctx, repo, was_open, is_open)?;
     if let Some(branch) = old.as_ref().and_then(open_source_branch) {
         OPEN_CHANGES_BY_SOURCE.remove(ctx, &(repo.to_owned(), branch.to_vec(), change.n));
     }
@@ -330,7 +344,7 @@ fn open_target_branch(change: &Change) -> Option<&[u8]> {
     (change.state == ChangeState::Open).then_some(change.into.as_slice())
 }
 
-fn open_source_branch(change: &Change) -> Option<&[u8]> {
+pub(crate) fn open_source_branch(change: &Change) -> Option<&[u8]> {
     let open = change.state == ChangeState::Open;
     match &change.from {
         Revision::Ref(branch) if open => Some(branch),

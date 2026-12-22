@@ -6,6 +6,7 @@ use crate::{
 use crate::{CiCheck, CiForgeInput, CiNeed, CiOutputs, CiRun, CiTarget};
 use ::program::{BlobId, ProgramId};
 use borsh::{BorshDeserialize, BorshSerialize};
+use ownership_contract::Party;
 use store::{Item, Kind, Map, Owned, Set, Shrunk};
 
 /// The bounds forge was founded with.
@@ -18,6 +19,14 @@ pub const WRITES: Item<u64> = Item::new("writes");
 pub const REPOS: Map<String, Repo> = Map::new("p/");
 /// Index: every repository by its last activity, newest first.
 pub const ACTIVITY: Set<(u64, String)> = Set::new("a/");
+/// Each repository's owner by the ownership role's record, and the counts a listing shows of it.
+pub const REPO_INDEX: Map<String, RepoIndex> = Map::new("repo-index/");
+/// Index: `ACTIVITY` by owner, each by the borsh of the party `REPO_INDEX` names.
+pub const REPOS_BY_OWNER: Set<(Vec<u8>, u64, String)> = Set::new("repos-by-owner/");
+/// How many repositories `ACTIVITY` holds.
+pub const REPO_COUNT: Item<u64> = Item::new("repo-count");
+/// How far the walk that gives every repository its `REPO_INDEX` row has come.
+pub const REPOS_INDEXED: Item<IndexWalk> = Item::new("repos-indexed");
 /// Each repository's refs and the oid bytes each points at.
 pub const REFS: Map<(String, Vec<u8>), Vec<u8>> = Map::new("r/");
 /// The last change number each repository gave out.
@@ -105,6 +114,26 @@ pub const CI_OUTPUTS: Map<u64, CiOutputs> = Map::new("ci-outputs/");
 pub const CI_HOLDING: Set<(Vec<u8>, u64)> = Set::new("ci-holding/");
 pub const CI_ASKING: Map<u64, u64> = Map::new("ci-asking/");
 pub const CI_COMPUTE_RUNS: Map<u64, u64> = Map::new("ci-compute-runs/");
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct RepoIndex {
+    pub owner: Party,
+    pub counts: RepoCounts,
+}
+
+/// A repository's branches, tags and open changes from a branch.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct RepoCounts {
+    pub branches: u64,
+    pub tags: u64,
+    pub open_changes: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub enum IndexWalk {
+    After(Vec<u8>),
+    Done,
+}
 
 /// Where an object's entry lies in a pack blob Forge holds; an object with no place is the blob whose id is its oid.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]

@@ -10,7 +10,7 @@ mod tests;
 
 use ::program::{AccountNumber, ProgramId};
 pub use adopt::{adopt, again_next_block, by_itself, owner_of, rule_of, writers_of};
-pub use owners::{acts_for, recorded_owner};
+pub use owners::{acts_for, recorded_owner, watch};
 pub use ownership_contract::*;
 pub use program::Ownership;
 pub use rules::acting_account;
@@ -119,6 +119,14 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("keys", Value::count(keys.len() as u64)),
             ],
         ),
+        Op::Watch { deliver } => {
+            let title = match deliver.is_empty() {
+                true => "Stop hearing of keys handed over",
+                false => "Hear of keys handed over",
+            };
+            let prefix = field("prefix", Value::count(deliver.len() as u64));
+            (title.into(), vec![prefix])
+        }
         Op::Migrate { height, rows } => {
             let (table, first, last) = match rows {
                 Rows::Records { first, last } => {
@@ -235,7 +243,8 @@ fn op_variants_only_append() {
             "CreateFor",
             "Offer",
             "Withdraw",
-            "Take"
+            "Take",
+            "Watch"
         ]
     );
 }

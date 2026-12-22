@@ -271,6 +271,10 @@ pub enum Op {
     Unreached { step: UnreachedStep },
     #[tool_op(description = "Tell the program seated at the notifications role, for every open change with reviewers, the accounts it still asks to review it, where they differ from what that program holds: what forge's events tell from then on, for the changes opened before. limit changes a block from after (the cursor this op answers), sending itself the next page. Anyone may; sending it again tells nothing new. Returns where the next page starts, or null when that was the last.", returns = Option<Vec<u8>>, example = crate::examples::tell_reviews)]
     TellReviews { after: Option<Vec<u8>>, limit: u64 },
+    #[tool_op(description = "Index the repositories made before forge kept what its listings read of each (its owner by the ownership role's record, its branches, tags and open changes, and how many are not archived), limit of them after the last this walk reached, and have the ownership role tell forge of each repository handed over from then on. RepoCount and OwnedRepos are refused until the walk is done; a new network's is done from forge's init. Where that role begins telling forge only now, the walk starts over from the first repository and reads each one's owner again, whatever an earlier walk reached, so a hand-over forge was not told of is caught: a network that binds that role later sends this again until it is done. Anyone may; sent after the end, it changes nothing. Returns whether the walk is done.", returns = bool, example = crate::examples::index_repos)]
+    IndexRepos { limit: u64 },
+    #[tool_op(description = "What the ownership role tells forge when an item of forge's is handed over: forge reads the repository's owner again from ownership's record and lists the repository under them. An event about any other item changes nothing. Anyone may, since only the record says whose it is.", example = crate::examples::transferred)]
+    Transferred { event: ownership_contract::KeyEvent },
 }
 
 impl Op {
@@ -316,7 +320,9 @@ impl Op {
             | Op::Unwatch { .. }
             | Op::Migrate { .. }
             | Op::Unreached { .. }
-            | Op::TellReviews { .. } => None,
+            | Op::TellReviews { .. }
+            | Op::IndexRepos { .. }
+            | Op::Transferred { .. } => None,
         }
     }
 }
@@ -648,6 +654,7 @@ pub enum Query {
         CHANGES,
         crate::tables::OPEN_CHANGES_BY_SOURCE,
         crate::tables::REPOS_WITH_OPEN_CHANGES_INDEXED,
+        crate::tables::REPO_INDEX,
         crate::tables::STATUS_REQUIRED,
         STATUSES
     )]
@@ -769,6 +776,25 @@ pub enum Query {
     #[ask(Reply::MergeLeft { height: u64, left: Option<MergeLeft> })]
     #[tool_query(description = "Why change n last left a merge line without landing, the target it was asked into and the height it left at, kept until it is asked again or its source moves; null otherwise.", example = crate::examples::merge_left)]
     MergeLeft { repo: String, n: u64 },
+    #[reads(crate::tables::REPO_COUNT, crate::tables::REPOS_INDEXED)]
+    #[ask(Reply::RepoCount { height: u64, repos: u64 })]
+    #[tool_query(description = "How many repositories are not archived: how many Repos and RepoCards list over all their pages. Refused where the repositories made before forge counted them are not all indexed yet (IndexRepos).", example = crate::examples::repo_count)]
+    RepoCount,
+    #[reads(
+        crate::tables::REPOS_BY_OWNER,
+        crate::tables::REPOS_INDEXED,
+        crate::tables::REPO_INDEX,
+        REPOS,
+        REFS,
+        crate::tables::STATUS_REQUIRED,
+        STATUSES
+    )]
+    #[ask(Reply::OwnedRepos { height: u64, page: PageResponse<RepoCard> })]
+    #[tool_query(description = "One owner's repositories but the archived ones, by latest activity, each as RepoCards shows it. The owner is whom the ownership role records now: an account, a program (read as the account it acts as), a group or the validators' vote; a repository handed over is listed under its new owner, though its record's owner stays the account that created it. Refused where the repositories made before forge kept this list are not all indexed yet (IndexRepos). Limits run 1 to the founded page size.", example = crate::examples::owned_repos)]
+    OwnedRepos {
+        owner: ownership_contract::Party,
+        page: PageRequest,
+    },
 }
 
 impl Query {
@@ -804,7 +830,8 @@ impl Query {
             | Query::Checks { page, .. }
             | Query::Runs { page, .. }
             | Query::Queued { page, .. }
-            | Query::Lines { page, .. } => Some(page),
+            | Query::Lines { page, .. }
+            | Query::OwnedRepos { page, .. } => Some(page),
             Query::LinkPreviews(ask) => Some(&ask.page),
             Query::LinkStandings(ask) => Some(&ask.page),
             Query::RefsAfter { .. }
@@ -837,6 +864,7 @@ impl Query {
             | Query::Reaches { .. }
             | Query::Unreached
             | Query::MergeLeft { .. }
+            | Query::RepoCount
             | Query::Commits { .. } => None,
         }
     }
@@ -863,7 +891,8 @@ impl Query {
             | Query::Checks { page, .. }
             | Query::Runs { page, .. }
             | Query::Queued { page, .. }
-            | Query::Lines { page, .. } => Some(page),
+            | Query::Lines { page, .. }
+            | Query::OwnedRepos { page, .. } => Some(page),
             Query::Check { .. } | Query::Needs { .. } | Query::CheckOutputs { .. } => None,
             Query::LinkPreviews(ask) => Some(&mut ask.page),
             Query::LinkStandings(ask) => Some(&mut ask.page),
@@ -894,6 +923,7 @@ impl Query {
             | Query::Reaches { .. }
             | Query::Unreached
             | Query::MergeLeft { .. }
+            | Query::RepoCount
             | Query::Commits { .. } => None,
         }
     }
@@ -1141,6 +1171,14 @@ pub enum Reply {
     MergeLeft {
         height: u64,
         left: Option<MergeLeft>,
+    },
+    RepoCount {
+        height: u64,
+        repos: u64,
+    },
+    OwnedRepos {
+        height: u64,
+        page: PageResponse<RepoCard>,
     },
 }
 

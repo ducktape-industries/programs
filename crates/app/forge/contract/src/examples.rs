@@ -742,3 +742,25 @@ pub(crate) fn link() -> Query {
         tail: vec!["programs".into(), "change".into(), "7".into()],
     }
 }
+
+pub(crate) fn index_repos() -> Op {
+    Op::IndexRepos { limit: 50 }
+}
+
+pub(crate) fn transferred() -> Op {
+    let key = crate::tables::CUSTODY.key(&repo());
+    Op::Transferred {
+        event: ownership_contract::KeyEvent::Transferred { key },
+    }
+}
+
+pub(crate) fn repo_count() -> Query {
+    Query::RepoCount
+}
+
+pub(crate) fn owned_repos() -> Query {
+    Query::OwnedRepos {
+        owner: ownership_contract::Party::Account(21),
+        page: page(),
+    }
+}

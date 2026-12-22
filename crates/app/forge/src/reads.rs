@@ -3,8 +3,8 @@
 use crate::objects::{ObjectStore, object_not_held};
 use crate::ops::{cap, refusal_of};
 use crate::state::{
-    ACTIVITY, CHANGES, OPEN_CHANGES_BY_SOURCE, REFS, REPOS_WITH_OPEN_CHANGES_INDEXED,
-    STATUS_REQUIRED, STATUSES, load_repo, parse_oid, repo_hash, resolve, storage,
+    ACTIVITY, REFS, STATUS_REQUIRED, STATUSES, load_repo, parse_oid, ref_key, repo_hash, resolve,
+    storage,
 };
 use crate::*;
 use ::program::Error;
@@ -487,22 +487,25 @@ pub fn repo_cards(
         .try_map(|(_, name)| repo_card(ctx, bounds, name))
 }
 
+pub fn owned_repos(
+    ctx: &QueryCtx,
+    bounds: &Bounds,
+    owner: &ownership::Party,
+    listing: &Listing,
+) -> Result<PageResponse<RepoCard>, Error> {
+    crate::listing::owned(ctx, owner, listing)?.try_map(|name| repo_card(ctx, bounds, name))
+}
+
 fn repo_card(ctx: &QueryCtx, bounds: &Bounds, name: String) -> Result<RepoCard, Error> {
     let repo = load_repo(ctx, &name)?;
-    let refs = REFS.scan(ctx, REFS.prefix_of(&name))?;
-    let named = |kind: &[u8]| {
-        refs.iter()
-            .filter(|((_, reference), _)| reference.starts_with(kind))
-            .count() as u64
-    };
-    let head = refs
-        .iter()
-        .find(|((_, reference), _)| *reference == repo.settings.head)
-        .and_then(|(_, target)| head_commit(ctx, bounds, &name, target).ok());
+    let counts = crate::listing::counts(ctx, &name)?;
+    let head = REFS
+        .get(ctx, &ref_key(&name, &repo.settings.head))?
+        .and_then(|target| head_commit(ctx, bounds, &name, &target).ok());
     Ok(RepoCard {
-        branches: named(b"refs/heads/"),
-        tags: named(b"refs/tags/"),
-        open_changes: open_changes(ctx, &name)?,
+        branches: counts.branches,
+        tags: counts.tags,
+        open_changes: counts.open_changes,
         head,
         name,
         repo,
@@ -541,19 +544,6 @@ fn head_commit(
         checks: required_checks(ctx, name, &oid)?,
         oid,
     })
-}
-
-fn open_changes(ctx: &QueryCtx, name: &str) -> Result<u64, Error> {
-    let name = name.to_owned();
-    if REPOS_WITH_OPEN_CHANGES_INDEXED.has(ctx, &name) {
-        let open = OPEN_CHANGES_BY_SOURCE.scan(ctx, OPEN_CHANGES_BY_SOURCE.prefix_of(&name))?;
-        return Ok(open.len() as u64);
-    }
-    Ok(CHANGES
-        .scan(ctx, CHANGES.prefix_of(&name))?
-        .into_iter()
-        .filter(|(_, change)| change.state == ChangeState::Open)
-        .count() as u64)
 }
 
 fn required_checks(ctx: &QueryCtx, name: &str, oid: &str) -> Result<Checks, Error> {

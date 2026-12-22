@@ -101,6 +101,8 @@ fn op_variants_only_append() {
             "Prune",
             "Unreached",
             "TellReviews",
+            "IndexRepos",
+            "Transferred",
         ]
     );
 }

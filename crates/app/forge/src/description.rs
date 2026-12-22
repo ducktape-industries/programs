@@ -357,6 +357,19 @@ pub fn describe(op: &Op) -> Description {
                 fields: Vec::new(),
             };
         }
+        Op::IndexRepos { limit } => {
+            return Description {
+                title: "Index the repositories forge's listings read".into(),
+                fields: vec![field("limit", Value::text(limit.to_string()))],
+            };
+        }
+        Op::Transferred { event } => {
+            let ownership::KeyEvent::Transferred { key } = event;
+            return Description {
+                title: "Hear that an item was handed over".into(),
+                fields: vec![field("key", Value::bytes(key))],
+            };
+        }
         Op::Unwatch { program } => {
             return Description {
                 title: "Stop telling a program that no longer runs".into(),

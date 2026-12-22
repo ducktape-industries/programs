@@ -2236,6 +2236,36 @@
       }
     ],
     [
+      "KeyEvent",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Transferred",
+              "KeyEvent__Transferred"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "KeyEvent__Transferred",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Label",
       {
         "struct": {
@@ -3069,6 +3099,16 @@
               51,
               "TellReviews",
               "Op__TellReviews"
+            ],
+            [
+              52,
+              "IndexRepos",
+              "Op__IndexRepos"
+            ],
+            [
+              53,
+              "Transferred",
+              "Op__Transferred"
             ]
           ]
         }
@@ -3560,6 +3600,21 @@
               [
                 "event",
                 "Event"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__IndexRepos",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
               ]
             ]
           }
@@ -4088,6 +4143,21 @@
           "fields": {
             "unnamed_fields": [
               "ToolOp"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Transferred",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "event",
+                "KeyEvent"
+              ]
             ]
           }
         }
@@ -5354,6 +5424,80 @@
       }
     ],
     [
+      "Party",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Account",
+              "Party__Account"
+            ],
+            [
+              1,
+              "Program",
+              "Party__Program"
+            ],
+            [
+              3,
+              "Group",
+              "Party__Group"
+            ],
+            [
+              4,
+              "Vote",
+              "Party__Vote"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Party__Account",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Party__Group",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Party__Program",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Party__Vote",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "PendingTree",
       {
         "struct": {
@@ -5859,6 +6003,16 @@
               58,
               "MergeLeft",
               "Query__MergeLeft"
+            ],
+            [
+              59,
+              "RepoCount",
+              "Query__RepoCount"
+            ],
+            [
+              60,
+              "OwnedRepos",
+              "Query__OwnedRepos"
             ]
           ]
         }
@@ -6492,6 +6646,25 @@
       }
     ],
     [
+      "Query__OwnedRepos",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "Party"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Protected",
       {
         "struct": {
@@ -6636,6 +6809,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Query__RepoCount",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -7287,6 +7468,16 @@
               55,
               "MergeLeft",
               "Reply__MergeLeft"
+            ],
+            [
+              56,
+              "RepoCount",
+              "Reply__RepoCount"
+            ],
+            [
+              57,
+              "OwnedRepos",
+              "Reply__OwnedRepos"
             ]
           ]
         }
@@ -7874,6 +8065,25 @@
       }
     ],
     [
+      "Reply__OwnedRepos",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "page",
+                "PageResponse<RepoCard>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Protected",
       {
         "struct": {
@@ -8027,6 +8237,25 @@
               [
                 "page",
                 "PageResponse<RepoCard>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__RepoCount",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "repos",
+                "u64"
               ]
             ]
           }
@@ -8473,6 +8702,10 @@
               [
                 "TellReviews",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "IndexRepos",
+                "bool"
               ]
             ]
           }

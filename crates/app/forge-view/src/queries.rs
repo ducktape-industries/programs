@@ -69,6 +69,7 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         Reply::LinkStandings(page) => page.next.as_ref(),
         Reply::Repos { page, .. } => page.next.as_ref(),
         Reply::RepoCards { page, .. } => page.next.as_ref(),
+        Reply::OwnedRepos { page, .. } => page.next.as_ref(),
         Reply::Refs { page, .. } => page.next.as_ref(),
         Reply::Tree { page, .. } => page.next.as_ref(),
         Reply::Diff { page, .. } => page.next.as_ref(),
@@ -104,6 +105,7 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         | Reply::Commits { .. }
         | Reply::RefsAfter { .. }
         | Reply::MergeLeft { .. }
+        | Reply::RepoCount { .. }
         | Reply::LinkPreview(_)
         | Reply::Link(_)
         | Reply::Review { .. }
@@ -137,6 +139,9 @@ fn extend(into: &mut Reply, more: Reply) {
         (Reply::LinkStandings(page), Reply::LinkStandings(more)) => absorb(page, more),
         (Reply::Repos { page, .. }, Reply::Repos { page: more, .. }) => absorb(page, more),
         (Reply::RepoCards { page, .. }, Reply::RepoCards { page: more, .. }) => absorb(page, more),
+        (Reply::OwnedRepos { page, .. }, Reply::OwnedRepos { page: more, .. }) => {
+            absorb(page, more)
+        }
         (Reply::Refs { page, .. }, Reply::Refs { page: more, .. }) => absorb(page, more),
         (Reply::Tree { page, .. }, Reply::Tree { page: more, .. }) => absorb(page, more),
         (Reply::Diff { page, .. }, Reply::Diff { page: more, .. }) => {
