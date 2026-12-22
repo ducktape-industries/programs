@@ -64,6 +64,9 @@ impl Tasks {
         for (_, pages) in &mut self.sections {
             pages.reread(cx);
         }
+        if let Some(yours) = &mut self.yours {
+            yours.reread(cx);
+        }
         self.reread_counts(cx);
     }
 
@@ -91,6 +94,10 @@ impl Tasks {
             for (word, pages) in &mut self.sections {
                 let here = row.filter(|row| row.status == *word).cloned();
                 pages.put(|held| held.id == id, here, cx);
+            }
+            if let Some(yours) = &mut self.yours {
+                let mine = row.filter(|row| row.awaits(self.account)).cloned();
+                yours.put(|held| held.id == id, mine, cx);
             }
         }
     }

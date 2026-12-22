@@ -585,6 +585,61 @@
       }
     ],
     [
+      "Announcement",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "addresses",
+                "Vec<String>"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "by",
+                "Option<u64>"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "settles",
+                "bool"
+              ],
+              [
+                "asks",
+                "bool"
+              ],
+              [
+                "closed",
+                "bool"
+              ],
+              [
+                "related",
+                "Vec<String>"
+              ],
+              [
+                "event",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Answerer",
       {
         "struct": {
@@ -5091,6 +5146,16 @@
               97,
               "LetGo",
               "Op__LetGo"
+            ],
+            [
+              98,
+              "Announced",
+              "Op__Announced"
+            ],
+            [
+              99,
+              "Tell",
+              "Op__Tell"
             ]
           ]
         }
@@ -5167,6 +5232,18 @@
                 "limit",
                 "u64"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Announced",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Announcement"
             ]
           }
         }
@@ -6304,6 +6381,33 @@
               [
                 "limit",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Tell",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
               ]
             ]
           }

@@ -1,11 +1,11 @@
-//! What the view reads: a page of one status's tasks newest first, how many tasks each status
-//! holds, and of an opened task its links each with its kind, its participants and its steps
-//! newest first, and the task's own row and brief.
-use std::collections::BTreeSet;
+//! What the view reads: a page of one status's tasks newest first or of those waiting on an account,
+//! each waiting one with its wait, how many tasks each status holds, and of an opened task its links
+//! with their kinds, its participants, its steps newest first, its own row and its brief.
+use std::collections::{BTreeSet, HashMap};
 
 use view::prelude::*;
 
-use crate::{Head, PAGE, Row, Said, Word};
+use crate::{Head, PAGE, Row, Said, Wait, Word};
 use ::task_contract::{PageRequest, Status, Step, TaskRow};
 
 type Page<T> = (Vec<T>, Option<Vec<u8>>);
@@ -41,7 +41,18 @@ fn after(after: Option<Vec<u8>>) -> PageRequest {
     }
 }
 
-fn row(task: TaskRow) -> Row {
+impl From<::task_contract::Wait> for Wait {
+    fn from(wait: ::task_contract::Wait) -> Wait {
+        Wait {
+            link: wait.link,
+            awaited: wait.awaited,
+            since: wait.at.time,
+            unwoken: wait.state == ::task_contract::WaitState::Unwoken,
+        }
+    }
+}
+
+fn row(task: TaskRow, wait: Option<Wait>) -> Row {
     Row {
         id: task.id,
         title: task.title,
@@ -52,7 +63,47 @@ fn row(task: TaskRow) -> Row {
         finished: task.finished.map(|stamp| stamp.time),
         updated: task.updated.time,
         updated_by: task.updated.by,
+        wait,
     }
+}
+
+async fn waits(host: &Host, tasks: &[TaskRow]) -> Result<HashMap<u32, Wait>, Error> {
+    let waiting: Vec<u32> = (tasks.iter())
+        .filter(|task| task.status == Status::Waiting)
+        .map(|task| task.id)
+        .collect();
+    if waiting.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let every = host.query_all(|cursor| ::task_contract::ask::Waits {
+        tasks: waiting.clone(),
+        page: after(cursor),
+    });
+    let held = every.await?.into_iter();
+    Ok(held.map(|(task, wait)| (task, wait.into())).collect())
+}
+
+async fn rows(host: &Host, tasks: Vec<TaskRow>) -> Result<Vec<Row>, Error> {
+    let mut waits = waits(host, &tasks).await?;
+    let waited = |task: TaskRow| {
+        let wait = waits.remove(&task.id);
+        row(task, wait)
+    };
+    Ok(tasks.into_iter().map(waited).collect())
+}
+
+pub(crate) async fn yours_page(
+    host: Host,
+    account: u64,
+    cursor: Option<Vec<u8>>,
+) -> Result<Page<Row>, Error> {
+    let found = host
+        .query(::task_contract::ask::AwaitedBy {
+            account,
+            page: after(cursor),
+        })
+        .await?;
+    Ok((rows(&host, found.items).await?, found.next))
 }
 
 pub(crate) async fn status_page(
@@ -66,7 +117,7 @@ pub(crate) async fn status_page(
             page: after(cursor),
         })
         .await?;
-    Ok((found.items.into_iter().map(row).collect(), found.next))
+    Ok((rows(&host, found.items).await?, found.next))
 }
 
 pub(crate) async fn numbered(host: Host, tasks: Vec<u32>) -> Result<Vec<Row>, Error> {
@@ -74,10 +125,11 @@ pub(crate) async fn numbered(host: Host, tasks: Vec<u32>) -> Result<Vec<Row>, Er
         tasks: tasks.clone(),
         page: after(cursor),
     });
-    Ok(every.await?.into_iter().map(row).collect())
+    let found = every.await?;
+    rows(&host, found).await
 }
 
-/// What a block of task wrote of what the view holds: tasks' rows, the counts, briefs and steps by
+/// What a block of task wrote of what the view holds: tasks' rows and waits, the counts, briefs and steps by
 /// task, and links and participants each by task.
 #[derive(Default)]
 pub(crate) struct Written {
@@ -92,12 +144,13 @@ pub(crate) struct Written {
 impl Written {
     pub(crate) fn of(keys: &[Vec<u8>]) -> Written {
         use ::task_contract::tables::{
-            BRIEFS, COUNTS, LINK_KINDS, LINKS, PARTICIPANTS, STEPS, TASKS,
+            BRIEFS, COUNTS, LINK_KINDS, LINKS, PARTICIPANTS, STEPS, TASKS, WAITS,
         };
         let mut written = Written::default();
         for key in keys {
             written.counts |= COUNTS.owns(key);
             written.tasks.extend(TASKS.key_of(key).ok());
+            written.tasks.extend(WAITS.key_of(key).ok());
             written.briefs.extend(BRIEFS.key_of(key).ok());
             written.links.extend(LINKS.key_of(key).ok());
             written.links.extend(LINK_KINDS.key_of(key).ok());
@@ -188,15 +241,19 @@ pub(crate) async fn steps_page(
             page: after(cursor),
         })
         .await?;
-    Ok((found.items, found.next))
+    let steps = crate::event::known(&host, found.items).await;
+    Ok((steps, found.next))
 }
 
 pub(crate) async fn read_head(host: Host, opened: Option<u32>) -> Result<Option<Head>, Error> {
     let Some(task) = opened else {
         return Ok(None);
     };
-    let row = host.query(::task_contract::ask::Task { task }).await?;
-    Ok(row.map(|row| Head {
+    let Some(row) = host.query(::task_contract::ask::Task { task }).await? else {
+        return Ok(None);
+    };
+    let wait = waits(&host, std::slice::from_ref(&row)).await?;
+    Ok(Some(Head {
         id: row.id,
         title: row.title,
         status: row.status.into(),
@@ -209,6 +266,8 @@ pub(crate) async fn read_head(host: Host, opened: Option<u32>) -> Result<Option<
             by: row.created.by,
             time: row.created.time,
         },
+        updated: row.updated.time,
+        wait: wait.into_values().next(),
     }))
 }
 

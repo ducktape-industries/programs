@@ -107,7 +107,8 @@ Its notifier answers the sidebar's `notify.items_of` with the same function, wit
 
 `HostRoute` hands the view a link's tail, `duck://<chain>/forge/<route>`:
 `<repo>`, `<repo>/<n>` or `<repo>/change/<n>` (change n, read by `forge_contract::change_link`,
-the same reading forge's link previews make), `change:<repo>:<n>[/<seq>]`, or `<repo>:<n>[/<seq>]` from an older app (a change's
+the same reading forge's link previews make), `<repo>/commit/<commit>/check/<context>` (the commit a check ran
+on, read by `forge_contract::check_link`), `change:<repo>:<n>[/<seq>]`, or `<repo>:<n>[/<seq>]` from an older app (a change's
 conversation: forge's manifest takes `forge/change`, `View::TAKES`, so the app opens a change's
 conversations link, a notice's, here as `manifest::Taken`'s route, read by `Taken::of_taken`, and
 it opens that change), `<repo>/<path>` on the default branch, or

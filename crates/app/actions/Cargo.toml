@@ -20,6 +20,8 @@ conversations-contract = { path = "../conversations/contract" }
 # a check's log as a path on the reader's chain
 ducklink = { path = "../../sdk/ducklink" }
 programs-contract = { path = "../../system/programs/contract" }
+# where forge announces what happened
+subscriptions-contract = { path = "../subscriptions/contract" }
 serde = { workspace = true }
 toml = { workspace = true }
 
@@ -31,4 +33,6 @@ programs = { path = "../../system/programs" }
 access = { path = "../../system/access" }
 ownership = { path = "../../system/ownership" }
 scheduler = { path = "../../system/scheduler" }
+# the program the tests seat at the subscriptions role
+subscriptions = { path = "../subscriptions" }
 gitcore = { path = "../../lib/gitcore" }

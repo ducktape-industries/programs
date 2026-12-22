@@ -1,11 +1,11 @@
-//! The program: forge watched from `init`, then one match over every op and one over every
-//! query, each handed to its rule.
+//! The program: forge's root subscribed to from `init`, then one match over every op and one
+//! over every query, each handed to its rule.
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, Reply as Wanted};
 
 use crate::rules::{
-    asks, check, checks, claim, migrate, needs, outputs, outputs_of, queued, register,
-    release_old_outputs, replied, report, rerun, retire, run, runners, runs, trigger, watched,
+    announced, asks, check, checks, claim, migrate, needs, outputs, outputs_of, queued, register,
+    release_old_outputs, replied, report, rerun, retire, run, runners, runs, trigger,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -22,16 +22,24 @@ impl Program for Actions {
     }
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
-        let watch = forge_contract::Op::Watch {
-            deliver: crate::watching(),
+        let seat = subscriptions_contract::seated(ctx.env());
+        let root = ducklink::path(forge_contract::PROGRAM, &[]);
+        let (Some(seat), Some(address)) = (seat, root) else {
+            return Ok(());
         };
-        ctx.emit(forge_contract::PROGRAM, &watch, Wanted::None);
+        let subscribe = subscriptions_contract::Op::Subscribe {
+            address,
+            deliver: crate::announced_as(),
+        };
+        ctx.emit(seat, &subscribe, Wanted::None);
         Ok(())
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         match op {
-            Op::Watched(event) => watched(ctx, event),
+            Op::Watched(_) => Err(::program::unauthorized(
+                "actions hears forge at the subscriptions role",
+            )),
             Op::Trigger { repo, commit } => trigger(ctx, &repo, &commit),
             Op::Register { labels, deliver } => register(ctx, labels, deliver),
             Op::Claim { check } => claim(ctx, check),
@@ -49,6 +57,7 @@ impl Program for Actions {
             Op::ReleaseOldOutputs => release_old_outputs(ctx),
             Op::Migrate { limit } => migrate(ctx, limit),
             Op::Retire { from } => retire(ctx, from),
+            Op::Announced(activity) => announced(ctx, activity),
         }
     }
 

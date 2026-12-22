@@ -1,3 +1,16 @@
+/// A check on a commit: `<repo>/commit/<commit>/check/<context>`, where forge announces its end.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CheckLink {
+    pub repo: String,
+    pub commit: String,
+    pub context: String,
+}
+
+pub fn names_a_commit(segment: &str) -> bool {
+    let digit = |byte: u8| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
+    matches!(segment.len(), 40 | 64) && segment.bytes().all(digit)
+}
+
 pub fn line_range(segment: &str) -> Option<(u64, u64)> {
     let line = |part: &str| {
         let digits = part.strip_prefix('L')?;
@@ -28,4 +41,17 @@ pub fn change_path(repo: &str, n: u64) -> Vec<String> {
         .map(str::to_owned)
         .chain([crate::CHANGE_KIND.to_owned(), n.to_string()])
         .collect()
+}
+
+pub fn check_link(tail: &[String]) -> Option<CheckLink> {
+    let (repo, rest) = crate::repo_in(tail)?;
+    let [kind, commit, checked, context @ ..] = rest else {
+        return None;
+    };
+    let names_a_check = kind == "commit" && checked == "check" && !context.is_empty();
+    (names_a_check && names_a_commit(commit)).then(|| CheckLink {
+        repo,
+        commit: commit.clone(),
+        context: context.join("/"),
+    })
 }

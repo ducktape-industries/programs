@@ -99,6 +99,8 @@ dependencies = [
  "serde",
  "sessions-contract",
  "store 0.1.0",
+ "subscriptions",
+ "subscriptions-contract",
  "toml 1.1.6+spec-1.1.0",
 ]
 
@@ -111,6 +113,7 @@ dependencies = [
  "forge-contract",
  "program 0.1.0",
  "store 0.1.0",
+ "subscriptions-contract",
 ]
 
 [[package]]
@@ -2009,6 +2012,7 @@ dependencies = [
  "blob 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=007fd2fd4fd827044186bfd644cc3774b405c3c5)",
  "borsh",
  "describe",
+ "ducklink",
  "files",
  "files-contract",
  "halo",
@@ -2023,6 +2027,7 @@ dependencies = [
  "scheduler",
  "serde_json",
  "store 0.1.0",
+ "subscriptions-contract",
 ]
 
 [[package]]
@@ -2243,6 +2248,7 @@ dependencies = [
  "scheduler-contract",
  "sha2 0.10.9",
  "store 0.1.0",
+ "subscriptions-contract",
  "unicode-normalization",
  "words",
 ]
@@ -3523,6 +3529,7 @@ dependencies = [
  "programs-contract",
  "scheduler-contract",
  "store 0.1.0",
+ "subscriptions-contract",
  "text-reads",
 ]
 
@@ -3719,6 +3726,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "store 0.1.0",
+ "subscriptions-contract",
  "text-reads",
  "toml 1.1.6+spec-1.1.0",
 ]
@@ -3921,6 +3929,7 @@ dependencies = [
  "sidebar",
  "sketch",
  "speech",
+ "subscriptions",
  "task",
  "tempfile",
  "toml 0.9.12+spec-1.1.0",
@@ -4701,6 +4710,8 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "store 0.1.0",
+ "subscriptions",
+ "subscriptions-contract",
  "text-reads",
  "toml 1.1.6+spec-1.1.0",
  "valset",
@@ -4734,6 +4745,7 @@ dependencies = [
  "serde",
  "serde_json",
  "store 0.1.0",
+ "subscriptions-contract",
  "toml 1.1.6+spec-1.1.0",
 ]
 
@@ -9720,6 +9732,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "subscriptions"
+version = "0.1.0"
+dependencies = [
+ "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=007fd2fd4fd827044186bfd644cc3774b405c3c5)",
+ "borsh",
+ "describe",
+ "program 0.1.0",
+ "store 0.1.0",
+ "subscriptions-contract",
+]
+
+[[package]]
+name = "subscriptions-contract"
+version = "0.1.0"
+dependencies = [
+ "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=007fd2fd4fd827044186bfd644cc3774b405c3c5)",
+ "borsh",
+ "describe",
+ "ducklink",
+ "program 0.1.0",
+ "store 0.1.0",
+]
+
+[[package]]
+name = "subscriptions-describe"
+version = "0.1.0"
+dependencies = [
+ "describe",
+ "subscriptions",
+]
+
+[[package]]
+name = "subscriptions-program"
+version = "0.1.0"
+dependencies = [
+ "program 0.1.0",
+ "subscriptions",
+]
+
+[[package]]
 name = "subtle"
 version = "2.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9823,6 +9875,7 @@ dependencies = [
  "ducklink",
  "forge",
  "forge-contract",
+ "halo-extension-compute-contract",
  "harness",
  "harness-contract",
  "hierarchy",
@@ -9833,6 +9886,7 @@ dependencies = [
  "programs",
  "programs-contract",
  "store 0.1.0",
+ "subscriptions-contract",
  "task-contract",
 ]
 
@@ -9847,6 +9901,7 @@ dependencies = [
  "forge-contract",
  "program 0.1.0",
  "store 0.1.0",
+ "subscriptions-contract",
 ]
 
 [[package]]
@@ -10746,6 +10801,7 @@ dependencies = [
  "conversations",
  "conversations-contract",
  "describe",
+ "ducklink",
  "egress",
  "egress-contract",
  "files",
@@ -10760,6 +10816,8 @@ dependencies = [
  "scheduler",
  "scheduler-contract",
  "store 0.1.0",
+ "subscriptions",
+ "subscriptions-contract",
  "valset",
  "valset-contract 0.1.0",
  "wake-contract",
@@ -10777,6 +10835,7 @@ dependencies = [
  "forge-contract",
  "program 0.1.0",
  "store 0.1.0",
+ "subscriptions-contract",
 ]
 
 [[package]]

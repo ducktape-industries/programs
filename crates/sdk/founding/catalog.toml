@@ -134,6 +134,11 @@ needs = ["crosspond", "ducktape-industries/attribution", "scheduler"]
 roles = ["crosspond/release"]
 
 [[programs]]
+id = "ducktape-industries/subscriptions"
+title = "Subscriptions"
+summary = "hands every program subscribed to an address what its own program announces there"
+
+[[programs]]
 id = "ducktape-industries/wake"
 title = "Wake"
 summary = "wakes an account on an event"

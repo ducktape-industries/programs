@@ -3,10 +3,13 @@
 //! its turn there, kept here. agents.rs delivers the move and ends the waits the post matches.
 use std::cell::RefCell;
 
-use ::program::{Ctx, Error, ExecCtx, Principal, QueryCtx, unauthorized, unexpected_reply};
+use ::program::{
+    Ctx, Error, ExecCtx, Principal, QueryCtx, invalid, unauthorized, unexpected_reply,
+};
 use conversations_contract::{Hearer, Hears, MsgRow, Posted, Resource};
 use identity_contract::{AccountNumber, Being};
 use store::{Map, PageRequest, Set};
+use subscriptions_contract::Announcement;
 
 use crate::turn::{Answering, Place as _, Said, Turn, Who};
 
@@ -20,20 +23,52 @@ type Part = (String, Option<u64>);
 pub(crate) type Handoff = (String, Option<u64>, AccountNumber);
 
 pub(crate) fn watch_posts(ctx: &ExecCtx) {
-    let watch = ::conversations_contract::Op::WatchPosts {
-        deliver: crate::posted_as(),
+    let unwatch = ::conversations_contract::Op::WatchPosts {
+        deliver: Vec::new(),
     };
     ctx.emit(
         ::conversations_contract::PROGRAM,
-        &watch,
+        &unwatch,
         ::program::Reply::None,
     );
+    let Some(subscriptions) = subscriptions_contract::seated(ctx.env()) else {
+        return;
+    };
+    let Some(address) = ducklink::path(::conversations_contract::PROGRAM, &[]) else {
+        return;
+    };
+    let subscribe = subscriptions_contract::Op::Subscribe {
+        address,
+        deliver: crate::announced_as(),
+    };
+    ctx.emit(subscriptions, &subscribe, ::program::Reply::None);
 }
 
-pub(crate) async fn posted(ctx: Ctx, posted: Posted) -> Result<(), Error> {
-    if ctx.sent_by(::conversations_contract::PROGRAM).is_err() {
-        return Err(unauthorized("only conversations tells harness of a post"));
+pub(crate) fn posted(_posted: Posted) -> Result<(), Error> {
+    Err(unauthorized(
+        "harness hears each post from the subscriptions role (Announced), not as Posted",
+    ))
+}
+
+pub(crate) async fn announced(ctx: Ctx, activity: Announcement) -> Result<(), Error> {
+    let from_the_role = match subscriptions_contract::seated(ctx.env()) {
+        Some(seat) => ctx.sent_by(&seat).is_ok(),
+        None => false,
+    };
+    if !from_the_role {
+        return Err(unauthorized(
+            "only the subscriptions role hands harness an activity",
+        ));
     }
+    let program = activity.program().unwrap_or_default();
+    let of_conversations = ctx.same_program(&program, ::conversations_contract::PROGRAM)?;
+    let a_post = activity.kind == ::conversations_contract::POSTED_KIND;
+    let hears = of_conversations && a_post;
+    if !hears {
+        return Ok(());
+    }
+    let posted: Posted = borsh::from_slice(&activity.event)
+        .map_err(|_| invalid("a post's activity carries conversations' borsh Posted"))?;
     for hearing in passed(&ctx, posted)? {
         crate::agents::settle(&ctx, hearing).await?;
     }

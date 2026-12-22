@@ -50,6 +50,19 @@ pub(crate) fn give() -> Op {
     }
 }
 
+pub(crate) fn tell() -> Op {
+    Op::Tell {
+        resource: ::conversations_contract::Resource::new(
+            "ducktape-industries/task",
+            "task",
+            "1104",
+        ),
+        agent: 21,
+        by: 56,
+        text: "change programs/2160 was merged into main".into(),
+    }
+}
+
 pub(crate) fn renew() -> Op {
     Op::Renew { thread: 144 }
 }

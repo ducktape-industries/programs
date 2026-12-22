@@ -1,6 +1,6 @@
 //! A place's hold: Take grants it while no one else holds or drafts in that exact place, its
 //! holder's post, Release, Break, an archive or an unseat ends it, Busy names who else is there, and
-//! each end is told to the programs watching places; checked against a model from a fixed seed.
+//! each end is announced at the subscriptions role; checked against a model from a fixed seed.
 use std::collections::{BTreeMap, BTreeSet};
 
 use proptest::collection::{SizeRange, vec};
@@ -85,17 +85,15 @@ impl Talk {
     }
 
     fn told(&self) -> Vec<(String, Option<u64>)> {
-        let emitted = self.store.take_emissions().into_iter();
-        let told = emitted.filter(|told| told.target == "forge");
-        told.map(|told| {
-            assert!(told.reply, "the watcher's answer comes back to chat");
-            let (deliver, event) = told.payload.split_first().expect("deliver leads");
-            assert_eq!(*deliver, DELIVER);
-            let event: PlaceEvent = borsh::from_slice(event).expect("an event follows deliver");
-            let PlaceEvent::Cleared { root_key, thread } = event;
-            (root_key, thread)
-        })
-        .collect()
+        let cleared = announced(&self.store, "cleared").into_iter();
+        cleared
+            .map(|said| {
+                assert!(!said.settles, "a hold let go is no answer to a wait");
+                let event: PlaceEvent = borsh::from_slice(&said.event).expect("a place event");
+                let PlaceEvent::Cleared { root_key, thread } = event;
+                (root_key, thread)
+            })
+            .collect()
     }
 }
 
@@ -221,7 +219,7 @@ fn release_lets_go_of_the_senders_own_hold_alone() {
 #[test]
 fn an_unseat_ends_the_holds_of_whom_it_takes_posting_from_and_tells_watchers() {
     let mut chat = Talk::rooted();
-    chat.ok(&FORGE, watch(vec![DELIVER]));
+    chat.announcing = true;
     chat.ok(&BO, take(TEAM, None));
     chat.ok(&BO, take(TEAM, Some(1)));
     chat.ok(&ADA, take(TEAM, Some(2)));
@@ -249,7 +247,7 @@ fn an_unseat_ends_the_holds_of_whom_it_takes_posting_from_and_tells_watchers() {
 #[test]
 fn an_archive_ends_every_hold_in_the_room_and_tells_watchers() {
     let mut chat = Talk::rooted();
-    chat.ok(&FORGE, watch(vec![DELIVER]));
+    chat.announcing = true;
     chat.ok(&BO, take("general", None));
     chat.ok(&CY, take("general", Some(1)));
     chat.ok(&BO, take(TEAM, None));
@@ -277,7 +275,7 @@ fn an_archive_ends_every_hold_in_the_room_and_tells_watchers() {
 #[test]
 fn break_ends_a_places_hold_and_tells_watchers_once() {
     let mut chat = Talk::rooted();
-    chat.ok(&FORGE, watch(vec![DELIVER]));
+    chat.announcing = true;
     chat.ok(&BO, take("general", Some(1)));
     chat.ok(&ADA, take("general", None));
     chat.told();
@@ -299,7 +297,7 @@ fn break_ends_a_places_hold_and_tells_watchers_once() {
 #[test]
 fn migrate_is_refused_and_a_renamed_place_watcher_stays_under_its_first_name() {
     let mut chat = Talk::rooted();
-    chat.ok(&FORGE, watch(vec![DELIVER]));
+    PLACE_WATCHERS.put(&chat.next(&ADA), &"forge".into(), &vec![DELIVER]);
     let migrate = Op::Migrate {
         height: 0,
         first: None,
@@ -313,18 +311,18 @@ fn migrate_is_refused_and_a_renamed_place_watcher_stays_under_its_first_name() {
 }
 
 #[test]
-fn only_a_program_watches_places_until_an_empty_deliver_stops_it() {
+fn a_place_clears_once_its_last_hold_ends_and_watch_places_only_drops_a_kept_watch() {
     let mut chat = Talk::rooted();
-    chat.refused(&ADA, watch(vec![DELIVER]));
-    chat.ok(&FORGE, watch(vec![DELIVER]));
+    chat.refused(&ADA, watch(Vec::new()));
+    chat.refused(&FORGE, watch(vec![DELIVER]));
+    PLACE_WATCHERS.put(&chat.next(&ADA), &"forge".into(), &vec![DELIVER]);
+    chat.ok(&FORGE, watch(Vec::new()));
+    assert!(PLACE_WATCHERS.all(&chat.next(&ADA)).unwrap().is_empty());
+    chat.announcing = true;
     chat.ok(&BO, take("general", None));
     assert!(chat.told().is_empty(), "taking a hold ends none");
     chat.ok(&BO, release("general", None));
     assert_eq!(chat.told(), [at("general", None)]);
-    chat.ok(&FORGE, watch(Vec::new()));
-    chat.ok(&BO, take("general", None));
-    chat.ok(&BO, release("general", None));
-    assert!(chat.told().is_empty(), "a stopped watcher hears nothing");
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -507,7 +505,7 @@ fn op(step: &Step, n: usize) -> Op {
 
 fn leased(steps: &[Step]) -> Result<Talk, TestCaseError> {
     let mut chat = Talk::rooted();
-    chat.ok(&FORGE, watch(vec![DELIVER]));
+    chat.announcing = true;
     chat.store.take_emissions();
     let mut model = Model::new();
     let names = rooms();
@@ -574,7 +572,6 @@ fn leased(steps: &[Step]) -> Result<Talk, TestCaseError> {
 
 fn plain(steps: &[Step]) -> Talk {
     let mut chat = Talk::rooted();
-    chat.height += 1;
     for (n, step) in steps.iter().enumerate() {
         match step.act {
             Act::Take | Act::Release => chat.height += 1,

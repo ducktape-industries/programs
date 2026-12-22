@@ -1,10 +1,10 @@
 //! A forge link's line range, a final `L<a>` or `L<a>-L<b>` segment after a file's path, the code
-//! link that names lines of a file at a commit, the change a change link names and the path forge
-//! names a change by.
+//! link that names lines of a file at a commit, the change or check a link names and the paths forge
+//! names them by.
 use crate::LineRead;
-pub(crate) use forge_contract::line_range;
 #[cfg(test)]
-pub(crate) use forge_contract::{change_link, change_path};
+pub(crate) use forge_contract::{CheckLink, change_link, change_path, check_link};
+pub(crate) use forge_contract::{line_range, names_a_commit};
 
 /// Lines of a file at a commit: `<repo>/blob/<commit>/<path>/L<first>-L<last>`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -33,19 +33,25 @@ pub fn code_link(tail: &[String]) -> Option<CodeLink> {
     let [kind, commit, path @ .., lines] = rest else {
         return None;
     };
-    let names_a_commit = matches!(commit.len(), 40 | 64)
-        && commit
-            .bytes()
-            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
     let names_a_file = kind == "blob" && !path.is_empty();
     let (first, last) = line_range(lines)?;
-    (names_a_commit && names_a_file).then(|| CodeLink {
+    (names_a_commit(commit) && names_a_file).then(|| CodeLink {
         repo,
         commit: commit.clone(),
         path: path.join("/"),
         first,
         last,
     })
+}
+
+pub fn check_path(repo: &str, commit: &str, context: &str) -> Vec<String> {
+    let context = context.split('/').filter(|segment| !segment.is_empty());
+    crate::repo_segments(repo)
+        .into_iter()
+        .chain(["commit", commit, "check"])
+        .chain(context)
+        .map(str::to_owned)
+        .collect()
 }
 
 #[cfg(test)]
@@ -111,6 +117,27 @@ mod tests {
         assert_eq!(change_link(&change_path("programs", 1524)), programs_1524);
         for not_a_change in ["programs/changes/1524", "programs/change/x", "programs"] {
             assert_eq!(change_link(&tail(not_a_change)), None, "{not_a_change}");
+        }
+    }
+
+    #[test]
+    fn a_check_link_names_its_repo_commit_and_context_and_is_the_path_forge_mints() {
+        let commit = "26607f522099476177a45a8058a93108fba5a84d";
+        for (repo, context) in [("programs", "stable#testflight"), ("~21/notes", "ci/test")] {
+            let named = check_link(&check_path(repo, commit, context));
+            let check = CheckLink {
+                repo: repo.into(),
+                commit: commit.into(),
+                context: context.into(),
+            };
+            assert_eq!(named, Some(check));
+        }
+        for not_a_check in [
+            format!("programs/commit/{commit}"),
+            format!("programs/commit/{commit}/check"),
+            "programs/commit/main/check/tests".to_owned(),
+        ] {
+            assert_eq!(check_link(&tail(&not_a_check)), None, "{not_a_check}");
         }
     }
 

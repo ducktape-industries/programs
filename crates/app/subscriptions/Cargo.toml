@@ -1,0 +1,13 @@
+[package]
+name = "subscriptions"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+subscriptions-contract = { path = "contract" }
+abi = { workspace = true }
+borsh = { workspace = true }
+describe = { path = "../../sdk/describe" }
+program = { path = "../../sdk/program" }
+store = { path = "../../sdk/store" }

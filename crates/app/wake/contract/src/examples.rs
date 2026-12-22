@@ -55,6 +55,10 @@ pub(crate) fn pod_wait() -> Op {
     Op::PodWait { id: 7 }
 }
 
+pub(crate) fn subscribe() -> Op {
+    Op::Subscribe { limit: 100 }
+}
+
 pub(crate) fn one() -> Query {
     Query::Wake { id: 7 }
 }

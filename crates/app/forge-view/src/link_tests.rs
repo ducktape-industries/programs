@@ -376,6 +376,22 @@ fn every_link_form_forge_previews_opens_the_screen_it_names() {
         );
         assert!(!cx.has_text("No change/1 on this ref."), "{change}");
     }
+    let check = forge::check_path("project", COMMIT, "stable#testflight").join("/");
+    assert!(
+        forge::check_link(&tail(&check)).is_some(),
+        "{check} is a form forge previews"
+    );
+    routes.send(check);
+    cx.run_until_parked();
+    view.read(|forge| {
+        assert_eq!(forge.nav().change, None);
+        assert_eq!(forge.nav().commit.as_deref(), Some(COMMIT));
+    });
+    assert!(
+        cx.find("forge-commit-detail").is_some(),
+        "a check opens its commit: {:?}",
+        cx.texts()
+    );
     let code = format!("project/blob/{COMMIT}/src/lib.rs/L2-L3");
     assert!(
         forge::code_link(&tail(&code)).is_some(),

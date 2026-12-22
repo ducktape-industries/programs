@@ -16,16 +16,8 @@ pub fn pod_event_as(id: u64) -> Vec<u8> {
     deliver
 }
 
-pub fn forged_as() -> Vec<u8> {
-    vec![5]
-}
-
-pub fn filed_as() -> Vec<u8> {
-    vec![6]
-}
-
-pub fn placed_as() -> Vec<u8> {
-    vec![8]
+pub fn announced_as() -> Vec<u8> {
+    vec![12]
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -45,6 +37,11 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Filed(_) => ("Hear a files commit".to_owned(), Vec::new()),
         Op::Fan { firing } => (format!("End the next wake up to {}", firing.hi), Vec::new()),
         Op::Placed(_) => ("Hear a place's hold or draft end".to_owned(), Vec::new()),
+        Op::Announced(activity) => (format!("Hear activity {}", activity.n), Vec::new()),
+        Op::Subscribe { limit } => (
+            format!("Subscribe the places of {limit} clear wakes"),
+            Vec::new(),
+        ),
         Op::WakeListener { listener, event } => (
             format!("Wake on {}", rules::what(event)),
             vec![field("listener", Value::count(*listener))],
@@ -80,15 +77,18 @@ fn the_tags_are_the_ops_own() {
     };
     let heard = Op::PodEvent { id: 9, event };
     assert_eq!(abi::encode(&heard)[..9], pod_event_as(9));
-    let closed = forge::Watched::Closed {
-        repo: "notes".into(),
+    let activity = subscriptions_contract::Announcement {
         n: 1,
-        by: ::program::Principal::Root,
+        addresses: vec!["@ducktape-industries/forge/notes".into()],
+        kind: "moved".into(),
+        by: None,
+        height: 1,
+        text: String::new(),
+        settles: true,
+        asks: false,
+        closed: false,
+        related: Vec::new(),
+        event: Vec::new(),
     };
-    assert_eq!(abi::encode(&Op::Forged(closed))[..1], forged_as());
-    let cleared = conversations::PlaceEvent::Cleared {
-        root_key: chat::room("general").key(),
-        thread: None,
-    };
-    assert_eq!(abi::encode(&Op::Placed(cleared))[..1], placed_as());
+    assert_eq!(abi::encode(&Op::Announced(activity))[..1], announced_as());
 }

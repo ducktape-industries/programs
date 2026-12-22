@@ -13,6 +13,7 @@ valset-contract = { path = "../../system/valset/contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
+ducklink = { path = "../../sdk/ducklink" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 # where an end is told: the notifications role's interface
@@ -21,6 +22,8 @@ chat-contract = { path = "../chat/contract" }
 conversations-contract = { path = "../conversations/contract" }
 forge-contract = { path = "../forge/contract" }
 files-contract = { path = "../files/contract" }
+# where forge, files and conversations announce what happened
+subscriptions-contract = { path = "../subscriptions/contract" }
 
 [dev-dependencies]
 chat = { path = "../chat" }
@@ -35,4 +38,6 @@ awaits = { path = "../../system/awaits" }
 egress = { path = "../egress" }
 identity = { path = "../../system/identity" }
 scheduler = { path = "../../system/scheduler" }
+# the program the tests seat at the subscriptions role
+subscriptions = { path = "../subscriptions" }
 valset = { path = "../../system/valset" }

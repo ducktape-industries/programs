@@ -8,6 +8,61 @@
       }
     ],
     [
+      "Announcement",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "addresses",
+                "Vec<String>"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "by",
+                "Option<u64>"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "settles",
+                "bool"
+              ],
+              [
+                "asks",
+                "bool"
+              ],
+              [
+                "closed",
+                "bool"
+              ],
+              [
+                "related",
+                "Vec<String>"
+              ],
+              [
+                "event",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "BlobId",
       {
         "enum": {
@@ -697,8 +752,30 @@
               11,
               "WakeMarked",
               "Op__WakeMarked"
+            ],
+            [
+              12,
+              "Announced",
+              "Op__Announced"
+            ],
+            [
+              13,
+              "Subscribe",
+              "Op__Subscribe"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__Announced",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Announcement"
+            ]
+          }
         }
       }
     ],
@@ -804,6 +881,21 @@
               [
                 "id",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Subscribe",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u32"
               ]
             ]
           }
@@ -1387,6 +1479,10 @@
               [
                 "WakeMarked",
                 "u64"
+              ],
+              [
+                "Subscribe",
+                "bool"
               ]
             ]
           }
@@ -1621,6 +1717,19 @@
       {
         "sequence": {
           "elements": "Principal",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -2385,6 +2494,12 @@
       "bool",
       {
         "primitive": 1
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
       }
     ],
     [

@@ -15,7 +15,7 @@ pub mod tool;
 pub use ci_contract::*;
 pub use contract::*;
 pub use conversation::{NOTICE, change_conversation, change_id, change_named};
-pub use links::{change_link, change_path, line_range};
+pub use links::{CheckLink, change_link, change_path, check_link, line_range, names_a_commit};
 pub use objects::{blob_id_of, hash_kind_of, hash_of, oid_of};
 pub use told::REVIEW;
 

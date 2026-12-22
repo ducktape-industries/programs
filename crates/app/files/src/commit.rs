@@ -133,7 +133,7 @@ pub(crate) fn commit(
     };
     let id = put_snapshot(ctx, &snapshot)?;
     let row = record(ctx, id, snapshot, &named, entries, personal)?;
-    crate::watchers::tell(ctx, &row)?;
+    crate::watchers::announce(ctx, &row, &named, personal)?;
     crate::workspace::tell(ctx, &told);
     ctx.set_return_data(abi::encode(&id));
     Ok(())

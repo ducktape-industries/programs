@@ -110,6 +110,10 @@ pub fn posted_as() -> Vec<u8> {
     vec![85]
 }
 
+pub fn announced_as() -> Vec<u8> {
+    vec![98]
+}
+
 pub fn carried_as(thread: u64, call: &str) -> Vec<u8> {
     let carried = workspace::Carried {
         call: 0,
@@ -419,7 +423,11 @@ pub fn describe(op: &Op) -> describe::Description {
             ],
         ),
         Op::Posted(posted) => (
-            format!("Hear post {} at {}", posted.seq, posted.resource.key()),
+            format!(
+                "Refused: hear post {} at {}",
+                posted.seq,
+                posted.resource.key()
+            ),
             vec![field("seq", Value::count(posted.seq))],
         ),
         Op::Answered { at, seq } => (
@@ -508,6 +516,25 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::FillOpenPlaces { limit } => (
             "Fill the open conversations of each place".to_owned(),
             vec![field("limit", Value::count(*limit))],
+        ),
+        Op::Announced(activity) => (
+            format!("Hear activity {}", activity.n),
+            vec![field("activity", Value::count(activity.n))],
+        ),
+        Op::Tell {
+            resource,
+            agent,
+            by,
+            ..
+        } => (
+            format!(
+                "Tell agent {agent} what account {by} did at {}",
+                resource.key()
+            ),
+            vec![
+                field("agent", Value::count(*agent)),
+                field("by", Value::count(*by)),
+            ],
         ),
         Op::SetGateway {
             name,

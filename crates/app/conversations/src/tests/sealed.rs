@@ -252,6 +252,40 @@ fn a_dm_seals_on_a_device_and_its_first_commit_adds_the_other_persons_published_
 }
 
 #[test]
+fn a_direct_room_is_announced_until_it_is_sealed_and_a_rename_of_its_program_keeps_it_unsaid() {
+    let (mut chat, registry) = dm();
+    let sealable = Access {
+        group: Some(crate::group_id(b"net", &super::key(ROOM))),
+        ..peers(&[1, 2])
+    };
+    chat.set_room(ROOM, sealable, ADA);
+    chat.seat(ROOM, &BO, true);
+    chat.announcing = true;
+    let said = |chat: &Talk| announced(&chat.store, crate::POSTED_KIND).len();
+    chat.ok(&ADA, post(ROOM, "open", "hello", None));
+    assert_eq!(
+        said(&chat),
+        1,
+        "a room that may be sealed is not sealed yet"
+    );
+
+    let (mut ada, _) = joined(&mut chat, &registry);
+    let key = ada.key.clone();
+    let first = ada.say("first");
+    chat.from(&ADA, &key, post_mls(ROOM, "first", first))
+        .unwrap();
+    assert_eq!(said(&chat), 0, "a sealed room says nothing");
+
+    let renamed = "o/rooms";
+    chat.store.sibling::<Rooms>(renamed, &chat.rooms);
+    <crate::Conversations as Program>::renamed(&chat.next(&ADA), ROOMS, renamed).unwrap();
+    let second = ada.say("second");
+    chat.from(&ADA, &key, post_mls(ROOM, "second", second))
+        .unwrap();
+    assert_eq!(said(&chat), 0, "it is sealed under any name");
+}
+
+#[test]
 fn a_commit_is_taken_at_the_groups_epoch_from_its_committers_device_adding_published_packages() {
     let (mut chat, registry) = dm();
     let mut ada = handset(&registry, 1, laptop(1));

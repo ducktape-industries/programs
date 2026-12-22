@@ -5,7 +5,7 @@ use common::story::*;
 use common::*;
 
 #[test]
-fn link_previews_label_change_and_missing_targets() {
+fn link_previews_label_change_check_and_missing_targets() {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
     let story = Story::pushed(&mut rig);
     let bytes = rig.execute(&story.open("Feature")).unwrap();
@@ -14,6 +14,8 @@ fn link_previews_label_change_and_missing_targets() {
     };
     let change = vec![REPO.to_owned(), n.to_string()];
     let missing = vec![REPO.to_owned(), "9999".to_owned()];
+    let commit = "26607f522099476177a45a8058a93108fba5a84d";
+    let check = forge::check_path(REPO, commit, "stable#testflight");
     let reader = program::Env {
         height: rig.height,
         ..MockHost::env(forge::PROGRAM)
@@ -21,7 +23,7 @@ fn link_previews_label_change_and_missing_targets() {
     let labels = conformance::labels::read::<forge::Forge>(
         &rig.sandbox.forge,
         reader,
-        &[missing.clone(), change.clone()],
+        &[check.clone(), missing.clone(), change.clone()],
         1,
     );
     assert_eq!(
@@ -29,6 +31,7 @@ fn link_previews_label_change_and_missing_targets() {
         vec![
             (change, Some(format!("{REPO} #{n} · Feature · open"))),
             (missing, None),
+            (check, Some(format!("{REPO} 26607f5 · stable#testflight"))),
         ]
     );
 }

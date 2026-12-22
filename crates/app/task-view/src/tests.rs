@@ -14,6 +14,8 @@ use view::testing::TestAppContext;
 
 use super::*;
 
+mod waits;
+
 const DAY: u64 = 86_400_000;
 const NOW: u64 = 100 * DAY;
 const CHANGE: &str = "duck://duckpond-725bcad1/@ducktape-industries/forge/programs/change/1490";
@@ -63,14 +65,39 @@ fn page<T>(items: Vec<T>) -> PageResponse<T> {
     }
 }
 
-fn reviewed() -> What {
+fn path(program: &str, tail: &[String]) -> String {
+    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+    ducklink::path(program, &tail).expect("a resource has a path")
+}
+
+fn announced(link: Option<&str>, address: String, kind: &str, event: Vec<u8>) -> What {
     What::Happened {
-        link: Some(CHANGE.into()),
-        happened: Happened::Review {
-            id: 4,
-            verdict: "approve".into(),
+        link: link.map(str::to_owned),
+        happened: Happened::Announced {
+            text: format!("{kind} at {address}"),
+            address,
+            kind: kind.into(),
+            settles: true,
+            asks: false,
+            event,
         },
     }
+}
+
+fn forged(kind: &str, tail: &[String], event: &forge::Watched) -> What {
+    let event = conversations::frame::encode(event);
+    announced(Some(CHANGE), path(forge::PROGRAM, tail), kind, event)
+}
+
+fn reviewed() -> What {
+    let review = forge::Watched::Reviewed {
+        repo: "programs".into(),
+        n: 1490,
+        id: 4,
+        verdict: forge::Verdict::Approve,
+        by: conversations::Principal::Account(56),
+    };
+    forged("reviewed", &forge::change_path("programs", 1490), &review)
 }
 
 fn listed() -> Vec<TaskRow> {
@@ -160,8 +187,18 @@ fn answer(query: Query, empty: bool) -> Result<Reply, Error> {
                     21,
                     92 * DAY,
                 ),
-                step(6, checked("failed", "tests.toml#crates"), 37, 92 * DAY),
-                step(5, checked("passed", "interfaces.toml#schema"), 37, 92 * DAY),
+                step(
+                    6,
+                    checked(forge::CheckState::Failed, "tests.toml#crates"),
+                    37,
+                    92 * DAY,
+                ),
+                step(
+                    5,
+                    checked(forge::CheckState::Passed, "interfaces.toml#schema"),
+                    37,
+                    92 * DAY,
+                ),
                 step(4, said(9, None), 15, 92 * DAY),
                 step(3, reviewed(), 56, 92 * DAY),
             ],
@@ -177,22 +214,37 @@ fn answer(query: Query, empty: bool) -> Result<Reply, Error> {
     }
 }
 
-fn checked(state: &str, context: &str) -> What {
-    What::Happened {
-        link: Some(CHANGE.into()),
-        happened: Happened::Checked {
-            commit: "dd75c25e1f04".into(),
+fn checked(state: forge::CheckState, context: &str) -> What {
+    let status = forge::Watched::Status {
+        repo: "programs".into(),
+        commit: "dd75c25e1f04".into(),
+        status: forge::CommitStatus {
+            reporter: conversations::Principal::Account(37),
             context: context.into(),
-            state: state.into(),
+            state,
+            url: None,
+            height: 1,
         },
-    }
+    };
+    let tail = forge::check_path("programs", "dd75c25e1f04", context);
+    forged("checked", &tail, &status)
 }
 
 fn said(seq: u64, thread: Option<u64>) -> What {
-    What::Happened {
-        link: None,
-        happened: Happened::Said { seq, thread },
-    }
+    let posted = conversations::Posted {
+        resource: ::task::resource(1111),
+        seq,
+        message_id: "m".into(),
+        author: conversations::Principal::Account(17),
+        thread,
+        mentions: Vec::new(),
+        notice: false,
+    };
+    let room = conversations::Address::of(::task::resource(1111));
+    let tail = conversations::link::path(&room, thread);
+    let address = path(conversations::PROGRAM, &tail);
+    let event = conversations::frame::encode(&posted);
+    announced(None, address, conversations::POSTED_KIND, event)
 }
 
 fn named(cx: &TestAppContext) {
@@ -203,6 +255,7 @@ fn named(cx: &TestAppContext) {
                     21 => "tech",
                     15 => "orthory",
                     17 => "chief",
+                    18 => "eddy",
                     56 => "reviewer",
                     _ => return Ok(identity::Reply::Profile(None)),
                 };

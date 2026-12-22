@@ -1,6 +1,6 @@
-//! A program watching posts is told each post as its deliver followed by the post, until an empty
-//! deliver stops it; a rename carries the watch over; Linked names what a message link or a link
-//! in conversations' own form names.
+//! Each post is announced at its place's duck:// path at the subscriptions role, by its author and
+//! without its words; WatchPosts only drops a watch kept from before; Linked names what a message
+//! link or a link in conversations' own form names.
 use super::*;
 use crate::Posted;
 use crate::state::POST_WATCHERS;
@@ -11,66 +11,45 @@ fn watch(deliver: Vec<u8>) -> Op {
     Op::WatchPosts { deliver }
 }
 
-fn told(chat: &Talk) -> Vec<(Resource, u64, Principal, Option<u64>, bool)> {
-    let emitted = chat.store.take_emissions().into_iter();
-    let told = emitted.filter(|told| told.target == "forge");
-    told.map(|told| {
-        assert!(
-            told.reply,
-            "the watcher's answer comes back to conversations"
-        );
-        let (deliver, posted) = told.payload.split_first().expect("deliver leads");
-        assert_eq!(*deliver, DELIVER);
-        let posted: Posted = borsh::from_slice(posted).expect("the post follows deliver");
-        let Posted {
-            resource,
-            seq,
-            author,
-            thread,
-            notice,
-            ..
-        } = posted;
-        (resource, seq, author, thread, notice)
-    })
-    .collect()
+fn told(chat: &Talk) -> Vec<(String, Option<u64>, Option<u64>)> {
+    let posted = announced(&chat.store, crate::POSTED_KIND).into_iter();
+    posted
+        .map(|said| {
+            let event: Posted = borsh::from_slice(&said.event).expect("the post is its event");
+            assert_eq!(said.by, event.author.account());
+            assert!(!said.text.contains("hello"), "a post's words stay here");
+            assert_eq!(said.addresses.len(), 1, "a post is at its place alone");
+            (said.addresses[0].clone(), said.by, event.thread)
+        })
+        .collect()
 }
 
 #[test]
-fn only_a_program_watches_posts_and_each_post_is_told_until_an_empty_deliver_stops_it() {
+fn each_post_is_announced_at_its_place_by_its_author_without_its_words() {
     let mut chat = Talk::with_room(Posting::Anyone);
-    chat.refused(&ADA, watch(vec![DELIVER]));
-    chat.ok(&FORGE, watch(vec![DELIVER]));
-    told(&chat);
+    chat.announcing = true;
     chat.post(&ADA, "first", "hello", None);
-    chat.post(&BO, "reply", "hi", Some(1));
+    chat.post(&BO, "reply", "hello too", Some(1));
+    let at = |thread| {
+        let tail = crate::link::path(&crate::Address::of(room(GENERAL)), thread);
+        let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+        ducklink::path(crate::PROGRAM, &tail).unwrap()
+    };
     let heard = [
-        (room(GENERAL), 1, ADA, None, false),
-        (room(GENERAL), 2, BO, Some(1), false),
+        (at(None), ADA.account(), None),
+        (at(Some(1)), BO.account(), Some(1)),
     ];
     assert_eq!(told(&chat), heard);
-    chat.ok(&FORGE, watch(Vec::new()));
-    chat.post(&ADA, "after", "hello again", None);
-    assert!(told(&chat).is_empty(), "a stopped watcher hears nothing");
 }
 
 #[test]
-fn a_renamed_post_watcher_keeps_watching_and_is_told_at_its_new_name() {
+fn watch_posts_with_a_deliver_is_refused_and_an_empty_one_drops_a_watch_kept_from_before() {
     let mut chat = Talk::with_room(Posting::Anyone);
-    chat.ok(&FORGE, watch(vec![DELIVER]));
-    let ctx = chat.next(&ADA);
-    <crate::Conversations as Program>::renamed(&ctx, "forge", "o/forge").unwrap();
-    let watchers = POST_WATCHERS.all(&chat.next(&ADA)).unwrap();
-    assert_eq!(watchers, vec![("forge".to_owned(), vec![DELIVER])]);
-    chat.store.take_emissions();
-    chat.post(&ADA, "first", "hello", None);
-    let targets: Vec<String> = chat
-        .store
-        .take_emissions()
-        .into_iter()
-        .filter(|told| told.payload.first() == Some(&DELIVER))
-        .map(|told| told.target.to_string())
-        .collect();
-    assert_eq!(targets, vec!["o/forge".to_owned()]);
+    chat.refused(&ADA, watch(Vec::new()));
+    chat.refused(&FORGE, watch(vec![DELIVER]));
+    POST_WATCHERS.put(&chat.next(&ADA), &"forge".into(), &vec![DELIVER]);
+    chat.ok(&FORGE, watch(Vec::new()));
+    assert!(POST_WATCHERS.all(&chat.next(&ADA)).unwrap().is_empty());
 }
 
 fn linked(chat: &Talk, link: &str) -> Option<(Resource, Option<u64>)> {

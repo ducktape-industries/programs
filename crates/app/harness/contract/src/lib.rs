@@ -360,7 +360,7 @@ pub mod op {
             carried: workspace::Carried,
         } = 84,
         #[tool_op(
-            description = "From conversations only: a post was said. Harness decides whose move it passes (a tag hands it to the first agent tagged; a person's top-level @agents to each agent of the place that its program counts as taking part (conversations Members); an agent's untagged word back to the agent whose tag gave it that turn there, and no further; a person's untagged word to the one agent answering its place), delivers it to them holding what each owes, closes what its author answered by saying it there, and ends each message wait it matches."
+            description = "Refused: harness hears each post from the subscriptions role as Announced. It once heard, from conversations only, that a post was said. Harness decides whose move it passes (a tag hands it to the first agent tagged; a person's top-level @agents to each agent of the place that its program counts as taking part (conversations Members); an agent's untagged word back to the agent whose tag gave it that turn there, and no further; a person's untagged word to the one agent answering its place), delivers it to them holding what each owes, closes what its author answered by saying it there, and ends each message wait it matches."
         )]
         Posted(::conversations_contract::Posted) = 85,
         #[tool_op(description = "As an agent harness runs: mark the messages you owe an answer at a place answered without posting there: each one said at at (a resource's conversation, or a thread in it) whose seq is at most seq, as a post there would, and pass the turn to no one.", example = examples::answered)]
@@ -373,7 +373,7 @@ pub mod op {
         )]
         TakeOverTurns { limit: u64 } = 87,
         #[tool_op(
-            description = "Make harness's registrations again, as init did, since a Set runs no init: attribution hands harness each change that concerns an agent it runs, and conversations tells it every post. Each registration replaces the one before. Open to anyone: it reads nothing from its sender."
+            description = "Make harness's registrations again, as init did, since a Set runs no init: attribution hands harness each change that concerns an agent it runs, and the subscriptions role hands it every post announced at conversations' own address (the WatchPosts kept from before is dropped). Each registration replaces the one before. Open to anyone: it reads nothing from its sender."
         )]
         Register = 88,
         #[tool_op(description = "From the program a resource names only, as itself (task, as it tells a task's owner of a step): give agent a conversation of its own at that resource. harness opens one for agent bound to the resource's conversation, as OpenThread would, and starts its turn there with the handoff itself (heard from by, as a notice at the resource), since a program's untagged notice there passes no turn. Nothing changes when agent is no active agent harness runs, keeps a single conversation, already has a conversation that hears the place (bound there, or bound to a resource that covers it), or does not answer by (identity's Hears), the account whose act gave it; an agent always answers its own act, as when it opens a task for itself. Sent by anyone else it is refused.", example = examples::give)]
@@ -417,6 +417,17 @@ pub mod op {
         LookBack { wait: u64, seen: u64 },
         #[tool_op(description = "Stop waiting for what one of an agent's calls sent, which a machine that sleeps or is gone may never answer: a stream by its watch, as the call answered it; a tool call still running, by its conversation and id as Calls lists them (a gather ends each of its calls that waits); or a booked run that has started, by its entry. The program that holds it (egress, model, rank or workspace) withdraws it, workspace's machine stops the command it still runs, what that command sent is withdrawn too, and the conversation hears that it broke off. A compute run goes on unheard until compute's Cancel ends it. A call that waits for any other answer is told at once that harness waits no more, and what it sent may still run. Who may is as for Close. Refused as not_found for what waits for nothing.", example = examples::let_go)]
         LetGo { of: Waited },
+        #[tool_op(
+            description = "From the subscriptions role only: an activity announced at an address harness subscribed to. Register subscribes to conversations' own address, so every post on the network reaches harness here: an activity of kind posted from conversations carries its borsh Posted as event, and harness decides from it whose move the post passes, delivers it and ends the message waits it matches. Any other activity changes nothing."
+        )]
+        Announced(::subscriptions_contract::Announcement),
+        #[tool_op(description = "From the program a resource names only, as itself (task, as something linked to a task ends what its owner waits on or asks its owner to look): tell agent what happened there. text is heard from by as a notice at the resource, in agent's conversation that hears the resource's conversation, or in one opened there as Give opens one, which then carries the place as given work, and that conversation wakes. Refused when agent is no active agent harness runs, when it neither hears the place nor gets a conversation there as Give would open one (it keeps a single conversation, or does not answer by), when that conversation is kept outside harness, when text is empty, and from anyone else, so the sender hears that no one was told.", example = examples::tell)]
+        Tell {
+            resource: ::conversations_contract::Resource,
+            agent: AccountNumber,
+            by: AccountNumber,
+            text: String,
+        },
     }
 }
 
@@ -2440,6 +2451,8 @@ fn op_variants_only_append() {
             "WaitSince",
             "LookBack",
             "LetGo",
+            "Announced",
+            "Tell",
         ]
     );
 }

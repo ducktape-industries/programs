@@ -1,6 +1,6 @@
 //! The program: one match over every op and one over every query, each handed to its rule; at
-//! init it registers its hooks with conversations, subscribes to the events it hears and keeps
-//! the numbering it has.
+//! init it registers its hooks with conversations, subscribes to every task's own conversation and
+//! keeps the numbering it has; a Tell's answer is the only reply it reads (`waits.rs`).
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
@@ -8,12 +8,12 @@ use crate::attributed::index;
 use crate::discussed::{
     discussable, hearing, label, may_post, register, set_threads, withdraw_post_notices,
 };
-use crate::heard::{forged, hear, posted, subscribe};
+use crate::heard::{announced, hear, subscribe};
 use crate::rules::{
-    Opening, assign, brief, counts, file_by_status, first_number, hand, involved, kinded_links,
-    kinded_links_of, lines, link, link_kinds, link_stamps, links, newest_in_status, newest_steps,
-    note, number_from, numbered, open, participants, retitle, river, set_brief, set_link_kind,
-    set_now, set_status, steps, task, tasks, unlink,
+    Opening, assign, await_on, brief, counts, file_by_status, first_number, hand, involved,
+    kinded_links, kinded_links_of, lines, link, link_kinds, link_stamps, links, newest_in_status,
+    newest_steps, note, number_from, numbered, open, participants, retitle, river, set_brief,
+    set_link_kind, set_now, set_status, steps, task, tasks, unlink,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -39,8 +39,8 @@ impl Program for Task {
         Ok(())
     }
 
-    fn reply(_ctx: &ExecCtx, _id: &MessageId, _outcome: &Outcome) -> Result<(), Error> {
-        Ok(())
+    fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
+        crate::waits::replied(ctx, id, outcome)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -94,6 +94,10 @@ impl Program for Task {
             }
             Query::MayPost { kind, id, sender } => {
                 Reply::MayPost(may_post(ctx, &kind, &id, &sender)?)
+            }
+            Query::Waits { tasks, page } => Reply::Waits(crate::waits::waits(ctx, &tasks, &page)?),
+            Query::AwaitedBy { account, page } => {
+                Reply::Tasks(crate::waits::awaited_by(ctx, account, &page)?)
             }
         };
         crate::kept::reply_shown(ctx, reply)
@@ -167,8 +171,9 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         Op::Unlink { task, link } => unlink(ctx, task, link),
         Op::Note { task, text } => note(ctx, task, text),
         Op::SetBrief { task, brief } => set_brief(ctx, task, brief),
-        Op::Forged(event) => forged(ctx, event),
-        Op::Posted(event) => posted(ctx, event),
+        Op::Forged(_) | Op::Posted(_) => Err(::program::unauthorized(
+            "task hears linked resources from the subscriptions role (Announced): Forged and Posted are refused",
+        )),
         Op::Hear { limit } => hear(ctx, limit).map(|_| ()),
         Op::Index { limit } => index(ctx, limit).map(|_| ()),
         Op::RegisterExisting { list } => crate::filed::register_existing(ctx, list),
@@ -182,5 +187,11 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         } => hand(ctx, task, owner, conversation),
         Op::WithdrawPostNotices { limit } => withdraw_post_notices(ctx, limit).map(|_| ()),
         Op::Kept { rest } => crate::kept::kept(ctx, &rest),
+        Op::Await {
+            task,
+            link,
+            awaited,
+        } => await_on(ctx, task, link, awaited),
+        Op::Announced(activity) => announced(ctx, activity),
     }
 }

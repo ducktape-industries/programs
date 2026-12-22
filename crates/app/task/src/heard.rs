@@ -1,135 +1,163 @@
-//! What task hears: forge's change events and every post conversations tells, each written as a
-//! step to the open tasks linking what it is about. The program a link names says which resource it
-//! names, once, as the link is kept or its task reopens; only an open task's links are kept.
-use ::program::unexpected_reply;
-use ::program::{Error, ExecCtx, Principal, QueryCtx, code, unauthorized};
-use conversations_contract::Posted;
-use forge_contract::{CheckState, Verdict, Watched};
+//! What task hears: each activity the subscriptions role hands it at an address an open task links
+//! (at it, below it or named as related) or in a task's own conversation, a step on each such task;
+//! the first open task linking an address subscribes it and the last one lets it go.
+use std::collections::BTreeMap;
 
-use crate::discussed::{TASK, cover};
+use ::program::{
+    Error, ExecCtx, ProgramId, QueryCtx, Reply as Wanted, unauthorized, unexpected_reply,
+};
+use subscriptions_contract::{Announced, Announcement, lineage};
+
+use crate::discussed::{TASK, cover, notify, resource};
 use crate::rules::step;
 use crate::state::{
-    CHANGES_LINKED, COMMITS_LINKED, HEARD, LINKS, PLACES_LINKED, TASKS, THREADS_LINKED,
+    CHANGES_LINKED, CLOSED, COMMITS_LINKED, HEARD, LINKS, LISTENED, PLACES_LINKED, TASKS,
+    THREADS_LINKED,
 };
-use crate::{AccountNumber, Happened, Op, PageRequest, Stamp, TaskId, What};
+use crate::{Happened, Op, PageRequest, Stamp, Status, TaskId, TaskRow, What};
 
-enum Named {
-    Change {
-        repo: String,
-        n: u64,
-    },
-    Place {
-        resource: conversations_contract::Resource,
-    },
-    Thread {
-        resource: conversations_contract::Resource,
-        seq: u64,
-    },
-}
+pub const STATUS: &str = "status";
 
-fn named(ctx: &QueryCtx, address: &str) -> Result<Option<Named>, Error> {
-    let Ok(link) = ducklink::Link::parse(address) else {
-        return Ok(None);
-    };
-    let another_task = ctx.same_program(&link.program, crate::PROGRAM)?;
-    if another_task {
-        return Ok(None);
-    }
-    if !ctx.same_program(&link.program, forge_contract::PROGRAM)? {
-        return placed(ctx, address);
-    }
-    let here = conversations_contract::this_chain(ctx);
-    if here.as_ref() != Some(&link.chain) {
-        return Ok(None);
-    }
-    let change = forge_contract::change_link(&link.tail);
-    Ok(change.map(|(repo, n)| Named::Change { repo, n }))
-}
+const BRIDGED: [&str; 4] = [
+    forge_contract::PROGRAM,
+    conversations_contract::PROGRAM,
+    compute::PROGRAM,
+    crate::PROGRAM,
+];
 
-fn placed(ctx: &QueryCtx, address: &str) -> Result<Option<Named>, Error> {
-    let program = conversations_contract::PROGRAM;
-    let asked = conversations_contract::Query::Linked {
-        link: address.to_owned(),
-    };
-    let named = match ctx.query::<_, conversations_contract::Reply>(program, &asked)? {
-        conversations_contract::Reply::Linked(named) => named,
-        other => return Err(unexpected_reply(program, "Linked", &other)),
-    };
-    Ok(named.map(|(resource, seq)| match seq {
-        Some(seq) => Named::Thread { resource, seq },
-        None => Named::Place { resource },
-    }))
+type Place = (conversations_contract::Resource, Option<u64>);
+
+struct Heard {
+    paths: Vec<String>,
+    place: Option<Place>,
 }
 
 #[derive(Default)]
-struct Heads {
-    source: Option<String>,
-    merged: Option<String>,
+struct Reached {
+    at: Option<String>,
+    exact: Vec<String>,
+    direct: Vec<String>,
+    related: Vec<String>,
 }
 
-fn heads(ctx: &QueryCtx, repo: &str, n: u64) -> Result<Heads, Error> {
-    let asked = forge_contract::Query::Change {
-        repo: repo.to_owned(),
-        n,
-        page: PageRequest {
-            after: None,
-            limit: Some(1),
-        },
-    };
-    match ctx.query::<_, forge_contract::Reply>(forge_contract::PROGRAM, &asked) {
-        Ok(forge_contract::Reply::Change {
-            source_head,
-            change,
-            ..
-        }) => Ok(Heads {
-            source: source_head,
-            merged: change.merge_oid,
-        }),
-        Ok(other) => Err(unexpected_reply(forge_contract::PROGRAM, "Change", &other)),
-        Err(missing) if missing.code == code::NOT_FOUND => Ok(Heads::default()),
-        Err(failed) => Err(failed),
+fn seated(ctx: &QueryCtx) -> Option<ProgramId> {
+    subscriptions_contract::seated(ctx.env())
+}
+
+fn subscriptions(ctx: &ExecCtx, op: &subscriptions_contract::Op) {
+    if let Some(seat) = seated(ctx) {
+        ctx.emit(seat, op, Wanted::None);
     }
 }
 
-pub(crate) fn hear_link(ctx: &ExecCtx, id: TaskId, address: &str) -> Result<(), Error> {
-    let kept = address.to_owned();
-    match named(ctx, address)? {
-        Some(Named::Change { repo, n }) => {
-            if let Some(merged) = heads(ctx, &repo, n)?.merged {
-                COMMITS_LINKED.put(ctx, &(repo.clone(), merged, id), &kept);
-            }
-            CHANGES_LINKED.put(ctx, &(repo, n, id), &kept);
+fn deliver() -> Vec<u8> {
+    let activity = Announcement {
+        n: 0,
+        addresses: Vec::new(),
+        kind: String::new(),
+        by: None,
+        height: 0,
+        text: String::new(),
+        settles: false,
+        asks: false,
+        closed: false,
+        related: Vec::new(),
+        event: Vec::new(),
+    };
+    vec![abi::encode(&Op::Announced(activity))[0]]
+}
+
+fn place_of(ctx: &QueryCtx, link: &str) -> Result<Option<Place>, Error> {
+    let program = conversations_contract::PROGRAM;
+    let asked = conversations_contract::Query::Linked {
+        link: link.to_owned(),
+    };
+    match ctx.query::<_, conversations_contract::Reply>(program, &asked)? {
+        conversations_contract::Reply::Linked(named) => Ok(named),
+        other => Err(unexpected_reply(program, "Linked", &other)),
+    }
+}
+
+fn spoken_at((resource, thread): &Place) -> Option<String> {
+    let at = conversations_contract::Address::of(resource.clone());
+    let tail = conversations_contract::link::path(&at, *thread);
+    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+    ducklink::path(conversations_contract::PROGRAM, &tail)
+}
+
+fn heard_as(ctx: &QueryCtx, link: &str) -> Result<Heard, Error> {
+    let unheard = Heard {
+        paths: Vec::new(),
+        place: None,
+    };
+    let Ok(parsed) = ducklink::Link::parse(link) else {
+        return Ok(unheard);
+    };
+    let here = conversations_contract::this_chain(ctx);
+    if here.as_ref() != Some(&parsed.chain) {
+        return Ok(unheard);
+    }
+    let tail: Vec<&str> = parsed.tail.iter().map(String::as_str).collect();
+    let another_task = ctx.same_program(&parsed.program, crate::PROGRAM)?;
+    let place = match another_task {
+        true => None,
+        false => place_of(ctx, link)?,
+    };
+    let spoken = place.as_ref().and_then(spoken_at);
+    let mut paths = Vec::new();
+    for named in ducklink::path(&parsed.program, &tail)
+        .into_iter()
+        .chain(spoken)
+    {
+        let Some(path) = subscriptions_contract::canonical(ctx, &named)? else {
+            continue;
+        };
+        if !paths.contains(&path) {
+            paths.push(path);
         }
-        Some(Named::Place { resource }) => {
-            PLACES_LINKED.put(ctx, &(resource.key(), id), &kept);
-            cover(ctx, id, &resource, None, true);
+    }
+    Ok(Heard { paths, place })
+}
+
+pub(crate) fn hears(ctx: &QueryCtx, link: &str) -> Result<bool, Error> {
+    Ok(!heard_as(ctx, link)?.paths.is_empty())
+}
+
+fn listened(ctx: &QueryCtx, path: &str) -> Result<bool, Error> {
+    let first = LISTENED.scan(ctx, LISTENED.prefix_of(&path.to_owned()).limit(1))?;
+    Ok(!first.is_empty())
+}
+
+pub(crate) fn hear_link(ctx: &ExecCtx, id: TaskId, link: &str) -> Result<(), Error> {
+    let heard = heard_as(ctx, link)?;
+    for path in heard.paths {
+        if !listened(ctx, &path)? {
+            let subscribe = subscriptions_contract::Op::Subscribe {
+                address: path.clone(),
+                deliver: deliver(),
+            };
+            subscriptions(ctx, &subscribe);
         }
-        Some(Named::Thread { resource, seq }) => {
-            THREADS_LINKED.put(ctx, &(resource.key(), seq, id), &kept);
-            cover(ctx, id, &resource, Some(seq), true);
-        }
-        None => {}
+        LISTENED.insert(ctx, &(path, id, link.to_owned()));
+    }
+    if let Some((resource, thread)) = heard.place {
+        cover(ctx, id, &resource, thread, true);
     }
     Ok(())
 }
 
-pub(crate) fn unhear_link(ctx: &ExecCtx, id: TaskId, address: &str) -> Result<(), Error> {
-    match named(ctx, address)? {
-        Some(Named::Change { repo, n }) => {
-            if let Some(merged) = heads(ctx, &repo, n)?.merged {
-                COMMITS_LINKED.remove(ctx, &(repo.clone(), merged, id));
-            }
-            CHANGES_LINKED.remove(ctx, &(repo, n, id));
+pub(crate) fn unhear_link(ctx: &ExecCtx, id: TaskId, link: &str) -> Result<(), Error> {
+    let heard = heard_as(ctx, link)?;
+    for path in heard.paths {
+        LISTENED.remove(ctx, &(path.clone(), id, link.to_owned()));
+        if !listened(ctx, &path)? {
+            let unsubscribe = subscriptions_contract::Op::Unsubscribe { address: path };
+            subscriptions(ctx, &unsubscribe);
         }
-        Some(Named::Place { resource }) => {
-            PLACES_LINKED.remove(ctx, &(resource.key(), id));
-            cover(ctx, id, &resource, None, false);
-        }
-        Some(Named::Thread { resource, seq }) => {
-            THREADS_LINKED.remove(ctx, &(resource.key(), seq, id));
-            cover(ctx, id, &resource, Some(seq), false);
-        }
-        None => {}
+    }
+    CLOSED.remove(ctx, &(id, link.to_owned()));
+    if let Some((resource, thread)) = heard.place {
+        cover(ctx, id, &resource, thread, false);
     }
     Ok(())
 }
@@ -144,277 +172,236 @@ pub(crate) fn hear_links(ctx: &ExecCtx, id: TaskId, hearing: bool) -> Result<(),
     Ok(())
 }
 
-fn tag(op: &Op) -> Vec<u8> {
-    vec![abi::encode(op)[0]]
+fn own_rooms() -> Option<String> {
+    let mut tail =
+        conversations_contract::link::path(&conversations_contract::Address::of(resource(0)), None);
+    tail.pop();
+    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+    ducklink::path(conversations_contract::PROGRAM, &tail)
 }
 
 pub(crate) fn subscribe(ctx: &ExecCtx) {
-    let forged = Op::Forged(Watched::Closed {
-        repo: String::new(),
-        n: 0,
-        by: Principal::Root,
-    });
-    let watch_forge = forge_contract::Op::Watch {
-        deliver: tag(&forged),
-    };
-    ctx.emit(
-        forge_contract::PROGRAM,
-        &watch_forge,
-        ::program::Reply::None,
-    );
-    let posted = Op::Posted(Posted {
-        resource: conversations_contract::Resource::new("", "", ""),
-        seq: 0,
-        message_id: String::new(),
-        author: Principal::Root,
-        thread: None,
-        mentions: Vec::new(),
-        notice: false,
-    });
-    let watch_posts = conversations_contract::Op::WatchPosts {
-        deliver: tag(&posted),
-    };
-    ctx.emit(
-        conversations_contract::PROGRAM,
-        &watch_posts,
-        ::program::Reply::None,
-    );
-}
-
-fn account_of(ctx: &ExecCtx, by: Option<&Principal>) -> Result<AccountNumber, Error> {
-    match by {
-        Some(Principal::Account(account)) => Ok(*account),
-        Some(Principal::Root) | None => ctx.sender_account(),
+    if let Some(rooms) = own_rooms() {
+        let subscribe = subscriptions_contract::Op::Subscribe {
+            address: rooms,
+            deliver: deliver(),
+        };
+        subscriptions(ctx, &subscribe);
     }
 }
 
-fn stamped(ctx: &ExecCtx, by: Option<&Principal>) -> Result<Stamp, Error> {
-    let env = ctx.env();
-    Ok(Stamp {
-        by: account_of(ctx, by)?,
-        height: env.height,
-        time: env.time,
-    })
+fn unwatch(ctx: &ExecCtx) {
+    let changes = forge_contract::Op::Watch {
+        deliver: Vec::new(),
+    };
+    ctx.emit(forge_contract::PROGRAM, &changes, Wanted::None);
+    let posts = conversations_contract::Op::WatchPosts {
+        deliver: Vec::new(),
+    };
+    ctx.emit(conversations_contract::PROGRAM, &posts, Wanted::None);
 }
 
-fn from(ctx: &ExecCtx, program: &str) -> Result<(), Error> {
-    let sent_by_it = ctx.sent_by_program(program)?;
-    if !sent_by_it {
-        return Err(unauthorized(format!("only {program} tells task this")));
+fn unbridge(ctx: &ExecCtx) -> Result<(), Error> {
+    for program in BRIDGED {
+        let Some(root) = ducklink::path(program, &[]) else {
+            continue;
+        };
+        if !listened(ctx, &root)? {
+            let unsubscribe = subscriptions_contract::Op::Unsubscribe { address: root };
+            subscriptions(ctx, &unsubscribe);
+        }
     }
     Ok(())
 }
 
-fn happened_on(
+fn own_room(ctx: &QueryCtx, address: &str) -> Result<Option<TaskId>, Error> {
+    let Some((program, tail)) = ducklink::parts(address) else {
+        return Ok(None);
+    };
+    if !ctx.same_program(&program, conversations_contract::PROGRAM)? {
+        return Ok(None);
+    }
+    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+    let Some((at, _)) = conversations_contract::link::of(&tail) else {
+        return Ok(None);
+    };
+    let ours = ctx.same_program(&at.resource.program, &ctx.env().program)?;
+    let a_task_room = at.resource.kind == TASK;
+    let own = ours && a_task_room;
+    Ok(match own {
+        true => at.resource.id.parse().ok(),
+        false => None,
+    })
+}
+
+fn reach(
+    ctx: &QueryCtx,
+    reached: &mut BTreeMap<TaskId, Reached>,
+    address: &str,
+    direct: bool,
+) -> Result<(), Error> {
+    for above in lineage(address).unwrap_or_default() {
+        let exact = direct && above == address;
+        for (_, id, link) in LISTENED.scan(ctx, LISTENED.prefix_of(&above))? {
+            let entry = reached.entry(id).or_default();
+            if exact {
+                entry.exact.push(link.clone());
+            }
+            let links = match direct {
+                true => {
+                    entry.at.get_or_insert_with(|| address.to_owned());
+                    &mut entry.direct
+                }
+                false => &mut entry.related,
+            };
+            if !links.contains(&link) {
+                links.push(link);
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn announced(ctx: &ExecCtx, activity: Announcement) -> Result<(), Error> {
+    let from_the_role = match seated(ctx) {
+        Some(seat) => ctx.sent_by_program(&seat)?,
+        None => false,
+    };
+    if !from_the_role {
+        return Err(unauthorized(
+            "only the subscriptions role hands task an activity",
+        ));
+    }
+    let worth_a_step = activity.by.is_some() || activity.settles || activity.asks;
+    if !worth_a_step {
+        return Ok(());
+    }
+    let mut reached = BTreeMap::new();
+    for address in &activity.addresses {
+        reach(ctx, &mut reached, address, true)?;
+        if let Some(id) = own_room(ctx, address)? {
+            reached.entry(id).or_default();
+        }
+    }
+    for related in &activity.related {
+        reach(ctx, &mut reached, related, false)?;
+    }
+    let by = match activity.by {
+        Some(by) => by,
+        None => ctx.sender_account()?,
+    };
+    let at = Stamp {
+        by,
+        height: ctx.env().height,
+        time: ctx.env().time,
+    };
+    for (id, reached) in reached {
+        heard_on(ctx, id, &activity, &reached, at)?;
+    }
+    Ok(())
+}
+
+fn heard_on(
     ctx: &ExecCtx,
     id: TaskId,
-    link: Option<String>,
-    happened: &Happened,
+    activity: &Announcement,
+    reached: &Reached,
     at: Stamp,
 ) -> Result<(), Error> {
     let Some(mut task) = TASKS.get(ctx, &id)? else {
         return Ok(());
     };
-    let what = What::Happened {
-        link,
-        happened: happened.clone(),
-    };
-    step(ctx, &mut task, at, what.clone());
-    TASKS.put(ctx, &task.id, &task);
-    crate::discussed::wake(ctx, &task, at, &what)
-}
-
-fn happened(
-    ctx: &ExecCtx,
-    linking: Vec<(TaskId, String)>,
-    what: &Happened,
-    at: Stamp,
-) -> Result<(), Error> {
-    for (id, address) in linking {
-        happened_on(ctx, id, Some(address), what, at)?;
+    if task.status.is_finished() {
+        return Ok(());
     }
-    Ok(())
-}
-
-fn on_change(ctx: &ExecCtx, repo: String, n: u64, what: Happened, at: Stamp) -> Result<(), Error> {
-    let rows = CHANGES_LINKED.scan(ctx, CHANGES_LINKED.prefix_of(&(repo, n)))?;
-    let linking = rows.into_iter().map(|((_, _, id), address)| (id, address));
-    happened(ctx, linking.collect(), &what, at)
-}
-
-fn keep_merged_commit(ctx: &ExecCtx, repo: &str, n: u64, commit: &str) -> Result<(), Error> {
-    let change = (repo.to_owned(), n);
-    for ((_, _, id), address) in CHANGES_LINKED.scan(ctx, CHANGES_LINKED.prefix_of(&change))? {
-        COMMITS_LINKED.put(ctx, &(repo.to_owned(), commit.to_owned(), id), &address);
-    }
-    Ok(())
-}
-
-fn verdict_word(verdict: &Verdict) -> &'static str {
-    match verdict {
-        Verdict::Approve => "approve",
-        Verdict::Comment => "comment",
-        Verdict::RequestChanges => "request changes",
-    }
-}
-
-fn checked_at_head(
-    ctx: &ExecCtx,
-    repo: &str,
-    commit: &str,
-) -> Result<Vec<(TaskId, String)>, Error> {
-    let rows = CHANGES_LINKED.scan(ctx, CHANGES_LINKED.prefix_of(&repo.to_owned()))?;
-    let mut asked: Option<(u64, bool)> = None;
-    let mut linking = Vec::new();
-    for ((_, n, id), address) in rows {
-        let at_head = match asked {
-            Some((asked_n, at_head)) if asked_n == n => at_head,
-            _ => heads(ctx, repo, n)?.source.as_deref() == Some(commit),
-        };
-        asked = Some((n, at_head));
-        if at_head {
-            linking.push((id, address));
-        }
-    }
-    Ok(linking)
-}
-
-fn linking_the_checked_commit(
-    ctx: &ExecCtx,
-    repo: &str,
-    commit: &str,
-) -> Result<Vec<(TaskId, String)>, Error> {
-    let mut linking = checked_at_head(ctx, repo, commit)?;
-    let key = (repo.to_owned(), commit.to_owned());
-    for ((_, _, id), address) in COMMITS_LINKED.scan(ctx, COMMITS_LINKED.prefix_of(&key))? {
-        let told_at_its_head = linking.iter().any(|(linked, _)| *linked == id);
-        if !told_at_its_head {
-            linking.push((id, address));
-        }
-    }
-    Ok(linking)
-}
-
-pub(crate) fn forged(ctx: &ExecCtx, event: Watched) -> Result<(), Error> {
-    from(ctx, forge_contract::PROGRAM)?;
-    match event {
-        Watched::Opened {
-            repo, n, head, by, ..
-        } => {
-            let at = stamped(ctx, Some(&by))?;
-            on_change(ctx, repo, n, Happened::Opened { head }, at)
-        }
-        Watched::Head { repo, n, head, by } => {
-            let at = stamped(ctx, by.as_ref())?;
-            on_change(ctx, repo, n, Happened::Pushed { head }, at)
-        }
-        Watched::Reviewed {
-            repo,
-            n,
-            id,
-            verdict,
-            by,
-        } => {
-            let verdict = verdict_word(&verdict).to_owned();
-            let at = stamped(ctx, Some(&by))?;
-            on_change(ctx, repo, n, Happened::Review { id, verdict }, at)
-        }
-        Watched::Merged { repo, n, oid, by } => {
-            let at = stamped(ctx, Some(&by))?;
-            keep_merged_commit(ctx, &repo, n, &oid)?;
-            on_change(ctx, repo, n, Happened::Merged { commit: oid }, at)
-        }
-        Watched::Closed { repo, n, by } => {
-            let at = stamped(ctx, Some(&by))?;
-            on_change(ctx, repo, n, Happened::Closed, at)
-        }
-        Watched::Status {
-            repo,
-            commit,
-            status,
-        } => {
-            if matches!(
-                status.state,
-                CheckState::Pending | CheckState::Superseded { .. }
-            ) {
-                return Ok(());
+    let first = activity.addresses.first().cloned();
+    let address = reached.at.clone().or(first).unwrap_or_default();
+    for link in &reached.exact {
+        let key = (id, link.clone());
+        match activity.closed {
+            true => {
+                CLOSED.put(ctx, &key, &activity.text);
             }
-            let linking = linking_the_checked_commit(ctx, &repo, &commit)?;
-            let checked = Happened::Checked {
-                commit,
-                context: status.context,
-                state: status.state.word().to_owned(),
-            };
-            let at = stamped(ctx, Some(&status.reporter))?;
-            happened(ctx, linking, &checked, at)
+            false => {
+                CLOSED.remove(ctx, &key);
+            }
         }
-        Watched::Moved { .. }
-        | Watched::Dispatched { .. }
-        | Watched::Edited { .. }
-        | Watched::Staged { .. }
-        | Watched::Left { .. } => Ok(()),
     }
+    let link = reached.direct.first().or(reached.related.first()).cloned();
+    let happened = Happened::Announced {
+        address: address.clone(),
+        kind: activity.kind.clone(),
+        text: activity.text.clone(),
+        settles: activity.settles,
+        asks: activity.asks,
+        event: activity.event.clone(),
+    };
+    let what = What::Happened { link, happened };
+    step(ctx, &mut task, at, what.clone());
+    TASKS.put(ctx, &id, &task);
+    let woken = crate::waits::woken(ctx, &task, activity, &reached.direct)?;
+    notify(ctx, &task, at, &what, woken.tells())?;
+    crate::waits::wake(ctx, &task, activity, &address, woken, at)
 }
 
-fn linking_the_post(
-    ctx: &QueryCtx,
-    resource: &conversations_contract::Resource,
-    thread: Option<u64>,
-) -> Result<Vec<(TaskId, Option<String>)>, Error> {
-    let is_this_program = resource.program == ctx.env().program;
-    let is_a_task_room = resource.kind == TASK;
-    let own_room = is_this_program && is_a_task_room;
-    if own_room {
-        let task = resource.id.parse::<TaskId>().ok();
-        return Ok(task.map(|id| (id, None)).into_iter().collect());
-    }
-    let key = resource.key();
-    let places = PLACES_LINKED.scan(ctx, PLACES_LINKED.prefix_of(&key))?;
-    let mut linking: Vec<(TaskId, Option<String>)> = places
-        .into_iter()
-        .map(|((_, id), address)| (id, Some(address)))
-        .collect();
-    if let Some(first) = thread {
-        let threads = THREADS_LINKED.scan(ctx, THREADS_LINKED.prefix_of(&(key, first)))?;
-        linking.extend(
-            threads
-                .into_iter()
-                .map(|((_, _, id), address)| (id, Some(address))),
-        );
-    }
-    Ok(linking)
-}
-
-pub(crate) fn posted(ctx: &ExecCtx, posted: Posted) -> Result<(), Error> {
-    from(ctx, conversations_contract::PROGRAM)?;
-    let Posted {
-        resource,
-        seq,
-        author,
-        thread,
-        notice,
-        ..
-    } = posted;
-    if notice {
+pub(crate) fn announce_status(ctx: &ExecCtx, task: &TaskRow, at: Stamp) -> Result<(), Error> {
+    let Some(seat) = seated(ctx) else {
+        return Ok(());
+    };
+    if crate::kept::readers(ctx, task.id)?.is_some() {
         return Ok(());
     }
-    let linking = linking_the_post(ctx, &resource, thread)?;
-    if linking.is_empty() {
+    let number = task.id.to_string();
+    let Some(address) = ducklink::path(&ctx.env().program, &[number.as_str()]) else {
         return Ok(());
-    }
-    let said = Happened::Said { seq, thread };
-    let at = stamped(ctx, Some(&author))?;
-    for (id, link) in linking {
-        happened_on(ctx, id, link, &said, at)?;
-    }
+    };
+    let announced = Announced {
+        addresses: vec![address],
+        kind: STATUS.to_owned(),
+        by: Some(at.by),
+        text: format!("task {} is now {:?}", task.id, task.status),
+        settles: task.status.is_finished(),
+        asks: task.status == Status::Cancelled,
+        closed: task.status.is_finished(),
+        related: Vec::new(),
+        event: abi::encode(&task.status),
+    };
+    let announce = subscriptions_contract::Op::Announce(announced);
+    ctx.emit(seat, &announce, Wanted::Wanted);
     Ok(())
+}
+
+fn forget_old(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
+    let mut forgot = false;
+    for (key, _) in CHANGES_LINKED.batch(ctx, None, limit)?.rows {
+        CHANGES_LINKED.remove(ctx, &key);
+        forgot = true;
+    }
+    for (key, _) in COMMITS_LINKED.batch(ctx, None, limit)?.rows {
+        COMMITS_LINKED.remove(ctx, &key);
+        forgot = true;
+    }
+    for (key, _) in PLACES_LINKED.batch(ctx, None, limit)?.rows {
+        PLACES_LINKED.remove(ctx, &key);
+        forgot = true;
+    }
+    for (key, _) in THREADS_LINKED.batch(ctx, None, limit)?.rows {
+        THREADS_LINKED.remove(ctx, &key);
+        forgot = true;
+    }
+    Ok(forgot)
 }
 
 pub(crate) fn hear(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
+    if forget_old(ctx, u64::from(limit))? {
+        ctx.set_return_data(abi::encode(&false));
+        return Ok(false);
+    }
     let after = HEARD.get(ctx)?.flatten();
     if after.is_none() {
         crate::discussed::register_hooks(ctx);
         crate::discussed::register_hearing(ctx);
+        unwatch(ctx);
         subscribe(ctx);
         crate::kept::keep(ctx);
     }
@@ -432,6 +419,9 @@ pub(crate) fn hear(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
         }
     }
     let ended = listed.next.is_none();
+    if ended {
+        unbridge(ctx)?;
+    }
     HEARD.put(ctx, &listed.next);
     ctx.set_return_data(abi::encode(&ended));
     Ok(ended)

@@ -187,11 +187,11 @@ pub(crate) fn break_hold() -> Op {
 }
 
 pub(crate) fn watch_places() -> Op {
-    Op::WatchPlaces { deliver: vec![0] }
+    Op::WatchPlaces { deliver: vec![] }
 }
 
 pub(crate) fn watch_posts() -> Op {
-    Op::WatchPosts { deliver: vec![0] }
+    Op::WatchPosts { deliver: vec![] }
 }
 
 pub(crate) fn publish_key_packages() -> Op {

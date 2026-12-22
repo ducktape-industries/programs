@@ -8,13 +8,13 @@ pub use ::program::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use discussed::{TASK, resource};
 pub use state::{
-    BRIEFS, BY_STATUS, COUNTS, INVOLVED, LINK_KINDS, LINKED_AT, LINKS, NEWEST, NEWEST_BY_STATUS,
-    PARTICIPANTS, STEPS, TASKS,
+    AWAITED, BRIEFS, BY_STATUS, COUNTS, INVOLVED, LINK_KINDS, LINKED_AT, LINKS, NEWEST,
+    NEWEST_BY_STATUS, PARTICIPANTS, STEPS, TASKS, WAITS,
 };
 pub use store::{PageRequest, PageResponse};
 
 pub mod tables {
-    pub use crate::state::{BRIEFS, COUNTS, LINK_KINDS, LINKS, PARTICIPANTS, STEPS, TASKS};
+    pub use crate::state::{BRIEFS, COUNTS, LINK_KINDS, LINKS, PARTICIPANTS, STEPS, TASKS, WAITS};
 }
 
 pub const PROGRAM: &str = "ducktape-industries/task";
@@ -84,6 +84,17 @@ pub enum Happened {
     Said { seq: u64, thread: Option<u64> },
     /// A linked change was reviewed: the review's id on that change, and its verdict.
     Review { id: u64, verdict: String },
+    /// What a linked address's own program announced there: its word, line, flags and own event.
+    Announced {
+        address: String,
+        kind: String,
+        text: String,
+        settles: bool,
+        asks: bool,
+        event: Vec<u8>,
+    },
+    /// harness told the owner nothing of what woke it, with its refusal.
+    Untold { refusal: String },
 }
 
 /// One task; its links and steps are tables of their own.
@@ -129,6 +140,13 @@ pub enum What {
     },
     /// This link was marked with this kind, or its kind cleared when it is empty.
     Kind { link: String, kind: String },
+    /// The task waits on this link, for this account's own act there or for its end.
+    Awaits {
+        link: String,
+        awaited: Option<AccountNumber>,
+    },
+    /// The task stopped waiting on this link.
+    Unawaited(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -137,6 +155,27 @@ pub struct Step {
     pub seq: u32,
     pub at: Stamp,
     pub what: What,
+}
+
+/// What a waiting task waits on: one of its links, the account whose own act there ends it, where
+/// it stands, and who marked it when.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Wait {
+    pub link: String,
+    pub awaited: Option<AccountNumber>,
+    pub state: WaitState,
+    pub at: Stamp,
+}
+
+/// Where a wait stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum WaitState {
+    /// Nothing at its link ended it yet.
+    Waiting,
+    /// It ended, and harness is being asked to tell the owner.
+    Telling,
+    /// It ended and harness told no one: it stays for a person to see.
+    Unwoken,
 }
 
 /// What a ranker reads of a task, in rank's item shape: its number, title, status, and its NOW as the note.
@@ -191,11 +230,15 @@ pub enum Op {
     },
     #[tool_op(description = "Set a task's brief, what it is for, as its requester would put it; each change is a step (guide: Writing a task). Writes nothing when it is unchanged. Anyone.", example = crate::examples::set_brief)]
     SetBrief { task: TaskId, brief: String },
-    #[tool_op(description = "From forge only: a change event (opened, pushed, reviewed, merged, closed, or a check on its head ended), written as a step on every open task that links the change, waking every agent involved in each but whoever acted.", example = crate::examples::forged)]
+    #[tool_op(
+        description = "Refused: task hears what happens at a linked change from the subscriptions role (Announced)."
+    )]
     Forged(forge_contract::Watched),
-    #[tool_op(description = "From conversations only: a post at any resource, written as a step on every open task that links the resource (or whose own conversation it is). The post is its own message, so task sends no notice of it. Notices are not steps.", example = crate::examples::posted)]
+    #[tool_op(
+        description = "Refused: task hears posts at a linked place or in a task's own conversation from the subscriptions role (Announced)."
+    )]
     Posted(conversations_contract::Posted),
-    #[tool_op(description = "Register task's hearing with conversations, tell the program filling the hierarchy role its keep hooks (alone, kept), subscribe task to forge's and conversations' events, and index up to limit more kept links by the resource each names, from where the last call stopped; it writes only what the links already hold. Returns whether every link is indexed: send it again until it answers true. Anyone.", returns = bool, example = crate::examples::hear)]
+    #[tool_op(description = "Register task's hearing with conversations, tell the program filling the hierarchy role its keep hooks (alone, kept), drop the forge Watch and conversations WatchPosts task once kept, subscribe at the subscriptions role to every task's own conversation, and subscribe up to limit more links of open tasks at the addresses each names (its own duck:// path and its conversation's), from where the last call stopped; it writes only what the links already hold. The call that passes the last link lets go of the program roots (forge, conversations, compute, task) a network's params subscribed task to while it moved onto subscriptions, unless a task links one. Returns whether every link is walked: send it again until it answers true. Anyone.", returns = bool, example = crate::examples::hear)]
     Hear { limit: u32 },
     #[tool_op(description = "Report to attribution, as the task program and from where the last call stopped, up to limit open tasks (todo, then active, then waiting) with an owner or requester that attribution holds nothing for yet; it writes no step and wakes no one. Returns whether the walk has passed every open task: send it again until it answers true, and the call after that starts a new walk. Anyone.", returns = bool, example = crate::examples::index)]
     Index { limit: u32 },
@@ -231,6 +274,16 @@ pub enum Op {
     RegisterExisting { list: PageRequest },
     #[tool_op(description = "From the program filling the hierarchy role alone: a task, by the rest of its address, went into or came out of a Personal Workspace, so task tells conversations again who reads it.", example = crate::examples::kept)]
     Kept { rest: String },
+    #[tool_op(description = "Make a task wait on one of its links, linking it first: a duck:// address of this network, and awaited, when given, the account whose own act there (a reply in a linked thread or page, a review) ends the wait. The task becomes waiting and holds one wait at a time, so a new one replaces the one before. The wait ends when the link's own program announces that something one could wait on ended there (a review, a merge or close, a change leaving its merge line, a check or run ending, a task finishing), whoever did it, or when awaited acts there. An agent owner is then told through harness Tell, and once harness takes it the task is active again; when harness tells no one the wait stays, marked unwoken, for a person to see. Moving the task out of waiting, or unlinking the link, drops the wait. A finished task, an address of another network, and a link that already ended since it was linked are refused. Each change is a step. Anyone.", example = crate::examples::await_on)]
+    Await {
+        task: TaskId,
+        link: String,
+        awaited: Option<AccountNumber>,
+    },
+    #[tool_op(
+        description = "From the subscriptions role only: an activity announced at an address an open task links (at it, below it, or naming it as related) or in a task's own conversation, written as a step on each such task; one no account caused that neither settles nor asks is no step. It tells an agent owner through harness Tell when it settles the link the task waits on, whoever caused it, or when it asks and the owner did not cause it; a post tells no one through task, since harness decides whom a post gives its turn. A link whose own address it names closed cannot be waited on until an activity there is not closed or the link is made anew."
+    )]
+    Announced(subscriptions_contract::Announcement),
 }
 
 #[derive(
@@ -356,12 +409,26 @@ pub enum Query {
         sender: ::program::Principal,
     },
     #[ask(Reply::LinkStandings(::store::standings::Standings))]
-    #[reads(state::TASKS)]
-    #[tool_query(description = "How the tasks a reader's links [n] name stand, a page at a time: not started, under way (waiting on its owner when a person owns it), done or cancelled, each with when it got there; null for a task that does not exist. An omitted limit returns one reference.", example = crate::examples::link_standings)]
+    #[reads(state::TASKS, state::WAITS)]
+    #[tool_query(description = "How the tasks a reader's links [n] name stand, a page at a time: not started, under way (waiting on what its wait names, or on its owner when a person owns it), done or cancelled, each with when it got there; null for a task that does not exist. An omitted limit returns one reference.", example = crate::examples::link_standings)]
     LinkStandings(::store::standings::LinkStandings),
     #[ask(Reply::Link(Option<conversations_contract::Linked>))]
     #[tool_query(description = "For conversations: the task a task link's tail, [n], names.", example = crate::examples::linked)]
     Link { tail: Vec<String> },
+    #[ask(Reply::Waits(PageResponse<(TaskId, Wait)>))]
+    #[reads(state::WAITS)]
+    #[tool_query(description = "The waits of the tasks given, in their order, a page at a time: the link each waits on, the account whose own act there ends it, where it stands (waiting, telling the owner, or unwoken) and who marked it when; a task that waits on nothing is left out.", example = crate::examples::waits)]
+    Waits {
+        tasks: Vec<TaskId>,
+        page: PageRequest,
+    },
+    #[ask(Reply::Tasks(PageResponse<TaskRow>))]
+    #[reads(state::AWAITED, state::TASKS)]
+    #[tool_query(description = "The tasks waiting on an account's own act, by number, a page at a time.", example = crate::examples::awaited_by)]
+    AwaitedBy {
+        account: AccountNumber,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -385,6 +452,7 @@ pub enum Reply {
     MayPost(bool),
     LinkStandings(::store::standings::Standings),
     Link(Option<conversations_contract::Linked>),
+    Waits(PageResponse<(TaskId, Wait)>),
 }
 
 #[test]
@@ -413,7 +481,9 @@ fn op_variants_only_append() {
             "WithdrawPostNotices",
             "OpenUnder",
             "RegisterExisting",
-            "Kept"
+            "Kept",
+            "Await",
+            "Announced"
         ]
     );
 }
@@ -447,7 +517,9 @@ fn query_and_reply_variants_only_append() {
             "Alone",
             "MayPost",
             "LinkStandings",
-            "Link"
+            "Link",
+            "Waits",
+            "AwaitedBy"
         ]
     );
     assert_eq!(
@@ -471,7 +543,8 @@ fn query_and_reply_variants_only_append() {
             "Alone",
             "MayPost",
             "LinkStandings",
-            "Link"
+            "Link",
+            "Waits"
         ]
     );
 }
@@ -485,8 +558,19 @@ fn status_and_what_variants_only_append() {
     assert_eq!(
         describe::variants::<What>(),
         [
-            "Opened", "Now", "Status", "Owner", "Title", "Linked", "Unlinked", "Note", "Brief",
-            "Happened", "Kind"
+            "Opened",
+            "Now",
+            "Status",
+            "Owner",
+            "Title",
+            "Linked",
+            "Unlinked",
+            "Note",
+            "Brief",
+            "Happened",
+            "Kind",
+            "Awaits",
+            "Unawaited"
         ]
     );
 }

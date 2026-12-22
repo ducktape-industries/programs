@@ -180,18 +180,16 @@ pub enum Op {
         description = "From the program bound to the egress role only: an event of a pod wake's stream, which ends that wake."
     )]
     PodEvent { id: u64, event: Event },
-    #[tool_op(
-        description = "From forge only: a ref moved, a change opened, was reviewed, closed, merged or left a merge queue, or a status was reported on a commit."
-    )]
+    #[tool_op(description = "Refused: wake hears forge at the subscriptions role (Announced).")]
     Forged(forge_contract::Watched),
-    #[tool_op(description = "From files only: a commit, for the wakes on a files path.")]
+    #[tool_op(description = "Refused: wake hears files at the subscriptions role (Announced).")]
     Filed(files_contract::SnapshotRow),
     #[tool_op(
         description = "This program's own scheduled entry only: ends the first open wake on a ref, change or path with an id in (lo, hi] as what happened, and books the two halves of the rest for the next block."
     )]
     Fan { firing: Firing },
     #[tool_op(
-        description = "From conversations only: a hold or a draft ended in a place, for the wakes waiting for a chat room's place to clear."
+        description = "Refused: wake hears a place clear at the subscriptions role (Announced)."
     )]
     Placed(conversations_contract::PlaceEvent),
     #[tool_op(description = "Arm a wake as WakeOn does, for one of the listeners behind your account, such as one conversation of an agent, named by a number of your own. The account is told as ever; what a wake ends on at once because its listener was not told of it yet is judged for that listener alone. Returns the wake's id.", returns = u64, example = crate::examples::wake_listener)]
@@ -209,6 +207,12 @@ pub enum Op {
         event: WaitFor,
         seen: Option<Seen>,
     },
+    #[tool_op(
+        description = "From the subscriptions role only: an activity at an address wake subscribed to: forge's root and files' root while a forge or file wake is open (a ref moved, a change was reviewed, closed, merged or left its merge line, a check ended; a files commit, read once however many paths it names), and the place each clear wake waits on (conversations' cleared, its PlaceEvent; any other kind there is passed over)."
+    )]
+    Announced(subscriptions_contract::Announcement),
+    #[tool_op(description = "Anyone: moves wake off the watches it kept before the subscriptions role, limit open clear wakes a call. The first call drops forge's, files' and conversations' watches, each call subscribes the places of the next limit clear wakes, and the last subscribes forge's and files' roots while a wake there is open, drops the rest and drops conversations' root. Call again until it returns true. A limit of 0 is refused.", returns = bool, example = crate::examples::subscribe)]
+    Subscribe { limit: u32 },
 }
 
 #[derive(
@@ -269,7 +273,9 @@ fn op_variants_only_append() {
             "Placed",
             "WakeListener",
             "WakeSince",
-            "WakeMarked"
+            "WakeMarked",
+            "Announced",
+            "Subscribe"
         ]
     );
 }

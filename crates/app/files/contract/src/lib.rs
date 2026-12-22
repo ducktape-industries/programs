@@ -42,9 +42,7 @@ pub enum Op {
         message: String,
         changes: Vec<Change>,
     } = 1,
-    // A program hears of every commit, each as `deliver ++ borsh(SnapshotRow)`; an empty
-    // `deliver` stops it.
-    #[tool_op(description = "From a program only: be told of every commit, each as a message of deliver followed by the snapshot's row in borsh. An empty deliver stops it.", example = examples::watch)]
+    #[tool_op(description = "From a program only: drop the watch it kept from before. files tells no watcher: each commit is announced at the subscriptions role, at the duck:// path of every path it names. A non-empty deliver is refused.", example = examples::watch)]
     Watch { deliver: Vec<u8> } = 4,
     #[tool_op(description = "Guard a path: from then on the ownership program's policy for it decides who writes it and everything beneath it that keeps no guard of its own. Its owner alone guards it: the account that made it, for a namespace root's folders the account or program files' params name. The guard starts on the owner's default policy for files.path; change it with ownership Relink.", example = examples::guard)]
     Guard { path: String },

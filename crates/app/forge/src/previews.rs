@@ -1,8 +1,17 @@
-//! Forge owns the labels for links to its changes.
+//! Forge owns the labels for links to its changes and to the checks on its commits.
 use ::program::preview::{Preview, PreviewBody};
 use ::program::{Error, QueryCtx};
 
+fn short(commit: &str) -> &str {
+    commit.get(..7).unwrap_or(commit)
+}
+
 pub(crate) fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
+    if let Some(check) = crate::check_link(path) {
+        let known = crate::state::REPOS.has(ctx, &check.repo);
+        let (repo, commit) = (&check.repo, short(&check.commit));
+        return Ok(known.then(|| format!("{repo} {commit} · {}", check.context)));
+    }
     let Some((repo, n)) = crate::change_link(path) else {
         return Ok(None);
     };
@@ -25,9 +34,13 @@ pub(crate) fn preview(
 ) -> Result<Option<Preview>, Error> {
     let Some(link) = crate::code_link(path) else {
         let labelled = label(ctx, path)?;
+        let caption = match crate::check_link(path) {
+            Some(_) => "Forge check",
+            None => "Forge change",
+        };
         return Ok(labelled.map(|title| Preview {
             title,
-            caption: "Forge change".into(),
+            caption: caption.into(),
             body: PreviewBody::Nothing,
         }));
     };
@@ -47,7 +60,7 @@ pub(crate) fn preview(
         true => format!("L{}", link.first),
         false => format!("L{}-L{}", link.first, link.last),
     };
-    let short = link.commit.get(..7).unwrap_or(&link.commit);
+    let short = short(&link.commit);
     let shows_no_lines = lines == 0 || file.lines.is_empty();
     let body = match shows_no_lines {
         true => PreviewBody::Nothing,

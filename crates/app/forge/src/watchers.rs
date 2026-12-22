@@ -1,7 +1,7 @@
-//! Watchers: programs told of every ref forge moves, every change it opens, edits, reviews, moves
-//! the head of, closes or merges, every dispatch and every status, each event a message of its
-//! own (`deliver ++ borsh(Watched)`) whose refusal never fails forge's write.
-use ::program::{Error, ExecCtx, ProgramId, Reply, invalid, not_found};
+//! What forge tells of each event it makes: CI, the change's conversation, the notifications role
+//! and the subscriptions role (`announced.rs`); a watch kept from before is only dropped (Watch with
+//! an empty deliver, Unwatch) or moved to a renamed program (Migrate).
+use ::program::{Error, ExecCtx, ProgramId, invalid, not_found};
 use gitcore::{Kind, Objects};
 use programs_contract::renames::ReadRenames as _;
 use programs_contract::renames::Renames;
@@ -14,10 +14,12 @@ use crate::{Principal, Revision, Watched};
 
 pub(crate) fn watch(ctx: &ExecCtx, deliver: Vec<u8>) -> Result<(), Error> {
     let program = ctx.env().sending_program()?;
-    match deliver.is_empty() {
-        true => WATCHERS.remove(ctx, &program),
-        false => WATCHERS.put(ctx, &program, &deliver),
+    if !deliver.is_empty() {
+        return Err(invalid(
+            "forge tells no watcher: subscribe at the subscriptions role to a repository's, a change's, a ref's or a commit's duck:// path; Watch with an empty deliver only drops a watch kept from before",
+        ));
     }
+    WATCHERS.remove(ctx, &program);
     Ok(())
 }
 
@@ -81,13 +83,7 @@ pub(crate) fn tell(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
     crate::ci::heard(ctx, event)?;
     crate::conversation::tell(ctx, event)?;
     crate::told::heard(ctx, event)?;
-    let encoded = abi::encode(event);
-    for (program, deliver) in WATCHERS.all(ctx)? {
-        let mut payload = deliver;
-        payload.extend_from_slice(&encoded);
-        ctx.emit_raw(program, payload, Reply::Wanted);
-    }
-    Ok(())
+    crate::announced::announce(ctx, event)
 }
 
 pub(crate) fn heads_moved(

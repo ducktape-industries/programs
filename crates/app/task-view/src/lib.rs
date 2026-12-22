@@ -2,6 +2,7 @@
 //! and the task picked: its head with its brief, NOW and every link under its kind, each read in
 //! place, over its conversation, where its steps stand as rows, read again whenever task writes.
 mod detail;
+mod event;
 mod notifier;
 mod panes;
 mod read;
@@ -14,6 +15,7 @@ mod sessions;
 mod tests;
 mod told;
 mod ui;
+mod waits;
 mod words;
 
 use std::collections::{BTreeSet, HashMap};
@@ -26,7 +28,7 @@ use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::methods::{
     ChainHeads, Change, FrameAnswer, FrameAnswering, HostRoute, HostSession, HostShowing,
-    HostTitle, LinkWindow,
+    HostTitle, LinkWindow, Session,
 };
 use view::prelude::*;
 
@@ -49,6 +51,8 @@ pub struct Tasks {
     pub(crate) list_w: f32,
     #[serde(default)]
     pub(crate) folded: Folded,
+    #[serde(default)]
+    pub(crate) yours_folded: bool,
     #[serde(default)]
     pub(crate) links_open: bool,
     #[serde(default)]
@@ -79,6 +83,10 @@ pub struct Tasks {
     pub(crate) told: crate::told::Told,
     #[serde(skip)]
     pub(crate) now: Option<u64>,
+    #[serde(skip)]
+    pub(crate) account: Option<u64>,
+    #[serde(skip)]
+    pub(crate) yours: Option<Listed<Row>>,
     #[serde(skip)]
     chain: Option<String>,
     #[serde(skip)]
@@ -111,6 +119,17 @@ pub struct Row {
     pub finished: Option<u64>,
     pub updated: u64,
     pub updated_by: u64,
+    pub wait: Option<Wait>,
+}
+
+/// What a waiting task waits on: a link, the account whose own answer there ends it, since when,
+/// and whether it ended with no one able to tell its owner.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Wait {
+    pub link: String,
+    pub awaited: Option<u64>,
+    pub since: u64,
+    pub unwoken: bool,
 }
 
 /// A status as the view names and tints it.
@@ -135,6 +154,10 @@ pub struct Head {
     pub now: String,
     pub steps: u32,
     pub opened: Said,
+    #[serde(default)]
+    pub updated: u64,
+    #[serde(default)]
+    pub wait: Option<Wait>,
 }
 
 /// One stamp of the task's own (its opening, its brief): what it says, who wrote it and when.
@@ -156,6 +179,15 @@ pub(crate) struct Held<T> {
     pub(crate) more: bool,
     pub(crate) loading: bool,
     pub(crate) failed: Option<Error>,
+}
+
+impl<T> Held<T> {
+    pub(crate) fn count(&self) -> String {
+        match self.more {
+            true => format!("{}+", self.rows.len()),
+            false => self.rows.len().to_string(),
+        }
+    }
 }
 
 impl<T: Clone + PartialEq + 'static> Listed<T> {
@@ -269,7 +301,7 @@ impl View for Tasks {
         })
         .detach();
         cx.follow::<HostSession>((), |view, session, cx| match session {
-            Ok(session) => view.chain = Some(session.chain_id),
+            Ok(session) => view.seated(session, cx),
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
@@ -302,6 +334,14 @@ impl View for Tasks {
 export_view!(Tasks);
 
 impl Tasks {
+    fn seated(&mut self, session: Session, cx: &mut Context<Self>) {
+        self.chain = Some(session.chain_id);
+        if self.account != session.account {
+            self.list_yours(session.account, cx);
+        }
+        cx.notify();
+    }
+
     pub(crate) fn reread(&mut self, cx: &mut Context<Self>) {
         self.reread_sections(cx);
         if let Some(links) = &mut self.links {
@@ -616,6 +656,7 @@ impl Tasks {
             .rows
             .into_iter()
             .map(|(link, _)| link)
+            .chain(self.waited_links())
             .collect();
         self.labels
             .show(&chain, linked, PAGE, cx, |view: &mut Tasks| {

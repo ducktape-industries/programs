@@ -1,5 +1,5 @@
-//! The opened task: its title row (its title opens it apart) stays at the top and folds the preamble
-//! (who and when, its people, its brief and NOW, its links); its conversation fills the rest, its
+//! The opened task: its title row (its title opens it apart) and what it waits on stay at the top; the
+//! row folds the preamble (its people, brief, NOW and links); its conversation fills the rest, its
 //! sessions docked beside it where the pane holds both, else folded or pinned over its right edge.
 use std::collections::BTreeMap;
 
@@ -8,10 +8,9 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::panes::{Panes, Placement};
-use crate::read::status_word;
-use crate::ui::{caption, reading_line, tone};
+use crate::ui::{caption, reading_line};
 use crate::words::task_title;
-use crate::{Head, Tasks, held};
+use crate::{Head, Tasks, held, waits};
 
 fn section(title: &'static str, ladder: &Ladder, theme: &Theme) -> Div {
     div()
@@ -95,6 +94,7 @@ fn title_row(
         )
         .toggled(shown)
     });
+    let (word, tone) = waits::stands(task.status, task.wait.as_ref());
     div()
         .flex()
         .items_center()
@@ -105,12 +105,7 @@ fn title_row(
         .border_color(theme.border)
         .child(div().flex_1().min_w(px(0.)).child(named))
         .children(rename)
-        .child(design::status(
-            "task-status",
-            status_word(task.status),
-            tone(task.status),
-            theme,
-        ))
+        .child(design::status("task-status", word, tone, theme))
         .child(design::icon_button(
             "task-fold",
             design::icon(chevron, ladder.icon),
@@ -226,11 +221,7 @@ fn links_row(
     if links.rows.is_empty() {
         return None;
     }
-    let shown = match links.more {
-        true => format!("{}+", links.rows.len()),
-        false => links.rows.len().to_string(),
-    };
-    let fold = links_head(view.links_open, shown, ladder, theme, cx);
+    let fold = links_head(view.links_open, links.count(), ladder, theme, cx);
     Some(
         div()
             .flex()
@@ -418,10 +409,10 @@ pub(crate) fn task_page(
         }
         _ => return page.child(reading_line("task-reading", theme)),
     };
-    view.show_labels(cx);
     let top = title_row(view, &task, ladder, theme, cx)
         .id("task-head")
         .flex_none();
+    let waits = waits::line(view, &task, ladder, theme, cx);
     let preamble = match view.preamble_open {
         true => Some(preamble(view, &task, ladder, theme, cx)),
         false => None,
@@ -482,5 +473,8 @@ pub(crate) fn task_page(
         .children(edge)
         .children(docked)
         .children(over);
-    page.child(top).children(preamble).child(body)
+    page.child(top)
+        .children(waits)
+        .children(preamble)
+        .child(body)
 }

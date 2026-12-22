@@ -446,6 +446,8 @@ fn world_founded(id: &str, roles: ::program::Roles) -> World {
 }
 
 fn world_seating(id: &str, roles: ::program::Roles) -> World {
+    let seats = ::subscriptions::PROGRAM;
+    let roles = ::program::MockHost::roles_and(roles, ::subscriptions_contract::ROLE, seats);
     SEATED.with(|seated| *seated.borrow_mut() = id.to_owned());
     PROMPTS.with(|prompts| prompts.set(false));
     let notices = roles.get(notifications_contract::ROLE).cloned();
@@ -470,6 +472,7 @@ fn world_seating(id: &str, roles: ::program::Roles) -> World {
     chain.seat::<::conversations::Conversations>(::conversations::PROGRAM);
     chain.seat::<access::Access>("access");
     chain.seat::<Roster>(programs::PROGRAM);
+    chain.seat::<::subscriptions::Subscriptions>(::subscriptions::PROGRAM);
     for program in [
         "access",
         "valset",
@@ -481,6 +484,7 @@ fn world_seating(id: &str, roles: ::program::Roles) -> World {
         chat::PROGRAM,
         ::conversations::PROGRAM,
         wake::PROGRAM,
+        ::subscriptions::PROGRAM,
     ] {
         let register = abi::kernel::identity::Ask::RegisterProgram {
             program: program.into(),
@@ -499,6 +503,7 @@ fn world_seating(id: &str, roles: ::program::Roles) -> World {
         queries: valset_contract::QueryPolicy::Signed,
     };
     chain.init("valset", &genesis).unwrap();
+    chain.init(::subscriptions::PROGRAM, &()).unwrap();
     chain.init(id, &()).unwrap();
     let person = |key, name: &str| {
         let create = identity::Op::Create {

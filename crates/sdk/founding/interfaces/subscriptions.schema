@@ -1,0 +1,568 @@
+{
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/subscriptions>>",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(String, Announcement)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Announcement"
+          ]
+        }
+      }
+    ],
+    [
+      "Announced",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "addresses",
+                "Vec<String>"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "by",
+                "Option<u64>"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "settles",
+                "bool"
+              ],
+              [
+                "asks",
+                "bool"
+              ],
+              [
+                "closed",
+                "bool"
+              ],
+              [
+                "related",
+                "Vec<String>"
+              ],
+              [
+                "event",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Announcement",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "addresses",
+                "Vec<String>"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "by",
+                "Option<u64>"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "settles",
+                "bool"
+              ],
+              [
+                "asks",
+                "bool"
+              ],
+              [
+                "closed",
+                "bool"
+              ],
+              [
+                "related",
+                "Vec<String>"
+              ],
+              [
+                "event",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Subscribe",
+              "Op__Subscribe"
+            ],
+            [
+              1,
+              "Unsubscribe",
+              "Op__Unsubscribe"
+            ],
+            [
+              2,
+              "Announce",
+              "Op__Announce"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__Announce",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Announced"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Subscribe",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "deliver",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Unsubscribe",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PageRequest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<String>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<String>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Undelivered>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Undelivered>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Subscribers",
+              "Query__Subscribers"
+            ],
+            [
+              1,
+              "Undelivered",
+              "Query__Undelivered"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Subscribers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Undelivered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "subscriber",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Subscribers",
+              "Reply__Subscribers"
+            ],
+            [
+              1,
+              "Undelivered",
+              "Reply__Undelivered"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Subscribers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<String>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Undelivered",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Undelivered>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Returns<Op>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "Announce",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/subscriptions>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<ducktape-industries/subscriptions>"
+              ],
+              [
+                "reads_for",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tables<ducktape-industries/subscriptions>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "subscribed/",
+                "Vec<u8>"
+              ],
+              [
+                "last",
+                "u64"
+              ],
+              [
+                "handing/",
+                "(String, Announcement)"
+              ],
+              [
+                "undelivered/",
+                "Undelivered"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Undelivered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "activity",
+                "Announcement"
+              ],
+              [
+                "refusal",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Undelivered>",
+      {
+        "sequence": {
+          "elements": "Undelivered",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

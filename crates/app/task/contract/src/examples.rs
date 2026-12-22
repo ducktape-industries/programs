@@ -1,7 +1,6 @@
 //! A working value of each task op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
 use crate::{Op, PageRequest, Query, Status};
-use ::program::Principal;
 
 fn first_page() -> PageRequest {
     PageRequest {
@@ -88,29 +87,32 @@ pub(crate) fn set_brief() -> Op {
     }
 }
 
-pub(crate) fn forged() -> Op {
-    Op::Forged(forge_contract::Watched::Merged {
-        repo: "programs".into(),
-        n: 1500,
-        oid: "0123456789abcdef0123456789abcdef01234567".into(),
-        by: Principal::Account(21),
-    })
+pub(crate) fn await_on() -> Op {
+    Op::Await {
+        task: 1638,
+        link: "duck://example-0a1b2c3d/@ducktape-industries/task/1624".into(),
+        awaited: None,
+    }
 }
 
-pub(crate) fn posted() -> Op {
-    Op::Posted(conversations_contract::Posted {
-        resource: conversations_contract::Resource::new(
-            "ducktape-industries/pages",
-            "page",
-            "1795920001",
-        ),
-        seq: 12,
-        message_id: "message-1".into(),
-        author: Principal::Account(18),
-        thread: None,
-        mentions: vec![21],
-        notice: false,
-    })
+pub(crate) fn waits() -> Query {
+    Query::Waits {
+        tasks: vec![1638],
+        page: PageRequest {
+            after: None,
+            limit: Some(20),
+        },
+    }
+}
+
+pub(crate) fn awaited_by() -> Query {
+    Query::AwaitedBy {
+        account: 18,
+        page: PageRequest {
+            after: None,
+            limit: Some(20),
+        },
+    }
 }
 
 pub(crate) fn hear() -> Op {

@@ -74,6 +74,28 @@
       }
     ],
     [
+      "(u32, Wait)",
+      {
+        "tuple": {
+          "elements": [
+            "u32",
+            "Wait"
+          ]
+        }
+      }
+    ],
+    [
+      "(u32, bool)",
+      {
+        "tuple": {
+          "elements": [
+            "u32",
+            "bool"
+          ]
+        }
+      }
+    ],
+    [
       "(u8, Option<Vec<u8>>)",
       {
         "tuple": {
@@ -109,6 +131,61 @@
               [
                 "moving",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Announcement",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "addresses",
+                "Vec<String>"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "by",
+                "Option<u64>"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "settles",
+                "bool"
+              ],
+              [
+                "asks",
+                "bool"
+              ],
+              [
+                "closed",
+                "bool"
+              ],
+              [
+                "related",
+                "Vec<String>"
+              ],
+              [
+                "event",
+                "Vec<u8>"
               ]
             ]
           }
@@ -292,8 +369,53 @@
               7,
               "Review",
               "Happened__Review"
+            ],
+            [
+              8,
+              "Announced",
+              "Happened__Announced"
+            ],
+            [
+              9,
+              "Untold",
+              "Happened__Untold"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Happened__Announced",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "settles",
+                "bool"
+              ],
+              [
+                "asks",
+                "bool"
+              ],
+              [
+                "event",
+                "Vec<u8>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -420,6 +542,21 @@
               [
                 "thread",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Happened__Untold",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "refusal",
+                "String"
               ]
             ]
           }
@@ -790,8 +927,30 @@
               21,
               "Kept",
               "Op__Kept"
+            ],
+            [
+              22,
+              "Await",
+              "Op__Await"
+            ],
+            [
+              23,
+              "Announced",
+              "Op__Announced"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__Announced",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Announcement"
+            ]
+          }
         }
       }
     ],
@@ -807,6 +966,29 @@
               ],
               [
                 "owner",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Await",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "link",
+                "String"
+              ],
+              [
+                "awaited",
                 "Option<u64>"
               ]
             ]
@@ -1622,6 +1804,29 @@
       }
     ],
     [
+      "PageResponse<(u32, Wait)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(u32, Wait)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Step>",
       {
         "struct": {
@@ -1994,6 +2199,16 @@
               24,
               "Link",
               "Query__Link"
+            ],
+            [
+              25,
+              "Waits",
+              "Query__Waits"
+            ],
+            [
+              26,
+              "AwaitedBy",
+              "Query__AwaitedBy"
             ]
           ]
         }
@@ -2012,6 +2227,25 @@
               [
                 "account",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__AwaitedBy",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -2438,6 +2672,25 @@
       }
     ],
     [
+      "Query__Waits",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tasks",
+                "Vec<u32>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Readers",
       {
         "enum": {
@@ -2577,6 +2830,11 @@
               18,
               "Link",
               "Reply__Link"
+            ],
+            [
+              19,
+              "Waits",
+              "Reply__Waits"
             ]
           ]
         }
@@ -2805,6 +3063,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<TaskRow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Waits",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(u32, Wait)>"
             ]
           }
         }
@@ -3290,6 +3560,26 @@
                 "Option<Vec<u8>>"
               ],
               [
+                "kl/",
+                "()"
+              ],
+              [
+                "ks/",
+                "String"
+              ],
+              [
+                "w/",
+                "Wait"
+              ],
+              [
+                "wa/",
+                "()"
+              ],
+              [
+                "wt/",
+                "(u32, bool)"
+              ],
+              [
                 "keeper/",
                 "u64"
               ],
@@ -3521,6 +3811,19 @@
       }
     ],
     [
+      "Vec<(u32, Wait)>",
+      {
+        "sequence": {
+          "elements": "(u32, Wait)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Principal>",
       {
         "sequence": {
@@ -3680,6 +3983,82 @@
     ],
     [
       "Verdict__RequestChanges",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Wait",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "String"
+              ],
+              [
+                "awaited",
+                "Option<u64>"
+              ],
+              [
+                "state",
+                "WaitState"
+              ],
+              [
+                "at",
+                "Stamp"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WaitState",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Waiting",
+              "WaitState__Waiting"
+            ],
+            [
+              1,
+              "Telling",
+              "WaitState__Telling"
+            ],
+            [
+              2,
+              "Unwoken",
+              "WaitState__Unwoken"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "WaitState__Telling",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WaitState__Unwoken",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "WaitState__Waiting",
       {
         "struct": {
           "fields": "empty"
@@ -4120,8 +4499,37 @@
               10,
               "Kind",
               "What__Kind"
+            ],
+            [
+              11,
+              "Awaits",
+              "What__Awaits"
+            ],
+            [
+              12,
+              "Unawaited",
+              "What__Unawaited"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "What__Awaits",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "String"
+              ],
+              [
+                "awaited",
+                "Option<u64>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -4249,6 +4657,18 @@
     ],
     [
       "What__Title",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "What__Unawaited",
       {
         "struct": {
           "fields": {

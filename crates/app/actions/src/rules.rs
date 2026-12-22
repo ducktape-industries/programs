@@ -7,6 +7,7 @@ use ::program::{
 };
 use forge_contract::{CheckState, Content, EntryKind, Watched};
 use store::Item;
+use subscriptions_contract::Announcement;
 
 use crate::state::{
     ASKS, BY_COMMIT, BY_EVENT, BY_RUN, CHECKS, HOLDING_OUTPUTS_BY_LANE, KEEP_STARTED, LAST_CHECK,
@@ -52,8 +53,26 @@ fn refused_once_retired(ctx: &ExecCtx, instead: &str) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn watched(ctx: &ExecCtx, event: Watched) -> Result<(), Error> {
-    ctx.sent_by(forge_contract::PROGRAM)?;
+pub(crate) fn announced(ctx: &ExecCtx, activity: Announcement) -> Result<(), Error> {
+    let from_the_role = match subscriptions_contract::seated(ctx.env()) {
+        Some(seat) => ctx.sent_by_program(&seat)?,
+        None => false,
+    };
+    if !from_the_role {
+        return Err(unauthorized(
+            "only the subscriptions role hands actions an activity",
+        ));
+    }
+    let program = activity.program().unwrap_or_default();
+    if !ctx.same_program(&program, forge_contract::PROGRAM)? {
+        return Ok(());
+    }
+    let event = abi::decode(&activity.event)
+        .map_err(|_| invalid(format!("an unreadable event from {program}")))?;
+    watched(ctx, event)
+}
+
+fn watched(ctx: &ExecCtx, event: Watched) -> Result<(), Error> {
     if retired(ctx)? {
         return Ok(());
     }
@@ -1014,6 +1033,10 @@ pub(crate) fn release_old_outputs(ctx: &ExecCtx) -> Result<(), Error> {
 }
 
 pub(crate) fn migrate(ctx: &ExecCtx, limit: u32) -> Result<(), Error> {
+    let unwatch = forge_contract::Op::Watch {
+        deliver: Vec::new(),
+    };
+    ctx.emit(forge_contract::PROGRAM, &unwatch, Reply::None);
     let limits = TIME_LIMITS.batch(ctx, None, u64::from(limit))?;
     for (check, _) in &limits.rows {
         TIME_LIMITS.remove(ctx, check);

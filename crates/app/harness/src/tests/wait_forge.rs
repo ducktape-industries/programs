@@ -168,8 +168,34 @@ fn a_wait_for_a_change_wakes_when_its_source_moves_and_when_it_closes_and_an_end
     );
 }
 
+fn merged_by_forge(world: &World) {
+    let merged = forge::Watched::Merged {
+        repo: "notes".into(),
+        n: 1,
+        oid: "abc123".into(),
+        by: Principal::Account(world.ada),
+    };
+    let announced = ::subscriptions_contract::Announced {
+        addresses: vec![ducklink::path(forge::PROGRAM, &["notes", "change", "1"]).unwrap()],
+        kind: "merged".into(),
+        by: Some(world.ada),
+        text: String::new(),
+        settles: true,
+        asks: false,
+        closed: true,
+        related: Vec::new(),
+        event: abi::encode(&merged),
+    };
+    let by_forge = Origin::Program(forge::PROGRAM.into());
+    let announce = ::subscriptions_contract::Op::Announce(announced);
+    world
+        .chain
+        .submit(by_forge, ::subscriptions::PROGRAM, &announce)
+        .unwrap();
+}
+
 #[test]
-fn a_change_merged_ends_its_wait_once_forge_tells_wake() {
+fn a_change_merged_ends_its_wait_once_forge_announces_it() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "watch my change", Some(WINDOW));
@@ -181,14 +207,7 @@ fn a_change_merged_ends_its_wait_once_forge_tells_wake() {
     let wait = waited(chain, thread, "w1");
     chain.at(11, TIME_MS);
     assert!(wakes(chain, thread).is_empty());
-    let heard = wake::Op::Forged(forge::Watched::Merged {
-        repo: "notes".into(),
-        n: 1,
-        oid: "abc123".into(),
-        by: Principal::Account(world.ada),
-    });
-    let by_forge = Origin::Program(forge::PROGRAM.into());
-    chain.submit(by_forge, wake::PROGRAM, &heard).unwrap();
+    merged_by_forge(&world);
     let [wake] = wakes(chain, thread).try_into().expect("one wake");
     let words = format!(
         "harness wait-over wait={wait}\nchange 1 in notes was merged by account {} as abc123",
@@ -236,19 +255,7 @@ fn a_wait_until_merged_hears_no_push_and_ends_when_the_change_merges() {
     );
 
     chain.at(16, TIME_MS);
-    let merge = wake::Op::Forged(forge::Watched::Merged {
-        repo: "notes".into(),
-        n: 1,
-        oid: "abc123".into(),
-        by: Principal::Account(world.ada),
-    });
-    chain
-        .submit(
-            Origin::Program(forge::PROGRAM.into()),
-            wake::PROGRAM,
-            &merge,
-        )
-        .unwrap();
+    merged_by_forge(&world);
     chain.at(18, TIME_MS);
     let told = wakes(chain, thread);
     let ada = world.ada;

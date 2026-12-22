@@ -561,15 +561,15 @@ Merge queues, trains and Preview execution are retired. Their old operation tags
 refuse without writes. Merge the reviewed source onto the target's current head
 with `SquashMerge`; only a head that moves between reading it and the merge is
 refused, not silently refreshed or carried.
-Watchers receive ref moves, changes opening, reviews, closing, merging and dispatch;
-retired Preview and queue-exit event tags are not accepted as other events.
+The subscriptions role is told ref moves, changes opening, reviews, closing, merging and dispatch
+(see Announced); retired Preview and queue-exit event tags are not accepted as other events.
 
-`Dispatch { event_type, payload, at }` tells every watcher (`Watched::Dispatched`) that a
+`Dispatch { event_type, payload, at }` announces (`dispatched`, `Watched::Dispatched`) that a
 writer dispatched `event_type` at the commit `at` resolves to: a branch ref goes to its head,
 and an oid must be a full commit id forge holds; any other `at`, and an empty `event_type`,
 is refused, telling no one. It answers to the gate a `Push` answers to (the same access
 need on the repository, and its custody written again for the ownership guard), so whoever
-may push may dispatch and nobody else. `payload` reaches the watchers as given; forge's CI runs
+may push may dispatch and nobody else. `payload` reaches subscribers in the event as given; forge's CI runs
 the workflows whose `on.dispatch` names `event_type` at that commit.
 Before reusing a run, forge resolves every job’s forge inputs once.
 An earlier run of the same workflow at that commit answers the same event and payload only if every job’s pinned inputs match and its latest attempt is still going or passed.
@@ -755,15 +755,41 @@ role forge reports nothing. A change opened before forge reported is told by `Te
 walks every open change with reviewers a page a block and is sent once after forge's code that
 reports lands.
 
-### Watchers
+### Announced
 
-A program that sends `Watch { deliver }` (a program only: `sending_program`) hears each
-event below as a message of its own, `deliver ++ borsh(Watched)`, sent with
-`Reply::Wanted`: forge absorbs the answer, so a watcher's refusal never fails forge's
-write. An empty `deliver` stops it. `Unwatch { program }` (anyone's) drops the watch of a program
-the programs role says no longer runs, and is refused while it runs. Each event names who acted. A watcher the programs role
-renames hears under its new id once `Migrate { height, first, last }` (anyone's, over the
-watchers `first..=last`) has run over it; a watch set under the new id already is kept.
+forge announces each event below at the subscriptions role (`Announce`, sent with
+`Reply::Wanted`: the role's refusal never fails forge's write), at the event's own duck:// path
+on forge, with `borsh(Watched)` as its `event` and the account that acted as its `by`: a change's
+at `<repo>/change/<n>`, a ref's at `<repo>/ref/<the ref name's segments>`, a check's at
+`<repo>/commit/<oid>/check/<the context's segments>` and a dispatch at `<repo>`. A check names
+as `related` every change whose head, merge or staged commit its commit was (`HEADED`, written
+as a change opens, moves, merges or stages from this code on; a change open before it gains
+its checks at its next push), so a change's subscribers hear its checks while each check is
+announced once. A pending check is not announced. `settles` says something one waits on ended
+there, `asks` that the change's people should look, and `closed` that nothing one waits on
+happens there any more: true for every activity of a change that is merged or closed once it
+applied, and for every check announced (a task refuses to wait on what is closed):
+
+| kind | `Watched` | settles | asks |
+|---|---|---|---|
+| `moved` | `Moved` | yes | no |
+| `opened` | `Opened` | no | no |
+| `pushed` | `Head` | no | no |
+| `edited` | `Edited` | no | no |
+| `reviewed` | `Reviewed` | yes | yes |
+| `merged` | `Merged` | yes | yes |
+| `closed` | `Closed` | yes | yes |
+| `staged` | `Staged` | no | no |
+| `left` | `Left` | yes | yes |
+| `dispatched` | `Dispatched` | no | no |
+| `checked` | `Status`, once it passed, failed, errored or was superseded | yes | when it failed or errored |
+
+`Watch { deliver }` (a program only: `sending_program`) with a non-empty `deliver` is refused:
+forge tells no watcher. An empty one drops the watch a program kept from before. `Unwatch {
+program }` (anyone's) drops the watch of a program the programs role says no longer runs, and is
+refused while it runs. `Migrate { height, first, last }` (anyone's, over the watchers
+`first..=last`) moves a kept watch to its program's new id; a watch under the new id already is
+kept.
 
 | `Watched` | when |
 |---|---|
@@ -1002,12 +1028,12 @@ the client built, fetch and the ref advertisement are queries; a git object is a
 of a pack forge holds or the blob whose id is its oid. It links `gitcore` for git operations. `Merge` lands a client-built commit;
 `SquashMerge` and `Rebase` build their merges in forge. The program runs
 natively over `MemorySandbox` (forge and chat seated on a `MockChain`), which is where
-`fixtures/` comes from; `forge-view` links `forge`. A program that
-sends `Watch { deliver }` hears every ref forge moves (push, merge, squash), every
-change it opens, every status a reporter sets and every `Dispatch { repo, event_type, payload,
-at }` a writer sends (held to the gate a push answers to, heard as `Watched::Dispatched`
-at the commit `at` resolves to: a branch's head or a full commit id forge holds), each
-as `deliver ++ borsh(Watched)`; its refusal never fails forge's write.
+`fixtures/` comes from; `forge-view` links `forge`. forge announces every ref it moves
+(push, merge, squash), every change event, every check a reporter ends and every `Dispatch {
+repo, event_type, payload, at }` a writer sends (held to the gate a push answers to, announced
+at the commit `at` resolves to: a branch's head or a full commit id forge holds) at the
+subscriptions role, each at its own duck:// path with `borsh(Watched)` as its event; the role's
+refusal never fails forge's write.
 `forge-view` says who can
 edit a repository (its Settings) and a change (its details) through `policy-view`'s
 item, and what it offers follows their policies
@@ -1020,7 +1046,9 @@ Each path is the decoded tail of a link addressed to this program. Paths are sor
 deduplicated; an omitted limit returns one reference, and `next` resumes the same batch.
 A missing or unsupported target returns no label. Labels are plain text for the current
 reader, not content to copy into a post. Queries are available to anyone.
-Forge accepts `[repo, number]` and `[repo, "change", number]` change paths and labels the title and current state.
+Forge accepts `[repo, number]` and `[repo, "change", number]` change paths and labels the title and current state,
+and the path a check's end is announced at, `[repo, "commit", commit, "check", context…]` (`check_path`, `check_link`),
+labelled by its repository, short commit and context whether or not the check reported yet, so a wait on it reads.
 
 `LinkStandings { paths, page }` answers how the changes those same paths name stand, the
 link_standings contract (`store::standings`): merged or closed, or open and waiting on whoever
@@ -1032,5 +1060,5 @@ from a link (`StandingAt`). A network running before forge had the hook register
 `LinkPreview { path, lines }` returns `LinkPreview(Option<program::preview::Preview>)`: what a
 reader shows of one link to this program when it previews it. A code link
 (`[repo, "blob", commit, path…, "L<a>-L<b>"]`) gives its lines from `a`, at most `lines` of
-them and none past `b`; a change path its title and state as `LinkPreviews` labels it; null
+them and none past `b`; a change or check path its label as `LinkPreviews` gives it; null
 where forge holds nothing the link names.

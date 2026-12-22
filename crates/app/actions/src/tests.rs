@@ -134,7 +134,7 @@ steps = ["Review the diff."]
 
 const NAME_HOLDER: Item<u64> = Item::new("holder");
 
-/// The programs role as far as `Retire` asks it: who holds actions' name.
+/// The programs role as far as `Retire` and the subscriptions role ask it.
 struct Names;
 
 impl Program for Names {
@@ -149,16 +149,17 @@ impl Program for Names {
     }
 
     fn query(ctx: &QueryCtx, query: programs::Query) -> Result<programs::Reply, Error> {
-        let programs::Query::Owner(_) = query else {
-            return Err(Error::new(
+        match query {
+            programs::Query::Owner(_) => Ok(programs::Reply::Owner {
+                height: 0,
+                holder: NAME_HOLDER.get(ctx)?.map(programs::Holder::Account),
+            }),
+            programs::Query::Renames(_) => Ok(programs::Reply::Renames(Vec::new())),
+            _ => Err(Error::new(
                 code::UNSUPPORTED,
-                format!("the test's programs role answers only Owner, not {query:?}"),
-            ));
-        };
-        Ok(programs::Reply::Owner {
-            height: 0,
-            holder: NAME_HOLDER.get(ctx)?.map(programs::Holder::Account),
-        })
+                format!("the test's programs role answers Owner and Renames, not {query:?}"),
+            )),
+        }
     }
 }
 
@@ -238,7 +239,11 @@ fn world() -> World {
 }
 
 fn world_with(before: impl FnOnce(&mut MockChain)) -> World {
-    let mut chain = MockChain::default();
+    let roles =
+        ::program::MockHost::roles_with(subscriptions_contract::ROLE, subscriptions::PROGRAM);
+    let mut chain = MockChain::founded(roles);
+    chain.seat::<Names>("programs");
+    chain.seat::<subscriptions::Subscriptions>(subscriptions::PROGRAM);
     chain.seat::<forge::Forge>(forge::PROGRAM);
     chain.seat::<chat::Chat>(chat::PROGRAM);
     chain.seat::<conversations::Conversations>(conversations::PROGRAM);
@@ -516,7 +521,6 @@ fn a_workflow_that_does_not_read_makes_a_run_that_says_why() {
 #[test]
 fn retired_from_a_height_actions_starts_nothing_and_lets_what_started_end() {
     let mut world = world_with(|chain| {
-        chain.seat::<Names>("programs");
         let owner = Origin::Signed(OWNER.to_vec());
         chain.submit(owner, "programs", &OWNER_ACCOUNT).unwrap();
     });
@@ -660,6 +664,10 @@ fn migrate_deletes_the_time_limit_rows_a_page_at_a_time_and_says_how_many() {
     for check in [2, 4, 7] {
         crate::state::TIME_LIMITS.put(&ctx, &check, &30);
     }
+    let forge_host = world.chain.host(forge::PROGRAM);
+    let forge_env = || ::program::MockHost::env(forge::PROGRAM);
+    let watcher: ProgramId = PROGRAM.into();
+    forge::tables::WATCHERS.put(&forge_host.exec(forge_env()), &watcher, &vec![0]);
     let migrate = |limit| {
         let said = world.act(&Op::Migrate { limit }).unwrap();
         u32::try_from_slice(&said).unwrap()
@@ -667,6 +675,11 @@ fn migrate_deletes_the_time_limit_rows_a_page_at_a_time_and_says_how_many() {
     assert_eq!([migrate(2), migrate(2), migrate(2)], [2, 1, 0]);
     let read = host.query(::program::MockHost::env(PROGRAM));
     assert!(crate::state::TIME_LIMITS.all(&read).unwrap().is_empty());
+    let watchers = forge::tables::WATCHERS.all(&forge_host.query(forge_env()));
+    assert!(
+        watchers.unwrap().is_empty(),
+        "actions' old forge watch is dropped"
+    );
 }
 
 #[test]
@@ -730,9 +743,26 @@ fn a_runner_that_registers_late_hears_what_is_queued_and_only_forge_says_what_mo
         new: Some(root.to_hex()),
         by: None,
     };
-    let forged = world.act(&Op::Watched(moved.clone())).unwrap_err();
+    let by_forge = Origin::Program(forge::PROGRAM.into());
+    let old = Op::Watched(moved.clone());
+    let forged = world.chain.submit(by_forge, PROGRAM, &old).unwrap_err();
     assert_eq!(forged.code, code::UNAUTHORIZED);
-    assert_eq!(abi::encode(&Op::Watched(moved))[..1], watching());
+    let activity = subscriptions_contract::Announcement {
+        n: 1,
+        addresses: vec![ducklink::path(forge::PROGRAM, &[REPO]).unwrap()],
+        kind: "moved".into(),
+        by: None,
+        height: 1,
+        text: String::new(),
+        settles: false,
+        asks: false,
+        closed: false,
+        related: Vec::new(),
+        event: abi::encode(&moved),
+    };
+    let heard = world.act(&Op::Announced(activity.clone())).unwrap_err();
+    assert_eq!(heard.code, code::UNAUTHORIZED);
+    assert_eq!(abi::encode(&Op::Announced(activity))[..1], announced_as());
 }
 
 #[test]

@@ -1,5 +1,5 @@
 //! The program on a MockChain with identity, attribution, the scheduler, awaits, valset, egress,
-//! access and files seated, and stand-ins for forge and the programs role: each kind of wake is
+//! access, files and subscriptions seated, and stand-ins for forge and the programs role: each kind of wake is
 //! armed, heard and told once to its account through attribution, and each callback is its sender's.
 use ::program::{
     BlobId, Error, ExecCtx, HashKind, MockChain, MockHost, Origin, Principal, Program, QueryCtx,
@@ -352,6 +352,7 @@ fn signed(key: &[u8]) -> Origin {
 
 fn world() -> World {
     let roles = MockHost::roles_with(notifications_contract::ROLE, attribution::PROGRAM);
+    let roles = MockHost::roles_and(roles, subscriptions_contract::ROLE, subscriptions::PROGRAM);
     let mut chain = MockChain::founded(roles);
     chain.seat::<identity::Identity>(identity::PROGRAM);
     chain.seat::<Valset>("valset");
@@ -365,6 +366,7 @@ fn world() -> World {
     chain.seat::<conversations::Conversations>(conversations::PROGRAM);
     chain.seat::<ForgeStand>(forge::PROGRAM);
     chain.seat::<ProgramsStand>(programs::PROGRAM);
+    chain.seat::<subscriptions::Subscriptions>(subscriptions::PROGRAM);
     chain.seat_awaiting::<Wake>(PROGRAM);
     let genesis = Genesis {
         validators: vec![Member {
@@ -495,25 +497,47 @@ impl World {
         self.chain.submit(signed(ADA), forge::PROGRAM, op).unwrap();
     }
 
-    fn forged(&self, event: forge::Watched) {
-        let by_forge = Origin::Program(forge::PROGRAM.into());
+    fn announce(&self, by: &str, address: String, kind: &str, event: Vec<u8>) {
+        let announced = subscriptions_contract::Announced {
+            addresses: vec![address],
+            kind: kind.into(),
+            by: None,
+            text: String::new(),
+            settles: true,
+            asks: false,
+            closed: false,
+            related: Vec::new(),
+            event,
+        };
+        let op = subscriptions_contract::Op::Announce(announced);
         self.chain
-            .submit(by_forge, PROGRAM, &Op::Forged(event))
+            .submit(Origin::Program(by.into()), subscriptions::PROGRAM, &op)
             .unwrap();
+    }
+
+    fn forged(&self, event: forge::Watched) {
+        let at = ducklink::path(forge::PROGRAM, &["notes"]).unwrap();
+        self.announce(forge::PROGRAM, at, "moved", abi::encode(&event));
+    }
+
+    fn hears(&self, address: &str) -> bool {
+        let asked = subscriptions_contract::Query::Subscribers {
+            address: address.into(),
+            page: PageRequest::every(),
+        };
+        let subscriptions_contract::Reply::Subscribers(page) =
+            self.chain.query(subscriptions::PROGRAM, &asked).unwrap()
+        else {
+            panic!("Subscribers answers a page");
+        };
+        let wake: ProgramId = PROGRAM.into();
+        page.items.contains(&wake)
     }
 
     fn forge_watch(&self) -> Vec<u8> {
         let host = self.chain.host(forge::PROGRAM);
         let read = host.query(MockHost::env(forge::PROGRAM));
         WATCHING.get(&read).unwrap().unwrap_or_default()
-    }
-
-    fn files_watched(&self) -> bool {
-        let host = self.chain.host(files::PROGRAM);
-        host.borrow()
-            .state
-            .keys()
-            .any(|key| key.starts_with(b"watchers/"))
     }
 
     fn commit(&self, key: &[u8], path: &str, text: &str) -> BlobId {
@@ -586,6 +610,37 @@ impl World {
             panic!("Assigned answers a page");
         };
         rows.items
+    }
+}
+
+fn forge_root() -> String {
+    ducklink::path(forge::PROGRAM, &[]).unwrap()
+}
+
+fn files_root() -> String {
+    ducklink::path(files::PROGRAM, &[]).unwrap()
+}
+
+fn place_at(chat: &str, thread: Option<u64>) -> String {
+    let room = conversations::Resource::new(chat, chat::ROOM, "general");
+    let tail = conversations::link::path(&conversations::Address::of(room), thread);
+    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+    ducklink::path(conversations::PROGRAM, &tail).unwrap()
+}
+
+fn activity(address: String, kind: &str, event: Vec<u8>) -> subscriptions_contract::Announcement {
+    subscriptions_contract::Announcement {
+        n: 1,
+        addresses: vec![address],
+        kind: kind.into(),
+        by: None,
+        height: 1,
+        text: String::new(),
+        settles: true,
+        asks: false,
+        closed: false,
+        related: Vec::new(),
+        event,
     }
 }
 
@@ -773,15 +828,29 @@ fn each_callback_is_refused_from_anyone_but_its_sender() {
         lo: 0,
         hi: 9,
     };
+    let cleared = conversations::PlaceEvent::Cleared {
+        root_key: chat::room("general").key(),
+        thread: None,
+    };
+    let at = place_at(chat::PROGRAM, None);
+    let heard = activity(at, conversations::CLEARED_KIND, abi::encode(&cleared));
     let ops = [
         Op::Due,
         Op::PodEvent { id: 1, event },
         Op::Forged(merged),
         Op::Filed(row),
         Op::Fan { firing },
+        Op::Placed(cleared),
+        Op::Announced(heard),
     ];
     for op in &ops {
         let refused = world.act(ADA, op).unwrap_err();
+        assert_eq!(refused.code, code::UNAUTHORIZED, "{op:?}");
+    }
+    let senders = [forge::PROGRAM, files::PROGRAM, conversations::PROGRAM];
+    for (sender, op) in senders.into_iter().zip([&ops[2], &ops[3], &ops[5]]) {
+        let by = Origin::Program(sender.into());
+        let refused = world.chain.submit(by, PROGRAM, op).unwrap_err();
         assert_eq!(refused.code, code::UNAUTHORIZED, "{op:?}");
     }
     for op in [&ops[0], &ops[4]] {
@@ -797,13 +866,13 @@ fn each_callback_is_refused_from_anyone_but_its_sender() {
 fn a_file_wake_is_told_on_a_commit_to_its_path_and_files_is_heard_only_while_one_is_open() {
     let mut world = world();
     world.commit(ADA, "/shared/tools/warm-pod", "duckpond-1\n");
-    assert!(!world.files_watched());
+    assert!(!world.hears(&files_root()));
     let file = WaitFor::File {
         path: "/shared/tools/warm-pod".into(),
     };
     let id = world.wake_on(ADA, file).unwrap();
     assert!(
-        world.files_watched(),
+        world.hears(&files_root()),
         "files is heard while a file wake is open"
     );
     world.after(1_000);
@@ -820,7 +889,7 @@ fn a_file_wake_is_told_on_a_commit_to_its_path_and_files_is_heard_only_while_one
     );
     assert_eq!(world.told(world.ada), [words]);
     assert!(
-        !world.files_watched(),
+        !world.hears(&files_root()),
         "the last file wake over, files is heard no more"
     );
     world.commit(BO, "/shared/tools/warm-pod", "duckpond-3\n");
@@ -904,7 +973,7 @@ fn a_ref_wake_is_told_when_its_ref_moves_and_forge_is_heard_only_while_one_is_op
         reference: "main".into(),
     };
     let id = world.wake_on(ADA, main).unwrap();
-    assert_eq!(world.forge_watch(), forged_as());
+    assert!(world.hears(&forge_root()));
     let moved = |reference: &str| forge::Watched::Moved {
         repo: "notes".into(),
         reference: reference.as_bytes().to_vec(),
@@ -924,7 +993,7 @@ fn a_ref_wake_is_told_when_its_ref_moves_and_forge_is_heard_only_while_one_is_op
     );
     assert_eq!(world.told(world.ada), [words]);
     assert!(
-        world.forge_watch().is_empty(),
+        !world.hears(&forge_root()),
         "the last forge wake over, forge is heard no more"
     );
     let unknown = WaitFor::Ref {
@@ -1228,13 +1297,6 @@ impl World {
         );
     }
 
-    fn forget_place_watch(&self) {
-        let host = self.chain.host(conversations::PROGRAM);
-        host.borrow_mut()
-            .state
-            .retain(|key, _| !key.starts_with(b"place-watcher/"));
-    }
-
     fn cy(&self) -> AccountNumber {
         let create = identity::Op::Create {
             name: "Cy".into(),
@@ -1272,12 +1334,16 @@ fn a_clear_wake_on_a_free_place_ends_at_once_and_one_on_a_hold_ends_when_it_does
 }
 
 #[test]
-fn a_clear_wake_watches_conversations_again_once_its_watch_is_gone() {
+fn a_place_is_subscribed_while_a_clear_wake_waits_on_it() {
     let mut world = world();
+    let foot = place_at(chat::PROGRAM, None);
     world.take_foot(BO);
     let first = world.wake_on(ADA, clear_in(None)).unwrap();
-    world.forget_place_watch();
     let second = world.wake_on(ADA, clear_in(None)).unwrap();
+    assert!(
+        world.hears(&foot),
+        "a place is heard while a wake waits on it"
+    );
     world.after(1_000);
     world.release_foot(BO);
     world.after(1_000);
@@ -1287,6 +1353,10 @@ fn a_clear_wake_watches_conversations_again_once_its_watch_is_gone() {
     for id in [first, second] {
         assert!(told.contains(&format!("Wake {id} is over: #general is clear.")));
     }
+    assert!(
+        !world.hears(&foot),
+        "its last wake over, a place is heard no more"
+    );
 }
 
 #[test]
@@ -1324,19 +1394,20 @@ fn a_clear_wake_ends_on_a_room_conversations_names_by_chats_name_now() {
         .unwrap();
     world.take_foot(BO);
     let held = world.wake_on(ADA, clear_in(None)).unwrap();
-    world.forget_place_watch();
     world.after(1_000);
     world.release_foot(BO);
-    assert!(world.told(world.ada).is_empty());
     let cleared = conversations::PlaceEvent::Cleared {
         root_key: conversations::Resource::new(CHAT_NOW, chat::ROOM, "general").key(),
         thread: None,
     };
-    let by_conversations = Origin::Program(conversations::PROGRAM.into());
-    world
-        .chain
-        .submit(by_conversations, PROGRAM, &Op::Placed(cleared))
-        .unwrap();
+    let at = place_at(CHAT_NOW, None);
+    let event = abi::encode(&cleared);
+    world.announce(
+        conversations::PROGRAM,
+        at,
+        conversations::CLEARED_KIND,
+        event,
+    );
     assert_eq!(
         world.told(world.ada),
         [format!("Wake {held} is over: #general is clear.")]
@@ -1344,14 +1415,86 @@ fn a_clear_wake_ends_on_a_room_conversations_names_by_chats_name_now() {
 }
 
 #[test]
-fn only_conversations_tells_a_place_cleared() {
+fn only_the_subscriptions_role_hands_wake_an_activity() {
     let world = world();
     let cleared = conversations::PlaceEvent::Cleared {
         root_key: chat::room("general").key(),
         thread: None,
     };
-    let refused = world.act(ADA, &Op::Placed(cleared)).unwrap_err();
-    assert_eq!(refused.code, code::UNAUTHORIZED);
+    let at = place_at(chat::PROGRAM, None);
+    let heard = Op::Announced(activity(
+        at,
+        conversations::CLEARED_KIND,
+        abi::encode(&cleared),
+    ));
+    for by in [signed(ADA), Origin::Program(conversations::PROGRAM.into())] {
+        let refused = world.chain.submit(by, PROGRAM, &heard).unwrap_err();
+        assert_eq!(refused.code, code::UNAUTHORIZED);
+    }
+}
+
+#[test]
+fn the_subscribe_walk_moves_open_wakes_off_their_old_watches() {
+    let mut world = world();
+    let create = forge::Op::Create {
+        repo: "notes".into(),
+        hash: HashKind::Sha1,
+    };
+    world.forge_op(&create);
+    let main = WaitFor::Ref {
+        repo: "notes".into(),
+        reference: "main".into(),
+    };
+    world.wake_on(ADA, main).unwrap();
+    world.take_foot(BO);
+    let held = world.wake_on(ADA, clear_in(None)).unwrap();
+    let foot = place_at(chat::PROGRAM, None);
+    let conversations_root = ducklink::path(conversations::PROGRAM, &[]).unwrap();
+    let by_wake = || Origin::Program(PROGRAM.into());
+    let before = [
+        subscriptions_contract::Op::Unsubscribe {
+            address: foot.clone(),
+        },
+        subscriptions_contract::Op::Subscribe {
+            address: conversations_root.clone(),
+            deliver: announced_as(),
+        },
+    ];
+    for op in &before {
+        world
+            .chain
+            .submit(by_wake(), subscriptions::PROGRAM, op)
+            .unwrap();
+    }
+    let host = world.chain.host(PROGRAM);
+    host.borrow_mut()
+        .state
+        .retain(|key, _| !key.starts_with(b"heard-place/"));
+    let watch = forge::Op::Watch { deliver: vec![5] };
+    world
+        .chain
+        .submit(by_wake(), forge::PROGRAM, &watch)
+        .unwrap();
+    let none = world.act(ADA, &Op::Subscribe { limit: 0 }).unwrap_err();
+    assert_eq!(none.code, code::INVALID_INPUT);
+    let walk = |world: &World| {
+        let over = world.act(ADA, &Op::Subscribe { limit: 1 }).unwrap();
+        abi::decode::<bool>(&over).unwrap()
+    };
+    while !walk(&world) {}
+    assert!(world.hears(&foot), "an open clear wake's place is heard");
+    assert!(!world.hears(&conversations_root));
+    assert!(world.hears(&forge_root()), "a forge wake is open");
+    assert!(!world.hears(&files_root()), "no file wake is open");
+    assert!(world.forge_watch().is_empty(), "forge's watch is dropped");
+    world.after(1_000);
+    world.release_foot(BO);
+    world.after(1_000);
+    world.after(0);
+    assert_eq!(
+        world.told(world.ada),
+        [format!("Wake {held} is over: #general is clear.")]
+    );
 }
 
 #[test]
@@ -1379,11 +1522,7 @@ fn a_dispatch_ends_no_wake_and_forge_stays_heard() {
         world.told(world.ada).is_empty(),
         "a dispatch is no ref moving"
     );
-    assert_eq!(
-        world.forge_watch(),
-        forged_as(),
-        "the ref wake is still open"
-    );
+    assert!(world.hears(&forge_root()), "the ref wake is still open");
 }
 
 #[test]

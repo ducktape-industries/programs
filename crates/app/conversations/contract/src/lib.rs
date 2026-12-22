@@ -92,6 +92,10 @@ pub mod tables {
 
 pub const PROGRAM: &str = "ducktape-industries/conversations";
 
+pub const POSTED_KIND: &str = "posted";
+
+pub const CLEARED_KIND: &str = "cleared";
+
 pub const SEALED: &str = "🔒 Sealed message";
 
 pub fn group_id(chain_id: &[u8], root_key: &str) -> Vec<u8> {
@@ -193,7 +197,7 @@ pub enum Op {
         resource: Resource,
         thread: Option<u64>,
     } = 16,
-    #[tool_op(description = "From a program: be told each hold that ends, delivered as the op deliver names.", example = examples::watch_places)]
+    #[tool_op(description = "From a program: drop the place watch it kept from before. conversations tells no watcher: a place whose holds and drafts all end is announced (cleared) at the subscriptions role at its own duck:// path. A non-empty deliver is refused.", example = examples::watch_places)]
     WatchPlaces { deliver: Vec<u8> } = 17,
     #[tool_op(description = "Publish your device's MLS key packages, and a last-resort one, signed under its identity entry for program, for the sealed conversations of that program's resources to add it.", example = examples::publish_key_packages)]
     PublishKeyPackages {
@@ -244,7 +248,7 @@ pub enum Op {
     RegisterHearing { hearing: Tags } = 30,
     #[tool_op(description = "From a program, as itself: turn a switch of its resources' conversations on or off; sent again, it replaces the value. notify_parent (off unless turned on): a new message at a part of one of its resources also leaves an activity notice, as its author, in the conversation one part above, linking the message. threads (on unless turned off): off, a thread reply in any of its resources' conversations is refused, and the conversation at each place is one discussion, its last responder taking a person's untagged word.", example = examples::switch)]
     Switch { switch: Switch, on: bool } = 31,
-    #[tool_op(description = "From a program: be told every post at any resource, delivered as deliver followed by the borsh of Posted (the resource, the message's seq and id, its author, the first seq of its thread, its mentions, and whether it is a notice; not its blocks). An empty deliver stops it.", example = examples::watch_posts)]
+    #[tool_op(description = "From a program: drop the post watch it kept from before. conversations tells no watcher: every post is announced (posted) at the subscriptions role at its place's own duck:// path, with the borsh of Posted as its event (not its blocks). A non-empty deliver is refused.", example = examples::watch_posts)]
     WatchPosts { deliver: Vec<u8> } = 32,
     #[tool_op(description = "From a program, as itself: name the tags of the query a part of one of its resources is labelled by and of the reply it answers (Label: what the part is called and the path of the program's own link to it), asked with the resource's kind and id and the part's anchor. Any program registers it for any kind of part; PlaceLabel brokers it.", example = examples::register_part_label)]
     RegisterPartLabel { part_label: Tags } = 33,

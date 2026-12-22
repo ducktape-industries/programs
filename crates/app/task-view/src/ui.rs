@@ -10,7 +10,7 @@ use crate::read::status_word;
 use crate::river::{Axis, Period, axis};
 use crate::sections::ORDER;
 use crate::words::task_title;
-use crate::{Held, Row, Tasks, Word, detail};
+use crate::{Held, Row, Tasks, Word, detail, waits};
 
 pub(crate) fn tone(word: Word) -> Tone {
     match word {
@@ -20,12 +20,13 @@ pub(crate) fn tone(word: Word) -> Tone {
     }
 }
 
-fn ink(word: Word, theme: &Theme) -> Hsla {
-    match word {
-        Word::Active => theme.success,
-        Word::Waiting => theme.warning,
-        Word::Todo => theme.accent,
-        Word::Done | Word::Cancelled => theme.faint,
+fn ink(row: &Row, theme: &Theme) -> Hsla {
+    match (row.status, &row.wait) {
+        (Word::Active, _) => theme.success,
+        (Word::Waiting, Some(wait)) if wait.unwoken => theme.danger,
+        (Word::Waiting, Some(_)) => theme.warning,
+        (Word::Todo, _) => theme.accent,
+        (Word::Waiting, None) | (Word::Done | Word::Cancelled, _) => theme.faint,
     }
 }
 
@@ -95,7 +96,7 @@ fn shown_rows(held: &[(Word, Option<Held<Row>>)]) -> Vec<&Row> {
 fn reads_otherwise(view: &Tasks, across: f32, drawn: u64, later: u64) -> bool {
     let held = held_sections(view);
     let rows = shown_rows(&held);
-    let aged = |row: &&Row| design::ago(drawn, row.updated) != design::ago(later, row.updated);
+    let aged = |since: u64| design::ago(drawn, since) != design::ago(later, since);
     let openings = || rows.iter().map(|row| row.opened);
     let was = axis(openings(), drawn, view.period);
     let will = axis(openings(), later, view.period);
@@ -103,21 +104,28 @@ fn reads_otherwise(view: &Tasks, across: f32, drawn: u64, later: u64) -> bool {
         let ticks = axis.ticks(across, design::width::LABEL as f32);
         ticks.into_iter().map(|time| when(time, axis)).collect()
     };
-    let an_age_moved = rows.iter().any(aged);
+    let an_age_moved = rows.iter().any(|row| aged(row.updated));
+    let a_wait_aged = view.yours_since().into_iter().any(aged);
     let the_bars_slid = !rows.is_empty() && was.slides(later, across);
     let a_tick_moved = labels(&was) != labels(&will);
-    an_age_moved || the_bars_slid || a_tick_moved
+    an_age_moved || a_wait_aged || the_bars_slid || a_tick_moved
 }
 
 impl Tasks {
     pub(crate) fn ticked(&mut self, time: u64, cx: &mut Context<Self>) {
         let panes = Panes::of(self);
-        let Some(across) = cx.measure(move |size| panes.list_across(size.width)) else {
+        let across = cx.measure(move |size| panes.list_across(size.width));
+        let waits = self.opened_waits_since();
+        let nothing_ages = across.is_none() && waits.is_none();
+        if nothing_ages {
             self.now = Some(time);
             return;
-        };
-        let drawn = self.now;
-        let redraw = drawn.is_none_or(|drawn| reads_otherwise(self, across, drawn, time));
+        }
+        let redraw = self.now.is_none_or(|drawn| {
+            let aged = |since: u64| design::ago(drawn, since) != design::ago(time, since);
+            let the_list = |across| reads_otherwise(self, across, drawn, time);
+            waits.is_some_and(aged) || across.is_some_and(the_list)
+        });
         if redraw {
             self.now = Some(time);
             cx.notify();
@@ -145,7 +153,7 @@ fn river_track(row: &Row, axis: &Axis, theme: &Theme) -> Div {
         .h_full()
         .left(relative(bar.start))
         .w(relative(width))
-        .bg(ink(row.status, theme))
+        .bg(ink(row, theme))
         .when(!bar.cut, |drawn| drawn.rounded_full());
     track.child(drawn)
 }
@@ -206,28 +214,22 @@ fn item(
     cx: &mut Context<Tasks>,
 ) -> Div {
     let writer = view.who(Some(row.updated_by), cx);
+    let state = waits::state(view, row, theme, cx);
+    let title = design::row_title(task_title(row.id, &row.title), ladder, theme);
+    let ago = caption(design::ago(now, row.updated), ladder, theme);
     let first = div()
         .flex()
         .items_center()
         .gap(design::space::SM)
         .min_w(px(0.))
-        .child(design::row_title(
-            task_title(row.id, &row.title),
-            ladder,
-            theme,
-        ))
-        .child(caption(design::ago(now, row.updated), ladder, theme));
+        .child(title.flex_1())
+        .child(ago.flex_none());
     let second = div()
         .flex()
         .items_center()
         .gap(design::space::SM)
         .min_w(px(0.))
-        .child(design::status(
-            format!("status-{}", row.id),
-            status_word(row.status),
-            tone(row.status),
-            theme,
-        ))
+        .child(state)
         .child(design::avatar(&writer, ladder.icon_row, theme))
         .child(caption(row.now.clone(), ladder, theme).truncate());
     div()
@@ -281,19 +283,32 @@ fn section_head(
     cx: &mut Context<Tasks>,
 ) -> Stateful<Div> {
     let named = status_word(word);
-    let (chevron, action) = match view.folded.has(word) {
+    let folded = view.folded.has(word);
+    let count = view.count_of(word).map(|count| count.to_string());
+    let pressed = cx.listener(move |view: &mut Tasks, _: &ClickEvent, _, cx| view.fold(word, cx));
+    fold_head(named, named, folded, count, ladder, theme, pressed)
+}
+
+pub(crate) fn fold_head(
+    id: &str,
+    named: &'static str,
+    folded: bool,
+    count: Option<String>,
+    ladder: &Ladder,
+    theme: &Theme,
+    pressed: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let (chevron, action) = match folded {
         true => ("chevron-right", "Show"),
         false => ("chevron-down", "Hide"),
     };
-    let count = view.count_of(word).map(|count| count.to_string());
-    let pressed = cx.listener(move |view: &mut Tasks, _: &ClickEvent, _, cx| view.fold(word, cx));
     let end = div()
         .flex()
         .items_center()
         .gap(design::space::SM)
         .children(count)
         .child(design::icon(chevron, ladder.icon_row));
-    let head = design::section_head(format!("section-{named}"), named, ladder, theme)
+    let head = design::section_head(format!("section-{id}"), named, ladder, theme)
         .flex_none()
         .border_b_1()
         .border_color(theme.border)
@@ -332,9 +347,11 @@ fn list(
         .border_b_1()
         .border_color(theme.border)
         .child(axis_head(view, &axis, ladder, theme, cx));
+    let yours = waits::yours(view, now, ladder, theme, cx);
     let mut grid = (div().id("tasks-list").flex().flex_col().flex_1())
         .min_h(px(0.))
         .overflow_y_scroll()
+        .children(yours)
         .child(head);
     for (word, rows) in held {
         grid = grid.child(section_head(view, word, ladder, theme, cx));
@@ -397,6 +414,7 @@ impl Render for Tasks {
         let theme = *cx.global::<Theme>();
         let ladder = &design::ladder(window.touch());
         self.settle(cx);
+        self.show_labels(cx);
         let panes = Panes::of(self);
         let beside = cx.measure(move |size| panes.beside(size.width));
         let list_beside = beside && self.opened.is_some();

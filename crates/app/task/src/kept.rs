@@ -41,6 +41,8 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::Involved { .. }
         | Query::NewestInStatus { .. }
         | Query::Numbered { .. }
+        | Query::Waits { .. }
+        | Query::AwaitedBy { .. }
         | Query::Counts => return Ok(()),
         Query::LinkPreviews(_)
         | Query::LinkStandings(_)
@@ -58,6 +60,9 @@ pub(crate) fn reply_shown(ctx: &QueryCtx, reply: Reply) -> Result<Reply, Error> 
     Ok(match reply {
         Reply::Tasks(listed) => Reply::Tasks(KEEPERS.only_shown(ctx, listed, |row| row.id.into())?),
         Reply::Lines(lines) => Reply::Lines(KEEPERS.only_shown(ctx, lines, |line| line.id.into())?),
+        Reply::Waits(waits) => {
+            Reply::Waits(KEEPERS.only_shown(ctx, waits, |(task, _)| (*task).into())?)
+        }
         other => other,
     })
 }
@@ -96,7 +101,8 @@ pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
         | Op::Note { task, .. }
         | Op::SetBrief { task, .. }
         | Op::SetLinkKind { task, .. }
-        | Op::Hand { task, .. } => *task,
+        | Op::Hand { task, .. }
+        | Op::Await { task, .. } => *task,
         Op::Create { .. }
         | Op::Open { .. }
         | Op::OpenUnder { .. }
@@ -108,6 +114,7 @@ pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
         | Op::SetThreads { .. }
         | Op::WithdrawPostNotices { .. }
         | Op::RegisterExisting { .. }
+        | Op::Announced(_)
         | Op::Kept { .. } => return Ok(()),
     };
     KEEPERS.changes(ctx, task.into())

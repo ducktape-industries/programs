@@ -1,0 +1,15 @@
+[package]
+name = "subscriptions-contract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ducklink = { path = "../../../sdk/ducklink" }
+store = { path = "../../../sdk/store" }
+program = { path = "../../../sdk/program" }
+abi = { workspace = true }
+borsh = { workspace = true }
+
+[dev-dependencies]
+describe = { path = "../../../sdk/describe" }

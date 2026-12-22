@@ -19,6 +19,7 @@
 //!   holds, asked of every blob before it is stored
 //! - `description.rs`: [`describe()`], an op in a person's words
 mod adopt;
+mod announced;
 mod change_heads;
 mod change_queries;
 mod changes;
@@ -52,5 +53,5 @@ pub use conflicts::merge_conflict_message;
 pub use description::describe;
 pub use forge_contract::*;
 pub use halo::ForgeHalo;
-pub use links::{CodeLink, code_link};
+pub use links::{CodeLink, check_path, code_link};
 pub use program::Forge;

@@ -1240,6 +1240,7 @@ pub(crate) fn start_given(
     resource: conversations_contract::Resource,
     by: &Principal,
     heard_at: String,
+    text: String,
 ) -> Result<(), Error> {
     let post = conversations_contract::Address::of(resource.clone());
     let threads = takes_threads(ctx, &resource.program)?;
@@ -1252,7 +1253,7 @@ pub(crate) fn start_given(
         seq: None,
         thread: None,
         threads,
-        text: "given to you: it is yours to work".to_owned(),
+        text,
         names: None,
     };
     let body = Body::Heard {

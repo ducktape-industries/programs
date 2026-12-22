@@ -13,6 +13,7 @@ mod state;
 mod tests;
 #[cfg(test)]
 mod tests_kept;
+mod waits;
 
 pub use attributed::{REQUESTER, relations};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -62,8 +63,11 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Set task {task}'s brief"),
             vec![field("brief", Value::text(brief.clone()))],
         ),
-        Op::Forged(_) => ("Tell tasks of a change event".to_owned(), Vec::new()),
-        Op::Posted(_) => ("Tell tasks of a post".to_owned(), Vec::new()),
+        Op::Forged(_) => (
+            "Refused: tell tasks of a change event".to_owned(),
+            Vec::new(),
+        ),
+        Op::Posted(_) => ("Refused: tell tasks of a post".to_owned(), Vec::new()),
         Op::Hear { limit } => (
             "Hear events for linked resources".to_owned(),
             vec![field("limit", Value::count(u64::from(*limit)))],
@@ -123,6 +127,14 @@ pub fn describe(op: &Op) -> describe::Description {
             Vec::new(),
         ),
         Op::Kept { rest } => (format!("Retell who reads task {rest}"), Vec::new()),
+        Op::Await { task, link, .. } => (
+            format!("Make task {task} wait on a link"),
+            vec![field("link", Value::text(link.clone()))],
+        ),
+        Op::Announced(activity) => (
+            format!("Hear activity {}", activity.n),
+            vec![field("activity", Value::count(activity.n))],
+        ),
     };
     describe::Description { title, fields }
 }

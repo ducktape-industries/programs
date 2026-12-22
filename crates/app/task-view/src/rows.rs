@@ -48,6 +48,13 @@ fn place(link: &str, label: &dyn Fn(&str) -> String) -> Piece {
     }
 }
 
+fn announced(link: Option<&str>, text: &str) -> Piece {
+    match link {
+        Some(link) => place(link, &|_| text.to_owned()),
+        None => Piece::Text(text.to_owned()),
+    }
+}
+
 fn happened(link: Option<&str>, happened: &Happened, label: &dyn Fn(&str) -> String) -> Vec<Piece> {
     let mut pieces: Vec<Piece> = link.map(|link| place(link, label)).into_iter().collect();
     pieces.extend(match happened {
@@ -79,6 +86,14 @@ fn happened(link: Option<&str>, happened: &Happened, label: &dyn Fn(&str) -> Str
             },
         ],
         Happened::Said { .. } => vec![Piece::Text("wrote".into())],
+        Happened::Announced { text, .. } => return vec![announced(link, text)],
+        Happened::Untold { refusal } => vec![
+            Piece::State {
+                text: "owner not told".into(),
+                tone: Tone::Danger,
+            },
+            Piece::Text(refusal.clone()),
+        ],
     });
     pieces
 }
@@ -125,12 +140,24 @@ fn own(what: &What, label: &dyn Fn(&str) -> String) -> Vec<Piece> {
             link,
             happened: done,
         } => happened(link.as_deref(), done, label),
+        What::Awaits { link, awaited } => {
+            let mut pieces = vec![Piece::Text("waits on".into()), place(link, label)];
+            if let Some(account) = awaited {
+                pieces.extend([Piece::Text("for".into()), Piece::Account(*account)]);
+            }
+            pieces
+        }
+        What::Unawaited(link) => vec![Piece::Text("stopped waiting on".into()), place(link, label)],
     }
 }
 
 fn link_of(what: &What) -> Option<String> {
     match what {
-        What::Linked(link) | What::Unlinked(link) | What::Kind { link, .. } => Some(link.clone()),
+        What::Linked(link)
+        | What::Unlinked(link)
+        | What::Kind { link, .. }
+        | What::Awaits { link, .. }
+        | What::Unawaited(link) => Some(link.clone()),
         What::Happened { link, .. } => link.clone(),
         _ => None,
     }
@@ -321,7 +348,7 @@ fn rows(
         match &step.what {
             What::Happened {
                 link: None,
-                happened: Happened::Said { .. },
+                happened: Happened::Said { .. } | Happened::Announced { .. },
             } => {}
             What::Happened {
                 link: Some(link),
@@ -698,6 +725,33 @@ mod tests {
             told.wanted(1112, &steps).len(),
             2,
             "another task reads its own"
+        );
+    }
+
+    #[test]
+    fn an_announced_step_says_its_own_line_and_one_of_the_tasks_own_conversation_makes_no_row() {
+        let line = "change 1490 in programs left its merge line: a conflict";
+        let announced = |link: Option<&str>| What::Happened {
+            link: link.map(str::to_owned),
+            happened: Happened::Announced {
+                address: "@ducktape-industries/forge/programs/change/1490".into(),
+                kind: "left".into(),
+                text: line.into(),
+                settles: true,
+                asks: true,
+                event: Vec::new(),
+            },
+        };
+        let own = step(2, 21, announced(None));
+        let linked = step(1, 21, announced(Some(CHANGE)));
+        let rows = rows(&[own, linked], &named);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            rows[0].pieces,
+            [Piece::Link {
+                text: line.into(),
+                href: CHANGE.into()
+            }]
         );
     }
 

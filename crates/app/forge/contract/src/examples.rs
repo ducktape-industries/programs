@@ -187,7 +187,7 @@ pub fn protect() -> Op {
 }
 
 pub fn watch() -> Op {
-    Op::Watch { deliver: vec![0] }
+    Op::Watch { deliver: vec![] }
 }
 
 pub fn status() -> Op {

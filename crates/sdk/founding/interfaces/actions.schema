@@ -19,6 +19,61 @@
       }
     ],
     [
+      "Announcement",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "addresses",
+                "Vec<String>"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "by",
+                "Option<u64>"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "settles",
+                "bool"
+              ],
+              [
+                "asks",
+                "bool"
+              ],
+              [
+                "closed",
+                "bool"
+              ],
+              [
+                "related",
+                "Vec<String>"
+              ],
+              [
+                "event",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Asks",
       {
         "struct": {
@@ -556,8 +611,25 @@
               10,
               "Retire",
               "Op__Retire"
+            ],
+            [
+              11,
+              "Announced",
+              "Op__Announced"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__Announced",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Announcement"
+            ]
+          }
         }
       }
     ],
@@ -2284,6 +2356,12 @@
           },
           "length_width": 0
         }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
       }
     ],
     [

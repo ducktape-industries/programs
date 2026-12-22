@@ -1,5 +1,5 @@
-//! forge, the scheduler and a watcher on one [`MockChain`]: the watcher keeps every event
-//! forge tells, in the frame that told it. The
+//! forge, the scheduler and the subscriptions role on one [`MockChain`]: once subscribed, the role
+//! keeps every activity forge announces, in the frame that announced it. The
 //! chain's roster is identity's: each key the account it holds, the
 //! harness keys ([`HOLDERS`](super::HOLDERS)) from the start, each program
 //! its account ([`PROGRAMS`]) and each agent its standing ([`agent`](MemorySandbox::agent)).
@@ -9,6 +9,7 @@ use identity_contract::mock::Profiles as _;
 use identity_contract::{Category, Kind, Profile, Script, Standing};
 use program::{Env, Error, MockChain, Origin, Principal, Program, Reply, Roles};
 use program::{ExecCtx, MockHost, QueryCtx};
+use subscriptions_contract::{Announced, Op as Subscribing};
 
 pub struct MemorySandbox {
     pub chain: MockChain,
@@ -43,25 +44,33 @@ impl Program for Runner {
 
 pub const WATCHER: &str = "watcher";
 
-const HEARD: store::Item<Vec<forge::Watched>> = store::Item::new("heard");
+const HEARD: store::Item<Vec<Announced>> = store::Item::new("heard");
+const LISTENING: store::Item<bool> = store::Item::new("listening");
 
-/// A program that watches forge, as task does: it keeps every event forge tells it.
+/// The subscriptions role, as task subscribes at it: once subscribed it keeps every activity forge
+/// announces.
 pub struct Watcher;
 
 impl Program for Watcher {
     const NAME: &'static str = WATCHER;
-    type Op = (u8, forge::Watched);
+    type Op = Subscribing;
     type Query = ();
-    type Reply = Vec<forge::Watched>;
+    type Reply = Vec<Announced>;
 
-    fn execute(ctx: &ExecCtx, (_, event): (u8, forge::Watched)) -> Result<(), Error> {
-        let mut heard = HEARD.get(ctx)?.unwrap_or_default();
-        heard.push(event);
-        HEARD.put(ctx, &heard);
+    fn execute(ctx: &ExecCtx, op: Subscribing) -> Result<(), Error> {
+        match op {
+            Subscribing::Subscribe { .. } => LISTENING.put(ctx, &true),
+            Subscribing::Announce(announced) if LISTENING.get(ctx)?.unwrap_or(false) => {
+                let mut heard = HEARD.get(ctx)?.unwrap_or_default();
+                heard.push(announced);
+                HEARD.put(ctx, &heard);
+            }
+            _ => {}
+        }
         Ok(())
     }
 
-    fn query(ctx: &QueryCtx, (): ()) -> Result<Vec<forge::Watched>, Error> {
+    fn query(ctx: &QueryCtx, (): ()) -> Result<Vec<Announced>, Error> {
         Ok(HEARD.get(ctx)?.unwrap_or_default())
     }
 }
@@ -89,6 +98,7 @@ impl Default for MemorySandbox {
 impl MemorySandbox {
     /// The sandbox on a chain founded with `roles`.
     pub fn with_roles(roles: Roles) -> Self {
+        let roles = MockHost::roles_and(roles, subscriptions_contract::ROLE, WATCHER);
         let mut chain = MockChain::founded(roles);
         identity_contract::mock::answer_identity(&chain);
         let forge = chain.seat_awaiting::<forge::Forge>(forge::PROGRAM);
@@ -205,13 +215,23 @@ impl MemorySandbox {
 
     pub fn watch(&self) {
         self.chain.at(0, super::TIME);
-        let watch = forge::Op::Watch { deliver: vec![0] };
+        let subscribe = Subscribing::Subscribe {
+            address: ducklink::path(forge::PROGRAM, &[]).unwrap(),
+            deliver: Vec::new(),
+        };
         let watcher = Origin::Program(WATCHER.into());
-        self.chain.submit(watcher, forge::PROGRAM, &watch).unwrap();
+        self.chain.submit(watcher, WATCHER, &subscribe).unwrap();
+    }
+
+    pub fn announced(&self) -> Vec<Announced> {
+        self.chain.query(WATCHER, &()).unwrap()
     }
 
     pub fn heard(&self) -> Vec<forge::Watched> {
-        self.chain.query(WATCHER, &()).unwrap()
+        let announced = self.announced().into_iter();
+        announced
+            .map(|said| abi::decode(&said.event).unwrap())
+            .collect()
     }
 
     /// `agent`'s forge op in a block at `height`, sent by [`Runner`] as

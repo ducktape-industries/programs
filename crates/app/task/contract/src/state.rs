@@ -1,4 +1,4 @@
-use crate::{AccountNumber, BriefRow, Stamp, Step, TaskId, TaskRow};
+use crate::{AccountNumber, BriefRow, Stamp, Step, TaskId, TaskRow, Wait};
 use store::{Map, Set};
 
 pub const TASKS: Map<TaskId, TaskRow> = Map::new("t/");
@@ -13,3 +13,5 @@ pub const BRIEFS: Map<TaskId, BriefRow> = Map::new("r/");
 pub const PARTICIPANTS: Set<(TaskId, AccountNumber)> = Set::new("p/");
 pub const NEWEST_BY_STATUS: Set<(u8, TaskId)> = Set::new("bn/");
 pub const COUNTS: Map<u8, u64> = Map::new("bc/");
+pub const WAITS: Map<TaskId, Wait> = Map::new("w/");
+pub const AWAITED: Set<(AccountNumber, TaskId)> = Set::new("wa/");

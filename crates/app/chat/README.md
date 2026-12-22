@@ -350,8 +350,8 @@ A channel's `rules` meta says how to talk in the room: the text, or a files path
 file holds it, which people and agents read alike through `Query::Channel` and nothing
 enforces; chat-view shows them in the room's details, where they are set and cleared,
 and says "This room has rules" over the composer ([chat's README](README.md)). Public answers use harness Activity and human live typing, not chat draft rows.
-Explicit `Take`, `Release`, `Break`, `Busy`, `Holders` and `WatchPlaces` remain
-separate from typing (see "Public answers and explicit holds"). A module's status line is a notice
+Explicit `Take`, `Release`, `Break`, `Busy` and `Holders`, and the `cleared` activity
+conversations announces at a place's path when its holds end, remain separate from typing (see "Public answers and explicit holds"). A module's status line is a notice
 (`Notify`, open to whoever may post in the room): a message of one `Block::Notice`
 (kind, group, subject, link, status, detail, concerns), never edited and refused as a
 block of any other message; conversations tells attribution of it only the accounts it concerns

@@ -8,14 +8,15 @@ use store::standings::{On, Stage, Standing};
 use crate::attributed::report;
 use crate::discussed::{bind_for, close_bound, follow, retell, tell, wake};
 use crate::filed::register_opened;
-use crate::heard::{hear_link, hear_links, unhear_link};
+use crate::heard::{announce_status, hear_link, hear_links, hears, unhear_link};
 use crate::state::{
     BRIEFS, BY_STATUS, COUNTS, FILING, INVOLVED, LINK_KINDS, LINKED_AT, LINKS, NEWEST,
-    NEWEST_BY_STATUS, NEXT, PARTICIPANTS, STEPS, TASKS,
+    NEWEST_BY_STATUS, NEXT, PARTICIPANTS, STEPS, TASKS, WAITS,
 };
+use crate::waits::{unmark, waits_on};
 use crate::{
     AccountNumber, BriefRow, PageRequest, PageResponse, Params, Stamp, Status, Step, TaskId,
-    TaskLine, TaskRow, What,
+    TaskLine, TaskRow, Wait, WaitState, What,
 };
 
 const DUCK: &str = "duck://";
@@ -28,7 +29,7 @@ const STATUSES: [Status; 5] = [
     Status::Cancelled,
 ];
 
-fn stamp(ctx: &ExecCtx) -> Result<Stamp, Error> {
+pub(crate) fn stamp(ctx: &ExecCtx) -> Result<Stamp, Error> {
     let env = ctx.env();
     Ok(Stamp {
         by: ctx.sender_account()?,
@@ -237,11 +238,19 @@ pub(crate) fn set_now(ctx: &ExecCtx, id: TaskId, now: String) -> Result<(), Erro
 }
 
 pub(crate) fn set_status(ctx: &ExecCtx, id: TaskId, status: Status) -> Result<(), Error> {
+    set_status_at(ctx, id, status, stamp(ctx)?)
+}
+
+pub(crate) fn set_status_at(
+    ctx: &ExecCtx,
+    id: TaskId,
+    status: Status,
+    at: Stamp,
+) -> Result<(), Error> {
     let mut task = stored(ctx, id)?;
     if task.status == status {
         return Ok(());
     }
-    let at = stamp(ctx)?;
     let was_finished = task.status.is_finished();
     let finishes = status.is_finished();
     BY_STATUS.remove(ctx, &(task.status.tag(), id));
@@ -254,6 +263,13 @@ pub(crate) fn set_status(ctx: &ExecCtx, id: TaskId, status: Status) -> Result<()
         (false, true) => Some(at),
         (_, false) => None,
     };
+    let unwaited = match status {
+        Status::Waiting => None,
+        _ => unmark(ctx, id)?,
+    };
+    if let Some(wait) = &unwaited {
+        step(ctx, &mut task, at, What::Unawaited(wait.link.clone()));
+    }
     let what = What::Status(status);
     step(ctx, &mut task, at, what.clone());
     keep(ctx, &task, at);
@@ -270,7 +286,7 @@ pub(crate) fn set_status(ctx: &ExecCtx, id: TaskId, status: Status) -> Result<()
         }
         (true, true) => {}
     }
-    Ok(())
+    announce_status(ctx, &task, at)
 }
 
 fn turn_posting(ctx: &ExecCtx, task: &TaskRow, opens: bool) -> Result<(), Error> {
@@ -373,11 +389,65 @@ pub(crate) fn unlink(ctx: &ExecCtx, id: TaskId, link: String) -> Result<(), Erro
     LINKS.remove(ctx, &key);
     LINKED_AT.remove(ctx, &key);
     LINK_KINDS.remove(ctx, &key);
+    crate::state::CLOSED.remove(ctx, &key);
     if !task.status.is_finished() {
         unhear_link(ctx, id, &link)?;
     }
+    let waited_on = WAITS.get(ctx, &id)?.is_some_and(|wait| wait.link == link);
+    let unwaited = match waited_on {
+        true => unmark(ctx, id)?,
+        false => None,
+    };
     let at = stamp(ctx)?;
+    if let Some(wait) = &unwaited {
+        step(ctx, &mut task, at, What::Unawaited(wait.link.clone()));
+    }
     let what = What::Unlinked(link);
+    step(ctx, &mut task, at, what.clone());
+    kept(ctx, &task, at, &what)?;
+    Ok(())
+}
+
+pub(crate) fn await_on(
+    ctx: &ExecCtx,
+    id: TaskId,
+    to: String,
+    awaited: Option<AccountNumber>,
+) -> Result<(), Error> {
+    let linked = address(to)?;
+    let task = stored(ctx, id)?;
+    if task.status.is_finished() {
+        return Err(wrong_state(format!(
+            "task {id} is {:?}: a finished task waits on nothing",
+            task.status
+        )));
+    }
+    if !hears(ctx, &linked)? {
+        return Err(invalid(format!(
+            "{linked} is no address of this network that task hears: a task waits only on one it hears"
+        )));
+    }
+    if let Some(ended) = crate::state::CLOSED.get(ctx, &(id, linked.clone()))? {
+        return Err(wrong_state(format!(
+            "{linked} is over since task {id} linked it ({ended}): nothing is left to wait on there"
+        )));
+    }
+    link(ctx, id, linked.clone())?;
+    let at = stamp(ctx)?;
+    set_status_at(ctx, id, Status::Waiting, at)?;
+    let mut task = stored(ctx, id)?;
+    unmark(ctx, id)?;
+    let wait = Wait {
+        link: linked.clone(),
+        awaited,
+        state: WaitState::Waiting,
+        at,
+    };
+    waits_on(ctx, id, &wait);
+    let what = What::Awaits {
+        link: linked,
+        awaited,
+    };
     step(ctx, &mut task, at, what.clone());
     kept(ctx, &task, at, &what)?;
     Ok(())
@@ -678,11 +748,28 @@ pub(crate) fn standing(ctx: &QueryCtx, task: TaskRow) -> Result<Standing, Error>
             let word = "Todo".to_owned();
             (Stage::Unstarted { word }, task.created.time)
         }
-        Status::Active | Status::Waiting => (under_way(ctx, task.owner)?, task.updated.time),
+        Status::Active => (under_way(ctx, task.owner)?, task.updated.time),
+        Status::Waiting => waiting(ctx, &task)?,
         Status::Done => (over("Done", Tone::Good), ended),
         Status::Cancelled => (over("Cancelled", Tone::Quiet), ended),
     };
     Ok(Standing { stage, since })
+}
+
+fn waiting(ctx: &QueryCtx, task: &TaskRow) -> Result<(Stage, u64), Error> {
+    let Some(wait) = WAITS.get(ctx, &task.id)? else {
+        return Ok((under_way(ctx, task.owner)?, task.updated.time));
+    };
+    let stage = match (wait.state, wait.awaited) {
+        (WaitState::Unwoken, _) => Stage::UnderWay,
+        (_, Some(account)) => Stage::Waiting {
+            on: On::Account(account),
+        },
+        (_, None) => Stage::Waiting {
+            on: On::Words(crate::waits::words(&wait.link)),
+        },
+    };
+    Ok((stage, wait.at.time))
 }
 
 fn under_way(ctx: &QueryCtx, owner: Option<AccountNumber>) -> Result<Stage, Error> {

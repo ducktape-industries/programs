@@ -9,6 +9,7 @@ abi = { workspace = true }
 borsh = { workspace = true }
 conversations-contract = { path = "../../conversations/contract" }
 forge-contract = { path = "../../forge/contract" }
+subscriptions-contract = { path = "../../subscriptions/contract" }
 program = { path = "../../../sdk/program" }
 store = { path = "../../../sdk/store" }
 

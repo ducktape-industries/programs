@@ -417,7 +417,14 @@ impl Awaiting for Harness {
                 ::program::code::UNSUPPORTED,
                 "harness refuses DrainOwed: harness keeps the answers each agent owes itself, and TakeOverTurns carried the ones conversations kept",
             )),
-            Op::Posted(posted) => crate::posted::posted(ctx, posted).await,
+            Op::Posted(posted) => crate::posted::posted(posted),
+            Op::Announced(activity) => crate::posted::announced(ctx, activity).await,
+            Op::Tell {
+                resource,
+                agent,
+                by,
+                text,
+            } => crate::conversations::told(&ctx, resource, agent, by, text),
             Op::Answered { at, seq } => {
                 let agent = ctx.sender_account()?;
                 crate::owed::marked(&ctx, agent, &at, seq)

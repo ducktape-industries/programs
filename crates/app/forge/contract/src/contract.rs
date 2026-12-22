@@ -159,7 +159,7 @@ pub enum Op {
         branch: Vec<u8>,
         protected: bool,
     },
-    #[tool_op(description = "From a program only: be told of every ref forge moves and every change it opens, reviews, closes or merges, each as deliver followed by the borsh of what happened. An empty deliver stops it.", example = crate::examples::watch)]
+    #[tool_op(description = "From a program only: drop the watch it kept from before. forge tells no watcher: subscribe at the subscriptions role to a repository's, a change's, a ref's or a commit's duck:// path instead. A non-empty deliver is refused.", example = crate::examples::watch)]
     Watch { deliver: Vec<u8> },
     /// The sender's status of a commit in one context (e.g. `ci/test`).
     #[tool_op(description = "Report your status of a commit in one context (such as ci/test): Pending, Passed, Failed, Errored or Superseded (by the commit whose run took its place), with an optional url. Recorded as yours; anyone may report.", example = crate::examples::status)]

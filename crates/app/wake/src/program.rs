@@ -1,10 +1,12 @@
 //! The program: every op and query handed to its rule. An op that schedules, cancels or asks egress
 //! awaits it; attribution's refusal to hear an end is kept on the wake (`rules::replied`).
 use ::program::tools::Tools;
-use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
+use ::program::{
+    Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, unauthorized,
+};
 
 use crate::rules::{
-    cancel, due, fanned, filed, forged, marked, overdue, placed, pod_event, pod_wait, replied,
+    announced, cancel, due, fanned, marked, overdue, pod_event, pod_wait, replied, subscribe,
     wake_on, wake_row, wakes,
 };
 use crate::{Marked, Op, PROGRAM, Query, Reply};
@@ -44,10 +46,10 @@ impl Awaiting for Wake {
             Op::Due => due(&ctx).await,
             Op::PodWait { id } => pod_wait(&ctx, id),
             Op::PodEvent { id, .. } => pod_event(&ctx, id),
-            Op::Forged(event) => forged(&ctx, event),
-            Op::Filed(row) => filed(&ctx, row),
+            Op::Forged(_) | Op::Filed(_) | Op::Placed(_) => Err(unauthorized(
+                "wake hears forge, files and conversations at the subscriptions role",
+            )),
             Op::Fan { firing } => fanned(&ctx, firing),
-            Op::Placed(event) => placed(&ctx, event),
             Op::WakeListener { listener, event } => {
                 wake_on(&ctx, event, armed_for(Some(listener), None), None).await
             }
@@ -62,6 +64,8 @@ impl Awaiting for Wake {
                 event,
                 seen,
             } => wake_on(&ctx, event, armed_for(listener, mark), seen).await,
+            Op::Announced(activity) => announced(&ctx, activity),
+            Op::Subscribe { limit } => subscribe(&ctx, limit).map(|_| ()),
         }
     }
 }

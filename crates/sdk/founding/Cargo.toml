@@ -65,6 +65,7 @@ secrets = { path = "../../app/secrets" }
 scheduler = { path = "../../system/scheduler" }
 sessions = { path = "../../app/sessions" }
 sidebar = { path = "../../app/sidebar" }
+subscriptions = { path = "../../app/subscriptions" }
 task = { path = "../../app/task" }
 town = { path = "../../app/town" }
 updates = { path = "../../app/updates" }

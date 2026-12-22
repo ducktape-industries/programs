@@ -14,9 +14,9 @@ pub use program::Actions;
 // Where a repository keeps its workflows, one TOML file each.
 pub const WORKFLOWS: &str = ".forge/workflows";
 
-// What forge puts before each event it tells actions: `Op::Watched`'s tag.
-pub fn watching() -> Vec<u8> {
-    vec![0]
+// What the subscriptions role puts before each activity it hands actions: `Op::Announced`'s tag.
+pub fn announced_as() -> Vec<u8> {
+    vec![11]
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -102,6 +102,7 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Start no run from block {from}"),
             vec![field("from", Value::count(*from))],
         ),
+        Op::Announced(activity) => (format!("Hear activity {}", activity.n), Vec::new()),
     };
     describe::Description { title, fields }
 }

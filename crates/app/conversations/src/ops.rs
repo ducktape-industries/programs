@@ -180,7 +180,7 @@ fn tell(ctx: &ExecCtx, author: &Principal, row: &MsgRow, event: Event) -> Result
             mentions: mentions.clone(),
             notice: *notice,
         };
-        crate::opened::tell_watchers(ctx, posted)?;
+        crate::opened::announce_post(ctx, &row.root_key, posted)?;
     }
     let told = Told {
         kind: resource.kind,

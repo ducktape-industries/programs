@@ -1,38 +1,64 @@
-//! The programs that asked conversations to tell them its events, one table per feed (holds that
-//! end, every post), each kept under the program's stored name and told at its current one.
+//! What conversations announces at the subscriptions role: each post at its place's own duck:// path
+//! (a reply's under its thread's root), never its words, and each place its holds leave clear; a
+//! place sealed to a group is never announced. A watch kept from before is only dropped.
 use store::Map;
 
-use ::program::{Error, ExecCtx, ProgramId, Reply};
+use ::program::{Error, ExecCtx, ProgramId, Reply, invalid};
+use subscriptions_contract::Announced;
+
+use crate::Address;
 
 type Watchers = Map<ProgramId, Vec<u8>>;
 
 pub(crate) fn watch(ctx: &ExecCtx, watchers: &Watchers, deliver: Vec<u8>) -> Result<(), Error> {
     let program = crate::names::stored(ctx, &ctx.env().sending_program()?)?;
-    match deliver.is_empty() {
-        true => watchers.remove(ctx, &program),
-        false => watchers.put(ctx, &program, &deliver),
+    if !deliver.is_empty() {
+        return Err(invalid(
+            "conversations tells no watcher: subscribe at the subscriptions role to a place's duck:// path; an empty deliver only drops a watch kept from before",
+        ));
     }
+    watchers.remove(ctx, &program);
     Ok(())
 }
 
-pub(crate) fn tell(
-    ctx: &ExecCtx,
-    watchers: &Watchers,
-    event: impl FnOnce() -> Result<Vec<u8>, Error>,
-) -> Result<(), Error> {
-    let watching: Vec<(ProgramId, Vec<u8>)> = watchers.all(ctx)?.into_iter().collect();
-    if watching.is_empty() {
+pub(crate) struct Said {
+    pub root_key: String,
+    pub thread: Option<u64>,
+    pub kind: &'static str,
+    pub by: Option<u64>,
+    pub text: String,
+    pub event: Vec<u8>,
+}
+
+pub(crate) fn announce(ctx: &ExecCtx, said: Said) -> Result<(), Error> {
+    let Some(subscriptions) = subscriptions_contract::seated(ctx.env()) else {
+        return Ok(());
+    };
+    let mut root_key = said.root_key;
+    if crate::sealed::is_sealed(ctx, crate::address::resource_key(&root_key)) {
         return Ok(());
     }
-    let encoded = event()?;
-    for (program, deliver) in watching {
-        let mut payload = deliver;
-        payload.extend_from_slice(&encoded);
-        ctx.emit_raw(
-            crate::names::current(ctx, &program)?,
-            payload,
-            Reply::Wanted,
-        );
-    }
+    crate::names::Names::current(ctx).key(&mut root_key)?;
+    let Some(at) = Address::of_root_key(&root_key) else {
+        return Ok(());
+    };
+    let tail = crate::link::path(&at, said.thread);
+    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+    let Some(address) = ducklink::path(&ctx.env().program, &tail) else {
+        return Ok(());
+    };
+    let announced = Announced {
+        addresses: vec![address],
+        kind: said.kind.to_owned(),
+        by: said.by,
+        text: said.text,
+        settles: false,
+        asks: false,
+        closed: false,
+        related: Vec::new(),
+        event: said.event,
+    };
+    let announce = subscriptions_contract::Op::Announce(announced);
+    ctx.emit(subscriptions, &announce, Reply::Wanted);
     Ok(())
 }

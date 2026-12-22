@@ -437,8 +437,8 @@ pub fn describe(op: &Op) -> Description {
 
 fn watching(deliver: &[u8]) -> Description {
     let title = match deliver.is_empty() {
-        true => "Stop watching forge",
-        false => "Watch forge",
+        true => "Drop a watch kept from before",
+        false => "Refused: watch forge",
     };
     Description {
         title: title.to_owned(),

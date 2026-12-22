@@ -359,13 +359,16 @@ through archiving, membership or post-policy changes. No hold expires on time.
 
 `Busy` returns another principal's explicit hold; `Holders` pages the holds in
 that exact place. Each `Holder` carries `Holding::Lease` and its starting height.
-`WatchPlaces` sends `deliver ++ borsh(PlaceEvent::Cleared)` when a hold ends.
-An empty deliver removes the watcher. A watcher rereads Busy after notification.
-`WatchPosts`, from a program, sends `deliver ++ borsh(Posted { resource, seq,
-message_id, author, thread, mentions, notice })` for every post at any resource,
-`thread` being the seq of its thread's first message; the blocks stay here. An empty
-deliver removes the watcher.
-A watcher is kept under its program's stored name (below) and told at its current one.
+conversations announces at the subscriptions role, at a place's own duck:// path (the resource's
+`<owner>/<name>/<kind>/<id>`, then its thread's root seq where it has one); a place sealed to a
+group (`is_sealed`, never the group its access names, which only says it may be) is not announced. `cleared` says the last hold or draft in the place ended,
+with `borsh(PlaceEvent::Cleared)` as its event, after which a subscriber rereads Busy. Neither
+activity settles: a wait on a place ends when the one awaited posts there, not when a hold does. `posted`
+(`POSTED`) says a post landed, with `borsh(Posted { resource, seq, message_id, author, thread,
+mentions, notice })` as its event, `thread` being the seq of its thread's first message, and its
+author as `by`; a notice carries no `by`, since it is a program's account of an act elsewhere. The
+blocks stay here. `WatchPlaces` and `WatchPosts` with a non-empty deliver are refused: an empty one
+drops a watch kept from before under its program's stored name (below).
 
 ## Program renames
 
@@ -475,8 +478,8 @@ room details offer the reader's own choice, then a row for each active agent the
 
 ## Whose turn a message is
 
-conversations decides no turn. harness owns it: conversations tells it every post
-(`WatchPosts`), and harness decides from it whose move the post passes and what each agent owes
+conversations decides no turn. harness owns it: conversations announces every post
+(`posted`, which harness subscribes to at conversations' own path), and harness decides from it whose move the post passes and what each agent owes
 (harness README). conversations keeps what the post says and who hears its place (`Hears`,
 `Hearers` above), which harness reads.
 
@@ -500,7 +503,7 @@ itself: each person it relates to and each account it tags, by the
 same relations and muting `report` tells the notifications role; an agent it relates only by a thread,
 listening or watching is not among them, since that relation wakes no one, and neither is an agent
 harness passed a person's untagged post to, since that turn is harness's alone. A program told of a
-post (`WatchPosts`) leaves them out of a notice of it, so nobody is told one post twice.
+post (`posted`) leaves them out of a notice of it, so nobody is told one post twice.
 Who takes part in each discussion is one table, `TAKING_PART`: (place, the thread's root seq or
 none for a place that uses no threads, account) to the first seq they wrote or were tagged at
 there, noted as each message lands. The notifications role is told them as a message's thread people

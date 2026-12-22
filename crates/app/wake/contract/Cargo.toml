@@ -12,6 +12,7 @@ store = { path = "../../../sdk/store" }
 conversations-contract = { path = "../../conversations/contract" }
 forge-contract = { path = "../../forge/contract" }
 files-contract = { path = "../../files/contract" }
+subscriptions-contract = { path = "../../subscriptions/contract" }
 
 [dev-dependencies]
 describe = { path = "../../../sdk/describe" }

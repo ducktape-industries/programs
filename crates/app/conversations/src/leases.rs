@@ -1,12 +1,12 @@
 //! A place's hold: `Take` grants an account a conversation's foot or one thread while no one else holds
 //! it; its post there, `Release`, `Break`, or losing the right to post there ends
-//! it, `Busy` names who else is there and `Holders` everyone, and each end is told to watchers.
+//! it, `Busy` names who else is there and `Holders` everyone, and each end is announced.
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, QueryCtx, wrong_state};
 
 use crate::rules;
-use crate::state::{LEASES, Lease, PLACE_WATCHERS, rooted};
+use crate::state::{LEASES, Lease, rooted};
 use crate::{Holder, Holding, PageRequest, PageResponse, PlaceEvent, Principal};
 
 fn place(root_key: &str, thread: Option<u64>) -> (String, Option<u64>) {
@@ -137,8 +137,19 @@ fn everyone(
 }
 
 pub(crate) fn cleared(ctx: &ExecCtx, root_key: &str, thread: Option<u64>) -> Result<(), Error> {
-    let mut root_key = root_key.to_owned();
-    crate::names::Names::current(ctx).key(&mut root_key)?;
-    let event = PlaceEvent::Cleared { root_key, thread };
-    crate::watchers::tell(ctx, &PLACE_WATCHERS, || Ok(abi::encode(&event)))
+    let mut current = root_key.to_owned();
+    crate::names::Names::current(ctx).key(&mut current)?;
+    let event = PlaceEvent::Cleared {
+        root_key: current,
+        thread,
+    };
+    let said = crate::watchers::Said {
+        root_key: root_key.to_owned(),
+        thread,
+        kind: crate::CLEARED_KIND,
+        by: None,
+        text: "no one holds this place or drafts in it now".to_owned(),
+        event: abi::encode(&event),
+    };
+    crate::watchers::announce(ctx, said)
 }

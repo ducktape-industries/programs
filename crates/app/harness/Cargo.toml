@@ -33,6 +33,8 @@ activity-contract = { path = "../activity/contract" }
 notifications-contract = { path = "../attribution/contract" }
 chat-contract = { path = "../chat/contract" }
 conversations-contract = { path = "../conversations/contract" }
+# every post, as conversations announces it at its own address
+subscriptions-contract = { path = "../subscriptions/contract" }
 # whether a post's spec block reads, by the reading the conversations view draws it with
 json-render-spec = { path = "../../sdk/json-render-spec" }
 ducklink = { path = "../../sdk/ducklink" }
@@ -70,6 +72,8 @@ wake = { path = "../wake" }
 sha2 = { workspace = true }
 # the program the tests seat at the notifications role
 attribution = { path = "../attribution" }
+# the program the tests seat at the subscriptions role
+subscriptions = { path = "../subscriptions" }
 criterion = "=0.8.2"
 proptest = { version = "=1.11.0", default-features = false, features = ["std"] }
 blobs = { path = "../../system/blobs" }

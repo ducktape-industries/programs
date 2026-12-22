@@ -102,6 +102,28 @@ struct Talk {
     rooms: MockHost,
     height: u64,
     openers: std::collections::BTreeMap<String, Principal>,
+    announcing: bool,
+}
+
+const SUBSCRIPTIONS: &str = "subscriptions";
+
+fn announced(store: &MockHost, kind: &str) -> Vec<subscriptions_contract::Announced> {
+    let mut said = Vec::new();
+    for emitted in store.take_emissions() {
+        if emitted.target != SUBSCRIPTIONS {
+            continue;
+        }
+        assert!(
+            emitted.reply,
+            "the role's answer comes back to conversations"
+        );
+        let op: subscriptions_contract::Op =
+            borsh::from_slice(&emitted.payload).expect("an op of the role");
+        if let subscriptions_contract::Op::Announce(announced) = op {
+            said.extend((announced.kind == kind).then_some(announced));
+        }
+    }
+    said
 }
 
 const AGENT: u64 = 10;
@@ -151,6 +173,7 @@ impl Default for Talk {
             rooms,
             height: 0,
             openers: Default::default(),
+            announcing: false,
         };
         talk.ok(
             &ROOM_PROGRAM,
@@ -268,12 +291,17 @@ impl Talk {
     }
 
     fn env(&self, origin: Origin, sender: Option<Principal>) -> Env {
+        let notified = MockHost::roles_with(notifications_contract::ROLE, attribution::PROGRAM);
+        let roles = match self.announcing {
+            true => MockHost::roles_and(notified, subscriptions_contract::ROLE, SUBSCRIPTIONS),
+            false => notified,
+        };
         Env {
             height: self.height,
             time: self.height * 1000,
             origin,
             sender,
-            roles: MockHost::roles_with(notifications_contract::ROLE, attribution::PROGRAM),
+            roles,
             ..MockHost::env(crate::PROGRAM)
         }
     }

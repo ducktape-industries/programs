@@ -9,7 +9,7 @@ commit's status. Shapes: `src/lib.rs`; checks: `src/rules.rs`.
 
 | Op | Who may call it |
 |---|---|
-| `Watched(event)` | forge only (its watch deliveries) |
+| `Watched(event)` | refused: actions hears forge at the subscriptions role |
 | `Trigger { repo, commit }` | any account; it runs every workflow at the commit but those whose `on.trigger` is false |
 | `Register { labels, deliver }` | any account, for its own runner row; a program that registers is offered checks |
 | `Claim { check }` | any account, while the check is queued; only the accounts its job's `runners` names, when it names any |
@@ -17,6 +17,7 @@ commit's status. Shapes: `src/lib.rs`; checks: `src/rules.rs`.
 | `Rerun { check }` | any account, once the check is neither queued nor waiting |
 | `Preview { repo, n }` | retired; always refuses |
 | `Outputs { check, files }` | the account that claimed the check, while it is running; who sent them is kept |
+| `Announced(activity)` | the subscriptions role only: an activity at forge's root, which actions subscribes to in `init`; its event (forge's `Watched`) starts runs as below. Each `Migrate` call also drops the forge watch actions kept before |
 | `ReleaseOldOutputs` | any account; sent once after the runs started before outputs were held per run have ended, it lets go of every line held per lane (prefix `o`), and of nothing after that |
 | `Migrate { limit }` | any account; it deletes up to `limit` of the time-limit rows (prefix `time_limits/`) kept for checks before workflows stopped stating `timeout-minutes`, and answers how many it deleted, 0 once none is left |
 | `Retire { from }` | the validators' vote or an account holding actions' name; from block `from` on, forge runs CI: actions hears forge's events and starts nothing, refuses `Trigger`, `Rerun` and a `Register` naming labels, and lets the checks started before it claim, report and end, answering every query |

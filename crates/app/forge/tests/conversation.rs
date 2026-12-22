@@ -6,7 +6,7 @@ use common::talk::{Talk, heard, told};
 use common::*;
 use conversations::message::Status;
 use conversations::{Access, Address, Posting, Readers};
-use program::{Error, ExecCtx, ProgramId, QueryCtx, Reply as Wanted};
+use program::{Error, ExecCtx, ProgramId, QueryCtx};
 use store::Item;
 use store::standings::{LinkStandings, On, Stage};
 
@@ -58,25 +58,6 @@ impl Program for Roster {
             params: Vec::new(),
         });
         Ok(programs_contract::Reply::Program { height: 0, entry })
-    }
-}
-
-struct Watcher;
-
-impl Program for Watcher {
-    const NAME: &'static str = WATCHER;
-    type Op = ();
-    type Query = ();
-    type Reply = ();
-
-    fn execute(ctx: &ExecCtx, (): ()) -> Result<(), Error> {
-        let watch = Op::Watch { deliver: vec![1] };
-        ctx.emit(forge::PROGRAM, &watch, Wanted::None);
-        Ok(())
-    }
-
-    fn query(_ctx: &QueryCtx, (): ()) -> Result<(), Error> {
-        Ok(())
     }
 }
 
@@ -431,11 +412,9 @@ fn discuss_registers_the_discussable_label_and_link_hooks() {
 #[test]
 fn unwatch_drops_a_watcher_only_once_it_no_longer_runs() {
     let mut sandbox = talked();
-    sandbox.chain.seat::<Watcher>(WATCHER);
-    sandbox.chain.register(WATCHER, 905);
     sandbox.chain.seat::<Roster>("programs");
     let anyone = || Origin::Signed(STRANGER.to_vec());
-    sandbox.chain.submit(anyone(), WATCHER, &()).unwrap();
+    forge::tables::WATCHERS.put(&sandbox.exec(1), &ProgramId::from(WATCHER), &vec![1]);
     let running = vec![WATCHER.to_owned()];
     sandbox
         .chain

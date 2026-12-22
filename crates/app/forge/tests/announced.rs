@@ -1,74 +1,36 @@
-//! A program that watches forge hears each ref a push or a merge moves and each change opened,
-//! reviewed, closed, merged or taken out of a merge queue, and a watcher that refuses what it
-//! hears never refuses forge's write.
+//! forge announces at the subscriptions role each ref a push or a merge moves and each change
+//! opened, reviewed, closed, merged or checked, at its own duck:// path; the role's refusal never
+//! refuses forge's write, and Watch only drops a watch kept from before.
 mod common;
 
-use borsh::{BorshDeserialize, BorshSerialize};
+use common::sandbox::WATCHER;
 use common::*;
 use forge::{Revision, Watched};
-use program::{Error, ExecCtx, QueryCtx, Reply as Wanted};
-use store::Item;
+use program::{Error, ExecCtx, ProgramId, QueryCtx};
+use subscriptions_contract::Announced;
 
-const WATCHER: &str = "watcher";
-const HEARS: u8 = 1;
-const HEARD: Item<Vec<Watched>> = Item::new("heard");
-const DEAF: Item<bool> = Item::new("deaf");
+struct Deaf;
 
-#[derive(Debug, BorshSerialize, BorshDeserialize)]
-enum Ask {
-    Watch(Vec<u8>),
-    Heard(Watched),
-    Refuse,
-}
-
-struct Watcher;
-
-impl Program for Watcher {
+impl Program for Deaf {
     const NAME: &'static str = WATCHER;
-    type Op = Ask;
+    type Op = subscriptions_contract::Op;
     type Query = ();
-    type Reply = Vec<Watched>;
+    type Reply = Vec<Announced>;
 
-    fn execute(ctx: &ExecCtx, ask: Ask) -> Result<(), Error> {
-        match ask {
-            Ask::Watch(deliver) => {
-                ctx.emit(forge::PROGRAM, &Op::Watch { deliver }, Wanted::None);
-            }
-            Ask::Heard(event) => {
-                ctx.sent_by(forge::PROGRAM)?;
-                if DEAF.get(ctx)?.unwrap_or(false) {
-                    return Err(program::invalid("the watcher refuses what it hears"));
-                }
-                let mut heard = HEARD.get(ctx)?.unwrap_or_default();
-                heard.push(event);
-                HEARD.put(ctx, &heard);
-            }
-            Ask::Refuse => DEAF.put(ctx, &true),
-        }
-        Ok(())
+    fn execute(_ctx: &ExecCtx, _op: subscriptions_contract::Op) -> Result<(), Error> {
+        Err(program::invalid("the role refuses what it is told"))
     }
 
-    fn query(ctx: &QueryCtx, (): ()) -> Result<Vec<Watched>, Error> {
-        Ok(HEARD.get(ctx)?.unwrap_or_default())
+    fn query(_ctx: &QueryCtx, (): ()) -> Result<Vec<Announced>, Error> {
+        Ok(Vec::new())
     }
 }
 
 fn watched() -> MemorySandbox {
-    let mut sandbox = founded();
-    sandbox.chain.seat::<Watcher>(WATCHER);
-    sandbox.chain.register(WATCHER, 903);
-    ask_watcher(&sandbox, Ask::Watch(vec![HEARS])).unwrap();
+    let sandbox = founded();
+    sandbox.watch();
     create(&sandbox, "project", HashKind::Sha1);
     sandbox
-}
-
-fn ask_watcher(sandbox: &MemorySandbox, ask: Ask) -> Result<Vec<u8>, Error> {
-    let anyone = Origin::Signed(STRANGER.to_vec());
-    sandbox.chain.submit(anyone, WATCHER, &ask)
-}
-
-fn heard(sandbox: &MemorySandbox) -> Vec<Watched> {
-    sandbox.chain.query(WATCHER, &()).unwrap()
 }
 
 fn moved(reference: &str, old: Option<Oid>, new: Option<Oid>) -> Watched {
@@ -85,8 +47,35 @@ fn branch(name: &str) -> Revision {
     Revision::Ref(format!("refs/heads/{name}").into_bytes())
 }
 
+fn path(tail: &[&str]) -> String {
+    ducklink::path(forge::PROGRAM, tail).unwrap()
+}
+
+fn open_feature(sandbox: &MemorySandbox) -> Oid {
+    let mut source = MemoryObjects::new(Hash::Sha1);
+    let root = file_commit(&mut source, &[], 1, &[("a", b"1\n")]);
+    let feature = file_commit(&mut source, &[root], 2, &[("a", b"2\n")]);
+    let zero = Hash::Sha1.zero();
+    let pack = pack_of(&source, &all_ids(&source));
+    let made = [
+        (zero, root, "refs/heads/main"),
+        (zero, feature, "refs/heads/feature"),
+    ];
+    push(sandbox, OWNER, "project", &made, &pack).unwrap();
+    let open = Op::ChangeOpen {
+        repo: "project".into(),
+        from: branch("feature"),
+        into: b"refs/heads/main".to_vec(),
+        title: "Feature".into(),
+        body: String::new(),
+        reviewers: Vec::new(),
+    };
+    act(sandbox, OWNER, &open).unwrap();
+    feature
+}
+
 #[test]
-fn a_watcher_hears_each_ref_moved_and_each_change_opened() {
+fn a_ref_moved_and_a_change_opened_and_merged_are_each_announced() {
     let sandbox = watched();
     let mut source = MemoryObjects::new(Hash::Sha1);
     let root = file_commit(&mut source, &[], 1, &[("a", b"1\n")]);
@@ -143,31 +132,48 @@ fn a_watcher_hears_each_ref_moved_and_each_change_opened() {
         moved("refs/heads/feature", Some(feature), None),
         moved("refs/heads/main", Some(root), Some(feature)),
     ];
-    assert_eq!(heard(&sandbox), expected);
+    assert_eq!(sandbox.heard(), expected);
 }
 
 #[test]
-fn a_watcher_hears_a_change_closed() {
+fn each_event_is_announced_at_its_own_path_saying_whether_it_ends_or_asks() {
     let sandbox = watched();
-    let mut source = MemoryObjects::new(Hash::Sha1);
-    let root = file_commit(&mut source, &[], 1, &[("a", b"1\n")]);
-    let feature = file_commit(&mut source, &[root], 2, &[("a", b"2\n")]);
-    let zero = Hash::Sha1.zero();
-    let pack = pack_of(&source, &all_ids(&source));
-    let made = [
-        (zero, root, "refs/heads/main"),
-        (zero, feature, "refs/heads/feature"),
-    ];
-    push(&sandbox, OWNER, "project", &made, &pack).unwrap();
-    let open = Op::ChangeOpen {
+    let feature = open_feature(&sandbox);
+    let status = Op::Status {
         repo: "project".into(),
-        from: branch("feature"),
-        into: b"refs/heads/main".to_vec(),
-        title: "Feature".into(),
-        body: String::new(),
-        reviewers: Vec::new(),
+        commit: feature.to_hex(),
+        context: "ci/test".into(),
+        state: forge::CheckState::Failed,
+        url: None,
     };
-    act(&sandbox, OWNER, &open).unwrap();
+    act(&sandbox, OWNER, &status).unwrap();
+    let close = Op::ChangeClose {
+        repo: "project".into(),
+        n: 1,
+    };
+    act(&sandbox, OWNER, &close).unwrap();
+    let said = sandbox.announced();
+    let kinds: Vec<&str> = said.iter().map(|it| it.kind.as_str()).collect();
+    assert_eq!(kinds, ["moved", "moved", "opened", "checked", "closed"]);
+    let main = path(&["project", "ref", "refs", "heads", "main"]);
+    assert_eq!(said[0].addresses, std::slice::from_ref(&main));
+    let change = path(&["project", "change", "1"]);
+    assert_eq!(said[2].addresses, std::slice::from_ref(&change));
+    let head = feature.to_hex();
+    let check = path(&["project", "commit", &head, "check", "ci", "test"]);
+    assert_eq!(said[3].addresses, std::slice::from_ref(&check));
+    assert_eq!(said[3].related, std::slice::from_ref(&change));
+    assert_eq!(said[4].addresses, std::slice::from_ref(&change));
+    let flags: Vec<_> = said.iter().map(|it| (it.settles, it.asks)).collect();
+    let (ended, opened, ends_and_asks) = ((true, false), (false, false), (true, true));
+    let expected = [ended, ended, opened, ends_and_asks, ends_and_asks];
+    assert_eq!(flags, expected);
+}
+
+#[test]
+fn a_change_closed_is_announced() {
+    let sandbox = watched();
+    open_feature(&sandbox);
     let close = Op::ChangeClose {
         repo: "project".into(),
         n: 1,
@@ -178,13 +184,13 @@ fn a_watcher_hears_a_change_closed() {
         n: 1,
         by: person(OWNER),
     };
-    assert_eq!(heard(&sandbox).last(), Some(&closed));
+    assert_eq!(sandbox.heard().last(), Some(&closed));
 }
 
 #[test]
-fn a_watcher_that_refuses_what_it_hears_never_refuses_the_push() {
-    let sandbox = watched();
-    ask_watcher(&sandbox, Ask::Refuse).unwrap();
+fn a_role_that_refuses_what_it_is_told_never_refuses_the_push() {
+    let mut sandbox = watched();
+    sandbox.chain.seat::<Deaf>(WATCHER);
     let mut source = MemoryObjects::new(Hash::Sha1);
     let root = file_commit(&mut source, &[], 1, &[("a", b"1\n")]);
     let zero = Hash::Sha1.zero();
@@ -201,61 +207,32 @@ fn a_watcher_that_refuses_what_it_hears_never_refuses_the_push() {
         refs_of(&sandbox, "project")["refs/heads/main"],
         root.to_hex()
     );
-    assert!(heard(&sandbox).is_empty());
 }
 
 #[test]
-fn a_program_watches_and_an_empty_prefix_stops_it() {
+fn watch_with_a_deliver_is_refused_and_an_empty_one_drops_a_watch_kept_from_before() {
     let sandbox = watched();
-    let by_account = refused(
-        &sandbox,
-        OWNER,
-        &Op::Watch {
-            deliver: vec![HEARS],
-        },
-    );
+    let by_account = refused(&sandbox, OWNER, &Op::Watch { deliver: vec![] });
     assert_eq!(by_account.code, code::UNAUTHORIZED);
-    ask_watcher(&sandbox, Ask::Watch(Vec::new())).unwrap();
-    let mut source = MemoryObjects::new(Hash::Sha1);
-    let root = file_commit(&mut source, &[], 1, &[("a", b"1\n")]);
-    let zero = Hash::Sha1.zero();
-    let pack = pack_of(&source, &all_ids(&source));
-    push(
-        &sandbox,
-        OWNER,
-        "project",
-        &[(zero, root, "refs/heads/main")],
-        &pack,
-    )
-    .unwrap();
-    assert!(heard(&sandbox).is_empty());
-}
-
-fn open_feature(sandbox: &MemorySandbox) -> Oid {
-    let mut source = MemoryObjects::new(Hash::Sha1);
-    let root = file_commit(&mut source, &[], 1, &[("a", b"1\n")]);
-    let feature = file_commit(&mut source, &[root], 2, &[("a", b"2\n")]);
-    let zero = Hash::Sha1.zero();
-    let pack = pack_of(&source, &all_ids(&source));
-    let made = [
-        (zero, root, "refs/heads/main"),
-        (zero, feature, "refs/heads/feature"),
-    ];
-    push(sandbox, OWNER, "project", &made, &pack).unwrap();
-    let open = Op::ChangeOpen {
-        repo: "project".into(),
-        from: branch("feature"),
-        into: b"refs/heads/main".to_vec(),
-        title: "Feature".into(),
-        body: String::new(),
-        reviewers: Vec::new(),
-    };
-    act(sandbox, OWNER, &open).unwrap();
-    feature
+    forge::tables::WATCHERS.put(&sandbox.exec(1), &ProgramId::from(WATCHER), &vec![1]);
+    let watcher = || Origin::Program(WATCHER.into());
+    let deliver = Op::Watch { deliver: vec![1] };
+    let refusal = sandbox
+        .chain
+        .submit(watcher(), forge::PROGRAM, &deliver)
+        .unwrap_err();
+    assert_eq!(refusal.code, code::INVALID_INPUT);
+    let unwatch = Op::Watch { deliver: vec![] };
+    sandbox
+        .chain
+        .submit(watcher(), forge::PROGRAM, &unwatch)
+        .unwrap();
+    let kept = forge::tables::WATCHERS.all(&sandbox.reads(1)).unwrap();
+    assert!(kept.is_empty());
 }
 
 #[test]
-fn a_watcher_hears_a_review_submitted() {
+fn a_review_submitted_is_announced() {
     let sandbox = watched();
     let feature = open_feature(&sandbox);
     let review = Op::ReviewSubmit {
@@ -277,11 +254,11 @@ fn a_watcher_hears_a_review_submitted() {
         verdict: forge::Verdict::RequestChanges,
         by: person(OWNER),
     };
-    assert_eq!(heard(&sandbox).last(), Some(&reviewed));
+    assert_eq!(sandbox.heard().last(), Some(&reviewed));
 }
 
 #[test]
-fn a_watcher_hears_a_dispatch_at_the_commit_its_ref_names_and_one_forge_cannot_place_is_refused() {
+fn a_dispatch_is_announced_at_the_commit_its_ref_names_and_one_forge_cannot_place_is_refused() {
     let sandbox = watched();
     let mut source = MemoryObjects::new(Hash::Sha1);
     let root = file_commit(&mut source, &[], 1, &[("a", b"1\n")]);
@@ -309,10 +286,10 @@ fn a_watcher_hears_a_dispatch_at_the_commit_its_ref_names_and_one_forge_cannot_p
         commit: root.to_hex(),
         by: person(OWNER),
     };
-    assert_eq!(heard(&sandbox).last(), Some(&heard_one));
+    assert_eq!(sandbox.heard().last(), Some(&heard_one));
     let full = Revision::Oid(root.to_hex());
     act(&sandbox, OWNER, &dispatch("nightly", full)).unwrap();
-    assert_eq!(heard(&sandbox).len(), 3);
+    assert_eq!(sandbox.heard().len(), 3);
     let refusals = [
         (dispatch("nightly", branch("nope")), code::NOT_FOUND),
         (
@@ -329,7 +306,7 @@ fn a_watcher_hears_a_dispatch_at_the_commit_its_ref_names_and_one_forge_cannot_p
         let refusal = refused(&sandbox, OWNER, &op);
         assert_eq!(refusal.code, expected, "{}", refusal.message);
     }
-    assert_eq!(heard(&sandbox).len(), 3, "a refused dispatch tells no one");
+    assert_eq!(sandbox.heard().len(), 3, "a refused dispatch tells no one");
 }
 
 #[test]
@@ -344,7 +321,7 @@ fn a_dispatch_at_a_ref_that_is_no_branch_is_refused() {
         (zero, root, "refs/tags/v1"),
     ];
     push(&sandbox, OWNER, "project", &made, &pack).unwrap();
-    let told = heard(&sandbox).len();
+    let told = sandbox.heard().len();
     for reference in ["refs/tags/v1", "refs/changes/1/merge"] {
         let dispatch = Op::Dispatch {
             repo: "project".into(),
@@ -361,23 +338,22 @@ fn a_dispatch_at_a_ref_that_is_no_branch_is_refused() {
         );
     }
     assert_eq!(
-        heard(&sandbox).len(),
+        sandbox.heard().len(),
         told,
         "a refused dispatch tells no one"
     );
 }
 
 #[test]
-fn migrate_moves_a_renamed_watcher_and_it_hears_the_next_push_under_its_new_id() {
+fn migrate_moves_a_watch_kept_from_before_to_a_renamed_programs_new_id() {
     let mut sandbox = watched();
-    sandbox.chain.seat::<Watcher>("o/watcher");
-    sandbox.chain.register("o/watcher", 904);
     sandbox
         .chain
         .seat::<programs_contract::mock::Renamer>("programs");
     let renames = vec![(WATCHER.to_owned(), "o/watcher".to_owned())];
     let anyone = Origin::Signed(STRANGER.to_vec());
     sandbox.chain.submit(anyone, "programs", &renames).unwrap();
+    forge::tables::WATCHERS.put(&sandbox.exec(1), &ProgramId::from(WATCHER), &vec![1]);
     let migrate = |first: Option<&str>, last: Option<&str>| Op::Migrate {
         height: 1,
         first: first.map(str::to_owned),
@@ -395,36 +371,30 @@ fn migrate_moves_a_renamed_watcher_and_it_hears_the_next_push_under_its_new_id()
     let before = state(&sandbox);
     act(&sandbox, STRANGER, &migrate(None, None)).unwrap();
     assert_eq!(state(&sandbox), before, "a second run writes nothing");
-    let mut source = MemoryObjects::new(Hash::Sha1);
-    let root = file_commit(&mut source, &[], 1, &[("a", b"1\n")]);
-    let zero = Hash::Sha1.zero();
-    let pack = pack_of(&source, &all_ids(&source));
-    let made = [(zero, root, "refs/heads/main")];
-    push(&sandbox, OWNER, "project", &made, &pack).unwrap();
-    let renamed: Vec<Watched> = sandbox.chain.query("o/watcher", &()).unwrap();
-    assert_eq!(renamed, [moved("refs/heads/main", None, Some(root))]);
-    assert!(heard(&sandbox).is_empty(), "the old id hears nothing");
 }
 
 #[test]
-fn a_watcher_hears_each_status_a_reporter_sets() {
+fn a_check_a_reporter_ends_is_announced_and_a_pending_one_is_not() {
     let sandbox = watched();
     let feature = open_feature(&sandbox);
-    let status = Op::Status {
+    let status = |state| Op::Status {
         repo: "project".into(),
         commit: feature.to_hex(),
         context: "ci/test".into(),
-        state: forge::CheckState::Failed,
+        state,
         url: None,
     };
-    act(&sandbox, OWNER, &status).unwrap();
+    let before = sandbox.heard().len();
+    act(&sandbox, OWNER, &status(forge::CheckState::Pending)).unwrap();
+    assert_eq!(sandbox.heard().len(), before);
+    act(&sandbox, OWNER, &status(forge::CheckState::Failed)).unwrap();
     let Some(Watched::Status {
         repo,
         commit,
         status,
-    }) = heard(&sandbox).last().cloned()
+    }) = sandbox.heard().last().cloned()
     else {
-        panic!("{:?}", heard(&sandbox));
+        panic!("{:?}", sandbox.heard());
     };
     assert_eq!((repo.as_str(), commit), ("project", feature.to_hex()));
     assert_eq!(status.reporter, person(OWNER));

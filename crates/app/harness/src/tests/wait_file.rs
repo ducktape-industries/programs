@@ -31,11 +31,16 @@ fn file(path: &str, seen: BlobId) -> Value {
 }
 
 fn watching(chain: &MockChain) -> bool {
-    let host = chain.host(files::PROGRAM);
-    host.borrow()
-        .state
-        .keys()
-        .any(|key| key.starts_with(b"watchers/"))
+    let asked = ::subscriptions_contract::Query::Subscribers {
+        address: ducklink::path(files::PROGRAM, &[]).unwrap(),
+        page: PageRequest::every(),
+    };
+    let ::subscriptions_contract::Reply::Subscribers(page) =
+        chain.query(::subscriptions::PROGRAM, &asked).unwrap()
+    else {
+        panic!("Subscribers answers a page")
+    };
+    page.items.iter().any(|program| program == wake::PROGRAM)
 }
 
 pub(super) fn remove(chain: &MockChain, key: &[u8], path: &str) -> BlobId {

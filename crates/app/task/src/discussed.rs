@@ -159,7 +159,17 @@ fn told(what: &What) -> Option<String> {
             Happened::Closed => "change closed".to_owned(),
             Happened::Checked { context, state, .. } => format!("{context}: {state}"),
             Happened::Said { .. } => return None,
+            Happened::Announced {
+                text,
+                settles,
+                asks,
+                ..
+            } if *settles || *asks => text.clone(),
+            Happened::Announced { .. } => return None,
+            Happened::Untold { refusal } => format!("its owner was not told: {refusal}"),
         },
+        What::Awaits { link, .. } => format!("waits on {link}"),
+        What::Unawaited(link) => format!("stopped waiting on {link}"),
     };
     Some(detail)
 }
@@ -192,6 +202,38 @@ pub(crate) fn tell(
     if let Some(owner) = owner_told.filter(|_| !task.status.is_finished()) {
         give(ctx, task.id, owner, at.by);
     }
+    post_notice(ctx, task, what, detail, concerns);
+    Ok(())
+}
+
+pub(crate) fn notify(
+    ctx: &ExecCtx,
+    task: &TaskRow,
+    at: Stamp,
+    what: &What,
+    owner_told: bool,
+) -> Result<(), Error> {
+    let Some(detail) = told(what) else {
+        return Ok(());
+    };
+    let mut concerns = agents_involved_but(ctx, task, at.by, None)?;
+    if owner_told {
+        concerns.retain(|account| Some(*account) != task.owner);
+    }
+    if concerns.is_empty() {
+        return Ok(());
+    }
+    post_notice(ctx, task, what, detail, concerns);
+    Ok(())
+}
+
+fn post_notice(
+    ctx: &ExecCtx,
+    task: &TaskRow,
+    what: &What,
+    detail: String,
+    concerns: Vec<AccountNumber>,
+) {
     let link = match what {
         What::Happened { link, .. } => link.clone(),
         _ => None,
@@ -212,7 +254,6 @@ pub(crate) fn tell(
         text: None,
     };
     send(ctx, CONVERSATIONS, &op);
-    Ok(())
 }
 
 fn agents_involved_but(

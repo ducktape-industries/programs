@@ -21,6 +21,8 @@ abi = { workspace = true }
 design = { path = "../../sdk/design" }
 # where a bare link typed in prose ends (`ducklink::bare_end`)
 ducklink = { path = "../../sdk/ducklink" }
+# the subscriptions role's interface: each post and cleared place announced at its own path
+subscriptions-contract = { path = "../subscriptions/contract" }
 # the notifications role's interface: whom each message and reaction is reported for
 notifications-contract = { path = "../attribution/contract" }
 files-contract = { path = "../files/contract" }

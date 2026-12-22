@@ -17,7 +17,7 @@ pub const PROGRAM: &str = "ducktape-industries/actions";
     "Continuous integration for forge's repositories: why a push or a change gets its checks run and a status on its commit. Look here when a change's checks are pending, failed or need a rerun, or to run a workflow by hand. forge's CI: on a push, a change opened or its source head moved, a dispatch or a hand trigger it reads the repository's workflows in .forge/workflows at that commit, queues a check per job, offers each to the runners whose labels cover its runs-on, and records how the runner that claimed it says it ended, as a forge commit status."
 )]
 pub enum Op {
-    #[tool_op(description = "From forge only: one event it tells its watchers. A push starts the workflows that run on it and supersedes the branch's earlier runs, leaving one whose workflow sets on.supersede = \"unstarted\" to finish once a check of it has started and every one whose workflow sets on.supersede = \"never\" to finish; a dispatch does the same for its event type's earlier runs, and a change opened or whose source head moved does the same for the change's earlier runs, at its source head, for the workflows whose on.change names that event. Every other event changes nothing.", example = crate::examples::watched)]
+    #[tool_op(description = "Refused: actions hears forge at the subscriptions role, as Announced. What each forge event does there: a push starts the workflows that run on it and supersedes the branch's earlier runs, leaving one whose workflow sets on.supersede = \"unstarted\" to finish once a check of it has started and every one whose workflow sets on.supersede = \"never\" to finish; a dispatch does the same for its event type's earlier runs, and a change opened or whose source head moved does the same for the change's earlier runs, at its source head, for the workflows whose on.change names that event. Every other event changes nothing.", example = crate::examples::watched)]
     Watched(forge_contract::Watched),
     #[tool_op(description = "Run every workflow of repo at commit but those whose on.trigger is false, as a Manual run by the sender.", example = crate::examples::trigger)]
     Trigger { repo: String, commit: String },
@@ -43,10 +43,14 @@ pub enum Op {
     Outputs { check: u64, files: Vec<Output> },
     #[tool_op(description = "Let go of every output line held per repository, workflow, event, job and path before outputs were held per run: sent once, after the runs started before that ended. Open to anyone; once sent it lets go of nothing more.", example = crate::examples::release_old_outputs)]
     ReleaseOldOutputs,
-    #[tool_op(description = "Anyone: delete up to limit of the time-limit rows actions kept for checks before workflows stopped stating one, and answer how many it deleted (0 once none is left).", returns = u32, example = crate::examples::migrate)]
+    #[tool_op(description = "Anyone: delete up to limit of the time-limit rows actions kept for checks before workflows stopped stating one, and answer how many it deleted (0 once none is left). Each call also drops the forge watch actions kept before the subscriptions role.", returns = u32, example = crate::examples::migrate)]
     Migrate { limit: u32 },
     #[tool_op(description = "The validators' vote or an account holding actions' name: from block from on, forge runs CI, so actions starts no run on forge's events and refuses Trigger, Rerun and a Register naming labels, while the checks started before claim, report and end and every query answers.", example = crate::examples::retire)]
     Retire { from: u64 },
+    #[tool_op(
+        description = "From the subscriptions role only: an activity at forge's root, which actions subscribes to; its event, forge's Watched, does what Watched's description says. An activity of any other program changes nothing."
+    )]
+    Announced(subscriptions_contract::Announcement),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -262,6 +266,7 @@ fn op_variants_only_append() {
             "ReleaseOldOutputs",
             "Migrate",
             "Retire",
+            "Announced",
         ]
     );
 }

@@ -214,6 +214,16 @@ pub fn program_of(path: &str) -> Option<String> {
     Some(program)
 }
 
+pub fn parts(path: &str) -> Option<(String, Vec<String>)> {
+    let (program, rest) = read_program(path);
+    program_segment(&program).ok()?;
+    let segments = match rest {
+        Some(rest) => tail(rest).ok()?,
+        None => Vec::new(),
+    };
+    Some((program, segments))
+}
+
 pub fn on_chain(chain: &str, path: &str) -> Option<String> {
     let (program, rest) = read_program(path);
     let segments = match rest {
@@ -736,6 +746,20 @@ mod tests {
         );
         assert_eq!(program_of("https://x.example/a"), None);
         assert_eq!(program_of("Forge/1"), None);
+    }
+
+    #[test]
+    fn a_path_parts_into_its_program_and_its_tail() {
+        assert_eq!(
+            parts("@ducktape-industries/forge/programs/change/12"),
+            Some((
+                "ducktape-industries/forge".to_owned(),
+                vec!["programs".to_owned(), "change".to_owned(), "12".to_owned()]
+            ))
+        );
+        assert_eq!(parts("egress"), Some(("egress".to_owned(), Vec::new())));
+        assert_eq!(parts("Forge/1"), None);
+        assert_eq!(parts("forge//1"), None);
     }
 
     #[test]

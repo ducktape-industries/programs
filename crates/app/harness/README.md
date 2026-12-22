@@ -275,8 +275,8 @@ mention, direct message or thread reply a conversation held until its agent post
 is retired: `RetireUnanswered { limit }` lets at most limit of its rows go a call, run again until
 it is refused as not_found, and `MoveQueued` is refused. `DrainOwed` is refused: harness records
 each answer an agent owes itself. `TakeOverTurns` is refused: it took the turn over from
-conversations once, and harness alone keeps it; `init` asks conversations for every post
-(`WatchPosts`), and `Register` asks again where a Set put this code over a harness that never
+conversations once, and harness alone keeps it; `init` subscribes at the subscriptions role to conversations' own
+address for every post (`Announced`), dropping the `WatchPosts` it once kept, and `Register` asks again where a Set put this code over a harness that never
 asked. The marker it left when it finished (`taken-over`, declared in `retired.rs`) stays
 as it was written, read by nothing.
 Each model call goes to program `ducktape-industries/model` as a `Request` for the conversation's provider, naming
@@ -405,8 +405,9 @@ page }` records each turn and summary's service, account and move, and usage rec
 cache-write cost. `Query::Agent` answers what harness
 resolves for an account: its configuration path, the configuration and its provider,
 or what is wrong, and its current thread. Harness registers with `attribution` at
-its init, so what conversations relates an agent to reaches harness. conversations tells
-harness of every post (`WatchPosts`, delivered as `Posted`), and harness alone decides whom a post
+its init, so what conversations relates an agent to reaches harness. conversations announces
+every post at the subscriptions role, which hands it to harness in the post's own block as `Announced`
+(conversations' `Posted` in its event, never its words; `Posted` itself is refused now), and harness alone decides whom a post
 passes its turn to (`turn.rs`), reading the post as its author wrote it. Both
 registrations are made at init, and a Set runs no init: a harness Set over code that made neither
 hears no post until `Register`, which anyone may send, makes them again. A tag hands it to the
@@ -613,7 +614,14 @@ the account whose act gave it (an agent always answers its own act, as when it o
 itself); from anyone else it is refused. The conversation hearing the place a `Give` names, the one
 it opens or one already there, carries that place as given work (`given/`, `given-at/`) until the
 program's `CloseBound` for the resource or the conversation's close; a conversation that takes a
-closed one's place takes it over (`given.rs`). An
+closed one's place takes it over (`given.rs`). `Tell { resource, agent, by, text }`, from the same
+program only, tells `agent` what happened at the resource (task, as an activity of something
+linked to a task ends what its owner waits on or asks its owner to look): `text`, heard from `by`
+as a notice at the resource, in `agent`'s conversation hearing that place, or in one opened there
+by `Give`'s rule, which then carries the place as given work; it wakes through a `Resume` harness
+sends itself. Unlike `Give`, it is refused, so its sender hears that no one was told, for an
+account that is no active agent harness runs, an agent that neither hears the place nor gets a
+conversation there by `Give`'s rule, a conversation kept outside harness, and empty text. An
 accepted Forge review request (`opened` or `requested`, from forge's message namespace at a
 change's conversation, concerning an account the change names as reviewer) opens or reuses that
 reviewer's conversation bound to the change's conversation, through the one opening `Give` takes

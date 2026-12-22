@@ -441,8 +441,59 @@ pub(crate) fn given(
         return Ok(None);
     };
     crate::given::given(ctx, row.id, &key);
-    crate::agents::start_given(ctx, &mut row, resource, &by, heard_at_key)?;
+    let text = "given to you: it is yours to work".to_owned();
+    crate::agents::start_given(ctx, &mut row, resource, &by, heard_at_key, text)?;
     Ok(Some(row.id))
+}
+
+pub(crate) fn told(
+    ctx: &ExecCtx,
+    resource: ::conversations_contract::Resource,
+    agent: AccountNumber,
+    by: AccountNumber,
+    text: String,
+) -> Result<(), Error> {
+    if !crate::gate::from_its_program(ctx, &resource)? {
+        return Err(unauthorized(format!(
+            "only {} tells an agent what happened at {}",
+            resource.program,
+            resource.key()
+        )));
+    }
+    if text.trim().is_empty() {
+        return Err(invalid("a tell carries text: say what happened"));
+    }
+    let Some(running) = crate::agents::running(ctx, agent)? else {
+        return Err(wrong_state(format!(
+            "account {agent} is no active agent harness runs"
+        )));
+    };
+    let place = Place::Resource {
+        resource: resource.clone(),
+        root: None,
+    };
+    let key = place.key();
+    let by = Principal::Account(by);
+    let found = match heard_at(ctx, running.number, std::slice::from_ref(&key))? {
+        Some(found) => Some(found),
+        None => given_at(ctx, &running, place, &by)?,
+    };
+    let Some((mut row, heard_at_key, _)) = found else {
+        return Err(wrong_state(format!(
+            "agent {agent} hears no conversation at {key} and opens none there: it keeps a single conversation or does not answer {by:?}"
+        )));
+    };
+    if crate::external::is_external(ctx, row.id) {
+        return Err(wrong_state(format!(
+            "conversation {} is kept outside harness, which gives it no input",
+            row.id
+        )));
+    }
+    crate::given::given(ctx, row.id, &key);
+    crate::agents::start_given(ctx, &mut row, resource, &by, heard_at_key, text)?;
+    let next = crate::Op::Resume { thread: row.id };
+    ctx.emit(&ctx.env().program, &next, ::program::Reply::None);
+    Ok(())
 }
 
 fn given_at(

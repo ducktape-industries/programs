@@ -1,5 +1,5 @@
 //! What each op checks and writes: a wake armed by its account, heard from the scheduler, a pod's
-//! stream, forge's or files' watchers or the programs role, ended once, and told to its account
+//! stream, the subscriptions role or the programs role, ended once, and told to its account
 //! through attribution as a `Result` on `wake/<id>`; an event ends its key's wakes one frame each.
 use scheduler_contract::Schedule as _;
 use std::collections::BTreeSet;
@@ -11,17 +11,20 @@ use ::program::{
 };
 use notifications_contract::{Actor, Noted, Object, Reason, Report, Strength};
 use programs_contract::Entry;
+use subscriptions_contract::Announcement;
 
 use crate::state::{
     BY_ACCOUNT, CHANGE_WAKES, CLEAR_BY, CLEAR_COUNT, CLEAR_WAKES, ENTRIES, FILE_COUNT, FILE_WAKES,
-    FIRED, FORGE_COUNT, FileWatch, LAST, LEFT_TOLD, LISTENERS, LeftKey, LeftTold, MARKS,
-    PATH_WAKES, PODS, PROGRAM_WAKES, PodWatch, REF_WAKES, SCHEDULED, STATUS_WAKES, TELLING,
-    WAKE_REFS, WAKES,
+    FIRED, FORGE_COUNT, FileWatch, HEARD_PLACES, LAST, LEFT_TOLD, LISTENERS, LeftKey, LeftTold,
+    MARKS, PATH_WAKES, PODS, PROGRAM_WAKES, PodWatch, REF_WAKES, SCHEDULED, STATUS_WAKES,
+    SUBSCRIBING, TELLING, WAKE_REFS, WAKES,
 };
 use crate::{
     AccountNumber, Ended, Fired, Firing, KIND, Key, Marked, Op, PROGRAM, PageRequest, PageResponse,
-    Seen, Until, WaitFor, WakeRow, filed_as, forged_as, placed_as,
+    Seen, Until, WaitFor, WakeRow, announced_as,
 };
+
+type Place = (String, Option<u64>);
 
 const INSTEAD: &str = "wait with the pods service's own wait stream, such as the pod_wait tool where a network offers one";
 
@@ -170,9 +173,9 @@ pub(crate) async fn wake_on(
         }
         WaitFor::Clear { channel_id, thread } => {
             let place = (channel_id.clone(), *thread);
+            hear_place(ctx, &place)?;
             CLEAR_WAKES.insert(ctx, &(place.clone(), id));
             CLEAR_BY.insert(ctx, &(place, account, id));
-            clear_wakes(ctx, true)?;
         }
         WaitFor::Status {
             repo,
@@ -497,8 +500,8 @@ fn disarm(ctx: &ExecCtx, row: &WakeRow) -> Result<(), Error> {
         WaitFor::Clear { channel_id, thread } => {
             let place = (channel_id.clone(), *thread);
             CLEAR_WAKES.remove(ctx, &(place.clone(), row.id));
-            CLEAR_BY.remove(ctx, &(place, row.account, row.id));
-            clear_wakes(ctx, false)
+            CLEAR_BY.remove(ctx, &(place.clone(), row.account, row.id));
+            leave_place(ctx, &place)
         }
         WaitFor::Status {
             repo,
@@ -763,13 +766,11 @@ fn forge_wakes(ctx: &ExecCtx, opened: bool) -> Result<(), Error> {
         false => before.saturating_sub(1),
     };
     FORGE_COUNT.put(ctx, &after);
-    let deliver = match (before, after) {
-        (0, 1) => forged_as(),
-        (1, 0) => Vec::new(),
-        _ => return Ok(()),
-    };
-    let watch = forge_contract::Op::Watch { deliver };
-    ctx.emit(forge_contract::PROGRAM, &watch, Wanted::None);
+    match (before, after) {
+        (0, 1) => subscription(ctx, root(forge_contract::PROGRAM), true),
+        (1, 0) => subscription(ctx, root(forge_contract::PROGRAM), false),
+        _ => {}
+    }
     Ok(())
 }
 
@@ -806,8 +807,7 @@ fn settled_words(until: Until, ending: Until, words: String) -> String {
     }
 }
 
-pub(crate) fn forged(ctx: &ExecCtx, event: forge_contract::Watched) -> Result<(), Error> {
-    ctx.sent_by(forge_contract::PROGRAM)?;
+fn forged(ctx: &ExecCtx, event: forge_contract::Watched) -> Result<(), Error> {
     match event {
         forge_contract::Watched::Moved {
             repo,
@@ -1020,18 +1020,15 @@ fn files_wakes(ctx: &ExecCtx, opened: bool) -> Result<(), Error> {
         false => before.saturating_sub(1),
     };
     FILE_COUNT.put(ctx, &after);
-    let deliver = match (before, after) {
-        (0, 1) => filed_as(),
-        (1, 0) => Vec::new(),
-        _ => return Ok(()),
-    };
-    let watch = files_contract::Op::Watch { deliver };
-    ctx.emit(files_contract::PROGRAM, &watch, Wanted::None);
+    match (before, after) {
+        (0, 1) => subscription(ctx, root(files_contract::PROGRAM), true),
+        (1, 0) => subscription(ctx, root(files_contract::PROGRAM), false),
+        _ => {}
+    }
     Ok(())
 }
 
-pub(crate) fn filed(ctx: &ExecCtx, row: files_contract::SnapshotRow) -> Result<(), Error> {
-    ctx.sent_by(files_contract::PROGRAM)?;
+fn filed(ctx: &ExecCtx, row: files_contract::SnapshotRow) -> Result<(), Error> {
     let mut touched = BTreeSet::new();
     for path in changed_paths(ctx, &row)? {
         touched.extend(ancestors(&path));
@@ -1306,20 +1303,55 @@ fn place_words(channel_id: &str, thread: Option<u64>) -> String {
     }
 }
 
-fn clear_wakes(ctx: &ExecCtx, opened: bool) -> Result<(), Error> {
-    let before = CLEAR_COUNT.get(ctx)?.unwrap_or(0);
-    let after = match opened {
-        true => before + 1,
-        false => before.saturating_sub(1),
+fn root(program: &str) -> Option<String> {
+    ducklink::path(program, &[])
+}
+
+fn subscription(ctx: &ExecCtx, address: Option<String>, subscribed: bool) {
+    let seat = subscriptions_contract::seated(ctx.env());
+    let (Some(seat), Some(address)) = (seat, address) else {
+        return;
     };
-    CLEAR_COUNT.put(ctx, &after);
-    let deliver = match (opened, after) {
-        (true, _) => placed_as(),
-        (false, 0) => Vec::new(),
-        (false, _) => return Ok(()),
+    let op = match subscribed {
+        true => subscriptions_contract::Op::Subscribe {
+            address,
+            deliver: announced_as(),
+        },
+        false => subscriptions_contract::Op::Unsubscribe { address },
     };
-    let watch = conversations_contract::Op::WatchPlaces { deliver };
-    ctx.emit(conversations_contract::PROGRAM, &watch, Wanted::None);
+    ctx.emit(seat, &op, Wanted::None);
+}
+
+fn place_address(ctx: &QueryCtx, (channel_id, thread): &Place) -> Result<Option<String>, Error> {
+    let named = subscriptions_contract::current_name(ctx, chat_contract::PROGRAM)?;
+    let room = conversations_contract::Resource::new(&named, chat_contract::ROOM, channel_id);
+    let tail =
+        conversations_contract::link::path(&conversations_contract::Address::of(room), *thread);
+    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+    Ok(ducklink::path(conversations_contract::PROGRAM, &tail))
+}
+
+fn hear_place(ctx: &ExecCtx, place: &Place) -> Result<(), Error> {
+    if HEARD_PLACES.get(ctx, place)?.is_some() {
+        return Ok(());
+    }
+    let Some(address) = place_address(ctx, place)? else {
+        return Ok(());
+    };
+    subscription(ctx, Some(address.clone()), true);
+    HEARD_PLACES.put(ctx, place, &address);
+    Ok(())
+}
+
+fn leave_place(ctx: &ExecCtx, place: &Place) -> Result<(), Error> {
+    let waiting = CLEAR_WAKES.scan(ctx, CLEAR_WAKES.prefix_of(place).limit(1))?;
+    if !waiting.is_empty() {
+        return Ok(());
+    }
+    if let Some(address) = HEARD_PLACES.get(ctx, place)? {
+        HEARD_PLACES.remove(ctx, place);
+        subscription(ctx, Some(address), false);
+    }
     Ok(())
 }
 
@@ -1372,11 +1404,7 @@ fn settle_place(ctx: &ExecCtx, channel_id: String, thread: Option<u64>) -> Resul
     fire(ctx, key, Fired::Cleared { channel_id, thread })
 }
 
-pub(crate) fn placed(
-    ctx: &ExecCtx,
-    event: conversations_contract::PlaceEvent,
-) -> Result<(), Error> {
-    ctx.sent_by(conversations_contract::PROGRAM)?;
+fn placed(ctx: &ExecCtx, event: conversations_contract::PlaceEvent) -> Result<(), Error> {
     let conversations_contract::PlaceEvent::Cleared { root_key, thread } = event;
     let Some(room) = conversations_contract::Resource::of_key(&root_key) else {
         return Ok(());
@@ -1387,6 +1415,83 @@ pub(crate) fn placed(
         return Ok(());
     }
     settle_place(ctx, room.id, thread)
+}
+
+pub(crate) fn announced(ctx: &ExecCtx, activity: Announcement) -> Result<(), Error> {
+    let from_the_role = match subscriptions_contract::seated(ctx.env()) {
+        Some(seat) => ctx.sent_by_program(&seat)?,
+        None => false,
+    };
+    if !from_the_role {
+        return Err(unauthorized(
+            "only the subscriptions role hands wake an activity",
+        ));
+    }
+    let Some(program) = activity.program() else {
+        return Ok(());
+    };
+    let unread = |_| invalid(format!("wake cannot read {program}'s event"));
+    if ctx.same_program(&program, forge_contract::PROGRAM)? {
+        return forged(ctx, abi::decode(&activity.event).map_err(unread)?);
+    }
+    if ctx.same_program(&program, files_contract::PROGRAM)? {
+        return filed(ctx, abi::decode(&activity.event).map_err(unread)?);
+    }
+    let from_conversations = ctx.same_program(&program, conversations_contract::PROGRAM)?;
+    match (
+        from_conversations,
+        activity.kind == conversations_contract::CLEARED_KIND,
+    ) {
+        (true, true) => placed(ctx, abi::decode(&activity.event).map_err(unread)?),
+        _ => Ok(()),
+    }
+}
+
+pub(crate) fn subscribe(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
+    if limit == 0 {
+        return Err(invalid(
+            "a Subscribe walk reads at least one clear wake a call",
+        ));
+    }
+    let after = SUBSCRIBING.get(ctx)?.flatten();
+    if after.is_none() {
+        unwatch(ctx);
+    }
+    let page = PageRequest {
+        after,
+        limit: Some(u64::from(limit)),
+    };
+    let listed = CLEAR_WAKES.range(ctx, &page)?;
+    for (place, _) in &listed.items {
+        hear_place(ctx, place)?;
+    }
+    let over = listed.next.is_none();
+    if over {
+        let forge_open = FORGE_COUNT.get(ctx)?.unwrap_or(0) > 0;
+        let files_open = FILE_COUNT.get(ctx)?.unwrap_or(0) > 0;
+        subscription(ctx, root(forge_contract::PROGRAM), forge_open);
+        subscription(ctx, root(files_contract::PROGRAM), files_open);
+        subscription(ctx, root(conversations_contract::PROGRAM), false);
+    }
+    SUBSCRIBING.put(ctx, &listed.next);
+    ctx.set_return_data(abi::encode(&over));
+    Ok(over)
+}
+
+fn unwatch(ctx: &ExecCtx) {
+    CLEAR_COUNT.remove(ctx);
+    let forge_watch = forge_contract::Op::Watch {
+        deliver: Vec::new(),
+    };
+    ctx.emit(forge_contract::PROGRAM, &forge_watch, Wanted::None);
+    let files_watch = files_contract::Op::Watch {
+        deliver: Vec::new(),
+    };
+    ctx.emit(files_contract::PROGRAM, &files_watch, Wanted::None);
+    let places = conversations_contract::Op::WatchPlaces {
+        deliver: Vec::new(),
+    };
+    ctx.emit(conversations_contract::PROGRAM, &places, Wanted::None);
 }
 
 fn pods_left(ctx: &ExecCtx) -> Result<(), Error> {

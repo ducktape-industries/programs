@@ -1,4 +1,4 @@
-//! How a task is named on screen and the route that opens one.
+//! How a task is named on screen, the route that opens one and the task a link names.
 
 use crate::Word;
 
@@ -34,6 +34,15 @@ pub fn item_of(route: &str) -> String {
     route_of(route).map_or_else(String::new, |task| task.to_string())
 }
 
+pub fn task_linked(link: &str) -> Option<u32> {
+    let link = ducklink::Link::parse(link).ok()?;
+    let [number] = link.tail.as_slice() else {
+        return None;
+    };
+    let names_a_task = link.program == ::task_contract::PROGRAM;
+    number.parse().ok().filter(|_| names_a_task)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -64,6 +73,15 @@ mod tests {
         assert_eq!(route_of("room:1169/620"), None);
         assert_eq!(landing_of("task:1169/620"), Some((1169, Some(620))));
         assert_eq!(landing_of("1169"), Some((1169, None)));
+    }
+
+    #[test]
+    fn a_link_to_a_task_alone_names_its_number() {
+        let at = "duck://duckpond-725bcad1/@ducktape-industries";
+        assert_eq!(task_linked(&format!("{at}/task/1624")), Some(1624));
+        for elsewhere in ["task/1624/9", "pages/1624", "task/x"] {
+            assert_eq!(task_linked(&format!("{at}/{elsewhere}")), None);
+        }
     }
 
     #[test]

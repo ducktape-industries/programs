@@ -843,7 +843,13 @@ async fn keep(
     }
     let run = run_of(&row.ask)?;
     let committed = committed(ctx, id, &run, &kept).await;
+    let outcome = match (&committed, kept.outcome) {
+        (Err(_), Outcome::Passed) => Outcome::Errored,
+        (_, outcome) => outcome,
+    };
     let data = event("ended", &ended(id, &run.keep, &kept, committed).to_string());
+    let line = format!("run {id} ended: {}", kept.line);
+    announce_end(ctx, id, Some(run.account), outcome, line);
     let at = events.max(halo_queue::stream_next(ctx, id)?);
     let said = Event { id, seq: at, data };
     halo_queue::events_saying(ctx, vec![said], expire, last_word).await?;
@@ -861,7 +867,45 @@ fn last_word(ctx: &ExecCtx, id: u64, answer: &Result<Vec<u8>, Error>) -> Option<
         true => Outcome::Cancelled,
         false => Outcome::Errored,
     };
-    Some(event("ended", &unanswered(id, outcome, why).to_string()))
+    let data = event("ended", &unanswered(id, outcome, why).to_string());
+    let asked_by = halo_queue::call_of(ctx, id)
+        .ok()
+        .flatten()
+        .and_then(|row| run_of(&row.ask).ok())
+        .map(|run| run.account);
+    let line = format!("run {id} ended: {}", why.message);
+    announce_end(ctx, id, asked_by, outcome, line);
+    Some(data)
+}
+
+fn announce_end(
+    ctx: &ExecCtx,
+    id: u64,
+    asked_by: Option<AccountNumber>,
+    outcome: Outcome,
+    line: String,
+) {
+    let Some(subscriptions) = subscriptions_contract::seated(ctx.env()) else {
+        return;
+    };
+    let run = id.to_string();
+    let Some(address) = ducklink::path(&ctx.env().program, &["run", &run]) else {
+        return;
+    };
+    let said = json!({ "run": id, "outcome": word(outcome) });
+    let announced = subscriptions_contract::Announced {
+        addresses: vec![address],
+        kind: "ended".to_owned(),
+        by: asked_by,
+        text: line,
+        settles: true,
+        asks: matches!(outcome, Outcome::Failed | Outcome::Errored),
+        closed: true,
+        related: Vec::new(),
+        event: event("ended", &said.to_string()),
+    };
+    let announce = subscriptions_contract::Op::Announce(announced);
+    ctx.emit(subscriptions, &announce, ::program::Reply::Wanted);
 }
 
 pub fn unanswered(id: u64, outcome: Outcome, why: &Error) -> Value {

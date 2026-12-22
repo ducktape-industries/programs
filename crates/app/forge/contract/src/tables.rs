@@ -69,6 +69,9 @@ pub const REPOS_WITH_MERGED_SOURCES_INDEXED: Set<String> = Set::new("merged-sour
 pub const PROTECTED: Set<(String, Vec<u8>)> = Set::new("b/");
 // The programs that watch forge, each with the prefix it hears events under.
 pub const WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("w/");
+// Each commit that headed a change, its squash in a merge line or its merge: by repository, commit
+// and change, so a check on it is announced as related to the change.
+pub const HEADED: Set<(String, String, u64)> = Set::new("headed/");
 // How many notices forge posted in its changes' conversations, which names each one's id.
 pub const NOTICES: Item<u64> = Item::new("notices");
 // Every status a reporter gave a commit: by repository, commit, reporter and context.

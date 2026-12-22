@@ -55,9 +55,9 @@ pub(crate) fn op(ctx: &QueryCtx, mut op: crate::Op) -> Result<crate::Op, Error> 
             *resource = self::resource(ctx, resource.clone())?;
             *place = self::place(ctx, place.clone())?;
         }
-        crate::Op::CloseBound { resource } | crate::Op::Give { resource, .. } => {
-            *resource = self::resource(ctx, resource.clone())?
-        }
+        crate::Op::CloseBound { resource }
+        | crate::Op::Give { resource, .. }
+        | crate::Op::Tell { resource, .. } => *resource = self::resource(ctx, resource.clone())?,
         crate::Op::Answered { at, .. } => *at = address(ctx, at.clone())?,
         crate::Op::Wait {
             event: crate::WaitFor::Message { channel, .. },

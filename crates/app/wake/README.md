@@ -7,13 +7,13 @@ Wakes an account once on one event, wherever it runs: a harness agent or a perso
 |---|---|---|
 | `Height { height }` | its own `Due`, scheduled at that height through the scheduler role | `block H has come` |
 | `Pod { name }` | refused: wake no longer follows pods, so a pod is waited on with the pods service's own wait stream (a tool file such as pod_wait). A pod wake still open from before ends on its next `PodWait` or `PodEvent`, and each `WakeOn` and `Due` ends one more of those left, oldest first | `wake no longer follows pods, so it stopped waiting on pod <name>: …` |
-| `Change { repo, n }` | forge's watchers (`Forged`): its source ref's moves, its close, its merge, its leaving a merge line without landing (`Left`), and a review filed on it (`Reviewed`). An already closed or merged change is refused. A change that left its merge line before the wake was armed, and was neither asked again nor pushed to since (forge's `MergeLeft`), ends it at once where its listener was not told of that leaving yet, so each listener is told of one once. The listener is the account, or the one a `WakeListener` names | `change N in <repo>: its source <ref> moved from … to … by …`, `change N in <repo> was closed by …`, `… was merged by … as <oid>`, `… left its merge line into <branch> without landing: <why>`, `… was reviewed by … (review <id>: approved)` (or `requested changes`, `commented`) |
-| `Ref { repo, reference }` | forge's watchers: that ref's moves (a bare branch name is `refs/heads/<name>`). A repository forge doesn't hold is refused | `<ref> in <repo> moved from … to … by …`, `was made at …`, `was deleted by …` |
-| `File { path }` | files' watchers (`Filed`): a commit that changes, makes or removes the path or anything below it, or removes or moves a folder above it. wake reads the commit's changed paths (files' `Diff` from its parent, or `Find` for a first commit) and looks up only the wakes on those paths, their folders and, for a folder, the paths below it (`path/`). A path whose node (files' `Stat` at the commit) is the one the wake was armed with, a rewrite of the same bytes, tells nothing | `<path> changed in files snapshot <id> by … ("<message>")`, `was made`, `was removed` |
-| `Settled { repo, n, until }` | forge's watchers: its close, its merge and its leaving a merge line without landing (one before arming as for `Change`), never a review | as `Change`, with `, so it will not be merged` (or `closed`) when it ends the other way |
+| `Change { repo, n }` | forge's announcements at the subscriptions role (`Announced`): its source ref's moves, its close, its merge, its leaving a merge line without landing (`Left`), and a review filed on it (`Reviewed`). An already closed or merged change is refused. A change that left its merge line before the wake was armed, and was neither asked again nor pushed to since (forge's `MergeLeft`), ends it at once where its listener was not told of that leaving yet, so each listener is told of one once. The listener is the account, or the one a `WakeListener` names | `change N in <repo>: its source <ref> moved from … to … by …`, `change N in <repo> was closed by …`, `… was merged by … as <oid>`, `… left its merge line into <branch> without landing: <why>`, `… was reviewed by … (review <id>: approved)` (or `requested changes`, `commented`) |
+| `Ref { repo, reference }` | forge's announcements: that ref's moves (a bare branch name is `refs/heads/<name>`). A repository forge doesn't hold is refused | `<ref> in <repo> moved from … to … by …`, `was made at …`, `was deleted by …` |
+| `File { path }` | files' announcements (`Announced`; files announces each commit once, at every path it names): a commit that changes, makes or removes the path or anything below it, or removes or moves a folder above it. wake reads the commit's changed paths (files' `Diff` from its parent, or `Find` for a first commit) and looks up only the wakes on those paths, their folders and, for a folder, the paths below it (`path/`). A path whose node (files' `Stat` at the commit) is the one the wake was armed with, a rewrite of the same bytes, tells nothing | `<path> changed in files snapshot <id> by … ("<message>")`, `was made`, `was removed` |
+| `Settled { repo, n, until }` | forge's announcements: its close, its merge and its leaving a merge line without landing (one before arming as for `Change`), never a review | as `Change`, with `, so it will not be merged` (or `closed`) when it ends the other way |
 | `Program { program }` | the programs role's `Scheduled`: armed only while a `Set`, `Publish` or `Remove` of that program is still to land, else refused. It keeps the program's entry when armed and books its own `Due` at the earliest such height; there it reads `Program` again | `program P's code changed at block H from <old> to <new>`, `was set at block H, code <new>`, `was set again … with new params`, `was removed`; a change that did not land books the next one, or says `did not land, and none is scheduled now` |
-| `Clear { channel_id, thread }` | conversations' `Holders` for the chat room's place (a channel's foot, or a thread by its root's seq), read at arming and again on each `Placed` (conversations' `PlaceEvent::Cleared` at a chat room, watched only while a clear wake is open). The place is clear when every hold and draft there belongs to an account that itself waits for it to clear (its own included), so two accounts waiting on each other both go free while a third one drafting keeps them waiting. Clear at arming ends at once | `#<channel> is clear`, `thread R of #<channel> is clear` |
-| `Status { repo, commit, context }` | forge's watchers (`Forged` of a `Status`): a status reported on that commit that is not `Pending` (`Passed`, `Failed`, `Errored` or `Superseded`), in that context (such as `stable#mirror`), or in any when `context` is none. A repository forge doesn't hold is refused, and so is a check that has ended already: forge's `Statuses` for the commit name the context (or, with none, name any) and none of those is `Pending`. A commit nothing has reported on yet is armed | `<context> on commit <oid> in <repo> passed, reported by …` (`failed`, `errored`, `was superseded by the run on <oid>`), with the status's url in brackets when it names one |
+| `Clear { channel_id, thread }` | conversations' `Holders` for the chat room's place (a channel's foot, or a thread by its root's seq), read at arming and again on each `Announced` of kind `cleared` at that place (conversations' `PlaceEvent::Cleared`; wake subscribes to the place's own duck:// path, `heard-place/`, only while a clear wake waits on it). The place is clear when every hold and draft there belongs to an account that itself waits for it to clear (its own included), so two accounts waiting on each other both go free while a third one drafting keeps them waiting. Clear at arming ends at once | `#<channel> is clear`, `thread R of #<channel> is clear` |
+| `Status { repo, commit, context }` | forge's announcements (`Announced` of a `Status`): a status reported on that commit that is not `Pending` (`Passed`, `Failed`, `Errored` or `Superseded`), in that context (such as `stable#mirror`), or in any when `context` is none. A repository forge doesn't hold is refused, and so is a check that has ended already: forge's `Statuses` for the commit name the context (or, with none, name any) and none of those is `Pending`. A commit nothing has reported on yet is armed | `<context> on commit <oid> in <repo> passed, reported by …` (`failed`, `errored`, `was superseded by the run on <oid>`), with the status's url in brackets when it names one |
 | `Message { … }` | refused: attribution already tells an account each message for it | |
 
 An event ends its ref's, change's or path's wakes one scheduled frame each, never all in one op: the op that hears it ends the first open wake armed before it, then books `Fan` for the two halves of the ids left for the next block, and each `Fan` frame does the same with its half. One frame's work is one wake on any network, metered or not, and N wakes end within about log2 of the id span in blocks. Only wakes armed before the event are in its range (`fired/` keeps, per key, the last id an event reached), so a wake armed while the fan runs waits for the next event. A review fans over the change's wakes under a key of its own (`Key::Review`), ending only the `Change` ones, so a review never moves where a settled wake's close or merge starts. A status fans over two keys, its context's and the any-context one (`Key::Status`), so the end of one context never moves where another context's wakes start.
@@ -22,7 +22,9 @@ A program wake is booked at the earliest change scheduled when it is armed (or w
 
 `WaitFor` lists harness's first seven variants in harness's order, then `Program`, `Clear` and `Status`. harness's own list goes on with its own variants after its seven (`Status` is its eighth), so it turns each of its events into wake's (`waits::waking`) rather than reusing the bytes.
 
-wake hears forge (`Watch { deliver: [5] }`) only while a forge wake is open, and files (`Watch { deliver: [6] }`) only while a file wake is open: the first such wake turns the watch on, the last one over turns it off with an empty `deliver`.
+wake subscribes at the subscriptions role to forge's root (`@ducktape-industries/forge`) only while a forge wake is open, to files' root only while a file wake is open, and to each place a clear wake waits on while one does: the first such wake subscribes (`deliver: [12]`, `Announced`'s tag), the last one over unsubscribes. An activity at forge's address is decoded as forge's `Watched`, at files' as its `SnapshotRow`, and one of kind `cleared` at conversations' as its `PlaceEvent`; any other activity changes nothing.
+
+A network that ran wake before the subscriptions role sends `Subscribe { limit }` until it returns true: its first call drops the forge, files and conversations watches wake kept, each call subscribes the places of the next `limit` open clear wakes, and the last subscribes forge's and files' roots while a wake there is open, unsubscribes the rest and unsubscribes conversations' root, which the role's founding params seed for wake so no clear is missed before the walk.
 
 ## Who may call each op
 | Op | Who |
@@ -36,11 +38,11 @@ wake hears forge (`Watch { deliver: [5] }`) only while a forge wake is open, and
 | `PodWait { id }` | anyone: ends wake id if it is a pod wake still open |
 | `Fan { firing }` | wake's own scheduled entry alone |
 | `PodEvent { id, event }` | the program bound to the egress role alone: ends wake id if it is a pod wake still open |
-| `Forged(Watched)` | forge alone (`sent_by`) |
-| `Filed(SnapshotRow)` | files alone (`sent_by`) |
-| `Placed(PlaceEvent)` | conversations alone (`sent_by`) |
+| `Forged(Watched)`, `Filed(SnapshotRow)`, `Placed(PlaceEvent)` | refused `unauthorized`: wake hears them at the subscriptions role |
+| `Announced(Announcement)` | the program at the subscriptions role alone |
+| `Subscribe { limit }` | anyone; a limit of 0 is refused. Returns true once the walk is over |
 
-The deliver prefixes are borsh's tags of these ops: `PodEvent` is `[4] ++ id u64 LE`, `Forged` `[5]`, `Filed` `[6]`, `Placed` `[8]`.
+The deliver prefixes are borsh's tags of these ops: `PodEvent` is `[4] ++ id u64 LE`, `Announced` `[12]` (`announced_as`).
 
 A told end is a message wake wants answered: if the program at the `notifications` role (attribution, where a founding seats it) refuses it, or no program fills the role, the wake's ended text keeps `; not told: <why>`.
 
@@ -66,7 +68,9 @@ Answered for anyone: `Wake { id }` (the row, `null` for a cancelled or unknown w
 | `fired/` | borsh of a ref, change, review, path, place or status key | the last wake id an event of that key reached |
 | `program/` | id | a program wake's entry when armed |
 | `clear/`, `clear-by/` | (place, id), (place, account, id) | clear wakes by place, and by place and account |
-| `clear-count` | | how many clear wakes are open |
+| `heard-place/` | place | the duck:// path wake subscribed to for it, while a clear wake waits there |
+| `subscribing` | | the `Subscribe` walk's cursor |
+| `clear-count` | | what wake counted before; the walk's first call removes it |
 | `telling/` | message seq | an end told and not answered yet |
 
 ## Interface
@@ -77,8 +81,8 @@ Answered for anyone: `Wake { id }` (the row, `null` for a cancelled or unknown w
 wakes an account once on one event, for an agent, a bridge or any client alike: a
 block's height, a forge ref or change (moving, or settling merged or
 closed), a check on a forge commit ending, a files path, or a program's next scheduled code change (`WakeOn`, `Cancel`).
-It hears each from the program that has it (the scheduler role, forge's and files'
-watchers, the programs role) and tells the account through
+It hears each from the program that has it (the scheduler role, the subscriptions
+role, the programs role) and tells the account through
 attribution, as a `Result` on its object `wake/<id>`, so a follower of attribution's
 `to/<account>` rows hears it and `ChangesTo` reads it back; a chat message is refused,
 since attribution already tells it. Every network founds it, since harness arms its

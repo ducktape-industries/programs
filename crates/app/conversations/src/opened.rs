@@ -7,8 +7,7 @@ use ::program::{
 };
 
 use crate::state::{
-    ACCESS, FOLLOWED, FOLLOWING, HANDING, HOOKS, MESSAGE_IDS, PART_LABELS, PLACES_OF,
-    POST_WATCHERS, SWITCHES,
+    ACCESS, FOLLOWED, FOLLOWING, HANDING, HOOKS, MESSAGE_IDS, PART_LABELS, PLACES_OF, SWITCHES,
 };
 use crate::{Access, AccountNumber, Address, Hooks, Posted, Posting, Resource, Switch, Tags, Told};
 
@@ -325,9 +324,25 @@ pub(crate) fn admits(ctx: &QueryCtx, root_key: &str, sender: &Principal) -> Resu
     }
 }
 
-pub(crate) fn tell_watchers(ctx: &ExecCtx, mut posted: Posted) -> Result<(), Error> {
+pub(crate) fn announce_post(
+    ctx: &ExecCtx,
+    root_key: &str,
+    mut posted: Posted,
+) -> Result<(), Error> {
     crate::names::Names::current(ctx).resource(&mut posted.resource)?;
-    crate::watchers::tell(ctx, &POST_WATCHERS, || Ok(abi::encode(&posted)))
+    let by = match (&posted.author, posted.notice) {
+        (Principal::Account(account), false) => Some(*account),
+        _ => None,
+    };
+    let said = crate::watchers::Said {
+        root_key: root_key.to_owned(),
+        thread: posted.thread,
+        kind: crate::POSTED_KIND,
+        by,
+        text: format!("message {} posted", posted.seq),
+        event: abi::encode(&posted),
+    };
+    crate::watchers::announce(ctx, said)
 }
 
 pub(crate) fn tell_program(ctx: &ExecCtx, root_key: &str, told: Told) -> Result<(), Error> {

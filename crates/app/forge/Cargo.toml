@@ -28,6 +28,8 @@ conversations-contract = { path = "../conversations/contract" }
 # the notifications role's interface: the reviewers a change still asks are reported there
 notifications-contract = { path = "../attribution/contract" }
 ducklink = { path = "../../sdk/ducklink" }
+# the subscriptions role's interface: each event announced at its own duck:// path
+subscriptions-contract = { path = "../subscriptions/contract" }
 # `#[derive(program::Ask)]` on `Query`: which tables each question reads
 store = { path = "../../sdk/store" }
 # its node code (`halo`): which nodes forge is placed on, and what a node follows

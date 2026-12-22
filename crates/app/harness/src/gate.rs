@@ -316,6 +316,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::RetireUnanswered { .. }
         | Op::Covers { .. }
         | Op::Give { .. }
+        | Op::Announced(_)
+        | Op::Tell { .. }
         | Op::BindFor { .. } => Vec::new(),
     })
 }

@@ -1,0 +1,287 @@
+//! What forge announces at the subscriptions role for each event it tells: at a change's, a ref's,
+//! a check's or a repository's own duck:// path, whether it ends something one waits on and whether
+//! the change's people should look; a check names the changes its commit headed as related.
+use ::program::{Error, ExecCtx, Principal, QueryCtx, Reply};
+use subscriptions_contract::Announced;
+
+use crate::state::HEADED;
+use crate::{ChangeState, CheckState, Verdict, Watched};
+
+struct Said {
+    tail: Vec<String>,
+    kind: &'static str,
+    by: Option<Principal>,
+    text: String,
+    settles: bool,
+    asks: bool,
+    related: Vec<Vec<String>>,
+}
+
+pub(crate) fn announce(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
+    keep_heads(ctx, event);
+    let Some(subscriptions) = subscriptions_contract::seated(ctx.env()) else {
+        return Ok(());
+    };
+    let Some(said) = said(ctx, event)? else {
+        return Ok(());
+    };
+    let program = ctx.env().program.clone();
+    let path = |tail: &[String]| {
+        let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+        ducklink::path(&program, &tail)
+    };
+    let Some(address) = path(&said.tail) else {
+        return Ok(());
+    };
+    let announced = Announced {
+        addresses: vec![address],
+        kind: said.kind.to_owned(),
+        by: account_of(said.by.as_ref()),
+        text: said.text,
+        settles: said.settles,
+        asks: said.asks,
+        closed: closed(ctx, event),
+        related: said.related.iter().filter_map(|tail| path(tail)).collect(),
+        event: abi::encode(event),
+    };
+    let announce = subscriptions_contract::Op::Announce(announced);
+    ctx.emit(subscriptions, &announce, Reply::Wanted);
+    Ok(())
+}
+
+fn account_of(by: Option<&Principal>) -> Option<u64> {
+    match by {
+        Some(Principal::Account(account)) => Some(*account),
+        _ => None,
+    }
+}
+
+fn closed(ctx: &QueryCtx, event: &Watched) -> bool {
+    let change = match event {
+        Watched::Opened { repo, n, .. }
+        | Watched::Head { repo, n, .. }
+        | Watched::Edited { repo, n, .. }
+        | Watched::Reviewed { repo, n, .. }
+        | Watched::Merged { repo, n, .. }
+        | Watched::Closed { repo, n, .. }
+        | Watched::Staged { repo, n, .. }
+        | Watched::Left { repo, n, .. } => crate::state::load_change(ctx, repo, *n),
+        Watched::Status { status, .. } => return !matches!(status.state, CheckState::Pending),
+        Watched::Moved { .. } | Watched::Dispatched { .. } => return false,
+    };
+    change.is_ok_and(|change| matches!(change.state, ChangeState::Merged | ChangeState::Closed))
+}
+
+fn keep_heads(ctx: &ExecCtx, event: &Watched) {
+    let headed = match event {
+        Watched::Opened { repo, n, head, .. } | Watched::Head { repo, n, head, .. } => {
+            Some((repo, head, n))
+        }
+        Watched::Merged { repo, n, oid, .. } => Some((repo, oid, n)),
+        Watched::Staged {
+            repo, n, commit, ..
+        } => Some((repo, commit, n)),
+        _ => None,
+    };
+    if let Some((repo, commit, n)) = headed {
+        HEADED.insert(ctx, &(repo.clone(), commit.clone(), *n));
+    }
+}
+
+fn repo_tail(repo: &str) -> Vec<String> {
+    crate::repo_segments(repo)
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
+}
+
+fn below(repo: &str, words: &[&str]) -> Vec<String> {
+    let mut tail = repo_tail(repo);
+    tail.extend(words.iter().map(|word| (*word).to_owned()));
+    tail
+}
+
+fn split(name: &str) -> impl Iterator<Item = &str> {
+    name.split('/').filter(|segment| !segment.is_empty())
+}
+
+fn change(repo: &str, n: u64) -> Vec<String> {
+    crate::change_path(repo, n)
+}
+
+fn headed_changes(ctx: &QueryCtx, repo: &str, commit: &str) -> Result<Vec<Vec<String>>, Error> {
+    let key = (repo.to_owned(), commit.to_owned());
+    let rows = HEADED.scan(ctx, HEADED.prefix_of(&key))?;
+    Ok(rows.into_iter().map(|(_, _, n)| change(repo, n)).collect())
+}
+
+fn verdict_word(verdict: &Verdict) -> &'static str {
+    match verdict {
+        Verdict::Approve => "approve",
+        Verdict::Comment => "comment",
+        Verdict::RequestChanges => "request changes",
+    }
+}
+
+fn on_change(
+    repo: &str,
+    n: u64,
+    kind: &'static str,
+    by: Option<Principal>,
+    text: String,
+    ends: bool,
+) -> Option<Said> {
+    Some(Said {
+        tail: change(repo, n),
+        kind,
+        by,
+        text,
+        settles: ends,
+        asks: ends,
+        related: Vec::new(),
+    })
+}
+
+fn said(ctx: &QueryCtx, event: &Watched) -> Result<Option<Said>, Error> {
+    Ok(match event {
+        Watched::Moved {
+            repo,
+            reference,
+            new,
+            by,
+            ..
+        } => {
+            let reference = String::from_utf8_lossy(reference).into_owned();
+            let mut tail = below(repo, &["ref"]);
+            tail.extend(split(&reference).map(str::to_owned));
+            let moved = match new {
+                Some(new) => format!("moved to {new}"),
+                None => "was deleted".to_owned(),
+            };
+            Some(Said {
+                tail,
+                kind: "moved",
+                by: by.clone(),
+                text: format!("{reference} in {repo} {moved}"),
+                settles: true,
+                asks: false,
+                related: Vec::new(),
+            })
+        }
+        Watched::Opened {
+            repo, n, head, by, ..
+        } => on_change(
+            repo,
+            *n,
+            "opened",
+            Some(by.clone()),
+            format!("change {n} opened in {repo} at {head}"),
+            false,
+        ),
+        Watched::Head { repo, n, head, by } => on_change(
+            repo,
+            *n,
+            "pushed",
+            by.clone(),
+            format!("change {n} in {repo} moved to {head}"),
+            false,
+        ),
+        Watched::Edited { repo, n, by, .. } => on_change(
+            repo,
+            *n,
+            "edited",
+            by.clone(),
+            format!("change {n} in {repo} edited"),
+            false,
+        ),
+        Watched::Reviewed {
+            repo,
+            n,
+            verdict,
+            by,
+            ..
+        } => on_change(
+            repo,
+            *n,
+            "reviewed",
+            Some(by.clone()),
+            format!("change {n} in {repo} reviewed: {}", verdict_word(verdict)),
+            true,
+        ),
+        Watched::Merged { repo, n, oid, by } => on_change(
+            repo,
+            *n,
+            "merged",
+            Some(by.clone()),
+            format!("change {n} in {repo} merged as {oid}"),
+            true,
+        ),
+        Watched::Closed { repo, n, by } => on_change(
+            repo,
+            *n,
+            "closed",
+            Some(by.clone()),
+            format!("change {n} in {repo} closed"),
+            true,
+        ),
+        Watched::Staged {
+            repo, n, commit, ..
+        } => on_change(
+            repo,
+            *n,
+            "staged",
+            None,
+            format!("change {n} in {repo} staged in its merge line as {commit}"),
+            false,
+        ),
+        Watched::Left {
+            repo, n, reason, ..
+        } => on_change(
+            repo,
+            *n,
+            "left",
+            None,
+            format!("change {n} in {repo} left its merge line: {reason}"),
+            true,
+        ),
+        Watched::Dispatched {
+            repo,
+            event_type,
+            commit,
+            by,
+            ..
+        } => Some(Said {
+            tail: repo_tail(repo),
+            kind: "dispatched",
+            by: Some(by.clone()),
+            text: format!("{event_type} dispatched in {repo} at {commit}"),
+            settles: false,
+            asks: false,
+            related: Vec::new(),
+        }),
+        Watched::Status {
+            repo,
+            commit,
+            status,
+        } => {
+            let (settles, asks) = match status.state {
+                CheckState::Pending => return Ok(None),
+                CheckState::Passed | CheckState::Superseded { .. } => (true, false),
+                CheckState::Failed | CheckState::Errored => (true, true),
+            };
+            Some(Said {
+                tail: crate::check_path(repo, commit, &status.context),
+                kind: "checked",
+                by: Some(status.reporter.clone()),
+                text: format!(
+                    "{} on {commit} in {repo}: {}",
+                    status.context,
+                    status.state.word()
+                ),
+                settles,
+                asks,
+                related: headed_changes(ctx, repo, commit)?,
+            })
+        }
+    })
+}

@@ -9,9 +9,11 @@ program fills the access role that program's too, with the path as the key: file
 owner, its creator in the head tree, and for a home folder `/home/<name>` the one
 account the identity role names `<name>` (`Profiles`). `Put`, `Mkdir` and `Symlink`
 write their path, `Remove` deletes it, and `Move` writes both ends and moves the lists at
-and below the old path to the new one (`access_contract::Op::Move`). A program
-that sends `Watch { deliver }` hears every commit, each as `deliver ++
-borsh(SnapshotRow)` (an empty `deliver` stops it); its refusal never fails the commit. A
+and below the old path to the new one (`access_contract::Op::Move`). Each commit
+is announced at the subscriptions role once, at the own duck:// path of every path it names
+(kind `changed`, settling, by its author, event `borsh(SnapshotRow)`), outside a
+sealed personal folder; a subscriber's refusal never fails the commit. `Watch` with a
+non-empty `deliver` is refused, and an empty one only drops a watch kept from before. A
 write is allowed by the ownership policy of the nearest guard at or above the path (a
 `files.path` row, which the path's owner makes with `Guard` and which starts on their default
 policy, "Only me" where they set none), and with none by anyone. A file beneath a chat message
