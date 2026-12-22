@@ -8,8 +8,8 @@ use ::program::{
 
 use crate::state::{ASKS, CALLS, HERE, KNOCKS, MINE, PLACES, PUBLIC, spot};
 use crate::{
-    Answer, Ask, Asking, Call, Invitee, KNOCK_BLOCKS, Knock, Knocker, LET_IN_BLOCKS, MAX_CALL_ID,
-    MAX_PEOPLE, Op, Place, RING_BLOCKS, Standing, seat,
+    Answer, Ask, Asking, Call, Invitee, KNOCK_MS, Knock, Knocker, LET_IN_MS, MAX_CALL_ID,
+    MAX_PEOPLE, Op, Place, RING_MS, Standing, seat,
 };
 
 pub(crate) fn start(
@@ -463,10 +463,10 @@ fn ask(ctx: &ExecCtx, id: &str, account: u64, asking: Asking) -> Result<(), Erro
     let env = ctx.env();
     let height = env.height;
     ASKS.put(ctx, &(id.to_owned(), account), &Ask { asking, height });
-    let blocks = match asking {
-        Asking::Ring => RING_BLOCKS,
-        Asking::Knock => KNOCK_BLOCKS,
-        Asking::LetIn => LET_IN_BLOCKS,
+    let lasts = match asking {
+        Asking::Ring => RING_MS,
+        Asking::Knock => KNOCK_MS,
+        Asking::LetIn => LET_IN_MS,
     };
     let run_out = Op::RunOut {
         call: id.to_owned(),
@@ -474,8 +474,8 @@ fn ask(ctx: &ExecCtx, id: &str, account: u64, asking: Asking) -> Result<(), Erro
         asking,
         height,
     };
-    let booking = scheduler_contract::Op::Schedule {
-        height: height + blocks,
+    let booking = scheduler_contract::Op::ScheduleAt {
+        time: env.time.saturating_add(lasts),
         target: env.program.clone(),
         payload: abi::encode(&run_out),
     };

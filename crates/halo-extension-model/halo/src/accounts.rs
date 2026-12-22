@@ -2,7 +2,7 @@
 //! registration, then check it again under HOLD before committing the result.
 use abi::role::halo::Lock;
 use abi::role::halo::http::{Head, Method};
-use contract::{Kind, Registered};
+use contract::{Kind, Op, Registered};
 use model_wire::adapt::{Credential, Provider};
 use model_wire::dpop;
 use program::{Ctx, Error, QueryCtx, invalid};
@@ -454,6 +454,32 @@ pub(crate) async fn renew(ctx: &Ctx) -> Result<(), Error> {
         Some(error) => Err(error),
         None => Ok(()),
     }
+}
+
+pub(crate) fn renews_at(grant: &Grant, now_ms: u64) -> u64 {
+    match due(grant, now_ms) {
+        true => now_ms.saturating_add(AHEAD_MS),
+        false => grant.expires_at.saturating_sub(AHEAD_MS),
+    }
+}
+
+pub(crate) async fn announced(ctx: &Ctx) -> Result<(), Error> {
+    let program = &ctx.env().program;
+    for (account, grant) in granted(ctx).await? {
+        if !crate::taking::renewable(ctx, &account)? {
+            continue;
+        }
+        if let Some(why) = grant.refused {
+            hosted::land(ctx, &Op::Lapsed { account, why }).await?;
+            continue;
+        }
+        let said = model::RENEWALS.row_of(ctx, program, &account.key())?;
+        if said.is_none() {
+            let at = renews_at(&grant, ctx.env().time);
+            hosted::land(ctx, &Op::Renews { account, at }).await?;
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn reached(account: &Account, now_ms: u64) -> Reached {

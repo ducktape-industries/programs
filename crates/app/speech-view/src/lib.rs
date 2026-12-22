@@ -9,7 +9,6 @@ use serde::{Deserialize, Serialize};
 use speech_contract::words::Fragment;
 use speech_contract::{Contract as SpeechProgram, Standing};
 use view::live::{DEFAULT_PRIORITY, Track};
-use view::methods::ChainHeads;
 use view::methods::{
     AudioDevice, AudioKind, HostRandom, HostRoute, HostSession, LiveMode, LivePublish, LiveTrack,
     MicrophoneDevices, OpAllow, Publishing, Session as HostSessionInfo, Submitted, VoiceAccept,
@@ -181,8 +180,6 @@ pub struct Voice {
     timeline: Option<(usize, view::ListState)>,
     #[serde(skip)]
     speech_feed: Option<Task<()>>,
-    #[serde(skip)]
-    speech_again: Option<Task<()>>,
     #[serde(skip)]
     chat_feed: Option<Task<()>>,
     #[serde(skip)]
@@ -585,7 +582,6 @@ impl Voice {
             (),
             |view, change, cx| match change {
                 Ok(_) => {
-                    view.speech_again = None;
                     view.read_session(cx);
                     view.read_spent(cx);
                 }
@@ -599,40 +595,15 @@ impl Voice {
                         format!("the app stopped hearing the speech program, so the call's answer can't reach it{ended}"),
                         cx,
                     ),
-                    Stage::Live | Stage::Ending if view.speech_again.is_none() => {
-                        let why = format!("the app stopped hearing the speech program{ended}; it follows it again at the next block");
+                    Stage::Live | Stage::Ending => {
+                        let why = format!("The app lost touch with this call{ended}. Press Hang up when you are done.");
                         view.problem(view.call, "Session", why, cx);
-                        view.hear_speech_at_next_head(cx);
                     }
-                    Stage::Live | Stage::Ending | Stage::Idle | Stage::Ended(_) => {}
+                    Stage::Idle | Stage::Ended(_) => {}
                 }
             },
         );
         self.speech_feed = Some(feed);
-    }
-
-    fn hear_speech_at_next_head(&mut self, cx: &mut Context<Self>) {
-        let call = self.call;
-        let heads = cx.follow_then::<ChainHeads>(
-            (),
-            move |view, head, cx| match head {
-                Ok(_) if view.on(call) && view.speech_feed.is_none() => {
-                    view.hear_speech(cx);
-                    view.read_session(cx);
-                }
-                Ok(_) => {}
-                Err(refusal) => cx.log_refused("the chain's heads", &refusal),
-            },
-            move |view, ended_on, cx| {
-                view.speech_again = None;
-                let why = format!(
-                    "the app stopped hearing the chain's blocks{}",
-                    because(ended_on)
-                );
-                view.problem(call, "Session", why, cx);
-            },
-        );
-        self.speech_again = Some(heads);
     }
 
     fn hear_chat(&mut self, cx: &mut Context<Self>) {
@@ -678,7 +649,6 @@ impl Voice {
         if !ready {
             return;
         }
-        self.speech_again = None;
         if self.speech_feed.is_none() {
             self.hear_speech(cx);
         }
@@ -1576,7 +1546,6 @@ impl Voice {
         self.connection = None;
         self.words = None;
         self.work_standing = None;
-        self.speech_again = None;
         self.chat_feed = None;
         match (self.root, self.session.clone()) {
             (Some(_), _) => self.post_ending(&reason, cx),

@@ -25,6 +25,9 @@ pub enum Op {
     Declare {
         speaks: Vec<String>,
     },
+    WithdrawInvite {
+        nonce: [u8; 16],
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -230,6 +233,14 @@ mod tests {
 fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
-        ["Enroll", "Leave", "Vote", "SetHalo", "ClearHalo", "Declare"]
+        [
+            "Enroll",
+            "Leave",
+            "Vote",
+            "SetHalo",
+            "ClearHalo",
+            "Declare",
+            "WithdrawInvite"
+        ]
     );
 }

@@ -2030,25 +2030,6 @@
       }
     ],
     [
-      "Clock",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "older",
-                "Tick"
-              ],
-              [
-                "newer",
-                "Tick"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Closed",
       {
         "struct": {
@@ -3783,6 +3764,68 @@
       }
     ],
     [
+      "Holder",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Egress",
+              "Holder__Egress"
+            ],
+            [
+              1,
+              "Model",
+              "Holder__Model"
+            ],
+            [
+              2,
+              "Rank",
+              "Holder__Rank"
+            ],
+            [
+              3,
+              "Workspace",
+              "Holder__Workspace"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Holder__Egress",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Holder__Model",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Holder__Rank",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Holder__Workspace",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "IdleCheck",
       {
         "struct": {
@@ -5043,6 +5086,11 @@
               96,
               "LookBack",
               "Op__LookBack"
+            ],
+            [
+              97,
+              "LetGo",
+              "Op__LetGo"
             ]
           ]
         }
@@ -5583,6 +5631,21 @@
               [
                 "limit",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__LetGo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "of",
+                "Waited"
               ]
             ]
           }
@@ -14621,8 +14684,12 @@
                 "u64"
               ],
               [
-                "sweep-at",
-                "u64"
+                "unbooked-wake/",
+                "()"
+              ],
+              [
+                "unbooked-report/",
+                "()"
               ],
               [
                 "report/",
@@ -14661,10 +14728,6 @@
                 "Heartbeat"
               ],
               [
-                "clock",
-                "Clock"
-              ],
-              [
                 "wait/",
                 "WaitRow"
               ],
@@ -14683,6 +14746,14 @@
               [
                 "awaited/",
                 "Awaited"
+              ],
+              [
+                "call-asks/",
+                "Holder"
+              ],
+              [
+                "run-asks/",
+                "Holder"
               ],
               [
                 "streaming/",
@@ -15250,25 +15321,6 @@
               ],
               [
                 "last_time",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Tick",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "time",
                 "u64"
               ]
             ]
@@ -18302,6 +18354,80 @@
               [
                 "ended",
                 "Option<Ended>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Waited",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Stream",
+              "Waited__Stream"
+            ],
+            [
+              1,
+              "Call",
+              "Waited__Call"
+            ],
+            [
+              2,
+              "Run",
+              "Waited__Run"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Waited__Call",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "call",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Waited__Run",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "entry",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Waited__Stream",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "watch",
+                "u64"
               ]
             ]
           }

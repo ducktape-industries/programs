@@ -1,4 +1,4 @@
-//! Compute's placed code: it starts at once every run compute hands its node, beating and sending what
+//! Compute's placed code: it starts at once every run compute hands its node, stopping a cancelled one and sending what
 //! each kept, asks compute to fill its node's free places whenever it reads its slot's terms, and on a
 //! load waits on the runs an earlier load left that the halo holds, starts the never started, requeues the lost.
 mod inputs;
@@ -94,6 +94,8 @@ impl Awaiting for ComputeHalo {
             Event::Placed { .. } | Event::Unfinished { .. } => {
                 halo_queue::placed_follow_assigned(&ctx, &node).await?;
                 halo_queue::placed_follow_terms(&ctx, id).await?;
+                let stopping = ran::stopping_followed(&ctx.env().program);
+                halo_queue::placed_follow(&ctx, &stopping).await?;
                 let lost = Op::Lost {
                     node: Vec::new(),
                     limit: 0,
@@ -103,7 +105,13 @@ impl Awaiting for ComputeHalo {
             event if halo_queue::terms_read(&event) => submit(&ctx, &Op::Fill { node }).await,
             Event::Head { .. } | Event::Lane { .. } => Ok(()),
             event => {
-                let assigned = halo_queue::placed_calls_assigned(&ctx, event)?;
+                if let Some(ids) = ran::cancelled(&event)? {
+                    let stops = ids
+                        .into_iter()
+                        .map(|id| ran::stop_cancelled(&ctx, &node, id));
+                    return first_refusal(program::all(stops).await);
+                }
+                let assigned = halo_queue::placed_assigned(&ctx, event)?;
                 let Some(assigned) = assigned else {
                     return Ok(());
                 };

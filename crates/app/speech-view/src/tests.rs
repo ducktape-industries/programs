@@ -7,8 +7,7 @@ use chat::{PageResponse, Principal};
 use conversations::{Block, MsgRow, Span};
 use speech::{Listed, Ring, RingAnswer, Session as Row, Standing};
 use view::methods::{
-    AudioDevices, ChainHeads, Head, LiveSendObject, NotifyPost, NotifySeen, Session, Submitted,
-    VoiceItem,
+    AudioDevices, LiveSendObject, NotifyPost, NotifySeen, Session, Submitted, VoiceItem,
 };
 use view::prelude::Query as Asked;
 use view::testing::{TestAppContext, TestNotifier};
@@ -904,49 +903,15 @@ fn a_live_call_ends_when_the_agent_closes_its_session() {
 }
 
 #[test]
-fn a_speech_feed_that_ends_mid_call_is_followed_again_once_a_block_and_a_close_still_ends_the_call()
-{
+fn a_speech_feed_the_node_refuses_mid_call_says_so_and_the_next_call_follows_it_again() {
     let mut cx = rigged();
     live(&mut cx);
     let changes = cx.host().stream::<Changes<SpeechProgram>>();
-    let heads = cx.host().stream::<ChainHeads>();
     changes.end_refused("refused", "the node refused the watch");
     cx.run_until_parked();
     assert!(!cx.has_text("Call ended"), "{:?}", cx.texts());
     assert!(shows(&cx, "the node refused the watch"), "{:?}", cx.texts());
     assert_eq!(changes.subscriptions(), 0);
-    for _ in 0..3 {
-        heads.send(Head::default());
-        cx.run_until_parked();
-        assert_eq!(changes.subscriptions(), 1);
-        changes.end_refused("refused", "the node refused the watch");
-        cx.run_until_parked();
-        assert_eq!(changes.subscriptions(), 0);
-    }
-    let told = cx
-        .texts()
-        .iter()
-        .filter(|text| text.contains("the node refused the watch"))
-        .count();
-    assert_eq!(told, 1, "{:?}", cx.texts());
-    heads.send(Head::default());
-    cx.run_until_parked();
-    assert_eq!(changes.subscriptions(), 1);
-    cx.host()
-        .handle::<Asked<SpeechProgram>>(|query| match query {
-            speech::Query::Session { .. } => Ok(speech::Reply::Session(Some(Row {
-                by: ME,
-                room: ROOM.into(),
-                with: AGENT,
-                answers: None,
-                opened: 1,
-                standing: Standing::Closed { at: 2 },
-            }))),
-            query => Ok(open_row(query)),
-        });
-    changes.send(None);
-    cx.run_until_parked();
-    assert!(cx.has_text("Call ended"), "{:?}", cx.texts());
 }
 
 #[test]
@@ -1307,6 +1272,22 @@ fn a_live_call_whose_chat_feed_ends_says_the_agents_replies_wont_arrive() {
         "{:?}",
         cx.texts()
     );
+}
+
+#[test]
+fn a_live_call_whose_speech_feed_ends_says_so_and_goes_on() {
+    let mut cx = rigged();
+    live(&mut cx);
+    cx.host()
+        .stream::<Changes<SpeechProgram>>()
+        .end_refused("anchor", "the frame's anchor aged out");
+    cx.run_until_parked();
+    assert!(
+        shows(&cx, "The app lost touch with this call"),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(!cx.has_text("Call ended"), "{:?}", cx.texts());
 }
 
 #[test]

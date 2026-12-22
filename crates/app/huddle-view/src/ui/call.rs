@@ -8,7 +8,7 @@ use view::{Div, FontWeight, Stateful};
 
 use super::{CARET, MENU_POPUP, anchor, f, open};
 use crate::call::STAGE;
-use crate::look::{glass, white};
+use crate::look::{self, glass, white};
 use crate::words;
 use crate::{Huddle, Which};
 
@@ -35,14 +35,14 @@ pub(super) fn shown(others: usize) -> usize {
 
 /// The network row under the stage: one line, no numbers.
 pub(super) fn network_row(
-    glyph: &'static str,
+    view: &Huddle,
     line: String,
-    waits: bool,
+    cx: &mut Context<Huddle>,
     theme: &Theme,
 ) -> Stateful<Div> {
-    div()
+    let row = div()
         .id("huddle-network")
-        .h(px(22.))
+        .min_h(px(22.))
         .flex_none()
         .px(design::space::LG)
         .flex()
@@ -52,23 +52,23 @@ pub(super) fn network_row(
         .text_size(design::text::CAPTION)
         .text_color(theme.warning)
         .role(Role::Status)
-        .aria_live(view::accesskit::Live::Polite)
-        .child(design::icon(glyph, design::rem(12.)))
-        .child(div().min_w(px(0.)).truncate().child(line.clone()))
-        .when(waits, |row| {
-            row.child(design::spinner_toned("waiting", line, theme.warning))
-        })
+        .aria_live(view::accesskit::Live::Polite);
+    network_line(row, view, line, theme.warning, cx)
 }
 
 /// The same line on the glass over the compact room's strip.
-pub(super) fn network_glass(glyph: &'static str, line: String, waits: bool) -> Stateful<Div> {
-    div()
+pub(super) fn network_glass(
+    view: &Huddle,
+    line: String,
+    cx: &mut Context<Huddle>,
+) -> Stateful<Div> {
+    let row = div()
         .id("huddle-network")
         .absolute()
         .left(design::space::SM)
         .right(design::space::SM)
         .bottom(design::space::SM + design::size::CONTROL + design::space::XS)
-        .h(px(22.))
+        .min_h(px(22.))
         .px(design::space::XS)
         .flex()
         .items_center()
@@ -77,11 +77,24 @@ pub(super) fn network_glass(glyph: &'static str, line: String, waits: bool) -> S
         .text_color(white())
         .text_size(design::text::CAPTION)
         .role(Role::Status)
-        .aria_live(view::accesskit::Live::Polite)
-        .child(design::icon(glyph, design::rem(12.)))
-        .child(div().min_w(px(0.)).truncate().child(line.clone()))
-        .when(waits, |row| {
-            row.child(design::spinner_toned("waiting", line, white()))
+        .aria_live(view::accesskit::Live::Polite);
+    network_line(row, view, line, white(), cx)
+}
+
+fn network_line(
+    row: Stateful<Div>,
+    view: &Huddle,
+    line: String,
+    tone: Hsla,
+    cx: &mut Context<Huddle>,
+) -> Stateful<Div> {
+    row.child(design::icon(look::line_glyph(view), design::rem(12.)))
+        .child(div().min_w(px(0.)).child(line.clone()))
+        .when(view.waits(), |row| {
+            row.child(design::spinner_toned("waiting", line, tone))
+        })
+        .when(view.noting(), |row| {
+            row.child(look::close_note(design::rem(12.), cx).size(px(22.)))
         })
 }
 
@@ -149,7 +162,7 @@ pub(super) fn link_control(view: &Huddle) -> (&'static str, &'static str, &'stat
 
 /// Beside Invite: with no call, Start a call (one with no one rung, whose
 /// link brings people to its door); in a call, Copy link, which says the
-/// link was copied for a while.
+/// link was copied until the next press.
 pub(super) fn link_or_start(
     view: &Huddle,
     worded: bool,
@@ -358,7 +371,7 @@ pub(super) fn rings(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> O
                     ),
             )
     });
-    let note = view.call_note.clone().map(|note| {
+    let note = view.note().map(|note| {
         div()
             .id("huddle-call-note")
             .text_size(design::text::CAPTION)

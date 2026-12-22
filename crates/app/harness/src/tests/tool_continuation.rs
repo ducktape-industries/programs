@@ -290,7 +290,7 @@ fn changing_continuation_refreshes_an_existing_kept_conversation() {
 
 #[test]
 fn recovery_runs_cut_off_calls_before_releasing_sync() {
-    let world = world();
+    let world = super::stranded::listed_world();
     let chain = &world.chain;
     configure(chain, ToolContinuation::Sync);
     let thread = world.opened("m1", "list", Some(WINDOW));
@@ -305,16 +305,16 @@ fn recovery_runs_cut_off_calls_before_releasing_sync() {
         "tool_use",
     );
     assert_waiting(chain, thread, 1);
+    super::stranded::updated(chain, 5);
     chain.cancel_parked(PROGRAM);
-    let deadline = 3 + egress::DEFAULT_WAIT;
-    chain.at(deadline + 2, 0);
     chain
         .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
         .unwrap();
     assert_waiting(chain, thread, 1);
-    chain.at(deadline + 3, 0);
+    chain.at(6, 0);
+    chain.answer_reads().unwrap();
     let_call_run(chain, "pending");
-    chain.at(deadline + 5, 0);
+    chain.at(8, 0);
     assert!(result_of(chain, thread, "pending").1);
     assert_eq!(in_place(chain, "pending")["is_error"], json!(true));
     assert_eq!(thread_row(chain, thread).open_calls, 0);

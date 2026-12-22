@@ -26,8 +26,12 @@ fn told<T: borsh::BorshSerialize>(
 }
 
 impl Described for Ops {
-    const RETURNS: &'static [Return] = &[returns::<EntryId>("Schedule"), returns::<bool>("Index")];
-    const ABOUT: &'static str = "Lets programs do things later; an agent books its own later ops through harness instead. Runs an op at a later height: a program schedules one, may cancel it before it runs, and the kernel runs each due entry at the end of its block and keeps its receipt.";
+    const RETURNS: &'static [Return] = &[
+        returns::<EntryId>("Schedule"),
+        returns::<bool>("Index"),
+        returns::<EntryId>("ScheduleAt"),
+    ];
+    const ABOUT: &'static str = "Lets programs do things later; an agent books its own later ops through harness instead. Runs an op at a later height, or at the first block whose time has reached a moment: a program schedules one, may cancel it before it runs, and the kernel runs each due entry at the end of its block and keeps its receipt.";
 
     fn tools() -> Vec<Tool> {
         vec![
@@ -63,6 +67,16 @@ impl Described for Ops {
                 Op::Index { limit: 500 },
                 "",
             ),
+            told(
+                "ScheduleAt",
+                "From a program, as itself: run payload as an op of program target at the end of the first block after this one whose time (milliseconds since the epoch) is time or later, however many blocks that takes; its entry's height is the first block it could run in. Returns the entry's id.",
+                Op::ScheduleAt {
+                    time: 1_798_000_000_000,
+                    target: "ducktape-industries/chat".into(),
+                    payload: Vec::new(),
+                },
+                "",
+            ),
         ]
     }
 }
@@ -72,7 +86,7 @@ impl Described for Queries {
         vec![
             told(
                 "Due",
-                "The entries due at a height that have not run, in id order, after an entry and at most limit of them; next is where to go on while a page comes back full.",
+                "The entries due at a height that have not run, those whose time the asking block has reached among them, in id order, after an entry and at most limit of them; next is where to go on while a page comes back full.",
                 Query::Due {
                     height: 300_000,
                     after: None,

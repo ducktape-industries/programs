@@ -3,6 +3,7 @@
 //! Availability counts only unlimited accounts.
 mod attempts;
 mod readings;
+mod renewals;
 mod status;
 #[cfg(test)]
 mod tests;
@@ -11,14 +12,15 @@ mod ways;
 use ::program::kernel::{Range, error_from};
 use ::program::tools::Tools;
 use ::program::{
-    Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, already_exists, decoded,
-    invalid, not_found, unauthorized, wrong_state,
+    Awaiting, Cause, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, already_exists,
+    decoded, invalid, not_found, unauthorized, wrong_state,
 };
 use abi::role::halo::MAX_PAGE;
 pub use attempts::{ASSIGNMENTS, Assignment, AttemptState};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
 use model_wire::adapt::{Credential, Provider};
+pub use renewals::RENEWALS;
 use scheduler_contract::Schedule;
 pub use status::registered;
 use status::{LAST_NUMBER, number};
@@ -52,7 +54,7 @@ pub const USAGE_ASKED: Item<u64> = Item::new("usage-asked");
 pub const OPENERS: Map<Vec<u8>, SealedOpener> = Map::new("opener/");
 pub const ARRIVED: Set<(String, u64)> = Set::new("arrived/");
 pub const RETURNED: Set<(String, String, u64)> = Set::new("returned/");
-const ARRIVED_FOR: Set<(String, u8, u64)> = Set::new("arrived_for/");
+pub const ARRIVED_FOR: Set<(String, u8, u64)> = Set::new("arrived_for/");
 const RETURNED_FOR: Set<(String, u8, String, u64)> = Set::new("returned_for/");
 const REQUIREMENTS: Map<u64, Capability> = Map::new("requirements/");
 
@@ -94,6 +96,7 @@ impl Program for Model {
         ARRIVED_FOR.table(),
         RETURNED_FOR.table(),
         REQUIREMENTS.table(),
+        RENEWALS.table(),
     ];
 
     fn tools() -> Tools {
@@ -305,6 +308,9 @@ impl Awaiting for Model {
             Op::Order { provider, name, at } => reorder(&ctx, (provider, name), at),
             Op::SetOwners { group } => set_owners(&ctx, group),
             Op::Unroutable { provider } => unroutable(&ctx, &provider).await,
+            Op::Renews { account, at } => renewals::said(&ctx, account, at).await,
+            Op::Renew { account, at } => renewals::due(&ctx, account, at),
+            Op::Lapsed { account, why } => renewals::refused(&ctx, account, why).await,
         }
     }
 }
@@ -507,6 +513,7 @@ fn register(
         ON_NODE.insert(ctx, &(node.clone(), key.clone()));
         SEALED.put(ctx, &key, &account.sealed);
         WAITING.insert(ctx, &(node.clone(), key.clone()));
+        RENEWALS.remove(ctx, &key);
         LIMITS.remove(ctx, &key);
         REASONS.remove(ctx, &key);
         WINDOWS.remove(ctx, &key);
@@ -550,6 +557,7 @@ fn remove(ctx: &ExecCtx, key: Key) -> Result<(), Error> {
         )));
     }
     ACCOUNTS.remove(ctx, &key);
+    RENEWALS.remove(ctx, &key);
     NUMBER.remove(ctx, &key);
     VERIFIED.remove(ctx, &key);
     LABELS.remove(ctx, &key);
@@ -810,6 +818,7 @@ struct Destinations {
     checking: bool,
     needs_usage: bool,
     unavailable: Option<String>,
+    registered: bool,
 }
 
 impl Destinations {
@@ -818,7 +827,7 @@ impl Destinations {
     }
 
     fn takes_calls(&self) -> bool {
-        self.routable() != 0 || self.checking
+        self.registered
     }
 
     fn availability(self, after: u64) -> Availability {
@@ -952,6 +961,7 @@ fn destinations(
                 .get_or_insert_with(|| none_ready_for(provider, need));
             continue;
         }
+        pool.registered = true;
         if halo_queue::placed_on(ctx, &kept.node)?.is_none() {
             pool.unavailable
                 .get_or_insert_with(|| format!("The node holding {} no longer runs model", key.1));
@@ -1056,6 +1066,16 @@ async fn requested(
             Ok(())
         }
     }
+}
+
+pub fn holds_calls(ctx: &QueryCtx, program: &str, provider: &str) -> Result<bool, Error> {
+    let provider = provider.to_owned();
+    let any = ARRIVED.prefix_of(&provider).limit(1);
+    if !ARRIVED.rows_of(ctx, program, any)?.is_empty() {
+        return Ok(true);
+    }
+    let needing = ARRIVED_FOR.prefix_of(&provider).limit(1);
+    Ok(!ARRIVED_FOR.rows_of(ctx, program, needing)?.is_empty())
 }
 
 fn enqueue_arrived(ctx: &ExecCtx, provider: String, need: Option<Capability>, id: u64) {
@@ -1623,6 +1643,15 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::SetOwners { group } => (format!("Name group {group} the owners"), Vec::new()),
         Op::Rejoin { .. } => (
             "Wait again on the call delivered as named".to_owned(),
+            Vec::new(),
+        ),
+        Op::Renews { account, .. } => (
+            format!("Say when login {} renews", account.name),
+            Vec::new(),
+        ),
+        Op::Renew { account, .. } => (format!("Have login {} renewed", account.name), Vec::new()),
+        Op::Lapsed { account, .. } => (
+            format!("Say login {} was refused its renewal", account.name),
             Vec::new(),
         ),
         Op::Unroutable { provider } => (

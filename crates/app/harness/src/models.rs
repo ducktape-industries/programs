@@ -46,6 +46,7 @@ async fn asked(ctx: &Ctx, provider: &str) -> Result<Vec<Offered>, String> {
         delivery: model_contract::Delivery::Whole,
         wait: None,
     };
+    crate::turns::answerable(ctx, provider).map_err(|error| error.message)?;
     let answer = ctx
         .call_raw(model_contract::PROGRAM, abi::encode(&request))
         .await;

@@ -65,20 +65,25 @@ pub(crate) enum LendStage {
     Speaking { since: u64 },
 }
 
-/// How long the main tile stays with whoever took it before the next one
-/// to start speaking takes it, in the view's seconds.
-const SPEAKER_HOLD: u64 = 2;
-
-/// How long a person's track may stay `Starting` before the room says it
-/// is reconnecting, in the view's seconds.
-const SLOW_START: u64 = 2;
-
-/// How long the room says why an op of the call did not go through, in the
-/// view's seconds: the call goes on, and the line is the network's again.
-pub(crate) const NOTE_SECONDS: u64 = 5;
-
 /// The most people the desktop's stage shows; the rest are a "+N" chip.
 pub(crate) const STAGE: usize = 6;
+
+/// Why something in the call did not go through, and what it was for: the
+/// note goes once that comes about another way.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Note {
+    words: String,
+    about: About,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum About {
+    Press,
+    Joining,
+    Person(u64),
+    Knock(u64),
+    Agent,
+}
 
 /// The call the room is in.
 pub(crate) struct Call {
@@ -100,10 +105,10 @@ pub(crate) struct Call {
     /// A Join went out for the `Waiting` heard; cleared when a track is up
     /// or the Join is refused, so each `Waiting` sends one.
     row_asked: bool,
-    /// Who holds the main tile, and since when.
-    speaker: Option<(u64, u64)>,
+    /// Who holds the main tile.
+    speaker: Option<u64>,
     /// The last person whose voice turned to speaking: the main tile's
-    /// next holder once the hold is out.
+    /// next holder once the one holding it stops.
     last_spoke: Option<u64>,
     pub(crate) place: Option<Place>,
     pub(crate) voices: BTreeMap<u64, u64>,
@@ -126,9 +131,6 @@ pub(crate) struct Person {
     pub(crate) voice: MediaState,
     /// What their picture's piece last told.
     pub(crate) picture: MediaState,
-    /// When one of their pieces began waiting for its first objects, by
-    /// the view's seconds; `None` while none waits.
-    starting_since: Option<u64>,
 }
 
 /// You at the door of a call you were not asked into: which, whose, and where you stand.
@@ -143,21 +145,6 @@ pub(crate) struct AtTheDoor {
 pub(crate) enum Piece {
     Voice,
     Picture,
-}
-
-impl Person {
-    /// Starts or stops the clock of a piece waiting: a piece placed anew
-    /// waits (the host tells a state only when it moves off `Starting`),
-    /// and a picture is drawn only while their `camera` is up.
-    fn clock(&mut self, now: u64, camera: bool) {
-        let starting = self.voice.status == MediaStatus::Starting
-            || (camera && self.picture.status == MediaStatus::Starting);
-        self.starting_since = match (starting, self.starting_since) {
-            (true, None) => Some(now),
-            (true, since) => since,
-            (false, _) => None,
-        };
-    }
 }
 
 impl Call {
@@ -196,7 +183,6 @@ impl Call {
     /// the first other person; `None` alone.
     pub(crate) fn main(&self) -> Option<u64> {
         self.speaker
-            .map(|(account, _)| account)
             .filter(|account| self.people.contains_key(account))
             .or_else(|| self.people.keys().next().copied())
     }
@@ -215,29 +201,25 @@ impl Call {
         self.people.len() + 1
     }
 
-    /// The main tile handed on, at `now`: to the last person whose voice
-    /// turned to speaking, once its holder has had it [`SPEAKER_HOLD`]
-    /// (at once when its holder left). No one speaking since, it stays.
-    fn hand_on(&mut self, now: u64) {
-        let held = self.speaker.is_some_and(|(account, since)| {
-            self.people.contains_key(&account) && now < since + SPEAKER_HOLD
-        });
-        if held {
+    /// The main tile handed on once the one holding it is not speaking: to
+    /// the last person to start of those speaking. No one speaking, it stays.
+    fn hand_on(&mut self) {
+        let speaks = |who: &u64| (self.people.get(who)).is_some_and(|person| person.voice.speaking);
+        if self.speaker.as_ref().is_some_and(speaks) {
             return;
         }
-        if let Some(last) = self.last_spoke.filter(|n| self.people.contains_key(n))
-            && self.speaker.map(|(account, _)| account) != Some(last)
-        {
-            self.speaker = Some((last, now));
-        }
+        let speaking = self.people.keys().copied().find(|who| speaks(who));
+        let next = self.last_spoke.filter(speaks).or(speaking);
+        self.speaker = next.or(self.speaker);
     }
 
-    /// Whether a person's track has waited longer than [`SLOW_START`].
-    pub(crate) fn slow(&self, now: u64) -> bool {
-        self.people.values().any(|person| {
-            person
-                .starting_since
-                .is_some_and(|since| now >= since + SLOW_START)
+    /// Whether a person's voice, or a picture their camera sends, has not
+    /// come through yet.
+    pub(crate) fn connecting(&self) -> bool {
+        self.people.iter().any(|(who, person)| {
+            let picture = self.cameras.contains(who).then_some(&person.picture);
+            (std::iter::once(&person.voice).chain(picture))
+                .any(|state| state.status == MediaStatus::Starting)
         })
     }
 }
@@ -536,7 +518,7 @@ impl Huddle {
         match self.agent_hosted {
             Some(true) => {}
             Some(false) => {
-                self.say(words::AGENT_NEEDS_UPDATE.into());
+                self.say(words::AGENT_NEEDS_UPDATE.into(), About::Press);
                 return cx.notify();
             }
             None => return,
@@ -627,10 +609,13 @@ impl Huddle {
             return;
         };
         match item {
-            Ok(VoiceLent::Claimed) => lend.stage = LendStage::Speaking { since: self.ticks },
+            Ok(VoiceLent::Claimed) => {
+                lend.stage = LendStage::Speaking { since: self.ticks };
+                self.came_about(About::Agent);
+            }
             Ok(VoiceLent::Ended { reason }) => {
                 self.lend = None;
-                self.say(words::voice_ended(&reason));
+                self.say(words::voice_ended(&reason), About::Agent);
             }
             Err(refusal) => return self.lend_failed(call, &design::sentence(&refusal), cx),
         }
@@ -647,7 +632,7 @@ impl Huddle {
     }
 
     fn agent_failed(&mut self, why: &str, cx: &mut Context<Self>) {
-        self.say(words::agent_failed(why));
+        self.say(words::agent_failed(why), About::Agent);
         cx.notify();
     }
 
@@ -662,7 +647,7 @@ impl Huddle {
         if self.screen == Screen::Room {
             self.leave(cx);
         }
-        self.say(note);
+        self.say(note, About::Press);
         cx.notify();
     }
 
@@ -691,7 +676,7 @@ impl Huddle {
     pub(crate) fn leave_door(&mut self, cx: &mut Context<Self>) {
         if let Some(door) = self.door.take() {
             if door.stage == DoorStage::Waiting {
-                self.send(Op::Leave { call: door.id }, cx);
+                self.send(Op::Leave { call: door.id }, About::Press, cx);
             }
             self.call_note = None;
             cx.notify();
@@ -731,7 +716,7 @@ impl Huddle {
                 match call {
                     None | Some(huddle_contract::Call { ended: Some(_), .. }) => {
                         view.door = None;
-                        view.say(words::CALL_ENDED.into());
+                        view.say(words::CALL_ENDED.into(), About::Press);
                     }
                     Some(call) if call.asked(me) => {
                         view.door = None;
@@ -852,20 +837,6 @@ impl Huddle {
             .collect()
     }
 
-    pub(crate) fn call_tick(&mut self, cx: &mut Context<Self>) {
-        let now = self.ticks;
-        if let Some(call) = &mut self.call {
-            call.hand_on(now);
-        }
-        if self.screen == Screen::Room && now >= self.noted + NOTE_SECONDS {
-            self.call_note = None;
-        }
-        if self.copied.is_some_and(|at| now >= at + NOTE_SECONDS) {
-            self.copied = None;
-            cx.notify();
-        }
-    }
-
     /// Who waits at the room's door, as the program lists them at the
     /// chain's time.
     pub(crate) fn read_knocks(&mut self, cx: &mut Context<Self>) {
@@ -886,6 +857,16 @@ impl Huddle {
             };
             view.ask_names(waiting.clone(), cx);
             if let Some(call) = view.call.as_mut().filter(|call| call.id == id) {
+                let answered = match &view.call_note {
+                    Some(Note {
+                        about: About::Knock(who),
+                        ..
+                    }) => !waiting.contains(who),
+                    _ => false,
+                };
+                if answered {
+                    view.call_note = None;
+                }
                 call.knocks = waiting;
                 cx.notify();
             }
@@ -914,19 +895,20 @@ impl Huddle {
         let Some(call) = &mut self.call else { return };
         call.knocks.retain(|knocker| *knocker != account);
         let op = answer(call.id.clone(), account);
-        self.send(op, cx);
+        self.send(op, About::Knock(account), cx);
         cx.notify();
     }
 
     /// The call's link (`duck://<chain>/huddle/call/<id>`) onto the
-    /// clipboard; Copy link says so for [`NOTE_SECONDS`].
+    /// clipboard; Copy link says so until the next press in the room.
     pub(crate) fn copy_link(&mut self, cx: &mut Context<Self>) {
+        self.acted();
         let Some(link) = self.call_link() else { return };
         let copied = cx.host().ask::<ClipboardWrite>(link);
         cx.land(copied, |view, copied, cx| {
             match copied {
-                Ok(()) => view.copied = Some(view.ticks),
-                Err(refusal) => view.say(words::call_trouble(&refusal.message)),
+                Ok(()) => view.copied = true,
+                Err(refusal) => view.say(words::call_trouble(&refusal.message), About::Press),
             }
             cx.notify();
         })
@@ -945,7 +927,7 @@ impl Huddle {
 
     /// Whether Copy link still says the link was copied.
     pub(crate) fn just_copied(&self) -> bool {
-        self.copied.is_some()
+        self.copied
     }
 
     /// What identity calls `account`, or its number until it answers.
@@ -1006,6 +988,7 @@ impl Huddle {
     /// Rings `account`: into the call under way, or a new call with you in
     /// it (its id minted by the host) when the room has none.
     pub(crate) fn invite(&mut self, account: u64, cx: &mut Context<Self>) {
+        self.acted();
         self.call_note = None;
         self.ask_names(vec![account], cx);
         if let Some(call) = &self.call {
@@ -1013,7 +996,7 @@ impl Huddle {
                 call: call.id.clone(),
                 accounts: vec![account],
             };
-            self.send(op, cx);
+            self.send(op, About::Person(account), cx);
             return;
         }
         self.start_direct(account, cx);
@@ -1121,7 +1104,9 @@ impl Huddle {
                     self.post_start(&id, place, cx);
                 }
             }
-            None if request.same_principal(&self.session) => self.send(Op::Leave { call: id }, cx),
+            None if request.same_principal(&self.session) => {
+                self.send(Op::Leave { call: id }, About::Press, cx)
+            }
             Some(_)
                 if current
                     && taken
@@ -1169,7 +1154,7 @@ impl Huddle {
         if let Some(ringing) = self.ringing.ready_mut() {
             ringing.retain(|listed| listed.id != id);
         }
-        self.send(Op::Decline { call: id }, cx);
+        self.send(Op::Decline { call: id }, About::Press, cx);
         cx.notify();
     }
 
@@ -1197,7 +1182,7 @@ impl Huddle {
         self.sharing = false;
         self.sharing_trouble = None;
         if let Some(call) = self.call.take() {
-            self.send(Op::Leave { call: call.id }, cx);
+            self.send(Op::Leave { call: call.id }, About::Press, cx);
         }
     }
 
@@ -1222,7 +1207,7 @@ impl Huddle {
         self.call = Some(call);
         self.sharing = false;
         self.sharing_trouble = None;
-        self.copied = None;
+        self.copied = false;
         self.read_knocks(cx);
         let title = words::in_the_room(1);
         cx.host().notify::<HostTitle>(title);
@@ -1308,7 +1293,7 @@ impl Huddle {
             };
             // the next `Waiting` asks again
             call.row_asked = false;
-            view.call_failed(&why, cx);
+            view.failed(&why, About::Joining, cx);
         })
         .detach();
     }
@@ -1325,18 +1310,17 @@ impl Huddle {
         if announce.name == huddle_contract::microphone_track(who) {
             match announce.up {
                 true => {
-                    let camera = call.cameras.contains(&who);
-                    call.people
-                        .entry(who)
-                        .or_default()
-                        .clock(self.ticks, camera);
+                    call.people.entry(who).or_default();
                 }
                 false => {
                     call.people.remove(&who);
                 }
             }
-            call.hand_on(self.ticks);
+            call.hand_on();
             let count = call.count();
+            if announce.up {
+                self.came_about(About::Person(who));
+            }
             cx.host().notify::<HostTitle>(words::in_the_room(count));
             self.ask_names(vec![who], cx);
         } else if announce.name == huddle_contract::camera_track(who) {
@@ -1347,7 +1331,6 @@ impl Huddle {
             if let Some(person) = call.people.get_mut(&who) {
                 // a picture placed anew starts over
                 person.picture = MediaState::default();
-                person.clock(self.ticks, announce.up);
             }
         } else if announce.name == huddle_contract::screen_track(who) {
             match announce.up {
@@ -1402,14 +1385,14 @@ impl Huddle {
                 if let Some(call) = &mut self.call {
                     call.row_asked = false;
                 }
+                self.came_about(About::Joining);
             }
             TrackState::None | TrackState::Ended { .. } => {}
         }
     }
 
     /// A piece of `who`'s told its state: a voice's speaking hands the main
-    /// tile on; a piece waiting for its first objects starts the clock the
-    /// network row reads.
+    /// tile on as the one holding it stops.
     pub(crate) fn heard_person(
         &mut self,
         who: u64,
@@ -1417,9 +1400,7 @@ impl Huddle {
         state: &MediaState,
         cx: &mut Context<Self>,
     ) {
-        let now = self.ticks;
         let Some(call) = &mut self.call else { return };
-        let camera = call.cameras.contains(&who);
         let Some(person) = call.people.get_mut(&who) else {
             return;
         };
@@ -1428,24 +1409,35 @@ impl Huddle {
             Piece::Voice => person.voice = state.clone(),
             Piece::Picture => person.picture = state.clone(),
         }
-        person.clock(now, camera);
         if piece == Piece::Voice && !was_speaking && state.speaking {
             call.last_spoke = Some(who);
         }
-        call.hand_on(now);
+        call.hand_on();
         cx.notify();
     }
 
-    /// Whether the room says it is reconnecting: a track of yours not up,
-    /// or someone's slow to come through.
-    pub(crate) fn reconnecting(&self) -> bool {
-        let Some(call) = &self.call else { return false };
+    /// Whether the room says it is reconnecting: a track of yours not up.
+    fn reconnecting(&self) -> bool {
         let down = |state: &MediaState| {
             matches!(state.track, TrackState::Waiting | TrackState::Ended { .. })
         };
-        down(&self.mic_state)
-            || (self.camera_placed() && down(&self.camera_state))
-            || call.slow(self.ticks)
+        let camera = self.camera_placed() && down(&self.camera_state);
+        self.call.is_some() && (down(&self.mic_state) || camera)
+    }
+
+    /// What the room waits on: a track of yours, or someone's.
+    fn awaits(&self) -> Option<&'static str> {
+        let connecting = self.call.as_ref().is_some_and(Call::connecting);
+        match (self.reconnecting(), connecting) {
+            (true, _) => Some(words::RECONNECTING),
+            (false, true) => Some(words::CONNECTING),
+            (false, false) => None,
+        }
+    }
+
+    /// Whether the room's line waits on a track, and so spins.
+    pub(crate) fn waits(&self) -> bool {
+        !self.noting() && self.awaits().is_some()
     }
 
     /// Whether the room's line says the note: there is one, and nothing is
@@ -1454,15 +1446,15 @@ impl Huddle {
         self.call_note.is_some() && !self.reconnecting()
     }
 
-    /// What the room's line (the network row) says, if anything:
-    /// reconnecting, why the call's last op did not go through, or the
+    /// What the room's line (the network row) says, if anything: a track
+    /// it waits on, why the call's last op did not go through, or the
     /// camera sending less picture (the host's words).
     pub(crate) fn network(&self) -> Option<String> {
         if self.noting() {
-            return self.call_note.clone();
+            return self.note();
         }
-        if self.reconnecting() {
-            return Some(words::RECONNECTING.into());
+        if let Some(awaited) = self.awaits() {
+            return Some(awaited.into());
         }
         if let Some(trouble) = &self.sharing_trouble {
             return Some(trouble.clone());
@@ -1496,27 +1488,38 @@ impl Huddle {
             _ => words::call_trouble(&refusal.message),
         };
         self.leave(cx);
-        self.say(note);
+        self.say(note, About::Press);
     }
 
     /// An op of the call refused: said.
     fn call_failed(&mut self, why: &str, cx: &mut Context<Self>) {
-        self.say(words::call_trouble(why));
+        self.failed(why, About::Press, cx);
+    }
+
+    fn failed(&mut self, why: &str, about: About, cx: &mut Context<Self>) {
+        self.say(words::call_trouble(why), about);
         cx.notify();
     }
 
-    /// `note` said from now.
-    fn say(&mut self, note: String) {
-        self.call_note = Some(note);
-        self.noted = self.ticks;
+    fn say(&mut self, words: String, about: About) {
+        self.call_note = Some(Note { words, about });
     }
 
-    /// Sends `op`; a refusal is said in the room.
-    fn send(&mut self, op: Op, cx: &mut Context<Self>) {
+    pub(crate) fn note(&self) -> Option<String> {
+        self.call_note.as_ref().map(|note| note.words.clone())
+    }
+
+    fn came_about(&mut self, what: About) {
+        self.call_note.take_if(|note| note.about == what);
+    }
+
+    /// Sends `op`; a refusal is said in the room until what it was for comes
+    /// about.
+    fn send(&mut self, op: Op, about: About, cx: &mut Context<Self>) {
         let sent = cx.host().ask::<Submit<huddle_contract::Contract>>(op);
-        cx.land(sent, |view, sent, cx| {
+        cx.land(sent, move |view, sent, cx| {
             if let Some(why) = refused(sent) {
-                view.call_failed(&why, cx);
+                view.failed(&why, about, cx);
             }
         })
         .detach();

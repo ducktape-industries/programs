@@ -437,6 +437,11 @@ pub(crate) fn hold_sealed() -> Op {
     Op::HoldSealed
 }
 
+pub(crate) fn let_go() -> Op {
+    let of = crate::Waited::Stream { watch: 78688 };
+    Op::LetGo { of }
+}
+
 pub(crate) fn sweep() -> Op {
     Op::Sweep
 }

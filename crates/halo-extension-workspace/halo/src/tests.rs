@@ -1,6 +1,8 @@
 //! The workspace extension's placed code without a halo: each tool's reading and printing.
 use abi::BlobId;
-use abi::role::halo::{Ended, Event, FOLLOW, FollowAsk, Found, Heads, PLACEMENT, Placement};
+use abi::role::halo::{
+    Ended, Event, FOLLOW, FollowAsk, Found, Heads, PLACEMENT, Placement, Rows, SUBMIT,
+};
 use program::awaiting::{Step, resume, start};
 use program::{MockHost, Placed as _};
 use regex::RegexBuilder;
@@ -213,13 +215,13 @@ fn a_confined_shell_reads_and_stops_only_the_runs_its_own_scope_started() {
     let next = ProcessAsk::NextWithin {
         scope: scope.clone(),
         id: 4,
-        every_ms: Some(1000),
+        every_ms: None,
     };
-    assert_eq!(within.next(4, Some(1000)), next);
+    assert_eq!(within.next(4), next);
     assert_eq!(within.stop(4), ProcessAsk::StopWithin { scope, id: 4 });
     let open = Shell::of(21, Some(contract::Reach::Unconfined), Halo::Older).unwrap();
     assert_eq!(
-        open.next(4, None),
+        open.next(4),
         ProcessAsk::Next {
             id: 4,
             every_ms: None
@@ -416,6 +418,69 @@ fn an_unconfined_agent_on_an_env_halo_runs_in_the_placements_folder_and_reads_pl
     assert_eq!(open.read("a".into()), WorkdirAsk::Read { path: "a".into() });
 }
 
+#[test]
+fn a_command_is_stopped_as_the_chain_puts_a_row_to_stop_it_and_at_a_load_while_the_row_stands() {
+    use abi::role::halo::{Event, Seeding};
+
+    use crate::runs::{STOPPING_FOLLOWED, followed, stopping};
+    let key = |call: u64| workspace::STOPPING.key(&(vec![7; 32], call, 3u64));
+    assert!(key(1).starts_with(&followed("workspace", &[7; 32]).prefixes[0]));
+    let agent = abi::encode(&21u64);
+    let changed = |id| Event::Changed {
+        id,
+        since: 1,
+        height: 2,
+        writes: vec![(key(4), None), (key(5), Some(agent.clone()))],
+    };
+    let put = stopping(&changed(STOPPING_FOLLOWED)).unwrap();
+    assert_eq!(put, Some(vec![(5, 3)]));
+    assert_eq!(stopping(&changed(halo_queue::FOLLOWED)).unwrap(), None);
+    let loaded = Event::Seeded {
+        id: STOPPING_FOLLOWED,
+        since: 0,
+        height: 9,
+        entries: vec![(key(6), agent.clone())],
+        after: Seeding::Load,
+    };
+    assert_eq!(stopping(&loaded).unwrap(), Some(vec![(6, 3)]));
+}
+
+#[test]
+fn a_call_its_slot_takes_no_more_is_refused_before_it_starts() {
+    use abi::role::halo::Capability;
+    use contract::{Call, Calling, Delivery, Tool, Want};
+
+    let glob = Tool::Glob {
+        pattern: "*".into(),
+        path: None,
+    };
+    let calling = Calling {
+        agent: 21,
+        call: Call {
+            tool: glob,
+            every: None,
+        },
+    };
+    let row = halo_queue::Call {
+        id: 7,
+        requester: "harness".into(),
+        ask: abi::encode(&calling),
+        node: vec![7; 32],
+        delivery: Delivery::Whole,
+        assigned: 3,
+    };
+    let want = Want { labels: Vec::new() };
+    let taking = |callers| halo_queue::Terms {
+        callers,
+        ..halo_queue::Terms::default()
+    };
+    let judged = |terms| crate::untaken(&terms, &[Capability::Shell], &want, &row);
+    assert_eq!(judged(taking(None)), None);
+    let refused = judged(taking(Some(vec![66]))).unwrap();
+    assert_eq!(refused.status, 403);
+    assert!(refused.error.contains("account 21"), "{}", refused.error);
+}
+
 fn placement() -> Placement {
     Placement {
         id: 4,
@@ -433,6 +498,14 @@ fn placement() -> Placement {
 fn a_placement_takes_no_heads_and_follows_the_queue_and_its_terms_to_claim() {
     assert_eq!(WorkspaceHalo::HEADS, Heads::None);
     let host = MockHost::placed();
+    let no_program_hears = abi::encode(&Rows {
+        rows: Vec::new(),
+        next: None,
+    });
+    host.borrow_mut().siblings.insert(
+        "halo".into(),
+        Box::new(move |_, _| Ok(no_program_hears.clone())),
+    );
     let env = || MockHost::env(contract::PROGRAM);
     let left = Event::Unfinished {
         since: 3,
@@ -441,6 +514,7 @@ fn a_placement_takes_no_heads_and_follows_the_queue_and_its_terms_to_claim() {
     };
     let mut step = start::<WorkspaceHalo>(host.exec(env()), &abi::encode(&left));
     let mut follows: Vec<FollowAsk> = Vec::new();
+    let mut submitted: Vec<(String, Vec<u8>)> = Vec::new();
     while let Step::Parked(parked) = step {
         let calls = host.take_calls();
         assert_eq!(calls.len(), 1);
@@ -448,6 +522,10 @@ fn a_placement_takes_no_heads_and_follows_the_queue_and_its_terms_to_claim() {
             PLACEMENT => abi::encode(&placement()),
             FOLLOW => {
                 follows.push(abi::decode(&calls[0].payload).unwrap());
+                Vec::new()
+            }
+            SUBMIT => {
+                submitted.push(abi::decode(&calls[0].payload).unwrap());
                 Vec::new()
             }
             other => panic!("a placement that opens its follows asks no {other}"),
@@ -459,7 +537,12 @@ fn a_placement_takes_no_heads_and_follows_the_queue_and_its_terms_to_claim() {
     let terms = halo_queue::terms_followed("halo", 4);
     assert!(follows.contains(&queue));
     assert!(follows.contains(&terms));
-    assert_eq!(follows.len(), 3);
+    let stopping = runs::followed(contract::PROGRAM, &[7; 32]);
+    assert!(follows.contains(&stopping));
+    let ids: std::collections::BTreeSet<u32> = follows.iter().map(|follow| follow.id).collect();
+    assert_eq!((follows.len(), ids.len()), (4, 4));
+    let hear = abi::encode(&contract::Op::Hear);
+    assert_eq!(submitted, [(contract::PROGRAM.to_owned(), hear)]);
     let changed = |id| Event::Changed {
         id,
         since: 5,

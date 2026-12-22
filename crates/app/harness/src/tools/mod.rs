@@ -77,9 +77,8 @@ pub(crate) enum Run {
         writes: Vec<Write>,
         then: Following,
     },
-    Paced {
+    Streamed {
         request: crate::state::Streamed,
-        body: Option<String>,
         about: String,
     },
     Model {

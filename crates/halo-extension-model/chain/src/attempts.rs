@@ -87,7 +87,7 @@ pub(super) fn numbered(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
     Ok(ASSIGNMENTS.get(ctx, &id)?.is_some())
 }
 
-fn lapsed(ctx: &ExecCtx, account: &Registered, why: &str) -> Result<(), Error> {
+pub(super) fn lapsed(ctx: &ExecCtx, account: &Registered, why: &str) -> Result<(), Error> {
     let key = account.key();
     if number(ctx, &key)? != account.number {
         return Ok(());
@@ -97,6 +97,7 @@ fn lapsed(ctx: &ExecCtx, account: &Registered, why: &str) -> Result<(), Error> {
     };
     current.state = State::Lapsed(why.to_owned());
     CHECKS.remove(ctx, &(current.node.clone(), key.clone()));
+    RENEWALS.remove(ctx, &key);
     ACCOUNTS.put(ctx, &key, &current);
     Ok(())
 }

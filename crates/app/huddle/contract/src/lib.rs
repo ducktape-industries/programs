@@ -195,7 +195,7 @@ pub type Labels = ::store::labels::Labels;
     "Live voice and video calls. Use it to ring someone, start a call in a room or place, or let people into one. Calls between people over the node's live tracks: who was rung and when, who joined, declined or knocked, and a grant row for each person asked in, so only they publish their camera and microphone in the call's room. Pictures and voices never touch the chain."
 )]
 pub enum Op {
-    #[tool_op(description = "Start call `call` (an id the caller mints, unused before) with the sender in it, ringing each of `invited` for RING_BLOCKS blocks. Each of them and the sender gets their row in the room. With no one invited its caller shares its link; the call stays open while anyone is in it.", example = examples::start)]
+    #[tool_op(description = "Start call `call` (an id the caller mints, unused before) with the sender in it, ringing each of `invited` for 45 seconds. Each of them and the sender gets their row in the room. With no one invited its caller shares its link; the call stays open while anyone is in it.", example = examples::start)]
     Start { call: String, invited: Vec<u64> },
     #[tool_op(description = "Ask `accounts` into a call the sender is in, each rung from now: one asked before rings again, one who declined is asked again, one in the call already is left as they are.", example = examples::invite)]
     Invite { call: String, accounts: Vec<u64> },
@@ -207,9 +207,9 @@ pub enum Op {
     Decline { call: String },
     #[tool_op(description = "The caller ends the call for everyone: every row goes.", example = examples::end)]
     End { call: String },
-    #[tool_op(description = "The sender, not asked into a call that has not ended, asks to join it: their knock waits KNOCK_BLOCKS blocks for someone in the call to answer. Knocked again, it waits anew.", example = examples::knock)]
+    #[tool_op(description = "The sender, not asked into a call that has not ended, asks to join it: their knock waits 60 seconds for someone in the call to answer. Knocked again, it waits anew.", example = examples::knock)]
     Knock { call: String },
-    #[tool_op(description = "Someone in the call lets `account`, whose knock waits, in: they are asked in as an invite asks, their row written, but not rung (they asked), and have LET_IN_BLOCKS blocks to join.", example = examples::admit)]
+    #[tool_op(description = "Someone in the call lets `account`, whose knock waits, in: they are asked in as an invite asks, their row written, but not rung (they asked), and have 600 seconds to join.", example = examples::admit)]
     Admit { call: String, account: u64 },
     #[tool_op(description = "Someone in the call turns `account`'s waiting knock away.", example = examples::turn_away)]
     TurnAway { call: String, account: u64 },
@@ -221,7 +221,7 @@ pub enum Op {
         place: Place,
         invited: Vec<u64>,
     },
-    #[tool_op(description = "End what was asked of `account` at call `call` at block `height`, `asking` (a ring, a knock or a let in), when its RING_BLOCKS, KNOCK_BLOCKS or LET_IN_BLOCKS are out, unless something ended it first. This program's own scheduled run alone, which the op that asked books.", example = examples::run_out)]
+    #[tool_op(description = "End what was asked of `account` at call `call` at block `height`, `asking` (a ring, a knock or a let in), when its 45, 60 or 600 seconds are out, unless something ended it first. This program's own scheduled run alone, which the op that asked books.", example = examples::run_out)]
     RunOut {
         call: String,
         account: u64,
@@ -260,7 +260,7 @@ pub enum Query {
     Mine { account: u64 },
     #[ask(Reply::Calls(Vec<Listed>))]
     #[reads(state::CALLS, state::MINE, state::ASKS)]
-    #[tool_query(description = "The calls ringing `account`, newest first: each from the Start or Invite that asked them until they join or decline, the call ends or its RING_BLOCKS run out. A call that let `account` in at its door does not ring them: they asked.", example = examples::ringing)]
+    #[tool_query(description = "The calls ringing `account`, newest first: each from the Start or Invite that asked them until they join or decline, the call ends or its 45 seconds run out. A call that let `account` in at its door does not ring them: they asked.", example = examples::ringing)]
     Ringing { account: u64 },
     #[ask(Reply::Knocks(Option<Vec<Knocking>>))]
     #[reads(state::CALLS, state::KNOCKS, state::ASKS)]
@@ -272,7 +272,7 @@ pub enum Query {
     Doors { account: u64 },
     #[ask(Reply::Calls(Vec<Listed>))]
     #[reads(state::CALLS, state::MINE, state::ASKS)]
-    #[tool_query(description = "The calls that let `account` in at their door and that they have not joined, declined, withdrawn from or seen end since, inside LET_IN_BLOCKS of being let in; newest first. Not in Ringing: they asked, so nothing rings them.", example = examples::let_in)]
+    #[tool_query(description = "The calls that let `account` in at their door and that they have not joined, declined, withdrawn from or seen end since, inside 600 seconds of being let in; newest first. Not in Ringing: they asked, so nothing rings them.", example = examples::let_in)]
     LetIn { account: u64 },
     #[ask(Reply::PublicRooms(PageResponse<PublicRoom>))]
     #[reads(state::PUBLIC, state::CALLS)]

@@ -216,6 +216,27 @@ fn an_invite_admits_a_resident_once() {
 }
 
 #[test]
+fn an_invite_its_issuer_took_back_admits_no_one() {
+    let store = founded();
+    let nonce = [7; 16];
+    run(&store, 1, Op::WithdrawInvite { nonce }).unwrap();
+    assert_eq!(
+        refused(&store, 3, enroll(3, Some(invite(1, 7)))),
+        code::WRONG_STATE
+    );
+    assert_eq!(held(&store, 3), None);
+    run(&store, 3, enroll(3, Some(invite(2, 7)))).unwrap();
+    assert_eq!(
+        refused(&store, 2, Op::WithdrawInvite { nonce }),
+        code::WRONG_STATE
+    );
+    assert_eq!(
+        refused(&store, 3, Op::WithdrawInvite { nonce }),
+        code::UNAUTHORIZED
+    );
+}
+
+#[test]
 fn an_expired_foreign_forged_or_resident_issued_invite_is_refused() {
     let store = founded();
     let expired = signed(

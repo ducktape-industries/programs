@@ -7,7 +7,7 @@ mod tests;
 
 use abi::role::halo::http::{Head, Method};
 use abi::role::halo::{Event, Heads, Placement};
-use halo_queue::{Answer, Row};
+use halo_queue::{Answer, Call};
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
 use speech::{Asked, Created, Op};
 
@@ -41,8 +41,8 @@ fn text(opened: Vec<u8>, what: &str) -> Result<String, String> {
     String::from_utf8(opened).map_err(|_| format!("the {what} is not text"))
 }
 
-async fn created(ctx: &Ctx, row: &Row) -> Result<Created, String> {
-    let asked: Asked = abi::decode(&row.ask)
+async fn created(ctx: &Ctx, call: &Call) -> Result<Created, String> {
+    let asked: Asked = abi::decode(&call.ask)
         .map_err(|fault| format!("the ask did not decode: {}", fault.sentence))?;
     let key = hosted::opened(ctx, asked.endpoint.sealed.clone())
         .await
@@ -66,12 +66,12 @@ async fn answered(ctx: &Ctx, id: u64, answer: Answer) -> Result<(), Error> {
     hosted::submit(ctx, &Op::Answer { id, answer }).await
 }
 
-async fn handled(ctx: &Ctx, row: Row) -> Result<(), Error> {
-    let answer = match created(ctx, &row).await {
+async fn handled(ctx: &Ctx, call: Call) -> Result<(), Error> {
+    let answer = match created(ctx, &call).await {
         Ok(created) => Answer::Output(abi::encode(&created)),
         Err(why) => Answer::Failed(why),
     };
-    answered(ctx, row.id, answer).await
+    answered(ctx, call.id, answer).await
 }
 
 impl Placed for SpeechHalo {
@@ -82,7 +82,12 @@ impl Awaiting for SpeechHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
         if let Event::Placed { .. } | Event::Unfinished { .. } = event {
             let placement: Placement = hosted::placement(&ctx).await?;
-            return halo_queue::placed_follow_assigned(&ctx, &placement.node).await;
+            halo_queue::placed_follow_assigned(&ctx, &placement.node).await?;
+            let lost = Op::Lost {
+                node: Vec::new(),
+                limit: 0,
+            };
+            return halo_queue::placed_hears(&ctx, &lost, &Op::Hear).await;
         }
         let assigned = halo_queue::placed_assigned(&ctx, event)?;
         let Some(mut assigned) = assigned else {

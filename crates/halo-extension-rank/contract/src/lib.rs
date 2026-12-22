@@ -3,7 +3,7 @@
 //! it scores most relevant.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-pub use halo_queue::{Answer, DEFAULT_WAIT, Delivery, EXPIRED, Row};
+pub use halo_queue::{Answer, Delivery, EXPIRED, Row};
 pub use store::{PageRequest, PageResponse};
 
 mod examples;
@@ -85,16 +85,16 @@ pub struct Ranked {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Picks the relevant few out of many: give it a question and items, and a model scores them. Use it to find related tasks, documents or messages without reading them all. Ranks items against a question from one network pool of rankers: anyone adds a ranker (one of the jev endpoints rank's params name, a model and a key sealed to the node) to any node rank is placed on, that node says it ready once its key opens, and a program's ask goes to the first ready ranker by name on a node whose rank slot's terms take it, passing over a node whose last ask expired while another is ready; that node scores each item and answers the most relevant ones, and a ranker whose key jev refuses fails and its ask goes to the next ready one."
+    "Picks the relevant few out of many: give it a question and items, and a model scores them. Use it to find related tasks, documents or messages without reading them all. Ranks items against a question from one network pool of rankers: anyone adds a ranker (one of the jev endpoints rank's params name, a model and a key sealed to the node) to any node rank is placed on, that node says it ready once its key opens, and a program's ask goes to the first ready ranker by name on a node whose rank slot's terms take it, the node with the fewest asks open; that node scores each item and answers the most relevant ones, and a ranker whose key jev refuses fails and its ask goes to the next ready one."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "A program asks (harness for an agent's tool step): the items, without those whose status skip_status names, scored against the question by the ranker named, or by the first ready ranker by name; it answers the limit items scored highest, with a line each in text.", returns = Ranked, example = crate::examples::rank)]
+    #[tool_op(description = "A program asks (harness for an agent's tool step): the items, without those whose status skip_status names, scored against the question by the ranker named, or by the first ready ranker by name; it answers the limit items scored highest, with a line each in text. wait names a number of blocks after which the ask ends unanswered; null, it waits for its node. A program that may want to end it asks with RankNamed.", returns = Ranked, example = crate::examples::rank)]
     Rank { ask: Ask, wait: Option<u64> },
     #[tool_op(description = "The node an ask names answers it whole, or fails it.", example = crate::examples::answer)]
     Answer { id: u64, answer: Answer } = 2,
-    #[tool_op(description = "rank's own scheduled run alone: an ask unanswered for its whole wait expires, refusing its program, and its node is passed over while another ready ranker's node is not.", example = crate::examples::expire)]
+    #[tool_op(description = "rank's own scheduled run alone: an ask whose program named a wait and that is unanswered when it runs out expires, refusing its program.", example = crate::examples::expire)]
     Expire { id: u64 },
     #[tool_op(description = "Anyone adds a ranker to a node rank is placed on, or adds one they added again, which replaces it and may move it to another node: its name, the jev url it calls (one of the endpoints rank's params name), the model it asks and its key sealed to the node's key. It is picked once the node says it ready.", example = crate::examples::add)]
     Add {
@@ -112,12 +112,24 @@ pub enum Op {
         seal: [u8; 32],
         state: State,
     },
-    #[tool_op(description = "A node rank is placed on says, with its own key, that it serves asks again: rank stops passing it over. Any rank op the node signs says the same.", example = crate::examples::serving)]
+    #[tool_op(description = "Retired, always refused: rank passes over no node, so none says it serves again.", example = crate::examples::serving)]
     Serving,
     #[tool_op(description = "Anyone moves up to limit of the per-node offers kept before the one network pool into it: each ranker ready, added by the node's owner that offered it; an offer whose node changed owner since is dropped. Run it again until it says none are left.", example = crate::examples::migrate)]
     Migrate { limit: u64 },
     #[tool_op(description = "The node an ask names says jev refused its ranker's key, in jev's words: the ranker fails, and the ask goes to the next ready ranker's node, or fails when none is ready.", example = crate::examples::refused)]
     Refused { id: u64, why: String },
+    #[tool_op(description = "halo has the scheduler run it on rank when a node stops running it or takes less of its work (rank named it with Hear), and anyone may send it, once a node holds rank's placement no more: up to limit of the asks named to it go to the next ready ranker's node, or end refused queue_node_lost when none is ready. Answers whether more are left, which a scheduled run books itself again for in the next block; a node that still holds the placement loses nothing.", returns = bool, example = crate::examples::lost)]
+    Lost { node: Vec<u8>, limit: u64 },
+    #[tool_op(description = "Anyone: rank names Lost to halo as the op it hears each node that stops running it by. rank's placed code sends it when it loads and halo names no such op for rank yet.", example = crate::examples::hear)]
+    Hear,
+    #[tool_op(description = "Rank, under a name the asking program chooses and ends the ask by with Withdraw while its node has not answered.", returns = Ranked, example = crate::examples::rank_named)]
+    RankNamed {
+        ask: Ask,
+        name: Vec<u8>,
+        wait: Option<u64>,
+    },
+    #[tool_op(description = "The program that asked with RankNamed ends the ask, whether or not its node still answers: the run that waits on it is answered queue_withdrawn, and what its node sends later is refused. Refused when no open ask of that program, or more than one, has the name.", example = crate::examples::withdraw)]
+    Withdraw { name: Vec<u8> },
 }
 
 #[derive(

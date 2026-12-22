@@ -253,3 +253,24 @@ pub(crate) fn request_for() -> Op {
         delivery: Delivery::Whole,
     }
 }
+
+pub(crate) fn renews() -> Op {
+    Op::Renews {
+        account: example_registration(),
+        at: 1_796_290_000_000,
+    }
+}
+
+pub(crate) fn renew() -> Op {
+    Op::Renew {
+        account: example_registration(),
+        at: 1_796_290_000_000,
+    }
+}
+
+pub(crate) fn lapsed() -> Op {
+    Op::Lapsed {
+        account: example_registration(),
+        why: "the provider refused the refresh token: sign in again".into(),
+    }
+}

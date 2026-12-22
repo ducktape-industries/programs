@@ -1,12 +1,10 @@
 //! A model call refused for the depth of the chain that woke its turn: the refusal is the chain's,
 //! so harness asks again on the account its cache is on; a retry whose booking the scheduler refused
-//! too is booked by the sweep, or by an answer on its service before.
+//! too is booked by the next op harness runs.
 use super::accounts::{
-    agent_on, configured_as, mention_of, model_read, on, route_now, says_as, says_on, turn_open,
-    turns_open,
+    agent_on, configured_as, mention_of, model_read, on, route_now, says_as, turn_open, turns_open,
 };
 use super::*;
-use ::egress_contract::DEFAULT_WAIT;
 
 const RESUMER: &str = "resumer";
 
@@ -67,7 +65,8 @@ fn a_model_call_refused_for_its_depth_is_asked_again_preferring_the_account_that
         .last()
         .is_some_and(|text| text.starts_with("the model was not reached: capacity"));
     assert!(refused, "{told:?}");
-    chain.submit(signed(ADA), PROGRAM, &Op::Sweep).unwrap();
+    let ranger = agent_on(&world, "Ranger", MODEL, PROVIDER);
+    mention_of(&world, ranger, "m3", "anyone there?");
     chain.at(6, 0);
     let (_, pinned) = turn_open(chain, thread);
     assert_eq!(
@@ -82,7 +81,6 @@ fn gave_up(world: &mut World) -> u64 {
     seated::<Resumer>(world, RESUMER);
     let chain = &world.chain;
     configured_as(chain, CONFIG, MODEL, PROVIDER);
-    chain.submit(signed(ADA), PROGRAM, &Op::Sweep).unwrap();
     let thread = world.mention("m1", "hello");
     chain.at(2, 0);
     model_read(chain);
@@ -104,7 +102,8 @@ fn resumed_at_the_cap(world: &World, thread: u64) {
     chain.submit(signed(ADA), RESUMER, &(left, thread)).unwrap();
     let told = notices(chain, thread);
     let kept = told.last().is_some_and(|text| {
-        text.starts_with("the model was not reached: capacity") && text.contains("harness's sweep")
+        text.starts_with("the model was not reached: capacity")
+            && text.contains("with the next op it runs")
     });
     assert!(kept, "{told:?}");
     let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
@@ -132,63 +131,24 @@ fn booked(chain: &MockChain, height: u64, op: &Op) -> usize {
         .count()
 }
 
-const SWEPT: u64 = 1 + DEFAULT_WAIT;
-
 #[test]
-fn a_retry_the_scheduler_refused_for_its_depth_is_asked_by_the_sweep_on_an_idle_service() {
-    let mut world = world();
-    let thread = gave_up(&mut world);
-    world.chain.at(SWEPT + 3, 0);
-    assert!(
-        turns_open(&world.chain, thread).is_empty(),
-        "nothing asks a turn given up"
-    );
-    resumed_at_the_cap(&world, thread);
-    let chain = &world.chain;
-    let next = SWEPT + DEFAULT_WAIT;
-    let rearmed = booked(chain, next, &Op::Sweep);
-    assert_eq!(
-        rearmed, 1,
-        "the sweep books the next one DEFAULT_WAIT blocks on"
-    );
-    chain.at(next, 0);
-    assert!(turns_open(chain, thread).is_empty(), "only the sweep asks");
-    chain.at(next + 1, 0);
-    let kept = booked(chain, next + 1, &Op::Resume { thread });
-    assert_eq!(kept, 1, "the sweep booked the kept retry");
-    chain.at(next + 2, 0);
-    let open = turns_open(chain, thread);
-    assert_eq!(open.len(), 1, "the sweep's booking asked");
-    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
-    assert!(crate::state::REPORTS.all(&ctx).unwrap().is_empty());
-}
-
-#[test]
-fn a_sweep_while_one_is_booked_books_no_second_one() {
-    let mut world = world();
-    gave_up(&mut world);
-    let chain = &world.chain;
-    let again = 10;
-    chain.at(again, 0);
-    chain.submit(signed(ADA), PROGRAM, &Op::Sweep).unwrap();
-    let standing = booked(chain, SWEPT, &Op::Sweep);
-    assert_eq!(standing, 1, "the standing sweep stays booked");
-    let second = booked(chain, again + DEFAULT_WAIT, &Op::Sweep);
-    assert_eq!(second, 0, "a sweep while one is booked books no second one");
-}
-
-#[test]
-fn a_retry_the_scheduler_refused_for_its_depth_is_asked_once_a_turn_on_its_service_is_answered() {
+fn a_retry_the_scheduler_refused_for_its_depth_is_booked_by_the_next_op_harness_runs() {
     let mut world = world();
     let thread = gave_up(&mut world);
     world.chain.at(4, 0);
     resumed_at_the_cap(&world, thread);
     let chain = &world.chain;
+    chain.at(1_000, 0);
+    assert!(
+        turns_open(chain, thread).is_empty(),
+        "blocks alone ask nothing"
+    );
     let ranger = agent_on(&world, "Ranger", MODEL, PROVIDER);
-    let ranging = mention_of(&world, ranger, "m2", "anyone there?");
-    chain.at(5, 0);
-    says_on(chain, SERVICE, ranging, "a");
-    chain.at(7, 0);
-    let open = turns_open(chain, thread);
-    assert_eq!(open.len(), 1, "the answer on its service booked it");
+    mention_of(&world, ranger, "m2", "anyone there?");
+    let kept = booked(chain, 1_001, &Op::Resume { thread });
+    assert_eq!(kept, 1, "another agent's message booked the kept retry");
+    chain.at(1_002, 0);
+    assert_eq!(turns_open(chain, thread).len(), 1, "its booking asked");
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    assert!(crate::state::REPORTS.all(&ctx).unwrap().is_empty());
 }

@@ -11,6 +11,7 @@ use workspace::{Carried, CarriedAnswer, CarriedRequest};
 
 use crate::CarriedOp;
 use crate::calls::{refusal, written};
+use crate::let_go::OWN;
 use crate::state::{CARRIED, CARRIED_ASKS, CARRIED_COUNT, THREADS};
 use crate::tools::Write;
 use crate::tools::interface::{answered, encoded, read_as};
@@ -65,7 +66,7 @@ pub(crate) async fn carried(
             Some(answer) => answer,
             None => {
                 let (seq, mut row) = sending(ctx, thread, &call, &carried, op)?;
-                let answer = answer_of(sent(ctx, thread, &call, &carried, op).await);
+                let answer = answer_of(sent(ctx, thread, &call, OWN + 1 + seq, &carried, op).await);
                 row.answer = Some(answer.clone());
                 CARRIED.put(ctx, &(thread, call, seq), &row);
                 answer
@@ -142,6 +143,7 @@ async fn sent(
     ctx: &Ctx,
     thread: u64,
     call: &str,
+    at: u64,
     carried: &Carried,
     op: &str,
 ) -> Result<Value, Error> {
@@ -153,7 +155,7 @@ async fn sent(
         payload: payload.clone(),
         rollback: false,
     };
-    let output = written(ctx, carried.agent, thread, call, vec![write]).await?;
+    let output = written(ctx, carried.agent, thread, call, at, vec![write]).await?;
     Ok(answered(ctx, &carried.program, &payload, &output))
 }
 

@@ -91,6 +91,29 @@ fn opened() -> (TestAppContext, Entity<Huddle>, StreamSender<ClockTicks>) {
     (cx, view, ticks)
 }
 
+#[test]
+fn the_clock_is_followed_only_while_a_second_shows() {
+    let (mut cx, ticks) = hosted();
+    cx.host().runs(&[speech::PROGRAM]);
+    let view = cx.open::<Huddle>();
+    cx.run_until_parked();
+    assert!(!ticks.subscribed(), "with no call nothing counts seconds");
+    cx.update(&view, |view, _, cx| {
+        view.prepare_entry(crate::entry::Intent::Private, cx)
+    });
+    cx.run_until_parked();
+    assert!(
+        !ticks.subscribed(),
+        "a camera is said to be opening at once, so none counts for it"
+    );
+    cx.update(&view, |view, _, cx| view.enter_room(cx));
+    cx.run_until_parked();
+    assert!(ticks.subscribed(), "the room's clock runs");
+    cx.update(&view, |view, _, cx| view.leave_room(cx));
+    cx.run_until_parked();
+    assert!(!ticks.subscribed(), "the room is left");
+}
+
 /// The one camera piece in the tree: its key, device, mirror and fit.
 fn camera_piece(cx: &TestAppContext) -> Option<(String, Option<String>, bool, ImageObjectFit)> {
     let mut found = None;
@@ -180,9 +203,11 @@ fn disabled(cx: &TestAppContext, id: &str) -> bool {
 /// microphone on its default, and each picker naming its default device.
 #[test]
 fn it_opens_on_the_defaults_mirrored() {
-    let (cx, ..) = opened();
-    let (_, device, mirror, fit) = camera_piece(&cx).expect("a camera piece");
+    let (mut cx, ..) = opened();
+    let (key, device, mirror, fit) = camera_piece(&cx).expect("a camera piece");
     assert_eq!((device, mirror, fit), (None, true, ImageObjectFit::Contain));
+    assert!(cx.has_text("Opening the camera"), "{:?}", cx.texts());
+    cx.simulate_media_state(key, live("Front Camera"));
     let (_, input, output, monitor, commands) = mic_piece(&cx).expect("a microphone piece");
     assert_eq!((input, output, monitor), (None, None, false));
     assert!(commands.is_empty());

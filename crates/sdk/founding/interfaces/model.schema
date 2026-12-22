@@ -671,6 +671,11 @@
               2,
               "Batches",
               "Delivery__Batches"
+            ],
+            [
+              3,
+              "Named",
+              "Delivery__Named"
             ]
           ]
         }
@@ -699,6 +704,21 @@
             "named_fields": [
               [
                 "deliver",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Delivery__Named",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
                 "Vec<u8>"
               ]
             ]
@@ -1405,6 +1425,21 @@
               30,
               "Hear",
               "Op__Hear"
+            ],
+            [
+              31,
+              "Renews",
+              "Op__Renews"
+            ],
+            [
+              32,
+              "Renew",
+              "Op__Renew"
+            ],
+            [
+              33,
+              "Lapsed",
+              "Op__Lapsed"
             ]
           ]
         }
@@ -1592,6 +1627,25 @@
               ],
               [
                 "label",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Lapsed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "Registered"
+              ],
+              [
+                "why",
                 "String"
               ]
             ]
@@ -1800,6 +1854,44 @@
               [
                 "name",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Renew",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "Registered"
+              ],
+              [
+                "at",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Renews",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "Registered"
+              ],
+              [
+                "at",
+                "u64"
               ]
             ]
           }
@@ -3973,6 +4065,10 @@
               [
                 "requirements/",
                 "Capability"
+              ],
+              [
+                "renewal/",
+                "u64"
               ]
             ]
           }

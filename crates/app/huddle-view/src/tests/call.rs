@@ -27,6 +27,8 @@ const BO: u64 = 3;
 const MINTED: &str = "call-18f2c0a1-1";
 const ADAS: &str = "call-ada";
 
+const KNOCK_SECS: u64 = huddle::KNOCK_MS / 1000;
+
 /// The chain as the view reads it, the ops it sent, and the feeds the test
 /// speaks for the host through.
 struct Line {
@@ -331,17 +333,17 @@ impl Line {
         self.cx.run_until_parked();
     }
 
-    /// The chain at `now`: each run-out huddle booked for a block up to it
-    /// run in its block, and a block that ran one reaching the view.
+    /// The chain at `now`: each run-out huddle booked for a moment up to it
+    /// run, and a block that ran one reaching the view.
     fn pass(&mut self, now: u64) {
         self.now.set(now);
-        let height = env(now).height;
+        let due_by = env(now).time;
         let mut ran = false;
         loop {
             self.book();
             let booked = &self.booked;
             let next = (0..booked.len())
-                .filter(|at| booked[*at].0 <= height)
+                .filter(|at| booked[*at].0 <= due_by)
                 .min_by_key(|at| booked[*at].0);
             let Some(next) = next else {
                 break;
@@ -349,7 +351,8 @@ impl Line {
             let (at, payload) = self.booked.remove(next);
             let op: Op = abi::decode(&payload).expect("a run-out");
             let scheduled = Env {
-                height: at,
+                height: at / 1000 + 1,
+                time: at,
                 cause: Cause::Scheduled { entry: 0 },
                 ..env(now)
             }
@@ -367,13 +370,12 @@ impl Line {
 
     fn book(&mut self) {
         for message in self.chain.take_emissions() {
-            let Ok(scheduler_contract::Op::Schedule {
-                height, payload, ..
-            }) = abi::decode(&message.payload)
+            let Ok(scheduler_contract::Op::ScheduleAt { time, payload, .. }) =
+                abi::decode(&message.payload)
             else {
                 panic!("huddle emits only the bookings of its run-outs");
             };
-            self.booked.push((height, payload));
+            self.booked.push((time, payload));
         }
     }
 }
@@ -798,8 +800,8 @@ fn a_second_voice_turns_only_you_into_two() {
     assert!(line.pieces().voices.is_empty());
 }
 
-/// The last one to start speaking takes the main tile (the stage's
-/// first), each holder keeping it two seconds; never you with others there.
+/// The main tile (the stage's first) goes to who speaks and stays theirs
+/// until they stop, then to the last to start; never you with others there.
 #[test]
 fn the_speaker_takes_the_main_tile() {
     let mut line = line(false);
@@ -826,27 +828,24 @@ fn the_speaker_takes_the_main_tile() {
     assert_eq!(line.tiles()[0], "huddle-tile-2");
     line.tell("huddle-voice-3", speaking(true));
     assert_eq!(line.tiles()[0], "huddle-tile-3");
-    // Ada starts while Bo still speaks: Bo holds the tile two seconds,
-    // then the last to start has it, the lower number or not
     line.tell("huddle-voice-2", speaking(true));
-    assert_eq!(line.tiles()[0], "huddle-tile-3", "held");
-    line.second();
-    assert_eq!(line.tiles()[0], "huddle-tile-3", "held");
-    line.second();
-    assert_eq!(line.tiles()[0], "huddle-tile-2", "handed on");
-    // Bo starts again: Ada had it two seconds already
-    line.tell("huddle-voice-3", speaking(false));
-    line.second();
-    line.second();
-    line.tell("huddle-voice-3", speaking(true));
-    assert_eq!(line.tiles()[0], "huddle-tile-3", "the last to start");
-    // quiet, the holder keeps it until someone starts
-    line.tell("huddle-voice-3", speaking(false));
-    line.tell("huddle-voice-2", speaking(false));
     for _ in 0..3 {
         line.second();
     }
-    assert_eq!(line.tiles()[0], "huddle-tile-3", "kept");
+    assert_eq!(line.tiles()[0], "huddle-tile-3", "held while Bo speaks");
+    line.tell("huddle-voice-3", speaking(false));
+    assert_eq!(line.tiles()[0], "huddle-tile-2", "handed on as Bo stops");
+    line.tell("huddle-voice-3", speaking(true));
+    assert_eq!(line.tiles()[0], "huddle-tile-2", "held while Ada speaks");
+    line.tell("huddle-voice-3", speaking(false));
+    line.tell("huddle-voice-2", speaking(false));
+    assert_eq!(
+        line.tiles()[0],
+        "huddle-tile-2",
+        "quiet, the holder keeps it"
+    );
+    line.tell("huddle-voice-3", speaking(true));
+    assert_eq!(line.tiles()[0], "huddle-tile-3", "until someone starts");
 }
 
 /// Seven in the call: six on the stage, you among them, and "+1".
@@ -898,9 +897,9 @@ fn a_call_ended_under_you_says_so() {
     assert!(line.cx.has_text("The call ended."));
 }
 
-/// A track that does not come through says so in the network row.
+/// A person's track says so in the network row until it comes through.
 #[test]
-fn a_slow_track_says_reconnecting() {
+fn a_track_not_through_yet_says_connecting() {
     let mut line = line(false);
     line.block(
         ADA,
@@ -915,23 +914,7 @@ fn a_slow_track_says_reconnecting() {
     line.tell(&key, up());
     let tracks = line.tracks();
     line.arrives(&tracks, ADA);
-    assert!(
-        line.cx.find("huddle-network").is_none(),
-        "{:?}",
-        line.cx.texts()
-    );
-    line.tell(
-        "huddle-voice-2",
-        MediaState {
-            status: MediaStatus::Starting,
-            ..MediaState::default()
-        },
-    );
-    line.second();
-    assert!(line.cx.find("huddle-network").is_none(), "a second is fine");
-    line.second();
-    line.second();
-    assert!(line.cx.has_text("Reconnecting"));
+    assert!(line.cx.has_text("Connecting"), "{:?}", line.cx.texts());
     line.tell("huddle-voice-2", speaking(false));
     assert!(line.cx.find("huddle-network").is_none());
 }
@@ -999,9 +982,6 @@ fn the_tiles_take_the_stage_above_the_network_row_and_the_bar() {
             ..MediaState::default()
         },
     );
-    line.second();
-    line.second();
-    line.second();
     assert!(
         line.cx.find("huddle-network").is_some(),
         "the network row shows"
@@ -1289,11 +1269,10 @@ fn a_start_landing_after_you_left_says_leave() {
     assert!(call.ended.is_some(), "no one is rung into it");
 }
 
-/// Why an op of the call did not go through is the room's line for five
-/// seconds, then the call goes on without it; while a track of yours is
-/// not up, "Reconnecting" is the line instead.
+/// Why your join did not go through is the room's line until you are in;
+/// while a track of yours is not up, "Reconnecting" is the line instead.
 #[test]
-fn a_note_in_the_room_gives_way_to_reconnecting_and_goes() {
+fn a_note_on_your_join_gives_way_to_reconnecting_and_goes_once_you_are_in() {
     let mut line = line(false);
     line.block(
         ADA,
@@ -1312,12 +1291,59 @@ fn a_note_in_the_room_gives_way_to_reconnecting_and_goes() {
     assert!(line.cx.has_text("Reconnecting"));
     assert!(!line.cx.has_text(note), "reconnecting wins");
     line.tell(&key, up());
-    assert!(line.cx.has_text(note), "said again, from now");
-    for _ in 0..5 {
+    assert!(!line.cx.has_text(note), "you are in");
+    assert!(line.cx.find("huddle-leave").is_some(), "still in the room");
+}
+
+fn refused_in_your_call(line: &mut Line) -> &'static str {
+    line.cx.simulate_click("huddle-join");
+    line.cx.run_until_parked();
+    line.cx.simulate_click("huddle-start");
+    line.cx.run_until_parked();
+    line.cx
+        .host()
+        .refuse::<Submit<huddle::Huddle>>("wrong_state", "too many are in it");
+    "The call did not go through: too many are in it"
+}
+
+#[test]
+fn a_refused_invite_is_said_until_closed_or_until_they_are_in() {
+    let mut line = line(false);
+    let note = refused_in_your_call(&mut line);
+    let tracks = line.tracks();
+    let view = line.view.clone();
+    line.cx.update(&view, |view, _, cx| view.invite(BO, cx));
+    line.cx.run_until_parked();
+    for _ in 0..60 {
         line.second();
     }
-    assert!(line.cx.find("huddle-network").is_none(), "gone");
-    assert!(line.cx.find("huddle-leave").is_some(), "still in the room");
+    assert!(line.cx.has_text(note), "{:?}", line.cx.texts());
+    line.cx.simulate_click("huddle-note-close");
+    assert!(!line.cx.has_text(note), "closed");
+    line.cx.update(&view, |view, _, cx| view.invite(BO, cx));
+    line.cx.run_until_parked();
+    line.arrives(&tracks, ADA);
+    assert!(line.cx.has_text(note), "it was not about ada");
+    line.arrives(&tracks, BO);
+    assert!(!line.cx.has_text(note), "bo is in");
+}
+
+#[test]
+fn a_refused_answer_to_a_knock_is_said_until_no_one_knocks() {
+    let mut line = line(false);
+    let note = refused_in_your_call(&mut line);
+    let knock = Op::Knock {
+        call: MINTED.into(),
+    };
+    line.block(BO, knock);
+    line.cx.simulate_click(&format!("huddle-admit-{BO}"));
+    line.cx.run_until_parked();
+    assert!(line.cx.has_text(note), "{:?}", line.cx.texts());
+    let leave = Op::Leave {
+        call: MINTED.into(),
+    };
+    line.block(BO, leave);
+    assert!(!line.cx.has_text(note), "bo went away");
 }
 
 /// The room lists tracks in no set order: Ada's camera up before her
@@ -1443,7 +1469,7 @@ fn turned_away_or_unanswered_the_door_says_so_and_asks_again() {
         ]
     );
     assert!(line.cx.has_text("Waiting for someone to let you in"));
-    line.pass(line.now.get() + huddle::KNOCK_BLOCKS);
+    line.pass(line.now.get() + KNOCK_SECS);
     assert!(
         line.cx.has_text("No one answered."),
         "{:?}",
@@ -1595,7 +1621,7 @@ fn start_a_call_alone_and_answer_the_knocks_at_its_door() {
         },
     );
     assert!(line.cx.has_text("account 5 is asking to join"));
-    line.pass(1_000 + huddle::KNOCK_BLOCKS);
+    line.pass(1_000 + KNOCK_SECS);
     assert!(
         line.cx.find("huddle-knocks").is_none(),
         "{:?}",
@@ -1688,8 +1714,8 @@ fn answering_a_call_from_a_door_withdraws_its_knock() {
     assert!(line.cx.find("huddle-bar").is_some(), "in Bo's call");
 }
 
-/// Copy link puts the call's link on the clipboard and says so for a
-/// while.
+/// Copy link puts the call's link on the clipboard and says so until the
+/// next press.
 #[test]
 fn copy_link_puts_the_calls_link_on_the_clipboard() {
     let mut line = line(false);
@@ -1711,9 +1737,11 @@ fn copy_link_puts_the_calls_link_on_the_clipboard() {
         format!("duck://lab-0a1b2c3d/@ducktape-industries/huddle/call/{MINTED}")
     );
     assert!(line.cx.has_text("Link copied"), "{:?}", line.cx.texts());
-    for _ in 0..5 {
+    for _ in 0..60 {
         line.second();
     }
+    assert!(line.cx.has_text("Link copied"));
+    line.cx.simulate_click("huddle-mic");
     assert!(line.cx.has_text("Copy link"));
 }
 
@@ -2263,9 +2291,7 @@ fn a_speech_pane_the_host_will_not_open_says_why_and_offers_calling_again() {
         .update(&line.view, |view, _, _| view.agent_hosted = Some(true));
     line.cx.simulate_click("huddle-call-agent");
     line.cx.run_until_parked();
-    let note = line
-        .cx
-        .update(&line.view, |view, _, _| view.call_note.clone());
+    let note = line.cx.update(&line.view, |view, _, _| view.note());
     assert_eq!(
         note.as_deref(),
         Some("Couldn't call your agent: no pane opens here")
@@ -2290,9 +2316,7 @@ fn a_lend_the_host_refuses_while_speech_picks_says_why_and_offers_calling_again(
     assert!(line.cx.has_text("Pick an agent in Speech, then Talk"));
     lent.refuse("refused", "room call-18f2c0a1-1 is lent already");
     line.cx.run_until_parked();
-    let note = line
-        .cx
-        .update(&line.view, |view, _, _| view.call_note.clone());
+    let note = line.cx.update(&line.view, |view, _, _| view.note());
     assert_eq!(
         note.as_deref(),
         Some("Couldn't call your agent: room call-18f2c0a1-1 is lent already")
@@ -2353,9 +2377,7 @@ fn calling_an_agent_on_a_host_too_old_for_its_words_asks_for_an_update() {
             .requests::<view::methods::VoiceLendRoom>()
             .is_empty()
     );
-    let note = line
-        .cx
-        .update(&line.view, |view, _, _| view.call_note.clone());
+    let note = line.cx.update(&line.view, |view, _, _| view.note());
     assert_eq!(note.as_deref(), Some(crate::words::AGENT_NEEDS_UPDATE));
 }
 

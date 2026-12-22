@@ -1475,21 +1475,21 @@ fn a_reorder_by_the_owners_group_sends_the_next_call_to_the_new_first() {
 }
 
 #[test]
-fn replacing_the_only_ready_account_fails_the_calls_it_leaves_no_account_for() {
+fn replacing_the_only_account_leaves_its_waiting_calls_to_the_new_one() {
     let chain = chain();
     say(&chain, OWNER_KEY, NODE, "a");
     unmatched(&chain, "a");
     request(&chain, HARNESS, None, Delivery::Whole, None);
     assert_eq!(queued(&chain), [1]);
     add_as(&chain, OWNER_KEY, NODE, "a", BASE).unwrap();
-    assert!(queued(&chain).is_empty());
-    let [failed] = answers(&chain, HARNESS).try_into().unwrap();
-    let why = failed.unwrap_err().message;
-    assert!(why.contains("no ready anthropic account"), "{why}");
+    assert_eq!(queued(&chain), [1]);
+    assert!(answers(&chain, HARNESS).is_empty());
+    took(&chain, NODE, "anthropic", "a", State::Ready).unwrap();
+    assert_eq!(pending(&chain, NODE), [(1, "a".to_owned())]);
 }
 
 #[test]
-fn a_lost_node_that_was_the_last_route_fails_the_queued_calls_with_its_own() {
+fn a_lost_node_that_was_the_last_route_ends_every_call_it_held() {
     let chain = chain();
     say(&chain, OWNER_KEY, NODE, "a");
     ask(&chain, HARNESS, None);
@@ -1501,18 +1501,18 @@ fn a_lost_node_that_was_the_last_route_fails_the_queued_calls_with_its_own() {
 }
 
 #[test]
-fn a_lost_node_named_no_call_still_fails_the_queued_calls_it_was_the_last_route_of() {
+fn a_node_lost_with_the_only_account_leaves_the_queued_calls_waiting_for_another() {
     let chain = chain();
     say(&chain, OWNER_KEY, NODE, "a");
     unmatched(&chain, "a");
     request(&chain, HARNESS, None, Delivery::Whole, None);
     unplaced(&chain, NODE);
-    lost(&chain, NODE).unwrap();
-    let [failed] = answers(&chain, HARNESS).try_into().unwrap();
-    let why = failed.unwrap_err().message;
-    assert!(why.contains("no ready anthropic account"), "{why}");
     let nothing_left = lost(&chain, NODE).unwrap_err();
     assert_eq!(nothing_left.code, code::NOT_FOUND);
+    assert_eq!(queued(&chain), [1]);
+    assert!(answers(&chain, HARNESS).is_empty());
+    say(&chain, OWNER_KEY, OTHER, "b");
+    assert_eq!(pending(&chain, OTHER), [(1, "b".to_owned())]);
 }
 
 #[test]
@@ -1683,6 +1683,9 @@ fn op_variants_only_append() {
             "RequestFor",
             "OpenLanes",
             "Hear",
+            "Renews",
+            "Renew",
+            "Lapsed",
         ]
     );
 }

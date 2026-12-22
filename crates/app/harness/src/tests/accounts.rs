@@ -416,7 +416,8 @@ fn an_account_being_checked_allows_submission_without_counting_as_a_destination(
     let state = || {
         let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
         let ready = crate::turns::ready(&ctx, SERVICE).unwrap();
-        let submits = crate::turns::serves(&ctx, SERVICE).unwrap();
+        let served = crate::turns::served(&ctx, SERVICE).unwrap();
+        let submits = matches!(served, crate::turns::Served::Asked);
         (ready, submits)
     };
     assert_eq!(state(), (0, true));

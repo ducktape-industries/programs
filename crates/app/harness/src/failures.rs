@@ -10,12 +10,13 @@ use crate::turns::append;
 use crate::{Asking, Body, FinalError, ThreadRow};
 
 enum Next {
-    AskingAtTheCeiling,
+    HeldByModel,
+    KeepsAsking,
     Stopped,
 }
 
 pub(crate) fn failed(ctx: &ExecCtx, thread: &ThreadRow, text: String) -> Result<(), Error> {
-    recorded(ctx, thread, text, Next::AskingAtTheCeiling)
+    recorded(ctx, thread, text, Next::KeepsAsking)
 }
 
 pub(crate) fn gave_up(
@@ -45,12 +46,28 @@ fn recorded(ctx: &ExecCtx, thread: &ThreadRow, text: String, next: Next) -> Resu
     put(ctx, thread, text, first, 1, next)
 }
 
+pub(crate) fn held(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    provider: &str,
+    why: &str,
+) -> Result<(), Error> {
+    if FINAL_ERRORS.has(ctx, &(thread.agent, thread.id)) {
+        return Ok(());
+    }
+    let text = format!(
+        "no {provider} account can answer now ({why}): model holds the call, and answers it once one can"
+    );
+    append(ctx, thread, Body::Notice { text: text.clone() })?;
+    recorded(ctx, thread, text, Next::HeldByModel)
+}
+
 pub(crate) fn retrying(
     ctx: &ExecCtx,
     thread: &ThreadRow,
     text: String,
     attempt: u32,
-    ceiling: bool,
+    named: bool,
 ) -> Result<(), Error> {
     if thread.closed {
         return Ok(());
@@ -65,11 +82,11 @@ pub(crate) fn retrying(
         }
     };
     let listed = FINAL_ERRORS.get(ctx, &(thread.agent, thread.id))?.is_some();
-    let shown = ceiling || listed;
+    let shown = named || listed;
     if !shown {
         return Ok(());
     }
-    let next = Next::AskingAtTheCeiling;
+    let next = Next::KeepsAsking;
     put(ctx, thread, text, Some(first), u64::from(attempt), next)
 }
 
@@ -96,8 +113,9 @@ fn put(
     };
     FINAL_ERRORS.put(ctx, &key, &error);
     let then = match next {
-        Next::AskingAtTheCeiling => format!(
-            "harness keeps asking at its retry ceiling, and Retry {{ thread: {} }} asks at once",
+        Next::HeldByModel => "the turn goes on by itself then".to_owned(),
+        Next::KeepsAsking => format!(
+            "harness keeps asking by itself, and Retry {{ thread: {} }} asks at once",
             thread.id
         ),
         Next::Stopped => format!(

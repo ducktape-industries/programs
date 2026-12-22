@@ -16,7 +16,7 @@ fn the_shared_catalog_tool_reads_offers_before_any_workspace_is_running() {
     turn(chain, 3, &calls);
     chain.at(5, 0);
     let [row] = assigned(chain, name).try_into().unwrap();
-    assert_eq!(row.delivery, egress::Delivery::Whole);
+    assert!(row.delivery.whole());
     assert_eq!(head_of(&row).method, http::Method::Post);
     assert_eq!(target(&row), "/");
     assert_eq!(body(chain, &row), json!({}));

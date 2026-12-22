@@ -30,11 +30,11 @@ use ::program::live::Grant;
 pub use huddle_contract::*;
 pub use program::Huddle;
 
-pub const RING_BLOCKS: u64 = 45;
+pub const RING_MS: u64 = 45 * 1000;
 
-pub const KNOCK_BLOCKS: u64 = 60;
+pub const KNOCK_MS: u64 = 60 * 1000;
 
-pub const LET_IN_BLOCKS: u64 = 600;
+pub const LET_IN_MS: u64 = 600 * 1000;
 
 /// The most people a call holds, its caller among them.
 pub const MAX_PEOPLE: usize = 16;

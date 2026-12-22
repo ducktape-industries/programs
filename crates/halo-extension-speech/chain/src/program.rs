@@ -3,8 +3,8 @@ use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx, decoded};
 
 use crate::rules::{
-    self, OPENERS, Opening, RINGS, SESSIONS, answered, bill, close, decline, expire, open, relay,
-    ring, ringing, serve, serving, set_budget, set_openers, set_setup, spending,
+    self, OPENERS, Opening, RINGS, SESSIONS, answered, bill, close, decline, expire, hear, lost,
+    open, relay, ring, ringing, serve, serving, set_budget, set_openers, set_setup, spending,
 };
 use crate::{Config, Op, PROGRAM, Query, Reply};
 
@@ -73,7 +73,7 @@ impl Awaiting for Speech {
                 };
                 open(ctx, opening).await
             }
-            Op::Close { session } => close(&ctx, session),
+            Op::Close { session } => close(&ctx, session).await,
             Op::Ring {
                 ring: id,
                 to,
@@ -90,6 +90,8 @@ impl Awaiting for Speech {
             Op::Relay { node, asked } => relay(ctx, node, asked).await,
             Op::Answer { id, answer } => answered(&ctx, id, answer).await,
             Op::Lapse { id } => halo_queue::expire(&ctx, id),
+            Op::Lost { node, limit } => lost(&ctx, node, limit).await,
+            Op::Hear => hear(&ctx),
             Op::Discuss => {
                 crate::told::discuss(&ctx);
                 Ok(())

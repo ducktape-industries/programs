@@ -7,6 +7,7 @@ pub mod conversation_link;
 pub mod envelope;
 mod examples;
 mod external;
+mod let_go;
 mod meter;
 mod model_change;
 mod network_context;
@@ -35,6 +36,7 @@ pub use conversation_link::{conversation_of, conversation_path};
 pub use envelope::{Closed, Envelope, HeardInput, HeardWhy, Named, Spot, Via};
 pub use external::{EXTERNAL, EXTERNAL_AGENTS};
 pub use identity_contract::{AccountNumber, Standing};
+pub use let_go::Waited;
 pub use meter::{HOURS, MeterRow};
 pub use model_change::CHANGES;
 pub use model_contract::Event;
@@ -162,7 +164,7 @@ pub mod op {
         AdoptTallies { after: Option<Vec<u8>>, limit: u64 } = 31,
         #[tool_op(description = "One-time: put every part an open conversation sealed before harness held sealed parts on lines on its thread's line, and let a closed idle conversation go of its sealed parts, one thread a block from harness's own scheduled run until none is left. Anyone may start it; a start while it runs is refused.", example = examples::hold_sealed)]
         HoldSealed = 33,
-        #[tool_op(description = "Book every model retry no booking holds (the scheduler refused it in a frame at the kernel's nesting cap), each at its block or the next, then book the next Sweep DEFAULT_WAIT (64) blocks on unless one is booked already. Anyone may.", example = examples::sweep)]
+        #[tool_op(description = "Refused: a retry the scheduler refused, as at the kernel's nesting cap, is booked by the next op harness runs.", example = examples::sweep)]
         Sweep = 38,
         #[tool_op(description = "Close a conversation bound to a place, or the current conversation of an agent whose configuration says single_conversation, and open its heir there in one op (a current conversation's heir becomes current): the heir takes over its waits and unanswered messages and starts with a post naming the one it renews, so the place is never left without one. Who may is as for Close; a conversation that is neither, or closed already, is refused and stays as it is. Returns the heir's id.", returns = u64, example = examples::renew)]
         Renew { thread: u64 },
@@ -413,6 +415,8 @@ pub mod op {
             description = "Harness's own scheduled run only: reads the next page of the messages after seen in the channel a message wait waits in and ends the wait at the first it matches, continuing in later blocks until every one is read or the wait is over."
         )]
         LookBack { wait: u64, seen: u64 },
+        #[tool_op(description = "Stop waiting for what one of an agent's calls sent, which a machine that sleeps or is gone may never answer: a stream by its watch, as the call answered it; a tool call still running, by its conversation and id as Calls lists them (a gather ends each of its calls that waits); or a booked run that has started, by its entry. The program that holds it (egress, model, rank or workspace) withdraws it, workspace's machine stops the command it still runs, what that command sent is withdrawn too, and the conversation hears that it broke off. A compute run goes on unheard until compute's Cancel ends it. A call that waits for any other answer is told at once that harness waits no more, and what it sent may still run. Who may is as for Close. Refused as not_found for what waits for nothing.", example = examples::let_go)]
+        LetGo { of: Waited },
     }
 }
 
@@ -2329,7 +2333,7 @@ pub fn awaited(
             }
             wire::harness::awaited(head).or(Some(Awaited::Reply { thread }))
         }
-        Delivery::Whole => wire::awaited_whole(head),
+        Delivery::Whole | Delivery::Named { .. } => wire::awaited_whole(head),
     }
 }
 
@@ -2435,6 +2439,7 @@ fn op_variants_only_append() {
             "FillOpenPlaces",
             "WaitSince",
             "LookBack",
+            "LetGo",
         ]
     );
 }

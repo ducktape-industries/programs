@@ -111,6 +111,10 @@ pub fn stage() -> Op {
     }
 }
 
+pub fn unstage() -> Op {
+    Op::Unstage { repo: repo() }
+}
+
 pub fn squash() -> Op {
     Op::SquashMerge {
         repo: repo(),

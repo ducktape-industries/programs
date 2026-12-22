@@ -1124,11 +1124,14 @@ pub mod tables {
     use store::{Map, Set};
 
     use crate::{
-        Account, AccountMlsKey, AccountNumber, Home, Ownership, RecoveryKey, RecoverySeal, Status,
+        Account, AccountMlsKey, AccountNumber, Device, Home, Ownership, RecoveryKey, RecoverySeal,
+        Status,
     };
 
     pub const ACCOUNTS: Map<AccountNumber, Account> = Map::new("a/");
     pub const ANSWERS: Map<AccountNumber, Ownership> = Map::new("answers/");
+    pub const OF_KEY: Map<Vec<u8>, AccountNumber> = Map::new("k/");
+    pub const DEVICES: Map<Vec<u8>, Device> = Map::new("device/");
     pub const HOMES: Map<AccountNumber, Home> = Map::new("home/");
     pub const DEPARTED: Map<AccountNumber, u64> = Map::new("departed/");
     pub const DEVICE_GROUP_GENERATIONS: Map<(ProgramId, AccountNumber), u64> =

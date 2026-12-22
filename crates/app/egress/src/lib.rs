@@ -1,6 +1,6 @@
 //! The `egress` program, bound to the egress role (`egress_contract`): a program's call to a
 //! registered service or the public internet, answered whole or as `text/event-stream` events by
-//! the elected node, or expired by its own scheduled run. Its first queries are the role's.
+//! the elected node, or ended by its caller, its node's leaving or the wait its caller named. Its first queries are the role's.
 mod program;
 mod rules;
 #[cfg(test)]
@@ -18,6 +18,9 @@ pub mod tables {
 
 pub const EXPIRED: &str = halo_queue::EXPIRED;
 pub const STREAM_CUT: &str = halo_queue::CUT;
+pub const NODE_LOST: &str = halo_queue::NODE_LOST;
+pub const REJOINED: &str = halo_queue::REJOINED;
+pub const WITHDRAWN: &str = halo_queue::WITHDRAWN;
 
 fn served_by(servers: &Servers) -> String {
     match servers {
@@ -62,7 +65,7 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![
                 field("note", Value::count(note.len() as u64)),
                 field("delivery", Value::text(delivered(delivery))),
-                field("wait", Value::count(wait.unwrap_or(DEFAULT_WAIT))),
+                field("wait", waited(*wait)),
             ],
         ),
         Op::Request {
@@ -74,7 +77,7 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![
                 field("network", Value::Hash(link.to_vec())),
                 field("delivery", Value::text(delivered(delivery))),
-                field("wait", Value::count(wait.unwrap_or(DEFAULT_WAIT))),
+                field("wait", waited(*wait)),
             ],
         ),
         Op::Request {
@@ -93,7 +96,7 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("target", Value::text(&head.target)),
                 field("body", Value::count(body.len() as u64)),
                 field("delivery", Value::text(delivered(delivery))),
-                field("wait", Value::count(wait.unwrap_or(DEFAULT_WAIT))),
+                field("wait", waited(*wait)),
             ],
         ),
         Op::Answer { id, answer } => {
@@ -131,6 +134,25 @@ pub fn describe(op: &Op) -> describe::Description {
         }
         Op::Expire { id } => (format!("Expire request {id}"), Vec::new()),
         Op::RequestInjecting { .. } => ("A retired request with secrets".to_owned(), Vec::new()),
+        Op::Rejoin { delivery } => (
+            "Wait again on a request".to_owned(),
+            vec![field("delivery", Value::text(delivered(delivery)))],
+        ),
+        Op::Withdraw { delivery } => (
+            "Withdraw a request".to_owned(),
+            vec![field("delivery", Value::text(delivered(delivery)))],
+        ),
+        Op::Lost { node, limit } => (
+            "End the requests a node left".to_owned(),
+            vec![
+                field("node", Value::Hash(node.clone())),
+                field("limit", Value::count(*limit)),
+            ],
+        ),
+        Op::Hear => (
+            "Hear from halo each node that stops running egress".to_owned(),
+            Vec::new(),
+        ),
         Op::Unregister { service } => (format!("Unregister service {service}"), Vec::new()),
         Op::Migrate {
             height,
@@ -153,9 +175,16 @@ pub fn describe(op: &Op) -> describe::Description {
     describe::Description { title, fields }
 }
 
+fn waited(wait: Option<u64>) -> describe::Value {
+    match wait {
+        Some(wait) => describe::Value::count(wait),
+        None => describe::Value::text("until it ends"),
+    }
+}
+
 fn delivered(delivery: &Delivery) -> &'static str {
     match delivery {
-        Delivery::Whole => "whole",
+        Delivery::Whole | Delivery::Named { .. } => "whole",
         Delivery::Events { .. } => "events",
         Delivery::Batches { .. } => "event batches",
     }

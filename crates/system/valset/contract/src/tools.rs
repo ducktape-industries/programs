@@ -63,6 +63,11 @@ impl Described for Ops {
                     speaks: vec!["stated".into()],
                 },
             ),
+            told(
+                "WithdrawInvite",
+                "The validator that signed an invite takes it back by its nonce, before anyone redeems it: whoever holds the invite can no longer enroll with it. Refused once it was redeemed or withdrawn.",
+                Op::WithdrawInvite { nonce: [7; 16] },
+            ),
         ]
     }
 }

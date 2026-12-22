@@ -241,6 +241,11 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         Op::OpenExternal { agent, .. } if sent_by_agent(ctx, *agent) => Vec::new(),
         Op::OpenExternal { agent, .. } => conversation_needs(ctx, *agent)?,
         Op::DrainOwed { agent, .. } => conversation_needs(ctx, *agent)?,
+        Op::LetGo { of } => match crate::let_go::waits_in(ctx, of)? {
+            Some((_, Some(thread))) => thread_needs(ctx, thread, false)?,
+            Some((agent, None)) if !sent_by_agent(ctx, agent) => conversation_needs(ctx, agent)?,
+            _ => Vec::new(),
+        },
         Op::NewThread { agent } | Op::ForkThread { agent } if sent_by_agent(ctx, *agent) => {
             Vec::new()
         }

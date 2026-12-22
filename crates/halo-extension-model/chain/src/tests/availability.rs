@@ -840,18 +840,18 @@ fn a_call_asked_while_a_login_is_being_matched_waits_for_the_account_its_node_ma
 }
 
 #[test]
-fn the_failed_match_that_leaves_no_account_fails_the_calls_that_waited_for_it() {
+fn a_failed_match_leaves_its_calls_waiting_and_the_login_made_again_takes_them() {
     let chain = chain();
     say(&chain, OWNER_KEY, NODE, "a");
     unmatched(&chain, "a");
     request(&chain, HARNESS, None, Delivery::Whole, None);
     let failed = State::Failed("could not match the former login; sign in again".into());
     took(&chain, NODE, "anthropic", "a", failed).unwrap();
-    assert!(queued(&chain).is_empty());
-    let [ended] = answers(&chain, HARNESS).try_into().unwrap();
-    let why = ended.unwrap_err().message;
-    assert!(why.contains("no ready anthropic account"), "{why}");
-    assert!(assignment(&chain, 1).is_none());
+    assert_eq!(queued(&chain), [1], "its owner can sign in again");
+    assert!(answers(&chain, HARNESS).is_empty());
+    chain.at(1_000, 0);
+    say(&chain, OWNER_KEY, NODE, "a");
+    assert_eq!(pending(&chain, NODE), [(1, "a".to_owned())]);
 }
 
 #[test]
@@ -994,4 +994,83 @@ fn an_item_no_wire_knows_reaches_the_stored_record_under_its_own_name() {
     let mut names: Vec<String> = periods.map(|period| period.window.name).collect();
     names.sort();
     assert_eq!(names, ["extra_usage", "seven_day", "seven_day_fable"]);
+}
+
+fn registration(chain: &MockChain) -> Registered {
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let key = ("anthropic".to_owned(), "login".to_owned());
+    registered(&key, number(&ctx, &key).unwrap())
+}
+
+fn checking(chain: &MockChain) -> bool {
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    !CHECKS.all(&ctx).unwrap().is_empty()
+}
+
+fn answer_the_check(chain: &MockChain) {
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let (_, check) = CHECKS.all(&ctx).unwrap().pop().unwrap();
+    let measured = Measurement {
+        account: check.account,
+        since: check.since,
+        reading: Reading::Windows(vec![window("five_hour", 11, 50)]),
+        at: chain.env(PROGRAM).time,
+    };
+    node_says(chain, NODE, &Op::Measured(vec![measured])).unwrap();
+}
+
+#[test]
+fn a_login_is_checked_past_the_moment_its_node_said_and_not_after_so_many_blocks() {
+    let chain = chain();
+    login(&chain);
+    report(&chain, NODE, "login", vec![window("five_hour", 10, 50)]);
+    let renews = Op::Renews {
+        account: registration(&chain),
+        at: 500_000,
+    };
+    let by_another = node_says(&chain, OTHER, &renews).unwrap_err();
+    assert_eq!(by_another.code, code::UNAUTHORIZED);
+    node_says(&chain, NODE, &renews).unwrap();
+    chain.at(1_000, 499_999);
+    chain.at(1_001, 499_999);
+    assert!(!checking(&chain), "blocks alone renew nothing");
+    chain.at(1_002, 500_000);
+    chain.at(1_003, 500_000);
+    assert!(checking(&chain), "its node is asked to check it");
+}
+
+#[test]
+fn a_renewal_due_while_a_check_runs_is_followed_by_a_check_begun_after_it() {
+    let chain = chain();
+    login(&chain);
+    report(&chain, NODE, "login", vec![window("five_hour", 10, 50)]);
+    let renews = Op::Renews {
+        account: registration(&chain),
+        at: 500_000,
+    };
+    node_says(&chain, NODE, &renews).unwrap();
+    node_says(&chain, NODE, &Op::AskUsage).unwrap();
+    chain.at(1_000, 500_000);
+    chain.at(1_001, 500_000);
+    answer_the_check(&chain);
+    assert!(
+        checking(&chain),
+        "the check begun before the moment is followed by another"
+    );
+    answer_the_check(&chain);
+    assert!(!checking(&chain));
+}
+
+#[test]
+fn a_login_its_provider_will_not_renew_lapses_at_once_and_says_why() {
+    let chain = chain();
+    login(&chain);
+    let why = "the token URL answered 400: invalid_grant";
+    let lapsed = Op::Lapsed {
+        account: registration(&chain),
+        why: why.into(),
+    };
+    node_says(&chain, NODE, &lapsed).unwrap();
+    let [account] = held(&chain).try_into().unwrap();
+    assert_eq!(account.state, State::Lapsed(why.into()));
 }

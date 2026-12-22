@@ -15,12 +15,13 @@ use serde_json::{Map as Object, Value, json};
 
 use crate::{
     AGENT, Asked, CLIENT_EVENTS, Config, Created, Endpoint, FIRST_SETUP, Listed, Op, PROGRAM,
-    PageRequest, PageResponse, RECIPIENT, RESPONSE_EVENTS, RING_BLOCKS, Ring, RingAnswer, SEALED,
+    PageRequest, PageResponse, RECIPIENT, RESPONSE_EVENTS, RING_MS, Ring, RingAnswer, SEALED,
     SERVER_EVENTS, Served, Session, Spending, Standing, seconds,
 };
 use store::Map;
 
 pub(crate) const BILLED: Map<String, u64> = Map::new("billed/");
+pub(crate) const ASKED: Map<String, u64> = Map::new("asked/");
 
 pub(crate) fn init(ctx: &ExecCtx, config: Config) -> Result<(), Error> {
     let brings_a_setup = !config.setup.is_empty();
@@ -180,7 +181,9 @@ pub(crate) async fn open(ctx: Ctx, opening: Opening) -> Result<(), Error> {
         standing: Standing::Connecting,
     };
     SESSIONS.put(&ctx, &session, &connecting);
-    let standing = match relayed(&ctx, node, asked).await {
+    let created = relayed(&ctx, node, asked).await;
+    ASKED.remove(&ctx, &session);
+    let standing = match created {
         Ok(created) => Standing::Answered {
             live: created.live,
             sealed: created.sealed,
@@ -221,15 +224,33 @@ pub(crate) async fn relay(ctx: Ctx, node: Vec<u8>, asked: Asked) -> Result<(), E
             "a session's ask is handed to its node by this program's own Open alone",
         ));
     }
+    let session = asked.id.clone();
     let queued = halo_queue::Asked {
         ask: abi::encode(&asked),
         node,
         delivery: Delivery::Whole,
         wait: None,
     };
-    halo_queue::request(&ctx, queued, |id| Op::Lapse { id })
-        .await
-        .map(drop)
+    let id = halo_queue::request(&ctx, queued, |id| Op::Lapse { id }).await?;
+    ASKED.put(&ctx, &session, &id);
+    Ok(())
+}
+
+pub(crate) async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
+    let (ids, left) = halo_queue::left_by(ctx, &node, limit)?;
+    for id in ids {
+        halo_queue::lose_left(ctx, &node, id).await?;
+    }
+    ctx.set_return_data(abi::encode(&left));
+    halo_queue::lost_on(ctx, left, &Op::Lost { node, limit }).await
+}
+
+pub(crate) fn hear(ctx: &ExecCtx) -> Result<(), Error> {
+    let lost = Op::Lost {
+        node: Vec::new(),
+        limit: 0,
+    };
+    halo_queue::hear_lost(ctx, &lost)
 }
 
 pub(crate) async fn answered(ctx: &Ctx, id: u64, answer: halo_queue::Answer) -> Result<(), Error> {
@@ -287,7 +308,7 @@ fn ended(ctx: &Ctx, id: String, mut ring: Ring, answer: RingAnswer) -> Result<()
     crate::told::ended(ctx, &id)
 }
 
-pub(crate) fn close(ctx: &Ctx, session: String) -> Result<(), Error> {
+pub(crate) async fn close(ctx: &Ctx, session: String) -> Result<(), Error> {
     let by = ctx.sender_account()?;
     let mut row = SESSIONS
         .get(ctx, &session)?
@@ -301,7 +322,11 @@ pub(crate) fn close(ctx: &Ctx, session: String) -> Result<(), Error> {
     }
     row.standing = Standing::Closed { at: now(ctx) };
     SESSIONS.put(ctx, &session, &row);
-    Ok(())
+    let Some(id) = ASKED.get(ctx, &session)? else {
+        return Ok(());
+    };
+    let why = format!("account {by} closed session {session} before it opened");
+    halo_queue::cut(ctx, id, why).await
 }
 
 pub(crate) async fn ring(
@@ -331,7 +356,8 @@ pub(crate) async fn ring(
     RUNG.insert(&ctx, &(to, at, id.clone()));
     crate::told::rings(&ctx, &id, by, to)?;
     let own = ctx.env().program.clone();
-    ctx.schedule(at + RING_BLOCKS, own, &Op::Expire { ring: id })
+    let until = ctx.env().time.saturating_add(RING_MS);
+    ctx.schedule_at(until, own, &Op::Expire { ring: id })
         .await?;
     Ok(())
 }

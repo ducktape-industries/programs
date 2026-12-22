@@ -1,6 +1,6 @@
 //! A conversation's unanswered asks in a row: each input that ends with no answer counts one, as
-//! does each busy retry from its backoff's ceiling on, kept with its notice's frame and the block
-//! the run began; the next answered turn or a close clears them. `FinalErrors` reads them by agent.
+//! does each retry past the allowance or at a time the provider named, kept with its notice's frame
+//! and the block the run began; the next answered turn or a close clears them. `FinalErrors` reads them by agent.
 use super::*;
 
 fn refused_for_good() -> Vec<u8> {

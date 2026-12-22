@@ -16,14 +16,14 @@ pub struct Found {
 }
 
 /// How the node answered a write's frame.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Written {
     /// Predicted applied, or unanswered: a block may carry it up to `until`.
     Pending { until: u64 },
     /// Predicted refused.
     Refused,
-    /// Never pooled: nothing of it lands.
-    Failed,
+    /// Never pooled, and why: nothing of it lands.
+    Unsent(String),
 }
 
 /// A read of the room's file that gave no document.
@@ -54,6 +54,9 @@ pub enum Input {
     FilesChanged,
     /// The chain reached a height.
     Head { height: u64 },
+    /// The session changed, its node is reached again, or the person asked: what was not sent or
+    /// not read is tried again.
+    Again,
 }
 
 /// What the room asks of the view.
@@ -96,8 +99,17 @@ struct Push {
     diff: DocumentDiff,
 }
 
-/// Where a write's frame is.
+/// What keeps a room from its file, in the host's words.
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Kept<'r> {
+    /// The page's changes are not saved.
+    Unsaved(&'r str),
+    /// The file is not read.
+    Unread(&'r str),
+}
+
+/// Where a write's frame is.
+#[derive(Clone, Debug, PartialEq)]
 enum Flight {
     /// Not answered yet.
     Sent,
@@ -107,8 +119,8 @@ enum Flight {
     Lapsed,
     /// Refused.
     Refused,
-    /// Never pooled.
-    Failed,
+    /// Never pooled, and why.
+    Unsent(String),
 }
 
 /// The push being written, and whether files moved since it was.
@@ -141,13 +153,22 @@ pub struct Room {
     writing: Option<Writing>,
     reading: Reading,
     writes: u64,
-    unread: bool,
+    unread: Option<String>,
 }
 
 impl Room {
     pub fn is_quiet(&self) -> bool {
         let saving = self.writing.is_some() || !self.queued.is_empty();
         self.sockets.is_empty() && !saving
+    }
+
+    pub fn kept(&self) -> Option<Kept<'_>> {
+        let flight = self.writing.as_ref().map(|writing| &writing.flight);
+        match (flight, &self.unread) {
+            (Some(Flight::Unsent(why)), _) => Some(Kept::Unsaved(why)),
+            (_, Some(why)) => Some(Kept::Unread(why)),
+            _ => None,
+        }
     }
 
     pub fn step(&mut self, input: Input) -> Vec<Command> {
@@ -170,6 +191,7 @@ impl Room {
             Input::Read(read) => {
                 let owed = self.reading == Reading::Owed;
                 self.reading = Reading::Idle;
+                self.unread = None;
                 match read {
                     Ok(found) => self.found(found, &mut commands),
                     Err(unread) => self.unreadable(unread, &mut commands),
@@ -181,6 +203,7 @@ impl Room {
             Input::Written { write, written } => self.written(write, written, &mut commands),
             Input::FilesChanged => self.read(&mut commands),
             Input::Head { height } => self.headed(height, &mut commands),
+            Input::Again => self.again(&mut commands),
         }
         commands
     }
@@ -296,8 +319,8 @@ impl Room {
 
     fn unreadable(&mut self, unread: Unread, commands: &mut Vec<Command>) {
         let why = match unread {
-            Unread::Failed(_) => {
-                self.unread = true;
+            Unread::Failed(why) => {
+                self.unread = Some(why);
                 return;
             }
             Unread::NoDocument(why) => why,
@@ -321,13 +344,13 @@ impl Room {
             return;
         };
         let held = known.document.holds(&writing.push.diff);
-        let flight = writing.flight;
+        let flight = writing.flight.clone();
         let overtaken = writing.overtaken;
         if held {
             return self.answer(Verdict::Commit, commands);
         }
         match (flight, overtaken) {
-            (Flight::Sent | Flight::Failed, _) | (Flight::Pending { .. }, false) => {}
+            (Flight::Sent | Flight::Unsent(_), _) | (Flight::Pending { .. }, false) => {}
             (Flight::Refused, false) => self.answer(Verdict::Discard, commands),
             (Flight::Pending { .. } | Flight::Refused, true) | (Flight::Lapsed, _) => {
                 self.rewrite(commands)
@@ -408,25 +431,31 @@ impl Room {
         writing.flight = match written {
             Written::Pending { until } => Flight::Pending { until },
             Written::Refused => Flight::Refused,
-            Written::Failed => Flight::Failed,
+            Written::Unsent(why) => {
+                writing.flight = Flight::Unsent(why);
+                return;
+            }
         };
         self.read(commands);
     }
 
     fn headed(&mut self, height: u64, commands: &mut Vec<Command>) {
-        if std::mem::take(&mut self.unread) {
-            self.read(commands);
-        }
         let Some(writing) = self.writing.as_mut() else {
             return;
         };
-        let lapsed = match writing.flight {
-            Flight::Pending { until } => height > until,
-            Flight::Failed => true,
-            Flight::Sent | Flight::Lapsed | Flight::Refused => false,
-        };
+        let lapsed = matches!(writing.flight, Flight::Pending { until } if height > until);
         if lapsed {
             writing.flight = Flight::Lapsed;
+            self.read(commands);
+        }
+    }
+
+    fn again(&mut self, commands: &mut Vec<Command>) {
+        let unsent = (self.writing.as_mut())
+            .filter(|writing| matches!(writing.flight, Flight::Unsent(_)))
+            .map(|writing| writing.flight = Flight::Lapsed);
+        let owed = unsent.or(self.unread.as_ref().map(drop));
+        if owed.is_some() {
             self.read(commands);
         }
     }

@@ -1,4 +1,4 @@
-//! The scheduler program's interface: a run booked for a later height, its entry and receipt.
+//! The scheduler program's interface: a run booked for a later height or block time, its entry and receipt.
 pub mod tools;
 
 use abi::ProgramId;
@@ -48,13 +48,25 @@ pub enum Op {
     Index {
         limit: u64,
     },
+    ScheduleAt {
+        time: u64,
+        target: ::program::ProgramId,
+        payload: Vec<u8>,
+    },
 }
 
-/// Booking an op for a later height through the scheduler role, from an awaiting program.
+/// Booking an op for a later height or block time through the scheduler role, from an awaiting program.
 pub trait Schedule {
     fn schedule<O: BorshSerialize>(
         &self,
         height: u64,
+        target: impl Into<ProgramId>,
+        op: &O,
+    ) -> impl Future<Output = Result<EntryId, program::Error>>;
+
+    fn schedule_at<O: BorshSerialize>(
+        &self,
+        time: u64,
         target: impl Into<ProgramId>,
         op: &O,
     ) -> impl Future<Output = Result<EntryId, program::Error>>;
@@ -71,6 +83,23 @@ impl Schedule for program::Ctx {
     ) -> impl Future<Output = Result<EntryId, program::Error>> {
         let schedule = Op::Schedule {
             height,
+            target: target.into(),
+            payload: abi::encode(op),
+        };
+        async move {
+            let scheduler = self.env().role(abi::role::SCHEDULER)?.clone();
+            self.call(scheduler, &schedule).await
+        }
+    }
+
+    fn schedule_at<O: BorshSerialize>(
+        &self,
+        time: u64,
+        target: impl Into<ProgramId>,
+        op: &O,
+    ) -> impl Future<Output = Result<EntryId, program::Error>> {
+        let schedule = Op::ScheduleAt {
+            time,
             target: target.into(),
             payload: abi::encode(op),
         };
@@ -124,7 +153,7 @@ mod tests {
 fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
-        ["Schedule", "Cancel", "-", "Migrate", "Index"]
+        ["Schedule", "Cancel", "-", "Migrate", "Index", "ScheduleAt"]
     );
 }
 

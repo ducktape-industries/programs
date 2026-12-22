@@ -11,8 +11,6 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use identity_contract::AccountNumber;
 pub use store::{PageRequest, PageResponse};
 
-pub const DEFAULT_WAIT: u64 = 64;
-
 pub const CATALOG_BASE: &str = "catalog:";
 pub const HTTP: &str = "http";
 pub const RELAY: &str = "relay";
@@ -68,8 +66,22 @@ pub enum Answer {
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Delivery {
     Whole,
-    Events { deliver: Vec<u8> },
-    Batches { deliver: Vec<u8> },
+    Events {
+        deliver: Vec<u8>,
+    },
+    Batches {
+        deliver: Vec<u8>,
+    },
+    /// Answered whole, under a name its requester withdraws it by.
+    Named {
+        name: Vec<u8>,
+    },
+}
+
+impl Delivery {
+    pub fn whole(&self) -> bool {
+        matches!(self, Delivery::Whole | Delivery::Named { .. })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -186,6 +198,17 @@ pub enum Op {
         wait: Option<u64>,
         inject: Vec<Inject>,
     },
+    Rejoin {
+        delivery: Delivery,
+    },
+    Withdraw {
+        delivery: Delivery,
+    },
+    Lost {
+        node: Vec<u8>,
+        limit: u64,
+    },
+    Hear,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -214,7 +237,7 @@ pub enum Query {
     #[tool_query(description = "The open requests elected to a node, by its key, a page at a time in the order they were made.", example = crate::tools::assigned)]
     Assigned { key: Vec<u8>, page: PageRequest },
     #[ask(Reply::Request(Option<RequestRow>))]
-    #[tool_query(description = "One open request, or null once it is answered or expired.", example = crate::tools::request)]
+    #[tool_query(description = "One open request, or null once it is over. expiry names the scheduled run that would end it, or the largest number when its caller named no wait.", example = crate::tools::request)]
     Request { id: u64 } = 2,
     #[ask(Reply::Service(Option<RegisteredService>))]
     #[reads(state::SERVICES)]
@@ -303,7 +326,11 @@ fn op_variants_follow_the_roles_order() {
             "Migrate",
             "Endpoint",
             "Servers",
-            "RequestInjecting"
+            "RequestInjecting",
+            "Rejoin",
+            "Withdraw",
+            "Lost",
+            "Hear"
         ]
     );
 }

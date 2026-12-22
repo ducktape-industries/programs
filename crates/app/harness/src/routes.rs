@@ -8,7 +8,7 @@ use store::{PageRequest, PageResponse};
 use crate::providers::Reach;
 use crate::resume::header;
 use crate::state::{ANSWERED, PICKS, PREFERRED, Pick, ROUTES};
-use crate::turns::serves;
+use crate::turns::{Served, served};
 use crate::{Answerer, Route, Routed, ThreadRow};
 
 const ORGANIZATION: &str = "anthropic-organization-id";
@@ -54,13 +54,16 @@ pub(crate) fn answerers(
 
 pub(crate) enum Picked {
     Chosen(Pick),
+    Held(Pick, String),
     Unserved(String),
 }
 
 pub(crate) fn pick(ctx: &ExecCtx, thread: &ThreadRow, reach: &Reach) -> Result<Picked, Error> {
-    if !serves(ctx, &reach.provider)? {
-        return Ok(Picked::Unserved(reach.provider.clone()));
-    }
+    let held = match served(ctx, &reach.provider)? {
+        Served::Asked => None,
+        Served::Held(why) => Some(why),
+        Served::Unserved => return Ok(Picked::Unserved(reach.provider.clone())),
+    };
     let preferred = PREFERRED.get(ctx, &thread.id)?;
     let on_this = preferred.filter(|(provider, _)| *provider == reach.provider);
     let pick = Pick {
@@ -71,7 +74,10 @@ pub(crate) fn pick(ctx: &ExecCtx, thread: &ThreadRow, reach: &Reach) -> Result<P
         organization: None,
     };
     PICKS.put(ctx, &thread.id, &pick);
-    Ok(Picked::Chosen(pick))
+    Ok(match held {
+        Some(why) => Picked::Held(pick, why),
+        None => Picked::Chosen(pick),
+    })
 }
 
 pub(crate) fn heard(ctx: &ExecCtx, thread: u64, response: &http::Response) {

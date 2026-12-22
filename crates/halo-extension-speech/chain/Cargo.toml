@@ -28,6 +28,7 @@ access = { path = "../../system/access" }
 # seated at the notifications role in tests: a ring read back as the notice it is
 attribution = { path = "../../app/attribution" }
 awaits = { path = "../../system/awaits" }
+halo = { path = "../../system/halo" }
 identity = { path = "../../system/identity" }
 scheduler = { path = "../../system/scheduler" }
 valset = { path = "../../system/valset" }

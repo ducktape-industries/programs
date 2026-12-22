@@ -1,17 +1,45 @@
 //! Rows kept only until they go: RetireRoutes lets the routes, pool switches, preferred and
 //! passed-over services and the budget's paces and login facts go, RetireUnanswered the old notice
-//! queue, a bounded page a call; the finished take-over's marker stays, read by nothing.
-use ::program::{Error, ExecCtx, not_found};
+//! queue, a bounded page a call; a watch its opening code kept a body for sends it, once.
+use ::program::{Error, ExecCtx, HashKind, not_found};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use egress_contract as egress;
 use identity_contract::AccountNumber;
 use store::{Item, Kind, Map, Owned, PageRequest, Set};
 
-use crate::Wire;
+use crate::state::{Streamed, Watching};
+use crate::{PART, Wire, tools};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct RouteService {
     pub service: String,
     pub wire: Wire,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Heartbeat {
+    pub height: u64,
+    pub time: u64,
+    pub body: Option<String>,
+}
+
+pub const HEARTBEATS: Map<u64, Heartbeat> = Map::new("watch-heartbeat/");
+
+pub(crate) fn with_kept_body(
+    ctx: &ExecCtx,
+    watch: u64,
+    mut row: Watching,
+) -> Result<Watching, Error> {
+    let kept = HEARTBEATS.get(ctx, &watch)?;
+    HEARTBEATS.remove(ctx, &watch);
+    let text = kept.and_then(|kept| kept.body);
+    let held = tools::held_for(row.thread, &row.call);
+    if let (Some(text), Streamed::Egress(egress::Request::Http { body, .. })) =
+        (text, &mut row.request)
+    {
+        *body = vec![ctx.blob_put_on(HashKind::Sha256, PART, text.into_bytes(), held)?];
+    }
+    Ok(row)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

@@ -121,8 +121,7 @@ produced at `$NEEDS/<job>/<path>` as blob inputs of its one run (every runner ex
 would leave that folder errs the check), reports and lets the run go; before it counts
 the runs it holds, it stops those of checks that ended (a superseded one among them); a
 run no machine started (a 5xx, or egress not carrying the request) leaves the check
-queued, never errored, tried again when one of its runs ends or at a `Sweep`, and while
-such a check waits it books itself a `Sweep` a whole egress wait (`DEFAULT_WAIT`) out; a
+queued, never errored, tried again when one of its runs ends or at a `Sweep`; a
 4xx still errs the check at once; `Waiting` lists only the checks still queued, so one that
 ended elsewhere is not counted before its retry drops it; waiting checks take free room
 oldest first.

@@ -449,7 +449,12 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
         Op::ReviewSubmit { repo, n, review } => {
             submit_review(ctx, actor, &repo, n, review).map(Some)
         }
-        Op::Stage { repo, pack } => stage(ctx, &repo, pack).map(|()| None),
+        Op::Stage { repo, pack } => stage(ctx, actor, &repo, pack).map(|()| None),
+        Op::Unstage { repo } => {
+            let more = crate::collect::given_up(ctx, actor, repo)?;
+            ctx.set_return_data(abi::encode(&more));
+            Ok(None)
+        }
         Op::SquashMerge {
             repo,
             into,

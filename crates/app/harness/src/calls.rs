@@ -5,12 +5,12 @@ use ::program::{
     BlobId, Cause, Ctx, Error, ExecCtx, HashKind, QueryCtx, Ticket, unauthorized, wrong_state,
 };
 use abi::role::reads;
-use egress_contract as egress;
-use programs_contract::renames::{ReadRenames as _, Renames};
+use programs_contract::renames::ReadRenames as _;
 use scheduler_contract::Schedule as _;
 use serde_json::Value;
 
 use crate::agents::{running, thread};
+use crate::let_go::{self, Holder, OWN, Waiter};
 use crate::state::{AWAITED, CALL_POSITIONS, CALLS, LIVE, Live, SHOWN, THREADS, WITH_OPEN_CALLS};
 use crate::tools::{self, Resolved, Run, Seat, Show, Undo, Write};
 use crate::turns::{append, converse, say_with};
@@ -184,14 +184,16 @@ pub(crate) async fn written(
     agent: u64,
     thread: u64,
     call: &str,
+    at: u64,
     writes: Vec<Write>,
 ) -> Result<Vec<u8>, Error> {
+    let waiter = Waiter::call(thread, call, at);
     let mut output = Vec::new();
     for write in writes {
         relayable(ctx, &write.target, &write.payload, write.rollback)?;
         let request = crate::usage::egress::request(ctx, &write.target, &write.payload);
         let started = ctx.env().time;
-        let answer = sent_for(ctx, agent, write.target, write.payload).await;
+        let answer = sent_for(ctx, agent, &waiter, write.target, write.payload).await;
         if let Some(request) = request {
             crate::usage::egress::called(ctx, thread, call, &request, started, &answer)?;
         }
@@ -203,54 +205,21 @@ pub(crate) async fn written(
 pub(crate) async fn sent_for(
     ctx: &Ctx,
     agent: u64,
+    waiter: &Waiter,
     target: String,
     payload: Vec<u8>,
 ) -> Result<Vec<u8>, Error> {
-    match awaits_its_answer(ctx, &target, &payload)? {
-        true => ctx.call_raw_as(agent, target, payload).await,
-        false => ctx.carry_raw_as(agent, target, payload).await,
-    }
-}
-
-fn awaits_its_answer(ctx: &QueryCtx, target: &str, payload: &[u8]) -> Result<bool, Error> {
     let env = ctx.env();
     let renames = ctx.renames(env.height)?;
     let egress = env.roles.get(abi::role::EGRESS);
-    Ok(answered_whole(&renames, egress, target, payload))
-}
-
-pub(crate) fn answered_whole(
-    renames: &Renames,
-    egress: Option<&String>,
-    target: &str,
-    payload: &[u8],
-) -> bool {
-    let named = |program: &str| renames.id(&program.to_owned());
-    let target = named(target);
-    let egress_bound = egress.is_some_and(|program| named(program) == target);
-    if target == named(rank::PROGRAM) {
-        return matches!(abi::decode::<rank::Op>(payload), Ok(rank::Op::Rank { .. }));
-    }
-    if target == named(workspace::PROGRAM) {
-        return matches!(
-            abi::decode::<workspace::Op>(payload),
-            Ok(workspace::Op::Route {
-                delivery: workspace::Delivery::Whole,
-                ..
-            } | workspace::Op::RouteCarrying {
-                delivery: workspace::Delivery::Whole,
-                ..
-            })
-        );
-    }
-    let whole = matches!(
-        abi::decode::<egress::Op>(payload),
-        Ok(egress::Op::Request {
-            delivery: egress::Delivery::Whole,
-            ..
-        })
-    );
-    egress_bound && whole
+    let named = let_go::named(&renames, egress, &target, &payload, waiter.name());
+    let Some((holder, payload)) = named else {
+        return ctx.carry_raw_as(agent, target, payload).await;
+    };
+    waiter.asks(ctx, holder);
+    let answer = ctx.call_raw_as(agent, target, payload).await;
+    waiter.asks_no_more(ctx);
+    answer
 }
 
 pub(crate) fn relayable(
@@ -301,7 +270,7 @@ async fn take_back(ctx: &Ctx, thread: &ThreadRow, row: &CallRow) -> Result<Taken
         return Ok(TakenBack::Stays);
     };
     Ok(
-        match written(ctx, thread.agent, thread.id, &row.id, writes).await {
+        match written(ctx, thread.agent, thread.id, &row.id, OWN, writes).await {
             Ok(_) => TakenBack::Undone,
             Err(error) => TakenBack::Refused(error),
         },
@@ -394,8 +363,9 @@ pub(crate) fn unrelayed(
         }
         let call = row.id.clone();
         let switched = since.is_some_and(|since| row.made < since);
-        let lapsed = height > row.made.saturating_add(egress::DEFAULT_WAIT);
-        let lost = switched || lapsed;
+        let its_run_passed = height > row.made.saturating_add(1);
+        let undone = its_run_passed && !is_read(ctx, id, &call)?;
+        let lost = switched || undone;
         if lost {
             CALLS.put(
                 ctx,
@@ -579,7 +549,7 @@ pub(crate) async fn show(
         opened_showing(ctx, id, index, &call, entry, &input)?;
     }
     SHOWN.put(ctx, &(id, call.clone()), &shown.to_string());
-    match written(ctx, owner.agent, id, &call, writes).await {
+    match written(ctx, owner.agent, id, &call, OWN, writes).await {
         Ok(_) => Ok(Settled::default()),
         Err(error) => finish(ctx, id, index, &call, refusal(&error), true).await,
     }
@@ -899,17 +869,7 @@ async fn asked_of_reads(
         .get(ctx, &(id, call.to_owned()))?
         .is_some_and(|row| row.state == CallState::Writing);
     if writing {
-        crate::resume::awaiting(
-            ctx,
-            id,
-            call,
-            &[Write {
-                target: reads::PROGRAM.into(),
-                payload: abi::encode(asked),
-                rollback: false,
-            }],
-        )
-        .await;
+        crate::resume::awaiting(ctx, id, call);
     }
     let mut reading = ctx.call_raw(reads::PROGRAM, abi::encode(asked));
     tickets.push(reading.ticket()?);
@@ -1113,7 +1073,15 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
         Resolved::File(file) => tools::file::run(ctx, &seat, *file, input),
     };
     let mut owed = Some(crate::owed::owed_in(&row.input)).filter(|owed| !owed.is_empty());
+    let mut sent = false;
     loop {
+        let sends_more = !matches!(next, Ok(Run::Done(_)) | Err(_));
+        let let_go = sent && sends_more && !AWAITED.has(ctx, &(id, call.to_owned()));
+        if let_go {
+            let text = "harness waited for it no more, so its next step was not sent";
+            return Ok(Performed::Result((text.to_owned(), true)));
+        }
+        sent = true;
         let (writes, after, step) = match next {
             Ok(Run::Gather(calls)) => {
                 mark(ctx, id, call, CallState::Writing)?;
@@ -1122,13 +1090,8 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
                 ));
             }
             Ok(Run::Done(value)) => return Ok(Performed::Result((value.to_string(), false))),
-            Ok(Run::Paced {
-                request,
-                body,
-                about,
-            }) => {
-                let opened =
-                    watches::open_paced(ctx, &owner, call, &row.tool, request, body, about).await;
+            Ok(Run::Streamed { request, about }) => {
+                let opened = watches::open(ctx, &owner, call, &row.tool, request, about).await;
                 return Ok(Performed::Result(match opened {
                     Ok(value) => (value.to_string(), false),
                     Err(error) => (refusal(&error), true),
@@ -1136,13 +1099,13 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
             }
             Ok(Run::Model { request, then }) => {
                 mark(ctx, id, call, CallState::Writing)?;
-                let asked = tools::Write {
-                    target: model_contract::PROGRAM.into(),
-                    payload: abi::encode(&request),
-                    rollback: false,
-                };
-                crate::resume::awaiting(ctx, id, call, std::slice::from_ref(&asked)).await;
-                let answer = ctx.call_raw(model_contract::PROGRAM, asked.payload).await;
+                let waiter = Waiter::call(id, call, OWN);
+                crate::resume::awaiting(ctx, id, call);
+                waiter.asks(ctx, Holder::Model);
+                let answer = ctx
+                    .call_raw(model_contract::PROGRAM, abi::encode(&request))
+                    .await;
+                waiter.asks_no_more(ctx);
                 ctx.blob_release_lines(tools::held_for(id, call));
                 next = answer.and_then(|output| then(ctx, &output));
                 continue;
@@ -1161,11 +1124,11 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
             Err(error) => return Ok(Performed::Result((refusal(&error), true))),
         };
         mark(ctx, id, call, CallState::Writing)?;
-        crate::resume::awaiting(ctx, id, call, &writes).await;
+        crate::resume::awaiting(ctx, id, call);
         let post_call = crate::gather::origin(ctx, id, call)?;
         let posts = crate::agents::posts_in(ctx, &writes)?;
         let handed = crate::owed::handed_in(ctx, &writes);
-        let wrote = written(ctx, owner.agent, id, call, writes).await;
+        let wrote = written(ctx, owner.agent, id, call, OWN, writes).await;
         if wrote.is_ok() {
             crate::agents::own_posts(ctx, owner.agent, id, &post_call, &posts);
             match (answering, handed) {

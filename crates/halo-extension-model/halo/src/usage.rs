@@ -109,6 +109,7 @@ pub(crate) async fn read(
     if requested.is_empty() {
         return Ok(());
     }
+    let unrenewed = accounts::renew(ctx).await.err();
     let held = match failure {
         Some(why) => Err(why),
         None => accounts::kept(ctx).await.map_err(|error| error.message),
@@ -124,6 +125,10 @@ pub(crate) async fn read(
                     Err(error) => Reading::Unread(error.message),
                 },
             };
+            let reading = match (reading, &unrenewed) {
+                (Reading::Unread(_), Some(error)) => Reading::Unread(error.message.clone()),
+                (reading, _) => reading,
+            };
             Measurement {
                 account: check.account.clone(),
                 since: check.since,
@@ -134,5 +139,5 @@ pub(crate) async fn read(
         let measurements = program::all(reads).await;
         hosted::land(ctx, &Op::Measured(measurements)).await?;
     }
-    Ok(())
+    accounts::announced(ctx).await
 }

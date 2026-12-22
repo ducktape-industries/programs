@@ -1,7 +1,7 @@
 //! One queue of requests a program's halo placements answer: a program's call parks on a ticket,
 //! named to a placed node, or queued until one claims it or its program assigns it, handed on or put back in the queue by that
-//! node, and its answer, its events in order and their end, its expiry if it has one, or a
-//! withdrawal resolves it.
+//! node, and its answer, its events in order and their end, its node's placement going, a withdrawal, or
+//! the wait its caller named resolves it: with no wait named, no number of blocks ends it.
 mod state;
 #[cfg(test)]
 mod tests;
@@ -31,7 +31,10 @@ pub const CUT: &str = "queue_stream_cut";
 pub const WITHDRAWN: &str = "queue_withdrawn";
 pub const NODE_LOST: &str = "queue_node_lost";
 pub const REJOINED: &str = "queue_rejoined";
-pub const DEFAULT_WAIT: u64 = 64;
+pub const NO_EXPIRY: EntryId = EntryId::MAX;
+
+const NO_WAIT: u64 = 0;
+const NAMED: &str = "named";
 
 pub use egress_contract::{Delivery, Event};
 
@@ -60,6 +63,20 @@ pub struct Row {
     pub expiry: EntryId,
 }
 
+impl Row {
+    pub fn of(call: Call, expiry: EntryId) -> Row {
+        Row {
+            id: call.id,
+            requester: call.requester,
+            ask: call.ask,
+            node: call.node,
+            delivery: call.delivery,
+            assigned: call.assigned,
+            expiry,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Call {
     pub id: u64,
@@ -80,22 +97,6 @@ impl From<Row> for Call {
             delivery: row.delivery,
             assigned: row.assigned,
         }
-    }
-}
-
-pub trait AssignedAt {
-    fn assigned(&self) -> u64;
-}
-
-impl AssignedAt for Row {
-    fn assigned(&self) -> u64 {
-        self.assigned
-    }
-}
-
-impl AssignedAt for Call {
-    fn assigned(&self) -> u64 {
-        self.assigned
     }
 }
 
@@ -262,25 +263,55 @@ pub async fn request<O: BorshSerialize>(
     expire: impl Fn(u64) -> O,
 ) -> Result<u64, Error> {
     let requester = called(ctx)?;
-    let wait = asked.wait.unwrap_or(DEFAULT_WAIT);
+    let wait = kept_wait(asked.wait)?;
     let id = next_id(ctx)?;
-    let expiry = scheduled(ctx, id, wait, expire).await?;
-    let ticket = ctx.defer()?;
-    let row = Row {
+    let call = Call {
         id,
         requester,
         ask: asked.ask,
         node: asked.node,
         delivery: asked.delivery,
         assigned: ctx.env().height,
-        expiry,
     };
-    ASSIGNED.insert(ctx, &(row.node.clone(), id));
-    if let Some(key) = delivering_key(&row.requester, &row.delivery) {
+    if let Some(key) = delivering_key(&call.requester, &call.delivery) {
         DELIVERING.insert(ctx, &(key, id));
     }
-    REQUESTS.put(ctx, &id, &Stored { row, ticket, wait });
+    let expiry = expiring(ctx, id, wait, expire).await?;
+    let ticket = ctx.defer()?;
+    opened_to(ctx, call, ticket, wait, expiry);
     Ok(id)
+}
+
+fn kept_wait(wait: Option<u64>) -> Result<u64, Error> {
+    match wait {
+        Some(NO_WAIT) => Err(invalid("a request waits at least one block")),
+        Some(wait) => Ok(wait),
+        None => Ok(NO_WAIT),
+    }
+}
+
+async fn expiring<O: BorshSerialize>(
+    ctx: &Ctx,
+    id: u64,
+    wait: u64,
+    expire: impl Fn(u64) -> O,
+) -> Result<Option<EntryId>, Error> {
+    match wait {
+        NO_WAIT => Ok(None),
+        wait => scheduled(ctx, id, wait, expire).await.map(Some),
+    }
+}
+
+fn opened_to(ctx: &ExecCtx, call: Call, ticket: Ticket, wait: u64, expiry: Option<EntryId>) {
+    let id = call.id;
+    ASSIGNED.insert(ctx, &(call.node.clone(), id));
+    match expiry {
+        Some(expiry) => {
+            let row = Row::of(call, expiry);
+            REQUESTS.put(ctx, &id, &Stored { row, ticket, wait });
+        }
+        None => CALLS.put(ctx, &id, &Held { call, ticket }),
+    }
 }
 
 pub fn slots(
@@ -337,25 +368,23 @@ pub async fn queue_to<O: BorshSerialize>(
 ) -> Result<u64, Error> {
     let requester = called(ctx)?;
     let made = ctx.env().height;
-    let wait = queue.wait.unwrap_or(DEFAULT_WAIT);
+    let wait = kept_wait(queue.wait)?;
     let id = next_id(ctx)?;
     if let Some(node) = node {
-        let expiry = scheduled(ctx, id, wait, expire).await?;
+        let expiry = expiring(ctx, id, wait, expire).await?;
         let ticket = ctx.defer()?;
         if let Some(key) = delivering_key(&requester, &queue.delivery) {
             DELIVERING.insert(ctx, &(key, id));
         }
-        let row = Row {
+        let call = Call {
             id,
             requester,
             ask: queue.ask,
             node,
             delivery: queue.delivery,
             assigned: made,
-            expiry,
         };
-        ASSIGNED.insert(ctx, &(row.node.clone(), id));
-        REQUESTS.put(ctx, &id, &Stored { row, ticket, wait });
+        opened_to(ctx, call, ticket, wait, expiry);
         return Ok(id);
     }
     let expiry = match queue.unclaimed {
@@ -425,27 +454,17 @@ pub fn placed_terms(
 
 pub const FOLLOWED: u32 = 0;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Assigned<R = Row> {
-    pub due: Vec<R>,
-    pub left: Vec<R>,
-    pub refused: Vec<(R, String)>,
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Assigned {
+    pub due: Vec<Call>,
+    pub left: Vec<Call>,
+    pub refused: Vec<(Call, String)>,
 }
 
-impl<R> Default for Assigned<R> {
-    fn default() -> Self {
-        Assigned {
-            due: Vec::new(),
-            left: Vec::new(),
-            refused: Vec::new(),
-        }
-    }
-}
-
-impl<R> Assigned<R> {
-    pub fn lost(&mut self, restarted: &str) -> Vec<(R, String)> {
+impl Assigned {
+    pub fn lost(&mut self, restarted: &str) -> Vec<(Call, String)> {
         let left = std::mem::take(&mut self.left).into_iter();
-        let left = left.map(|row| (row, restarted.to_owned()));
+        let left = left.map(|call| (call, restarted.to_owned()));
         left.chain(std::mem::take(&mut self.refused)).collect()
     }
 }
@@ -503,6 +522,10 @@ pub fn followed_read(event: &Handed, followed: u32) -> bool {
     }
 }
 
+pub fn queued_rows() -> Vec<u8> {
+    QUEUED.prefix_of(&()).start
+}
+
 pub fn hear_lost(ctx: &ExecCtx, lost: &impl BorshSerialize) -> Result<(), Error> {
     let halo = ctx.env().role(abi::role::HALO)?.clone();
     let hears = halo::Op::Hears { lost: tag(lost) };
@@ -536,20 +559,7 @@ pub async fn lost_on(ctx: &Ctx, left: bool, lost: &impl BorshSerialize) -> Resul
 }
 
 pub fn placed_assigned(ctx: &QueryCtx, event: Handed) -> Result<Option<Assigned>, Error> {
-    assigned_in(event, |keys| rows_assigned(ctx, &ctx.env().program, keys))
-}
-
-pub fn placed_calls_assigned(
-    ctx: &QueryCtx,
-    event: Handed,
-) -> Result<Option<Assigned<Call>>, Error> {
-    assigned_in(event, |keys| calls_assigned(ctx, &ctx.env().program, keys))
-}
-
-fn assigned_in<R: AssignedAt>(
-    event: Handed,
-    rows_of: impl Fn(Vec<Vec<u8>>) -> Result<Vec<R>, Error>,
-) -> Result<Option<Assigned<R>>, Error> {
+    let calls_of = |keys| calls_assigned(ctx, keys);
     let assigned = match event {
         Handed::Seeded {
             id: FOLLOWED,
@@ -559,15 +569,15 @@ fn assigned_in<R: AssignedAt>(
             after,
         } => {
             let keys = entries.into_iter().map(|(key, _)| key).collect();
-            let rows = rows_of(keys)?;
+            let calls = calls_of(keys)?;
             let (due, left) = match after {
-                Seeding::Load => split_at_load(rows, since, height),
-                Seeding::Cut => (in_window(rows, since, height), Vec::new()),
+                Seeding::Load => split_at_load(calls, since, height),
+                Seeding::Cut => (in_window(calls, since, height), Vec::new()),
             };
             Assigned {
                 due,
                 left,
-                refused: Vec::new(),
+                ..Assigned::default()
             }
         }
         Handed::Changed {
@@ -576,7 +586,7 @@ fn assigned_in<R: AssignedAt>(
             height,
             writes,
         } => Assigned {
-            due: in_window(rows_of(added(writes).collect())?, since, height),
+            due: in_window(calls_of(added(writes))?, since, height),
             ..Assigned::default()
         },
         Handed::Unanswered {
@@ -586,10 +596,9 @@ fn assigned_in<R: AssignedAt>(
             why,
             writes,
         } => {
-            let rows = in_window(rows_of(added(writes).collect())?, since, height);
-            let refused = rows.into_iter().map(|row| (row, why.clone())).collect();
+            let calls = in_window(calls_of(added(writes))?, since, height).into_iter();
             Assigned {
-                refused,
+                refused: calls.map(|call| (call, why.clone())).collect(),
                 ..Assigned::default()
             }
         }
@@ -598,19 +607,36 @@ fn assigned_in<R: AssignedAt>(
     Ok(Some(assigned))
 }
 
-pub fn in_window<R: AssignedAt>(rows: Vec<R>, since: u64, height: u64) -> Vec<R> {
-    rows.into_iter()
-        .filter(|row| (since < row.assigned()) & (row.assigned() <= height))
+pub fn in_window(calls: Vec<Call>, since: u64, height: u64) -> Vec<Call> {
+    (calls.into_iter())
+        .filter(|call| (since < call.assigned) & (call.assigned <= height))
         .collect()
 }
 
-pub fn split_at_load<R: AssignedAt>(rows: Vec<R>, since: u64, height: u64) -> (Vec<R>, Vec<R>) {
-    let (left, after): (Vec<R>, Vec<R>) = rows.into_iter().partition(|row| row.assigned() <= since);
+pub fn split_at_load(calls: Vec<Call>, since: u64, height: u64) -> (Vec<Call>, Vec<Call>) {
+    let (left, after) = (calls.into_iter()).partition(|call| call.assigned <= since);
     (in_window(after, since, height), left)
 }
 
-fn added(writes: Vec<(Vec<u8>, Option<Vec<u8>>)>) -> impl Iterator<Item = Vec<u8>> {
-    (writes.into_iter()).filter_map(|(key, value)| value.map(|_| key))
+fn added(writes: Vec<(Vec<u8>, Option<Vec<u8>>)>) -> Vec<Vec<u8>> {
+    (writes.into_iter())
+        .filter_map(|(key, value)| value.map(|_| key))
+        .collect()
+}
+
+pub fn written(event: &Handed, follow: u32) -> Option<Vec<(Vec<u8>, bool)>> {
+    match event {
+        Handed::Seeded { id, entries, .. } if *id == follow => {
+            Some(entries.iter().map(|(key, _)| (key.clone(), true)).collect())
+        }
+        Handed::Changed { id, writes, .. } | Handed::Unanswered { id, writes, .. }
+            if *id == follow =>
+        {
+            let kept = |(key, value): &(Vec<u8>, Option<Vec<u8>>)| (key.clone(), value.is_some());
+            Some(writes.iter().map(kept).collect())
+        }
+        _ => None,
+    }
 }
 
 fn assigned_ids(keys: impl IntoIterator<Item = Vec<u8>>) -> Result<Vec<u64>, Error> {
@@ -618,25 +644,6 @@ fn assigned_ids(keys: impl IntoIterator<Item = Vec<u8>>) -> Result<Vec<u64>, Err
         .filter(|key| ASSIGNED.owns(key))
         .map(|key| ASSIGNED.key_of(&key).map(|(_, id)| id))
         .collect()
-}
-
-pub fn placed_assigned_to(ctx: &QueryCtx, node: &[u8]) -> Result<Vec<Row>, Error> {
-    let program = &ctx.env().program;
-    let newest = ASSIGNED.prefix_of(&node.to_vec()).reverse();
-    let page = newest.limit(u64::from(MAX_PAGE));
-    let ids = ASSIGNED
-        .rows_of(ctx, program, page)?
-        .into_iter()
-        .map(|(_, id)| id);
-    rows_by_id(ctx, program, ids)
-}
-
-fn rows_assigned(
-    ctx: &QueryCtx,
-    program: &str,
-    keys: impl IntoIterator<Item = Vec<u8>>,
-) -> Result<Vec<Row>, Error> {
-    rows_by_id(ctx, program, assigned_ids(keys)?)
 }
 
 pub struct StreamAt {
@@ -654,37 +661,19 @@ pub fn placed_stream_at(ctx: &QueryCtx, id: u64) -> Result<StreamAt, Error> {
     })
 }
 
-fn rows_by_id(
-    ctx: &QueryCtx,
-    program: &str,
-    ids: impl IntoIterator<Item = u64>,
-) -> Result<Vec<Row>, Error> {
-    let mut rows = Vec::new();
-    for id in ids {
-        let Some(stored) = REQUESTS.row_of(ctx, program, &id)? else {
-            continue;
-        };
-        let mut row = stored.row;
-        if let Some(expiry) = EXPIRIES.row_of(ctx, program, &id)? {
-            row.expiry = expiry;
-        }
-        rows.push(row);
+pub fn placed_call(ctx: &QueryCtx, id: u64) -> Result<Option<Call>, Error> {
+    let program = &ctx.env().program;
+    if let Some(stored) = REQUESTS.row_of(ctx, program, &id)? {
+        return Ok(Some(Call::from(stored.row)));
     }
-    Ok(rows)
+    let held = CALLS.row_of(ctx, program, &id)?;
+    Ok(held.map(|held| held.call))
 }
 
-fn calls_assigned(ctx: &QueryCtx, program: &str, keys: Vec<Vec<u8>>) -> Result<Vec<Call>, Error> {
-    let mut calls = Vec::new();
-    for id in assigned_ids(keys)? {
-        if let Some(stored) = REQUESTS.row_of(ctx, program, &id)? {
-            calls.push(Call::from(stored.row));
-            continue;
-        }
-        if let Some(held) = CALLS.row_of(ctx, program, &id)? {
-            calls.push(held.call);
-        }
-    }
-    Ok(calls)
+fn calls_assigned(ctx: &QueryCtx, keys: Vec<Vec<u8>>) -> Result<Vec<Call>, Error> {
+    let ids = assigned_ids(keys)?.into_iter();
+    ids.filter_map(|id| placed_call(ctx, id).transpose())
+        .collect()
 }
 
 pub fn placed_queued(ctx: &QueryCtx) -> Result<Vec<Queued>, Error> {
@@ -745,8 +734,9 @@ pub fn queued_after(ctx: &QueryCtx, after: Option<u64>, limit: u64) -> Result<Ve
         .collect())
 }
 
-pub fn queued_rows() -> Vec<u8> {
-    QUEUED.prefix_of(&()).start
+pub fn placed_waiting(ctx: &QueryCtx, id: u64) -> Result<Option<Queued>, Error> {
+    let waiting = QUEUED.row_of(ctx, &ctx.env().program, &id)?;
+    Ok(waiting.map(|waiting| waiting.queued))
 }
 
 pub fn waiting(ctx: &QueryCtx, id: u64) -> Result<Option<Queued>, Error> {
@@ -757,7 +747,7 @@ pub async fn claim<O: BorshSerialize>(
     ctx: &Ctx,
     id: u64,
     expire: impl Fn(u64) -> O,
-) -> Result<Row, Error> {
+) -> Result<Call, Error> {
     let node = placed_signer(ctx)?;
     assign(ctx, id, node, expire).await
 }
@@ -789,37 +779,11 @@ pub async fn assign<O: BorshSerialize>(
     id: u64,
     node: Vec<u8>,
     expire: impl Fn(u64) -> O,
-) -> Result<Row, Error> {
-    let Waiting {
-        queued,
-        ticket,
-        wait,
-        expiry: unclaimed,
-    } = QUEUED
-        .get(ctx, &id)?
-        .ok_or_else(|| not_found(format!("request {id} is not queued")))?;
-    if let Some(unclaimed) = unclaimed {
-        ctx.cancel(unclaimed).await?;
-    }
-    let expiry = scheduled(ctx, id, wait, expire).await?;
-    let row = Row {
-        id,
-        requester: queued.requester,
-        ask: queued.ask,
-        node,
-        delivery: queued.delivery,
-        assigned: ctx.env().height,
-        expiry,
-    };
-    QUEUED.remove(ctx, &id);
-    ASSIGNED.insert(ctx, &(row.node.clone(), id));
-    let stored = Stored {
-        row: row.clone(),
-        ticket,
-        wait,
-    };
-    REQUESTS.put(ctx, &id, &stored);
-    Ok(row)
+) -> Result<Call, Error> {
+    let (waiting, call) = unqueued(ctx, id, node, None).await?;
+    let expiry = expiring(ctx, id, waiting.wait, expire).await?;
+    opened_to(ctx, call.clone(), waiting.ticket, waiting.wait, expiry);
+    Ok(call)
 }
 
 pub async fn assign_untimed(ctx: &Ctx, id: u64, node: Vec<u8>) -> Result<Call, Error> {
@@ -832,13 +796,25 @@ async fn assigned_untimed(
     node: Vec<u8>,
     ask: Option<Vec<u8>>,
 ) -> Result<Call, Error> {
+    let (waiting, call) = unqueued(ctx, id, node, ask).await?;
+    opened_to(ctx, call.clone(), waiting.ticket, NO_WAIT, None);
+    Ok(call)
+}
+
+async fn unqueued(
+    ctx: &Ctx,
+    id: u64,
+    node: Vec<u8>,
+    ask: Option<Vec<u8>>,
+) -> Result<(Waiting, Call), Error> {
     let waiting = QUEUED
         .get(ctx, &id)?
         .ok_or_else(|| not_found(format!("request {id} is not queued")))?;
     if let Some(unclaimed) = waiting.expiry {
         ctx.cancel(unclaimed).await?;
     }
-    let queued = waiting.queued;
+    QUEUED.remove(ctx, &id);
+    let queued = waiting.queued.clone();
     let call = Call {
         id,
         requester: queued.requester,
@@ -847,14 +823,7 @@ async fn assigned_untimed(
         delivery: queued.delivery,
         assigned: ctx.env().height,
     };
-    QUEUED.remove(ctx, &id);
-    ASSIGNED.insert(ctx, &(call.node.clone(), id));
-    let held = Held {
-        call: call.clone(),
-        ticket: waiting.ticket,
-    };
-    CALLS.put(ctx, &id, &held);
-    Ok(call)
+    Ok((waiting, call))
 }
 
 pub async fn withdraw(ctx: &Ctx, id: u64, reason: String) -> Result<(), Error> {
@@ -913,6 +882,7 @@ fn unqueue(
 fn delivering_key(requester: &ProgramId, delivery: &Delivery) -> Option<Vec<u8>> {
     match delivery {
         Delivery::Whole => None,
+        Delivery::Named { name } => Some(abi::encode(&(requester.clone(), NAMED, name.clone()))),
         Delivery::Events { deliver } | Delivery::Batches { deliver } => {
             Some(abi::encode(&(requester.clone(), deliver.clone())))
         }
@@ -938,7 +908,9 @@ pub fn delivering_calls(
     page: &PageRequest,
 ) -> Result<PageResponse<u64>, Error> {
     let Some(key) = delivering_key(requester, delivery) else {
-        return Err(invalid("a call delivered whole is named by no delivery"));
+        return Err(invalid(
+            "a call asked with Delivery::Whole is named by nothing: ask it with Delivery::Named",
+        ));
     };
     let page = page.bounded(u64::from(MAX_PAGE));
     DELIVERING
@@ -980,20 +952,7 @@ pub fn open_calls(
 
 pub fn rejoin(ctx: &Ctx, delivery: &Delivery) -> Result<u64, Error> {
     let requester = called(ctx)?;
-    let open = delivering_calls(ctx, &requester, delivery, &PageRequest::first(2))?.items;
-    let id = match open.as_slice() {
-        [id] => *id,
-        [] => {
-            return Err(not_found(format!(
-                "{requester} has no open call delivered as it names"
-            )));
-        }
-        _ => {
-            return Err(wrong_state(format!(
-                "{requester} has more than one open call delivered as it names"
-            )));
-        }
-    };
+    let id = delivered_as(ctx, &requester, delivery)?;
     let ticket = ctx.defer()?;
     let waited_before = waited_on_by(ctx, id, ticket)?;
     let rejoined = Error::new(
@@ -1002,6 +961,19 @@ pub fn rejoin(ctx: &Ctx, delivery: &Delivery) -> Result<u64, Error> {
     );
     ctx.resolve(waited_before, Err(rejoined))?;
     Ok(id)
+}
+
+fn delivered_as(ctx: &QueryCtx, requester: &ProgramId, delivery: &Delivery) -> Result<u64, Error> {
+    let open = delivering_calls(ctx, requester, delivery, &PageRequest::first(2))?.items;
+    match open.as_slice() {
+        [id] => Ok(*id),
+        [] => Err(not_found(format!(
+            "{requester} has no open call delivered as it names"
+        ))),
+        _ => Err(wrong_state(format!(
+            "{requester} has more than one open call delivered as it names"
+        ))),
+    }
 }
 
 fn waited_on_by(ctx: &ExecCtx, id: u64, ticket: Ticket) -> Result<Ticket, Error> {
@@ -1056,18 +1028,16 @@ pub fn pending(
     page: &PageRequest,
 ) -> Result<PageResponse<Row>, Error> {
     let page = page.bounded(u64::from(MAX_PAGE));
-    let assigned = ASSIGNED.range_of(ctx, &node.to_vec(), &page)?;
-    let mut timed = Vec::new();
-    for (_, id) in assigned.items {
-        if let Some(stored) = REQUESTS.get(ctx, &id)? {
-            timed.push(current(ctx, stored.row)?);
-        }
+    ASSIGNED
+        .range_of(ctx, &node.to_vec(), &page)?
+        .try_map(|(_, id)| opened(ctx, id).and_then(|opened| listed(ctx, opened)))
+}
+
+fn listed(ctx: &QueryCtx, opened: Open) -> Result<Row, Error> {
+    match opened {
+        Open::Timed(stored) => current(ctx, stored.row),
+        Open::Untimed(held) => Ok(Row::of(held.call, NO_EXPIRY)),
     }
-    Ok(PageResponse {
-        height: assigned.height,
-        items: timed,
-        next: assigned.next,
-    })
 }
 
 pub fn pending_calls(
@@ -1193,10 +1163,12 @@ pub fn recode_asks(
 }
 
 pub fn row(ctx: &QueryCtx, id: u64) -> Result<Option<Row>, Error> {
-    REQUESTS
+    if let Some(stored) = REQUESTS.get(ctx, &id)? {
+        return current(ctx, stored.row).map(Some);
+    }
+    Ok(CALLS
         .get(ctx, &id)?
-        .map(|stored| current(ctx, stored.row))
-        .transpose()
+        .map(|held| Row::of(held.call, NO_EXPIRY)))
 }
 
 pub async fn answer(ctx: &Ctx, id: u64, answer: Answer) -> Result<(), Error> {
@@ -1412,7 +1384,7 @@ async fn unassigned(ctx: &Ctx, id: u64, opened: Open) -> Result<(), Error> {
         }
         Open::Untimed(held) => {
             CALLS.remove(ctx, &id);
-            (held.call, held.ticket, DEFAULT_WAIT)
+            (held.call, held.ticket, NO_WAIT)
         }
     };
     ASSIGNED.remove(ctx, &(call.node.clone(), id));
@@ -1459,6 +1431,40 @@ pub async fn lose(ctx: &Ctx, id: u64, reason: String) -> Result<(), Error> {
     )
 }
 
+pub fn left_by(ctx: &QueryCtx, node: &[u8], limit: u64) -> Result<(Vec<u64>, bool), Error> {
+    if placed_on(ctx, node)?.is_some() {
+        return Ok((Vec::new(), false));
+    }
+    let limit = limit.clamp(1, u64::from(MAX_PAGE));
+    let theirs = ASSIGNED.prefix_of(&node.to_vec()).limit(limit + 1);
+    let mut ids: Vec<u64> = (ASSIGNED.scan(ctx, theirs)?.into_iter())
+        .map(|(_, id)| id)
+        .collect();
+    let more = ids.len() as u64 > limit;
+    ids.truncate(limit as usize);
+    Ok((ids, more))
+}
+
+pub async fn lose_left(ctx: &Ctx, node: &[u8], id: u64) -> Result<(), Error> {
+    let why = format!(
+        "node {} left with request {id} open: it no longer runs {}",
+        abi::hex(node),
+        ctx.env().program
+    );
+    lose(ctx, id, why).await
+}
+
+pub async fn withdraw_delivering(ctx: &Ctx, delivery: &Delivery) -> Result<u64, Error> {
+    let requester = called(ctx)?;
+    let id = delivered_as(ctx, &requester, delivery)?;
+    let reason = format!("{requester} withdrew request {id}");
+    match waiting(ctx, id)? {
+        Some(_) => withdraw(ctx, id, reason).await?,
+        None => cut(ctx, id, reason).await?,
+    }
+    Ok(id)
+}
+
 pub fn expire(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     expire_saying(ctx, id, no_last_word)
 }
@@ -1486,19 +1492,6 @@ pub fn expire_saying(ctx: &ExecCtx, id: u64, last_word: LastWord) -> Result<(), 
     close(ctx, Open::Timed(stored), Err(expired), last_word)
 }
 
-pub fn unheard(ctx: &ExecCtx, id: u64) -> Result<Option<Row>, Error> {
-    if QUEUED.get(ctx, &id)?.is_some() {
-        return Ok(None);
-    }
-    let stored = its_expiry(ctx, id)?;
-    let whole = matches!(stored.row.delivery, Delivery::Whole);
-    let delivered = STREAMS.get(ctx, &id)?.is_some_and(|stream| stream.next > 0);
-    match whole || delivered {
-        true => Ok(None),
-        false => current(ctx, stored.row).map(Some),
-    }
-}
-
 pub fn left(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
     let node = ctx.env().signer()?;
     if placed_on(ctx, &node)?.is_none() {
@@ -1506,31 +1499,6 @@ pub fn left(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
     }
     let named = call_of(ctx, id)?.map(|call| call.node);
     Ok(named.is_none_or(|named| named != node))
-}
-
-pub async fn hand_unheard<O: BorshSerialize>(
-    ctx: &Ctx,
-    id: u64,
-    node: Vec<u8>,
-    ask: Vec<u8>,
-    expire: impl Fn(u64) -> O,
-) -> Result<Row, Error> {
-    let Some(row) = unheard(ctx, id)? else {
-        return Err(wrong_state(format!(
-            "request {id} is not a call its node left unheard with nothing delivered"
-        )));
-    };
-    let mut stored = open(ctx, id)?;
-    let expiry = scheduled(ctx, id, stored.wait, expire).await?;
-    ASSIGNED.remove(ctx, &(row.node, id));
-    EXPIRIES.remove(ctx, &id);
-    stored.row.node = node;
-    stored.row.ask = ask;
-    stored.row.assigned = ctx.env().height;
-    stored.row.expiry = expiry;
-    ASSIGNED.insert(ctx, &(stored.row.node.clone(), id));
-    REQUESTS.put(ctx, &id, &stored);
-    current(ctx, stored.row)
 }
 
 fn scheduled_entry(ctx: &ExecCtx) -> Result<EntryId, Error> {
@@ -1612,7 +1580,7 @@ fn from_its_node(ctx: &QueryCtx, id: u64) -> Result<Open, Error> {
 fn deliver_of(id: u64, delivery: &Delivery) -> Result<&[u8], Error> {
     match delivery {
         Delivery::Events { deliver } | Delivery::Batches { deliver } => Ok(deliver),
-        Delivery::Whole => Err(wrong_state(format!(
+        Delivery::Whole | Delivery::Named { .. } => Err(wrong_state(format!(
             "request {id} asked for its answer whole: send a whole answer instead of events"
         ))),
     }

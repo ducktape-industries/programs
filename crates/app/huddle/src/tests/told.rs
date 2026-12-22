@@ -6,7 +6,7 @@ use notifications_contract::{Notice, Object, Reason, Strength};
 
 use super::{ADA, BO, CALL, CY, DEE};
 use crate::told::{KNOCK, LET_IN, RING};
-use crate::{Call, Huddle, Op, PROGRAM, Query, RING_BLOCKS, Reply};
+use crate::{Call, Huddle, Op, PROGRAM, Query, RING_MS, Reply};
 
 const SEAT: &str = "notices";
 
@@ -106,9 +106,10 @@ fn a_ring_is_told_to_each_one_rung_until_they_decline_join_or_it_runs_out() {
     assert!(told(&chain, BO).is_empty(), "declined");
     send(&chain, CY, join()).unwrap();
     assert!(told(&chain, CY).is_empty(), "joined");
-    chain.at(1 + RING_BLOCKS, 0);
+    chain.at(500, RING_MS - 1);
     assert_eq!(told(&chain, DEE), asked(DEE, RING, Strength::Ring));
-    chain.at(2 + RING_BLOCKS, 0);
+    chain.at(501, RING_MS);
+    chain.at(502, RING_MS);
     assert!(told(&chain, DEE).is_empty(), "ran out");
 }
 
@@ -216,7 +217,8 @@ fn a_role_that_refuses_keeps_an_ask_from_being_asked_and_no_one_in_a_call() {
 fn a_ring_no_one_can_be_told_the_end_of_still_runs_out() {
     let chain = seating::<StopsTaking>();
     send(&chain, ADA, start(CALL, &[BO])).unwrap();
-    chain.at(2 + RING_BLOCKS, 0);
+    chain.at(2, RING_MS);
+    chain.at(3, RING_MS);
     let asked = Query::Ringing { account: BO };
     let Reply::Calls(ringing) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!("Ringing answers Calls");

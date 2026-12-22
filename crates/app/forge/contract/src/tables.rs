@@ -77,7 +77,12 @@ pub const STATUSES: Map<(String, String, Principal, String), CommitStatus> = Map
 pub const ARCHIVED: Set<String> = Set::new("h/");
 pub const REPOS_DEFAULTING_TO_OWNER: Set<String> = Set::new("d/");
 pub const PLACES: Map<Vec<u8>, Place> = Map::new("e/");
+// What a stage held before `STAGED_BY` named who staged it: the next collection drops these.
 pub const STAGED: Map<Vec<u8>, u64> = Map::new("collect-staged/");
+// Each object a stage stored, who staged it and into which repository, until a ref reaches it or
+// they give the upload up; `STAGED_IN` is the same row read from its stager's side.
+pub const STAGED_BY: Set<(Vec<u8>, Principal, String)> = Set::new("collect-staged-by/");
+pub const STAGED_IN: Set<(Principal, String, Vec<u8>)> = Set::new("collect-staged-in/");
 // Every object forge holds, by oid: what a flush stored and what an earlier collection walked.
 pub const OBJECTS: Set<Vec<u8>> = Set::new("collect-objects/");
 // The collection forge's node works out off chain: refs gone, the open one, what it let go of.

@@ -8,8 +8,8 @@ use view::{
 };
 
 use crate::look::{
-    self, ALERT, CHECK, HEADPHONES, LEAVE, MIC, MIC_OFF, PLAY, SPEAKER, SPEAKING, STOP, VIDEO,
-    VIDEO_OFF, black, glass, line_glyph, muted_mark, trouble_glyph, white,
+    self, ALERT, CHECK, CLOSE, HEADPHONES, LEAVE, MIC, MIC_OFF, PLAY, SPEAKER, SPEAKING, STOP,
+    VIDEO, VIDEO_OFF, black, glass, muted_mark, trouble_glyph, white,
 };
 use crate::people::{self, PEOPLE};
 use crate::sharing;
@@ -234,7 +234,6 @@ const MIRROR: &str = "flip-horizontal-2";
 const PIN: &str = "pin";
 const PIN_OFF: &str = "pin-off";
 const BACK: &str = "picture-in-picture-2";
-const CLOSE: &str = "x";
 
 fn f(length: view::Rems) -> f32 {
     length.to_pixels(px(design::ROOT as f32)).into()
@@ -374,7 +373,7 @@ fn mic_piece(view: &Huddle, cx: &mut Context<Huddle>) -> view::Microphone {
         .monitor(view.monitor && view.screen == Screen::Check)
         .track(&view.recorder)
         .on_state(cx.listener(|view: &mut Huddle, state: &MediaState, _, cx| {
-            view.heard_mic(state);
+            view.heard_mic(state, cx);
             view.heard_own_track(&state.track, cx);
             cx.notify();
         }));
@@ -473,9 +472,9 @@ fn mirror_toggle(mirrored: bool, enabled: bool, cx: &mut Context<Huddle>) -> Sta
 }
 
 /// "You" in the picture's corner, "· mirrored" while it is; the camera's
-/// opening said here once it takes a while.
+/// opening said here while it opens.
 fn chip(view: &Huddle, off: bool, theme: &Theme) -> Div {
-    let opening = view.camera_slow();
+    let opening = view.camera_opening();
     let mirrored = !view.unmirrored && !off && !trouble(&view.camera_state);
     div()
         .absolute()
@@ -1029,11 +1028,8 @@ fn room(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div>
         .children(people::agents(view, cx, theme))
         .child(stage(view, compact, network.clone(), cx, theme))
         .when(!compact, |room| {
-            let waits = !view.noting() && view.reconnecting();
-            room.children(
-                network.map(|line| call::network_row(line_glyph(view), line, waits, theme)),
-            )
-            .child(bar(view, cx, theme))
+            room.children(network.map(|line| call::network_row(view, line, cx, theme)))
+                .child(bar(view, cx, theme))
         })
 }
 
@@ -1097,10 +1093,7 @@ fn stage(
             .child(float_strip(view, main, cx, theme))
             .children(call::knocks(view, cx, theme))
             .children(trouble_rows(view, cx, theme))
-            .children(network.map(|line| {
-                let waits = !view.noting() && view.reconnecting();
-                call::network_glass(line_glyph(view), line, waits)
-            }))
+            .children(network.map(|line| call::network_glass(view, line, cx)))
             .when(view.no_keep_on_top_line, |stage| {
                 stage.child(no_keep_on_top_line(cx))
             });
@@ -1535,10 +1528,7 @@ fn pin_back(
             glassy,
             false,
             theme,
-            cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| {
-                view.no_keep_on_top_line = false;
-                view.pin(cx)
-            }),
+            cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.pin(cx)),
         )
         .aria_toggled(on_top.into())
     });

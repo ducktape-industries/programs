@@ -4,7 +4,7 @@
 //! events in `seq` order, then the stream's end), and what ends a call early. Egress keeps no list of nodes.
 use ::program::kernel::error_from;
 use ::program::{
-    BlobId, Cause, Ctx, Error, ExecCtx, Need, Ownership, Party, QueryCtx, Resource, code, invalid,
+    BlobId, Cause, Ctx, Error, ExecCtx, Need, Ownership, Party, QueryCtx, Resource, invalid,
     not_found, unauthorized, wrong_state,
 };
 use abi::role::halo::{Capability, MAX_PAGE, Placement};
@@ -132,7 +132,11 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Events(_)
         | Op::EndStream { .. }
         | Op::Expire { .. }
-        | Op::Migrate { .. } => Vec::new(),
+        | Op::Migrate { .. }
+        | Op::Rejoin { .. }
+        | Op::Withdraw { .. }
+        | Op::Lost { .. }
+        | Op::Hear => Vec::new(),
     })
 }
 
@@ -557,6 +561,10 @@ fn request_row_of(row: halo_queue::Row) -> Result<RequestRow, Error> {
     })
 }
 
+fn placed_row_of(call: halo_queue::Call) -> Result<RequestRow, Error> {
+    request_row_of(halo_queue::Row::of(call, halo_queue::NO_EXPIRY))
+}
+
 pub(crate) async fn request(
     ctx: &Ctx,
     request: Request,
@@ -568,14 +576,6 @@ pub(crate) async fn request(
     if !called {
         return Err(wrong_state(
             "a request is a call: the program awaits egress with ctx.call",
-        ));
-    }
-    let unscheduled = ctx.env().roles.get(abi::role::SCHEDULER).is_none();
-    if unscheduled {
-        return Err(Error::new(
-            code::UNSUPPORTED,
-            "egress expires a request through the scheduler role, and this network binds no \
-             scheduler: bind a scheduler before sending the request",
         ));
     }
     check(ctx, &request)?;
@@ -643,6 +643,23 @@ pub(crate) fn expire(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     halo_queue::expire(ctx, id)
 }
 
+pub(crate) async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
+    let (ids, left) = halo_queue::left_by(ctx, &node, limit)?;
+    for id in ids {
+        halo_queue::lose_left(ctx, &node, id).await?;
+    }
+    ctx.set_return_data(abi::encode(&left));
+    halo_queue::lost_on(ctx, left, &Op::Lost { node, limit }).await
+}
+
+pub(crate) fn hear(ctx: &ExecCtx) -> Result<(), Error> {
+    let lost = Op::Lost {
+        node: Vec::new(),
+        limit: 0,
+    };
+    halo_queue::hear_lost(ctx, &lost)
+}
+
 pub(crate) fn assigned(
     ctx: &QueryCtx,
     key: &[u8],
@@ -654,7 +671,12 @@ pub(crate) fn assigned(
 pub type Placed = (Vec<RequestRow>, Vec<(RequestRow, String)>);
 
 pub async fn placed_follow(ctx: &Ctx, key: &[u8]) -> Result<(), Error> {
-    halo_queue::placed_follow_assigned(ctx, key).await
+    halo_queue::placed_follow_assigned(ctx, key).await?;
+    let lost = Op::Lost {
+        node: Vec::new(),
+        limit: 0,
+    };
+    halo_queue::placed_hears(ctx, &lost, &Op::Hear).await
 }
 
 pub fn placed_assigned(
@@ -667,10 +689,10 @@ pub fn placed_assigned(
     };
     let lost = assigned.lost(restarted);
     let due = (assigned.due.into_iter())
-        .map(request_row_of)
+        .map(placed_row_of)
         .collect::<Result<_, _>>()?;
     let lost = (lost.into_iter())
-        .map(|(row, why)| request_row_of(row).map(|row| (row, why)))
+        .map(|(call, why)| placed_row_of(call).map(|row| (row, why)))
         .collect::<Result<_, _>>()?;
     Ok(Some((due, lost)))
 }

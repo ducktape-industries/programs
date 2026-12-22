@@ -193,10 +193,10 @@ pub struct Huddle {
     /// The call whose link was opened, read before it is answered.
     #[serde(skip)]
     pub(crate) arriving: Option<String>,
-    /// When the call's link was last copied, by the view's clock: Copy
-    /// link says so for [`call::NOTE_SECONDS`].
+    /// The call's link was copied, and nothing was pressed since: Copy
+    /// link says so.
     #[serde(skip)]
-    pub(crate) copied: Option<u64>,
+    pub(crate) copied: bool,
     /// The calls ringing you, as the program lists them: the rings shown
     /// on the check.
     #[serde(skip)]
@@ -208,22 +208,21 @@ pub struct Huddle {
     #[serde(skip)]
     pub(crate) invitable: Loadable<Vec<Profile>>,
     /// Why the call's last op did not go through: on the check until the
-    /// next call, in the room for [`call::NOTE_SECONDS`].
+    /// next call, in the room until closed, the next press, or what it was
+    /// for coming about.
     #[serde(skip)]
-    pub(crate) call_note: Option<String>,
-    /// When the note was said, by the view's clock.
-    #[serde(skip)]
-    pub(crate) noted: u64,
-    /// Seconds on the view's clock, and when the room was entered, a
-    /// recording started and the camera was last placed, by it.
+    pub(crate) call_note: Option<call::Note>,
+    /// Seconds counted while the room is open or a recording runs, only to
+    /// be drawn, and when the room was entered and a recording started, by
+    /// them.
     #[serde(skip)]
     pub(crate) ticks: u64,
+    #[serde(skip)]
+    seconds: Option<Task<()>>,
     #[serde(skip)]
     pub(crate) entered: u64,
     #[serde(skip)]
     pub(crate) recording_since: Option<u64>,
-    #[serde(skip)]
-    pub(crate) camera_since: u64,
     /// Where the pane is, as the host last said (`host.placement`).
     #[serde(skip)]
     pub(crate) placement: Placement,
@@ -289,11 +288,6 @@ impl View for Huddle {
         })
         .detach();
         cx.host().notify::<HostTitle>(words::HUDDLE.into());
-        cx.follow::<ClockTicks>(1000, |view, tick, cx| match tick {
-            Ok(()) => view.tick(cx),
-            Err(refusal) => cx.log_refused("the clock", &refusal),
-        })
-        .detach();
         cx.follow::<HostPlacement>((), |view, placement, cx| match placement {
             Ok(placement) => {
                 if view.placement != placement {
@@ -394,7 +388,6 @@ impl Huddle {
         self.attempt += 1;
         self.camera_state = MediaState::default();
         self.mic_state = MediaState::default();
-        self.camera_since = self.ticks;
         self.recording_since = None;
         self.list(cx);
         cx.notify();
@@ -505,13 +498,10 @@ impl Huddle {
         !self.muted && self.mic_state.status == MediaStatus::Live
     }
 
-    /// The camera on and still opening two seconds on (a system asking
-    /// for permission, a slow driver): said, so it is not taken for a dead
-    /// one.
-    pub(crate) fn camera_slow(&self) -> bool {
-        !self.camera_off
-            && self.camera_state.status == MediaStatus::Starting
-            && self.ticks.saturating_sub(self.camera_since) >= 2
+    /// The camera on and still opening (a system asking for permission, a
+    /// slow driver): said, so it is not taken for a dead one.
+    pub(crate) fn camera_opening(&self) -> bool {
+        !self.camera_off && self.camera_state.status == MediaStatus::Starting
     }
 
     /// Whether Record can act: on a live microphone with no speaker test
@@ -606,20 +596,43 @@ impl Huddle {
         }
     }
 
-    fn tick(&mut self, cx: &mut Context<Self>) {
-        self.ticks += 1;
-        self.call_tick(cx);
-        // drawn again only while something counts seconds: the room (its
-        // bar's clock; the compact tile, which has none, is the tree's
-        // business), a recording's countdown, a camera slow to open
-        let starting = !self.camera_off && self.camera_state.status == MediaStatus::Starting;
-        if self.screen == Screen::Room || self.recording_since.is_some() || starting {
-            cx.notify();
+    /// Counts seconds for the clocks drawn while there is one: the room's,
+    /// or a recording's countdown.
+    fn count_seconds(&mut self, cx: &mut Context<Self>) {
+        let drawn = self.screen == Screen::Room || self.recording_since.is_some();
+        if !drawn {
+            self.seconds = None;
+            return;
+        }
+        if self.seconds.is_some() {
+            return;
+        }
+        let counted = cx.follow::<ClockTicks>(1000, |view, tick, cx| match tick {
+            Ok(()) => {
+                view.ticks += 1;
+                cx.notify();
+            }
+            Err(refusal) => cx.log_refused("the clock", &refusal),
+        });
+        self.seconds = Some(counted);
+    }
+
+    /// A press in the room: what it said of the one before goes.
+    pub(crate) fn acted(&mut self) {
+        self.no_keep_on_top_line = false;
+        self.copied = false;
+        if self.screen == Screen::Room {
+            self.call_note = None;
         }
     }
 
+    pub(crate) fn close_note(&mut self, cx: &mut Context<Self>) {
+        self.call_note = None;
+        cx.notify();
+    }
+
     pub(crate) fn toggle_mute(&mut self, cx: &mut Context<Self>) {
-        self.no_keep_on_top_line = false;
+        self.acted();
         self.muted = !self.muted;
         self.monitor = false;
         self.recording_since = None;
@@ -631,14 +644,14 @@ impl Huddle {
     }
 
     pub(crate) fn toggle_camera(&mut self, cx: &mut Context<Self>) {
-        self.no_keep_on_top_line = false;
+        self.acted();
         self.camera_off = !self.camera_off;
         self.camera_state = MediaState::default();
-        self.camera_since = self.ticks;
         cx.notify();
     }
 
     pub(crate) fn toggle_sharing(&mut self, cx: &mut Context<Self>) {
+        self.acted();
         self.sharing = !self.sharing;
         self.sharing_trouble = None;
         cx.notify();
@@ -700,8 +713,7 @@ impl Huddle {
         self.entered = self.ticks;
         self.monitor = false;
         self.menu = None;
-        // the room's own clock; the pieces open again in their new place
-        self.camera_since = self.ticks;
+        self.count_seconds(cx);
         cx.host()
             .notify::<HostTitle>(words::in_the_room(self.people_here()));
         cx.notify();
@@ -728,8 +740,8 @@ impl Huddle {
         // what the room said stays in the room
         self.call_note = None;
         self.menu = None;
-        self.camera_since = self.ticks;
         self.no_keep_on_top_line = false;
+        self.count_seconds(cx);
         cx.host().notify::<HostTitle>(words::HUDDLE.into());
         cx.notify();
     }
@@ -764,7 +776,7 @@ impl Huddle {
 
     /// Back to the full window: the call goes on, on the desk.
     pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
-        self.no_keep_on_top_line = false;
+        self.acted();
         cx.host().notify::<HostUnfloat>(());
         cx.notify();
     }
@@ -772,6 +784,7 @@ impl Huddle {
     /// The pin: floating, kept on top or let among the other windows; on
     /// the desk, float again.
     pub(crate) fn pin(&mut self, cx: &mut Context<Self>) {
+        self.acted();
         let on_top = !self.placement.floating || !self.placement.on_top;
         self.float(on_top, cx);
     }
@@ -780,6 +793,7 @@ impl Huddle {
     /// active, its list read again (a device plugged in since shows, or a
     /// person new on the network).
     pub(crate) fn open_menu(&mut self, which: Which, opener: &'static str, cx: &mut Context<Self>) {
+        self.acted();
         let rows = self.rows(which);
         let cursor = rows.iter().position(|row| row.picked).unwrap_or(0);
         self.menu = Some(Menu {
@@ -824,7 +838,6 @@ impl Huddle {
             Kind::Camera => {
                 self.camera = id;
                 self.camera_state = MediaState::default();
-                self.camera_since = self.ticks;
                 return;
             }
             Kind::Microphone => self.microphone = id,
@@ -945,7 +958,7 @@ impl Huddle {
     /// The microphone piece told its state: a recording's start starts the
     /// countdown; a live loop the host stopped (its sound fell to a
     /// loudspeaker) turns its switch off, which lets the host's hold go.
-    pub(crate) fn heard_mic(&mut self, state: &MediaState) {
+    pub(crate) fn heard_mic(&mut self, state: &MediaState, cx: &mut Context<Self>) {
         match state.playback {
             Playback::Recording if self.recording_since.is_none() => {
                 self.recording_since = Some(self.ticks);
@@ -957,6 +970,7 @@ impl Huddle {
             self.monitor = false;
         }
         self.mic_state = state.clone();
+        self.count_seconds(cx);
     }
 }
 

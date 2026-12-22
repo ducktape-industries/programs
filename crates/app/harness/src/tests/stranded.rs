@@ -88,38 +88,26 @@ fn event(chain: &MockChain, row: &RequestRow, seq: u64, data: &str) {
 }
 
 #[test]
-fn a_whole_network_call_an_update_cut_off_fails_past_egress_deadline_and_the_model_hears_why() {
+fn a_network_call_held_for_a_thousand_blocks_still_gets_its_answer() {
     let world = listed_world();
     let chain = &world.chain;
     let thread = world.opened("m1", "list the pods", Some(WINDOW));
     turn(chain, 3, "n1", "network_call", pods_get("/v1/pods"));
-    assert_eq!(state(chain, thread, "n1"), CallState::Writing);
     let request = pods_request(chain);
-    chain.cancel_parked(PROGRAM);
-    chain.at(5, 0);
-    assert!(called(chain).is_empty(), "the receipt asks nothing");
-    let deadline = request.made + egress::DEFAULT_WAIT;
-    chain.at(deadline + 1, 0);
-    assert_eq!(
-        state(chain, thread, "n1"),
-        CallState::Writing,
-        "egress answers by its deadline"
-    );
+    chain.at(1_004, 0);
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
+        .unwrap();
+    assert_eq!(state(chain, thread, "n1"), CallState::Writing);
     assert_eq!(results(chain, thread, "n1"), 0);
-    chain.at(deadline + 2, 0);
+    assert_eq!(pods_request(chain).id, request.id, "it is sent once");
+    let listed = json!({ "pods": ["duckpond-7"] });
+    answer(chain, &request, Answer::Output(response(200, listed)));
     let (text, failed) = result_of(chain, thread, "n1");
-    assert!(failed, "{text}");
-    let why = format!(
-        "harness heard no answer by block {deadline}, the deadline of what this call sent at block {}",
-        request.made
-    );
-    assert!(text.starts_with(&why), "{text}");
-    assert!(text.ends_with(AGAIN), "{text}");
-    chain.at(deadline + 3, 0);
-    let messages = sent(chain);
-    assert!(messages.contains(&why), "{messages}");
-    assert!(messages.contains("list the pods"), "the history is kept");
-    assert!(assigned(chain, PODS).is_empty(), "nothing is sent again");
+    assert!(!failed, "{text}");
+    assert!(text.contains("duckpond-7"), "{text}");
+    chain.at(1_006, 0);
+    assert!(sent(chain).contains("duckpond-7"));
 }
 
 const RUN: &str = r#"name = "run"
@@ -192,13 +180,13 @@ fn an_exec_an_update_cut_off_fails_once_a_resume_comes_and_is_not_run_again() {
     assert!(messages.contains("deploy it"), "the history is kept");
     assert_eq!(pods_request(chain).id, request.id, "nothing is sent again");
 
-    chain.at(request.made + egress::DEFAULT_WAIT + 2, 0);
+    chain.at(1_000, 0);
     assert_eq!(
         results(chain, thread, "x1"),
         1,
         "harness's own wake adds nothing"
     );
-    assert!(assigned(chain, PODS).is_empty());
+    assert_eq!(pods_request(chain).id, request.id, "nothing is sent again");
 }
 
 #[test]
@@ -260,7 +248,7 @@ data: {"exit_code": 0, "stdout": "test result: ok", "stderr": ""}"#;
     let done = json!([{ "type": "text", "text": "green" }]);
     model_says(chain, done, "end_turn");
 
-    chain.at(8 + egress::DEFAULT_WAIT + 2, 0);
+    chain.at(1_000, 0);
     assert_eq!(told(chain, thread).len(), 1, "it wakes once");
     assert!(called(chain).is_empty());
 }
@@ -271,17 +259,7 @@ fn resumed(chain: &MockChain, thread: u64) {
         .unwrap();
 }
 
-#[test]
-fn a_stream_whose_end_an_update_cut_off_wakes_its_conversation_once_egress_no_longer_holds_it() {
-    let world = tooled();
-    let chain = &world.chain;
-    let (thread, row) = streaming(&world);
-    updated(chain, 8);
-    chain.cancel_parked(PROGRAM);
-    event(chain, &row, 0, "event: alive\ndata: {}");
-    resumed(chain, thread);
-    assert!(told(chain, thread).is_empty(), "egress still holds it");
-    chain.at(9, 0);
+fn stream_breaks(chain: &MockChain, row: &RequestRow) {
     let cut = egress::StreamEnd::Cut {
         reason: "stream_broken".into(),
     };
@@ -291,16 +269,229 @@ fn a_stream_whose_end_an_update_cut_off_wakes_its_conversation_once_egress_no_lo
         end: cut,
     };
     chain.submit(signed(&NODE), egress::PROGRAM, &end).unwrap();
+}
+
+#[test]
+fn a_stream_joined_again_after_an_update_wakes_its_conversation_once_with_its_end() {
+    let world = tooled();
+    let chain = &world.chain;
+    let (thread, row) = streaming(&world);
+    updated(chain, 8);
+    chain.cancel_parked(PROGRAM);
+    event(chain, &row, 0, "event: alive\ndata: {}");
+    resumed(chain, thread);
+    chain.at(1_000, 0);
+    assert!(told(chain, thread).is_empty(), "egress still holds it");
+    stream_breaks(chain, &row);
+    let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
+    let broke = "harness call tool=stream call=s1 about=\"pods /v1/pods/duckpond-7/exec\" broke-off running-on=pods\n";
+    assert!(woke.starts_with(broke), "{woke}");
+    chain.at(2_000, 0);
+    assert_eq!(told(chain, thread).len(), 1, "it wakes once");
+}
+
+#[test]
+fn a_stream_whose_end_no_run_heard_wakes_its_conversation_once_egress_no_longer_holds_it() {
+    let world = tooled();
+    let chain = &world.chain;
+    let (thread, row) = streaming(&world);
+    updated(chain, 8);
+    chain.cancel_parked(PROGRAM);
+    event(chain, &row, 0, "event: alive\ndata: {}");
+    stream_breaks(chain, &row);
     assert!(told(chain, thread).is_empty(), "no run heard the end");
-    chain.at(10, 0);
     resumed(chain, thread);
     let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
     let unheard = "harness call tool=stream call=s1 about=\"pods /v1/pods/duckpond-7/exec\" unheard why=cut running-on=pods";
     assert!(woke.starts_with(unheard), "{woke}");
     assert!(woke.contains("\nThis is not its result"), "{woke}");
     assert!(assigned(chain, PODS).is_empty(), "nothing runs again");
-    chain.at(8 + egress::DEFAULT_WAIT + 2, 0);
+    chain.at(1_000, 0);
     assert_eq!(told(chain, thread).len(), 1, "it wakes once");
+}
+
+fn let_go(chain: &MockChain, of: Waited) -> Result<Vec<u8>, Error> {
+    chain.submit(signed(ADA), PROGRAM, &Op::LetGo { of })
+}
+
+#[test]
+fn a_stranger_lets_go_of_no_agents_stream_call_or_booked_run() {
+    let refused = |chain: &MockChain, of: Waited| {
+        let op = Op::LetGo { of };
+        let refusal = chain.submit(signed(BO), PROGRAM, &op).unwrap_err();
+        assert_eq!(refusal.code, code::UNAUTHORIZED, "{}", refusal.message);
+    };
+    let world = tooled();
+    let (thread, _) = streaming(&world);
+    refused(&world.chain, stream_of(&world.chain, thread, "s1"));
+    assert_eq!(assigned(&world.chain, PODS).len(), 1, "it streams on");
+
+    let world = tooled();
+    let (call, _) = waiting_whole(&world);
+    refused(&world.chain, call);
+    assert_eq!(assigned(&world.chain, PODS).len(), 1, "it waits on");
+
+    let world = tooled();
+    let chain = &world.chain;
+    world.opened("m1", "list the pods at 6", Some(WINDOW));
+    let mut booked = pods_get("/v1/pods");
+    booked["height"] = json!(6);
+    turn(chain, 3, "b1", "schedule_run", booked);
+    chain.at(7, 0);
+    refused(
+        chain,
+        Waited::Run {
+            entry: run_that_waits(chain),
+        },
+    );
+    assert_eq!(assigned(chain, PODS).len(), 1, "it waits on");
+}
+
+fn run_that_waits(chain: &MockChain) -> u64 {
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let asks = crate::let_go::RUN_ASKS.all(&ctx).unwrap();
+    let [(entry, _)]: [(u64, crate::let_go::Holder); 1] = asks.try_into().unwrap();
+    entry
+}
+
+fn stream_of(chain: &MockChain, thread: u64, call: &str) -> Waited {
+    let (streams, _) = result_of(chain, thread, call);
+    let streams: Value = serde_json::from_str(&streams).unwrap();
+    let watch = streams["watch"].as_u64().unwrap();
+    Waited::Stream { watch }
+}
+
+#[test]
+fn a_stream_its_computer_will_never_end_is_let_go() {
+    let world = tooled();
+    let chain = &world.chain;
+    let (thread, _) = streaming(&world);
+    let stream = stream_of(chain, thread, "s1");
+    let_go(chain, stream.clone()).unwrap();
+    let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
+    assert!(woke.contains("ended it by LetGo"), "{woke}");
+    assert!(
+        assigned(chain, PODS).is_empty(),
+        "egress lets the request go"
+    );
+    assert_eq!(let_go(chain, stream).unwrap_err().code, code::NOT_FOUND);
+}
+
+#[test]
+fn a_compute_stream_is_let_go_and_its_run_goes_on_unheard() {
+    let world = super::service_tools::computed(listed_world());
+    let chain = &world.chain;
+    let thread = world.opened("m1", "build it", Some(WINDOW));
+    turn(chain, 3, "c1", "build", json!({ "command": ["true"] }));
+    chain.at(5, 1000);
+    chain.at(6, 2000);
+    chain.at(7, 3000);
+    let_go(chain, stream_of(chain, thread, "c1")).unwrap();
+    let [_accepted, woke]: [String; 2] = told(chain, thread).try_into().unwrap();
+    assert!(woke.contains("until compute's Cancel ends it"), "{woke}");
+    super::service_tools::filled(chain);
+    chain.at(8, 4000);
+    assert_eq!(told(chain, thread).len(), 2, "what it says is not heard");
+}
+
+fn waiting_whole(world: &World) -> (Waited, RequestRow) {
+    let chain = &world.chain;
+    let thread = world.opened("m1", "deploy it", Some(WINDOW));
+    let input = json!({ "command": ["make", "deploy"] });
+    turn(chain, 3, "x1", "run", input);
+    let call = "x1".to_owned();
+    (Waited::Call { thread, call }, pods_request(chain))
+}
+
+fn thread_of(waited: &Waited) -> u64 {
+    let Waited::Call { thread, .. } = waited else {
+        panic!("a call is waited on")
+    };
+    *thread
+}
+
+#[test]
+fn a_call_answered_whole_is_let_go_where_its_request_waits_and_fails_saying_so() {
+    let world = tooled();
+    let chain = &world.chain;
+    let (call, _) = waiting_whole(&world);
+    let_go(chain, call.clone()).unwrap();
+    assert!(
+        assigned(chain, PODS).is_empty(),
+        "egress lets the request go"
+    );
+    let (text, failed) = result_of(chain, thread_of(&call), "x1");
+    assert!(failed, "{text}");
+    assert!(text.contains("withdrew request"), "{text}");
+    assert_eq!(let_go(chain, call).unwrap_err().code, code::NOT_FOUND);
+}
+
+#[test]
+fn a_call_sent_under_no_name_is_let_go_at_harness_and_its_late_answer_is_a_notice() {
+    let world = tooled();
+    let chain = &world.chain;
+    let (call, request) = waiting_whole(&world);
+    let thread = thread_of(&call);
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let own = (thread, "x1".to_owned(), crate::let_go::OWN);
+    crate::let_go::CALL_ASKS.remove(&ctx, &own);
+    let_go(chain, call).unwrap();
+    let (text, failed) = result_of(chain, thread, "x1");
+    assert!(failed, "{text}");
+    assert!(
+        text.contains("harness waits for its answer no more"),
+        "{text}"
+    );
+    chain.at(5, 0);
+    let out = json!({ "exit_code": 0, "stdout": "deployed", "stderr": "" });
+    answer(chain, &request, Answer::Output(response(200, out)));
+    assert_eq!(results(chain, thread, "x1"), 1);
+    let notices = notices(chain, thread);
+    let late = notices.last().unwrap();
+    assert!(late.starts_with("call x1 was answered after"), "{late}");
+}
+
+#[test]
+fn a_booked_run_that_waits_on_its_request_is_let_go_and_says_so() {
+    let world = tooled();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "list the pods at 6", Some(WINDOW));
+    let mut booked = pods_get("/v1/pods");
+    booked["height"] = json!(6);
+    turn(chain, 3, "b1", "schedule_run", booked);
+    chain.at(7, 0);
+    assert_eq!(assigned(chain, PODS).len(), 1);
+    let entry = run_that_waits(chain);
+    let_go(chain, Waited::Run { entry }).unwrap();
+    assert!(assigned(chain, PODS).is_empty());
+    let said = told(chain, thread).pop().unwrap();
+    assert!(said.contains("withdrew request"), "{said}");
+    let run = Waited::Run { entry };
+    assert_eq!(let_go(chain, run).unwrap_err().code, code::NOT_FOUND);
+}
+
+#[test]
+fn a_stream_opened_by_the_code_that_paced_them_sends_the_body_it_kept() {
+    let world = tooled();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "build it", Some(WINDOW));
+    let input = json!({ "command": ["cargo", "test"] });
+    turn(chain, 3, "s1", "stream", input);
+    let Waited::Stream { watch } = stream_of(chain, thread, "s1") else {
+        panic!("a stream is watched")
+    };
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let kept = crate::retired::Heartbeat {
+        height: 1,
+        time: 0,
+        body: Some(json!({ "command": ["kept"] }).to_string()),
+    };
+    crate::retired::HEARTBEATS.put(&ctx, &watch, &kept);
+    chain.at(6, 0);
+    let sent = provider_body(chain, &pods_request(chain));
+    assert_eq!(sent, json!({ "command": ["kept"] }));
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    assert!(!crate::retired::HEARTBEATS.has(&ctx, &watch));
 }
 
 #[test]
@@ -333,7 +524,7 @@ fn a_watch_kept_before_its_stream_changed_shape_wakes_its_conversation_once_afte
     assert!(woke.starts_with(unheard), "{woke}");
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
     assert!(!crate::state::CUT_WATCHES.has(&ctx, &watch));
-    chain.at(8 + egress::DEFAULT_WAIT + 2, 0);
+    chain.at(1_000, 0);
     assert_eq!(told(chain, thread).len(), 1, "it wakes once");
 }
 
@@ -559,11 +750,7 @@ fn exhaustion_allows_resume_to_recover_a_cut_off_tool_without_asking_the_model()
         called(chain).is_empty(),
         "a code swap cannot replenish exhaustion"
     );
-    let deadline = request.made + egress::DEFAULT_WAIT;
-    chain.at(deadline + 2, 0);
-    chain
-        .submit(signed(BO), PROGRAM, &Op::Resume { thread })
-        .unwrap();
+    assert_eq!(pods_request(chain).id, request.id, "nothing is sent again");
     assert_eq!(results(chain, thread, "n1"), 1);
     assert!(result_of(chain, thread, "n1").1);
     assert!(called(chain).is_empty());
@@ -573,9 +760,7 @@ fn exhaustion_allows_resume_to_recover_a_cut_off_tool_without_asking_the_model()
     ));
 }
 
-#[test]
-fn gathered_lost_writes_complete_one_parent_without_replaying_children() {
-    let world = listed_world();
+fn gathering_two(world: &World) -> u64 {
     let chain = &world.chain;
     let thread = world.opened("m1", "gather two requests", Some(WINDOW));
     chain.at(3, 0);
@@ -597,6 +782,34 @@ fn gathered_lost_writes_complete_one_parent_without_replaying_children() {
     let_call_run(chain, "g-gather-0");
     let_call_run(chain, "g-gather-1");
     chain.at(6, 0);
+    thread
+}
+
+#[test]
+fn letting_a_gather_go_ends_each_of_its_calls_that_waits() {
+    let world = listed_world();
+    let chain = &world.chain;
+    let thread = gathering_two(&world);
+    let requests = assigned(chain, PODS);
+    let kept = json!({ "kept": true });
+    answer(chain, &requests[0], Answer::Output(response(200, kept)));
+    let call = "g".to_owned();
+    let_go(chain, Waited::Call { thread, call }).unwrap();
+    assert!(assigned(chain, PODS).is_empty());
+    let (text, _) = result_of(chain, thread, "g");
+    let output: Value = serde_json::from_str(&text).unwrap();
+    let [answered, ended]: [Value; 2] = (output["results"].as_array().unwrap().clone())
+        .try_into()
+        .unwrap();
+    assert_eq!(answered["failed"], false, "{text}");
+    assert_eq!(ended["failed"], true, "{text}");
+}
+
+#[test]
+fn gathered_lost_writes_complete_one_parent_without_replaying_children() {
+    let world = listed_world();
+    let chain = &world.chain;
+    let thread = gathering_two(&world);
     assert!(called(chain).is_empty(), "the receipt asks nothing");
     let requests = assigned(chain, PODS);
     assert_eq!(requests.len(), 2);

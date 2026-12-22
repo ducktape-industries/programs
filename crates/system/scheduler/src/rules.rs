@@ -1,11 +1,11 @@
-//! The rules: a program schedules only as itself and only for a later height, only the program
+//! The rules: a program schedules only as itself and only for a later block, only the program
 //! that scheduled an entry cancels it and only before it runs, and only the kernel says it ran.
 use abi::Receipt;
 use program::{Error, ExecCtx, ProgramId, QueryCtx, invalid, not_found, unauthorized, wrong_state};
 use programs_contract::renames::ReadRenames as _;
 use programs_contract::renames::Renames;
 
-use crate::state::{DUE, ENTRIES, NAMING, NEXT};
+use crate::state::{DUE, ENTRIES, NAMING, NEXT, TIMED, TIMES};
 use crate::{Entry, EntryId, Reply};
 
 fn kept(ctx: &QueryCtx, id: EntryId) -> Result<Entry, Error> {
@@ -58,7 +58,6 @@ pub(crate) fn schedule(
     target: ProgramId,
     payload: Vec<u8>,
 ) -> Result<(), Error> {
-    let scheduler = ctx.env().sending_program()?;
     let now = ctx.env().height;
     let later = height > now;
     if !later {
@@ -66,6 +65,31 @@ pub(crate) fn schedule(
             "a run is scheduled for a height after {now}, not {height}"
         )));
     }
+    let id = kept_new(ctx, height, target, payload)?;
+    DUE.insert(ctx, &(height, id));
+    Ok(())
+}
+
+pub(crate) fn schedule_at(
+    ctx: &ExecCtx,
+    time: u64,
+    target: ProgramId,
+    payload: Vec<u8>,
+) -> Result<(), Error> {
+    let next = ctx.env().height.saturating_add(1);
+    let id = kept_new(ctx, next, target, payload)?;
+    TIMES.put(ctx, &id, &time);
+    TIMED.insert(ctx, &(time, id));
+    Ok(())
+}
+
+fn kept_new(
+    ctx: &ExecCtx,
+    height: u64,
+    target: ProgramId,
+    payload: Vec<u8>,
+) -> Result<EntryId, Error> {
+    let scheduler = ctx.env().sending_program()?;
     let id = NEXT.get(ctx)?.unwrap_or(0);
     let entry = Entry {
         id,
@@ -78,8 +102,18 @@ pub(crate) fn schedule(
     NEXT.put(ctx, &(id + 1));
     noted(ctx, &entry);
     ENTRIES.put(ctx, &id, &entry);
-    DUE.insert(ctx, &(height, id));
     ctx.set_return_data(abi::encode(&id));
+    Ok(id)
+}
+
+fn undue(ctx: &ExecCtx, entry: &Entry) -> Result<(), Error> {
+    match TIMES.get(ctx, &entry.id)? {
+        Some(time) => {
+            TIMES.remove(ctx, &entry.id);
+            TIMED.remove(ctx, &(time, entry.id));
+        }
+        None => DUE.remove(ctx, &(entry.height, entry.id)),
+    }
     Ok(())
 }
 
@@ -96,7 +130,7 @@ pub(crate) fn cancel(ctx: &ExecCtx, id: EntryId) -> Result<(), Error> {
     unran(&entry)?;
     forgotten(ctx, &entry);
     ENTRIES.remove(ctx, &id);
-    DUE.remove(ctx, &(entry.height, id));
+    undue(ctx, &entry)?;
     Ok(())
 }
 
@@ -104,7 +138,7 @@ pub(crate) fn ran(ctx: &ExecCtx, id: EntryId, receipt: Receipt) -> Result<(), Er
     ctx.env().kernel()?;
     let mut entry = kept(ctx, id)?;
     unran(&entry)?;
-    DUE.remove(ctx, &(entry.height, id));
+    undue(ctx, &entry)?;
     forgotten(ctx, &entry);
     entry.receipt = Some(receipt);
     ENTRIES.put(ctx, &id, &entry);
@@ -126,12 +160,37 @@ pub(crate) fn due(
     for (_, id) in DUE.scan(ctx, range)? {
         entries.push(kept(ctx, id)?);
     }
+    let asked_of_this_block = height == ctx.env().height;
+    if asked_of_this_block {
+        entries.extend(whose_time_came(ctx, height, after)?);
+        entries.sort_by_key(|entry| entry.id);
+        entries.truncate(limit.map_or(usize::MAX, |limit| limit as usize));
+    }
     let full = limit.is_some_and(|limit| entries.len() == limit as usize);
     let next = match full {
         true => entries.last().map(|entry| entry.id),
         false => None,
     };
     Ok(Reply::Due { entries, next })
+}
+
+fn whose_time_came(
+    ctx: &QueryCtx,
+    height: u64,
+    after: Option<EntryId>,
+) -> Result<Vec<Entry>, Error> {
+    let mut reached = TIMED.prefix_of(&());
+    reached.end = Some([TIMED.key(&(ctx.env().time, EntryId::MAX)), vec![0]].concat());
+    let mut entries = Vec::new();
+    for (_, id) in TIMED.scan(ctx, reached)? {
+        let entry = kept(ctx, id)?;
+        let past_the_cursor = after.is_none_or(|after| id > after);
+        let may_run = entry.height <= height;
+        if past_the_cursor & may_run {
+            entries.push(entry);
+        }
+    }
+    Ok(entries)
 }
 
 pub(crate) fn migrate(
@@ -165,6 +224,9 @@ fn follow(
         range.end = Some([DUE.key(&last), vec![0]].concat());
     }
     for (_, id) in DUE.scan(ctx, range)? {
+        followed(ctx, renamed, id)?;
+    }
+    for (_, id) in TIMED.scan(ctx, TIMED.prefix_of(&()))? {
         followed(ctx, renamed, id)?;
     }
     Ok(())

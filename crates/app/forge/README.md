@@ -354,6 +354,7 @@ not independent object-retention roots; a surviving change is what needs its OID
 | `Configure { repo: r, settings: Settings::default() }` | owner configures default ref and force/delete policy; empty output |
 | `Push { repo: r, request: receive_pack_commands, pack: Some(pack) }` | Git receive-pack: the ref commands in `request`, the objects in the held `pack`; Git's report |
 | `Stage { repo: r, pack }` | stores the held pack's objects and moves no ref; empty output |
+| `Unstage { repo: r }` | drops the sender's own stages in the repository, a page of them: an upload given up; whether more are left |
 | `ChangeOpen { repo: r, from: feature, into: b"refs/heads/main".to_vec(), title: "Fix parser".into(), body: "Why this changes".into(), reviewers: vec![reviewer] }` | assigns `n`, stores body, tells watchers `Opened`; `OpReply::Change { height, n }` |
 | `ChangeEdit { repo: r, n: 1, title: None, body: Some("Updated rationale".into()), reviewers: None }` | `None` leaves a field unchanged; `Some(vec![])` clears requests; `OpReply::Change` |
 | `ChangeClose { repo: r, n: 1 }` | open to closed, retains both endpoint OIDs and tells watchers `Closed`; `OpReply::Change` |
@@ -389,7 +390,9 @@ A pack may go in parts: each part a `Stage`, then a
 held when the part lands, in that part or already stored, so the parts go in
 the order git's objects reference each other: blobs and trees before the
 commits naming them. A delta may be against an object already stored. The
-repository's writers push and stage.
+repository's writers push and stage. forge keeps what a part stored until the
+`Push` reaches it, however long the upload takes, or until its sender gives it up
+with `Unstage`.
 
 A merge requires a nonzero result that advances the target, correct endpoint
 hash kinds, writer authority and matching current heads. A target branch the
@@ -594,13 +597,12 @@ goes, or that is placed on no node, does no collecting.
 
 The roots are every ref of every repository, archived ones included; an open change's oid
 source and the commit and base of each of its reviews; a merged change's merge commit (its
-merged heads, for a merge that recorded none); and each object a
-`Stage` stored (`STAGED`, with the height it was staged at) for
-`STAGE_ROOTED_BLOCKS` (86,400, a day of one-second blocks) blocks after; and the squash a merge
-line staged (`MERGE_STAGED`). Only the height ends a stage: the node sends each stage that
-lapsed by the collection's start in a `Let` page's `unstaged`, and forge drops the row only if
-it lapsed. A multi-part push or a merge that lands after its stage's day may find objects
-released, and lands on them as on any missing object. From a root the walk keeps a commit's
+merged heads, for a merge that recorded none); the squash a merge line staged
+(`MERGE_STAGED`); and each object a `Stage` stored (`STAGED_BY`, with who staged it). A stage
+ends by what it was for, never by a count of blocks: a ref reaches its object, which the node
+finds by walking the other roots first and tells forge in a `Let` page's `unstaged`, or whoever
+staged it gives it up with `Unstage`. A push sent in several parts may so take as long as it
+takes. From a root the walk keeps a commit's
 tree and parents, a tree's entries, a tag's object and a packed entry's delta base. A closed change keeps
 no commit: its diff reads while its branch is there, and its record, reviews and conversation
 stay after its branch is deleted and its objects are collected. A merged change keeps its diff:

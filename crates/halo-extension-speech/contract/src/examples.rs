@@ -162,6 +162,17 @@ pub(crate) fn discuss() -> Op {
     Op::Discuss
 }
 
+pub(crate) fn hear() -> Op {
+    Op::Hear
+}
+
+pub(crate) fn lost() -> Op {
+    Op::Lost {
+        node: vec![0; 32],
+        limit: 32,
+    }
+}
+
 pub(crate) fn discussable() -> Query {
     Query::Discussable {
         kind: crate::told::RING.into(),

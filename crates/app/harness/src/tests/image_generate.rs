@@ -21,7 +21,7 @@ fn codex_held(world: &World) {
 }
 
 fn the_open_ask(chain: &MockChain, thread: u64) -> Called {
-    let whole = |row: &Called| row.delivery == model::Delivery::Whole;
+    let whole = |row: &Called| row.delivery.whole();
     let open: Vec<Called> = called(chain).into_iter().filter(whole).collect();
     let Ok([row]) = <[Called; 1]>::try_from(open) else {
         let frames = frames(chain, thread);

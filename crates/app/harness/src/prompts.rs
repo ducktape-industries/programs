@@ -193,9 +193,13 @@ async fn repass(
             delivery: model_contract::Delivery::Whole,
             wait: None,
         };
-        let answer = ctx
-            .call_raw(model_contract::PROGRAM, abi::encode(&request))
-            .await;
+        let answer = match crate::turns::answerable(ctx, &provider) {
+            Ok(()) => {
+                ctx.call_raw(model_contract::PROGRAM, abi::encode(&request))
+                    .await
+            }
+            Err(error) => Err(error),
+        };
         ctx.blob_release_lines(line.to_vec());
         let response: http::Response = match answer {
             Ok(bytes) => abi::decode(&bytes).map_err(::program::kernel::error_from)?,

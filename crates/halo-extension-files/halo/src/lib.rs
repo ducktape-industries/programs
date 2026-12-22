@@ -1,18 +1,19 @@
-//! The files device a company's node places as files: each head it publishes its device entry
-//! and KeyPackages until live, and each search a reader opens on the lane `files/search` it
-//! answers on that stream with a sealed page of hits from its own index, or Failed with why.
+//! The files device a company's node places as files: it publishes its device entry and KeyPackages
+//! as it is placed and as the rows they stand in change, and each search a reader opens on the lane
+//! `files/search` it answers on that stream with a sealed page of hits, or Failed with why.
 mod hosted;
 #[cfg(test)]
 mod tests;
 
 use abi::BLOCK_BYTES;
 use abi::Scheme;
-use abi::role::halo::{Arrived, Event, Heads, LANE, LaneAsk, StreamId};
+use abi::role::halo::{Arrived, Event, FollowAsk, Heads, LANE, LaneAsk, StreamId};
 use error::Error;
 use files_contract::Layout;
 use files_sealed::asking::{self, Answer, Asking, HITS, PURPOSE, QUERY, Request, Sealed};
 use files_sealed::{Slot, index, opened, readers, state};
-use identity_contract::Account;
+use identity_contract::{Account, tables};
+use mls_groups::DEVICE_KEY_PACKAGES;
 use program::kernel::error_from;
 use program::view_sign::{VIEW_SIGN, statement};
 use program::{
@@ -20,6 +21,9 @@ use program::{
 };
 
 pub use hosted::{Node, secret_name};
+
+const REGISTERED: u32 = 0;
+const OFFERED: u32 = 1;
 
 pub struct FilesHalo;
 
@@ -127,10 +131,34 @@ async fn searched(
     asking::sealed(&request.to, HITS, folder, asker, &found)
 }
 
+pub fn following(key: &[u8]) -> [FollowAsk; 2] {
+    let key = key.to_vec();
+    let registered = FollowAsk {
+        id: REGISTERED,
+        program: identity_contract::PROGRAM.to_owned(),
+        prefixes: vec![tables::OF_KEY.key(&key), tables::DEVICES.key(&key)],
+    };
+    let offered = FollowAsk {
+        id: OFFERED,
+        program: files_contract::PROGRAM.to_owned(),
+        prefixes: vec![DEVICE_KEY_PACKAGES.key(&key)],
+    };
+    [registered, offered]
+}
+
+async fn followed(node: &Node) -> Result<(), Error> {
+    for ask in following(&node.key) {
+        halo_queue::placed_follow(&node.ctx, &ask).await?;
+    }
+    Ok(())
+}
+
 async fn published(node: &Node) -> Result<(), Error> {
     node.hold().await?;
     let slot = Slot::<Node>::default();
-    let me = own_account(node).await?;
+    let Some(me) = account(node, &node.key).await? else {
+        return Ok(());
+    };
     if !mls_view::is_live(node, &slot, me, &node.key).await? {
         mls_view::publish(node, &slot, me, &node.key).await?;
     }
@@ -186,7 +214,7 @@ async fn search(node: &Node, stream: StreamId) -> Result<(), Error> {
 }
 
 impl Placed for FilesHalo {
-    const HEADS: Heads = Heads::Each;
+    const HEADS: Heads = Heads::None;
 }
 
 impl Awaiting for FilesHalo {
@@ -197,18 +225,15 @@ impl Awaiting for FilesHalo {
             key: placement.node,
         };
         match event {
-            Event::Head { .. } => published(&node).await,
+            Event::Placed { .. } | Event::Unfinished { .. } => followed(&node).await,
+            Event::Seeded { .. } | Event::Changed { .. } | Event::Unanswered { .. } => {
+                published(&node).await
+            }
             Event::Lane {
                 lane,
                 arrived: Arrived::Opened { stream, .. },
             } if lane == asking::LANE => search(&node, stream).await,
-            Event::Placed { .. }
-            | Event::Unfinished { .. }
-            | Event::Lane { .. }
-            | Event::Seeded { .. }
-            | Event::Changed { .. }
-            | Event::Cut { .. }
-            | Event::Unanswered { .. } => Ok(()),
+            Event::Head { .. } | Event::Lane { .. } | Event::Cut { .. } => Ok(()),
         }
     }
 }

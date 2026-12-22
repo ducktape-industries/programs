@@ -1,7 +1,7 @@
 //! One run compute handed this computer, started here as Steps or, left by an earlier load, found by
-//! its name: waited on with an `alive` beat every `every` ms (stopped once cancelled), each phase a
-//! `note`, what it kept landed under its keep folder, its custody ended.
-use abi::role::halo::{self, Phase, ProcessAsk, RunOutcome, Started, Stopped, Waited};
+//! its name: waited on until it ends, stopped as soon as it is cancelled, each phase a `note`, what
+//! it kept landed under its keep folder, its custody ended.
+use abi::role::halo::{self, FollowAsk, Phase, ProcessAsk, RunOutcome, Started, Stopped, Waited};
 use compute::{Call, End, Event, KeptFile, KeptFiles, Offer, Op, Outcome, Output, Run};
 use program::{Ctx, Error};
 use serde_json::{Value, json};
@@ -14,12 +14,6 @@ struct Said {
 }
 
 impl Said {
-    async fn resumed(ctx: &Ctx, id: u64, seq: u64) -> Result<Said, Error> {
-        let mut said = Said { id, seq };
-        said.sent(ctx, "alive", &alive(id, Waited::Beat)).await?;
-        Ok(said)
-    }
-
     async fn sent(&mut self, ctx: &Ctx, name: &str, data: &Value) -> Result<(), Error> {
         let event = Event {
             id: self.id,
@@ -96,15 +90,6 @@ pub fn put_here(kept: &KeptFiles) -> Vec<program::BlobId> {
     put.into_iter().collect()
 }
 
-pub fn alive(id: u64, beat: Waited) -> Value {
-    match beat {
-        Waited::Logged { bytes, line } => {
-            json!({ "run": id, "log": { "bytes": bytes, "line": line } })
-        }
-        _ => json!({ "run": id }),
-    }
-}
-
 fn stopping(ctx: &Ctx, id: u64) -> Result<bool, Error> {
     compute::STOPPING.row_of(ctx, &ctx.env().program, &id)
 }
@@ -149,9 +134,9 @@ pub(crate) async fn refused(ctx: &Ctx, row: Call, why: String) -> Result<(), Err
 }
 
 async fn resumed(ctx: &Ctx, row: Call, command: u64, seq: u64) -> Result<(), Error> {
-    let said = Said::resumed(ctx, row.id, seq).await?;
+    let said = Said { id: row.id, seq };
     match abi::decode::<Run>(&row.ask) {
-        Ok(run) => waited(ctx, said, command, run.every, run.keep).await,
+        Ok(run) => waited(ctx, said, command, run.keep).await,
         Err(fault) => {
             let why = format!("the run did not decode: {}", fault.sentence);
             said.refused(ctx, why).await
@@ -198,32 +183,56 @@ pub(crate) async fn run(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<()
         Ok(started) => started,
         Err(error) => return said.refused(ctx, error.message).await,
     };
-    waited(ctx, said, started.id, run.every, run.keep).await
+    waited(ctx, said, started.id, run.keep).await
 }
 
-async fn waited(
-    ctx: &Ctx,
-    mut said: Said,
-    command: u64,
-    every: u64,
-    keep: String,
-) -> Result<(), Error> {
+async fn stop(ctx: &Ctx, command: u64) {
+    let _: Result<Option<Stopped>, _> = process(ctx, &ProcessAsk::Stop { id: command }).await;
+}
+
+pub(crate) const STOPPING_FOLLOWED: u32 = 3;
+
+pub(crate) fn stopping_followed(program: &str) -> FollowAsk {
+    FollowAsk {
+        id: STOPPING_FOLLOWED,
+        program: program.to_owned(),
+        prefixes: vec![compute::STOPPING.key(&())],
+    }
+}
+
+pub(crate) fn cancelled(event: &halo::Event) -> Result<Option<Vec<u64>>, Error> {
+    let Some(written) = halo_queue::written(event, STOPPING_FOLLOWED) else {
+        return Ok(None);
+    };
+    let added = written.into_iter().filter(|(_, stands)| *stands);
+    let ids = added.map(|(key, _)| compute::STOPPING.key_of(&key));
+    ids.collect::<Result<_, _>>().map(Some)
+}
+
+pub(crate) async fn stop_cancelled(ctx: &Ctx, node: &[u8], id: u64) -> Result<(), Error> {
+    let row = halo_queue::placed_call(ctx, id)?.filter(|row| row.node == node);
+    let Some(row) = row else {
+        return Ok(());
+    };
+    let name = named(&row);
+    if let Some(started) = process::<Option<Started>>(ctx, &ProcessAsk::Held { name }).await? {
+        stop(ctx, started.id).await;
+    }
+    Ok(())
+}
+
+async fn waited(ctx: &Ctx, mut said: Said, command: u64, keep: String) -> Result<(), Error> {
     let id = said.id;
     let next = ProcessAsk::NextFiles {
         id: command,
-        every_ms: Some(every),
+        every_ms: None,
     };
-    let mut stopped = false;
+    if stopping(ctx, id)? {
+        stop(ctx, command).await;
+    }
     loop {
         match process::<Waited>(ctx, &next).await {
-            Ok(beat @ (Waited::Beat | Waited::Logged { .. })) => {
-                if !stopped && stopping(ctx, id)? {
-                    let _: Result<Option<Stopped>, _> =
-                        process(ctx, &ProcessAsk::Stop { id: command }).await;
-                    stopped = true;
-                }
-                said.sent(ctx, "alive", &alive(id, beat)).await?;
-            }
+            Ok(Waited::Beat | Waited::Logged { .. }) => continue,
             Ok(Waited::Phase(phase)) => {
                 let note = json!({ "line": line(id, phase) });
                 said.sent(ctx, "note", &note).await?;

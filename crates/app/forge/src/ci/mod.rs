@@ -739,17 +739,15 @@ pub(crate) async fn ask(awaiting: &Ctx, id: u64) -> Result<(), Error> {
             "a check asks compute in forge's own scheduled run",
         ));
     }
-    let Some(queued_at) = CI_ASKING.get(ctx, &id)? else {
+    if !CI_ASKING.has(ctx, &id) {
         return Ok(());
-    };
+    }
     CI_ASKING.remove(ctx, &id);
     let mut check = load(ctx, id)?;
     if check.state != CiState::Queued {
         return Ok(());
     }
-    let block_ms = ctx.env().time.saturating_sub(queued_at);
-    let asked = alive_every(block_ms).and_then(|every| compute_run(ctx, &check, every));
-    let run = match asked {
+    let run = match compute_run(ctx, &check) {
         Ok(run) => run,
         Err(why) => return finish(ctx, check, Ending::errored(why)),
     };
@@ -769,18 +767,7 @@ pub(crate) async fn ask(awaiting: &Ctx, id: u64) -> Result<(), Error> {
     finish(ctx, row, Ending::errored(why))
 }
 
-fn alive_every(block_ms: u64) -> Result<u64, String> {
-    let wait = compute::DEFAULT_WAIT;
-    let lasts = wait.saturating_mul(block_ms);
-    if lasts < 2000 {
-        return Err(format!(
-            "a run's wait lasts {lasts} ms ({wait} blocks of {block_ms} ms), under the 2 s two whole-second beats need"
-        ));
-    }
-    Ok(lasts / 2 / 1000)
-}
-
-fn compute_run(ctx: &ExecCtx, check: &CiCheck, every: u64) -> Result<compute::Op, String> {
+fn compute_run(ctx: &ExecCtx, check: &CiCheck) -> Result<compute::Op, String> {
     let histories = Histories::of(ctx, &check.repo).map_err(|refused| refused.message)?;
     let mut inputs = vec![checkout(ctx, check, &histories)?];
     inputs.extend(placed_forge_inputs(ctx, check)?);
@@ -812,7 +799,7 @@ fn compute_run(ctx: &ExecCtx, check: &CiCheck, every: u64) -> Result<compute::Op
     Ok(compute::Op::Run {
         body,
         want: compute::Want { labels },
-        every: every.saturating_mul(1000),
+        every: 0,
         keep: kept_at(ctx, check),
         deliver: heard_as(check.id),
         wait: None,
@@ -2295,14 +2282,5 @@ steps = ["true"]
         assert!(workflow::parse(&needed).is_err());
         let unknown = text.replace("keep = \"files\"", "keep = \"disk\"");
         assert!(workflow::parse(&unknown).is_err());
-    }
-
-    #[test]
-    fn a_run_beats_at_half_a_wait() {
-        assert!(alive_every(1).is_err());
-        assert_eq!(
-            alive_every(1000),
-            Ok(compute::DEFAULT_WAIT * 1000 / 2 / 1000)
-        );
     }
 }

@@ -44,9 +44,9 @@ pub enum Op {
         to: Vec<u8>,
         answers: Option<String>,
     },
-    #[tool_op(description = "Mark a session closed: the app ends its call when it reads it. The person who opened it, or the account it talks with (an agent ending the call the person asked it to end).", example = crate::examples::close)]
+    #[tool_op(description = "Mark a session closed: the app ends its call when it reads it. One closed while it is still connecting takes back what its node was asked. The person who opened it, or the account it talks with (an agent ending the call the person asked it to end).", example = crate::examples::close)]
     Close { session: String },
-    #[tool_op(description = "Ring a person under an id you choose, with no /: their app rings with reason until they answer it (opening a session that names the ring) or decline it, for RING_BLOCKS blocks, after which the program's own scheduled Expire marks it run out. room is the chat place the call talks in. Anyone.", example = crate::examples::ring)]
+    #[tool_op(description = "Ring a person under an id you choose, with no /: their app rings with reason until they answer it (opening a session that names the ring) or decline it, for 45 seconds, after which the program's own scheduled Expire marks it run out. room is the chat place the call talks in. Anyone.", example = crate::examples::ring)]
     Ring {
         ring: String,
         to: AccountNumber,
@@ -57,7 +57,7 @@ pub enum Op {
     Decline { ring: String },
     #[tool_op(description = "Replace the session setup: a JSON object the service takes as the session's config (model, instructions, voice, delegation); the program sets client itself, and writes the name of the agent a session talks with wherever a text says {agent}. A function the setup declares hands the agent an ask, with question, intent and opinion, and one named hang_up ends the call. The owner alone.", example = crate::examples::set_setup)]
     SetSetup { setup: String },
-    #[tool_op(description = "Mark a ring still unanswered RING_BLOCKS after it rang as run out. This program's own scheduled run alone, which Ring books.", example = crate::examples::expire)]
+    #[tool_op(description = "Mark a ring still unanswered 45 seconds after it rang as run out. This program's own scheduled run alone, which Ring books.", example = crate::examples::expire)]
     Expire { ring: String },
     #[tool_op(description = "Record a session's billed audio seconds as the service last reported them (its cumulative usage), replacing what was recorded for it before; the program keeps the total over every session. The person who opened it.", example = crate::examples::bill)]
     Bill { session: String, seconds: u64 },
@@ -74,10 +74,14 @@ pub enum Op {
     Relay { node: Vec<u8>, asked: Asked },
     #[tool_op(description = "The node a session's ask was handed to answers it with the session it created, or fails it.", example = crate::examples::answer)]
     Answer { id: u64, answer: halo_queue::Answer },
-    #[tool_op(description = "This program's own scheduled run alone: an ask its node left unanswered for its whole wait lapses, refusing the session.", example = crate::examples::lapse)]
+    #[tool_op(description = "This program's own scheduled run alone, ending an ask made while asks still had a wait. An ask made since has none: it ends by its node's answer, by Close, or as its node leaves (Lost).", example = crate::examples::lapse)]
     Lapse { id: u64 },
     #[tool_op(description = "Register with conversations the name speech answers for a ring (kind ring, id the ring's), which a reader of the rung person's notices shows, as speech's init does on a new network. Anyone may; sending it again changes nothing.", example = crate::examples::discuss)]
     Discuss,
+    #[tool_op(description = "halo has the scheduler run it on speech when a node stops running it or takes less of its work (speech named it with Hear), and anyone may send it, once a node holds speech's placement no more: up to limit of the session asks named to it end refused queue_node_lost, refusing their sessions. Answers whether more are left, which a scheduled run books itself again for in the next block; a node that still holds the placement loses nothing.", returns = bool, example = crate::examples::lost)]
+    Lost { node: Vec<u8>, limit: u64 },
+    #[tool_op(description = "Anyone: speech names Lost to halo as the op it hears each node that stops running it by. speech's placed code sends it when it loads and halo names no such op for speech yet.", example = crate::examples::hear)]
+    Hear,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -252,7 +256,9 @@ fn op_variants_only_append() {
             "Relay",
             "Answer",
             "Lapse",
-            "Discuss"
+            "Discuss",
+            "Lost",
+            "Hear"
         ]
     );
 }

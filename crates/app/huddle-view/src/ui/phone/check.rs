@@ -429,7 +429,7 @@ fn switch_row(
 /// Join, at the foot under a hairline, never scrolled away; why the last
 /// call did not go on over it.
 fn join(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> Div {
-    let note = view.call_note.clone().map(|note| {
+    let note = view.note().map(|note| {
         div()
             .id("huddle-call-note")
             .text_type(ladder.caption)

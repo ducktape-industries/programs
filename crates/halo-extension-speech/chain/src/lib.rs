@@ -13,7 +13,7 @@ pub use program::Speech;
 use serde_json::{Value, json};
 pub use speech_contract::*;
 
-pub const RING_BLOCKS: u64 = 45;
+pub const RING_MS: u64 = 45 * 1000;
 
 pub const CREATE_SESSION_PATH: &str = "/v1/live/sessions";
 
@@ -138,6 +138,17 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Discuss => (
             "Register the names speech answers with conversations".to_owned(),
             Vec::new(),
+        ),
+        Op::Hear => (
+            "Hear from halo each node that stops running speech".to_owned(),
+            Vec::new(),
+        ),
+        Op::Lost { node, limit } => (
+            "End the session asks a node left".to_owned(),
+            vec![
+                field("node", Value::Hash(node.clone())),
+                field("limit", Value::count(*limit)),
+            ],
         ),
     };
     describe::Description { title, fields }

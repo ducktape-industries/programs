@@ -8,6 +8,13 @@ use crate::{
 const NODE: [u8; 32] = [0xab; 32];
 const CALL: u64 = 7;
 
+pub(crate) fn stopped() -> Op {
+    Op::Stopped {
+        call: CALL,
+        assigned: 5_612_000,
+    }
+}
+
 fn read_readme() -> Call {
     let tool = Tool::Read {
         path: "README.md".into(),
@@ -124,5 +131,29 @@ pub(crate) fn reached() -> Query {
 pub(crate) fn rejoin() -> Op {
     Op::Rejoin {
         delivery: Delivery::Events { deliver: vec![4] },
+    }
+}
+
+pub(crate) fn withdraw() -> Op {
+    Op::Withdraw {
+        delivery: Delivery::Events { deliver: vec![4] },
+    }
+}
+
+pub(crate) fn hear() -> Op {
+    Op::Hear
+}
+
+pub(crate) fn lost() -> Op {
+    Op::Lost {
+        node: NODE.to_vec(),
+        limit: 100,
+    }
+}
+
+pub(crate) fn unroutable() -> Op {
+    Op::Unroutable {
+        after: None,
+        limit: 100,
     }
 }

@@ -48,7 +48,6 @@ mod told;
 pub mod tool;
 mod watchers;
 
-pub use collect::STAGE_ROOTED_BLOCKS;
 pub use conflicts::merge_conflict_message;
 pub use description::describe;
 pub use forge_contract::*;

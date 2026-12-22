@@ -20,8 +20,9 @@ person back. Shapes: `src/lib.rs`; checks: `src/rules.rs`; the placed code:
 
 The app's side of a call is `crates/app/speech-view` (its README): the call screen, the delegation handler that posts each ask to the agent's room and speaks its reply, and the notifier that rings.
 
-A session closed while the service is still answering its `Open` stays
-closed: the answer that lands after it is not kept.
+An ask has no deadline: a session is `Connecting` until its node answers, someone
+who may closes it, or its node leaves speech's placements. Closing it while it
+connects takes the ask back, so an answer that lands after is refused.
 | `Decline { ring }` | the account the ring rings, while it rings |
 | `SetSetup { setup }` | `Config::owner` alone |
 | `Expire { ring }` | speech's own scheduled run, which `Ring` books |
@@ -31,7 +32,9 @@ closed: the answer that lands after it is not kept.
 | `Serve { node, endpoint }` | `Config::owner` alone: names a node that opens sessions, with the url they are created at and the service's key sealed to that node for speech; `null` names it no more |
 | `Relay { node, asked }` | speech's own call from `Open` alone |
 | `Answer { id, answer }` | the node the ask was handed to, a block after it was |
-| `Lapse { id }` | speech's own scheduled run, which `Relay` books through halo-queue |
+| `Lapse { id }` | speech's own scheduled run, for an ask made while asks still had a wait |
+| `Lost { node, limit }` | anyone; halo has it run when a node stops running speech: that node's open asks end `queue_node_lost` |
+| `Hear` | anyone: names `Lost` to halo, as speech's placed code does when it loads |
 
 speech checks each of these itself against `Config::owner` from `init`; nothing
 else gates them. An open session spends on the service's API key, which is why
@@ -54,7 +57,7 @@ hear. Under Responses delegation the backend's events arrive as `response.event`
 node's key (`SecretAsk::Open`), posts `{"session": setup, "transport":
 {"type": "webrtc", "sdp": offer}}` to the endpoint's url, seals the answer sdp
 to `to` (`SecretAsk::Seal`) and answers `Created { live, sealed }`, which makes
-the session `Answered`. A refusal, a failure or a lapse makes it `Refused` with
+the session `Answered`. A refusal, a failure or its node leaving makes it `Refused` with
 why. The key and the plain sdp never reach the chain. `Config::service` is the
 service's name; nothing is sent to it since the node holds the endpoint.
 A session row from before the cut may read `Open` with a plain answer.
@@ -77,10 +80,10 @@ The service bills a Live session by its audio seconds. The app reports a session
 
 ## Rings
 
-A ring rings `RING_BLOCKS` (45 blocks, Huddle's 45-second ring at the
-network's one-second block) from its block, until the person answers it by
+A ring rings 45 seconds (`RING_MS`, Huddle's ring, the same on a network of
+any block speed), until the person answers it by
 opening a session that names it or declines it. `Ring` books the program's own
-`Expire` at that height, which marks a ring still unanswered as run out, so
+`Expire` for that moment, which marks a ring still unanswered as run out, so
 every end of a ring is a write a follower sees. `Ringing { account, page }`
 answers the rings still ringing for an account, oldest first, a page at a time
 (`next` resumes), from an index that holds only ringing rings. `LinkPreviews { paths, page }`

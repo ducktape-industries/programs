@@ -517,8 +517,8 @@ fn harness_own_wakes_never_ask_again_about_input_a_turn_gave_up_on() {
     chain.at(3, 0);
     refused(chain);
     let told = notices(chain, thread).len();
-    chain.at(3 + egress::DEFAULT_WAIT + 3, 0);
-    assert!(called(chain).is_empty(), "the watch asks nothing");
+    chain.at(1_000, 0);
+    assert!(called(chain).is_empty(), "nothing asks it again");
     assert_eq!(notices(chain, thread).len(), told);
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
 }

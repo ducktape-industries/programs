@@ -1,9 +1,10 @@
-//! Which writes harness awaits the answer of: a rank ask is awaited whether the agent names rank by
-//! the id it had before its rename or by its new id.
+//! Which writes harness waits for the whole answer of, each said again under the name harness
+//! withdraws it by: a rank ask is one whether the agent names rank by its old id or its new one.
 
+use egress_contract as egress;
 use programs_contract::renames::Renames;
 
-use crate::calls::answered_whole;
+use crate::let_go::{Holder, OWN, Waiter, named};
 
 fn asking() -> Vec<u8> {
     let ask = rank::Ask {
@@ -16,17 +17,70 @@ fn asking() -> Vec<u8> {
     abi::encode(&rank::Op::Rank { ask, wait: None })
 }
 
+fn name() -> Vec<u8> {
+    Waiter::call(7, "toolu_01", OWN).name()
+}
+
 #[test]
 fn a_rank_ask_is_awaited_by_either_name_rank_has_had() {
     let old = "rank";
     let renamed = Renames::of(old, rank::PROGRAM);
     for target in [old, rank::PROGRAM] {
-        let awaited = answered_whole(&renamed, None, target, &asking());
-        assert!(awaited, "{target}");
+        let (holder, payload) = named(&renamed, None, target, &asking(), name()).expect(target);
+        assert_eq!(holder, Holder::Rank);
+        let sent = abi::decode::<rank::Op>(&payload).unwrap();
+        assert!(matches!(sent, rank::Op::RankNamed { name: said, .. } if said == name()));
     }
     let unrenamed = Renames::default();
-    assert!(answered_whole(&unrenamed, None, rank::PROGRAM, &asking()));
-    assert!(!answered_whole(&unrenamed, None, old, &asking()));
+    assert!(named(&unrenamed, None, rank::PROGRAM, &asking(), name()).is_some());
+    assert!(named(&unrenamed, None, old, &asking(), name()).is_none());
     let expiring = abi::encode(&rank::Op::Expire { id: 1 });
-    assert!(!answered_whole(&renamed, None, rank::PROGRAM, &expiring));
+    assert!(named(&renamed, None, rank::PROGRAM, &expiring, name()).is_none());
+}
+
+fn fetching(delivery: egress::Delivery) -> Vec<u8> {
+    let head = egress::http::Head {
+        method: egress::http::Method::Get,
+        target: "/v1/pods".into(),
+        headers: Vec::new(),
+    };
+    let request = egress::Request::Http {
+        service: "pods".into(),
+        head,
+        body: Vec::new(),
+    };
+    abi::encode(&egress::Op::Request {
+        request,
+        delivery,
+        wait: None,
+    })
+}
+
+#[test]
+fn an_egress_request_answered_whole_is_named_by_its_call_and_a_streamed_one_keeps_its_own() {
+    let unrenamed = Renames::default();
+    let bound = egress::PROGRAM.to_owned();
+    let whole = fetching(egress::Delivery::Whole);
+    let sent = named(&unrenamed, Some(&bound), &bound, &whole, name()).unwrap();
+    let by_its_call = fetching(egress::Delivery::Named { name: name() });
+    assert_eq!(sent, (Holder::Egress, by_its_call));
+    let deliver = vec![1];
+    let streamed = fetching(egress::Delivery::Events { deliver });
+    assert!(named(&unrenamed, Some(&bound), &bound, &streamed, name()).is_none());
+    assert!(
+        named(&unrenamed, None, &bound, &whole, name()).is_none(),
+        "egress fills no role"
+    );
+}
+
+#[test]
+fn a_call_a_command_under_it_and_a_booked_run_are_named_apart() {
+    let names = [
+        Waiter::call(7, "toolu_01", OWN).name(),
+        Waiter::call(7, "toolu_01", OWN + 1).name(),
+        Waiter::call(8, "toolu_01", OWN).name(),
+        Waiter::Run { entry: 7 }.name(),
+    ];
+    let apart: std::collections::BTreeSet<_> = names.iter().collect();
+    assert_eq!(apart.len(), names.len());
 }

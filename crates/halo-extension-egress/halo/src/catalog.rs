@@ -4,7 +4,7 @@ mod tests;
 
 use abi::role::halo::http::{Method, Response};
 use abi::role::halo::{CATALOG, CatalogAsk, CatalogPage};
-use egress_contract::{Delivery, Request, RequestRow};
+use egress_contract::{Request, RequestRow};
 use program::{Ctx, Error, invalid};
 use serde::Deserialize;
 use serde_json::json;
@@ -50,7 +50,7 @@ pub(crate) async fn read(ctx: &Ctx, row: &RequestRow) -> Result<Response, Error>
     let Request::Http { head, body, .. } = &row.request else {
         return Err(invalid("expected an HTTP request"));
     };
-    let whole = matches!(row.delivery, Delivery::Whole);
+    let whole = row.delivery.whole();
     let catalog = whole && head.method == Method::Post && head.target == "/";
     if !catalog {
         return Err(invalid("the catalog answers a whole POST /"));

@@ -149,7 +149,7 @@ impl ::program::Program for RefusingChat {
 }
 
 #[test]
-fn refused_manager_delivery_is_rebooked_after_chat_recovers() {
+fn a_report_chat_refused_goes_with_the_next_one_its_manager_is_owed() {
     let mut world = world();
     manager_only(&world);
     let open = chat::Op::CreateDmChannel {
@@ -171,8 +171,9 @@ fn refused_manager_delivery_is_rebooked_after_chat_recovers() {
     assert!(!crate::state::DROPPED.all(&ctx).unwrap().is_empty());
     world.chain.seat::<chat::Chat>(chat::PROGRAM);
     let chain = &world.chain;
-    chain.submit(signed(ADA), PROGRAM, &Op::Sweep).unwrap();
-    chain.at(80, 0);
+    chain.submit(signed(BO), chat::PROGRAM, &open).unwrap();
+    world.post(BO, &direct, "d2", "and the spare is under the mat");
+    chain.at(5, 0);
     let ::conversations::Reply::Roots(page) = chain
         .query(
             ::conversations::PROGRAM,
@@ -189,6 +190,7 @@ fn refused_manager_delivery_is_rebooked_after_chat_recovers() {
     assert_eq!(page.items.len(), 1);
     let detail = &page.items[0].notice().unwrap().detail;
     assert!(detail.contains("the key is in the drawer"), "{detail}");
+    assert!(detail.contains("under the mat"), "{detail}");
     let host = chain.host(PROGRAM);
     let ctx = host.exec(chain.env(PROGRAM));
     assert!(crate::state::DROPPED.all(&ctx).unwrap().is_empty());

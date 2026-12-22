@@ -101,8 +101,9 @@ pub(crate) fn set_grants(
             refusing.join("; ")
         )));
     }
+    let before = running_with(ctx, &program)?;
     GRANTS.put(ctx, &program, &grants);
-    Ok(())
+    told_of_less(ctx, &program, before)
 }
 
 fn ordered(mut row: Grants) -> Grants {
@@ -127,12 +128,12 @@ pub(crate) fn set_optional(
     })?;
     grants.sort();
     grants.dedup();
-    if grants.is_empty() {
-        OPTIONAL.remove(ctx, &program);
-        return Ok(());
+    let before = running_with(ctx, &program)?;
+    match grants.is_empty() {
+        true => OPTIONAL.remove(ctx, &program),
+        false => OPTIONAL.put(ctx, &program, &grants),
     }
-    OPTIONAL.put(ctx, &program, &grants);
-    Ok(())
+    told_of_less(ctx, &program, before)
 }
 
 pub(crate) fn optional(ctx: &QueryCtx, program: &str) -> Result<Vec<Capability>, Error> {
@@ -341,7 +342,58 @@ pub(crate) fn hears(ctx: &ExecCtx, lost: u8) -> Result<(), Error> {
     Ok(())
 }
 
-fn tell_lost(ctx: &ExecCtx, node: &[u8], program: &str) -> Result<(), Error> {
+fn runs_with(
+    ctx: &QueryCtx,
+    program: &str,
+    taken: &[Capability],
+) -> Result<Vec<Capability>, Error> {
+    let row = grants(ctx, program)?.unwrap_or_default();
+    if !runs(&row.grants, taken) {
+        return Ok(Vec::new());
+    }
+    Ok(row.granted(&optional(ctx, program)?, taken))
+}
+
+type RunningWith = Vec<(Vec<u8>, Vec<Capability>)>;
+
+fn running_with(ctx: &QueryCtx, program: &str) -> Result<RunningWith, Error> {
+    let mut slots = Vec::new();
+    for (node, _) in slots_for(ctx, program)? {
+        let with = runs_with(ctx, program, &takes(ctx, &node)?)?;
+        slots.push((node, with));
+    }
+    Ok(slots)
+}
+
+fn told_of_less(ctx: &ExecCtx, program: &str, before: RunningWith) -> Result<(), Error> {
+    for (node, had) in before {
+        let has = runs_with(ctx, program, &takes(ctx, &node)?)?;
+        if !missing(&had, &has).is_empty() {
+            tell(ctx, &node, program)?;
+        }
+    }
+    Ok(())
+}
+
+fn rule(
+    ctx: &ExecCtx,
+    node: &[u8],
+    id: PlacementId,
+    program: &str,
+    terms: Option<Terms>,
+) -> Result<(), Error> {
+    let ruled = TERMS.get(ctx, &id)?.unwrap_or_default();
+    match &terms {
+        Some(terms) => TERMS.put(ctx, &id, terms),
+        None => TERMS.remove(ctx, &id),
+    }
+    match ruled == terms.unwrap_or_default() {
+        true => Ok(()),
+        false => tell(ctx, node, program),
+    }
+}
+
+fn tell(ctx: &ExecCtx, node: &[u8], program: &str) -> Result<(), Error> {
     let Some(lost) = HEARS.get(ctx, &program.to_owned())? else {
         return Ok(());
     };
@@ -423,10 +475,11 @@ pub(crate) fn describe(ctx: &ExecCtx, mut accepted: Vec<Capability>) -> Result<(
     ACCEPTS.put(ctx, &key, &accepted);
     LACKS.remove(ctx, &key);
     let now = takes(ctx, &key)?;
-    for (_, program, needs) in needs_on(ctx, &key)? {
-        let stopped = runs(&needs, &before) && !runs(&needs, &now);
-        if stopped {
-            tell_lost(ctx, &key, &program)?;
+    for (_, program, _) in needs_on(ctx, &key)? {
+        let had = runs_with(ctx, &program, &before)?;
+        let has = runs_with(ctx, &program, &now)?;
+        if !missing(&had, &has).is_empty() {
+            tell(ctx, &key, &program)?;
         }
     }
     Ok(())
@@ -470,10 +523,18 @@ pub(crate) fn allow(
     let listed = owned_by_sender(ctx, &node)?;
     grants.sort();
     grants.dedup();
+    let before = takes(ctx, &listed.key)?;
     OWNER_GRANTS.put(ctx, &listed.key, &grants);
+    let now = takes(ctx, &listed.key)?;
     for (id, program, needs) in needs_on(ctx, &listed.key)? {
         if !runs(&needs, &grants) {
             remove(ctx, &listed.key, id, &program)?;
+            continue;
+        }
+        let had = runs_with(ctx, &program, &before)?;
+        let has = runs_with(ctx, &program, &now)?;
+        if !missing(&had, &has).is_empty() {
+            tell(ctx, &listed.key, &program)?;
         }
     }
     Ok(())
@@ -486,8 +547,9 @@ pub(crate) fn attach(ctx: &ExecCtx, node: Vec<u8>, attached: bool) -> Result<(),
         return Ok(());
     }
     let owner = ctx.sender_account()?;
-    for (id, _, _) in needs_on(ctx, &listed.key)? {
-        TERMS.put(ctx, &id, &owners_terms(&listed.key, owner));
+    for (id, program, _) in needs_on(ctx, &listed.key)? {
+        let terms = owners_terms(&listed.key, owner);
+        rule(ctx, &listed.key, id, &program, Some(terms))?;
     }
     Ok(())
 }
@@ -611,8 +673,7 @@ pub(crate) fn set_terms(ctx: &ExecCtx, id: PlacementId, terms: Option<Terms>) ->
         if let Admitted::Owner(_) = acting {
             return Err(owners_terms_refused());
         }
-        TERMS.remove(ctx, &id);
-        return Ok(());
+        return rule(ctx, &node, id, &program, None);
     };
     terms.labels.sort();
     terms.labels.dedup();
@@ -629,8 +690,7 @@ pub(crate) fn set_terms(ctx: &ExecCtx, id: PlacementId, terms: Option<Terms>) ->
     if let Admitted::Owner(_) = acting {
         only_callers_change(ctx, id, &terms)?;
     }
-    TERMS.put(ctx, &id, &terms);
-    Ok(())
+    rule(ctx, &node, id, &program, Some(terms))
 }
 
 fn only_callers_change(ctx: &QueryCtx, id: PlacementId, asked: &Terms) -> Result<(), Error> {
@@ -794,7 +854,7 @@ fn remove(ctx: &ExecCtx, node: &[u8], id: PlacementId, program: &str) -> Result<
     TERMS.remove(ctx, &id);
     NODE_OF.remove(ctx, &id);
     SLOTS.remove(ctx, &(node.to_vec(), id));
-    tell_lost(ctx, node, program)
+    tell(ctx, node, program)
 }
 
 pub(crate) fn unplace(ctx: &ExecCtx, id: PlacementId) -> Result<(), Error> {

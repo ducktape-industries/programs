@@ -74,7 +74,7 @@ pub(super) fn screen(
                             .child(line),
                     )
                 })
-                .children(view.call_note.clone().map(|note| {
+                .children(view.note().map(|note| {
                     div()
                         .id("huddle-call-note")
                         .text_type(ladder.caption)

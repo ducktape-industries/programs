@@ -89,7 +89,7 @@ fn invite(cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> impl Into
 
 /// Beside Invite: Start a call with no call (one with no one rung, whose
 /// link brings people to its door); Copy link in one, its glyph a check
-/// for a while once copied.
+/// until the next press once copied.
 fn link_or_start(
     view: &Huddle,
     cx: &mut Context<Huddle>,
@@ -212,7 +212,7 @@ fn stage(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
         .flex_col()
         .children(sharing::own_screen(view, cx))
         .children(mic_trouble)
-        .children(network(view, ladder, theme));
+        .children(network(view, cx, ladder, theme));
     if let Some(shared) = sharing::shown(view) {
         return stage
             .child(shared.flex_1().min_h_0())
@@ -259,7 +259,12 @@ fn thumbnail(you: Stateful<Div>) -> impl IntoElement {
 /// The room's line over the stage, in the warning tone: why the call's
 /// last op did not go through, its tracks not through, or the camera
 /// sending less picture.
-fn network(view: &Huddle, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
+fn network(
+    view: &Huddle,
+    cx: &mut Context<Huddle>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<Stateful<Div>> {
     let line = view.network()?;
     Some(
         div()
@@ -275,9 +280,12 @@ fn network(view: &Huddle, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div
             .role(Role::Status)
             .aria_live(view::accesskit::Live::Polite)
             .child(design::icon(look::line_glyph(view), ladder.icon_row))
-            .child(div().min_w_0().truncate().child(line.clone()))
-            .when(!view.noting() && view.reconnecting(), |row| {
+            .child(div().min_w_0().child(line.clone()))
+            .when(view.waits(), |row| {
                 row.child(design::spinner_toned("waiting", line, theme.warning))
+            })
+            .when(view.noting(), |row| {
+                row.child(look::close_note(ladder.icon, cx).size(ladder.hit))
             }),
     )
 }

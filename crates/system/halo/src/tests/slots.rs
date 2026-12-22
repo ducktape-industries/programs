@@ -1223,6 +1223,51 @@ fn a_slot_going_idle_is_told_once_however_often_its_computer_says_the_same() {
 }
 
 #[test]
+fn a_program_hears_each_time_a_slot_it_keeps_loses_a_grant_or_has_its_terms_changed() {
+    let (chain, once) = hosting_a_hearer();
+    let optional = |grants| Op::Optional {
+        program: "compute".into(),
+        grants,
+    };
+    let own = founded_grants();
+    let with_screen = [own.clone(), vec![Capability::Screen]].concat();
+    let widen = || {
+        enacted(&chain, &optional(vec![Capability::Screen])).unwrap();
+        describe(&chain, 20, with_screen.clone()).unwrap();
+        allow(&chain, OPERATOR_KEY, 20, with_screen.clone()).unwrap();
+        let grants = placement(&chain, 0).unwrap().grants;
+        assert!(grants.contains(&Capability::Screen));
+        assert!(told(&chain).is_empty());
+    };
+    let told_it_keeps_the_slot = || {
+        assert_eq!(told(&chain), std::slice::from_ref(&once));
+        assert!(placement(&chain, 0).is_some());
+    };
+    widen();
+    describe(&chain, 20, own.clone()).unwrap();
+    told_it_keeps_the_slot();
+    widen();
+    allow(&chain, OPERATOR_KEY, 20, own).unwrap();
+    told_it_keeps_the_slot();
+    widen();
+    enacted(&chain, &optional(Vec::new())).unwrap();
+    told_it_keeps_the_slot();
+    let reserved = Terms {
+        labels: vec!["gpu".into()],
+        reserved: true,
+        callers: None,
+    };
+    rule(&chain, DEPLOYER, 0, Some(reserved.clone())).unwrap();
+    told_it_keeps_the_slot();
+    rule(&chain, DEPLOYER, 0, Some(reserved)).unwrap();
+    assert!(told(&chain).is_empty());
+    rule(&chain, DEPLOYER, 0, None).unwrap();
+    told_it_keeps_the_slot();
+    attach(&chain, OPERATOR_KEY, 20, false).unwrap();
+    told_it_keeps_the_slot();
+}
+
+#[test]
 fn only_a_program_names_the_op_it_hears_by_and_a_rename_keeps_it() {
     let (chain, once) = hosting_a_hearer();
     let by_a_key = hears(&chain, as_key(DEPLOYER), 1).unwrap_err();

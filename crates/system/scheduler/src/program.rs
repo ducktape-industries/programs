@@ -4,7 +4,7 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 use abi::kernel;
 
-use crate::rules::{cancel, due, entry, index, migrate, ran, renamed, schedule};
+use crate::rules::{cancel, due, entry, index, migrate, ran, renamed, schedule, schedule_at};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Scheduler;
@@ -37,6 +37,11 @@ impl Program for Scheduler {
                 last,
             } => migrate(ctx, height, first, last),
             Op::Index { limit } => index(ctx, limit),
+            Op::ScheduleAt {
+                time,
+                target,
+                payload,
+            } => schedule_at(ctx, time, target, payload),
         }
     }
 

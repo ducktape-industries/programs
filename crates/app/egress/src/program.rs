@@ -3,9 +3,9 @@ use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, invalid};
 
 use crate::rules::{
-    answer, assign, assigned, coded, end_stream, endpoint, events, expire, migrate, register,
-    request, request_row, sender, servers, service, services, serving, set_endpoint, set_servers,
-    unregister,
+    answer, assign, assigned, coded, end_stream, endpoint, events, expire, hear, lost, migrate,
+    register, request, request_row, sender, servers, service, services, serving, set_endpoint,
+    set_servers, unregister,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -90,6 +90,12 @@ impl Awaiting for Egress {
             Op::RequestInjecting { .. } => Err(invalid(
                 "RequestInjecting is retired: no request takes a secret; send Request",
             )),
+            Op::Rejoin { delivery } => halo_queue::rejoin(&ctx, &delivery).map(drop),
+            Op::Withdraw { delivery } => halo_queue::withdraw_delivering(&ctx, &delivery)
+                .await
+                .map(drop),
+            Op::Lost { node, limit } => lost(&ctx, node, limit).await,
+            Op::Hear => hear(&ctx),
         }
     }
 }

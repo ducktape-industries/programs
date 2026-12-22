@@ -1,5 +1,6 @@
 //! What egress tells an agent of its ops and queries. Its `Op` meets the egress role's at each tag,
 //! so a marker carries the ops' words and a working value of each; `Query` derives its own.
+use ::program::schema::{Return, returns};
 use ::program::tools::{Described, Tool, example};
 
 use crate::{
@@ -31,7 +32,8 @@ fn op(variant: &'static str, description: &'static str, value: Op) -> Tool {
 }
 
 impl Described for Ops {
-    const ABOUT: &'static str = "The network's one door to the world outside the chain. Nothing on chain reaches the internet by itself: through egress a program, or an agent through harness's network_call, sends an HTTP request to any public http(s) URL or to a registered service, and a node running egress brings the answer back on chain. Reach for it whenever work needs something only the outside world has: a web page, a feed, a public API, a provider to call, a webhook to post; keep what comes back in files and book a later op to fetch it again. Each request is answered by a node elected among those that run egress with what the service needs, whole or as streamed events, or expires once its wait runs out.";
+    const RETURNS: &'static [Return] = &[returns::<bool>("Lost")];
+    const ABOUT: &'static str = "The network's one door to the world outside the chain. Nothing on chain reaches the internet by itself: through egress a program, or an agent through harness's network_call, sends an HTTP request to any public http(s) URL or to a registered service, and a node running egress brings the answer back on chain. Reach for it whenever work needs something only the outside world has: a web page, a feed, a public API, a provider to call, a webhook to post; keep what comes back in files and book a later op to fetch it again. Each request is answered by a node elected among those that run egress with what the service needs, whole or as streamed events, for as long as that takes: it ends early only when its caller withdraws it, its node leaves egress, or a wait its caller named runs out.";
 
     fn tools() -> Vec<Tool> {
         vec![
@@ -72,7 +74,7 @@ impl Described for Ops {
             ),
             op(
                 "Request",
-                "Fetch or send anything on the web: a page, a feed, an API, a webhook. A program sends it as a call it awaits, and an agent sends it with network_call, which harness makes such a call; a person's own frame is refused. An HTTP request to the public internet (service http, a full http:// or https:// target) or to a registered service (a target path), its body parts blobs put first. The elected node answers whole, or as events egress delivers to the caller after the bytes of deliver. wait is how many blocks it waits before it expires, 64 if null.",
+                "Fetch or send anything on the web: a page, a feed, an API, a webhook. A program sends it as a call it awaits, and an agent sends it with network_call, which harness makes such a call; a person's own frame is refused. An HTTP request to the public internet (service http, a full http:// or https:// target) or to a registered service (a target path), its body parts blobs put first. The elected node answers whole, or as events egress delivers to the caller after the bytes of deliver. It stays open until its node answers, its caller withdraws it or its node loses egress's placement; wait names a number of blocks after which it ends instead (null: none).",
                 Op::Request {
                     request: Request::Http {
                         service: "pods".into(),
@@ -118,7 +120,7 @@ impl Described for Ops {
             ),
             op(
                 "Events",
-                "Signed by the node a streamed request was elected to: its events, each with its seq; egress delivers them to the caller in seq order, and each block that carries one moves the request's expiry on by its wait.",
+                "Signed by the node a streamed request was elected to: its events, each with its seq; egress delivers them to the caller in seq order, and each block that carries one moves the expiry of a request that named a wait on by it.",
                 Op::Events(vec![Event {
                     id: 1,
                     seq: 0,
@@ -139,12 +141,39 @@ impl Described for Ops {
             ),
             op(
                 "Expire",
-                "egress's own scheduled run alone: a request unanswered when its wait runs out ends, refused to its caller.",
+                "egress's own scheduled run alone: a request whose caller named a wait and that is unanswered when it runs out ends, refused to its caller.",
                 Op::Expire { id: 1 },
             ),
             op(
+                "Rejoin",
+                "The program that made a streamed or Named request waits on it again from this run, naming it by the delivery it asked for: the request answers this op as it would have answered Request, however it ends, and a run that waited on it before is answered that it was rejoined. Refused when no open request, or more than one, is delivered so; one asked with Whole is named by nothing.",
+                Op::Rejoin {
+                    delivery: Delivery::Events { deliver: vec![7] },
+                },
+            ),
+            op(
+                "Withdraw",
+                "The program that made a request ends it, whether or not its node still answers, naming it by the delivery it asked for: the run that waits on it is answered queue_withdrawn, and what its node sends later is refused. A program that may want to end a request it is answered whole asks it with Named. Refused when no open request, or more than one, is delivered so; one asked with Whole is named by nothing.",
+                Op::Withdraw {
+                    delivery: Delivery::Events { deliver: vec![7] },
+                },
+            ),
+            op(
+                "Lost",
+                "halo has the scheduler run it on egress when a node stops running it or takes less of its work (egress named it with Hear), and anyone may send it, once a node holds egress's placement no more: its open requests end refused queue_node_lost, at most limit of them a call. Answers whether more are left, which a scheduled run books itself again for in the next block; a node that still holds the placement loses nothing.",
+                Op::Lost {
+                    node: key(),
+                    limit: 100,
+                },
+            ),
+            op(
+                "Hear",
+                "Anyone: egress names Lost to halo as the op it hears each node that stops running it by. egress's placed code sends it when it loads and halo names no such op for egress yet.",
+                Op::Hear,
+            ),
+            op(
                 "Unregister",
-                "Take a registered service off egress by name: its owner, or whom the service's policy admits. Its Assign list goes with it. The name stays reserved to its last owner. Open requests do not block it and remain answerable by their elected node until they expire; new requests are refused.",
+                "Take a registered service off egress by name: its owner, or whom the service's policy admits. Its Assign list goes with it. The name stays reserved to its last owner. Open requests do not block it and remain answerable by their elected node; new requests are refused.",
                 Op::Unregister {
                     service: "pods".into(),
                 },

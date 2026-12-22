@@ -57,6 +57,13 @@ pub(super) fn request(ctx: &ExecCtx, key: &Key, kept: &Kept) -> Result<(), Error
     check(ctx, key, kept)
 }
 
+pub(super) fn request_begun_now(ctx: &ExecCtx, key: &Key, kept: &Kept) -> Result<(), Error> {
+    let mut record = observations(ctx, key)?;
+    record.needs_check = Some(advance(&mut record)?);
+    save(ctx, key, &mut record, None)?;
+    request(ctx, key, kept)
+}
+
 fn check(ctx: &ExecCtx, key: &Key, kept: &Kept) -> Result<(), Error> {
     if kept.state != State::Ready || !VERIFIED.has(ctx, key) {
         return Ok(());

@@ -50,7 +50,7 @@ pub(super) fn mic_piece(view: &Huddle, cx: &mut Context<Huddle>) -> view::Microp
         .monitor(view.monitor && view.screen == Screen::Check && !view.loops_back())
         .track(&view.recorder)
         .on_state(cx.listener(|view: &mut Huddle, state: &MediaState, _, cx| {
-            view.heard_mic(state);
+            view.heard_mic(state, cx);
             view.heard_own_track(&state.track, cx);
             cx.notify();
         }))
@@ -79,7 +79,7 @@ pub(super) fn chip(view: &Huddle, speaking: bool, ladder: &Ladder, theme: &Theme
         (false, true) => Some(("huddle-mark-speaking", SPEAKING, words::SPEAKING, tone)),
         (false, false) => None,
     };
-    let tagged = view.camera_placed() && !view.camera_slow() && view.mirrored();
+    let tagged = view.camera_placed() && !view.camera_opening() && view.mirrored();
     div()
         .absolute()
         .top(design::space::LG)
@@ -125,7 +125,7 @@ pub(super) fn state_card(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<Stateful<Div>> {
-    let card = match view.camera_slow() {
+    let card = match view.camera_opening() {
         true => opening(ladder),
         false if view.troubled(Device::Camera) => trouble(view, cx, ladder, theme),
         false => return None,

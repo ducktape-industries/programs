@@ -6,13 +6,13 @@ use gitcore::{Commit, Hash, Kind, Objects, Oid, Tag, Tree};
 
 use crate::objects::{ObjectStore, blob_id_of, oid_of};
 use crate::state::{
-    NAMED, NEWEST_NAMED, OBJECTS, PLACES, STAGED, UNREACHED, load_bounds, place_of, storage,
+    NAMED, NEWEST_NAMED, OBJECTS, PLACES, STAGED, STAGED_BY, STAGED_IN, UNREACHED, load_bounds,
+    place_of, storage,
 };
 use crate::{
-    Change, ChangeState, Collecting, HeldCommit, Review, Revision, Unreached, UnreachedStep,
+    Change, ChangeState, Collecting, HeldCommit, Principal, Review, Revision, Unreached,
+    UnreachedStep,
 };
-
-pub const STAGE_ROOTED_BLOCKS: u64 = 86_400;
 
 const RETIRED_KEYS: [&str; 3] = ["collection", "collect-again", "collect-swept"];
 
@@ -72,15 +72,35 @@ pub(crate) fn reached_bytes(ctx: &ExecCtx, bytes: &[Option<&[u8]>]) -> Result<()
     reached(ctx, &oids)
 }
 
-pub(crate) fn staged(ctx: &ExecCtx, oids: &[Oid]) {
-    let height = ctx.env().height;
+type Stage = (Vec<u8>, Principal, String);
+
+pub(crate) fn staged(ctx: &ExecCtx, by: &Principal, repo: &str, oids: &[Oid]) {
     for oid in oids {
-        STAGED.put(ctx, &oid.as_bytes().to_vec(), &height);
+        let oid = oid.as_bytes().to_vec();
+        STAGED_IN.insert(ctx, &(by.clone(), repo.to_owned(), oid.clone()));
+        STAGED_BY.insert(ctx, &(oid, by.clone(), repo.to_owned()));
     }
 }
 
-pub(crate) fn staged_rooted(staged_at: u64, height: u64) -> bool {
-    staged_at.saturating_add(STAGE_ROOTED_BLOCKS) > height
+fn dropped(ctx: &ExecCtx, stage: Stage) {
+    STAGED_BY.remove(ctx, &stage);
+    let (oid, by, repo) = stage;
+    STAGED_IN.remove(ctx, &(by, repo, oid));
+}
+
+pub(crate) fn given_up(ctx: &ExecCtx, by: &Principal, repo: String) -> Result<bool, Error> {
+    let bound = load_bounds(ctx)?.push_walk;
+    let theirs = STAGED_IN.prefix_of(&(by.clone(), repo)).limit(bound);
+    let stages = STAGED_IN.scan(ctx, theirs)?;
+    let more = stages.len() as u64 == bound;
+    if stages.is_empty() {
+        return Ok(false);
+    }
+    for (by, repo, oid) in stages {
+        dropped(ctx, (oid, by, repo));
+    }
+    root_gone(ctx)?;
+    Ok(more)
 }
 
 pub(crate) fn bounded(ctx: &QueryCtx, limit: u64) -> Result<u64, Error> {
@@ -212,13 +232,11 @@ fn let_go(
         state.released += 1;
         state.released_bytes += header.len;
     }
-    let height = ctx.env().height;
     for bytes in unstaged {
-        let lapsed = STAGED
-            .get(ctx, bytes)?
-            .is_some_and(|staged_at| !staged_rooted(staged_at, height));
-        if lapsed {
-            STAGED.remove(ctx, bytes);
+        STAGED.remove(ctx, bytes);
+        let theirs = STAGED_BY.prefix_of(bytes).limit(bound);
+        for stage in STAGED_BY.scan(ctx, theirs)? {
+            dropped(ctx, stage);
         }
     }
     Ok(())

@@ -7,17 +7,18 @@ use abi::role::halo::{
 use gitcore::Oid;
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx, Range, code};
 
-use crate::collect::{change_roots, hex_roots, oid_from, review_roots, staged_rooted};
+use crate::collect::{change_roots, hex_roots, oid_from, review_roots};
 use crate::reach::{Next, Reach, Round};
 use crate::state::{
-    BOUNDS, CHANGES, MERGE_STAGED, NAMED, NEWEST_NAMED, OBJECTS, REFS, REVIEWS, STAGED, UNREACHED,
-    storage,
+    BOUNDS, CHANGES, MERGE_STAGED, NAMED, NEWEST_NAMED, OBJECTS, REFS, REVIEWS, STAGED, STAGED_BY,
+    UNREACHED, storage,
 };
 use crate::{ChangeState, Op, Query, Reply, UnreachedStep};
 
 const PROGRAM: &str = forge_contract::PROGRAM;
 const FOLLOWED: u32 = 1;
 const KEPT: &str = "collect/walk";
+const LANDED: &str = "collect/landed";
 
 pub struct ForgeHalo;
 
@@ -82,12 +83,14 @@ async fn collected(ctx: &Ctx, base: u64) -> Result<(), Error> {
         .map(|bounds| bounds.push_walk)
         .ok_or_else(|| storage("forge holds no bounds"))?;
     let mut pass = resumed(ctx, base).await?;
-    let mut lapsed = roots(ctx, base, &mut pass.reach)?;
+    roots(ctx, bound, &mut pass.reach)?;
+    walked(ctx, &mut pass, bound).await?;
+    let mut landed = stages(ctx, &mut pass, bound).await?;
     walked(ctx, &mut pass, bound).await?;
     let held = objects(ctx, bound)?;
     loop {
         let named_before = first_named(ctx)?;
-        let (stepped, read) = steps(ctx, &mut pass, &held, &mut lapsed, bound).await?;
+        let (stepped, read) = steps(ctx, &mut pass, &held, &mut landed, bound).await?;
         let state = UNREACHED.row_of(ctx, PROGRAM)?.unwrap_or_default();
         let round = Round {
             open: state.open.is_some_and(|open| open.at == base),
@@ -104,12 +107,12 @@ async fn steps(
     ctx: &Ctx,
     pass: &mut Pass,
     held: &[Oid],
-    lapsed: &mut Vec<Vec<u8>>,
+    landed: &mut Vec<Vec<u8>>,
     bound: u64,
 ) -> Result<(Result<(), Error>, u64), Error> {
     let page = usize::try_from(bound).unwrap_or(usize::MAX);
     let unreached = still_held(ctx, pass.reach.unreached(held))?;
-    *lapsed = still_staged(ctx, std::mem::take(lapsed))?;
+    *landed = still_staged(ctx, std::mem::take(landed))?;
     for oids in unreached.chunks(page) {
         let read = caught_up(ctx, pass, bound).await?;
         let oids = (oids.iter())
@@ -126,7 +129,7 @@ async fn steps(
             return Ok((Err(refused), read));
         }
     }
-    for unstaged in lapsed.chunks(page) {
+    for unstaged in landed.chunks(page) {
         let read = caught_up(ctx, pass, bound).await?;
         let step = UnreachedStep::Let {
             base: pass.base,
@@ -252,7 +255,10 @@ fn still_held(ctx: &QueryCtx, oids: Vec<Oid>) -> Result<Vec<Oid>, Error> {
 fn still_staged(ctx: &QueryCtx, stages: Vec<Vec<u8>>) -> Result<Vec<Vec<u8>>, Error> {
     let mut staged = Vec::new();
     for stage in stages {
-        if STAGED.row_of(ctx, PROGRAM, &stage)?.is_some() {
+        let before = STAGED.row_of(ctx, PROGRAM, &stage)?.is_some();
+        let theirs = STAGED_BY.prefix_of(&stage).limit(1);
+        let by = STAGED_BY.rows_of(ctx, PROGRAM, theirs)?;
+        if before || !by.is_empty() {
             staged.push(stage);
         }
     }
@@ -264,11 +270,7 @@ fn first_named(ctx: &QueryCtx) -> Result<Option<(u64, Vec<u8>)>, Error> {
     Ok(first.into_iter().next())
 }
 
-fn roots(ctx: &QueryCtx, base: u64, reach: &mut Reach) -> Result<Vec<Vec<u8>>, Error> {
-    let bound = BOUNDS
-        .row_of(ctx, PROGRAM)?
-        .map(|bounds| bounds.push_walk)
-        .unwrap_or(1);
+fn roots(ctx: &QueryCtx, bound: u64, reach: &mut Reach) -> Result<(), Error> {
     for (_, target) in maps(ctx, &REFS, bound)? {
         reach.found(oid_from(&target));
     }
@@ -285,14 +287,33 @@ fn roots(ctx: &QueryCtx, base: u64, reach: &mut Reach) -> Result<Vec<Vec<u8>>, E
     for (_, staged) in maps(ctx, &MERGE_STAGED, bound)? {
         reach.found(hex_roots([&Some(staged.commit)]));
     }
-    let mut lapsed = Vec::new();
-    for (oid, staged_at) in maps(ctx, &STAGED, bound)? {
-        match staged_rooted(staged_at, base) {
-            true => reach.found(oid_from(&oid)),
-            false => lapsed.push(oid),
+    Ok(())
+}
+
+async fn stages(ctx: &Ctx, pass: &mut Pass, bound: u64) -> Result<Vec<Vec<u8>>, Error> {
+    let staged = sets(ctx, &STAGED_BY, bound)?;
+    let landed = match landed(ctx, pass.base).await? {
+        Some(landed) => landed,
+        None => {
+            let before = maps(ctx, &STAGED, bound)?.into_iter().map(|(oid, _)| oid);
+            let reached = (staged.iter().map(|(oid, ..)| oid))
+                .filter(|bytes| oid_from(bytes).is_some_and(|oid| pass.reach.reaches(&oid)));
+            let landed: Vec<Vec<u8>> = before.chain(reached.cloned()).collect();
+            let kept = abi::encode(&(pass.base, &landed));
+            write(ctx, LANDED.to_owned(), kept).await?;
+            landed
         }
-    }
-    Ok(lapsed)
+    };
+    (pass.reach).found(staged.iter().filter_map(|(oid, ..)| oid_from(oid)));
+    Ok(landed)
+}
+
+async fn landed(ctx: &Ctx, base: u64) -> Result<Option<Vec<Vec<u8>>>, Error> {
+    let Some(bytes) = read(ctx, LANDED).await? else {
+        return Ok(None);
+    };
+    let (of, landed): (u64, Vec<Vec<u8>>) = decoded(LANDED, &bytes)?;
+    Ok((of == base).then_some(landed))
 }
 
 async fn walked(ctx: &Ctx, pass: &mut Pass, bound: u64) -> Result<(), Error> {

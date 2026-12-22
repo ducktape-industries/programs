@@ -12,21 +12,41 @@ fn first_page() -> PageRequest {
     }
 }
 
-pub(crate) fn rank() -> Op {
+fn ask() -> Ask {
     let item = |id: u64, title: &str| Item {
         id,
         title: title.into(),
         status: "working".into(),
         note: String::new(),
     };
-    let ask = Ask {
+    Ask {
         question: "which job moves the rank service onto halo?".into(),
         limit: 5,
         ranker: None,
         skip_status: Some(vec!["parked".into()]),
         items: vec![item(928, "Halo final state"), item(938, "rank extension")],
-    };
-    Op::Rank { ask, wait: None }
+    }
+}
+
+pub(crate) fn rank() -> Op {
+    Op::Rank {
+        ask: ask(),
+        wait: None,
+    }
+}
+
+pub(crate) fn rank_named() -> Op {
+    Op::RankNamed {
+        ask: ask(),
+        name: b"related-tasks".to_vec(),
+        wait: None,
+    }
+}
+
+pub(crate) fn withdraw() -> Op {
+    Op::Withdraw {
+        name: b"related-tasks".to_vec(),
+    }
 }
 
 pub(crate) fn answer() -> Op {
@@ -96,5 +116,16 @@ pub(crate) fn node() -> Query {
     Query::Node {
         node: NODE.to_vec(),
         page: first_page(),
+    }
+}
+
+pub(crate) fn hear() -> Op {
+    Op::Hear
+}
+
+pub(crate) fn lost() -> Op {
+    Op::Lost {
+        node: vec![7; 32],
+        limit: 100,
     }
 }

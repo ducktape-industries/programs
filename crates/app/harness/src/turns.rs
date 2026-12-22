@@ -2,7 +2,7 @@
 //! account to ask (`routes.rs`), learn the window, summarize when the next answer would not fit,
 //! ask for a streamed reply, acknowledge its calls, and keep asking while tools run independently.
 use ::program::{
-    BlobId, Ctx, Error, ExecCtx, HashKind, ProgramId, QueryCtx, Range, unexpected_reply,
+    BlobId, Ctx, Error, ExecCtx, HashKind, ProgramId, QueryCtx, Range, not_found, unexpected_reply,
     wrong_state,
 };
 use egress_contract::{self as egress, http};
@@ -293,25 +293,45 @@ pub(crate) fn bound(ctx: &QueryCtx) -> Result<ProgramId, Error> {
     Ok(program)
 }
 
-pub(crate) fn serves(ctx: &QueryCtx, service: &str) -> Result<bool, Error> {
+pub(crate) enum Served {
+    Asked,
+    Held(String),
+    Unserved,
+}
+
+pub(crate) fn served(ctx: &QueryCtx, service: &str) -> Result<Served, Error> {
     if ready(ctx, service)? > 0 {
-        return Ok(true);
+        return Ok(Served::Asked);
     }
     let asked = model_contract::Query::Availability {
         provider: service.into(),
         usage: model_contract::UsageCheck::Known,
     };
     match ctx.query(model_contract::PROGRAM, &asked)? {
-        model_contract::Reply::Availability(status) => Ok(matches!(
-            status,
-            model_contract::Availability::Waiting { .. }
-        )),
+        model_contract::Reply::Availability(model_contract::Availability::Missing) => {
+            Ok(Served::Unserved)
+        }
+        model_contract::Reply::Availability(model_contract::Availability::Unavailable(why)) => {
+            Ok(Served::Held(why))
+        }
+        model_contract::Reply::Availability(_) => Ok(Served::Asked),
         other => Err(unexpected_reply(
             model_contract::PROGRAM,
             "Availability",
             &other,
         )),
     }
+}
+
+pub(crate) fn answerable(ctx: &QueryCtx, provider: &str) -> Result<(), Error> {
+    let why = match served(ctx, provider)? {
+        Served::Asked => return Ok(()),
+        Served::Held(why) => why,
+        Served::Unserved => "none is registered".to_owned(),
+    };
+    Err(not_found(format!(
+        "no {provider} account can answer now: {why}"
+    )))
 }
 
 pub(crate) fn ready(ctx: &QueryCtx, service: &str) -> Result<u64, Error> {
@@ -1268,6 +1288,10 @@ fn plan(
     seed(ctx, thread, agent, &config.listen)?;
     let pick = match routes::pick(ctx, thread, &model)? {
         Picked::Chosen(pick) => pick,
+        Picked::Held(pick, why) => {
+            crate::failures::held(ctx, thread, &pick.service, &why)?;
+            pick
+        }
         Picked::Unserved(provider) => {
             let text = format!("no node holds a ready {provider} account: the model was not asked");
             return Ok(Some(Step::Again(Failure::lost(text))));
@@ -1550,7 +1574,7 @@ async fn learn(ctx: &Ctx, id: u64, asked: Asked, model: Reach) -> Result<(), Err
         &asked,
         head,
         Vec::new(),
-        model_contract::Delivery::Whole,
+        resume::metadata_as(id),
         Some("metadata"),
     )
     .await;

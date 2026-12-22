@@ -1,5 +1,5 @@
 //! The `scheduler` program, bound to the scheduler role (`scheduler_contract`): a program
-//! schedules a run of a target for a later height, may cancel it before it runs, and the kernel
+//! schedules a run of a target for a later height or block time, may cancel it before it runs, and the kernel
 //! runs each entry at the end of its block and hands back the run's receipt, which is kept.
 mod program;
 mod rules;
@@ -45,6 +45,17 @@ pub fn describe(op: &Op) -> describe::Description {
             )
         }
         Op::Index { limit } => ("Index".to_owned(), vec![field("limit", text(*limit))]),
+        Op::ScheduleAt {
+            time,
+            target,
+            payload,
+        } => (
+            format!("Schedule {target} at a time"),
+            vec![
+                field("time", Value::Time(*time)),
+                field("payload", Value::count(payload.len() as u64)),
+            ],
+        ),
     };
     describe::Description { title, fields }
 }

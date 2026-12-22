@@ -62,6 +62,10 @@ pub fn describe(op: &Op) -> describe::Description {
             },
             vec![field("speaks", Value::text(speaks.join(", ")))],
         ),
+        Op::WithdrawInvite { nonce } => (
+            "Take an invite back".into(),
+            vec![field("nonce", Value::bytes(nonce))],
+        ),
         Op::Vote(motion) => {
             let key = |key: &Vec<u8>| vec![field("key", Value::Key(key.clone()))];
             let (verb, fields) = match motion {

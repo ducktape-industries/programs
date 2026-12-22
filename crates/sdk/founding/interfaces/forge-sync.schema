@@ -798,6 +798,11 @@
               3,
               "Stage",
               "Pending__Stage"
+            ],
+            [
+              4,
+              "Unstage",
+              "Pending__Unstage"
             ]
           ]
         }
@@ -854,6 +859,21 @@
     ],
     [
       "Pending__Stage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "local",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Pending__Unstage",
       {
         "struct": {
           "fields": {

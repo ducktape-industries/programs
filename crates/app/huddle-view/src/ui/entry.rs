@@ -49,13 +49,13 @@ pub(super) fn screen(
     if !signed_in {
         root = root.child(div().child("Sign in to start or join a huddle."));
     }
-    if let Some(note) = &view.call_note {
+    if let Some(note) = view.note() {
         root = root.child(
             div()
                 .id("huddle-entry-note")
                 .role(Role::Status)
                 .aria_live(view::accesskit::Live::Polite)
-                .child(note.clone()),
+                .child(note),
         );
     }
     if !view.entry.active.is_empty() {

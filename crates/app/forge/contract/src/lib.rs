@@ -111,6 +111,7 @@ fn op_variants_only_append() {
             "IndexRepos",
             "Transferred",
             "SetFileLimit",
+            "Unstage",
         ]
     );
 }

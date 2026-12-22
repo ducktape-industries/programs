@@ -169,8 +169,10 @@ Person`, a User's). A company folder's readers are whatever accounts its policie
 `Node`-kind device with a live `files` entry holds a leaf too: the company's node, whose
 machine account its read policy names, runs files' placement
 (`crates/halo-extension-files/halo`). Each of its runs holds the placement (halo's `hold`), so
-one run at a time writes its device's state. A head publishes its device entry until it is
-live. A reader's search arrives as a stream on the lane `files/search` (view method
+one run at a time writes its device's state. It follows the rows its registration rests on (the
+account its key acts as and its device record in identity, its KeyPackages in files) and
+publishes what is missing when it is placed and whenever one of them changes, never on a block's
+arrival. A reader's search arrives as a stream on the lane `files/search` (view method
 `lane.call`, through the reader's own node): the placement checks the request's signature is
 by a key acting as a reader of the folder, follows and indexes the folder, and writes back a
 page of hits sealed to the reader's device, or Failed with why when a step fails. Nothing of a

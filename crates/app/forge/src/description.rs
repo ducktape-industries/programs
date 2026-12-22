@@ -351,6 +351,12 @@ pub fn describe(op: &Op) -> Description {
                 fields: Vec::new(),
             };
         }
+        Op::Unstage { repo } => {
+            return Description {
+                title: "Give up staged objects".into(),
+                fields: vec![field("repository", Value::text(repo))],
+            };
+        }
         Op::TellReviews { .. } => {
             return Description {
                 title: "Tell the notifications role who each open change asks to review it".into(),

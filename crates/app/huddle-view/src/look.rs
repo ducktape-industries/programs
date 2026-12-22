@@ -4,8 +4,8 @@
 //! the glyph a camera's trouble shows; and your face while the camera is
 //! off. The desktop's tree (`ui`) and the phone's (`ui::phone`) both read
 //! these; neither draws them its own way.
-use view::Div;
 use view::prelude::*;
+use view::{Div, Rems, Stateful};
 
 use crate::Huddle;
 use crate::words::Device;
@@ -26,6 +26,7 @@ pub(crate) const CHECK: &str = "check";
 const CAMERA_OFF: &str = "camera-off";
 const NETWORK: &str = "wifi-off";
 const NOTE: &str = "info";
+pub(crate) const CLOSE: &str = "x";
 const PERSON: &str = "user-round";
 
 /// How big the person's glyph is in their face, of the face's side.
@@ -38,6 +39,22 @@ pub(crate) fn line_glyph(view: &Huddle) -> &'static str {
         true => NOTE,
         false => NETWORK,
     }
+}
+
+/// The close at the end of the room's line while it says a note.
+pub(crate) fn close_note(glyph: Rems, cx: &mut Context<Huddle>) -> Stateful<Div> {
+    div()
+        .id("huddle-note-close")
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .role(Role::Button)
+        .aria_label("Close")
+        .focusable()
+        .on_click(cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.close_note(cx)))
+        .child(design::icon(CLOSE, glyph))
 }
 
 /// The glass over the picture.

@@ -42,23 +42,26 @@ a different release shelf. Existing networks keep their own services and tools.
 ## Request failures
 
 A request's lifecycle is halo-queue's (`crates/lib/halo-queue`): egress elects its node; the queue
-parks the call, orders its events and expires it. Expiry resolves a request with error code
-`egress::EXPIRED` (`queue_expired`); `EndStream::Cut` resolves it with `egress::STREAM_CUT`
-(`queue_stream_cut`). A request's row says `made` as the height its node was given it.
+parks the call and orders its events. What ends a request is an event of the one who does the work or
+asked for it: its node answers, ends or cuts it; its caller withdraws it, by the delivery it asked for
+(`Withdraw`, `egress::WITHDRAWN`), whether or not its node is awake;
+its node loses egress's placement (`Lost`, `egress::NODE_LOST`). No number of blocks says it
+failed, since a slow service is still at work, unless its caller chose a `wait` of its own:
+then its expiry resolves it with `egress::EXPIRED` (`queue_expired`). `EndStream::Cut` resolves it with `egress::STREAM_CUT` (`queue_stream_cut`).
+A request's row says `made` as the height its node was given it.
 `Answer::Failed` keeps `wrong_state`; it reports the serving node's failure,
 not an expiry or a cut. Callers classify these by code, never by message text.
 
 ## A node that falls silent or leaves
 
-A silent node's request expires and is not sent again, since the node may already have sent it
-upstream. An election picks the node holding the fewest open requests, in turn from the last one
-elected, so a silent node is passed over while its request is open and another node holds fewer.
-Once that request expires it holds none, and its turn comes again.
+A silent node's requests are not sent again, since it may already have sent them upstream. Nor does it take more work while others answer: an election picks the node
+holding the fewest open requests, in turn from the last one elected, so a node that answers
+nothing keeps what it holds and gets no more until every other node holds as many.
 
-A node leaves when halo has no egress placement of it any more: its owner unplaced it or took it
-off the list. No election finds it from then on, and what it still held expires. A computer that
-dies while its placement stays gives no such event, and costs a request each time its turn comes
-until its owner's `Unlist`.
+A node leaves when halo has no egress placement of it any more: its owner unplaced it or took
+it off the list. No election finds it from then on, and `Lost` ends its open requests with
+`egress::NODE_LOST`. A computer that dies while its placement stays gives no such event; its
+owner's `Unlist` does.
 HTTP errors such as 429 or 503 remain HTTP responses, not egress errors.
 
 ## Who may call each op
@@ -69,12 +72,14 @@ HTTP errors such as 429 or 503 remain HTTP responses, not egress errors.
 | `Assign { service, nodes }` | the service's owner, or whom the access list on `services/<name>` names; for `http`, `relay` and `crosspond`, the validators' vote. A non-empty list admits only the nodes it names, by key; an empty one admits nobody. Either replaces the service's `Servers` |
 | `Servers { service, servers }` | the same write as `Assign`. `Nobody` (where `Register` starts a service), `Anyone`, or `Policy(id)`: a key is elected only when identity names its account (`OfKey`) and ownership `Admits` that account under the policy, asked at each election, so an edit of the policy counts from the next request and a key it no longer admits is passed over until it admits it again. An election asks `Admits` of the nodes that run egress in turn from where the last one left off, so it costs one ask per node the policy passes over. A key with no acting account is never admitted. A retired or unknown policy is refused. Replaces the `Assign` list; the `Servers` query answers it (null while a key list decides). A service with neither (`http`, `relay` and `crosspond` until the vote sets them, or one registered before `Servers` whose `Assign` list is empty) is answered by any node whose egress placement holds its endpoint's needs, and by nobody while it has none |
 | `Endpoint { service, endpoint }` | the same service-key write as `Assign`: its owner, or whom its policy admits; for `http`, `relay` and `crosspond`, the validators' vote. `Some(Endpoint { code, needs })` names a code (a blob on the network, which `Coded` lists services by) and the capabilities a node's egress placement needs; a node runs egress's live code (halo follows the programs roster), so the code chooses no server; a request to it is elected only to a node whose placement holds `needs`. `None` clears it, and no node answers the service until it has one again. `Unregister` drops it with the service |
-| `Request { request, delivery, wait }` | programs only: a call from another program (`Cause::Call`), which awaits the answer. An account's own frame is refused, so an account off the chain reaches a service only through a program (agents through harness). It needs a scheduler role on the network |
+| `Request { request, delivery, wait }` | programs only: a call from another program (`Cause::Call`), which awaits the answer. An account's own frame is refused, so an account off the chain reaches a service only through a program (agents through harness). One that names a `wait` needs a scheduler role on the network |
+| `Rejoin { delivery }`, `Withdraw { delivery }` | the program that made a request, naming it by the delivery it asked for: wait on it again from this run, or end it. A streamed request is named by its `deliver`, one answered whole by the name it was asked with (`Delivery::Named`); `Delivery::Whole` names nothing, so its caller waits until it ends |
+| `Lost { node, limit }` | anyone: it does nothing while the node holds egress's placement, and answers whether more of its requests are left |
 | `RequestInjecting { request, delivery, wait, inject }` | retired, always refused: no request takes a secret. The op and the `Injects { id }` query, which answers empty, keep their tags and shapes so nothing later takes their place |
 | `Answer`, `Events`, `EndStream` | the key the request was elected to, signed by it, in a later block than the request. `Answer::Declined` is retired, always refused, and the request stays with its node; it keeps its tag and shape so nothing later takes its place |
-| `Expire { id }` | egress's own scheduled run for that request |
+| `Expire { id }` | egress's own scheduled run for a request that named a `wait` |
 | `Migrate { height, first, last }` | anyone: rewrites each open request's `requester` by the programs role's `Renames(height)` (a height already reached), over the requests `first..=last` by id. Its renames come from the role, never from the sender, so a second run changes nothing |
-| `Unregister { service }` | the same service-key write as `Assign`: its owner, or whom its policy admits. Its `Assign` list goes with it. Removes it from `Service`/`Services`, keeping its last owner under `retired/<name>`. Open requests do not block it and remain answerable by their elected node until they expire; new requests are refused |
+| `Unregister { service }` | the same service-key write as `Assign`: its owner, or whom its policy admits. Its `Assign` list goes with it. Removes it from `Service`/`Services`, keeping its last owner under `retired/<name>`. Open requests do not block it and remain answerable by their elected node; new requests are refused |
 
 Every query is answered for anyone. `Sender { id }` answers the account an open
 request was sent as: the agent's when a program sends it as an agent (harness for
@@ -106,16 +111,15 @@ contiguous request group in the delivered frame, including events whose gap just
 filled. Empty groups emit nothing. This adds no timer or wait for later frames.
 Both streaming modes answer `Complete` as an encoded `http::Response` with the
 stream status and headers and an empty body, and a cut as a refusal (`egress::STREAM_CUT`, `queue_stream_cut`);
-`Answer::Failed` keeps `wrong_state`, and expiry uses `egress::EXPIRED`
-(`queue_expired`). Each event moves its expiry `wait` blocks on, and any other reply comes whole. An event's `seq` counts from 0 per call the node
+`Answer::Failed` keeps `wrong_state`, and an expiry uses `egress::EXPIRED`
+(`queue_expired`). Each event moves the expiry of a request that named a `wait` on by it, and any other reply comes whole. An event's `seq` counts from 0 per call the node
 makes: a repeated `seq` is a repeat, and a `seq` back at 0 is the node calling the
 service again (it restarted), which voids what came before; egress passes `seq` through
 in order, retaining early events until their gap fills and dropping repeats. A relay is answered whole, and asking one with
-either streaming delivery is refused. A request waits `wait` blocks, `DEFAULT_WAIT` (64) when
-the caller names none: egress schedules its own `Expire` for that height through the
-scheduler role as it records the request (a network with no scheduler role refuses every
-request), cancels it when the answer comes, and an `Expire` from that scheduled run
-alone drops the request and answers the call with a refusal that says it expired; a
-later answer is refused. The node itself does the answering: egress's placed code
+either streaming delivery is refused. A request stays open until it is answered, withdrawn or lost with its node. One whose caller
+names a `wait` ends after that many blocks at the latest: egress schedules its own `Expire`
+for that height through the scheduler role as it records the request, cancels it when the
+answer comes, and an `Expire` from that scheduled run alone drops the request and refuses the
+call; a later answer is refused. The node itself does the answering: egress's placed code
 (`crates/halo-extension-egress`) follows the requests elected to its node, calls each one's
 service, and signs `Answer`, `Events` and `EndStream` with the node's key.

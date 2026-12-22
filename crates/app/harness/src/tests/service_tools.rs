@@ -1,6 +1,6 @@
-//! Tool-file steps that call an egress service as the agent: answered whole, or streamed at a
-//! heartbeat harness measures; a refusal in the service's words or named by its status and media
-//! type, an absent optional input left out, and an image answer kept in files and shown.
+//! Tool-file steps that call an egress service as the agent: answered whole, or streamed with no
+//! deadline; a refusal in the service's words or named by its status and media type, an absent
+//! optional input left out, and an image answer kept in files and shown.
 mod catalog;
 
 use base64::Engine;
@@ -110,7 +110,7 @@ fn a_service_step_asks_as_the_agent_leaves_an_absent_optional_input_out_and_bind
     assert_eq!(rows.len(), 2, "{rows:?}");
     for row in &rows {
         assert_eq!(target(row), "/v1/read");
-        assert_eq!(row.delivery, egress::Delivery::Whole);
+        assert!(row.delivery.whole());
         let head = head_of(row);
         assert_eq!(head.method, http::Method::Post);
         let json = ("content-type".to_owned(), "application/json".to_owned());
@@ -199,8 +199,9 @@ fn a_streamed_step_answers_at_once_and_wakes_its_conversation_with_the_streams_e
             deliver: heard_as(1)
         }
     );
-    let every = ("every".to_owned(), "32".to_owned());
-    assert!(head_of(&row).headers.contains(&every), "{row:?}");
+    let beats = |name: &str| name.eq_ignore_ascii_case("every");
+    let asks_a_beat = (head_of(&row).headers.iter()).any(|(name, _)| beats(name));
+    assert!(!asks_a_beat, "no beat is asked of the service: {row:?}");
     assert_eq!(
         provider_body(chain, &row),
         json!({ "command": "cargo test" })
@@ -421,108 +422,6 @@ fn an_image_a_rerun_brings_again_keeps_its_file_and_one_that_changed_is_written_
         (&changed["read"]["width"], &changed["read"]["height"]),
         (&json!(32), &json!(16)),
         "{changed}"
-    );
-}
-
-fn second_stream(world: &World, measured_at: u64) -> Vec<(String, String)> {
-    let chain = &world.chain;
-    world.opened("m1", "build it", Some(WINDOW));
-    turn(
-        chain,
-        3,
-        &[("b1", "bash", json!({ "command": "cargo test" }))],
-    );
-    chain.at(5, 1000);
-    model_says(
-        chain,
-        json!([{ "type": "text", "text": "running" }]),
-        "end_turn",
-    );
-    chain.at(6, 2000);
-    chain.at(7, 3000);
-    let [first]: [RequestRow; 1] = asked(chain).try_into().unwrap();
-    let ended =
-        "event: ended\ndata: {\"id\": 1, \"exit_code\": 0, \"stdout\": \"\", \"stderr\": \"\"}";
-    event(chain, &first, 0, ended);
-    chain.at(8, 4000);
-    model_says(
-        chain,
-        json!([{ "type": "text", "text": "done" }]),
-        "end_turn",
-    );
-    chain.at(75, 71_000);
-    world.mention("m2", "again");
-    chain.at(76, 72_000);
-    let uses = json!([tool_use("b2", "bash", json!({ "command": "cargo build" }))]);
-    model_says(chain, uses, "tool_use");
-    chain.at(77, 73_000);
-    let_call_run(chain, "b2");
-    chain.at(78, measured_at);
-    chain.at(79, measured_at + 1000);
-    let rows: Vec<RequestRow> = asked(chain)
-        .into_iter()
-        .filter(|row| row.id != first.id)
-        .collect();
-    let [second] = &rows[..] else {
-        panic!("one more stream: {rows:?}")
-    };
-    head_of(second).headers
-}
-
-fn steady_beat() -> (String, String) {
-    let steady = (73_000 - 1000) / (77 - 5);
-    let every = egress::DEFAULT_WAIT * steady / 2 / 1000;
-    ("every".to_owned(), every.to_string())
-}
-
-#[test]
-fn a_slow_block_under_a_streams_measure_paces_its_heartbeat_from_the_steadier_clock() {
-    let world = local(world());
-    let headers = second_stream(&world, 84_600);
-    let beat = steady_beat();
-    assert!(
-        headers.contains(&beat),
-        "every {} from the clock up to the call, not from the slow block: {headers:?}",
-        beat.1
-    );
-}
-
-#[test]
-fn a_halt_on_the_block_that_measures_a_stream_counts_once_and_leaves_its_heartbeat_steady() {
-    let world = local(world());
-    let headers = second_stream(&world, 73_000 + 90_000);
-    let beat = steady_beat();
-    assert!(
-        headers.contains(&beat),
-        "every {} from the clock up to the call, not from the halt: {headers:?}",
-        beat.1
-    );
-}
-
-#[test]
-fn a_first_stream_with_a_halt_on_its_measuring_block_waits_a_block_and_paces_from_the_other() {
-    let world = local(world());
-    let chain = &world.chain;
-    world.opened("m1", "build it", Some(WINDOW));
-    turn(
-        chain,
-        3,
-        &[("b1", "bash", json!({ "command": "cargo test" }))],
-    );
-    chain.at(5, 90_000);
-    chain.at(6, 91_000);
-    assert!(
-        asked(chain).is_empty(),
-        "with no block measured before the call, the request waits a block"
-    );
-    chain.at(7, 92_000);
-    let [row]: [RequestRow; 1] = asked(chain).try_into().unwrap();
-    let every = egress::DEFAULT_WAIT * 1000 / 2 / 1000;
-    let beat = ("every".to_owned(), every.to_string());
-    let headers = head_of(&row).headers;
-    assert!(
-        headers.contains(&beat),
-        "every {every} from the block after the halt: {headers:?}"
     );
 }
 
@@ -1001,7 +900,7 @@ fn a_workspace_step_asks_the_nodes_placement_as_the_agent_and_binds_its_answer()
     let row = handed_row(chain);
     chain.at(6, 0);
     assert_eq!(row.requester, harness());
-    assert_eq!(row.delivery, workspace::Delivery::Whole);
+    assert!(row.delivery.whole());
     let workspace::Calling { call, .. } = abi::decode(&row.ask).unwrap();
     let read = workspace::Tool::Read {
         path: "/etc/hosts".into(),
@@ -1208,7 +1107,7 @@ fn a_streamed_workspace_step_is_paced_by_its_every_and_wakes_with_the_end_worksp
         }
     );
     let workspace::Calling { call, .. } = abi::decode(&row.ask).unwrap();
-    assert_eq!(call.every, Some(32));
+    assert_eq!(call.every, None);
     chain.at(8, 4000);
     let said = |seq: u64, data: &str| {
         workspace::Op::Events(vec![workspace::Event {
@@ -1342,7 +1241,7 @@ pub(super) fn filled(chain: &MockChain) {
 }
 
 #[test]
-fn a_compute_step_hands_a_paced_run_as_the_agent_to_its_node_and_wakes_with_its_notes_and_end() {
+fn a_compute_step_hands_its_run_as_the_agent_to_its_node_and_wakes_with_its_notes_and_end() {
     let world = computed(world());
     let chain = &world.chain;
     let thread = world.opened("m1", "build it", Some(WINDOW));
@@ -1364,7 +1263,6 @@ fn a_compute_step_hands_a_paced_run_as_the_agent_to_its_node_and_wakes_with_its_
     let run: compute::Run = abi::decode(&row.ask).unwrap();
     assert_eq!(run.account, world.agent);
     assert_eq!(run.want.labels, ["host=a"]);
-    assert_eq!(run.every, 32_000);
     assert_eq!(run.keep, "/shared/runs/1");
     let body: serde_json::Value = serde_json::from_slice(&run.body).unwrap();
     assert_eq!(body["command"], json!(["true"]));
@@ -1425,13 +1323,12 @@ fn passed(events: u64) -> compute::Op {
 }
 
 #[test]
-fn a_compute_run_queued_past_harness_s_stream_wait_still_wakes_with_its_end() {
+fn a_compute_run_queued_for_a_thousand_blocks_still_wakes_with_its_end() {
     let world = computed(world());
     let chain = &world.chain;
     ruled(chain, &["host=b"]);
     let thread = queued_run(&world);
-    let past_the_wait = 7 + egress::DEFAULT_WAIT + 2;
-    chain.at(past_the_wait, 9000);
+    chain.at(1_007, 9000);
     assert_eq!(
         told(chain, thread),
         [ACCEPTED],
@@ -1439,7 +1336,7 @@ fn a_compute_run_queued_past_harness_s_stream_wait_still_wakes_with_its_end() {
     );
     ruled(chain, &["host=a"]);
     filled(chain);
-    chain.at(past_the_wait + 1, 10_000);
+    chain.at(1_008, 10_000);
     as_compute(chain, &passed(0));
     let [accepted, woke]: [String; 2] = told(chain, thread).try_into().unwrap();
     assert_eq!(accepted, ACCEPTED);

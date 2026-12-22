@@ -40,6 +40,7 @@ enum Ask {
     Batch(Request),
     HeardBatch(Vec<Event>),
     CallInjectingAs(AccountNumber, Request, Vec<Inject>),
+    Tell(Box<Op>),
 }
 
 fn heard_tag() -> u8 {
@@ -150,6 +151,9 @@ impl Awaiting for Asker {
                 answers.push(answer);
                 ANSWERS.put(&ctx, &answers);
                 return Ok(());
+            }
+            Ask::Tell(op) => {
+                return ctx.call_raw(egress, abi::encode(&*op)).await.map(drop);
             }
             Ask::Emit(request) => {
                 let request = Op::Request {
@@ -739,10 +743,10 @@ fn an_open_service_is_answered_wherever_egress_runs_with_its_endpoints_grants() 
 }
 
 #[test]
-fn a_request_schedules_its_own_expiry_and_an_answer_cancels_it() {
+fn a_request_that_names_a_wait_schedules_its_own_expiry_and_an_answer_cancels_it() {
     let chain = chain();
     runs_egress(&chain, ADA);
-    ask(&chain, relay(b""));
+    ask_waiting(&chain, relay(b""), Some(64));
     let row = request_row(&chain, 1).expect("the request is open");
     let expiry = entry(&chain, row.expiry).expect("the request scheduled its expiry");
     assert_eq!(
@@ -751,7 +755,7 @@ fn a_request_schedules_its_own_expiry_and_an_answer_cancels_it() {
             expiry.target.as_str(),
             expiry.height
         ),
-        (PROGRAM, PROGRAM, 1 + DEFAULT_WAIT)
+        (PROGRAM, PROGRAM, 65)
     );
     assert_eq!(expiry.payload, abi::encode(&Op::Expire { id: 1 }));
     chain.at(2, 0);
@@ -759,8 +763,22 @@ fn a_request_schedules_its_own_expiry_and_an_answer_cancels_it() {
     assert_eq!(entry(&chain, row.expiry), None);
     let [pong] = answers(&chain).try_into().unwrap();
     assert_eq!(pong.unwrap(), b"pong");
-    chain.at(2 + DEFAULT_WAIT, 0);
+    chain.at(66, 0);
     assert_eq!(answers(&chain).len(), 1);
+}
+
+#[test]
+fn a_request_that_names_no_wait_is_open_a_thousand_blocks_on_and_its_late_answer_reaches_the_caller()
+ {
+    let chain = chain();
+    runs_egress(&chain, ADA);
+    ask(&chain, relay(b""));
+    chain.at(1_001, 0);
+    assert!(answers(&chain).is_empty(), "no number of blocks ends it");
+    assert_eq!(serving(&chain, RELAY), [ADA.to_vec()]);
+    answer(&chain, ADA, 1, Answer::Output(b"pong".to_vec())).unwrap();
+    let [pong] = answers(&chain).try_into().unwrap();
+    assert_eq!(pong.unwrap(), b"pong");
 }
 
 #[test]
@@ -793,7 +811,7 @@ fn an_unanswered_request_expires_by_its_own_run_and_a_late_answer_is_refused() {
 fn an_expire_not_from_the_requests_own_scheduled_run_is_refused() {
     let chain = chain();
     runs_egress(&chain, ADA);
-    ask(&chain, relay(b""));
+    ask_waiting(&chain, relay(b""), Some(64));
     let expire = Op::Expire { id: 1 };
     let signed = submit(&chain, &STRANGER, &expire).unwrap_err();
     assert_eq!(signed.code, code::UNAUTHORIZED);
@@ -831,7 +849,7 @@ fn an_expire_not_from_the_requests_own_scheduled_run_is_refused() {
 }
 
 #[test]
-fn a_request_waits_at_least_one_block_and_needs_the_scheduler_role() {
+fn a_named_wait_is_at_least_one_block_and_alone_needs_the_scheduler_role() {
     let chain = chain();
     runs_egress(&chain, ADA);
     ask_waiting(&chain, relay(b""), Some(0));
@@ -841,13 +859,14 @@ fn a_request_waits_at_least_one_block_and_needs_the_scheduler_role() {
         .collect();
     let bare = chain_with(unscheduled);
     runs_egress(&bare, ADA);
+    ask_waiting(&bare, relay(b""), Some(3));
     ask(&bare, relay(b""));
     let [no_wait] = answers(&chain).try_into().unwrap();
     assert_eq!(no_wait.unwrap_err().code, code::INVALID_INPUT);
     let [unbound] = answers(&bare).try_into().unwrap();
     assert_eq!(unbound.unwrap_err().code, code::UNSUPPORTED);
     assert!(assigned(&chain, ADA).is_empty());
-    assert!(assigned(&bare, ADA).is_empty());
+    assert_eq!(assigned(&bare, ADA).len(), 1);
 }
 
 #[test]

@@ -55,7 +55,6 @@ pub const WAKE_WAITS: Map<u64, u64> = Map::new("wake-wait/");
 pub const MODEL_FAILURES: Map<u64, u32> = Map::new("model-failures/");
 pub(crate) const COMPACTION_GAVE_UP: Set<u64> = Set::new("compaction-gave-up/");
 pub const RETRY_SINCE: Map<u64, u64> = Map::new("retry-since/");
-pub const SWEEP_AT: Item<u64> = Item::new("sweep-at");
 pub const REPORTS: Map<(AccountNumber, u64), String> = Map::new("report/");
 pub const REPORTING: Set<AccountNumber> = Set::new("reporting/");
 pub const DROPPED: Map<(AccountNumber, AccountNumber, u64), String> = Map::new("report-dropped/");
@@ -64,8 +63,6 @@ pub const COUNT: Item<u64> = Item::new("count");
 pub const WATCHES: crate::recode::Watches = crate::recode::Watches::new("watched/");
 pub const CUT_WATCHES: Map<u64, Shrunk<WatchHead>> = Map::new("watch/");
 pub const WATCH_COUNT: Item<u64> = Item::new("watch-count");
-pub const HEARTBEATS: Map<u64, Heartbeat> = Map::new("watch-heartbeat/");
-pub const CLOCK: Item<Clock> = Item::new("clock");
 pub const NOT_OVER_FILLED: Item<Vec<u8>> = Item::new("not-over-filled");
 pub const NOT_OVER_FILL_DONE: Item<bool> = Item::new("not-over-fill-done");
 pub const PAIRED_WITH_SETTLED_RECEIPTS: Set<u64> = Set::new("paired-with-settled-receipts/");
@@ -115,8 +112,7 @@ pub struct Live {
 }
 
 // a tool call's write awaiting its answer since block `height`: harness's code then, as a code
-// change cancels the frame that awaits it, and the block egress answers by when each write asks
-// egress for an answer whole
+// change cancels the frame that awaits it; `deadline` held the block egress answered by
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Awaited {
     pub height: u64,
@@ -125,7 +121,7 @@ pub struct Awaited {
 }
 
 // what a watched call streams from: an egress request, a workspace tool call routed by
-// the labels it wants of a machine, or a compute run with its beat once paced
+// the labels it wants of a machine, or a compute run, whose `every` held a beat compute no longer reads
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Streamed {
     Egress(egress_contract::Request),
@@ -172,25 +168,6 @@ pub struct WatchHead {
     pub call: String,
     pub tool: String,
     pub about: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Heartbeat {
-    pub height: u64,
-    pub time: u64,
-    pub body: Option<String>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Clock {
-    pub older: Tick,
-    pub newer: Tick,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Tick {
-    pub height: u64,
-    pub time: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -288,7 +265,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     MODEL_FAILURES.table(),
     COMPACTION_GAVE_UP.table(),
     RETRY_SINCE.table(),
-    SWEEP_AT.table(),
+    crate::unbooked::WAKES.table(),
+    crate::unbooked::REPORTS.table(),
     REPORTS.table(),
     DROPPED.table(),
     crate::retired::BUDGET_FACTS.table(),
@@ -297,13 +275,14 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     WATCHES.table(),
     CUT_WATCHES.table(),
     WATCH_COUNT.table(),
-    HEARTBEATS.table(),
-    CLOCK.table(),
+    crate::retired::HEARTBEATS.table(),
     WAITS.table(),
     WAIT_COUNT.table(),
     NOT_OVER_FILLED.table(),
     NOT_OVER_FILL_DONE.table(),
     AWAITED.table(),
+    crate::let_go::CALL_ASKS.table(),
+    crate::let_go::RUN_ASKS.table(),
     STREAMING.table(),
     RUNNING.table(),
     EVERY_THREAD_SWEPT.table(),

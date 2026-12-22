@@ -137,7 +137,7 @@ pub(crate) async fn answered(ctx: &Ctx, row: RequestRow) -> Result<(), Error> {
     };
     let asked = abi::encode(&(head, body));
     match row.delivery {
-        Delivery::Whole => whole(ctx, row.id, asked).await,
+        Delivery::Whole | Delivery::Named { .. } => whole(ctx, row.id, asked).await,
         Delivery::Events { .. } | Delivery::Batches { .. } => streamed(ctx, row.id, asked).await,
     }
 }

@@ -71,10 +71,15 @@ fn on_phone(cx: &mut TestAppContext) {
 /// Both pieces live: the camera's picture drawn, the microphone's level
 /// moving.
 fn live_pieces(cx: &mut TestAppContext) {
-    let (camera, ..) = camera_piece(cx).expect("a camera piece");
-    cx.simulate_media_state(camera.clone(), live("Front Camera"));
+    camera_opens(cx, "Front Camera");
     let mic = mic_key(cx);
     cx.simulate_media_state(mic.clone(), live("Phone microphone"));
+}
+
+/// The camera's picture drawn, so the flip stands over it.
+fn camera_opens(cx: &mut TestAppContext, name: &str) {
+    let (camera, ..) = camera_piece(cx).expect("a camera piece");
+    cx.simulate_media_state(camera, live(name));
 }
 
 /// The route row `name` picked in the sound sheet.
@@ -94,7 +99,7 @@ fn has_all(cx: &TestAppContext, texts: &[&str]) {
 /// phone width.
 #[test]
 fn sweep() {
-    let (mut cx, ticks) = phone();
+    let (mut cx, _ticks) = phone();
     view::testing::sweep(&mut cx, |cx| {
         // board 10: the check, live; board 12: the sheet, AirPods and the
         // live loop through them, then the speaker again
@@ -121,12 +126,11 @@ fn sweep() {
         cx.simulate_click("huddle-mic");
         cx.simulate_click("huddle-camera");
         cx.simulate_click("huddle-mic");
+        camera_opens(cx, "Front Camera");
         cx.simulate_click("huddle-flip");
+        camera_opens(cx, "Back Camera");
         cx.simulate_click("huddle-flip");
         // boards 20 and 21: the camera asking, then each trouble
-        ticks.send(());
-        ticks.send(());
-        cx.run_until_parked();
         for status in [
             MediaStatus::Denied,
             MediaStatus::Busy,
@@ -258,9 +262,10 @@ fn the_pointer_picks_the_design_not_the_width() {
 /// naming the route, and the words of board 10.
 #[test]
 fn the_check_opens_on_the_front_camera_and_the_speaker() {
-    let (cx, _ticks) = phone();
-    let (_, device, mirror, fit) = camera_piece(&cx).expect("a camera piece");
+    let (mut cx, _ticks) = phone();
+    let (key, device, mirror, fit) = camera_piece(&cx).expect("a camera piece");
     assert_eq!((device, mirror, fit), (None, true, ImageObjectFit::Cover));
+    cx.simulate_media_state(key, live("Front Camera"));
     let (_, input, output, monitor, _) = mic_piece(&cx).expect("a microphone piece");
     assert_eq!((input, output, monitor), (None, None, false));
     assert_eq!(
@@ -298,9 +303,11 @@ fn the_check_opens_on_the_front_camera_and_the_speaker() {
 #[test]
 fn the_flip_turns_to_the_other_side_and_the_back_is_never_mirrored() {
     let (mut cx, _ticks) = phone();
+    camera_opens(&mut cx, "Front Camera");
     cx.simulate_click("huddle-flip");
     let (_, device, mirror, _) = camera_piece(&cx).unwrap();
     assert_eq!((device.as_deref(), mirror), (Some("back"), false));
+    camera_opens(&mut cx, "Back Camera");
     assert!(!cx.has_text("\u{b7} mirrored"));
     assert!(disabled(&cx, "huddle-mirror"), "the back is never mirrored");
     assert_eq!(
@@ -331,6 +338,7 @@ fn the_flip_shows_only_with_a_front_and_a_back_camera() {
     });
     cx.run_until_parked();
     on_phone(&mut cx);
+    camera_opens(&mut cx, "Front Camera");
     assert!(cx.find("huddle-flip").is_none());
 
     let (mut cx, _ticks) = phone();
@@ -543,6 +551,7 @@ fn back_closes_the_sound_sheet_and_else_goes_nowhere() {
 #[test]
 fn join_and_leave_keep_the_view_where_it_is() {
     let (mut cx, ticks) = phone();
+    camera_opens(&mut cx, "Front Camera");
     cx.simulate_click("huddle-flip");
     cx.simulate_click("huddle-join");
     cx.run_until_parked();
@@ -643,15 +652,11 @@ fn record_then_play_back() {
     assert_eq!(mic_piece(&cx).unwrap().4, [MicCommand::Stop]);
 }
 
-/// A camera slow to open says the phone is asking, and the chip calls no
+/// A camera still opening says the phone is asking, and the chip calls no
 /// picture mirrored while there is none.
 #[test]
-fn a_camera_slow_to_open_says_the_phone_is_asking() {
-    let (mut cx, ticks) = phone();
-    assert!(!cx.has_text("Opening the camera"));
-    ticks.send(());
-    ticks.send(());
-    cx.run_until_parked();
+fn a_camera_opening_says_the_phone_is_asking() {
+    let (cx, _ticks) = phone();
     has_all(
         &cx,
         &[

@@ -598,6 +598,11 @@
               5,
               "Declare",
               "Op__Declare"
+            ],
+            [
+              6,
+              "WithdrawInvite",
+              "Op__WithdrawInvite"
             ]
           ]
         }
@@ -679,6 +684,21 @@
           "fields": {
             "unnamed_fields": [
               "Motion"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__WithdrawInvite",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "nonce",
+                "[u8; 16]"
+              ]
             ]
           }
         }

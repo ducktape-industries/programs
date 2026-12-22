@@ -1103,19 +1103,6 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                 let service = step.program.clone();
                 let about = format!("{service} {target}");
                 let head = headed(*method, target, body.is_some());
-                if *stream {
-                    let request = egress::Request::Http {
-                        service,
-                        head,
-                        body: Vec::new(),
-                    };
-                    let body = body.map(|body| body.to_string());
-                    return Ok(Run::Paced {
-                        request: Streamed::Egress(request),
-                        body,
-                        about,
-                    });
-                }
                 let parts = match &body {
                     Some(body) => {
                         let text = body.to_string().into_bytes();
@@ -1129,6 +1116,10 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                     head,
                     body: parts,
                 };
+                if *stream {
+                    let request = Streamed::Egress(request);
+                    return Ok(Run::Streamed { request, about });
+                }
                 let writes = super::service::whole(ctx, request)?;
                 let step = Some(label.clone());
                 let then = move |ctx: &ExecCtx, output: &[u8]| {
@@ -1174,11 +1165,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                 let about = format!("workspace {tool}");
                 if *stream {
                     let request = Streamed::Routed { want, call };
-                    return Ok(Run::Paced {
-                        request,
-                        body: None,
-                        about,
-                    });
+                    return Ok(Run::Streamed { request, about });
                 }
                 let delivery = workspace::Delivery::Whole;
                 let op = crate::carried::routed(want, call, delivery, walk.thread, &walk.call);
@@ -1225,9 +1212,8 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                     keep,
                     every: None,
                 };
-                return Ok(Run::Paced {
+                return Ok(Run::Streamed {
                     request,
-                    body: None,
                     about: "compute run".to_owned(),
                 });
             }

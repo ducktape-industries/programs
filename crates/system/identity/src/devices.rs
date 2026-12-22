@@ -2,6 +2,7 @@
 //! renamed program's ids are one program, `Device::entry_for`), and the removal log of every record
 //! or entry that went (`Removals`).
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, invalid, not_found, unauthorized};
+use identity_contract::tables::DEVICES;
 use store::{Item, Map, Set};
 
 use crate::groups::{Gone, departed};
@@ -11,7 +12,6 @@ use crate::{
     PageResponse, Removed, Reply, device_entry_statement,
 };
 
-const DEVICES: Map<Vec<u8>, Device> = Map::new("device/");
 const DEVICES_OF: Set<(AccountNumber, Vec<u8>)> = Set::new("devices/");
 const REMOVALS: Map<u64, Removed> = Map::new("removed/");
 const REMOVAL_HEAD: Item<u64> = Item::new("removed-head");

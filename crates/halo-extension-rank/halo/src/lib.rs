@@ -9,7 +9,8 @@ mod taking;
 mod tests;
 
 use abi::role::halo::{Event, Heads, Placement};
-use contract::{Answer, Asked, Op, Ranked, Row};
+use contract::{Answer, Asked, Op, Ranked};
+use halo_queue::Call;
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
 
 use jev::{Scoring, Unranked};
@@ -33,7 +34,7 @@ async fn answered(ctx: &Ctx, id: u64, answer: Answer) -> Result<(), Error> {
     hosted::submit(ctx, &Op::Answer { id, answer }).await
 }
 
-async fn ranked(ctx: &Ctx, row: &Row) -> Result<Ranked, Unranked> {
+async fn ranked(ctx: &Ctx, row: &Call) -> Result<Ranked, Unranked> {
     let asked: Asked = abi::decode(&row.ask)
         .map_err(|fault| format!("the ask did not decode: {}", fault.sentence))?;
     let ranker = &asked.ranker;
@@ -64,7 +65,7 @@ async fn ranked(ctx: &Ctx, row: &Row) -> Result<Ranked, Unranked> {
     Ok(jev::ranked(&asked, scoring.scores()))
 }
 
-async fn handled(ctx: &Ctx, row: Row) -> Result<(), Error> {
+async fn handled(ctx: &Ctx, row: Call) -> Result<(), Error> {
     let id = row.id;
     match ranked(ctx, &row).await {
         Ok(ranked) => answered(ctx, id, Answer::Output(abi::encode(&ranked))).await,
@@ -77,7 +78,11 @@ async fn followed(ctx: &Ctx) -> Result<(), Error> {
     let placement: Placement = hosted::placement(ctx).await?;
     halo_queue::placed_follow_assigned(ctx, &placement.node).await?;
     halo_queue::placed_follow(ctx, &taking::following(&ctx.env().program, &placement.node)).await?;
-    hosted::submit(ctx, &Op::Serving).await
+    let lost = Op::Lost {
+        node: Vec::new(),
+        limit: 0,
+    };
+    halo_queue::placed_hears(ctx, &lost, &Op::Hear).await
 }
 
 impl Placed for RankHalo {

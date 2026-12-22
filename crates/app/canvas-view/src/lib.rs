@@ -16,7 +16,7 @@ use view::{Div, Stateful, Web};
 
 use crate::document::{Document, Frame};
 use crate::protocol::Outbound;
-use crate::room::{Command, Found, Input, Room, Unread, Written};
+use crate::room::{Command, Found, Input, Kept, Room, Unread, Written};
 use crate::viewer::{Told, VIEWS};
 
 pub use canvas_files::{EXTENSION, FOLDER, room_at};
@@ -133,6 +133,12 @@ impl View for Canvas {
             }
         })
         .detach();
+        cx.follow::<HostSession>((), |view, session, cx| match session {
+            Ok(session) if session.connected => view.every_room(|| Input::Again, cx),
+            Ok(_) => {}
+            Err(refusal) => cx.log_refused("the session", &refusal),
+        })
+        .detach();
         cx.follow::<ChainHeads>((), |view, head, cx| match head {
             Ok(head) => view.every_room(
                 || Input::Head {
@@ -185,7 +191,13 @@ impl Render for Canvas {
             }),
         )
         .size_full();
-        editor.into_any_element()
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(div().flex_1().min_h_0().child(editor))
+            .children(self.kept(window, cx))
+            .into_any_element()
     }
 }
 
@@ -586,7 +598,29 @@ impl Canvas {
             .flex()
             .flex_col()
             .child(div().flex_1().min_h_0().child(viewer))
+            .children(self.kept(window, cx))
             .child(bar)
+    }
+
+    fn kept(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        let kept = self.rooms.get(&self.room)?.kept()?;
+        let said = match kept {
+            Kept::Unsaved(why) => format!("Your changes aren't saved. {why}"),
+            Kept::Unread(why) => format!("This canvas couldn't be read. {why}"),
+        };
+        let theme = *cx.global::<Theme>();
+        let ladder = design::ladder(window.touch());
+        let again = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| {
+            let room = view.room.clone();
+            view.step(&room, Input::Again, cx);
+        });
+        let refused = design::refused("canvas/kept", said, &ladder, &theme, again);
+        Some(
+            refused
+                .flex_none()
+                .px(design::space::MD)
+                .py(design::space::SM),
+        )
     }
 
     fn frames(&self) -> Vec<Frame> {
@@ -805,7 +839,8 @@ impl Canvas {
         let host = cx.host();
         let writing = write_room(host, path_of(room), document, base);
         let task = cx.land(writing, move |view: &mut Canvas, written, cx| {
-            let written = written.unwrap_or(Written::Failed);
+            let unsent = |refusal| Written::Unsent(design::sentence(&refusal));
+            let written = written.unwrap_or_else(unsent);
             view.step(&named, Input::Written { write, written }, cx);
         });
         self.writes.insert(room.to_owned(), task);
@@ -943,7 +978,7 @@ async fn write_room(
     let bytes = serde_json::to_vec(&document)
         .map_err(|_| view::host::malformed(format!("{path}: the document did not encode")))?;
     let Some(content) = chunked(&host, &bytes).await? else {
-        return Ok(Written::Failed);
+        return Ok(Written::Unsent("The node took none of it.".to_owned()));
     };
     commit(
         &host,

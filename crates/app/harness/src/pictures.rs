@@ -393,14 +393,14 @@ pub(crate) fn looks(
     Ok(looks)
 }
 
-// whether a Look of this conversation's pictures is still out: one this code made within the
-// blocks `$reads` waits; an older one is let go
+// whether a Look of this conversation's pictures is still out: one this code made; an older
+// one, whose fetch a harness update cut off, is let go
 pub(crate) fn looking(ctx: &ExecCtx, thread: u64) -> Result<bool, Error> {
     let Some(made) = LOOKING.get(ctx, &thread)? else {
         return Ok(false);
     };
     let since = RUNNING.get(ctx)?.map_or(0, |(_, since)| since);
-    let live = made >= since && ctx.env().height <= made.saturating_add(reads::WAIT);
+    let live = made >= since;
     if !live {
         LOOKING.remove(ctx, &thread);
     }
@@ -476,6 +476,7 @@ pub(crate) async fn show(
         calls.push(call);
     }
     let answers = all(calls).await;
+    LOOKING.remove(ctx, &thread);
     for ((at, ticket), answered) in unshown.iter().zip(tickets).zip(answers) {
         let read = answered.and_then(|bytes| {
             abi::decode::<reads::Read>(&bytes).map_err(::program::kernel::error_from)
@@ -487,7 +488,6 @@ pub(crate) async fn show(
             ctx.blob_release_lines(::program::kernel::read_line(ticket));
         }
     }
-    LOOKING.remove(ctx, &thread);
     Ok(())
 }
 

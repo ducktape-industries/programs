@@ -29,7 +29,7 @@ Anyone may send `Sync { local }` while the mirror is idle or failed. A sync walk
 
 After a page lands, or when it changed nothing, the sync goes on from `to`: to the next mirror page if the proven page is not used up, to the next `Refs` page if it is, and to `Idle` with `synced` at that height once neither side has more.
 
-A sync waits on the other network, which may never answer. The vote or forge-sync's holder may send `Sync` again, or `Repoint` or `End`, in any state but `Making`, `Staging` and `Landing`, where forge answers by the next block. Each drops the ask it waited on, cancels the crosspond request it holds (or the one crosspond numbers later), clears a page of what the sync kept, and tells the other network `LetGo` if a pack was asked. Late answers and request ends for the old sync are ignored by their numbers. No timer decides this. A failed sync lets its pack go the same way, unless it failed because the other network dropped the pack itself. None of this depends on the other side: `LetGo` is said only over an open link whose heard version carries it, and crosspond may refuse a `Cancel` of a request that ended already without holding the op back. A step that must ask the other network, and cannot over its link now, fails the sync with that reason.
+A sync waits on the other network, which may never answer. The vote or forge-sync's holder may send `Sync` again, or `Repoint` or `End`, in any state but `Making`, `Staging` and `Landing`, where forge answers by the next block. Each drops the ask it waited on, cancels the crosspond request it holds (or the one crosspond numbers later), clears a page of what the sync kept, tells the other network `LetGo` if a pack was asked, and gives up in forge, with `Unstage`, the parts it had staged there. Late answers and request ends for the old sync are ignored by their numbers. No timer decides this. A failed sync lets its pack and its stages go the same way, the pack unless the other network dropped it itself. None of this depends on the other side: `LetGo` is said only over an open link whose heard version carries it, and crosspond may refuse a `Cancel` of a request that ended already without holding the op back. A step that must ask the other network, and cannot over its link now, fails the sync with that reason.
 
 ## A pack, on the forge being mirrored
 
@@ -60,7 +60,7 @@ A network that crosspond has heard only version 1 from is still answered. Its pa
 | `proven/` | (local, ref) | the proven page the running sync has yet to handle, at most 64 rows |
 | `commands/` | local name | the receive-pack commands of the page in flight |
 | `next_ask`, `waiting/` | (link, ask) | the pack this network waits on, by its own number |
-| `pending/` | message seq | the crosspond Request or forge Create, Stage or Push whose reply forge-sync waits on |
+| `pending/` | message seq | the crosspond Request or forge Create, Stage, Unstage or Push whose reply forge-sync waits on |
 | `next_pack`, `pack/`, `open/` | pack number | each link's live pack of a repository, and which are still to build |
 | `live/` | (link, repository) | the number of that link's live pack |
 | `offered/` | (link, blob, pack number) | which live packs offer a blob to a link |

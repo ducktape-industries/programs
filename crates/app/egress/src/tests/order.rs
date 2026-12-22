@@ -112,3 +112,28 @@ fn frames_landing_in_one_block_move_the_expiry_once() {
     assert_ne!(later, moved);
     assert_eq!(entry(&chain, later).unwrap().height, 3 + 5);
 }
+
+#[test]
+fn the_caller_of_a_streamed_request_waits_on_it_again_or_withdraws_it_by_its_delivery() {
+    let chain = streaming(None);
+    let delivery = Delivery::Events {
+        deliver: vec![heard_tag()],
+    };
+    let from_asker = |op: &Op| {
+        let told = Ask::Tell(Box::new(op.clone()));
+        chain.submit(Origin::Signed(STRANGER.to_vec()), ASKER, &told)
+    };
+    let withdraw = Op::Withdraw {
+        delivery: delivery.clone(),
+    };
+    let stranger = submit(&chain, &STRANGER, &withdraw).unwrap_err();
+    assert_eq!(stranger.code, code::WRONG_STATE);
+    from_asker(&withdraw).unwrap();
+    let [withdrawn] = answers(&chain).try_into().unwrap();
+    assert_eq!(withdrawn.unwrap_err().code.as_str(), WITHDRAWN);
+    assert_eq!(request_row(&chain, 1), None);
+    let late = submit(&chain, &ADA, &Op::Events(vec![event(0, b"a")])).unwrap_err();
+    assert_eq!(late.code, code::NOT_FOUND);
+    let none = from_asker(&Op::Rejoin { delivery }).unwrap_err();
+    assert_eq!(none.code, code::NOT_FOUND);
+}

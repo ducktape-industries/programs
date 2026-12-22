@@ -244,7 +244,26 @@ pub(crate) async fn taken(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
         let text = serde_json::to_vec_pretty(&now).map_err(|e| program::invalid(e.to_string()))?;
         hosted::keep(ctx, ACCOUNTS, text).await?;
     }
-    report(ctx, said).await
+    report(ctx, said).await?;
+    offered(ctx, &on_node).await
+}
+
+async fn offered(ctx: &Ctx, on_node: &[(String, String)]) -> Result<(), Error> {
+    let program = &ctx.env().program;
+    let mut providers = BTreeSet::new();
+    for key in on_node {
+        let account = model::ACCOUNTS.row_of(ctx, program, key)?;
+        let ready = account.is_some_and(|account| account.state() == &State::Ready);
+        if ready && model::VERIFIED.row_of(ctx, program, key)? {
+            providers.insert(key.0.clone());
+        }
+    }
+    for provider in providers {
+        if model::holds_calls(ctx, program, &provider)? {
+            hosted::land(ctx, &Op::Unroutable { provider }).await?;
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn written_here(

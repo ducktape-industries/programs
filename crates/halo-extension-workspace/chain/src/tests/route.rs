@@ -481,21 +481,25 @@ fn a_call_routed_with_a_carry_hands_its_nodes_acts_to_harness_until_it_ends() {
 }
 
 #[test]
-fn an_act_starts_its_calls_wait_again() {
+fn an_act_starts_the_wait_its_call_named_again() {
+    const WAIT: u64 = 10;
     let World { chain, .. } = world();
     let scout = agent(&chain, "scout");
-    through_harness(&chain, scout, carrying(read(), Delivery::Whole));
+    let mut asked = carrying(read(), Delivery::Whole);
+    if let Op::RouteCarrying { wait, .. } = &mut asked {
+        *wait = Some(WAIT);
+    }
+    through_harness(&chain, scout, asked);
     claimed(&chain, &NODE_B, 1).unwrap();
-    let wait = halo_queue::DEFAULT_WAIT;
-    chain.at(wait, 0);
+    chain.at(WAIT, 0);
     acted(&chain, &NODE_B, 1).unwrap();
-    chain.at(wait + 2, 0);
+    chain.at(WAIT + 2, 0);
     assert_eq!(
         pending(&chain, &NODE_B).len(),
         1,
         "a node that acts under a call is alive, so the call outlives its first wait"
     );
-    chain.at(wait + wait + 1, 0);
+    chain.at(WAIT + WAIT + 1, 0);
     assert!(pending(&chain, &NODE_B).is_empty());
 }
 
@@ -513,4 +517,230 @@ fn a_call_routed_without_a_carry_takes_no_act() {
         "{}",
         refused.message
     );
+}
+
+fn streamed(tool: Tool, seq: u8) -> Op {
+    Op::Route {
+        want: Want { labels: Vec::new() },
+        call: Call { tool, every: None },
+        delivery: delivered(seq),
+        wait: None,
+    }
+}
+
+fn delivered(seq: u8) -> Delivery {
+    Delivery::Events {
+        deliver: vec![b'h', seq],
+    }
+}
+
+fn bash(background: bool) -> Tool {
+    Tool::Bash {
+        command: "cargo test".into(),
+        background,
+    }
+}
+
+fn to_stop(chain: &MockChain) -> Vec<u64> {
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let kept = STOPPING.scan(&ctx, STOPPING.prefix_of(&())).unwrap();
+    kept.into_iter().map(|((_, call, _), _)| call).collect()
+}
+
+fn codes(chain: &MockChain) -> Vec<String> {
+    let answers: Answers = chain.query(HARNESS, &()).unwrap();
+    (answers.into_iter())
+        .filter_map(|answer| answer.err())
+        .map(|refused| refused.code.as_str().to_owned())
+        .collect()
+}
+
+#[test]
+fn a_call_that_names_no_wait_is_open_a_thousand_blocks_on_unclaimed_and_a_thousand_more_claimed() {
+    let World { chain, .. } = world();
+    let scout = agent(&chain, "scout");
+    through_harness(&chain, scout, streamed(bash(false), 1));
+    chain.at(1_001, 0);
+    claimed(&chain, &NODE_A, 1).unwrap();
+    chain.at(2_001, 0);
+    assert!(chain.query::<_, Answers>(HARNESS, &()).unwrap().is_empty());
+    let done = Op::Answer {
+        id: 1,
+        answer: Answer::Output(b"done".to_vec()),
+    };
+    chain
+        .submit(Origin::Signed(NODE_A.to_vec()), PROGRAM, &done)
+        .unwrap();
+    let answers: Answers = chain.query(HARNESS, &()).unwrap();
+    assert!(answers[0].is_ok());
+    assert!(to_stop(&chain).is_empty(), "its node ended it");
+}
+
+#[test]
+fn a_withdrawn_call_ends_for_harness_and_its_node_is_asked_to_stop_it_until_the_node_says_it_did() {
+    let World { chain, .. } = world();
+    let scout = agent(&chain, "scout");
+    for (seq, background) in [(1, false), (2, true)] {
+        through_harness(&chain, scout, streamed(bash(background), seq));
+        claimed(&chain, &NODE_A, u64::from(seq)).unwrap();
+    }
+    through_harness(&chain, scout, streamed(bash(false), 3));
+    assert!(to_stop(&chain).is_empty());
+    let assigned = chain.env(PROGRAM).height;
+    for seq in [1, 2, 3] {
+        let delivery = delivered(seq);
+        through_harness(&chain, scout, Op::Withdraw { delivery });
+    }
+    assert_eq!(
+        to_stop(&chain),
+        [1],
+        "a command left in the background outlives its call, and an unclaimed one never started"
+    );
+    let withdrawn = halo_queue::WITHDRAWN.to_owned();
+    assert_eq!(codes(&chain), vec![withdrawn; 3]);
+    let gone = claimed(&chain, &NODE_A, 3).unwrap_err();
+    assert_eq!(gone.code, code::NOT_FOUND);
+    let stopped = Op::Stopped { call: 1, assigned };
+    let says = |node: [u8; 32]| chain.submit(Origin::Signed(node.to_vec()), PROGRAM, &stopped);
+    says(NODE_B).unwrap();
+    assert_eq!(to_stop(&chain), [1], "another node's word is not its own");
+    says(NODE_A).unwrap();
+    assert!(to_stop(&chain).is_empty());
+}
+
+#[test]
+fn what_a_node_was_asked_to_stop_goes_with_the_node() {
+    let World { chain, placed } = world();
+    let scout = agent(&chain, "scout");
+    placed_code(&chain, &Op::Hear);
+    through_harness(&chain, scout, streamed(bash(false), 1));
+    claimed(&chain, &NODE_A, 1).unwrap();
+    let delivery = delivered(1);
+    through_harness(&chain, scout, Op::Withdraw { delivery });
+    let env = chain.env(PROGRAM);
+    terms(&chain, placed[0], &["host=a"], None);
+    chain.at(env.height + 3, env.time);
+    assert_eq!(to_stop(&chain), [1], "a node that keeps its slot stops it");
+    by_the_vote(&chain, &halo::Op::Unplace { id: placed[0] });
+    chain.at(env.height + 6, env.time);
+    assert!(to_stop(&chain).is_empty());
+}
+
+#[test]
+fn a_queued_call_is_refused_once_the_last_slot_stops_taking_it_with_its_nodes_asleep() {
+    let World { chain, placed } = world();
+    let scout = agent(&chain, "scout");
+    placed_code(&chain, &Op::Hear);
+    for slot in placed {
+        terms(&chain, slot, &["host=a"], None);
+    }
+    through_harness(&chain, scout, on_a(1));
+    let next = |chain: &MockChain| {
+        let env = chain.env(PROGRAM);
+        chain.at(env.height + 3, env.time);
+    };
+    terms(&chain, placed[0], &["host=c"], None);
+    next(&chain);
+    assert!(codes(&chain).is_empty(), "the other slot takes it still");
+    terms(&chain, placed[1], &["host=c"], None);
+    next(&chain);
+    assert_eq!(codes(&chain), [code::WRONG_STATE]);
+}
+
+fn wanted(chain: &MockChain, id: u64) -> Option<Want> {
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    ROUTED.get(&ctx, &id).unwrap()
+}
+
+#[test]
+fn a_call_handed_to_its_only_node_keeps_its_want_for_that_node_to_judge_until_it_ends() {
+    let World { chain, placed } = world();
+    let scout = agent(&chain, "scout");
+    terms(&chain, placed[0], &["host=a"], None);
+    through_harness(&chain, scout, on_a(1));
+    let want = Want {
+        labels: vec!["host=a".into()],
+    };
+    assert_eq!(wanted(&chain, 1), Some(want));
+    let delivery = delivered(1);
+    through_harness(&chain, scout, Op::Withdraw { delivery });
+    assert_eq!(wanted(&chain, 1), None);
+}
+
+fn placed_code(chain: &MockChain, op: &Op) -> Vec<u8> {
+    let node = Origin::Signed(NODE_B.to_vec());
+    chain.submit(node, PROGRAM, op).unwrap()
+}
+
+fn on_a(seq: u8) -> Op {
+    Op::Route {
+        want: Want {
+            labels: vec!["host=a".into()],
+        },
+        call: Call {
+            tool: bash(false),
+            every: None,
+        },
+        delivery: delivered(seq),
+        wait: None,
+    }
+}
+
+#[test]
+fn halo_tells_workspace_of_a_node_that_stopped_running_it_and_its_waiting_calls_are_refused_too() {
+    let World { chain, placed } = world();
+    let scout = agent(&chain, "scout");
+    placed_code(&chain, &Op::Hear);
+    terms(&chain, placed[0], &["host=a"], None);
+    through_harness(&chain, scout, on_a(1));
+    terms(&chain, placed[1], &["host=a"], None);
+    through_harness(&chain, scout, on_a(2));
+    for id in placed {
+        by_the_vote(&chain, &halo::Op::Unplace { id });
+    }
+    assert!(codes(&chain).is_empty(), "halo books it for the next block");
+    let env = chain.env(PROGRAM);
+    chain.at(env.height + 3, env.time);
+    assert_eq!(codes(&chain), [halo_queue::NODE_LOST, code::WRONG_STATE]);
+}
+
+#[test]
+fn a_node_that_leaves_loses_its_calls_and_a_queued_call_no_slot_takes_any_more_is_refused() {
+    let World { chain, placed } = world();
+    let scout = agent(&chain, "scout");
+    terms(&chain, placed[0], &["host=a"], None);
+    through_harness(&chain, scout, on_a(1));
+    terms(&chain, placed[1], &["host=a"], None);
+    through_harness(&chain, scout, on_a(2));
+    through_harness(&chain, scout, streamed(bash(false), 3));
+    terms(&chain, placed[1], &["host=b"], None);
+    let lost = Op::Lost {
+        node: NODE_A.to_vec(),
+        limit: 10,
+    };
+    let unroutable = |after| Op::Unroutable { after, limit: 1 };
+    placed_code(&chain, &lost);
+    assert_eq!(
+        placed_code(&chain, &unroutable(None)),
+        abi::encode(&Some(2u64))
+    );
+    assert!(codes(&chain).is_empty(), "a slot takes each of them still");
+    by_the_vote(&chain, &halo::Op::Unplace { id: placed[0] });
+    assert_eq!(placed_code(&chain, &lost), abi::encode(&false));
+    assert_eq!(codes(&chain), [halo_queue::NODE_LOST]);
+    assert!(to_stop(&chain).is_empty());
+    assert_eq!(
+        placed_code(&chain, &unroutable(None)),
+        abi::encode(&Some(2u64))
+    );
+    assert_eq!(codes(&chain), [halo_queue::NODE_LOST, code::WRONG_STATE]);
+    assert_eq!(
+        placed_code(&chain, &unroutable(Some(2))),
+        abi::encode(&Some(3u64))
+    );
+    assert_eq!(
+        placed_code(&chain, &unroutable(Some(3))),
+        abi::encode(&None::<u64>)
+    );
+    claimed(&chain, &NODE_B, 3).unwrap();
 }

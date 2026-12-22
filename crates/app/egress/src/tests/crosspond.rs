@@ -67,6 +67,6 @@ fn a_crosspond_request_reads_as_the_network_it_relays_to() {
     assert!(
         described
             .fields
-            .contains(&field("wait", Value::count(DEFAULT_WAIT)))
+            .contains(&field("wait", Value::text("until it ends")))
     );
 }

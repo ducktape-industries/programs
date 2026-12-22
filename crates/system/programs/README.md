@@ -744,9 +744,10 @@ the choice for work the chain's rows announce: follow those rows (the `FOLLOW` h
 `Placed` and again at `Unfinished`) and act on `Seeded`, `Changed` and `Unanswered`, so a quiet
 network starts no run. Work a run left open is handed again to either kind (below).
 `Heads::Each` costs a run and a pin at the node every block on every node the program is placed on,
-and is for work no row's change announces: a clock (model renews its grants by block time), another
-program's answer to a query whose rows are its own (files keeps its device live by what identity
-answers), or another network's peers (crosspond's relay).
+and is for work no row of this network announces, such as another network's peers (crosspond's
+relay). A time the chain knows needs none: the program books it with the scheduler and writes the
+row its placed code follows, as model does for each grant's renewal. Nor does what another program
+answers: follow the rows it answers from, as files follows identity's.
 
 A halo hands a placement that takes them a run for every new head without waiting for the last one
 to end; only a run that takes the `HOLD` host call makes the next head wait. Work that must not overlap
@@ -931,8 +932,8 @@ let answer = ctx.call_raw(egress, abi::encode(&asked)).await;
 
 It answers the elected node's output, in a later block (an `Http` request's
 is an encoded `http::Response`), or a refusal when the node reports a failure
-or the request expires, `wait` blocks after it was made (`DEFAULT_WAIT`, 64,
-for `None`). `Delivery::Events { deliver }` hears a `text/event-stream` reply
+or its node is no longer placed. `wait: None` is no deadline; a caller that gives
+one has the request refused that many blocks after it was made. `Delivery::Events { deliver }` hears a `text/event-stream` reply
 event by event instead ([roles.md](../../../docs/roles.md), the egress row). harness asks
 a model's turn this way: `deliver` is `harness_contract::streamed_as(thread)`, the
 encoding of its `Op::Streamed { thread, event }` up to the event, so each
@@ -976,7 +977,7 @@ keeps a read tool's result this way: it puts the blob again on the call's own
 line, then lets go of that read's `read/` line. A network with no member seated refuses
 the call at once (`not_found`, `reads::unserved`); a query the member's
 node refuses answers that refusal; a read no member answered within
-`reads::WAIT` blocks (egress's `DEFAULT_WAIT`) is refused `exhausted`
+`reads::WAIT` blocks (64) is refused `exhausted`
 (`reads::expired`). A network serves `$reads` from its `READS_FROM` height
 (core `host::namespace`), and before it the call goes to no program. On a
 `MockChain` the test plays the member: `chain.reads()` lists the open

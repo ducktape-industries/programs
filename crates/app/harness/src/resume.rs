@@ -1,10 +1,9 @@
-//! Turns and tool calls a node restart or a harness update cut off. A tool call's egress write and
-//! a watched egress stream keep their deadline, a model call none, and new code's first run wakes
-//! each turn under way before it: harness records what streamed whole, waits again on a model call
-//! model still holds, and reruns, fails or asks again.
-use ::program::{BlobId, Cause, Ctx, Error, ExecCtx, Principal, QueryCtx, all, code};
+//! Turns and tool calls a node restart or a harness update cut off. Nothing here ends on a count of
+//! blocks: new code's first run wakes each turn under way before it, and harness records what
+//! streamed whole, waits again on a call or stream still held, and reruns, fails or asks again.
+use ::program::{BlobId, Cause, Ctx, EntryId, Error, ExecCtx, Principal, QueryCtx, all, code};
 use ::program::{unexpected_reply, wrong_state};
-use egress_contract::{self as egress, DEFAULT_WAIT, http};
+use egress_contract::http;
 use identity_contract::AccountNumber;
 use scheduler_contract::Schedule as _;
 
@@ -19,15 +18,14 @@ use crate::state::{
     Flight, MODEL_ASKS, MODEL_FAILURES, ModelAsk, OPEN_BY_AGENT, PARTIALS, REPORTING, REPORTS,
     RETRIES, RUNNING, Retry, STREAMING, Streamed, THREADS, WATCHES, WITH_OPEN_CALLS,
 };
-use crate::tools::Write;
-use crate::turns::{append, bound, conclude, converse, give_up, say, settle};
+use crate::turns::{append, conclude, converse, give_up, say, settle};
 use crate::wire;
 use crate::{
-    Asking, Body, CallSaid, CallState, Flow, HarnessNotice, Op, Partial, ThreadRow, heard_as,
-    streamed_as,
+    Asking, Body, CallSaid, CallState, Flow, HarnessNotice, Op, Partial, ThreadRow, streamed_as,
 };
 
 pub(crate) const AUTOMATIC_RETRIES: u32 = 3;
+pub(crate) const RETRY_SPACING_MS: u64 = 60 * 1000;
 
 const RETRY_AFTER: &str = "retry-after";
 
@@ -154,10 +152,6 @@ pub(crate) fn header<'a>(response: &'a http::Response, name: &str) -> Option<&'a
     found.map(|(_, value)| value.trim())
 }
 
-fn deadline(flight: &Flight) -> u64 {
-    flight.made.max(flight.moved).saturating_add(flight.wait)
-}
-
 pub(crate) fn wake(id: u64) -> Op {
     Op::Resume { thread: id }
 }
@@ -177,63 +171,29 @@ fn asked_at(ctx: &QueryCtx, id: u64) -> Result<Option<(u64, Option<BlobId>)>, Er
         .map(|flight| (flight.made, flight.config)))
 }
 
-pub(crate) async fn awaiting(ctx: &Ctx, id: u64, call: &str, writes: &[Write]) {
+pub(crate) fn awaiting(ctx: &ExecCtx, id: u64, call: &str) {
     let key = (id, call.to_owned());
     let height = ctx.env().height;
     let code = match AWAITED.get(ctx, &key) {
         Ok(Some(awaited)) => awaited.code,
         _ => code_of(ctx, &ctx.env().program).ok(),
     };
-    let deadline = answered_by(ctx, height, writes);
-    if let Some(deadline) = deadline {
-        let after = deadline.saturating_add(1);
-        let _ = ctx.schedule(after, &ctx.env().program, &wake(id)).await;
-    }
     let awaited = Awaited {
         height,
         code,
-        deadline,
+        deadline: None,
     };
     AWAITED.put(ctx, &key, &awaited);
 }
 
-fn answered_by(ctx: &QueryCtx, height: u64, writes: &[Write]) -> Option<u64> {
-    let egress = ctx.env().roles.get(abi::role::EGRESS).cloned();
-    let mut blocks = 0u64;
-    for write in writes {
-        let wait = match &write.target {
-            target if Some(target) == egress.as_ref() => egress_wait(&write.payload)?,
-            _ => return None,
-        };
-        blocks = blocks.saturating_add(wait);
-    }
-    (blocks > 0).then_some(height.saturating_add(blocks))
-}
-
-fn egress_wait(payload: &[u8]) -> Option<u64> {
-    let egress::Op::Request {
-        delivery: egress::Delivery::Whole,
-        wait,
-        ..
-    } = abi::decode::<egress::Op>(payload).ok()?
-    else {
-        return None;
-    };
-    Some(wait.unwrap_or(DEFAULT_WAIT))
-}
-
-fn lost_why(awaited: &Awaited, code: Option<BlobId>, height: u64) -> Option<String> {
+fn lost_why(awaited: &Awaited, code: Option<BlobId>) -> Option<String> {
     let sent = awaited.height;
     let updated = matches!((awaited.code, code), (Some(then), Some(now)) if then != now);
-    if updated {
-        return Some(format!(
+    updated.then(|| {
+        format!(
             "harness was updated while this call awaited the answer to what it sent at block {sent}"
-        ));
-    }
-    let deadline = awaited.deadline.filter(|deadline| height > *deadline)?;
-    Some(format!(
-        "harness heard no answer by block {deadline}, the deadline of what this call sent at block {sent}: a harness update cut off the run awaiting it"
-    ))
+        )
+    })
 }
 
 async fn lost_writes(ctx: &Ctx, id: u64) -> Result<(), Error> {
@@ -241,11 +201,10 @@ async fn lost_writes(ctx: &Ctx, id: u64) -> Result<(), Error> {
     if open.is_empty() {
         return Ok(());
     }
-    let height = ctx.env().height;
     let code = code_of(ctx, &ctx.env().program).ok();
     let mut failed = 0usize;
     for ((_, call), awaited) in open {
-        let Some(why) = lost_why(&awaited, code, height) else {
+        let Some(why) = lost_why(&awaited, code) else {
             continue;
         };
         AWAITED.remove(ctx, &(id, call.clone()));
@@ -269,41 +228,16 @@ async fn lost_writes(ctx: &Ctx, id: u64) -> Result<(), Error> {
     tell(ctx, &row, line).await
 }
 
-pub(crate) async fn listening(ctx: &Ctx, id: u64, watch: u64, request: &Streamed) {
+pub(crate) fn listening(ctx: &ExecCtx, id: u64, watch: u64) {
     let made = ctx.env().height;
-    let mut flight = Flight {
+    let flight = Flight {
         made,
         moved: made,
-        wait: DEFAULT_WAIT,
+        wait: 0,
         config: None,
         watch: None,
     };
-    let egress_streams_it = matches!(request, Streamed::Egress(_));
-    if egress_streams_it {
-        let after = deadline(&flight).saturating_add(1);
-        flight.watch = ctx
-            .schedule(after, &ctx.env().program, &wake(id))
-            .await
-            .ok();
-    }
     STREAMING.put(ctx, &(id, watch), &flight);
-}
-
-pub(crate) fn stream_moved(ctx: &ExecCtx, id: u64, watch: u64) -> Result<(), Error> {
-    let key = (id, watch);
-    let height = ctx.env().height;
-    let Some(flight) = STREAMING
-        .get(ctx, &key)?
-        .filter(|flight| flight.moved < height)
-    else {
-        return Ok(());
-    };
-    let moved = Flight {
-        moved: height,
-        ..flight
-    };
-    STREAMING.put(ctx, &key, &moved);
-    Ok(())
 }
 
 pub(crate) fn unlistened(ctx: &ExecCtx, id: u64, watch: u64) {
@@ -311,8 +245,6 @@ pub(crate) fn unlistened(ctx: &ExecCtx, id: u64, watch: u64) {
 }
 
 async fn lost_streams(ctx: &Ctx, id: u64, since: Option<u64>) -> Result<Vec<Rejoin>, Error> {
-    let env = ctx.env();
-    let height = env.height;
     let mut rejoins = Vec::new();
     for ((_, watch), flight) in STREAMING.scan(ctx, STREAMING.prefix_of(&id))? {
         let key = (id, watch);
@@ -327,61 +259,15 @@ async fn lost_streams(ctx: &Ctx, id: u64, since: Option<u64>) -> Result<Vec<Rejo
                     about: head.about.clone(),
                     said: CallSaid::Replaced,
                 };
-                unheard(ctx, id, height, head.agent, head.thread, notice).await?;
+                unheard(ctx, id, head.agent, head.thread, notice).await?;
             }
             continue;
         };
         let cut = since.is_some_and(|since| flight.made < since);
-        match row.request {
-            Streamed::Compute { .. } => continue,
-            Streamed::Routed { .. } => {
-                if cut {
-                    rejoins.push(Rejoin::Watch { watch });
-                }
-                continue;
-            }
-            Streamed::Egress(_) => {}
+        let runs_on_compute = matches!(row.request, Streamed::Compute { .. });
+        if cut && !runs_on_compute {
+            rejoins.push(Rejoin::Watch { watch });
         }
-        let end = deadline(&flight);
-        if !cut && height <= end {
-            continue;
-        }
-        let own = matches!(env.cause, Cause::Scheduled { entry } if Some(entry) == flight.watch);
-        if delivered(
-            ctx,
-            &[egress::Delivery::Events {
-                deliver: heard_as(watch),
-            }],
-        )? {
-            if own || height > end {
-                let moved = Flight {
-                    moved: height.max(flight.moved),
-                    ..flight
-                };
-                let after = deadline(&moved).saturating_add(1);
-                let watch = ctx
-                    .schedule(after, &ctx.env().program, &wake(id))
-                    .await
-                    .ok();
-                STREAMING.put(ctx, &key, &Flight { watch, ..moved });
-            }
-            continue;
-        }
-        STREAMING.remove(ctx, &key);
-        WATCHES.remove(ctx, &watch);
-        ctx.blob_release_lines(crate::tools::held_for(row.thread, &row.call));
-        let running_on = row.request.place();
-        let said = match cut {
-            true => CallSaid::Cut { running_on },
-            false => CallSaid::Missed { running_on },
-        };
-        let notice = HarnessNotice::Call {
-            tool: row.tool.clone(),
-            call: row.call.clone(),
-            about: row.about.clone(),
-            said,
-        };
-        unheard(ctx, id, height, row.agent, row.thread, notice).await?;
     }
     Ok(rejoins)
 }
@@ -389,7 +275,6 @@ async fn lost_streams(ctx: &Ctx, id: u64, since: Option<u64>) -> Result<Vec<Rejo
 async fn unheard(
     ctx: &Ctx,
     id: u64,
-    height: u64,
     agent: AccountNumber,
     thread: u64,
     notice: HarnessNotice,
@@ -397,8 +282,7 @@ async fn unheard(
     if let Some(told) = note(ctx, agent, Some(thread), notice)?
         && told != id
     {
-        let next = height.saturating_add(1);
-        let _ = ctx.schedule(next, &ctx.env().program, &wake(told)).await;
+        crate::unbooked::woken(ctx, told).await;
     }
     Ok(())
 }
@@ -432,47 +316,34 @@ pub(crate) fn heard(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) async fn room(ctx: &Ctx, service: &str, providers: &[String]) {
+pub(crate) async fn answered_on(ctx: &Ctx, service: &str, id: u64) {
     let Ok(retries) = RETRIES.all(ctx) else {
         return;
     };
     let next = ctx.env().height.saturating_add(1);
-    let mut pulled = Vec::new();
-    for (id, retry) in retries {
-        let lane = ASKED.get(ctx, &id).ok().flatten();
-        let spoken =
-            lane.is_some_and(|lane| providers.contains(&lane.provider) && lane.provider == service);
-        let later = retry.until.is_some() || retry.at > next;
-        let due = later || retry.entry.is_none();
-        let pulled_in = due && spoken;
-        if pulled_in {
-            let until = None;
-            pulled.push((
-                id,
-                Retry {
-                    at: next,
-                    until,
-                    ..retry
-                },
-            ));
+    let mut held = Vec::new();
+    for (other, retry) in retries {
+        let not_next = retry.until.is_some() || retry.entry.is_none();
+        let asked = ASKED.get(ctx, &other).ok().flatten();
+        let of_it = asked.is_some_and(|lane| lane.provider == service);
+        let asks_now = not_next && of_it && other != id;
+        if asks_now {
+            held.push((other, retry));
         }
     }
-    let wakes: Vec<Op> = pulled.iter().map(|(id, _)| wake(*id)).collect();
-    let booked = all(wakes
-        .iter()
-        .map(|op| ctx.schedule(next, ctx.env().program.clone(), op)))
-    .await;
-    for ((id, retry), booked) in pulled.into_iter().zip(booked) {
-        let entry = retry.entry.or(booked.ok());
-        RETRIES.put(ctx, &id, &Retry { entry, ..retry });
+    let booked = all(held.iter().map(|(other, _)| asked_again(ctx, *other, None))).await;
+    for ((other, retry), booked) in held.into_iter().zip(booked) {
+        if booked.is_err() {
+            crate::unbooked::WAKES.insert(ctx, &other);
+        }
+        let sooner = Retry {
+            at: next,
+            until: None,
+            entry: booked.ok(),
+            ..retry
+        };
+        RETRIES.put(ctx, &other, &sooner);
     }
-}
-
-pub(crate) async fn answered_on(ctx: &Ctx, service: &str, id: u64) {
-    let Some(lane) = ASKED.get(ctx, &id).ok().flatten() else {
-        return;
-    };
-    room(ctx, service, &[lane.provider]).await;
 }
 
 pub(crate) fn answered(ctx: &ExecCtx, id: u64) {
@@ -510,47 +381,44 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
         THREADS.put(ctx, &id, &row);
         return Ok(());
     }
-    let gap = match until {
-        _ if spent => DEFAULT_WAIT,
-        Some(_) => 1,
-        None => 1,
-    };
-    let at = height.saturating_add(gap);
-    let booked = ctx.schedule(at, &ctx.env().program, &wake(id)).await;
+    let spaced = spent.then(|| now.saturating_add(RETRY_SPACING_MS));
+    let not_before = until.max(spaced);
+    let at = height.saturating_add(1);
+    let booked = asked_again(ctx, id, not_before).await;
+    if booked.is_err() {
+        crate::unbooked::WAKES.insert(ctx, &id);
+    }
     let retry = Retry {
         attempt,
         at,
-        until,
+        until: not_before,
         since: height,
         since_time: now,
         entry: booked.as_ref().ok().copied(),
     };
     RETRIES.put(ctx, &id, &retry);
     let when = match until {
-        Some(until) if spent => format!(
-            "at block {at}, once the model's wait ends at {} (seconds since the epoch)",
-            until.div_ceil(1000)
-        ),
         Some(until) => format!(
             "once the model's wait ends at {} (seconds since the epoch)",
             until.div_ceil(1000)
         ),
+        None if spent => format!("in {} seconds", RETRY_SPACING_MS / 1000),
         None if moved => format!("at block {at}, on the ready account used longest ago"),
         None => format!("at block {at}"),
     };
     let said = match &booked {
         Ok(_) => format!("harness asks the model again {when}"),
         Err(error) => format!(
-            "asking the model again needs the scheduler, which refused ({}), so {}",
-            refusal(error),
-            crate::sweep::words(ctx, height)?
+            "asking the model again needs the scheduler, which refused ({}), so harness books it with the next op it runs",
+            refusal(error)
         ),
     };
     let text = match spent {
         false => format!("{}; {said} (attempt {attempt})", failure.text),
         true => format!(
-            "{}; its {AUTOMATIC_RETRIES} automatic retries are spent, so {said}, then every {DEFAULT_WAIT} blocks until the model answers, sooner once a ready account of its provider answers; Retry {{ thread: {id} }} asks at once (attempt {attempt})",
-            failure.text
+            "{}; its {AUTOMATIC_RETRIES} automatic retries are spent, so {said}, then every {} seconds until the model answers; Retry {{ thread: {id} }} asks at once (attempt {attempt})",
+            failure.text,
+            RETRY_SPACING_MS / 1000
         ),
     };
     let first_spent = attempt == AUTOMATIC_RETRIES + 1;
@@ -561,8 +429,8 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
         crate::usage::model_retried(ctx, &row, &text)?;
     } else {
         append(ctx, &mut row, Body::Notice { text: text.clone() })?;
-        let ceiling = until.is_some() || gap == DEFAULT_WAIT;
-        crate::failures::retrying(ctx, &row, text, attempt, ceiling)?;
+        let named = until.is_some();
+        crate::failures::retrying(ctx, &row, text, attempt, named)?;
     }
     THREADS.put(ctx, &id, &row);
     let first_lost = why == Again::Lost && attempt == 1 && booked.is_ok();
@@ -573,36 +441,39 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
     Ok(())
 }
 
-async fn repace(ctx: &Ctx, id: u64) {
-    let Ok(Some(retry)) = RETRIES.get(ctx, &id) else {
-        return;
-    };
+async fn asked_again(ctx: &Ctx, id: u64, not_before: Option<u64>) -> Result<EntryId, Error> {
+    let program = ctx.env().program.clone();
+    match not_before {
+        Some(time) => ctx.schedule_at(time, program, &wake(id)).await,
+        None => {
+            let next = ctx.env().height.saturating_add(1);
+            ctx.schedule(next, program, &wake(id)).await
+        }
+    }
+}
+
+pub(crate) async fn booked(ctx: &Ctx, id: u64) -> Result<(), Error> {
+    let retry = RETRIES.get(ctx, &id)?;
+    let not_before = retry
+        .and_then(|retry| retry.until)
+        .filter(|until| *until > ctx.env().time);
+    let entry = Some(asked_again(ctx, id, not_before).await?);
+    if let Some(retry) = retry {
+        RETRIES.put(ctx, &id, &Retry { entry, ..retry });
+    }
+    Ok(())
+}
+
+async fn woken_early(ctx: &Ctx, id: u64) -> Result<(), Error> {
     let env = ctx.env();
-    let own = matches!(env.cause, Cause::Scheduled { entry } if Some(entry) == retry.entry);
-    let Some(until) = retry.until.filter(|until| own && env.time < *until) else {
-        return;
-    };
-    let blocks = env.height.saturating_sub(retry.since);
-    let took = env.time.saturating_sub(retry.since_time);
-    let left = until.saturating_sub(env.time);
-    let more = match took {
-        0 => 1,
-        took => left.saturating_mul(blocks).div_ceil(took).max(1),
-    };
-    let at = env.height.saturating_add(more);
-    let paced = match ctx.schedule(at, &ctx.env().program, &wake(id)).await {
-        Ok(entry) => Retry {
-            at,
-            entry: Some(entry),
-            ..retry
-        },
-        Err(_) => Retry {
-            until: None,
-            entry: None,
-            ..retry
-        },
-    };
-    RETRIES.put(ctx, &id, &paced);
+    let early = RETRIES.get(ctx, &id)?.is_some_and(|retry| {
+        let own = matches!(env.cause, Cause::Scheduled { entry } if Some(entry) == retry.entry);
+        own && retry.until.is_some_and(|until| env.time < until)
+    });
+    match early {
+        true => booked(ctx, id).await,
+        false => Ok(()),
+    }
 }
 
 fn could_be_under_way(ctx: &QueryCtx) -> Result<Vec<u64>, Error> {
@@ -675,16 +546,20 @@ async fn switched(ctx: &Ctx) -> Result<Option<u64>, Error> {
         let looking = crate::state::LOOKING.get(ctx, &id)?.is_some();
         let woken = (row.asking != Asking::Idle && before) || listened || unfinished || looking;
         if woken {
-            wakes.push(wake(id));
+            wakes.push(id);
         }
     }
     EVERY_THREAD_SWEPT.put(ctx, &true);
     RUNNING.put(ctx, &(code, since));
     let next = since.saturating_add(1);
-    all(wakes
-        .iter()
-        .map(|op| ctx.schedule(next, ctx.env().program.clone(), op)))
-    .await;
+    let ops: Vec<Op> = wakes.iter().map(|id| wake(*id)).collect();
+    let program = &ctx.env().program;
+    let booked = all(ops.iter().map(|op| ctx.schedule(next, program, op))).await;
+    for (id, booked) in wakes.into_iter().zip(booked) {
+        if booked.is_err() {
+            crate::unbooked::WAKES.insert(ctx, &id);
+        }
+    }
     Ok(Some(since))
 }
 
@@ -699,9 +574,14 @@ pub(crate) fn deliveries(id: u64) -> [model_contract::Delivery; 2] {
     ]
 }
 
+pub(crate) fn metadata_as(id: u64) -> model_contract::Delivery {
+    let name = abi::encode(&("metadata", id));
+    model_contract::Delivery::Named { name }
+}
+
 pub(crate) async fn withdraw(ctx: &Ctx, id: u64) -> Result<bool, Error> {
     let mut withdrew = false;
-    for delivery in deliveries(id) {
+    for delivery in deliveries(id).into_iter().chain([metadata_as(id)]) {
         let op = model_contract::Op::Withdraw { delivery };
         match ctx
             .call_raw(model_contract::PROGRAM, abi::encode(&op))
@@ -738,38 +618,6 @@ pub(crate) fn summary_cut(ctx: &ExecCtx, id: u64, cut: String) -> Result<(), Err
     THREADS.put(ctx, &id, &row);
     answered(ctx, id);
     Ok(())
-}
-
-fn delivered(ctx: &QueryCtx, deliveries: &[egress::Delivery]) -> Result<bool, Error> {
-    use valset_contract::{Query, Reply};
-    let validators = ctx.env().role(abi::role::VALIDATORS)?.clone();
-    let members = match ctx.query::<Query, Reply>(&validators, &Query::Members)? {
-        Reply::Members(members) => members,
-        other => return Err(unexpected_reply(&validators, "Members", &other)),
-    };
-    let program = bound(ctx)?;
-    for member in members {
-        let mut after = None;
-        loop {
-            let asked = egress::Query::Assigned {
-                key: member.key.clone(),
-                page: egress::PageRequest { after, limit: None },
-            };
-            let (rows, next) = match ctx.query(&program, &asked)? {
-                egress::Reply::Assigned(page) => (page.items, page.next),
-                other => return Err(unexpected_reply(&program, "Assigned", &other)),
-            };
-            let held = rows.iter().any(|row| deliveries.contains(&row.delivery));
-            if held {
-                return Ok(true);
-            }
-            match next {
-                Some(next) => after = Some(next),
-                None => break,
-            }
-        }
-    }
-    Ok(false)
 }
 
 pub(crate) enum Rejoin {
@@ -933,12 +781,10 @@ pub(crate) async fn book_report(ctx: &Ctx, manager: AccountNumber) {
         return;
     }
     let next = ctx.env().height.saturating_add(1);
-    if ctx
-        .schedule(next, &ctx.env().program, &Op::Report { manager })
-        .await
-        .is_ok()
-    {
-        REPORTING.insert(ctx, &manager);
+    let report = Op::Report { manager };
+    match ctx.schedule(next, &ctx.env().program, &report).await {
+        Ok(_) => REPORTING.insert(ctx, &manager),
+        Err(_) => crate::unbooked::REPORTS.insert(ctx, &manager),
     }
 }
 
@@ -997,7 +843,7 @@ pub(crate) async fn resume(ctx: Ctx, id: u64) -> Result<(), Error> {
     if crate::external::is_external(&ctx, id) {
         return Ok(());
     }
-    repace(&ctx, id).await;
+    woken_early(&ctx, id).await?;
     crate::idle_compaction::checked(&ctx, id).await?;
     let_go(&ctx, id);
     picked_up(&ctx, id)?;

@@ -7,7 +7,9 @@ A candidate with no stamp, live provenance that can't be read, or lineage Forge 
 This applies to ScheduleOver and ScheduleOverIn through network_call and schedule_run, including a fresh check when a booked call executes.
 The programs expected-code check still owns scheduling races; this guard changes neither the programs role nor valset, and a vote cast outside harness is checked by the node's `ducktape vote`.
 
-An agent's op reaches its target carried (`carry_raw_as`): the target sees the agent as its sender and no program as its origin, so it judges the op as the agent's own and lends it none of harness's program identity (watchers, scheduled entries, tickets, registrations, namespaces). An egress request for a whole answer goes as harness's own call for the agent, since harness hands the answer back as the call's result.
+An agent's op reaches its target carried (`carry_raw_as`): the target sees the agent as its sender and no program as its origin, so it judges the op as the agent's own and lends it none of harness's program identity (watchers, scheduled entries, tickets, registrations, namespaces). An egress request, a workspace call or a rank ask for a whole answer goes as harness's own call for the agent, since harness hands the answer back as the call's result.
+
+No call has a deadline: its machine may be slow or asleep, and only the one who asked knows whether it still matters. So harness asks each under a name of its own, made from the tool call, the command under it or the booked run that sent it, and keeps who holds it (`call-asks/`, `run-asks/`). `LetGo { of }` (whoever may close the conversation: the agent, its manager, the owners group or whom the policy it was claimed under admits) ends the wait: the program that holds the ask withdraws it by that name, which refuses the waiting call, and workspace's machine stops the command it still runs. A stream is let go by its watch, with what its command sent; a compute run goes on unheard until compute's `Cancel`. A call that waits for anything else, such as `Revise`, is failed at once with a note that what it sent may still run, and a later step of it is not sent.
 
 `network_activity` explicitly sends the normal tool page size when `limit` is
 omitted; a node activity query treats an absent limit as all retained rows.
@@ -347,7 +349,7 @@ unreached node) drops the preference as a 429 does, and model hands the next att
 ready account of the provider. The fourth failure spends the allowance: harness
 keeps the last error in paged `FinalErrors` (one agent's; `AllFinalErrors { page }` reads every
 agent's, by agent then conversation) with its notice/frame provenance, retains the
-conversation's context and pending input, and asks again every `DEFAULT_WAIT` blocks (never
+conversation's context and pending input, and asks again every 60 seconds (never
 before the model's own wait ends) with no further notice, and at once when a call for its
 provider answers, until the model answers. Each recorded `FinalErrors` entry also sends a
 manager harness runs a report identifying the conversation, the error and `Retry { thread }`, in
@@ -355,7 +357,7 @@ its canonical conversation, unless that is the conversation that failed (an agen
 itself): its notice is there already, and a report would be input that asks again. The report of a
 model call or tool call answer that was lost follows the same rule. A person who
 manages is sent nothing, reads `FinalErrors`, and no chat notice of a failure concerns them. Scheduler wakes, notifications and Resume don't ask spent work
-before its next ceiling retry. A valid answered turn resets the allowance. A step that gives up (a final
+before its next retry is due. A valid answered turn resets the allowance. A step that gives up (a final
 answer, a failed or cut summary, a configuration harness can't read) is listed in
 `FinalErrors` the same way, and harness asks nothing more of that conversation, an idle
 compaction included, until new input comes. `Retry { thread }` picks up every open conversation of an active agent whose model ask
@@ -392,8 +394,7 @@ the call; the update's first run for that conversation waits on the same call ag
 whole is recorded as it is, and one whose call model no longer holds ends with the cut, asked
 again. `Close` withdraws the call a conversation waits on. A retry whose
 booking the scheduler refused (a frame at the kernel's nesting cap) keeps its row, and
-the next answer for its provider books it, or `Op::Sweep`, a standing run every
-`DEFAULT_WAIT` (64) blocks that anyone may start, does. The conversation keeps its model
+the next op harness runs books it. The conversation keeps its model
 and provider. `Query::Route { thread }` and `Query::Routes` record the last answerer, not
 a placement preference. Account-bound sealed content (Codex reasoning, server-tool blocks and
 citations) goes whole to the account that minted it and as plain text to any other, while
@@ -864,7 +865,7 @@ once in a notice and compacts at the next settled input. Anthropic caches every
 breakpoint for an hour (`ttl: 1h`), so a wait shorter than that wakes on a warm cache. A
 conversation that ends a pass idle (no turn, open call, unseen or held input) that a wait, a
 watched stream, its place or being its agent's current conversation will wake, with a context
-of at least 100k tokens and no failed ask unresolved, books a check that paces itself toward 5 minutes before its
+of at least 100k tokens and no failed ask unresolved, books a check for the moment 5 minutes before its
 provider's cache expires after its last model call (Anthropic's `ttl: 1h`; OpenAI's 30-minute
 minimum lifetime); if it is still idle then, it compacts, so
 the wake that ends its wait caches the summary instead of rewriting the whole context. Any

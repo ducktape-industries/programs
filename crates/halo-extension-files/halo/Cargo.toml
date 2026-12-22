@@ -15,6 +15,8 @@ error = { path = "../../sdk/error" }
 files-contract = { path = "../../app/files/contract" }
 files-sealed = { path = "../../sdk/files-sealed" }
 identity-contract = { path = "../../system/identity/contract" }
+halo-queue = { path = "../../lib/halo-queue" }
+mls-groups = { path = "../../lib/mls-groups" }
 mls-view = { path = "../../sdk/mls-view" }
 program = { path = "../../sdk/program" }
 sha2 = { workspace = true }

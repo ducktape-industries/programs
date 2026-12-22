@@ -1,6 +1,6 @@
 //! How a call answers, in the wire harness reads from a streamed tool: an http response whole, or
-//! `alive` events and then one `ended` or `refused` event, each `event:` and `data:` lines, ended
-//! by an empty event-stream response; each goes to the chain as this node's op.
+//! one `ended` or `refused` event, its `event:` and `data:` lines, ended by an empty event-stream
+//! response; each goes to the chain as this node's op.
 use abi::role::halo::http::Response;
 use contract::{Answer, End, Event, Op};
 use program::{Ctx, Error};
@@ -112,20 +112,8 @@ impl Answering {
         }
     }
 
-    pub(crate) async fn resumed(
-        ctx: &Ctx,
-        id: u64,
-        streamed: bool,
-        seq: u64,
-        command: u64,
-    ) -> Result<Answering, Error> {
-        let mut answering = Answering { id, streamed, seq };
-        if streamed {
-            answering
-                .sent(ctx, "alive", &json!({ "id": command }))
-                .await?;
-        }
-        Ok(answering)
+    pub(crate) fn resumed(id: u64, streamed: bool, seq: u64) -> Answering {
+        Answering { id, streamed, seq }
     }
 
     pub(crate) async fn sent(&mut self, ctx: &Ctx, name: &str, data: &Value) -> Result<(), Error> {

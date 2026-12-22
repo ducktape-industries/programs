@@ -75,6 +75,11 @@ enum Work {
     FailQueued {
         id: u64,
     },
+    LoseUnplaced {
+        node: Vec<u8>,
+        limit: u64,
+    },
+    WithdrawDelivering(Delivery),
 }
 
 struct Worker;
@@ -131,6 +136,17 @@ impl Awaiting for Worker {
             Work::RequeueUntold { id } => requeue_untold(&ctx, id).await,
             Work::PutBackUntold { id } => put_back_untold(&ctx, id).await,
             Work::FailQueued { id } => fail_queued(&ctx, id, "none can".into()).await,
+            Work::WithdrawDelivering(delivery) => {
+                withdraw_delivering(&ctx, &delivery).await.map(drop)
+            }
+            Work::LoseUnplaced { node, limit } => {
+                let lost = left_by(&ctx, &node, limit)?;
+                for id in &lost.0 {
+                    lose_left(&ctx, &node, *id).await?;
+                }
+                ctx.set_return_data(abi::encode(&lost));
+                Ok(())
+            }
         }
     }
 }
@@ -142,6 +158,7 @@ enum Ask {
     Batch(Vec<Event>),
     Queue(Queue),
     Converting(Asked),
+    Withdraw(Delivery),
 }
 
 type Answers = Vec<Result<Vec<u8>, Error>>;
@@ -169,6 +186,13 @@ impl Awaiting for Asker {
             Ask::Call(asked) => return called(&ctx, Work::Ask(asked)).await,
             Ask::Queue(queued) => return called(&ctx, Work::Queue(queued)).await,
             Ask::Converting(asked) => return called(&ctx, Work::Converting(asked)).await,
+            Ask::Withdraw(delivery) => {
+                let withdrawn = Work::WithdrawDelivering(delivery);
+                return ctx
+                    .call_raw(WORKER, abi::encode(&withdrawn))
+                    .await
+                    .map(drop);
+            }
             Ask::Heard(event) => vec![event],
             Ask::Batch(events) => events,
         };
@@ -659,7 +683,7 @@ fn a_node_that_lost_a_request_ends_it_with_the_lost_code_whole_or_streamed() {
     assert_eq!(codes, [NODE_LOST, NODE_LOST]);
     assert_eq!(heard.len(), 1);
     assert!(pending_ids(&chain).is_empty());
-    chain.at(2 + DEFAULT_WAIT + 1, 0);
+    chain.at(70, 0);
     assert_eq!(asker(&chain).0.len(), 2, "no expiry is left behind");
 }
 
@@ -699,28 +723,27 @@ fn a_claimed_request_stays_assigned_to_its_node_until_it_is_requeued_or_ended() 
     assert!(pending_ids(&chain).is_empty());
 }
 
-fn row_at(id: u64, assigned: u64) -> Row {
-    Row {
+fn call_at(id: u64, assigned: u64) -> Call {
+    Call {
         id,
         requester: "harness".into(),
         ask: Vec::new(),
         node: NODE.to_vec(),
         delivery: Delivery::Events { deliver: vec![1] },
         assigned,
-        expiry: Default::default(),
     }
 }
 
-fn ids(rows: Vec<Row>) -> Vec<u64> {
-    rows.into_iter().map(|row| row.id).collect()
+fn ids(calls: Vec<Call>) -> Vec<u64> {
+    calls.into_iter().map(|call| call.id).collect()
 }
 
 #[test]
 fn a_window_holds_the_calls_assigned_in_it_and_a_load_seed_loses_the_ones_before_the_load() {
-    let rows = || vec![row_at(1, 3), row_at(2, 5), row_at(3, 6)];
-    assert_eq!(ids(in_window(rows(), 3, 5)), [2]);
-    assert_eq!(ids(in_window(rows(), 5, 6)), [3]);
-    let (due, left) = split_at_load(rows(), 5, 6);
+    let calls = || vec![call_at(1, 3), call_at(2, 5), call_at(3, 6)];
+    assert_eq!(ids(in_window(calls(), 3, 5)), [2]);
+    assert_eq!(ids(in_window(calls(), 5, 6)), [3]);
+    let (due, left) = split_at_load(calls(), 5, 6);
     assert_eq!((ids(due), ids(left)), (vec![3], vec![1, 2]));
 }
 
@@ -824,14 +847,14 @@ fn a_slots_terms_are_followed_apart_from_its_assigned_calls_and_each_read_of_the
 #[test]
 fn the_calls_a_load_left_and_the_ones_a_refused_run_left_stay_apart_until_asked_as_one() {
     let mut assigned = Assigned {
-        due: vec![row_at(3, 6)],
-        left: vec![row_at(1, 2)],
-        refused: vec![(row_at(2, 4), "refused".to_owned())],
+        due: vec![call_at(3, 6)],
+        left: vec![call_at(1, 2)],
+        refused: vec![(call_at(2, 4), "refused".to_owned())],
     };
     let lost = assigned.lost("restarted");
     let named: Vec<(u64, &str)> = lost
         .iter()
-        .map(|(row, why)| (row.id, why.as_str()))
+        .map(|(call, why)| (call.id, why.as_str()))
         .collect();
     assert_eq!(named, [(1, "restarted"), (2, "refused")]);
     assert_eq!(ids(assigned.due), [3]);
@@ -904,16 +927,132 @@ fn a_call_with_no_expiry_stays_open_past_any_height_until_its_node_answers() {
 }
 
 #[test]
-fn pending_answers_the_timed_calls_and_pending_calls_answers_every_call() {
+fn pending_answers_every_call_and_one_with_no_expiry_names_none() {
     let chain = chain();
     ask(&chain, asked(NODE, Delivery::Whole, Some(3)));
     call_with_no_expiry(&chain, 2, NODE, Delivery::Whole);
-    assert_eq!(pending_ids(&chain), [1]);
+    let expiries: Vec<bool> = pending_rows(&chain)
+        .iter()
+        .map(|row| row.expiry == NO_EXPIRY)
+        .collect();
+    assert_eq!(expiries, [false, true]);
     let every: Vec<u64> = calls_on(&chain, NODE)
         .into_iter()
         .map(|(id, _)| id)
         .collect();
     assert_eq!(every, [1, 2]);
+}
+
+#[test]
+fn a_call_with_no_wait_named_is_open_a_thousand_blocks_on_and_its_late_answer_reaches_the_asker() {
+    let chain = chain();
+    ask(&chain, asked(NODE, Delivery::Whole, None));
+    queued(&chain, None, None);
+    work(&chain, NODE, &Work::Claim { id: 2 }).unwrap();
+    chain.at(1_001, 0);
+    assert!(asker(&chain).0.is_empty(), "no number of blocks ends it");
+    assert_eq!(pending_ids(&chain), [1, 2]);
+    work(&chain, NODE, &done(1)).unwrap();
+    work(&chain, NODE, &done(2)).unwrap();
+    let answers: Vec<Vec<u8>> = asker(&chain).0.into_iter().map(Result::unwrap).collect();
+    assert_eq!(answers, [b"done", b"done"]);
+}
+
+#[test]
+fn its_requester_withdraws_a_streamed_call_by_its_delivery_claimed_or_not() {
+    let chain = chain();
+    let deliver = tag(&Ask::Heard(event(0, b"")));
+    let queue = |seq: u8| Queue {
+        ask: b"work".to_vec(),
+        delivery: Delivery::Events {
+            deliver: [deliver.clone(), vec![seq]].concat(),
+        },
+        wait: None,
+        unclaimed: None,
+    };
+    let send = |ask: &Ask| chain.submit(Origin::Signed(OWNER_KEY.to_vec()), ASKER, ask);
+    send(&Ask::Queue(queue(1))).unwrap();
+    send(&Ask::Queue(queue(2))).unwrap();
+    work(&chain, NODE, &Work::Claim { id: 1 }).unwrap();
+    send(&Ask::Withdraw(queue(1).delivery)).unwrap();
+    send(&Ask::Withdraw(queue(2).delivery)).unwrap();
+    let codes: Vec<String> = (asker(&chain).0.into_iter())
+        .map(|answer| answer.unwrap_err().code.as_str().to_owned())
+        .collect();
+    assert_eq!(codes, [WITHDRAWN, WITHDRAWN]);
+    assert!(pending_ids(&chain).is_empty());
+    let gone = send(&Ask::Withdraw(queue(1).delivery)).unwrap_err();
+    assert_eq!(gone.code, code::NOT_FOUND);
+}
+
+#[test]
+fn its_requester_withdraws_a_call_answered_whole_by_its_name_claimed_or_not() {
+    let chain = chain();
+    let queue = |delivery: Delivery| Queue {
+        ask: b"work".to_vec(),
+        delivery,
+        wait: None,
+        unclaimed: None,
+    };
+    let named = |name: &[u8]| Delivery::Named {
+        name: name.to_vec(),
+    };
+    let send = |ask: &Ask| chain.submit(Origin::Signed(OWNER_KEY.to_vec()), ASKER, ask);
+    for delivery in [named(b"claimed"), named(b"queued"), named(b"answered")] {
+        send(&Ask::Queue(queue(delivery))).unwrap();
+    }
+    send(&Ask::Queue(queue(Delivery::Whole))).unwrap();
+    work(&chain, NODE, &Work::Claim { id: 1 }).unwrap();
+    work(&chain, NODE, &Work::Claim { id: 3 }).unwrap();
+    chain.at(1_001, 0);
+    send(&Ask::Withdraw(named(b"claimed"))).unwrap();
+    send(&Ask::Withdraw(named(b"queued"))).unwrap();
+    work(&chain, NODE, &done(3)).unwrap();
+    let ended: Vec<Option<String>> = (asker(&chain).0.into_iter())
+        .map(|answer| answer.err().map(|error| error.code.as_str().to_owned()))
+        .collect();
+    let withdrawn = Some(WITHDRAWN.to_owned());
+    assert_eq!(ended, [withdrawn.clone(), withdrawn, None]);
+    let gone = send(&Ask::Withdraw(named(b"claimed"))).unwrap_err();
+    assert_eq!(gone.code, code::NOT_FOUND);
+    let unnamed = send(&Ask::Withdraw(Delivery::Whole)).unwrap_err();
+    assert_eq!(unnamed.code, code::INVALID_INPUT);
+}
+
+#[test]
+fn a_wait_of_no_blocks_is_refused() {
+    let chain = chain();
+    let none = Ask::Call(asked(NODE, Delivery::Whole, Some(0)));
+    chain
+        .submit(Origin::Signed(OWNER_KEY.to_vec()), ASKER, &none)
+        .unwrap();
+    let refused: Vec<bool> = (asker(&chain).0.into_iter())
+        .map(|answer| answer.is_err_and(|error| error.code == code::INVALID_INPUT))
+        .collect();
+    assert_eq!(refused, [true]);
+}
+
+#[test]
+fn the_calls_of_a_node_with_no_placement_end_lost_a_page_at_a_time_and_a_placed_ones_stay() {
+    let chain = chain();
+    for _ in 0..3 {
+        ask(&chain, asked(UNPLACED, Delivery::Whole, None));
+    }
+    ask(&chain, asked(NODE, Delivery::Whole, None));
+    chain.at(2, 0);
+    let lose = |node: [u8; 32]| {
+        let node = node.to_vec();
+        let told = work(&chain, NODE, &Work::LoseUnplaced { node, limit: 2 }).unwrap();
+        abi::decode::<(Vec<u64>, bool)>(&told).unwrap()
+    };
+    assert_eq!(lose(UNPLACED), (vec![1, 2], true));
+    assert_eq!(lose(UNPLACED), (vec![3], false));
+    assert_eq!(lose(NODE), (Vec::new(), false));
+    let codes: Vec<String> = (asker(&chain).0.into_iter())
+        .map(|answer| answer.unwrap_err().code.as_str().to_owned())
+        .collect();
+    assert_eq!(codes, [NODE_LOST, NODE_LOST, NODE_LOST]);
+    assert_eq!(pending_ids(&chain), [4]);
 }
 
 #[test]

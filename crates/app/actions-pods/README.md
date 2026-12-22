@@ -88,11 +88,10 @@ that holds it, cancels it.
 
 ## How far a running check got
 
-Each alive beat of a run carries its log's size in bytes and last line, or why the machine could
-not read them. Each such beat is kept as the check's `Query::Progress`, with the block height and
-time it was heard, until the check ends. A beat comes every `every` seconds (half a wait of
-`DEFAULT_WAIT` blocks at the block time measured between the check's offer and its run), so a
-read time that stops moving while the check still runs says its run is lost. compute never
+This runner asks compute for no beat (`every` 0): a run's phases are its notes, and its log is
+read when it ends. Where a compute sends `alive` events all the same, each carrying its log's size
+in bytes and last line, or why the machine could not read them, the newest is kept as the check's
+`Query::Progress`, with the block height and time it was heard, until the check ends. compute never
 expires a handed run: it ends by what its node sends, or goes back to the queue once its node holds
 compute's placement no more (compute `Lost`, which halo has the scheduler run when the node stops
 running compute), and only its end errs the check. An event's `data:` field reads

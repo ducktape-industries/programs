@@ -150,3 +150,32 @@ fn with_no_scheduler_row_bound_nothing_runs() {
     };
     assert_eq!(refused.code, code::UNSUPPORTED);
 }
+
+fn booked_at(chain: &MockChain, time: u64, key: &str) -> EntryId {
+    let at = Mark::At {
+        time,
+        key: key.into(),
+    };
+    let signed = Origin::Signed(KEY.to_vec());
+    let answer = chain.submit(signed, "mark", &at).unwrap();
+    abi::decode(&answer).unwrap()
+}
+
+#[test]
+fn an_entry_booked_for_a_time_runs_in_the_first_block_that_reached_it_however_many_blocks_passed() {
+    let chain = chain(true);
+    chain.at(1, 1_000);
+    let id = booked_at(&chain, 46_000, "ring");
+    let past = booked_at(&chain, 0, "past");
+    chain.at(300, 45_999);
+    assert_eq!(noted(&chain, "ring"), None, "300 fast blocks are not 45 s");
+    assert_eq!(noted(&chain, "past").map(|env| env.height), Some(2));
+    chain.at(301, 46_000);
+    chain.at(302, 46_200);
+    let env = noted(&chain, "ring").expect("the block that reached the time ran it");
+    assert_eq!((env.height, env.time), (301, 46_000));
+    assert!(entry(&chain, id).unwrap().receipt.is_some());
+    assert!(entry(&chain, past).unwrap().receipt.is_some());
+    chain.at(303, 90_000);
+    assert_eq!(noted(&chain, "ring").unwrap().height, 301, "it runs once");
+}

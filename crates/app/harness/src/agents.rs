@@ -546,7 +546,8 @@ pub(crate) fn manual(
          - Tools: each tool call runs in a later block. A result in before your next model \
          call answers its call in place; a call still running is answered \"{receipt}\", and \
          its result arrives later as an input of its own that wakes this conversation: never \
-         call again to fetch it. Under the default tool_continuation = \"async\" you are asked \
+         call again to fetch it. A call has no deadline, so end one whose machine sleeps or is \
+         gone with harness LetGo. Under the default tool_continuation = \"async\" you are asked \
          again as soon as any result or message arrives, so start a long call (a build, a \
          wait), stay free for messages and other work meanwhile, and take its answer when it \
          comes, or end the turn. With \"sync\" in your settings you are asked again once \

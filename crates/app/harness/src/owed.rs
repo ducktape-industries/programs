@@ -586,13 +586,9 @@ async fn end_unanswered(
         text: None,
     };
     let payload = abi::encode(&ended);
-    let sent = crate::calls::sent_for(
-        ctx,
-        record.agent,
-        ::conversations_contract::PROGRAM.into(),
-        payload,
-    )
-    .await;
+    let sent = ctx
+        .carry_raw_as(record.agent, ::conversations_contract::PROGRAM, payload)
+        .await;
     let left = match &sent {
         Ok(_) => "left an ended-unanswered notice there".to_owned(),
         Err(refused) => format!(

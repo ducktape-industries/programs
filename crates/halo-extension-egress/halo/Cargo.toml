@@ -11,6 +11,7 @@ egress-contract = { path = "../../app/egress/contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 abi = { workspace = true }
 egress = { path = "../../app/egress" }
+halo-queue = { path = "../../lib/halo-queue" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 serde = { workspace = true }

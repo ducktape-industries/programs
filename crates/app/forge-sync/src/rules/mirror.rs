@@ -172,6 +172,7 @@ fn stopped(ctx: &ExecCtx, row: &Mirror) -> Result<(), Error> {
         }
         _ => {
             fetch_cancelled(ctx, row)?;
+            stages_given_up(ctx, row)?;
             cleared(ctx, row)
         }
     }
@@ -183,6 +184,40 @@ fn fetch_cancelled(ctx: &ExecCtx, row: &Mirror) -> Result<(), Error> {
             request: Some(request),
             ..
         } => tried_at_crosspond(ctx, &crosspond_contract::Op::Cancel { request }),
+        _ => Ok(()),
+    }
+}
+
+fn holds_stages(row: &Mirror) -> bool {
+    match row.state {
+        Syncing::Fetching { at, .. } | Syncing::Staging { at, .. } => at > 0,
+        Syncing::Landing { .. } => true,
+        _ => false,
+    }
+}
+
+fn stages_given_up(ctx: &ExecCtx, row: &Mirror) -> Result<(), Error> {
+    match holds_stages(row) {
+        true => unstage(ctx, row.local.clone()),
+        false => Ok(()),
+    }
+}
+
+fn unstage(ctx: &ExecCtx, local: String) -> Result<(), Error> {
+    let op = forge_contract::Op::Unstage {
+        repo: local.clone(),
+    };
+    to_forge(ctx, &op, Some(Pending::Unstage { local }))
+}
+
+fn unstaged(ctx: &ExecCtx, local: String, outcome: &Outcome) -> Result<(), Error> {
+    let Outcome::Applied { output } = outcome else {
+        return Ok(());
+    };
+    let more: bool = abi::decode(output).map_err(::program::kernel::error_from)?;
+    let another_sync_stages = MIRRORS.get(ctx, &local)?.as_ref().is_some_and(holds_stages);
+    match (more, another_sync_stages) {
+        (true, false) => unstage(ctx, local),
         _ => Ok(()),
     }
 }
@@ -369,6 +404,7 @@ fn moved(ctx: &ExecCtx, mut row: Mirror, state: Syncing) -> Result<(), Error> {
 }
 
 fn failed(ctx: &ExecCtx, row: Mirror, why: String) -> Result<(), Error> {
+    stages_given_up(ctx, &row)?;
     cleared(ctx, &row)?;
     moved(ctx, row, Syncing::Failed { why })
 }
@@ -722,6 +758,7 @@ fn fetch(
 pub(crate) fn unpackable(ctx: &ExecCtx, peer: &Peer, asked: u64, why: String) -> Result<(), Error> {
     let mut row = waiting(ctx, peer.link, asked)?;
     fetch_cancelled(ctx, &row)?;
+    stages_given_up(ctx, &row)?;
     WAITING.remove(ctx, &(peer.link, asked));
     row.state = Syncing::Idle;
     failed(ctx, row, format!("the other network cannot pack it: {why}"))
@@ -869,6 +906,7 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
     PENDING.remove(ctx, &id.seq);
     let (local, asked) = match pending {
         Pending::Request { local, blob } => return requested(ctx, &local, blob, outcome),
+        Pending::Unstage { local } => return unstaged(ctx, local, outcome),
         Pending::Push { local } => (local, "push"),
         Pending::Create { local } => (local, "new repository"),
         Pending::Stage { local } => (local, "part of a pack"),

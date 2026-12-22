@@ -239,8 +239,10 @@ pub(crate) const BACK: &str = "Back";
 /// A link to a call there is none of.
 pub(crate) const NO_SUCH_CALL: &str = "There is no such call.";
 
-/// The network row: the call's tracks are not through.
+/// The network row: a track of yours is not through, or someone's has not
+/// come through yet.
 pub(crate) const RECONNECTING: &str = "Reconnecting";
+pub(crate) const CONNECTING: &str = "Connecting";
 
 /// A call refused by the program or the node, said in the room.
 pub(crate) fn call_trouble(why: &str) -> String {

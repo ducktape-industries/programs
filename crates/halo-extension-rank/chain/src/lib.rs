@@ -1,6 +1,6 @@
 //! The rank extension's chain side: one network pool of rankers, each added by anyone at an endpoint
 //! rank's params name, sealed to a node rank runs on and removed or moved by its adder alone; an ask
-//! goes to a ready one on the first node whose slot takes it, past a node whose last ask expired.
+//! goes to a ready one on the node whose slot takes it that holds the fewest asks.
 #[cfg(test)]
 mod tests;
 
@@ -39,7 +39,6 @@ pub const POOL: Map<String, Kept> = Map::new("pool/");
 const ON_NODE: Set<(Vec<u8>, String)> = Set::new("on/");
 pub const WAITING: Set<(Vec<u8>, String)> = Set::new("waiting/");
 const READY: Set<(Vec<u8>, String)> = Set::new("ready/");
-const STALLED: Set<Vec<u8>> = Set::new("stalled/");
 const READY_ON: Set<Vec<u8>> = Set::new("ready_on/");
 
 const NODE_LEFT: &str = "its node no longer runs rank";
@@ -58,7 +57,6 @@ impl Program for Rank {
         ON_NODE.table(),
         WAITING.table(),
         READY.table(),
-        STALLED.table(),
         READY_ON.table(),
     ];
 
@@ -91,34 +89,19 @@ impl Program for Rank {
 
 impl Awaiting for Rank {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
-        let expiring = |id| Op::Expire { id };
-        heard_from_its_signer(&ctx);
         match op {
-            Op::Rank { ask, wait } => {
-                let ask = asked(ask)?;
-                let asker = ctx.sender_account().ok();
-                let (node, ranker) = chosen(&ctx, ask.ranker.as_deref(), asker)?;
-                let asked = Asked {
-                    question: ask.question,
-                    limit: ask.limit,
-                    items: ask.items,
-                    ranker,
-                };
-                let queued = halo_queue::Asked {
-                    ask: abi::encode(&asked),
-                    node,
-                    delivery: Delivery::Whole,
-                    wait,
-                };
-                halo_queue::request(&ctx, queued, expiring).await.map(drop)
+            Op::Rank { ask, wait } => ranked(&ctx, ask, Delivery::Whole, wait).await,
+            Op::RankNamed { ask, name, wait } => {
+                ranked(&ctx, ask, Delivery::Named { name }, wait).await
+            }
+            Op::Withdraw { name } => {
+                let delivery = Delivery::Named { name };
+                halo_queue::withdraw_delivering(&ctx, &delivery)
+                    .await
+                    .map(drop)
             }
             Op::Answer { id, answer } => halo_queue::answer(&ctx, id, answer).await,
-            Op::Expire { id } => {
-                let node = asked_of(&ctx, id)?;
-                halo_queue::expire(&ctx, id)?;
-                STALLED.insert(&ctx, &node);
-                Ok(())
-            }
+            Op::Expire { id } => halo_queue::expire(&ctx, id),
             Op::Add {
                 node,
                 name,
@@ -128,25 +111,35 @@ impl Awaiting for Rank {
             } => add(&ctx, node, name, url, model, sealed),
             Op::Remove { name } => remove(&ctx, name),
             Op::Ranker { name, seal, state } => became(&ctx, name, seal, state),
-            Op::Serving => serving(&ctx),
+            Op::Serving => Err(invalid(
+                "Serving is retired: rank passes over no node, so none says it serves again",
+            )),
             Op::Migrate { limit } => migrate(&ctx, limit),
             Op::Refused { id, why } => refused(&ctx, id, why).await,
+            Op::Lost { node, limit } => lost(&ctx, node, limit).await,
+            Op::Hear => hear(&ctx),
         }
     }
 }
 
-fn heard_from_its_signer(ctx: &ExecCtx) {
-    let Ok(signer) = ctx.env().signer() else {
-        return;
+async fn ranked(ctx: &Ctx, ask: Ask, delivery: Delivery, wait: Option<u64>) -> Result<(), Error> {
+    let ask = asked(ask)?;
+    let asker = ctx.sender_account().ok();
+    let (node, ranker) = chosen(ctx, ask.ranker.as_deref(), asker)?;
+    let asked = Asked {
+        question: ask.question,
+        limit: ask.limit,
+        items: ask.items,
+        ranker,
     };
-    if STALLED.has(ctx, &signer) {
-        STALLED.remove(ctx, &signer);
-    }
-}
-
-fn asked_of(ctx: &QueryCtx, id: u64) -> Result<Vec<u8>, Error> {
-    let row = halo_queue::row(ctx, id)?.ok_or_else(|| not_found(format!("no open ask {id}")))?;
-    Ok(row.node)
+    let queued = halo_queue::Asked {
+        ask: abi::encode(&asked),
+        node,
+        delivery,
+        wait,
+    };
+    let expiring = |id| Op::Expire { id };
+    halo_queue::request(ctx, queued, expiring).await.map(drop)
 }
 
 fn config(ctx: &QueryCtx) -> Result<Config, Error> {
@@ -277,7 +270,7 @@ fn chosen(
             ))),
         };
     }
-    let mut stalled = None;
+    let mut least: Option<(u64, Vec<u8>)> = None;
     let mut page = PageRequest::first(MAX_PAGE.into());
     loop {
         let found = READY_ON.range(ctx, &page)?;
@@ -285,15 +278,16 @@ fn chosen(
             if !serves(ctx, &node, &labels, asker)? {
                 continue;
             }
-            let name = first_ready_on(ctx, &node)?.ok_or_else(|| {
-                wrong_state(format!("node {} holds no ready ranker", abi::hex(&node)))
-            })?;
-            let kept = kept(ctx, &name)?;
-            if !STALLED.has(ctx, &node) {
-                return Ok(handed(name, kept));
+            let fewer_than = least
+                .as_ref()
+                .map_or(u64::from(MAX_PAGE), |(open, _)| *open);
+            let open = halo_queue::held(ctx, &node, fewer_than)?;
+            if open == 0 {
+                return ready_on(ctx, &node);
             }
-            if stalled.is_none() {
-                stalled = Some(handed(name, kept));
+            let fewest = least.is_none() | (open < fewer_than);
+            if fewest {
+                least = Some((open, node));
             }
         }
         let Some(next) = found.next else {
@@ -301,9 +295,19 @@ fn chosen(
         };
         page = PageRequest::resume(Some(next), MAX_PAGE.into());
     }
-    stalled.ok_or_else(|| {
-        not_found("no ranker is ready on a node whose rank slot's terms take this ask")
-    })
+    match least {
+        Some((_, node)) => ready_on(ctx, &node),
+        None => Err(not_found(
+            "no ranker is ready on a node whose rank slot's terms take this ask",
+        )),
+    }
+}
+
+fn ready_on(ctx: &QueryCtx, node: &[u8]) -> Result<(Vec<u8>, Ranker), Error> {
+    let name = first_ready_on(ctx, node)?
+        .ok_or_else(|| wrong_state(format!("node {} holds no ready ranker", abi::hex(node))))?;
+    let kept = kept(ctx, &name)?;
+    Ok(handed(name, kept))
 }
 
 fn add(
@@ -447,15 +451,30 @@ async fn refused(ctx: &Ctx, id: u64, why: String) -> Result<(), Error> {
     }
 }
 
-fn serving(ctx: &ExecCtx) -> Result<(), Error> {
-    let node = ctx.env().signer()?;
-    if halo_queue::placed_on(ctx, &node)?.is_none() {
-        return Err(wrong_state(format!(
-            "rank is not placed on node {}: only a node it runs on serves its asks",
-            abi::hex(&node)
-        )));
+async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<(), Error> {
+    let (ids, left) = halo_queue::left_by(ctx, &node, limit)?;
+    for id in ids {
+        let row =
+            halo_queue::row(ctx, id)?.ok_or_else(|| not_found(format!("no open ask {id}")))?;
+        let asked: Asked = abi::decode(&row.ask).map_err(error_from)?;
+        match chosen(ctx, None, None) {
+            Ok((node, ranker)) => {
+                let handed = Asked { ranker, ..asked };
+                halo_queue::hand_over(ctx, id, node, abi::encode(&handed))?;
+            }
+            Err(_) => halo_queue::lose_left(ctx, &node, id).await?,
+        }
     }
-    Ok(())
+    ctx.set_return_data(abi::encode(&left));
+    halo_queue::lost_on(ctx, left, &Op::Lost { node, limit }).await
+}
+
+fn hear(ctx: &ExecCtx) -> Result<(), Error> {
+    let lost = Op::Lost {
+        node: Vec::new(),
+        limit: 0,
+    };
+    halo_queue::hear_lost(ctx, &lost)
 }
 
 fn migrate(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
@@ -515,7 +534,7 @@ pub fn describe(op: &Op) -> describe::Description {
     let numbered = |title: String, id: u64| (title, vec![field("ask", Value::count(id))]);
     let named = |title: String| (title, Vec::new());
     let (title, fields) = match op {
-        Op::Rank { ask, .. } => (
+        Op::Rank { ask, .. } | Op::RankNamed { ask, .. } => (
             format!("Rank {} items", ask.items.len()),
             vec![field("items", Value::count(ask.items.len() as u64))],
         ),
@@ -528,7 +547,16 @@ pub fn describe(op: &Op) -> describe::Description {
             State::Ready => format!("Ranker {name} is ready"),
             State::Failed(_) => format!("Ranker {name} failed"),
         }),
-        Op::Serving => named("Serve asks again".to_owned()),
+        Op::Withdraw { .. } => named("End the ask asked under a name".to_owned()),
+        Op::Serving => named("A retired word of serving again".to_owned()),
+        Op::Hear => named("Hear from halo each node that stops running rank".to_owned()),
+        Op::Lost { node, limit } => (
+            "Hand on the asks a node left".to_owned(),
+            vec![
+                field("node", Value::Hash(node.clone())),
+                field("limit", Value::count(*limit)),
+            ],
+        ),
         Op::Migrate { limit } => (
             "Move offers into the pool".to_owned(),
             vec![field("limit", Value::count(*limit))],

@@ -2,7 +2,6 @@
 //! cache expires, so the input that wakes it caches a summary instead of the whole context.
 use ::program::{Cause, Ctx, EntryId, Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use egress_contract::DEFAULT_WAIT;
 use scheduler_contract::Schedule as _;
 use store::{Map, Set};
 
@@ -49,12 +48,12 @@ pub(crate) async fn arm(ctx: &Ctx, id: u64) -> Result<(), Error> {
     let Some(started) = last_model_call(ctx, id)? else {
         return Ok(());
     };
-    let window_passed = ctx.env().time >= compact_from(started, lifetime);
+    let compact_from = compact_from(started, lifetime);
+    let window_passed = ctx.env().time >= compact_from;
     if window_passed {
         return Ok(());
     }
-    let at = ctx.env().height.saturating_add(DEFAULT_WAIT);
-    book(ctx, id, at).await;
+    book(ctx, id, compact_from).await;
     Ok(())
 }
 
@@ -78,25 +77,17 @@ pub(crate) async fn checked(ctx: &Ctx, id: u64) -> Result<(), Error> {
         return Ok(());
     };
     let compact_from = compact_from(started, lifetime);
-    let (height, now) = (ctx.env().height, ctx.env().time);
-    if now >= compact_from {
+    if ctx.env().time >= compact_from {
         DUE.insert(ctx, &id);
         return Ok(());
     }
-    let blocks = height.saturating_sub(check.booked);
-    let took = now.saturating_sub(check.booked_time);
-    let left = compact_from - now;
-    let more = match took {
-        0 => DEFAULT_WAIT,
-        took => left.saturating_mul(blocks).div_ceil(took).max(1),
-    };
-    book(ctx, id, height.saturating_add(more)).await;
+    book(ctx, id, compact_from).await;
     Ok(())
 }
 
-async fn book(ctx: &Ctx, id: u64, at: u64) {
+async fn book(ctx: &Ctx, id: u64, time: u64) {
     let program = ctx.env().program.clone();
-    let Ok(entry) = ctx.schedule(at, &program, &wake(id)).await else {
+    let Ok(entry) = ctx.schedule_at(time, &program, &wake(id)).await else {
         return;
     };
     let check = IdleCheck {

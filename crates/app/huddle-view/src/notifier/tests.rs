@@ -7,7 +7,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use ::program::{Cause, Env, MockHost, Program};
-use huddle::{Huddle, KNOCK_BLOCKS, LET_IN_BLOCKS, Op, RING_BLOCKS};
+use huddle::{Huddle, Op};
 use view::methods::{
     Change, Changes, HostSession, NoticeKind, NotifyPost, NotifySeen, Query as Ask, Session,
     StoreGet, StoreSet,
@@ -33,6 +33,10 @@ fn session() -> Session {
 
 /// The chain as the notifier reads it, and the device's store, all of
 /// which outlive the notifier's runs.
+const RING_SECS: u64 = huddle::RING_MS / 1000;
+const KNOCK_SECS: u64 = huddle::KNOCK_MS / 1000;
+const LET_IN_SECS: u64 = huddle::LET_IN_MS / 1000;
+
 #[derive(Clone, Default)]
 struct World {
     chain: MockHost,
@@ -64,27 +68,26 @@ impl World {
 
     fn book(&self) {
         for message in self.chain.take_emissions() {
-            let Ok(scheduler_contract::Op::Schedule {
-                height, payload, ..
-            }) = abi::decode(&message.payload)
+            let Ok(scheduler_contract::Op::ScheduleAt { time, payload, .. }) =
+                abi::decode(&message.payload)
             else {
                 panic!("huddle emits only the bookings of its run-outs");
             };
-            self.booked.borrow_mut().push((height, payload));
+            self.booked.borrow_mut().push((time, payload));
         }
     }
 
-    /// The chain at `now`, each run-out booked for a block up to it run in
-    /// its block; the keys those runs wrote.
+    /// The chain at `now`, each run-out booked for a moment up to it run at
+    /// it; the keys those runs wrote.
     fn pass_to(&self, now: u64) -> Vec<Vec<u8>> {
         self.now.set(now);
-        let height = self.env().height;
+        let due_by = self.env().time;
         let mut wrote = Vec::new();
         loop {
             let due = {
                 let mut booked = self.booked.borrow_mut();
                 let next = (0..booked.len())
-                    .filter(|at| booked[*at].0 <= height)
+                    .filter(|at| booked[*at].0 <= due_by)
                     .min_by_key(|at| booked[*at].0);
                 next.map(|at| booked.remove(at))
             };
@@ -97,7 +100,8 @@ impl World {
             };
             wrote.push(huddle::state::ASKS.key(&(call.clone(), *account)));
             let env = Env {
-                height: at,
+                height: at / 1000 + 1,
+                time: at,
                 cause: Cause::Scheduled { entry: 0 },
                 ..self.env()
             }
@@ -277,9 +281,9 @@ fn a_ring_is_taken_down_when_declined_ended_or_run_out() {
                 },
             ),
             _ => {
-                world.pass(&mut notifier, RING_BLOCKS - 1);
+                world.pass(&mut notifier, RING_SECS - 1);
                 assert!(seen(&notifier).is_empty(), "still ringing");
-                world.pass(&mut notifier, RING_BLOCKS);
+                world.pass(&mut notifier, RING_SECS);
             }
         }
         assert_eq!(seen(&notifier), ["call/call-1"], "{stop}");
@@ -302,7 +306,7 @@ fn asked_again_rings_again() {
             call: "call-1".into(),
         },
     );
-    world.pass(&mut notifier, RING_BLOCKS);
+    world.pass(&mut notifier, RING_SECS);
     assert_eq!(seen(&notifier), ["call/call-1"]);
     world.block(
         &mut notifier,
@@ -336,7 +340,7 @@ fn a_fresh_run_never_rings_a_call_that_is_over() {
     assert!(seen(&relaunched).is_empty());
 
     // relaunched after it ran out
-    world.pass_to(RING_BLOCKS + 30);
+    world.pass_to(RING_SECS + 30);
     let mut late = world.notifier();
     world.start(&mut late);
     assert!(posts(&late).is_empty(), "the stale ring");
@@ -471,9 +475,9 @@ fn a_knock_at_my_calls_door_is_a_notice_until_answered() {
                 },
             ),
             _ => {
-                world.pass(&mut notifier, 1_000 + KNOCK_BLOCKS - 1);
+                world.pass(&mut notifier, 1_000 + KNOCK_SECS - 1);
                 assert_eq!(seen(&notifier).len(), 1, "{answer}: still waiting");
-                world.pass(&mut notifier, 1_000 + KNOCK_BLOCKS);
+                world.pass(&mut notifier, 1_000 + KNOCK_SECS);
             }
         }
         assert_eq!(
@@ -563,11 +567,11 @@ fn let_in_is_taken_down_when_joined_withdrawn_declined_ended_or_run_out() {
             "end" => world.block(&mut knocker, ADA, Op::End { call: call() }),
             _ => {
                 // Ada keeps the call: the let in runs out alone
-                world.now.set(1_050 + LET_IN_BLOCKS - 1);
+                world.now.set(1_050 + LET_IN_SECS - 1);
                 world.send(ADA, Op::Join { call: call() });
-                world.pass(&mut knocker, 1_050 + LET_IN_BLOCKS - 1);
+                world.pass(&mut knocker, 1_050 + LET_IN_SECS - 1);
                 assert!(seen(&knocker).is_empty(), "{end}: still let in");
-                world.pass(&mut knocker, 1_050 + LET_IN_BLOCKS);
+                world.pass(&mut knocker, 1_050 + LET_IN_SECS);
             }
         }
         assert_eq!(seen(&knocker), ["in/call-1"], "{end}");

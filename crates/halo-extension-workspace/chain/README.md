@@ -1,9 +1,9 @@
 # workspace
 
 workspace is how an agent uses a real computer. The program an agent's script calls (harness)
-routes one tool call for it here; the call waits queued until a node that takes it claims it, that
-node runs the tool as far as its owner lets the agent reach, and the answer goes back to the caller
-with the node that gave it. A network starts with no computer taking calls: one takes them once its
+routes one tool call for it here; the call goes to the only node that takes it, or waits queued until
+one of several claims it. That node runs the tool as far as its owner lets the agent reach, and the
+answer goes back to the caller with the node that gave it. A network starts with no computer taking calls: one takes them once its
 node holds workspace's placement and the machine grants the tool.
 
 ## Which computer takes a call
@@ -18,7 +18,10 @@ takes it when all three hold:
   and `key`.
 
 A call no placed node would take is refused at once, naming the labels, the account and the grant.
-Otherwise the first node that takes it and claims it is the one that runs it. A label is any text a
+One that a single node takes is that node's at once. Where several take it, the first to claim it runs
+it, so one that is off takes none. A node judges a call by its slot's terms once more as it comes to
+start it, and refuses one they no longer take: an agent an owner took off a sleeping computer runs
+nothing there once it wakes. A label is any text a
 placement's terms carry; `host=<name>` is the custom for one computer.
 
 ## Attach a computer
@@ -49,19 +52,34 @@ placement's terms carry; `host=<name>` is the custom for one computer.
 
 | op | who |
 |---|---|
-| `Route { want, call, delivery, wait }` | the program the sending agent's script calls. Queues one call; answered as the call ends |
+| `Route { want, call, delivery, wait }` | the program the sending agent's script calls. Makes one call; answered as the call ends |
 | `RouteCarrying { want, call, delivery, wait, carry }` | the same, for a call whose command may send ops and ask queries as the agent while it runs; `carry` is the prefix the caller hears each under |
 | `Rejoin { delivery }` | the program that made the open call `delivery` names. It waits on the call from this run on; the run that waited before is answered that it was rejoined |
+| `Withdraw { delivery }` | the program that made the open call `delivery` names. The call ends for it at once, and its node stops the command |
 | `Claim { id }` | a node whose placement takes the queued call |
-| `Act { id, program, request, ask }` | the node that claimed a call routed with a `carry`, while it is open |
-| `Answer { id, answer }`, `Events`, `End { id, events, end }` | the node the call is made on: whole, or as a stream's beats and its end |
-| `Expire { id }` | workspace's own scheduled run |
+| `Act { id, program, request, ask }` | the node a call routed with a `carry` is on, while it is open |
+| `Answer { id, answer }`, `Events`, `End { id, events, end }` | the node the call is made on: whole, or as a stream and its end |
+| `Expire { id }` | workspace's own scheduled run, for a call that named a wait |
+| `Stopped { call, assigned }` | the node a withdrawn or expired call was on, once its command is stopped or was never started |
+| `Hear` | anyone. workspace names `Lost` to halo as the op it hears a node taking less by |
+| `Lost { node, limit }` | halo's scheduled run, or anyone once the node holds the placement no more. Ends the calls that node had |
+| `Unroutable { after, limit }` | anyone, and as `Lost` goes on to. Refuses the queued calls no slot takes any more |
 | `Reach { node, agent, reach }` | the account that owns the node |
 
 `Pending`, `Request` and `Reach` are answered for anyone.
 
-A call waits `wait` blocks, 64 unless it says, first to be claimed and then to be answered; past
-either it expires and its caller is refused. A streamed call's wait is renewed by what the node sends.
+## When a call ends
+
+No number of blocks ends a call. It is open while something can still answer it, and ends by the first
+of these:
+
+- its node answers it, however long the command runs;
+- the program that made it withdraws it, which is how a caller stops waiting for a computer that is
+  asleep or dead;
+- halo says its node stopped running workspace: the call is refused `queue_node_lost`;
+- it is still queued and no node's slot takes it any more: it is refused as `Route` would refuse it.
+
+A caller that wants a deadline names one in `wait`, in blocks; what the node sends starts it again.
 
 ## The crates
 

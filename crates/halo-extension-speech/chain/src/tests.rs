@@ -1,5 +1,5 @@
 // speech on a MockChain with the scheduler, awaits and access roles, the test playing the node
-// that serves its sessions: a sealed offer handed to it, answered, failed or lapsed, a session kept
+// that serves its sessions: a sealed offer handed to it, answered, failed or lost, a session kept
 // from strangers, a ring answered, declined or run out, and the setup the node is handed.
 use ::program::{AccountNumber, Error, MockChain, MockHost, Origin, Scheme, code};
 use notifications_contract::{Notice, Strength};
@@ -78,6 +78,7 @@ fn world_with(setup: &str) -> World {
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
     chain.seat::<access::Access>("access");
+    chain.seat::<halo::Halo>(halo::PROGRAM);
     chain.seat::<conversations::Conversations>(conversations::PROGRAM);
     chain.seat_awaiting::<Speech>(PROGRAM);
     for program in [PROGRAM, conversations::PROGRAM] {
@@ -328,16 +329,51 @@ fn a_node_failure_is_kept_with_its_words() {
 }
 
 #[test]
-fn an_ask_its_node_leaves_unanswered_lapses_and_refuses_the_session() {
+fn an_ask_outlives_a_thousand_blocks_and_its_node_still_answers_it() {
     let mut world = world();
     world.open(EDDY, "talk", None).unwrap();
     let (row, _) = world.sent();
     let by_hand = world.send(EDDY, &Op::Lapse { id: row.id }).unwrap_err();
     assert_eq!(by_hand.code, code::UNAUTHORIZED);
-    world.after(halo_queue::DEFAULT_WAIT + 1);
-    assert!(world.in_flight().is_empty());
+    world.after(1_000);
+    assert_eq!(world.sent().0, row);
+    world.reply(&row, Ok(opened())).unwrap();
     let standing = world.session("talk").unwrap().standing;
-    assert!(matches!(standing, Standing::Refused { .. }), "{standing:?}");
+    assert!(
+        matches!(standing, Standing::Answered { .. }),
+        "{standing:?}"
+    );
+}
+
+#[test]
+fn a_node_that_left_speech_refuses_the_sessions_it_was_asked_for() {
+    let world = world();
+    world.open(EDDY, "talk", None).unwrap();
+    let lost = Op::Lost {
+        node: NODE.to_vec(),
+        limit: 8,
+    };
+    let left = world.send(STRANGER, &lost).unwrap();
+    assert!(!abi::decode::<bool>(&left).unwrap());
+    assert!(world.in_flight().is_empty());
+    let Standing::Refused { reason } = world.session("talk").unwrap().standing else {
+        panic!("a session whose node left is refused");
+    };
+    assert!(reason.contains("no longer runs"), "{reason}");
+}
+
+#[test]
+fn halo_is_named_the_op_speech_hears_a_lost_node_by() {
+    let world = world();
+    world.send(STRANGER, &Op::Hear).unwrap();
+    let lost = Op::Lost {
+        node: Vec::new(),
+        limit: 0,
+    };
+    let host = world.chain.host(halo::PROGRAM);
+    let ctx = host.query(world.chain.env(halo::PROGRAM));
+    let named = halo::HEARS.get(&ctx, &PROGRAM.to_owned()).unwrap();
+    assert_eq!(named, Some(abi::encode(&lost)[0]));
 }
 
 #[test]
@@ -490,7 +526,7 @@ fn a_ring_declined_or_run_out_rings_no_more() {
         Some(RingAnswer::Declined)
     );
     assert_eq!(world.ringing(world.eddy), vec!["two".to_owned()]);
-    world.after(RING_BLOCKS);
+    world.after(RING_MS / 1000);
     assert_eq!(world.ringing(world.eddy), vec!["two".to_owned()]);
     world.after(1);
     assert_eq!(
@@ -575,7 +611,7 @@ fn only_the_programs_own_scheduled_run_marks_a_ring_run_out() {
 }
 
 #[test]
-fn a_session_closed_while_its_node_answers_stays_closed() {
+fn a_session_closed_while_it_connects_takes_its_ask_back_and_stays_closed() {
     for answer in [
         Ok(opened()),
         Err("the service answered 401: Incorrect API key"),
@@ -589,8 +625,9 @@ fn a_session_closed_while_its_node_answers_stays_closed() {
         };
         world.send(EDDY, &close).unwrap();
         let at = seconds(world.time);
+        assert!(world.in_flight().is_empty());
         world.after(1);
-        world.reply(&row, answer).unwrap();
+        assert!(world.reply(&row, answer).is_err());
         assert_eq!(
             world.session("talk").unwrap().standing,
             Standing::Closed { at }
@@ -797,7 +834,7 @@ fn a_ring_is_told_to_the_one_rung_at_ring_strength_until_it_is_declined_or_runs_
     assert!(noticed(&world, world.eddy).is_empty());
     world.ring(CHIEF, "two", world.eddy).unwrap();
     assert_eq!(noticed(&world, world.eddy), ringing("two"));
-    world.after(RING_BLOCKS);
+    world.after(RING_MS / 1000);
     world.after(1);
     assert!(noticed(&world, world.eddy).is_empty());
 }

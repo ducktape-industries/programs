@@ -55,6 +55,7 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         Op::SetHalo { halo } => set_halo(ctx, signer, halo),
         Op::ClearHalo => clear_halo(ctx, signer),
         Op::Declare { speaks } => declare(ctx, signer, speaks),
+        Op::WithdrawInvite { nonce } => withdraw_invite(ctx, &signer, &nonce),
     }
 }
 
@@ -186,13 +187,26 @@ fn redeem(ctx: &ExecCtx, invite: &Invite) -> Result<(), Error> {
     if !issued_by_validator {
         return Err(unauthorized("the invite's issuer is not a validator"));
     }
-    let nonce = [invite.issuer.as_slice(), &grant.nonce].concat();
-    if SPENT.has(ctx, &nonce) {
-        return Err(wrong_state(
-            "the invite was already redeemed: obtain a new invite or use the enrolled member",
+    spend(ctx, &invite.issuer, &grant.nonce)
+}
+
+fn withdraw_invite(ctx: &ExecCtx, issuer: &[u8], nonce: &[u8; 16]) -> Result<(), Error> {
+    if !holds(ctx, issuer, Role::Validator)? {
+        return Err(unauthorized(
+            "a validator alone signs invites, and so takes one back",
         ));
     }
-    SPENT.insert(ctx, &nonce);
+    spend(ctx, issuer, nonce)
+}
+
+fn spend(ctx: &ExecCtx, issuer: &[u8], nonce: &[u8; 16]) -> Result<(), Error> {
+    let number = [issuer, nonce.as_slice()].concat();
+    if SPENT.has(ctx, &number) {
+        return Err(wrong_state(
+            "the invite was already redeemed or withdrawn: obtain a new invite or use the enrolled member",
+        ));
+    }
+    SPENT.insert(ctx, &number);
     Ok(())
 }
 

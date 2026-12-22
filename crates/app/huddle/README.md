@@ -44,8 +44,8 @@ A ring (Start, StartIn, Invite), a knock (Knock) and a let in (Admit) each
 stand as one row, ask/<call>/<account>, from the op that asks until
 something ends it: a Join, a Decline, a Leave, an answer at the door, the
 call's end, or its run-out. The op that asks books a RunOut with the
-scheduler RING_BLOCKS, KNOCK_BLOCKS or LET_IN_BLOCKS blocks on, and that
-run takes the row away if it is still the same ask, so every end of a
+scheduler for the moment 45, 60 or 600 seconds on (`RING_MS`, `KNOCK_MS`,
+`LET_IN_MS`; the same on a network of any block speed), and that run takes the row away if it is still the same ask, so every end of a
 ring, a knock or a let in is a write its readers hear; none of them reads
 the clock. Ringing, Knocks, Doors and LetIn read these rows. RunOut is this
 program's own scheduled run alone.

@@ -24,6 +24,9 @@ with the carrier read `Speaking`, and use an extension (such as `stated`, stated
 fetch) only with a peer that declares it. `Speaks { key }` answers one member's list.
 What a node speaks is that node's fact: no vote or switch height decides it.
 
+An invite ends when it is redeemed, when the validator that signed it takes it back
+(`WithdrawInvite { nonce }`), or at the date its issuer signed into it.
+
 ## Protocol decisions
 
 The same validators and managers vote with `Vote` for the execution protocol.

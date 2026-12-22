@@ -598,7 +598,7 @@ fn an_offered_check_is_claimed_and_asks_compute_one_run_of_its_job() {
     assert_eq!(node.held(), [1]);
     let (_, run) = node.ask();
     assert_eq!(run.want, compute::Want::default());
-    assert_eq!(run.every, 64_000, "half of a 64-block wait of 2 s blocks");
+    assert_eq!(run.every, 0, "a run asks for no beat");
     assert_eq!(run.deliver, heard_as(1));
     assert_eq!(run.keep, kept_at());
     let body = node.body();
@@ -676,7 +676,7 @@ fn a_run_that_ends_passed_passes_the_check_with_the_outputs_it_kept() {
     let row = node.run(1).unwrap();
     assert_eq!(
         (row.machine, row.block_ms, row.every),
-        (crate::Machine::LetGo(Some(1)), 2_000, 64)
+        (crate::Machine::LetGo(Some(1)), 0, 0)
     );
 }
 
@@ -866,7 +866,7 @@ fn a_rerun_stops_the_earlier_attempts_run_and_reports_it_superseded() {
     assert_eq!(node.held(), [AGAIN]);
     let again = node.asked().into_iter().find(|(id, _)| *id != first);
     let (_, again) = again.expect("the rerun asks a run of its own");
-    assert_eq!((again.deliver, again.every), (heard_as(AGAIN), 32_000));
+    assert_eq!((again.deliver, again.every), (heard_as(AGAIN), 0));
 }
 
 #[test]

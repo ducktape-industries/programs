@@ -1,13 +1,13 @@
 //! The compute extension's ops: a node owner's offer of confined runs and how many its slot runs at
-//! once, a run compute hands to a node with room, and the beats and kept ends its placements send back.
-//! A run streams `alive` beats and `note` lines; an `ended` or `refused` event comes before its answer.
+//! once, a run compute hands to a node with room, and the kept ends its placements send back.
+//! A run streams `note` lines; an `ended` or `refused` event comes before its answer.
 mod asks;
 mod examples;
 
 use abi::BlobId;
 pub use abi::role::halo::http::Response;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use halo_queue::{Call, DEFAULT_WAIT, Delivery, End, Event, Queued, Row, Terms};
+pub use halo_queue::{Call, Delivery, End, Event, Queued, Row, Terms};
 use identity_contract::AccountNumber;
 use store::Map;
 pub use store::{PageRequest, PageResponse};
@@ -119,14 +119,14 @@ pub struct KeptFiles {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "The network's build and test machines: run a finite build or test, confined, on a node that offers its toolchain, with its log and outputs kept in files. Use it whenever code has to be compiled or tested, including building a program's wasm to deploy it. Confined runs on the nodes whose owners offer them: compute hands each run to the offering node whose compute slot's terms take its want, whose offer holds the toolchain its body names and which holds fewer runs than its slot runs at once (8 unless its owner says otherwise), the one holding fewest, or keeps it queued until such a node has room (a run naming a toolchain no node's offer holds is refused at once), where a freed place goes to the account holding the fewest of that node's places and to that account's runs whose body says `ahead` first, then its oldest; the node starts every run it is handed at once; compute streams its beats to its caller, has its log and out committed to files where it keeps to, and ends passed, failed, errored or cancelled."
+    "The network's build and test machines: run a finite build or test, confined, on a node that offers its toolchain, with its log and outputs kept in files. Use it whenever code has to be compiled or tested, including building a program's wasm to deploy it. Confined runs on the nodes whose owners offer them: compute hands each run to the offering node whose compute slot's terms take its want, whose offer holds the toolchain its body names and which holds fewer runs than its slot runs at once (8 unless its owner says otherwise), the one holding fewest, or keeps it queued until such a node has room (a run naming a toolchain no node's offer holds is refused at once), where a freed place goes to the account holding the fewest of that node's places and to that account's runs whose body says `ahead` first, then its oldest; the node starts every run it is handed at once; compute streams its notes to its caller, has its log and out committed to files where it keeps to, and ends passed, failed, errored or cancelled."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
     #[tool_op(description = "The node's owner offers its confined runs: the paths a run may read, the toolchains it holds and the ports a run may connect to; no offer withdraws it.", example = crate::examples::offer)]
     Offer { node: Vec<u8>, offer: Option<Offer> } = 0,
-    #[tool_op(description = "Use it to build or test code, or to build a program's wasm before deploying it; a script or an inspection goes to workspace instead. Ask for one confined run, as the sender's account (a program asking as no account runs it as its own): its body (toolchain, command, env, inputs, outputs, and `ahead` to go before its account's other queued runs; it asks for no cores, its node decides what it holds), the want (labels) the terms of its node's compute slot must take, how many milliseconds apart it beats, the absolute files folder its log and out are committed under (keep: nothing outside it, and only where its account may write or the folder's write list names compute), the tag its events are delivered to the caller under, a wait compute no longer reads (a run handed to a node ends only by what that node sends, or is queued again once the node holds compute's placement no more), and how many blocks it may wait queued while no node takes it (none: until compute hands it to a node or it is cancelled). A run naming a toolchain no node's offer holds is refused at once, saying so. Once compute takes the run, before it hands it to a node, it tells the caller a `note` whose `accepted` names the run's id, by which the caller cancels it. The call answers when the run ends.", example = crate::examples::run)]
+    #[tool_op(description = "Use it to build or test code, or to build a program's wasm before deploying it; a script or an inspection goes to workspace instead. Ask for one confined run, as the sender's account (a program asking as no account runs it as its own): its body (toolchain, command, env, inputs, outputs, and `ahead` to go before its account's other queued runs; it asks for no cores, its node decides what it holds), the want (labels) the terms of its node's compute slot must take, a beat compute no longer reads (every: its node says what became of a run, not that it is still running), the absolute files folder its log and out are committed under (keep: nothing outside it, and only where its account may write or the folder's write list names compute), the tag its events are delivered to the caller under, a wait compute no longer reads (a run handed to a node ends only by what that node sends, or is queued again once the node holds compute's placement no more), and how many blocks it may wait queued while no node takes it (none: until compute hands it to a node or it is cancelled). A run naming a toolchain no node's offer holds is refused at once, saying so. Once compute takes the run, before it hands it to a node, it tells the caller a `note` whose `accepted` names the run's id, by which the caller cancels it. The call answers when the run ends.", example = crate::examples::run)]
     Run {
         body: Vec<u8>,
         want: Want,
@@ -136,9 +136,9 @@ pub enum Op {
         wait: Option<u64>,
         unclaimed: Option<u64>,
     } = 1,
-    #[tool_op(description = "The run's account or the program that asked it stops it: a queued run is withdrawn, and one handed to a node stops before it launches, or at its next beat once it runs, and ends cancelled.", example = crate::examples::cancel)]
+    #[tool_op(description = "The run's account or the program that asked it stops it: a queued run is withdrawn, and one handed to a node stops at once, launched or not, and ends cancelled.", example = crate::examples::cancel)]
     Cancel { id: u64 } = 2,
-    #[tool_op(description = "The node running a run sends its beats and notes, delivered to the caller in order.", example = crate::examples::events)]
+    #[tool_op(description = "The node running a run sends its notes, delivered to the caller in order.", example = crate::examples::events)]
     Events(Vec<Event>) = 4,
     #[tool_op(description = "Refused: it says no file's mode, and a node says how a run ended with KeptFiles.", example = crate::examples::kept)]
     Kept { id: u64, events: u64, kept: Kept } = 5,
@@ -150,7 +150,7 @@ pub enum Op {
     Requeue { id: u64, why: String } = 9,
     #[tool_op(description = "Anyone: move up to limit offers kept in the shape before wants named labels alone into the offers compute reads, then recode such runs, then drop the start reports nodes sent while a node claimed again once it reported on its runs, then index the runs still queued by their kind (account, labels and toolchain), and answer where to go on (null once none is left). An old run whose want named owners keeps its labels alone.", returns = Option<Migrating>, example = crate::examples::migrate)]
     Migrate { rows: Migrating, limit: u32 } = 10,
-    #[tool_op(description = "halo has the scheduler run it on compute when a node stops running it (compute named it with Hear), and anyone may send it, once a node holds compute's placement no more: up to limit of the runs handed to it are handed again under their ids as a new run is, each telling its caller a `note` whose `requeued` names the node and why; a run being cancelled ends cut instead. Answers Back with whether more of its runs are left, which a scheduled run books itself again for in the next block, or Placed, doing nothing, while the node still holds the placement.", returns = LostRuns, example = crate::examples::lost)]
+    #[tool_op(description = "halo has the scheduler run it on compute when a node stops running it or takes less of its work (compute named it with Hear), and anyone may send it, once a node holds compute's placement no more: up to limit of the runs handed to it are handed again under their ids as a new run is, each telling its caller a `note` whose `requeued` names the node and why; a run being cancelled ends cut instead. Answers Back with whether more of its runs are left, which a scheduled run books itself again for in the next block, or Placed, doing nothing, while the node still holds the placement.", returns = LostRuns, example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 } = 13,
     #[tool_op(description = "The node running a run says how it ended and what it kept, each file with whether the run left it executable: compute commits the log and out to files under the folder the run's asker named, where that account may write or the folder's write list names compute, each file executable where the run left it so, tells the caller its end and ends its stream.", example = crate::examples::kept_files)]
     KeptFiles {

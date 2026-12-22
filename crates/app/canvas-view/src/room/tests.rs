@@ -152,18 +152,23 @@ fn a_write_refused_over_an_unmoved_file_is_discarded() {
 }
 
 #[test]
-fn a_write_never_pooled_is_written_again_at_the_next_block_never_discarded() {
+fn a_write_never_sent_says_why_and_is_written_again_only_when_something_changed() {
     let mut room = joined();
     push(&mut room, 1, moves_x(2));
     let failed = room.step(Input::Written {
         write: 1,
-        written: Written::Failed,
+        written: Written::Unsent("Unlock a key first.".into()),
     });
-    assert_eq!(failed, [Command::Read]);
-    assert_eq!(room.step(Input::Read(Ok(start()))), []);
-    assert_eq!(room.step(Input::Head { height: 7 }), [Command::Read]);
+    assert_eq!(failed, []);
+    assert_eq!(room.kept(), Some(Kept::Unsaved("Unlock a key first.")));
+    for height in 7..1_007 {
+        assert_eq!(room.step(Input::Head { height }), []);
+    }
+    assert_eq!(room.step(Input::Again), [Command::Read]);
+    assert_eq!(room.step(Input::Again), []);
     let again = document(4, json!({"a": {"type": "rect", "x": 2}}));
     assert_eq!(room.step(Input::Read(Ok(start()))), [write(2, 1, again)]);
+    assert_eq!(room.kept(), None);
 }
 
 #[test]
@@ -223,14 +228,17 @@ fn a_file_that_holds_no_document_turns_waiting_pages_away() {
 }
 
 #[test]
-fn a_read_that_is_not_answered_is_read_again_at_the_next_block() {
+fn a_read_that_is_not_answered_says_why_and_is_read_again_only_when_something_changed() {
     let mut room = Room::default();
     room.step(Input::Opened(PAGE));
     connect(&mut room, PAGE, 0);
-    let failed = Unread::Failed("pruned".into());
+    let failed = Unread::Failed("Not connected to a node.".into());
     assert_eq!(room.step(Input::Read(Err(failed))), []);
-    assert_eq!(room.step(Input::Head { height: 7 }), [Command::Read]);
+    assert_eq!(room.kept(), Some(Kept::Unread("Not connected to a node.")));
+    assert_eq!(room.step(Input::Head { height: 7 }), []);
+    assert_eq!(room.step(Input::Again), [Command::Read]);
     assert_eq!(room.step(Input::Read(Ok(start()))), [whole(PAGE)]);
+    assert_eq!(room.kept(), None);
 }
 
 #[test]

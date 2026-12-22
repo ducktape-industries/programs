@@ -109,6 +109,11 @@
               4,
               "Index",
               "Op__Index"
+            ],
+            [
+              5,
+              "ScheduleAt",
+              "Op__ScheduleAt"
             ]
           ]
         }
@@ -175,6 +180,29 @@
             "named_fields": [
               [
                 "height",
+                "u64"
+              ],
+              [
+                "target",
+                "String"
+              ],
+              [
+                "payload",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ScheduleAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "time",
                 "u64"
               ],
               [
@@ -505,6 +533,10 @@
               [
                 "Index",
                 "bool"
+              ],
+              [
+                "ScheduleAt",
+                "u64"
               ]
             ]
           }

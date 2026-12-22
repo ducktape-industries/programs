@@ -148,7 +148,7 @@ pub enum Registration {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "Add an account to a node model is placed on, or add one you added again, which replaces it and moves it to that node: its name, the base it calls (api.anthropic.com is anthropic; api.openai.com and chatgpt.com are openai; generativelanguage.googleapis.com is google), its kind, and the account itself (credential included) sealed to the node's key. It joins the one pool once the node takes it; a replaced account takes no call until then, and calls left waiting with no account able to take them end as Unroutable ends them.", example = crate::examples::add)]
+    #[tool_op(description = "Add an account to a node model is placed on, or add one you added again, which replaces it and moves it to that node: its name, the base it calls (api.anthropic.com is anthropic; api.openai.com and chatgpt.com are openai; generativelanguage.googleapis.com is google), its kind, and the account itself (credential included) sealed to the node's key. It joins the one pool once the node takes it; a replaced account takes no call until then, and calls that no account can take wait for one.", example = crate::examples::add)]
     Add {
         node: Vec<u8>,
         name: String,
@@ -193,7 +193,7 @@ pub enum Op {
     AskUsage,
     #[tool_op(description = "A node model is placed on gives, with its own key, each of its accounts' usage as the provider answered it (each window's share in millionths and its reset in unix milliseconds, 0 for none) or why it could not read it, with when it read; model keeps the newest for each account on that node. A full account-wide window limits that account through its reset even before a call is refused.", example = crate::examples::usage)]
     Usage(Vec<Used>),
-    #[tool_op(description = "The program that asked a call ends it, as it no longer wants it, naming it by the delivery it asked for: each of its open calls delivered so answers it withdrawn, and what their nodes send for them later is dropped. A call delivered whole is named by no delivery.", example = crate::examples::withdraw)]
+    #[tool_op(description = "The program that asked a call ends it, as it no longer wants it, naming it by the delivery it asked for: each of its open calls delivered so answers it withdrawn, and what their nodes send for them later is dropped. A program that may want to end a call it is answered whole asks it with Named; one asked with Whole is named by nothing.", example = crate::examples::withdraw)]
     Withdraw { delivery: Delivery },
     #[tool_op(description = "Anyone, for a node halo says holds model's placement no more: up to limit of the calls still named to it go to another unlimited ready account (or wait for one while an account is being checked), or, once one sent events or with none ready, end lost by their node. Refused while the node holds the placement, whose calls end by what it sends. It also does, for every provider, what Unroutable does once the node left, whether or not a call is still named to it.", example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 },
@@ -211,14 +211,14 @@ pub enum Op {
     },
     #[tool_op(description = "Name the ownership group whose members alone order model's accounts (Order): the validators' vote or the holder of model's name. Refused unless ownership holds the group.", example = crate::examples::set_owners)]
     SetOwners { group: u64 },
-    #[tool_op(description = "The program that asked a call waits on it again from this run, naming it by the delivery it asked for: the call answers this op as it would have answered Request, however it ends, and a run that waited on it before is answered that it was rejoined. Refused when no open call, or more than one, is delivered so; a call delivered whole is named by no delivery.", example = crate::examples::rejoin)]
+    #[tool_op(description = "The program that asked a call waits on it again from this run, naming it by the delivery it asked for: the call answers this op as it would have answered Request, however it ends, and a run that waited on it before is answered that it was rejoined. Refused when no open call, or more than one, is delivered so. A call answered whole is named only when it was asked with Named; one asked with Whole is named by nothing.", example = crate::examples::rejoin)]
     Rejoin { delivery: Delivery },
     #[tool_op(description = "Add sealed accounts on one node in order. Returns one result per input: added, kept (you already own this provider and name, nothing replaced), or rejected with the reason if that entry allows failure. A rejection without allow_failure refuses the whole request. Use Add to replace an account.", returns = Vec<Registration>, example = crate::examples::add_many)]
     AddMany {
         node: Vec<u8>,
         accounts: Vec<Addition>,
     },
-    #[tool_op(description = "Anyone moves, a page at a time, the calls of a provider that wait on chain: each is assigned to the node of the account that may take it now (for a call an account gave back, an unlimited ready account other than that one), and a call no account can take is failed as no ready account: one an account gave back once no unlimited ready account but that one is left, and every waiting call once no ready account is left and no node is still checking a login. It books itself for the next block while more remain. Every op that changes an account, a usage reading or an attempt's end does the same, and so does Lost.", example = crate::examples::unroutable)]
+    #[tool_op(description = "Anyone moves, a page at a time, the calls of a provider that wait on chain: each is assigned to the node of the account that may take it now (for a call an account gave back, an unlimited ready account other than that one). A call an account gave back is failed once no unlimited ready account but that one is left; every other call waits while its provider has an account registered, whatever its state, and is failed once none is. It books itself for the next block while more remain. Every op that changes an account, a usage reading or an attempt's end does the same, and so does Lost.", example = crate::examples::unroutable)]
     Unroutable { provider: String },
     #[tool_op(description = "Add a new account with a public display name, without replacing an existing login. The name the device sealed stays the account's key. Never include a login address in the public label.", example = crate::examples::register)]
     Register {
@@ -249,6 +249,12 @@ pub enum Op {
     OpenLanes,
     #[tool_op(description = "Anyone: model names Lost to halo as the op it hears each node that stops running it by. model's placed code sends it when it loads and halo names no such op for model yet.", example = crate::examples::hear)]
     Hear,
+    #[tool_op(description = "The node a login is on, with its own key, says when it is to renew that login's access (`at`, ms since the epoch): model asks it to check the login in the first block past that moment, so no node watches blocks for it. Said again, the later word stands. A replaced registration is ignored.", example = crate::examples::renews)]
+    Renews { account: Registered, at: u64 },
+    #[tool_op(description = "This program's own scheduled run alone, which Renews books: ask the login's node to check it, which renews its access and reads its usage.", example = crate::examples::renew)]
+    Renew { account: Registered, at: u64 },
+    #[tool_op(description = "The node a login is on, with its own key, says its provider refused to renew it, and why: the account lapses at once, and the calls that wait go to another account. A replaced registration is ignored.", example = crate::examples::lapsed)]
+    Lapsed { account: Registered, why: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

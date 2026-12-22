@@ -23,6 +23,7 @@ enum Mark {
     Again { height: u64, key: String },
     Pair { height: u64, key: String },
     CancelNext,
+    At { time: u64, key: String },
 }
 
 struct Marker;
@@ -54,6 +55,11 @@ impl Awaiting for Marker {
             Mark::Refuse(key) => {
                 ctx.put(key, &*ctx.env());
                 Err(invalid("asked to refuse"))
+            }
+            Mark::At { time, key } => {
+                let id = ctx.schedule_at(time, "mark", &Mark::Note(key)).await?;
+                ctx.set_return_data(abi::encode(&id));
+                Ok(())
             }
             Mark::Again { height, key } => {
                 ctx.schedule(height, "mark", &Mark::Note(key)).await?;

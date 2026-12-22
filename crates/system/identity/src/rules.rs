@@ -18,8 +18,9 @@ use crate::{
 };
 
 use identity_contract::tables::REMOVAL_AGREEMENTS;
-pub(crate) use identity_contract::tables::{ACCOUNTS, ANSWERS, DEPARTED, HOMES, MANAGED, STATUSES};
-pub(crate) const OF_KEY: Map<Vec<u8>, AccountNumber> = Map::new("k/");
+pub(crate) use identity_contract::tables::{
+    ACCOUNTS, ANSWERS, DEPARTED, HOMES, MANAGED, OF_KEY, STATUSES,
+};
 pub(crate) const OF_PROGRAM: Map<ProgramId, AccountNumber> = Map::new("m/");
 const GENERATION: Map<Vec<u8>, u64> = Map::new("g/");
 const NEXT: Item<AccountNumber> = Item::new("next");

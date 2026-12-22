@@ -176,6 +176,7 @@ impl Tool for Generate {
         let given = given(ctx, seat.agent, &args)?;
         let provider = choose_provider(ctx, seat, args.provider.as_deref())?;
         let service = provider.word().to_owned();
+        let delivery = crate::let_go::drawing(seat.thread, seat.call);
         let request = model_contract::Op::RequestFor {
             provider: service.clone(),
             capability: model_contract::Capability::Image,
@@ -185,12 +186,12 @@ impl Tool for Generate {
                 headers: Vec::new(),
             },
             body: Vec::new(),
-            delivery: model_contract::Delivery::Whole,
+            delivery: delivery.clone(),
         };
         let line = held_for(seat.thread, seat.call);
         let then = move |ctx: &ExecCtx, output: &[u8]| {
             let model = turn_model(provider, output, args.model.as_deref())?;
-            drawing(ctx, service, model, line, args, given)
+            drawing(ctx, service, model, (line, delivery), args, given)
         };
         Ok(Run::Model {
             request,
@@ -314,7 +315,7 @@ fn drawing(
     ctx: &ExecCtx,
     service: String,
     model: String,
-    line: Vec<u8>,
+    (line, delivery): (Vec<u8>, model_contract::Delivery),
     args: GenerateArgs,
     given: Given,
 ) -> Result<Run, Error> {
@@ -349,7 +350,7 @@ fn drawing(
         capability: model_contract::Capability::Image,
         head: crate::wire::turn_head(Wire::Harness),
         body: vec![part],
-        delivery: model_contract::Delivery::Whole,
+        delivery,
     };
     let then = move |ctx: &ExecCtx, output: &[u8]| committed(ctx, output, service, model);
     Ok(Run::Model {

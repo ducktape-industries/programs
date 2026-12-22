@@ -4,10 +4,10 @@
 use gitcore::{Hash, Kind, Object, Oid, WriteObjects};
 use program::{ExecCtx, MockHost, code};
 
-use super::{closed, current, let_go, opened, reached, reaches};
+use super::{closed, current, given_up, let_go, opened, reached, reaches, staged};
 use crate::objects::{ObjectWriter, blob_id_of};
-use crate::state::{BOUNDS, NAMED, NEWEST_NAMED, OBJECTS, STAGED};
-use crate::{Bounds, Collecting, Unreached};
+use crate::state::{BOUNDS, NAMED, NEWEST_NAMED, OBJECTS, STAGED_BY, STAGED_IN, UNREACHED};
+use crate::{Bounds, Collecting, Principal, Unreached};
 
 const WALK: u64 = 4;
 
@@ -130,17 +130,49 @@ fn a_page_holds_at_most_push_walk_objects_and_stages() {
 }
 
 #[test]
-fn a_lapsed_stage_is_dropped_and_a_rooted_one_stays() {
+fn a_stage_stays_however_many_blocks_pass_until_it_lands_or_its_author_drops_it() {
     let host = host();
-    let lapsed = vec![1; 20];
-    let rooted = vec![2; 20];
-    STAGED.put(&at(&host, 5), &lapsed, &5);
-    STAGED.put(&at(&host, 5), &rooted, &(super::STAGE_ROOTED_BLOCKS + 5));
-    let ctx = at(&host, super::STAGE_ROOTED_BLOCKS + 5);
+    let (ada, bo) = (Principal::Account(2), Principal::Account(3));
+    let (landed, uploading) = (stored(&at(&host, 5), b"a"), stored(&at(&host, 5), b"b"));
+    let of = |oid: &Oid, by: &Principal, repo: &str| {
+        let bytes = oid.as_bytes().to_vec();
+        (bytes, by.clone(), repo.to_owned())
+    };
+    staged(&at(&host, 5), &ada, "kept", &[landed, uploading]);
+    staged(&at(&host, 5), &ada, "other", &[uploading]);
+    staged(&at(&host, 5), &bo, "kept", &[uploading]);
+    let ctx = at(&host, 1_000_000);
     let mut state = gone();
-    let_go(&ctx, &mut state, &[], &[lapsed.clone(), rooted.clone()]).unwrap();
-    assert!(!STAGED.has(&ctx, &lapsed));
-    assert!(STAGED.has(&ctx, &rooted));
+    let_go(&ctx, &mut state, &[], &[landed.as_bytes().to_vec()]).unwrap();
+    assert!(!STAGED_BY.has(&ctx, &of(&landed, &ada, "kept")));
+    assert!(STAGED_BY.has(&ctx, &of(&uploading, &ada, "kept")));
+    let drop = |by: &Principal| given_up(&ctx, by, "kept".into()).unwrap();
+    assert!(!drop(&Principal::Account(9)));
+    assert!(UNREACHED.get(&ctx).unwrap().is_none(), "no root went");
+    assert!(!drop(&ada));
+    assert!(!STAGED_BY.has(&ctx, &of(&uploading, &ada, "kept")));
+    assert!(STAGED_BY.has(&ctx, &of(&uploading, &ada, "other")));
+    assert!(
+        STAGED_BY.has(&ctx, &of(&uploading, &bo, "kept")),
+        "bo's own stage stays"
+    );
+    assert_eq!(UNREACHED.get(&ctx).unwrap().unwrap().gone, 1);
+}
+
+#[test]
+fn an_upload_past_a_page_is_given_up_a_page_at_a_time() {
+    let host = host();
+    let ada = Principal::Account(2);
+    let ctx = at(&host, 5);
+    let page = bounds().push_walk;
+    for n in 0..=page {
+        let object = stored(&ctx, format!("part {n}").as_bytes());
+        staged(&ctx, &ada, "kept", &[object]);
+    }
+    assert!(given_up(&ctx, &ada, "kept".into()).unwrap(), "one is left");
+    assert!(!given_up(&ctx, &ada, "kept".into()).unwrap());
+    let theirs = STAGED_IN.prefix_of(&(ada, "kept".to_owned()));
+    assert!(STAGED_IN.scan(&ctx, theirs).unwrap().is_empty());
 }
 
 #[test]

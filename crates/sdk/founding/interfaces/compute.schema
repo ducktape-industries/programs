@@ -151,6 +151,11 @@
               2,
               "Batches",
               "Delivery__Batches"
+            ],
+            [
+              3,
+              "Named",
+              "Delivery__Named"
             ]
           ]
         }
@@ -179,6 +184,21 @@
             "named_fields": [
               [
                 "deliver",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Delivery__Named",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
                 "Vec<u8>"
               ]
             ]

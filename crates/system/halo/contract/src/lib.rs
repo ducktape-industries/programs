@@ -111,7 +111,8 @@ pub enum Op {
         list: Vec<Coordinator>,
     } = 19,
     /// A program names its own op, by its tag, that halo has the scheduler run on it, from halo, in
-    /// the next block when a node stops running it: its fields are the node's key and a limit, a u64.
+    /// the next block when a node takes less of its work: it stops running it, loses a grant it ran
+    /// with, or its slot's terms change. The op's fields are the node's key and a limit, a u64.
     Hears {
         lost: u8,
     } = 20,

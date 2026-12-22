@@ -8,7 +8,7 @@ use serde_json::json;
 
 use crate::RESTARTED;
 use crate::inputs::blob_of;
-use crate::ran::{Left, alive, kept_of, left, line, put_here};
+use crate::ran::{Left, cancelled, kept_of, left, line, put_here, stopping_followed};
 use crate::steps::{self, GIT_LINE, LENT, OUTPUT, Workload, kept_at, output_at};
 
 mod sources;
@@ -83,15 +83,24 @@ fn a_snapshot_id_reads_as_hex_or_as_its_variant() {
 }
 
 #[test]
-fn a_beat_carries_the_logs_size_and_last_line_once_the_host_read_them() {
-    let logged = halo::Waited::Logged {
-        bytes: 12,
-        line: "Compiling x".into(),
+fn a_cancel_is_heard_as_its_row_comes_and_not_as_it_goes() {
+    let key = |id: u64| compute::STOPPING.key(&id);
+    let followed = stopping_followed("compute");
+    assert!(key(1).starts_with(&followed.prefixes[0]));
+    let changed = halo::Event::Changed {
+        id: followed.id,
+        since: 1,
+        height: 2,
+        writes: vec![(key(4), Some(Vec::new())), (key(5), None)],
     };
-    let said = alive(3, logged);
-    assert_eq!(said["log"]["bytes"], 12);
-    assert_eq!(said["log"]["line"], "Compiling x");
-    assert!(alive(3, halo::Waited::Beat)["log"].is_null());
+    assert_eq!(cancelled(&changed).unwrap(), Some(vec![4]));
+    let assigned = halo::Event::Changed {
+        id: halo_queue::FOLLOWED,
+        since: 1,
+        height: 2,
+        writes: Vec::new(),
+    };
+    assert_eq!(cancelled(&assigned).unwrap(), None);
 }
 
 #[test]

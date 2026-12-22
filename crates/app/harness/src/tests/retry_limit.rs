@@ -1,8 +1,9 @@
-//! Automatic retries: a spent allowance keeps a discoverable failure and asks again at the retry
-//! ceiling, where background wakes don't ask early.
+//! Automatic retries: a spent allowance keeps a discoverable failure and asks again a minute
+//! later, and every minute until the model answers, where background wakes don't ask early.
 use super::*;
 
 const RETRIES: u32 = 3;
+const SPACING: u64 = crate::resume::RETRY_SPACING_MS;
 
 fn errors(world: &World) -> Vec<FinalError> {
     let query = Query::FinalErrors {
@@ -37,7 +38,7 @@ fn exhaust(world: &World) -> (u64, u64) {
 }
 
 #[test]
-fn spent_retries_keep_a_durable_failure_and_ask_again_at_the_ceiling_with_no_person() {
+fn spent_retries_keep_a_durable_failure_and_ask_again_each_minute_with_no_person() {
     let world = world();
     super::public_activity::bind(&world);
     let chain = &world.chain;
@@ -84,18 +85,24 @@ fn spent_retries_keep_a_durable_failure_and_ask_again_at_the_ceiling_with_no_per
                 && frame.body.text().contains("preserve this input"))
     );
     let told = notices(chain, thread).len();
-    chain.at(height + egress::DEFAULT_WAIT - 1, 0);
-    assert!(called(chain).is_empty(), "nothing before the ceiling");
-    let ceiling = height + egress::DEFAULT_WAIT + 1;
-    chain.at(ceiling, 0);
+    chain.at(height + 1_000, SPACING - 1);
+    chain.at(height + 1_001, SPACING - 1);
+    assert!(
+        called(chain).is_empty(),
+        "blocks alone bring no retry before its minute"
+    );
+    let due = height + 1_002;
+    chain.at(due, SPACING);
+    chain.at(due + 1, SPACING);
     reject(chain);
     assert_eq!(
         notices(chain, thread).len(),
         told,
-        "a ceiling retry adds no notice"
+        "a spaced retry adds no notice"
     );
-    assert_eq!(errors(&world), listed, "a ceiling retry keeps the failure");
-    chain.at(ceiling + egress::DEFAULT_WAIT + 1, 0);
+    assert_eq!(errors(&world), listed, "a spaced retry keeps the failure");
+    chain.at(due + 2, 2 * SPACING);
+    chain.at(due + 3, 2 * SPACING);
     model_says(
         chain,
         json!([{ "type": "text", "text": "back" }]),
@@ -105,7 +112,7 @@ fn spent_retries_keep_a_durable_failure_and_ask_again_at_the_ceiling_with_no_per
 }
 
 #[test]
-fn resume_and_new_notifications_do_not_ask_spent_work_before_the_ceiling() {
+fn resume_and_new_notifications_do_not_ask_spent_work_before_its_minute() {
     let world = world();
     let chain = &world.chain;
     let (thread, height) = exhaust(&world);
@@ -328,7 +335,7 @@ fn explicit_retry_cannot_reopen_a_closed_conversation_or_bypass_an_inactive_agen
 }
 
 #[test]
-fn transport_errors_and_5xx_share_the_same_allowance_and_ceiling() {
+fn transport_errors_and_5xx_share_the_same_allowance_and_spacing() {
     for transport in [false, true] {
         let world = world();
         let chain = &world.chain;
@@ -350,10 +357,12 @@ fn transport_errors_and_5xx_share_the_same_allowance_and_ceiling() {
                 height += (1u64 << (failure - 1)) + 1;
             }
         }
-        chain.at(height + egress::DEFAULT_WAIT - 1, 0);
+        chain.at(height + 1_000, SPACING - 1);
+        chain.at(height + 1_001, SPACING - 1);
         assert!(called(chain).is_empty());
         assert!(errors(&world)[0].text.contains("3 automatic retries"));
-        chain.at(height + egress::DEFAULT_WAIT + 1, 0);
+        chain.at(height + 1_002, SPACING);
+        chain.at(height + 1_003, SPACING);
         assert_eq!(called(chain).len(), 1);
     }
 }

@@ -24,4 +24,5 @@ pub enum Pending {
     Push { local: String },
     Create { local: String },
     Stage { local: String },
+    Unstage { local: String },
 }

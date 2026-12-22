@@ -29,6 +29,7 @@ mod idle_compaction;
 mod kept;
 mod kept_system;
 mod labels;
+mod let_go;
 mod listening;
 mod meter;
 mod model_change;
@@ -70,13 +71,13 @@ mod sessions;
 mod state;
 mod streams;
 mod summaries;
-mod sweep;
 mod tallies;
 #[cfg(test)]
 mod tests;
 mod tools;
 mod turn;
 mod turns;
+mod unbooked;
 mod usage;
 mod waits;
 mod wakes;
@@ -237,9 +238,23 @@ pub fn describe(op: &Op) -> describe::Description {
             Vec::new(),
         ),
         Op::Sweep => (
-            "Book the model retries no booking holds".to_owned(),
+            "Refused: harness books a refused retry itself".to_owned(),
             Vec::new(),
         ),
+        Op::LetGo { of } => match of {
+            Waited::Stream { watch } => (
+                format!("End the stream watched as {watch}"),
+                vec![field("watch", Value::count(*watch))],
+            ),
+            Waited::Call { thread, call } => (
+                format!("Let go of call {call} of conversation {thread}"),
+                vec![field("conversation", Value::count(*thread))],
+            ),
+            Waited::Run { entry } => (
+                format!("Let go of booked run {entry}"),
+                vec![field("entry", Value::count(*entry))],
+            ),
+        },
         Op::IndexUsage { limit } => (
             "Index timestamped usage evidence".to_owned(),
             vec![field("limit", Value::count(*limit))],

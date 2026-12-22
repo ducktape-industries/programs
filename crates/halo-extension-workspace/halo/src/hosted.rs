@@ -2,7 +2,7 @@
 //! (`workdir`) as far as that env reaches, screen and input, this placement (`placement`) and the
 //! node's own ops (`submit`), each failure a refusal.
 use abi::role::halo::{
-    Env, Isolation, Opened, PLACEMENT, PROCESS, PROCESS_TAKES, Placement, ProcessAsk, SUBMIT,
+    Env, Isolation, LAND, Opened, PLACEMENT, PROCESS, PROCESS_TAKES, Placement, ProcessAsk, SUBMIT,
     Scope, WORKDIR, WorkdirAsk,
 };
 use borsh::BorshDeserialize;
@@ -162,7 +162,8 @@ impl Shell {
         }
     }
 
-    pub(crate) fn next(&self, id: u64, every_ms: Option<u64>) -> ProcessAsk {
+    pub(crate) fn next(&self, id: u64) -> ProcessAsk {
+        let every_ms = None;
         let env = self.env.clone();
         match (self.halo, self.confined_scope()) {
             (Halo::TakesEnvs, _) => ProcessAsk::NextIn { env, id, every_ms },
@@ -269,6 +270,11 @@ pub(crate) async fn placement(ctx: &Ctx) -> Result<Placement, Error> {
 
 pub(crate) async fn submit(ctx: &Ctx, op: &Op) -> Result<(), Error> {
     submit_to(ctx, &ctx.env().program, abi::encode(op)).await
+}
+
+pub(crate) async fn land(ctx: &Ctx, op: &Op) -> Result<Vec<u8>, Error> {
+    let asked = (ctx.env().program.clone(), abi::encode(op));
+    ctx.call_raw(LAND, abi::encode(&asked)).await
 }
 
 pub(crate) async fn submit_to(ctx: &Ctx, program: &str, op: Vec<u8>) -> Result<(), Error> {

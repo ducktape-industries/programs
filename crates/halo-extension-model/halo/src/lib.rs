@@ -15,7 +15,7 @@ mod taking;
 mod usage;
 
 use abi::role::halo::{Arrived, Event, Heads};
-use contract::{Ask, Call, Delivery};
+use contract::{Ask, Call};
 use halo_queue::Assigned;
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
 
@@ -39,7 +39,7 @@ impl Program for ModelHalo {
 
 fn replying(ctx: &Ctx, row: &Call) -> Result<Option<Replying>, Error> {
     let assigned = model::ASSIGNMENTS.row_of(ctx, &ctx.env().program, &row.id)?;
-    let streamed = !matches!(row.delivery, Delivery::Whole);
+    let streamed = !row.delivery.whole();
     Ok(assigned
         .and_then(model::AttemptState::active)
         .map(|assignment| Replying::new(assignment.attempt, streamed)))
@@ -47,12 +47,12 @@ fn replying(ctx: &Ctx, row: &Call) -> Result<Option<Replying>, Error> {
 
 pub(crate) fn lost_without_attempt(row: &Call, why: String) -> contract::Op {
     let id = row.id;
-    match row.delivery {
-        Delivery::Whole => contract::Op::Answer {
+    match row.delivery.whole() {
+        true => contract::Op::Answer {
             id,
             answer: contract::Answer::Lost(why),
         },
-        _ => contract::Op::End {
+        false => contract::Op::End {
             id,
             events: 0,
             end: contract::End::Lost(why),
@@ -106,14 +106,14 @@ async fn followed(ctx: &Ctx) -> Result<(), Error> {
 
 pub(crate) type Named = (Vec<(Call, String)>, Vec<Call>);
 
-pub(crate) fn named_to(node: &[u8], mut assigned: Assigned<Call>) -> Named {
+pub(crate) fn named_to(node: &[u8], mut assigned: Assigned) -> Named {
     let lost = assigned.lost(RESTARTED).into_iter();
     let lost = lost.filter(|(row, _)| row.node == node).collect();
     let due = assigned.due.into_iter().filter(|row| row.node == node);
     (lost, due.collect())
 }
 
-async fn answered(ctx: &Ctx, assigned: Assigned<Call>) -> Result<(), Error> {
+async fn answered(ctx: &Ctx, assigned: Assigned) -> Result<(), Error> {
     let placement = hosted::placement(ctx).await?;
     let (lost, due) = named_to(&placement.node, assigned);
     let lost = lost
@@ -125,7 +125,7 @@ async fn answered(ctx: &Ctx, assigned: Assigned<Call>) -> Result<(), Error> {
 }
 
 impl Placed for ModelHalo {
-    const HEADS: Heads = Heads::Each;
+    const HEADS: Heads = Heads::None;
 }
 
 impl Awaiting for ModelHalo {
@@ -133,9 +133,10 @@ impl Awaiting for ModelHalo {
         match event {
             Event::Placed { .. } | Event::Unfinished { .. } => {
                 followed(&ctx).await?;
-                accounts::renew(&ctx).await
+                let renewed = accounts::renew(&ctx).await;
+                accounts::announced(&ctx).await?;
+                renewed
             }
-            Event::Head { .. } => accounts::renew(&ctx).await,
             Event::Seeded {
                 id: taking::FOLLOWED,
                 ..
@@ -202,7 +203,7 @@ impl Awaiting for ModelHalo {
                 let placement = hosted::placement(&ctx).await?;
                 sign_in::asked(&ctx, &placement.node, stream).await
             }
-            event => match halo_queue::placed_calls_assigned(&ctx, event)? {
+            event => match halo_queue::placed_assigned(&ctx, event)? {
                 Some(assigned) => answered(&ctx, assigned).await,
                 None => Ok(()),
             },

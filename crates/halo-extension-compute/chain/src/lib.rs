@@ -118,11 +118,6 @@ impl Awaiting for Compute {
                 wait,
                 unclaimed,
             } => {
-                if every == 0 {
-                    return Err(invalid(
-                        "a run beats every so many milliseconds, more than 0",
-                    ));
-                }
                 if segments(&keep).is_none() {
                     return Err(invalid(format!(
                         "a run keeps to an absolute files folder, like /shared/jobs/J-1-x/runs/r1, not {keep:?}"
@@ -621,7 +616,8 @@ fn state(ctx: &QueryCtx, id: u64) -> Result<Option<State>, Error> {
         return Ok(Some(State::Queued(queued)));
     }
     let stopping = STOPPING.has(ctx, &id);
-    if let Some(row) = halo_queue::row(ctx, id)? {
+    let timed = halo_queue::row(ctx, id)?.filter(|row| row.expiry != halo_queue::NO_EXPIRY);
+    if let Some(row) = timed {
         return Ok(Some(State::Assigned { row, stopping }));
     }
     let handed = halo_queue::call_of(ctx, id)?;

@@ -138,12 +138,11 @@ as = "read"
   conversation hears its end once, when the service's `text/event-stream` says `ended` (its data is the
   call's result) or `refused` (its failure). A `note` event before then is told to the
   conversation as it arrives, its data as it is (a compute machine notes each phase of
-  its run: placing inputs, running, keeping), and the stream goes on. harness puts the heartbeat it wants in the request
-  header `every` (seconds: half of egress's wait at the block time it measures, the smaller of
-  the block the stream was opened over and harness's average up to the block the call was made
-  in, so one slow block, a halt included, counts in only one of them; until harness holds a block
-  time from before the call, the request waits one more block so it has both), and every `alive` event or comment line moves egress's expiry on, so a long command
-  never expires. A stream that ends before `ended` or `refused` wakes the conversation saying it is
+  its run: placing inputs, running, keeping), and the stream goes on. The call has no deadline and
+  asks the service for no heartbeat: it ends by what the service says, as lost when its node is no
+  longer placed, or when someone ends it with harness's `LetGo { of: Stream { watch } }`, `watch`
+  being the number the call was answered with. A call answered whole has no deadline either:
+  `LetGo { of: Call { thread, call } }` ends one still running. A stream that ends before `ended` or `refused` wakes the conversation saying it is
   no result and that what it ran may still be running on the service. A streamed step has no
   `as`, and its tool no `[returns]`.
 
@@ -159,8 +158,8 @@ node's workspace placement runs it on that computer as far as the node's owner l
 reach (workspace `Reach`): by default confined to the agent's own folder under the placement's,
 which it writes, and the computer's system folders, which it reads, plus each path the owner opens
 to it, read-only or writable; or unconfined, as the halo's user. The answer names the node. Where
-several nodes would take a call, the first to claim it has it. A call no node claims, or whose node
-sends nothing for its whole wait, expires.
+several nodes would take a call, the first to claim it has it. A call waits until its node answers,
+and one no node has claimed is refused once no placed node would take it.
 
 ```toml
 [[step]]
@@ -174,8 +173,8 @@ Its labels are filled in as a body's strings are (`labels = ["$where"]`, `labels
 and each must come out a string; an absent optional input in a label fails the call, naming it.
 
 It answers as a service step does: whole (an HTTP response read the same way, images and `keep`
-included), or with `stream = true` on the last step as a service stream, paced by the call's
-`every` where a service request gets the `every` header, its events taken from `ducktape-industries/workspace` alone.
+included), or with `stream = true` on the last step as a service stream, its events taken from
+`ducktape-industries/workspace` alone.
 A screenshot answers a blob the node put, sealed to the opener key model's params name and bound to
 the program, agent and node the call came from: harness holds it for the conversation without
 reading it, beside the agent and the node the whole answer names, and the model node that answers opens it and shows
@@ -214,7 +213,7 @@ body = { toolchain = "$toolchain", command = "$command", inputs = "$inputs", kee
 Its labels are filled in as a workspace step's are, so a tool can take the label as an input
 (`labels = ["$label"]`); the run wants the filled-in label, never the reference.
 
-It always streams, paced like a workspace stream (the run beats every `every`), told to its
+It always streams, told to its
 conversation as each `note` and answered by its `ended` or `refused` event, from `ducktape-industries/compute` alone.
 
 ## `$`, the only thing harness fills in

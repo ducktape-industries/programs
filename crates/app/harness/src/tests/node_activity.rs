@@ -85,7 +85,7 @@ fn network_activity_reads_the_nodes_index_and_says_why_a_frame_was_refused() {
         };
         assert!(matches!(head.method, http::Method::Post));
         assert_eq!(head.target, "/activity");
-        assert_eq!(row.delivery, egress::Delivery::Whole);
+        assert!(row.delivery.whole());
         let asked = sent(chain, row);
         match asked.split_first() {
             Some((0, _)) => {

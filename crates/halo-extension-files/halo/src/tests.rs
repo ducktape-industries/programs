@@ -6,7 +6,7 @@ use identity::{Account, Card, Control, Key};
 use program::unauthorized;
 use program::view_sign::statement;
 
-use crate::{answer, past_a_block, reading, secret_name, signer};
+use crate::{answer, following, past_a_block, reading, secret_name, signer};
 
 const NODE: &[u8] = b"company node";
 
@@ -132,4 +132,26 @@ fn a_secret_name_is_one_the_halo_keeps_and_tells_names_apart() {
     let distinct: std::collections::BTreeSet<&String> = kept.iter().collect();
     assert_eq!(distinct.len(), names.len());
     assert_eq!(secret_name(names[0]), kept[0]);
+}
+
+#[test]
+fn the_rows_a_registration_rests_on_are_what_moves_it() {
+    let moves = |program: &str, key: Vec<u8>| {
+        let asks = following(NODE);
+        let mut theirs = asks.iter().filter(|ask| ask.program == program);
+        theirs.any(|ask| ask.prefixes.iter().any(|prefix| key.starts_with(prefix)))
+    };
+    let mine = NODE.to_vec();
+    let offered = (mine.clone(), [1; 32], 0u8, [2; 32]);
+    let package = mls_groups::DEVICE_KEY_PACKAGES.key(&offered);
+    assert!(moves(
+        identity::PROGRAM,
+        identity::tables::DEVICES.key(&mine)
+    ));
+    assert!(moves(
+        identity::PROGRAM,
+        identity::tables::OF_KEY.key(&mine)
+    ));
+    assert!(moves(files::PROGRAM, package.clone()));
+    assert!(!moves(identity::PROGRAM, package));
 }

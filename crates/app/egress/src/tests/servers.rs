@@ -135,7 +135,7 @@ fn a_policy_serves_the_keys_of_the_accounts_it_admits_at_each_election() {
     assert_eq!(
         serving(&chain, SERVICE),
         [ADA.to_vec()],
-        "Bo's account is not admitted and STRANGER's key has none"
+        "neither Bo's account nor the one STRANGER's node was given is admitted"
     );
     for _ in 0..2 {
         asked(&chain);
@@ -187,6 +187,13 @@ fn a_policy_serves_the_keys_of_the_accounts_it_admits_at_each_election() {
 fn a_policy_open_to_anyone_serves_each_key_that_has_an_account() {
     let chain = policed_chain();
     account(&chain, BO, "Bo");
+    let revoked = identity::Op::Revoke {
+        account: account(&chain, STRANGER, "Stranger"),
+    };
+    let by_the_vote = Origin::Program(MockHost::role(abi::role::VALIDATORS));
+    chain
+        .submit(by_the_vote, identity::PROGRAM, &revoked)
+        .unwrap();
     let open = ownership::Op::Create {
         name: "anyone".into(),
         write: ownership::Writers::Anyone,

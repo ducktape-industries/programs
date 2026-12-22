@@ -3118,6 +3118,11 @@
               54,
               "SetFileLimit",
               "Op__SetFileLimit"
+            ],
+            [
+              55,
+              "Unstage",
+              "Op__Unstage"
             ]
           ]
         }
@@ -4215,6 +4220,21 @@
               [
                 "step",
                 "UnreachedStep"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Unstage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
               ]
             ]
           }
@@ -8766,6 +8786,10 @@
               ],
               [
                 "IndexRepos",
+                "bool"
+              ],
+              [
+                "Unstage",
                 "bool"
               ]
             ]

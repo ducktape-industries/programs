@@ -34,11 +34,6 @@ impl Ending {
     }
 }
 
-struct Asked {
-    op: compute::Op,
-    every: u64,
-}
-
 pub(crate) async fn offered(ctx: Ctx, check: u64) -> Result<(), Error> {
     ctx.sent_by(actions_contract::PROGRAM)?;
     if OFFERED.has(&ctx, &check) {
@@ -64,11 +59,11 @@ fn scheduled_by_self(ctx: &Ctx) -> Result<(), Error> {
 
 pub(crate) async fn run(ctx: Ctx, check: u64) -> Result<(), Error> {
     scheduled_by_self(&ctx)?;
-    let Some(offered) = OFFERED.get(&ctx, &check)? else {
+    if !OFFERED.has(&ctx, &check) {
         return Err(wrong_state(format!(
             "check {check} was not offered to this runner"
         )));
-    };
+    }
     OFFERED.remove(&ctx, &check);
     let row = match check_row(&ctx, check) {
         Ok(row) => row,
@@ -80,9 +75,8 @@ pub(crate) async fn run(ctx: Ctx, check: u64) -> Result<(), Error> {
     if row.state != State::Queued {
         return Ok(());
     }
-    let block_ms = ctx.env().time.saturating_sub(offered);
     settle(&ctx).await?;
-    let asked = match asked_run(&ctx, &row, block_ms) {
+    let asked = match asked_run(&ctx, &row) {
         Ok(asked) => asked,
         Err(why) => {
             report(&ctx, check, Ending::errored(why)).await;
@@ -105,12 +99,12 @@ pub(crate) async fn run(ctx: Ctx, check: u64) -> Result<(), Error> {
     let kept = RunRow {
         check,
         run: None,
-        block_ms,
-        every: asked.every,
+        block_ms: 0,
+        every: 0,
     };
     RUNS.put(&ctx, &check, &kept);
     supersede_earlier_attempts(&ctx, &row).await;
-    let ran = ctx.call_raw(compute::PROGRAM, abi::encode(&asked.op)).await;
+    let ran = ctx.call_raw(compute::PROGRAM, abi::encode(&asked)).await;
     if let Err(refused) = ran
         && PODS.has(&ctx, &check)
     {
@@ -120,7 +114,7 @@ pub(crate) async fn run(ctx: Ctx, check: u64) -> Result<(), Error> {
     Ok(())
 }
 
-fn asked_run(ctx: &QueryCtx, check: &CheckRow, block_ms: u64) -> Result<Asked, String> {
+fn asked_run(ctx: &QueryCtx, check: &CheckRow) -> Result<compute::Op, String> {
     let needed = needed(ctx, check.id)?;
     let config = config(ctx).map_err(|refused| refused.message)?;
     let cache = line_for(&job_name(check), &config.lines, |line| {
@@ -129,17 +123,15 @@ fn asked_run(ctx: &QueryCtx, check: &CheckRow, block_ms: u64) -> Result<Asked, S
     let body = run_body(check, needed, cache);
     let body = serde_json::to_vec(&body).map_err(|error| error.to_string())?;
     let want = config.want_for(&check.job.runs_on);
-    let every = alive_every(block_ms)?;
-    let op = compute::Op::Run {
+    Ok(compute::Op::Run {
         body,
         want,
-        every: every.saturating_mul(1000),
+        every: 0,
         keep: kept_at(ctx, check),
         deliver: crate::heard_as(check.id),
         wait: None,
         unclaimed: None,
-    };
-    Ok(Asked { op, every })
+    })
 }
 
 fn config(ctx: &QueryCtx) -> Result<Config, Error> {
@@ -330,17 +322,6 @@ async fn ended(ctx: &Ctx, check: u64, ended: &Value) -> Ending {
         summary,
         log,
     }
-}
-
-pub(crate) fn alive_every(block_ms: u64) -> Result<u64, String> {
-    let wait = compute::DEFAULT_WAIT;
-    let lasts = wait.saturating_mul(block_ms);
-    if lasts < 2000 {
-        return Err(format!(
-            "a run's wait lasts {lasts} ms ({wait} blocks of {block_ms} ms), under the 2 s two whole-second beats need"
-        ));
-    }
-    Ok(lasts / 2 / 1000)
 }
 
 fn run_body(check: &CheckRow, needed: Vec<Value>, cache: Value) -> Value {

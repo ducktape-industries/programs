@@ -119,6 +119,11 @@
               2,
               "Batches",
               "Delivery__Batches"
+            ],
+            [
+              3,
+              "Named",
+              "Delivery__Named"
             ]
           ]
         }
@@ -147,6 +152,21 @@
             "named_fields": [
               [
                 "deliver",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Delivery__Named",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
                 "Vec<u8>"
               ]
             ]
@@ -274,6 +294,26 @@
               9,
               "Refused",
               "Op__Refused"
+            ],
+            [
+              10,
+              "Lost",
+              "Op__Lost"
+            ],
+            [
+              11,
+              "Hear",
+              "Op__Hear"
+            ],
+            [
+              12,
+              "RankNamed",
+              "Op__RankNamed"
+            ],
+            [
+              13,
+              "Withdraw",
+              "Op__Withdraw"
             ]
           ]
         }
@@ -345,6 +385,33 @@
       }
     ],
     [
+      "Op__Hear",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__Lost",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Migrate",
       {
         "struct": {
@@ -368,6 +435,29 @@
               [
                 "ask",
                 "Ask"
+              ],
+              [
+                "wait",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RankNamed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ask",
+                "Ask"
+              ],
+              [
+                "name",
+                "Vec<u8>"
               ],
               [
                 "wait",
@@ -440,6 +530,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__Withdraw",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "Vec<u8>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -897,6 +1002,14 @@
               [
                 "Rank",
                 "Ranked"
+              ],
+              [
+                "Lost",
+                "bool"
+              ],
+              [
+                "RankNamed",
+                "Ranked"
               ]
             ]
           }
@@ -1097,10 +1210,6 @@
                 "()"
               ],
               [
-                "stalled/",
-                "()"
-              ],
-              [
                 "ready_on/",
                 "()"
               ]
@@ -1211,6 +1320,12 @@
           },
           "length_width": 0
         }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
       }
     ],
     [

@@ -190,6 +190,7 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
         | Op::TellReviews { .. }
         | Op::IndexRepos { .. }
         | Op::Transferred { .. }
+        | Op::Unstage { .. }
         | Op::MergeStage { .. }
         | Op::Trigger { .. }
         | Op::Rerun { .. }
@@ -277,7 +278,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::SetFileLimit { .. }
         | Op::TellReviews { .. }
         | Op::IndexRepos { .. }
-        | Op::Transferred { .. } => Vec::new(),
+        | Op::Transferred { .. }
+        | Op::Unstage { .. } => Vec::new(),
     };
     Ok(needs)
 }
@@ -507,7 +509,12 @@ pub(crate) fn protect(
     Ok(())
 }
 
-pub(crate) fn stage(ctx: &ExecCtx, name: &str, pack: BlobId) -> Result<(), Error> {
+pub(crate) fn stage(
+    ctx: &ExecCtx,
+    actor: &Principal,
+    name: &str,
+    pack: BlobId,
+) -> Result<(), Error> {
     let repo = load_repo(ctx, name)?;
     let pack = held_pack(ctx, pack)?;
     let bounds = load_bounds(ctx)?;
@@ -515,7 +522,7 @@ pub(crate) fn stage(ctx: &ExecCtx, name: &str, pack: BlobId) -> Result<(), Error
     let mut objects = ObjectWriter::new(ctx, hash);
     server::admit_pack(&mut objects, &pack, hash, &limits_of(&bounds)).map_err(refusal_of)?;
     let admitted = objects.flush()?;
-    crate::collect::staged(ctx, &admitted);
+    crate::collect::staged(ctx, actor, name, &admitted);
     Ok(())
 }
 

@@ -212,20 +212,20 @@ pub enum Reach {
 pub enum Op {
     #[tool_op(description = "The node a call was made on answers it whole.", example = crate::examples::answer)]
     Answer { id: u64, answer: Answer } = 2,
-    #[tool_op(description = "The node a streamed call was made on sends its beats, delivered to harness in order.", example = crate::examples::events)]
+    #[tool_op(description = "The node a streamed call was made on sends what it says before its end, delivered to harness in order.", example = crate::examples::events)]
     Events(Vec<Event>),
     #[tool_op(description = "The node a streamed call was made on ends its stream after so many events, whole or cut short.", example = crate::examples::end)]
     End { id: u64, events: u64, end: End },
-    #[tool_op(description = "workspace's own scheduled run alone: a call unanswered for its whole wait expires, refusing harness.", example = crate::examples::expire)]
+    #[tool_op(description = "workspace's own scheduled run alone: a call whose caller named a wait and that is unanswered when it runs out expires, refusing harness.", example = crate::examples::expire)]
     Expire { id: u64 },
-    #[tool_op(description = "From the program the agent's script calls only (harness): one tool call for the agent, handed at once to the only placed node whose workspace placement's halo terms carry every label the want names and take the agent, and whose placement holds the grant the tool needs (shell for bash, stop, read, write, edit, grep and glob; screen for screenshot; input for move, click, drag, scroll, type and key). Where several nodes would take it, it is queued for the first of them to claim, so one that is off takes none. Refused at once when no placed node's slot would take it: none whose halo terms carry its labels and take the agent, on a machine that grants its tool. Unclaimed for its whole wait, it expires; on a node, it is answered whole as that node and its answer, or as a stream of beats and its end, within its wait, which each beat and each Act starts again.", example = crate::examples::route)]
+    #[tool_op(description = "From the program the agent's script calls only (harness): one tool call for the agent, handed at once to the only placed node whose workspace placement's halo terms carry every label the want names and take the agent, and whose placement holds the grant the tool needs (shell for bash, stop, read, write, edit, grep and glob; screen for screenshot; input for move, click, drag, scroll, type and key). Where several nodes would take it, it is queued for the first of them to claim, so one that is off takes none. Refused at once when no placed node's slot would take it: none whose halo terms carry its labels and take the agent, on a machine that grants its tool. On a node, it is answered whole as that node and its answer, or as a stream and its end, however long it runs: it ends early only when harness withdraws it, when its node leaves workspace, when its node's slot no longer takes it as the node comes to start it, or, while it is queued, when no slot takes it any more. wait names a number of blocks after which it ends instead, which what its node sends starts again (null: none), and call's every is no longer read.", example = crate::examples::route)]
     Route {
         want: Want,
         call: Call,
         delivery: Delivery,
         wait: Option<u64>,
     } = 8,
-    #[tool_op(description = "A placed node alone: claims a routed call still queued, when its workspace placement's halo terms carry every label the call wants and take its agent and its placement holds the grant the tool needs; the call is then that node's to answer within its wait.", example = crate::examples::claim)]
+    #[tool_op(description = "A placed node alone: claims a routed call still queued, when its workspace placement's halo terms carry every label the call wants and take its agent and its placement holds the grant the tool needs; the call is then that node's to answer.", example = crate::examples::claim)]
     Claim { id: u64 },
     #[tool_op(description = "A node's owner alone: how far an agent's shell reaches on that node. Confined, it writes only its own folder in the placement's and reads the computer's system folders and each path opened to it, read-only or writable, on the computer's network; full, it keeps that folder and those paths but runs as a compute run does, seeing no other process of the computer and reaching only its node and the TCP ports named in connect, and a node whose halo cannot confine fully refuses its calls; unconfined, it reaches what the halo's user reaches. None takes the agent back to confined with nothing opened, as an agent never set is.", example = crate::examples::reach)]
     Reach {
@@ -233,7 +233,7 @@ pub enum Op {
         agent: AccountNumber,
         reach: Option<Reach>,
     } = 10,
-    #[tool_op(description = "The program that made a call waits on it again from this run, naming it by the delivery it asked for: the call answers this op as it would have answered Route, however it ends, and a run that waited on it before is answered that it was rejoined. Refused when no open call, or more than one, is delivered so; a call delivered whole is named by no delivery.", example = crate::examples::rejoin)]
+    #[tool_op(description = "The program that made a call waits on it again from this run, naming it by the delivery it asked for: the call answers this op as it would have answered Route, however it ends, and a run that waited on it before is answered that it was rejoined. Refused when no open call, or more than one, is delivered so. A call answered whole is named only when it was asked with Named; one asked with Whole is named by nothing.", example = crate::examples::rejoin)]
     Rejoin { delivery: Delivery },
     #[tool_op(description = "From the program the agent's script calls only (harness): Route, for a call whose command may send ops as the agent while the call is open. carry is the op prefix the requester takes each such op under, the op's Carried appended.", example = crate::examples::route_carrying)]
     RouteCarrying {
@@ -243,13 +243,23 @@ pub enum Op {
         wait: Option<u64>,
         carry: Vec<u8>,
     } = 12,
-    #[tool_op(description = "The node a call routed with a carry is on, while the call is open: an op the call's command sends as the call's agent, or a query it asks as the agent, written as network_call and network_query write them (a program and its op or query in JSON), handed to the program that made the call under the call's carry with ask, the command's own token for it, so the same ask heard again is the same request; it answers what that program answers. Each one starts the call's wait again.", example = crate::examples::act)]
+    #[tool_op(description = "The node a call routed with a carry is on, while the call is open: an op the call's command sends as the call's agent, or a query it asks as the agent, written as network_call and network_query write them (a program and its op or query in JSON), handed to the program that made the call under the call's carry with ask, the command's own token for it, so the same ask heard again is the same request; it answers what that program answers. Each one starts the wait the call named, if it named one, again.", example = crate::examples::act)]
     Act {
         id: u64,
         program: String,
         request: CarriedRequest,
         ask: String,
     } = 13,
+    #[tool_op(description = "The program that made a call, streamed or answered whole, ends it, naming it by the delivery it asked for: the run that waits on it is answered queue_withdrawn, a call no node claimed is claimed by none, and the node it is on stops its command. A program that may want to end a call it is answered whole asks it with Named. Refused when no open call, or more than one, is delivered so; one asked with Whole is named by nothing.", example = crate::examples::withdraw)]
+    Withdraw { delivery: Delivery } = 14,
+    #[tool_op(description = "halo has the scheduler run it on workspace when a node stops running it or takes less of its work (workspace named it with Hear), and anyone may send it, once a node holds workspace's placement no more: up to limit of the calls it was handed or claimed end refused queue_node_lost. Answers whether more are left, which a scheduled run books itself again for in the next block; a node that still holds the placement loses nothing. Once none is, a scheduled run goes on to Unroutable.", returns = bool, example = crate::examples::lost)]
+    Lost { node: Vec<u8>, limit: u64 } = 15,
+    #[tool_op(description = "Anyone, and as Lost goes on to when halo says a node takes less of workspace's work: of up to limit queued calls after one, each that no node's slot takes any more is refused, as Route would refuse it now. Answers the call to go on after, or null once none is left; a scheduled run books itself again for the next block to go on.", returns = Option<u64>, example = crate::examples::unroutable)]
+    Unroutable { after: Option<u64>, limit: u64 } = 16,
+    #[tool_op(description = "Anyone: workspace names Lost to halo as the op it hears each node that stops running it by. workspace's placed code sends it when it loads and halo names no such op for workspace yet.", example = crate::examples::hear)]
+    Hear = 17,
+    #[tool_op(description = "A node, with its own key, says that the command of a call it was on, which was withdrawn or expired before the node answered it, is stopped or never started there: the row that asks the node to stop it goes. assigned is the block the call became the node's at.", example = crate::examples::stopped)]
+    Stopped { call: u64, assigned: u64 } = 18,
 }
 
 #[derive(

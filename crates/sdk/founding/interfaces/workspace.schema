@@ -211,6 +211,11 @@
               2,
               "Batches",
               "Delivery__Batches"
+            ],
+            [
+              3,
+              "Named",
+              "Delivery__Named"
             ]
           ]
         }
@@ -239,6 +244,21 @@
             "named_fields": [
               [
                 "deliver",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Delivery__Named",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
                 "Vec<u8>"
               ]
             ]
@@ -393,6 +413,31 @@
               13,
               "Act",
               "Op__Act"
+            ],
+            [
+              14,
+              "Withdraw",
+              "Op__Withdraw"
+            ],
+            [
+              15,
+              "Lost",
+              "Op__Lost"
+            ],
+            [
+              16,
+              "Unroutable",
+              "Op__Unroutable"
+            ],
+            [
+              17,
+              "Hear",
+              "Op__Hear"
+            ],
+            [
+              18,
+              "Stopped",
+              "Op__Stopped"
             ]
           ]
         }
@@ -510,6 +555,33 @@
       }
     ],
     [
+      "Op__Hear",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__Lost",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Reach",
       {
         "struct": {
@@ -599,6 +671,59 @@
               [
                 "carry",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Stopped",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "u64"
+              ],
+              [
+                "assigned",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Unroutable",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Withdraw",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "delivery",
+                "Delivery"
               ]
             ]
           }
@@ -1057,7 +1182,16 @@
       {
         "struct": {
           "fields": {
-            "named_fields": []
+            "named_fields": [
+              [
+                "Lost",
+                "bool"
+              ],
+              [
+                "Unroutable",
+                "Option<u64>"
+              ]
+            ]
           }
         }
       }
@@ -1162,6 +1296,10 @@
               [
                 "carries/",
                 "Vec<u8>"
+              ],
+              [
+                "stopping/",
+                "u64"
               ],
               [
                 "reaches/",

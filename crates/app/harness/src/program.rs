@@ -347,6 +347,7 @@ impl Program for Harness {
 impl Awaiting for Harness {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         let op = crate::place_names::op(&ctx, op)?;
+        crate::unbooked::book(&ctx).await?;
         match op {
             Op::IndexUsage { limit } => crate::usage::index(&ctx, limit).await,
             Op::FillUsageHours { limit } => crate::usage::hours::fill(&ctx, limit).await,
@@ -467,7 +468,11 @@ impl Awaiting for Harness {
             Op::ListModels { provider } => crate::models::list(&ctx, provider).await,
             Op::AdoptTallies { after, limit } => tallies::adopt(&ctx, after, limit).await,
             Op::HoldSealed => crate::relined::hold_sealed(&ctx).await,
-            Op::Sweep => crate::sweep::sweep(&ctx).await,
+            Op::Sweep => Err(Error::new(
+                ::program::code::UNSUPPORTED,
+                "harness refuses Sweep: a retry the scheduler refused is booked by the next op harness runs",
+            )),
+            Op::LetGo { of } => crate::let_go::let_go(&ctx, of).await,
             Op::Renew { thread } => crate::agents::renew(&ctx, thread),
             Op::RetirePromises { after, limit } => {
                 crate::promises::retire(&ctx, after, limit).await

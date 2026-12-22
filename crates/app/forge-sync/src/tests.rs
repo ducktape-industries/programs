@@ -800,6 +800,27 @@ fn a_part_forge_refuses_fails_the_sync_and_lets_the_pack_go() {
 }
 
 #[test]
+fn a_sync_that_ends_after_staging_a_part_gives_its_stages_up_a_page_at_a_time() {
+    let (host, _) = host();
+    packing(&host);
+    told_parts(&host, 3, &[FIRST, SECOND]).unwrap();
+    requested(&host, FIRST, 77);
+    carried(&host, 77, FIRST);
+    let (seq, _) = sent(&host).forge.remove(0);
+    applied(&host, FORGE, seq, Vec::new());
+    requested(&host, SECOND, 78);
+    told_unpackable(&host, 3);
+    let gives_up = |op: &forge_contract::Op| matches!(op, forge_contract::Op::Unstage { repo } if repo == LOCAL);
+    let (seq, op) = sent(&host).forge.remove(0);
+    assert!(gives_up(&op), "{op:?}");
+    applied(&host, FORGE, seq, abi::encode(&true));
+    let (seq, op) = sent(&host).forge.remove(0);
+    assert!(gives_up(&op), "more were left: {op:?}");
+    applied(&host, FORGE, seq, abi::encode(&false));
+    assert!(sent(&host).forge.is_empty());
+}
+
+#[test]
 fn a_stuck_sync_restarts_cancelling_its_fetch_and_letting_its_pack_go_and_late_words_are_ignored() {
     let (host, _) = host();
     packing(&host);

@@ -200,7 +200,7 @@ fn summary(text: &str) -> Vec<u8> {
 }
 
 #[test]
-fn upstream_summary_progress_outlives_the_original_wait_and_only_the_completed_stream_commits() {
+fn a_summary_lands_however_long_its_events_take_and_only_the_completed_stream_commits() {
     let world = world();
     let chain = &world.chain;
     let thread = compacting(&world);
@@ -213,13 +213,12 @@ fn upstream_summary_progress_outlives_the_original_wait_and_only_the_completed_s
         summary("the plan"),
     ];
     for (seq, data) in events.into_iter().enumerate() {
-        height += egress::DEFAULT_WAIT - 1;
+        height += 1_000;
         chain.at(height, 0);
         event(chain, &request, seq as u64, data);
         assert_eq!(thread_row(chain, thread).summary, before.summary);
         assert_eq!(thread_row(chain, thread).base, before.base);
     }
-    assert!(height - request.made > 2 * egress::DEFAULT_WAIT);
     world.mention("held", "carry on after the summary");
     finish(chain, &request, 3);
     let after = thread_row(chain, thread);
