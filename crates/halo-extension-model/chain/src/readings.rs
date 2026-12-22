@@ -174,6 +174,34 @@ fn placed(prior: &UsageWindow, read: &UsageWindow) -> Placed {
     }
 }
 
+fn shows_room_since_the_refusal(
+    record: &Observations,
+    since: u64,
+    item: Option<&str>,
+    windows: &[UsageWindow],
+) -> bool {
+    let begun_after = record
+        .refusal_revision
+        .is_none_or(|refused| refused <= since);
+    let refused_by_a_full_window = record.last_unclear_limit.is_none();
+    let refusing: Vec<&UsageWindow> = windows
+        .iter()
+        .filter(|window| match item {
+            Some(item) => window.name == item,
+            None => usage::account_wide(window),
+        })
+        .collect();
+    let has_room = !refusing.is_empty() && !refusing.into_iter().any(usage::spent);
+    begun_after && refused_by_a_full_window && has_room
+}
+
+fn end_refusal(ctx: &ExecCtx, key: &Key, record: &mut Observations) {
+    LIMITS.remove(ctx, key);
+    REASONS.remove(ctx, key);
+    record.refusal_revision = None;
+    record.last_unclear_limit = None;
+}
+
 fn covers_inherited(provider: &str, record: &Observations) -> bool {
     let known = |name: &str| {
         record
@@ -241,6 +269,10 @@ pub(super) fn measured(ctx: &ExecCtx, readings: Vec<Measurement>) -> Result<(), 
         advance(&mut record)?;
         if let Reading::Windows(windows) = &observed.reading {
             one_page(windows)?;
+            let item = REASONS.get(ctx, &key)?.and_then(|limit| limit.item);
+            if shows_room_since_the_refusal(&record, check.since, item.as_deref(), windows) {
+                end_refusal(ctx, &key, &mut record);
+            }
             again |= accept(
                 &mut record,
                 check.since,
@@ -287,9 +319,7 @@ pub(super) fn heard(
             record.successful_uses += 1;
             record.inherited_full_until = None;
             if record.refusal_revision.is_none_or(|rev| rev <= since) {
-                LIMITS.remove(ctx, &key);
-                REASONS.remove(ctx, &key);
-                record.refusal_revision = None;
+                end_refusal(ctx, &key, &mut record);
             }
             for period in &mut record.periods {
                 if period.revision <= since {
@@ -302,10 +332,7 @@ pub(super) fn heard(
             record.last_uncertain = Some(revision);
             check = true;
         }
-        Use::LimitUnclear => {
-            record.last_unclear_limit = Some(ctx.env().time);
-            check = true;
-        }
+        Use::LimitUnclear => check = true,
         Use::None => (),
     }
     if let Some((until, reason)) = refusal {
@@ -325,6 +352,7 @@ pub(super) fn heard(
                     Some(reason) => REASONS.put(ctx, &key, &reason),
                     None => REASONS.remove(ctx, &key),
                 }
+                record.last_unclear_limit = (!a_reading_settles_it).then_some(ctx.env().time);
             }
             record.refusal_revision = Some(revision);
         }

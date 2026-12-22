@@ -175,7 +175,7 @@ fn each_login_needs_a_reading_but_does_not_hide_other_accounts() {
 }
 
 #[test]
-fn only_a_new_measurement_replaces_a_full_window_and_never_a_refused_call() {
+fn a_new_measurement_with_room_ends_a_full_window_and_a_refusal_before_it() {
     let chain = chain();
     chain.at(2, 10);
     login(&chain);
@@ -200,8 +200,113 @@ fn only_a_new_measurement_replaces_a_full_window_and_never_a_refused_call() {
     measure(1_000_000);
     assert_eq!(status(), Availability::Limited { until: None });
     chain.at(6, 40);
+    unread(&chain);
+    assert_eq!(status(), Availability::Limited { until: None });
     measure(1);
-    assert_eq!(status(), Availability::Limited { until: Some(100) });
+    assert_eq!(status(), Availability::Available(1));
+}
+
+fn limited_by(item: &str, until: u64, outcome: Use, windows: Vec<UsageWindow>) -> Report {
+    Report::LimitedBy {
+        until: Some(until),
+        limit: Limit {
+            item: Some(item.into()),
+            said: "limited".into(),
+        },
+        evidence: Evidence {
+            outcome,
+            windows,
+            at: 10,
+        },
+    }
+}
+
+fn refused_of(calls: u64, refusal: Report) -> MockChain {
+    let chain = chain();
+    login(&chain);
+    say(&chain, OWNER_KEY, OTHER, "second");
+    let nearly_full = window("seven_day", 900_000, 100_000);
+    report(&chain, NODE, "login", vec![nearly_full]);
+    for _ in 0..calls {
+        ask(&chain, HARNESS, None);
+    }
+    chain.at(2, 10);
+    node_says(&chain, NODE, &on_attempt(&chain, 1, refusal)).unwrap();
+    assert_eq!(status_row(&chain).refusal_until, Some(100_000));
+    chain
+}
+
+#[test]
+fn an_account_whose_provider_gives_its_window_back_takes_the_next_call() {
+    let full = || window("seven_day", 1_000_000, 100_000);
+    let refusal = limited_by("seven_day", 100_000, Use::None, vec![full()]);
+    let chain = refused_of(1, refusal);
+    chain.at(3, 20);
+    unread(&chain);
+    assert_eq!(status_row(&chain).refusal_until, Some(100_000));
+    report(&chain, NODE, "login", vec![full()]);
+    assert_eq!(status_row(&chain).refusal_until, Some(100_000));
+    let given_back = window("seven_day", 0, 100_000);
+    report(&chain, NODE, "login", vec![given_back]);
+    let row = status_row(&chain);
+    assert_eq!((row.refusal_until, row.restricted_until), (None, None));
+    ask(&chain, HARNESS, None);
+    assert_eq!(pending(&chain, NODE), [(2, "login".to_owned())]);
+}
+
+#[test]
+fn a_reading_does_not_end_a_refusal_it_cannot_speak_for() {
+    let room = || window("seven_day", 10, 100_000);
+    let full = || window("seven_day", 1_000_000, 100_000);
+    let of_one_model = || window("unified/opus", 1_000_000, 100_000);
+    let both = vec![full(), of_one_model()];
+    let unread_window = limited_by("unified/opus", 100_000, Use::None, both);
+    let mixed = vec![room(), of_one_model()];
+    let unclear = limited_by("seven_day", 100_000, Use::LimitUnclear, mixed);
+    for refusal in [unread_window, unclear] {
+        let chain = refused_of(1, refusal);
+        chain.at(3, 20);
+        report(&chain, NODE, "login", vec![room()]);
+        assert_eq!(status_row(&chain).refusal_until, Some(100_000));
+    }
+}
+
+#[test]
+fn an_unclear_limit_that_does_not_stand_leaves_the_standing_refusal_to_a_reading() {
+    let full = window("seven_day", 1_000_000, 100_000);
+    let of_one_model = window("unified/opus", 1_000_000, 50_000);
+    let delivered = Report::Answer(
+        Answer::Output(answered_with(429)),
+        evidence(Use::LimitUnclear),
+    );
+    let ending_sooner = limited_by("opus", 50_000, Use::LimitUnclear, vec![of_one_model]);
+    for unclear in [delivered, ending_sooner] {
+        let refusal = limited_by("seven_day", 100_000, Use::None, vec![full.clone()]);
+        let chain = refused_of(2, refusal);
+        node_says(&chain, NODE, &on_attempt(&chain, 2, unclear)).unwrap();
+        assert_eq!(status_row(&chain).refusal_until, Some(100_000));
+        chain.at(3, 20);
+        report(&chain, NODE, "login", vec![window("seven_day", 0, 100_000)]);
+        assert_eq!(status_row(&chain).refusal_until, None);
+    }
+}
+
+#[test]
+fn a_reading_begun_before_a_refusal_does_not_end_it() {
+    let chain = chain();
+    login(&chain);
+    let begun = checked_at(&chain);
+    ask(&chain, HARNESS, None);
+    chain.at(2, 10);
+    node_says(&chain, NODE, &denied(&chain, 1, Some(100_000))).unwrap();
+    let late = Op::Measured(vec![Measurement {
+        account: begun.account,
+        since: begun.since,
+        at: 5,
+        reading: Reading::Windows(vec![window("seven_day", 10, 100_000)]),
+    }]);
+    node_says(&chain, NODE, &late).unwrap();
+    assert_eq!(status_row(&chain).refusal_until, Some(100_000));
 }
 
 #[test]

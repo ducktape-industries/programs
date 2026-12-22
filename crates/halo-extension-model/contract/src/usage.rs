@@ -68,11 +68,15 @@ pub fn account_wide(window: &UsageWindow) -> bool {
     minutes_of(&window.name).is_some() || monthly
 }
 
+pub fn spent(window: &UsageWindow) -> bool {
+    window.used >= FULL_IN_MILLIONTHS
+}
+
 pub fn full_until(windows: &[UsageWindow], now: u64) -> Option<u64> {
     windows
         .iter()
         .filter(|window| account_wide(window))
-        .filter(|window| window.used >= FULL_IN_MILLIONTHS)
+        .filter(|window| spent(window))
         .map(|window| match window.reset {
             0 => u64::MAX,
             reset => reset,
@@ -82,13 +86,13 @@ pub fn full_until(windows: &[UsageWindow], now: u64) -> Option<u64> {
 }
 
 pub fn refused_until(windows: &[UsageWindow], now: u64) -> Option<u64> {
-    let spent = windows
+    let any_spent = windows
         .iter()
-        .filter(|window| window.used >= FULL_IN_MILLIONTHS)
+        .filter(|window| spent(window))
         .map(|window| window.reset)
         .filter(|reset| *reset > now)
         .max();
-    full_until(windows, now).or(spent)
+    full_until(windows, now).or(any_spent)
 }
 
 pub fn windows_of(

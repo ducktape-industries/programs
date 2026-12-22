@@ -312,7 +312,10 @@ over until that period's reset (the account-wide one where there is one), since 
 account and not by model; a 429 that reports no spent period is delivered as the answer. Two
 readings of one period that ran side by side are ordered by the provider's own reset and share,
 and one that cannot be placed so is marked conflicting until a fresh reading replaces it. A completed use can clear a prior limit, not a newer limit
-or one reported with that success. Local metadata and a transport status alone are not use.
+or one reported with that success. So does a direct reading begun after a refusal, once it shows room
+in the window the provider refused by: the account takes calls again at once, whatever reset the
+refusal named. A refusal no full account-wide period explains, or by a period the direct reading
+does not return, stays until its reset or a completed use. Local metadata and a transport status alone are not use.
 
 A turn carries nothing about the pool's accounts. Which account answers is model's alone, and
 model hands a limited account's calls to the next ready one, so no single account's usage tells an
