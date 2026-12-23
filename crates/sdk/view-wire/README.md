@@ -69,8 +69,9 @@ or top in pixels among them (an offset says that), rests: the node is drawn stil
 Every repeat goes round on one clock of the host's, so marks that repeat alike move together
 whenever each appeared, one that appears joins the round under way, and a repeat's delay is not a
 wait before its first round but how far behind that clock it stands. `exit` and `layout` follow a node across frames by its id,
-so they play only for a node that has one: a node at the same place in the tree is the same node,
-with a name or without. A node that leaves one place in the tree and stands in
+so they play only for a node that has one, and for what the view changed: a page, a sheet or a pane
+the host moves or resizes whole takes along what stands in it, and neither plays for that. A node at
+the same place in the tree is the same node, with a name or without. A node that leaves one place in the tree and stands in
 another is followed by a name of the view's own, `shared`: the host takes the node carrying the name now
 for the one that carried it in the frame it drew last, wherever the two stand (another row of a list, a
 layer over the pane), and `layout` moves it from the box it had to the one it has. What it holds goes
