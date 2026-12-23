@@ -144,33 +144,49 @@ fn page(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         true => Nav::back_to(1, words::PAGES.to_owned(), back),
         false => Nav::back(1, back),
     };
-    design::page("pages-page", title, nav, &k.ladder, &theme)
-        .trailing(design::icon_button(
-            "pages-history",
-            design::icon("rotate-ccw-clock", k.ladder.icon),
-            words::HISTORY,
+    let place = view.shows_my_place().map(|shown| {
+        let turn = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.turn_my_place(cx));
+        let (label, glyph) = super::my_place(shown);
+        design::icon_button(
+            "pages-my-place",
+            design::icon(glyph, k.ladder.icon),
+            label,
             &k.ladder,
             &theme,
-            history,
-        ))
-        .trailing(design::icon_button(
-            "pages-discussion",
-            design::icon("messages-square", k.ladder.icon),
-            words::DISCUSSION,
-            &k.ladder,
-            &theme,
-            discussion,
-        ))
-        .children(super::find::bar(view, cx, k))
-        .child(
-            div()
-                .id("pages-scroll")
-                .flex_1()
-                .min_h_0()
-                .child(super::blocks::paper(view, cx, k)),
+            turn,
         )
-        .children(view.focus.is_some().then(|| keyboard_bar(cx, k)))
-        .into_any_element()
+    });
+    let page = design::page("pages-page", title, nav, &k.ladder, &theme);
+    let page = match place {
+        Some(place) => page.trailing(place),
+        None => page,
+    };
+    page.trailing(design::icon_button(
+        "pages-history",
+        design::icon("rotate-ccw-clock", k.ladder.icon),
+        words::HISTORY,
+        &k.ladder,
+        &theme,
+        history,
+    ))
+    .trailing(design::icon_button(
+        "pages-discussion",
+        design::icon("messages-square", k.ladder.icon),
+        words::DISCUSSION,
+        &k.ladder,
+        &theme,
+        discussion,
+    ))
+    .children(super::find::bar(view, cx, k))
+    .child(
+        div()
+            .id("pages-scroll")
+            .flex_1()
+            .min_h_0()
+            .child(super::blocks::paper(view, cx, k)),
+    )
+    .children(view.focus.row().is_some().then(|| keyboard_bar(cx, k)))
+    .into_any_element()
 }
 
 fn keyboard_bar(cx: Cx, k: &Kit) -> AnyElement {
@@ -194,7 +210,7 @@ fn keyboard_bar(cx: Cx, k: &Kit) -> AnyElement {
     };
     let turn = |kind: Kind, cx: Cx| -> Press {
         Box::new(cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
-            if let Some(row) = view.focus {
+            if let Some(row) = view.focus.row() {
                 view.turn(row, kind.clone(), cx);
             }
         }))

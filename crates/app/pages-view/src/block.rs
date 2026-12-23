@@ -9,6 +9,7 @@ pub(crate) trait Shape {
     fn indent(&self) -> u8;
     fn has_inline(&self) -> bool;
     fn is_table(&self) -> bool;
+    fn has_field(&self) -> bool;
     fn kept_widths(&self) -> &[u32];
     fn sized(&self, widths: Vec<u32>) -> Option<Kind>;
 }
@@ -45,6 +46,14 @@ impl Shape for Kind {
 
     fn is_table(&self) -> bool {
         matches!(self, Kind::Table { .. } | Kind::SizedTable { .. })
+    }
+
+    fn has_field(&self) -> bool {
+        let is_drawn_alone = matches!(
+            self,
+            Kind::Divider | Kind::Image { .. } | Kind::Embed { .. } | Kind::Row
+        );
+        !is_drawn_alone && !self.is_table()
     }
 
     fn kept_widths(&self) -> &[u32] {

@@ -12,6 +12,7 @@ delivery = { workspace = true }
 sha2 = { workspace = true }
 program = { path = "../../../sdk/program" }
 store = { path = "../../../sdk/store" }
+subscriptions-contract = { path = "../../subscriptions/contract" }
 
 [dev-dependencies]
 ed25519-dalek = { workspace = true }

@@ -18,9 +18,10 @@ use push_contract::{
 };
 use store::PageRequest;
 
-use super::hosted::{asked, keep, kept, land, node, put, query, release, secret};
+use super::hosted::{asked, keep, kept, land, node, offered, put, query, release, secret};
 use super::stream::{Due, Noted, Page, owed};
 use crate::batch::Batch;
+use crate::cards::MOVED;
 use crate::devices::{DEVICES, Device, Registration, Retired};
 use crate::{Op, Query, Reply};
 
@@ -32,16 +33,17 @@ const BODY: &str = "push-batch";
 pub(super) const FOLLOWED: u32 = 0;
 pub(super) const ENROLLED: u32 = 1;
 pub(super) const SEATED: u32 = 2;
+pub(super) const CARDED: u32 = 3;
 
-type Sent = (Retired, Wake);
+pub(super) type Sent = (Retired, Wake);
 
 /// Where the sender stands: in which program's record, through which change, through which
 /// enrollment, how many batches it built, the last of them until the relay answers it, and what the
 /// last write handed each account, until that is kept under the account.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
-struct Place {
+pub(super) struct Place {
     record: ProgramId,
-    through: u64,
+    pub(super) through: u64,
     enrolled: u64,
     batches: u64,
     unanswered: Option<Built>,
@@ -58,7 +60,7 @@ struct Built {
 
 /// Through which change of `record` an account was handed its notices, on the device of that order.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
-struct Handed {
+pub(super) struct Handed {
     record: ProgramId,
     order: u64,
     through: u64,
@@ -147,7 +149,7 @@ fn due_between(
 
 /// The sender's place in the record the network seats at the role now: a record it did not follow
 /// yet is followed from its newest change on, and is its place only once it is followed.
-async fn placed(ctx: &Ctx) -> Result<Place, Error> {
+pub(super) async fn placed(ctx: &Ctx) -> Result<Place, Error> {
     let record = source(ctx)?;
     let mut before: Option<Place> = kept(ctx, PLACE).await?;
     if let Some(place) = &mut before {
@@ -196,6 +198,12 @@ pub(super) async fn follow(ctx: &Ctx) -> Result<(), Error> {
         prefixes: vec![DEVICES.prefix().as_bytes().to_vec()],
     };
     ctx.call_raw(FOLLOW, abi::encode(&enrolled)).await?;
+    let carded = FollowAsk {
+        id: CARDED,
+        program: ctx.env().program.clone(),
+        prefixes: vec![MOVED.prefix().as_bytes().to_vec()],
+    };
+    ctx.call_raw(FOLLOW, abi::encode(&carded)).await?;
     let seated = FollowAsk {
         id: SEATED,
         program: programs_contract::PROGRAM.to_owned(),
@@ -210,7 +218,7 @@ pub(super) async fn seated(ctx: &Ctx) -> Result<(), Error> {
     placed(ctx).await.map(drop)
 }
 
-async fn sending(ctx: &Ctx) -> Result<Option<(Routed, Authority)>, Error> {
+pub(super) async fn sending(ctx: &Ctx) -> Result<Option<(Routed, Authority)>, Error> {
     let me = node(ctx).await?;
     let route = match query(ctx, Query::Routed).await? {
         Reply::Routed(route) => route.and_then(|route| route.read()),
@@ -223,21 +231,14 @@ async fn sending(ctx: &Ctx) -> Result<Option<(Routed, Authority)>, Error> {
     Ok(route.zip(grant))
 }
 
+pub(super) async fn opened(ctx: &Ctx, sealed: &[u8]) -> Result<Option<Vec<u8>>, Error> {
+    let sealed = sealed.to_vec();
+    offered(ctx, SecretAsk::Open { sealed }).await
+}
+
 async fn enrolled(ctx: &Ctx, account: u64, device: &Device) -> Result<Option<Enrolled>, Error> {
-    let ask = SecretAsk::Open {
-        sealed: device.registration.sealed.clone(),
-    };
-    let opened: Vec<u8> = match secret(ctx, ask).await {
-        Ok(bytes) => bytes,
-        Err(error)
-            if matches!(
-                error.code.as_str(),
-                program::code::INVALID_INPUT | program::code::UNAUTHORIZED
-            ) =>
-        {
-            return Ok(None);
-        }
-        Err(error) => return Err(error),
+    let Some(opened) = opened(ctx, &device.registration.sealed).await? else {
+        return Ok(None);
     };
     let holder = device.holder(&ctx.env().chain_id, account);
     Ok(Enrollment::of(
@@ -312,14 +313,17 @@ async fn wakes(
             to: enrolled.letters.key.to_vec(),
             plain: letter.written(),
         };
-        secret::<Vec<u8>>(ctx, ask).await
+        offered::<Vec<u8>>(ctx, ask).await
     });
     let mut sent = Vec::new();
     for (letter, (_, due)) in all(sealing).await.into_iter().zip(due) {
+        let Some(letter) = letter? else {
+            continue;
+        };
         let wake = Wake {
             token: enrolled.token.bytes.clone(),
             class: due.class(),
-            letter: letter?,
+            letter,
         };
         sent.push((origin.clone(), wake));
     }
@@ -332,9 +336,9 @@ fn unreceived(before: &Handed, order: u64, received: u64) -> Option<(u64, u64)> 
 
 /// What one account is sent, and the mark that it was handed it.
 #[derive(Default)]
-struct Addressed {
-    sent: Vec<Sent>,
-    mark: Option<(u64, Handed)>,
+pub(super) struct Addressed {
+    pub(super) sent: Vec<Sent>,
+    pub(super) mark: Option<(u64, Handed)>,
 }
 
 async fn addressed(
@@ -375,7 +379,7 @@ async fn addressed(
 
 /// The place moved past `through`, with what `addressed` holds as its unanswered batch and its
 /// marks, in one write.
-async fn build(
+pub(super) async fn build(
     ctx: &Ctx,
     route: &Routed,
     grant: &Authority,
@@ -418,7 +422,7 @@ async fn build(
 }
 
 /// The unanswered batch handed over, unless the route it was built for is gone: then no one takes it.
-async fn hand(
+pub(super) async fn hand(
     ctx: &Ctx,
     route: &Routed,
     grant: &Authority,
@@ -464,7 +468,7 @@ pub(super) async fn send(ctx: &Ctx) -> Result<(), Error> {
     Ok(())
 }
 
-type Row = (Vec<u8>, Option<Vec<u8>>);
+pub(super) type Row = (Vec<u8>, Option<Vec<u8>>);
 
 fn order_of((_, row): &Row) -> Option<u64> {
     let registration: Registration = abi::decode(row.as_deref()?).ok()?;

@@ -27,6 +27,11 @@
               2,
               "Web",
               "Address__Web"
+            ],
+            [
+              3,
+              "AppleCard",
+              "Address__AppleCard"
             ]
           ]
         }
@@ -71,6 +76,25 @@
       }
     ],
     [
+      "Address__AppleCard",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "token",
+                "String"
+              ],
+              [
+                "sandbox",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Address__Web",
       {
         "struct": {
@@ -86,6 +110,61 @@
               ],
               [
                 "auth",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Announcement",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "addresses",
+                "Vec<String>"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "by",
+                "Option<u64>"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "settles",
+                "bool"
+              ],
+              [
+                "asks",
+                "bool"
+              ],
+              [
+                "closed",
+                "bool"
+              ],
+              [
+                "related",
+                "Vec<String>"
+              ],
+              [
+                "event",
                 "Vec<u8>"
               ]
             ]
@@ -157,6 +236,41 @@
       }
     ],
     [
+      "Card",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "address",
+                "String"
+              ],
+              [
+                "asks",
+                "ProgressAsk"
+              ],
+              [
+                "registration",
+                "Registration"
+              ],
+              [
+                "stands",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Device",
       {
         "struct": {
@@ -222,6 +336,41 @@
       }
     ],
     [
+      "EnrolledCard",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "holder",
+                "Holder"
+              ],
+              [
+                "address",
+                "String"
+              ],
+              [
+                "sender",
+                "[u8; 32]"
+              ],
+              [
+                "words",
+                "Reads<Open<Progress>>"
+              ],
+              [
+                "token",
+                "Sealed<Open<Token>>"
+              ],
+              [
+                "room",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Enrollment",
       {
         "enum": {
@@ -231,8 +380,25 @@
               0,
               "Device",
               "Enrollment__Device"
+            ],
+            [
+              1,
+              "Card",
+              "Enrollment__Card"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Enrollment__Card",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "EnrolledCard"
+            ]
+          }
         }
       }
     ],
@@ -373,8 +539,40 @@
               6,
               "Enroll",
               "Op__Enroll"
+            ],
+            [
+              7,
+              "RaiseCard",
+              "Op__RaiseCard"
+            ],
+            [
+              8,
+              "LowerCard",
+              "Op__LowerCard"
+            ],
+            [
+              9,
+              "Announced",
+              "Op__Announced"
+            ],
+            [
+              10,
+              "DropCards",
+              "Op__DropCards"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__Announced",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Announcement"
+            ]
+          }
         }
       }
     ],
@@ -394,11 +592,68 @@
       }
     ],
     [
+      "Op__DropCards",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "cards",
+                "Vec<Retired>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Enroll",
       {
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "sender",
+                "[u8; 32]"
+              ],
+              [
+                "sealed",
+                "Sealed<Open<Enrollment>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__LowerCard",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RaiseCard",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "asks",
+                "ProgressAsk"
+              ],
               [
                 "sender",
                 "[u8; 32]"
@@ -493,6 +748,19 @@
       }
     ],
     [
+      "Open<Card>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Enrollment>",
       {
         "sequence": {
@@ -507,6 +775,19 @@
     ],
     [
       "Open<Letter>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Progress>",
       {
         "sequence": {
           "elements": "u8",
@@ -612,6 +893,26 @@
               1,
               "Some",
               "Open<Routed>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Over>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Over"
             ]
           ]
         }
@@ -758,6 +1059,26 @@
       }
     ],
     [
+      "Option<[u8; 3]>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "[u8; 3]"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<u64>",
       {
         "enum": {
@@ -774,6 +1095,29 @@
               "u64"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Over",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "word",
+                "String"
+              ],
+              [
+                "tone",
+                "Tone"
+              ],
+              [
+                "stays",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -809,6 +1153,29 @@
               [
                 "items",
                 "Vec<Device>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<Card>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Card>>"
               ],
               [
                 "next",
@@ -874,6 +1241,64 @@
       }
     ],
     [
+      "Progress",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "who",
+                "Option<u64>"
+              ],
+              [
+                "line",
+                "String"
+              ],
+              [
+                "stages",
+                "Vec<StageMark>"
+              ],
+              [
+                "at",
+                "u32"
+              ],
+              [
+                "running",
+                "Option<u64>"
+              ],
+              [
+                "over",
+                "Option<Over>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ProgressAsk",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "query",
+                "u8"
+              ],
+              [
+                "reply",
+                "u8"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query",
       {
         "enum": {
@@ -913,8 +1338,60 @@
               6,
               "Registered",
               "Query__Registered"
+            ],
+            [
+              7,
+              "Cards",
+              "Query__Cards"
+            ],
+            [
+              8,
+              "CardsAt",
+              "Query__CardsAt"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Cards",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__CardsAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1015,6 +1492,25 @@
       }
     ],
     [
+      "Raised",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "asks",
+                "ProgressAsk"
+              ],
+              [
+                "registration",
+                "Registration"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reads<Open<Letter>>",
       {
         "struct": {
@@ -1027,6 +1523,25 @@
               [
                 "reads",
                 "[Open<Letter>; 0]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reads<Open<Progress>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "[u8; 32]"
+              ],
+              [
+                "reads",
+                "[Open<Progress>; 0]"
               ]
             ]
           }
@@ -1137,6 +1652,11 @@
               5,
               "Registered",
               "Reply__Registered"
+            ],
+            [
+              6,
+              "Cards",
+              "Reply__Cards"
             ]
           ]
         }
@@ -1149,6 +1669,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Authority>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Cards",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<Card>>"
             ]
           }
         }
@@ -1414,6 +1946,29 @@
       }
     ],
     [
+      "StageMark",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "icon",
+                "Option<String>"
+              ],
+              [
+                "color",
+                "Option<[u8; 3]>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/push>>",
       {
         "struct": {
@@ -1486,6 +2041,18 @@
               [
                 "routed",
                 "Routed"
+              ],
+              [
+                "cards/",
+                "Raised"
+              ],
+              [
+                "cards-at/",
+                "()"
+              ],
+              [
+                "moved/",
+                "u64"
               ]
             ]
           }
@@ -1535,6 +2102,68 @@
       }
     ],
     [
+      "Tone",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Quiet",
+              "Tone__Quiet"
+            ],
+            [
+              1,
+              "Good",
+              "Tone__Good"
+            ],
+            [
+              2,
+              "Warning",
+              "Tone__Warning"
+            ],
+            [
+              3,
+              "Danger",
+              "Tone__Danger"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Tone__Danger",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Tone__Good",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Tone__Quiet",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Tone__Warning",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Update",
       {
         "struct": {
@@ -1567,10 +2196,49 @@
       }
     ],
     [
+      "Vec<Open<Card>>",
+      {
+        "sequence": {
+          "elements": "Open<Card>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Retired>",
       {
         "sequence": {
           "elements": "Retired",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<StageMark>",
+      {
+        "sequence": {
+          "elements": "StageMark",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -1682,6 +2350,19 @@
       }
     ],
     [
+      "[Open<Progress>; 0]",
+      {
+        "sequence": {
+          "elements": "Open<Progress>",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
       "[Open<Token>; 0]",
       {
         "sequence": {
@@ -1721,9 +2402,28 @@
       }
     ],
     [
+      "[u8; 3]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 3,
+            "start": 3
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
       "bool",
       {
         "primitive": 1
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
       }
     ],
     [

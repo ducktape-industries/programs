@@ -3,14 +3,15 @@
 //! which hands them on to the one the notice concerns.
 use std::collections::BTreeMap;
 
-use abi::open::Open;
+use abi::open::{Later, Open};
 use borsh::schema::{Declaration, Definition, Fields, add_definition};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use program::{Cause, Error, Origin, ProgramId, QueryCtx, unauthorized};
+use program::{BlobId, Cause, Error, Origin, ProgramId, QueryCtx, unauthorized};
 
-use crate::{Actor, Change, Kind, Notice, Object, Reason, Source};
+use crate::{AccountNumber, Actor, Change, Kind, Notice, Object, Reason, Source};
 
-/// The tag of the query that takes one `Reported`, and of the reply that answers `Option<Words>`.
+/// The tag of the query that takes one `Reported`, and of the reply that answers `Option<Words>`, or
+/// `Option<Open<Drawn>>` where the program reports with `ReportDrawn`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct WordsAsk {
     pub query: u8,
@@ -42,6 +43,31 @@ pub struct NoticeWords {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct NoticePicture {
+    pub content_type: String,
+    pub size: u64,
+    pub chunks: Vec<BlobId>,
+}
+
+/// What a notice of something someone said is made of, for a reader that draws it: whose face, the
+/// text alone, the picture, and what a typed answer is sent as.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct NoticeSaid {
+    pub by: Option<AccountNumber>,
+    pub room: Option<String>,
+    pub text: String,
+    pub picture: Option<NoticePicture>,
+    pub answer: Option<Vec<u8>>,
+}
+
+/// A notice's words and what it is made of, as the program that reported it gives both at once.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct NoticeDrawn {
+    pub words: Open<NoticeWords>,
+    pub said: Option<Open<NoticeSaid>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Worded {
     pub notice: Notice,
     pub stands: bool,
@@ -59,6 +85,7 @@ pub struct Told {
     pub stands: bool,
     pub ends: Option<u64>,
     pub words: Option<Open<NoticeWords>>,
+    pub said: Later<Option<(ProgramId, Open<NoticeSaid>)>>,
 }
 
 impl From<Worded> for Told {
@@ -68,6 +95,7 @@ impl From<Worded> for Told {
             stands: worded.stands,
             ends: worded.ends,
             words: worded.words.map(Open::from),
+            said: Later(None),
         }
     }
 }

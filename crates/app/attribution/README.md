@@ -98,6 +98,17 @@ notice it ends (`ends/<seq>`), so a reader that showed a notice by its number kn
 down. The words are answered to the role alone (`for_the_seat`), which answers whoever may read the
 notice, so a program's Set changes the words of every notice it ever reported, on every reader.
 
+A program whose notices tell what someone said reports with `ReportDrawn` in place of `ReportWorded`,
+and its reply answers `Option<Open<Drawn>>`: the words, and beside them what the notice is made of
+(`Said`), for a reader that draws it rather than prints it. That is who said it, the room it was said
+in, left out where it was said to the recipient alone, the text by itself, its picture as the blobs
+that hold it in order, and `answer`: an op of that program, whole but for its last field, a text.
+`Told` hands `Said` on as it came, with the program that gave it by the name it runs under now. A
+reader that takes an answer on the notice puts the borsh of what the person typed after those bytes
+and sends the op to that program as the person, so it needs to know no program's ops and can send a
+program nothing but words typed to it. A program that gives words alone leaves it null, and the words
+are complete without it.
+
 An app on a phone reads `Told` for as long as it is installed, so the answer, the notice and the words
 each stand in an `Open`: a field added last to any of them, or a kind of notice an app does not know,
 leaves it the rest. `Worded` is the same answer without them, kept for readers built before `Told`.
@@ -114,19 +125,37 @@ changes a call, answering whether the walk is done: an addition another than its
 made joins as `quiet` and stands among `LiveNotices` while its relation stands, and every
 withdrawal joins as `quiet`.
 
+## At a glance
+
+A device shows some of a network where none of its views is open, such as a phone's home screen.
+What it shows there are panels, and each is made by the program whose facts they are, when it is
+read. A program that has some registers them with `RegisterPanels { ask }`: the tag of its query that
+takes one `PanelsFor` (the account, and how many rows of each panel the reader draws) and the tag of
+its reply that answers `Vec<Open<Panel>>` (`PanelsAsk::of`). The same registration changes nothing, so
+a program sends it along with its ordinary work and one just added or updated needs no op by hand.
+`Panels { of }` then asks each registered program and answers every panel with the program it is of; a
+program that does not answer is left out, so none keeps the others off the screen.
+
+A panel is a name its program keeps for it, a title, how it is laid out (`Wide`, a line a row with the
+one it is about beside it, or `Square`, a short list under its count), how many there are in all, and
+its rows: whom it is about, the text, a mark (`Rests`, `Works`, `Waits`, `Due` or `Done`) and what it
+opens. A program answers them to the role alone (`for_the_seat`), which answers the account they are
+for. A panel, each row and the marks may grow, and an older reader keeps what it knows of them. task
+gives two: the work the account asked agents for, and what waits on the account itself.
+
 ## Who may call and who is answered
 
-- `Report`, `ReportWorded`, `ReportBatch`: a program, about its own objects.
+- `Report`, `ReportWorded`, `ReportDrawn`, `ReportBatch`: a program, about its own objects.
   An op a key signs is refused.
-- `Register`: a program, for itself.
+- `Register`, `RegisterPanels`: a program, for itself.
 - `Received` (the op) and `Read`: an account, for itself.
 - `Migrate`, `Index`, `IndexNotices`: anyone; each changes nothing once its work is done.
 - What one account was told is that account's alone, on every query that can say it. Its reader is
   a key identity says acts as the recipient or reads as it, the program whose own account the
   recipient is, a program asking for an account whose script calls it (`Query::Runs`, how harness
   asks for an agent), or the chain (`Reading`, `crates/system/identity/contract/src/lib.rs`):
-  - by recipient, `Notices`, `LiveNotices`, `Standing`, `Received`, `Reads`, `ChangesTo`, `LiveTo`
-    and `ChangesToAfter` refuse anyone else;
+  - by recipient, `Notices`, `LiveNotices`, `Standing`, `Received`, `Reads`, `ChangesTo`, `LiveTo`,
+    `ChangesToAfter` and `Panels` refuse anyone else;
   - `Notice`, `Told`, `Worded` and `Change` answer the recipient and the program whose object it is about,
     and refuse anyone else;
   - `Changes` and `ChangesOf` leave out every row the reader may not read;

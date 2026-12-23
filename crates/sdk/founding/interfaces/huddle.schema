@@ -8,6 +8,17 @@
       }
     ],
     [
+      "(Vec<String>, Option<Open<Progress>>)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<String>",
+            "Option<Open<Progress>>"
+          ]
+        }
+      }
+    ],
+    [
       "(Vec<String>, Option<String>)",
       {
         "tuple": {
@@ -359,6 +370,25 @@
     ],
     [
       "LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "paths",
+                "Vec<Vec<String>>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinkProgress",
       {
         "struct": {
           "fields": {
@@ -1392,6 +1422,19 @@
       }
     ],
     [
+      "Open<Progress>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Option<Access>",
       {
         "enum": {
@@ -1506,6 +1549,46 @@
               1,
               "Some",
               "NoticeWords"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Progress>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Progress>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Over>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Over"
             ]
           ]
         }
@@ -1632,6 +1715,26 @@
       }
     ],
     [
+      "Option<[u8; 3]>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "[u8; 3]"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<u64>",
       {
         "enum": {
@@ -1652,6 +1755,29 @@
       }
     ],
     [
+      "Over",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "word",
+                "String"
+              ],
+              [
+                "tone",
+                "Tone"
+              ],
+              [
+                "stays",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRequest",
       {
         "struct": {
@@ -1664,6 +1790,29 @@
               [
                 "limit",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<(Vec<String>, Option<Open<Progress>>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(Vec<String>, Option<Open<Progress>>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -1812,6 +1961,45 @@
       }
     ],
     [
+      "Progress",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "who",
+                "Option<u64>"
+              ],
+              [
+                "line",
+                "String"
+              ],
+              [
+                "stages",
+                "Vec<StageMark>"
+              ],
+              [
+                "at",
+                "u32"
+              ],
+              [
+                "running",
+                "Option<u64>"
+              ],
+              [
+                "over",
+                "Option<Over>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PublicRoom",
       {
         "struct": {
@@ -1918,6 +2106,11 @@
               14,
               "Words",
               "Query__Words"
+            ],
+            [
+              15,
+              "LinkProgress",
+              "Query__LinkProgress"
             ]
           ]
         }
@@ -2073,6 +2266,18 @@
           "fields": {
             "unnamed_fields": [
               "LinkPreviews"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkProgress",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinkProgress"
             ]
           }
         }
@@ -2263,6 +2468,11 @@
               12,
               "Words",
               "Reply__Words"
+            ],
+            [
+              13,
+              "LinkProgress",
+              "Reply__LinkProgress"
             ]
           ]
         }
@@ -2365,6 +2575,18 @@
       }
     ],
     [
+      "Reply__LinkProgress",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(Vec<String>, Option<Open<Progress>>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__LiveChannels",
       {
         "struct": {
@@ -2433,6 +2655,29 @@
               [
                 "Migrate",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "StageMark",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "icon",
+                "Option<String>"
+              ],
+              [
+                "color",
+                "Option<[u8; 3]>"
               ]
             ]
           }
@@ -2593,6 +2838,81 @@
       }
     ],
     [
+      "Tone",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Quiet",
+              "Tone__Quiet"
+            ],
+            [
+              1,
+              "Good",
+              "Tone__Good"
+            ],
+            [
+              2,
+              "Warning",
+              "Tone__Warning"
+            ],
+            [
+              3,
+              "Danger",
+              "Tone__Danger"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Tone__Danger",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Tone__Good",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Tone__Quiet",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Tone__Warning",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Vec<(Vec<String>, Option<Open<Progress>>)>",
+      {
+        "sequence": {
+          "elements": "(Vec<String>, Option<Open<Progress>>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(Vec<String>, Option<String>)>",
       {
         "sequence": {
@@ -2684,6 +3004,19 @@
       }
     ],
     [
+      "Vec<StageMark>",
+      {
+        "sequence": {
+          "elements": "StageMark",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<String>",
       {
         "sequence": {
@@ -2749,9 +3082,28 @@
       }
     ],
     [
+      "[u8; 3]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 3,
+            "start": 3
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
       "bool",
       {
         "primitive": 1
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
       }
     ],
     [

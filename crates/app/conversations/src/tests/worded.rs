@@ -1,10 +1,10 @@
 //! Each reason's words, and how a message's author and first line take their place.
 use crate::attributed::{CHANNEL, DIRECT, HERE, THREAD, WATCH};
-use crate::worded::{Said, body};
+use crate::worded::{Told, body};
 use notifications_contract::Reason;
 
-fn said(by: Option<&str>, text: &str) -> Said {
-    Said {
+fn said(by: Option<&str>, text: &str) -> Told {
+    Told {
         by: by.map(str::to_owned),
         text: text.into(),
     }

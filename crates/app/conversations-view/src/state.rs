@@ -60,6 +60,8 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) ownerships: Reread<BTreeMap<u64, identity_contract::Ownership>>,
     #[serde(skip)]
+    pub(crate) statuses: crate::statuses::Statuses,
+    #[serde(skip)]
     pub(crate) faces: Faces,
     pub(crate) room: Option<Room>,
     #[serde(skip)]
@@ -521,7 +523,7 @@ impl Layout {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Pane {
     Timeline,
     Thread(u64),
@@ -638,6 +640,29 @@ pub(crate) enum Pointed {
     Clicked,
 }
 
+/// A thread as a message opens it: its root, and the reply it lands on (0: one with no number yet).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InThread {
+    pub(crate) root: u64,
+    pub(crate) reply: Option<u64>,
+}
+
+impl InThread {
+    pub(crate) fn under(root: u64) -> Self {
+        Self { root, reply: None }
+    }
+
+    pub(crate) fn of(seq: u64, thread: Option<u64>) -> Self {
+        match thread {
+            Some(root) => Self {
+                root,
+                reply: Some(seq),
+            },
+            None => Self::under(seq),
+        }
+    }
+}
+
 /// A control on a message card: what pressing it does.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Control {
@@ -652,8 +677,8 @@ pub enum Control {
         add: bool,
     },
     AddReaction,
-    Replies,
-    Thread,
+    Replies(InThread),
+    Thread(InThread),
     ThumbsUp,
     React,
     More,

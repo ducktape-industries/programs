@@ -11,7 +11,7 @@ use crate::sight::{Opens, Sight};
 use crate::stamped::Stamped;
 use crate::state::ThreadScroll;
 use crate::words;
-use crate::{Anchor, Conversation, Drawn, KeptThread, LeftRoom, Pane, Room, Thread};
+use crate::{Anchor, Conversation, Drawn, InThread, KeptThread, LeftRoom, Pane, Room, Thread};
 
 // The rows of the shortest height one pane shows: the body the host lays the view out in, which
 // no pane outgrows. Every read of rows is one; a list short of its pane reads the page before
@@ -149,7 +149,7 @@ impl Conversation {
         cx.notify();
         let open = pane.root().and_then(|root| room.threads.get(&root));
         match open.map(|thread| (thread.root, thread.target)) {
-            Some((root, target)) => self.load_thread(root, false, target, cx),
+            Some((root, target)) => self.load_thread(root, target, cx),
             None => {
                 let target = (room.threads.values())
                     .map(|thread| thread.target)
@@ -297,10 +297,12 @@ impl Conversation {
         land: u64,
         cx: &mut Context<Self>,
     ) {
+        let names_a_reply = land != root;
+        let target = if names_a_reply { land } else { 0 };
         let draws_the_thread_alone = self.framed && !self.inline;
         if !draws_the_thread_alone {
             self.open_routed(id, land, cx);
-            self.read_thread(root, false, 0, cx);
+            self.read_thread(root, false, target, cx);
             return;
         }
         let stands_here = self.room.as_ref().is_some_and(|room| room.id == id);
@@ -308,8 +310,6 @@ impl Conversation {
             self.enter(id, Landing::ThreadAlone, cx);
         }
         self.close_threads_but(root);
-        let names_a_reply = land != root;
-        let target = if names_a_reply { land } else { 0 };
         self.read_thread(root, false, target, cx);
     }
 
@@ -320,9 +320,11 @@ impl Conversation {
         thread: Option<u64>,
         cx: &mut Context<Self>,
     ) {
-        let told_here = (self.route_landing.as_ref())
-            .is_some_and(|landing| landing.told && landing.place == place);
-        let drops_the_told_landing = told_here && seq == 0 && thread.is_none();
+        let names_a_message = seq > 0 && thread != Some(seq);
+        let told_here = (self.route_landing.as_ref()).is_some_and(|landing| {
+            landing.told && landing.place == place && landing.thread == thread
+        });
+        let drops_the_told_landing = told_here && !names_a_message;
         if drops_the_told_landing {
             self.route_landing = None;
             return;
@@ -336,18 +338,17 @@ impl Conversation {
         self.routed_thread = thread;
         self.route_landing = None;
         match thread {
-            Some(root) => self.open_routed_thread(place, root, seq, cx),
-            None => {
-                self.open_routed(place.clone(), seq, cx);
-                if seq > 0 {
-                    self.route_landing = Some(RouteLanding {
-                        place,
-                        seq,
-                        told: false,
-                    });
-                    self.tell_landing(cx);
-                }
-            }
+            Some(root) => self.open_routed_thread(place.clone(), root, seq, cx),
+            None => self.open_routed(place.clone(), seq, cx),
+        }
+        if names_a_message {
+            self.route_landing = Some(RouteLanding {
+                place,
+                thread,
+                seq,
+                told: false,
+            });
+            self.tell_landing(cx);
         }
         cx.notify();
     }
@@ -358,7 +359,7 @@ impl Conversation {
         let Some(landing) = untold.filter(|_| hears) else {
             return;
         };
-        let at = crate::place::address(&landing.place);
+        let at = crate::place::in_thread(&landing.place, landing.thread);
         let landed = conversations_contract::frame::Landed {
             at,
             seq: landing.seq,
@@ -454,17 +455,17 @@ impl Conversation {
                 match reply {
                     Some((root, false)) => {
                         chat.open_at(id, root, cx);
-                        chat.load_thread(root, false, land, cx);
+                        chat.load_thread(root, land, cx);
                         room_of(chat).focused = Some((Pane::Thread(root), land));
                         return;
                     }
-                    Some((root, true)) => chat.load_thread(root, false, land, cx),
+                    Some((root, true)) => chat.load_thread(root, land, cx),
                     None => {
                         let its_own_thread = (result.as_ref().ok())
                             .filter(|_| routed)
                             .and_then(|rows| root_with_replies(rows, land));
                         if let Some(root) = its_own_thread {
-                            chat.open_thread(root, cx);
+                            chat.load_thread(root, 0, cx);
                         }
                     }
                 }
@@ -890,40 +891,70 @@ impl Conversation {
         cx.notify();
     }
 
-    /// The thread under `root`, read and shown; the keys stay where they
-    /// are.
-    pub(crate) fn open_thread(&mut self, root: u64, cx: &mut Context<Self>) {
-        self.load_thread(root, false, 0, cx);
+    pub(crate) fn open_thread(&mut self, at: InThread, cx: &mut Context<Self>) {
+        self.open_from_a_message(at, false, cx);
     }
 
-    /// The thread under `root`, its reply field taking the keys once it
-    /// can be typed in.
-    pub(crate) fn reply_in_thread(&mut self, root: u64, cx: &mut Context<Self>) {
-        self.load_thread(root, true, 0, cx);
+    pub(crate) fn reply_in_thread(&mut self, at: InThread, cx: &mut Context<Self>) {
+        self.open_from_a_message(at, true, cx);
     }
 
-    pub(crate) fn toggle_thread(&mut self, root: u64, cx: &mut Context<Self>) {
+    pub(crate) fn toggle_thread(&mut self, at: InThread, cx: &mut Context<Self>) {
         if let Some(room) = &mut self.room {
-            room.counted.remove(&root);
+            room.counted.remove(&at.root);
         }
-        match self.thread(root).is_some() {
-            true => self.close_thread(root),
-            false => self.open_thread(root, cx),
+        let hides = at.reply.is_none() && self.thread(at.root).is_some();
+        match hides {
+            true => self.close_thread(at.root),
+            false => self.open_thread(at, cx),
         }
         cx.notify();
     }
 
-    // `target`: the reply a link opened the thread on, 0 for none
-    fn load_thread(&mut self, root: u64, reply: bool, target: u64, cx: &mut Context<Self>) {
+    fn open_from_a_message(
+        &mut self,
+        InThread { root, reply }: InThread,
+        takes_the_keys: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let target = reply.unwrap_or_default();
+        self.unless_opened_beside(root, target, cx, move |chat, cx| {
+            if reply.is_some() {
+                chat.open_at(chat.room_id(), root, cx);
+            }
+            if target > 0 {
+                room_of(chat).focused = Some((Pane::Thread(root), target));
+            }
+            chat.read_thread(root, takes_the_keys, target, cx);
+        });
+    }
+
+    fn load_thread(&mut self, root: u64, target: u64, cx: &mut Context<Self>) {
+        self.unless_opened_beside(root, target, cx, move |chat, cx| {
+            chat.read_thread(root, false, target, cx);
+        });
+    }
+
+    fn unless_opened_beside(
+        &mut self,
+        root: u64,
+        target: u64,
+        cx: &mut Context<Self>,
+        opens: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
+    ) {
         self.menu = None;
         self.copy = None;
         let asks = self.reads.hears && self.alone() != Some(root);
         let Some(room) = self.room.as_ref().filter(|_| asks) else {
-            return self.read_thread(root, reply, target, cx);
+            return opens(self, cx);
         };
-        let at = crate::place::address(&room.id);
-        let Ok(body) = borsh::to_vec(&conversations_contract::frame::ThreadOpen { at, root })
-        else {
+        let id = room.id.clone();
+        let open = conversations_contract::frame::ThreadOpen {
+            at: crate::place::address(&id),
+            root,
+            seq: (target > 0).then_some(target),
+        };
+        let Ok(body) = borsh::to_vec(&open) else {
             return;
         };
         let kind = conversations_contract::frame::THREAD_OPEN.to_owned();
@@ -940,8 +971,9 @@ impl Conversation {
                 .is_some_and(|opened| {
                     opened == conversations_contract::frame::ThreadOpened::Opened
                 });
-            if !opened {
-                chat.read_thread(root, reply, target, cx);
+            let opens_below = !opened && chat.room_id() == id;
+            if opens_below {
+                opens(chat, cx);
                 cx.notify();
             }
         })
@@ -1190,7 +1222,7 @@ impl Conversation {
             None => (Pane::Timeline, land),
         });
         if let Some((root, target)) = thread {
-            self.load_thread(root, false, target, cx);
+            self.load_thread(root, target, cx);
         }
         self.reveal_burst(Pane::Timeline, row);
         self.drawn(Pane::Timeline).borrow_mut().aim = Some(crate::Aim::Row(key));
@@ -1908,6 +1940,7 @@ impl Landing {
 /// A landing a route named, and whether this view told its embedder it took it.
 pub(crate) struct RouteLanding {
     place: String,
+    thread: Option<u64>,
     seq: u64,
     told: bool,
 }

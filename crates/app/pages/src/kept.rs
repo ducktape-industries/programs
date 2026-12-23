@@ -36,7 +36,8 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::BlockRuns { page, .. }
         | Query::Authors { page, .. }
         | Query::Cursor { page, .. }
-        | Query::EditingOf { page, .. } => *page,
+        | Query::EditingOf { page, .. }
+        | Query::Presence { page, .. } => *page,
         Query::Placed { .. }
         | Query::Behind { .. }
         | Query::Search { .. }
@@ -48,6 +49,7 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::Hearing { .. }
         | Query::PlaceOf { .. }
         | Query::Link { .. }
+        | Query::LinkPlace { .. }
         | Query::Held { .. }
         | Query::Words { .. }
         | Query::Holds { .. }
@@ -87,7 +89,8 @@ pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
         | Op::Freeze { page, .. }
         | Op::Seen { page, .. }
         | Op::RemovePage { page }
-        | Op::WriteMarkdown { page, .. } => vec![*page],
+        | Op::WriteMarkdown { page, .. }
+        | Op::PrepareLive { page } => vec![*page],
         Op::CreatePage { parent, .. } => parent.iter().copied().collect(),
         Op::IndexHistory { .. }
         | Op::Discuss
@@ -96,7 +99,8 @@ pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
         | Op::RegisterExisting { .. }
         | Op::Kept { .. }
         | Op::IndexWriters { .. }
-        | Op::RetellKept { .. } => return Ok(()),
+        | Op::RetellKept { .. }
+        | Op::ShowPlace { .. } => return Ok(()),
     };
     for page in pages {
         KEEPERS.changes(ctx, page)?;
@@ -118,6 +122,7 @@ pub(crate) fn keep(ctx: &ExecCtx) {
 pub(crate) fn kept(ctx: &ExecCtx, rest: &str) -> Result<(), Error> {
     if let Some(page) = KEEPERS.told(ctx, rest)? {
         crate::discussed::retell(ctx, page);
+        crate::people::refresh(ctx, page)?;
     }
     Ok(())
 }

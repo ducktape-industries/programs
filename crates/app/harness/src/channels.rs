@@ -79,20 +79,20 @@ pub(crate) fn standing_at(
 }
 
 fn worked_at(ctx: &QueryCtx, link: &str) -> Result<Option<String>, Error> {
-    let asked = ::conversations_contract::Query::Linked {
+    let asked = ::conversations_contract::Query::LinkedAt {
         link: link.to_owned(),
     };
     let named = match crate::place_names::ask(ctx, &asked)? {
-        ::conversations_contract::Reply::Linked(named) => named,
+        ::conversations_contract::Reply::LinkedAt(named) => named,
         other => {
             let program = ::conversations_contract::PROGRAM;
-            return Err(::program::unexpected_reply(program, "Linked", &other));
+            return Err(::program::unexpected_reply(program, "LinkedAt", &other));
         }
     };
-    let Some((resource, None)) = named else {
+    let Some((at, None)) = named else {
         return Ok(None);
     };
-    let room = crate::rooms::of(&::conversations_contract::Address::of(resource));
+    let room = crate::rooms::of(&at);
     let is_a_chat_room = !room.starts_with('/');
     Ok((!is_a_chat_room).then_some(room))
 }

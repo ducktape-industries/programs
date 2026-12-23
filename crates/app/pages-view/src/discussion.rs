@@ -3,11 +3,14 @@
 //! page's in the side panel; each block's count from `Parts`; `@name` marks.
 use std::collections::BTreeMap;
 
+use identity_contract::Being;
 use mention_view::MentionChoice;
 use pages_contract::{BlockId, Marked, PageId, Style, TITLE};
+use view::faces::Known;
 use view::prelude::*;
 
 use crate::Pages;
+use crate::focus::Focus;
 use crate::inline::Names;
 
 /// Who commented on one block, newest head of its conversation asked, oldest commenter first.
@@ -181,6 +184,7 @@ fn block_of(part: &conversations_contract::PartHead) -> Option<BlockId> {
 impl Pages {
     pub(crate) fn read_discussion(&mut self, cx: &mut Context<Self>) {
         self.read_editing(cx);
+        self.read_presence(cx);
         self.read_parts(cx);
         self.read_stored(cx);
         self.read_working(cx);
@@ -271,10 +275,16 @@ impl Pages {
         (!on_page && on_blocks > 0).then_some(on_blocks)
     }
 
-    pub(crate) fn editor_of(&self, block: BlockId) -> Option<u64> {
-        (self.editing.ready()?.iter())
-            .find(|editor| editor.block == block)
-            .map(|editor| editor.by)
+    pub(crate) fn agents_editing(&self, cx: &mut Context<Self>) -> Vec<pages_contract::Editor> {
+        let open = self.editing.ready().map(Vec::as_slice).unwrap_or_default();
+        let acts_unseen = |by: u64, cx: &mut Context<Self>| {
+            let being = self.faces.of(by, cx).being;
+            matches!(being, Known::Is(Being::Agent { .. } | Being::Program))
+        };
+        (open.iter())
+            .filter(|editor| acts_unseen(editor.by, cx))
+            .cloned()
+            .collect()
     }
 
     pub(crate) fn open_message(
@@ -357,6 +367,7 @@ impl Pages {
         self.talk.open = (self.talk.open != Some(block)).then_some(block);
         self.forget_comment(block);
         self.talk.opened_to_write = true;
+        self.focus.lets_go();
         cx.notify();
     }
 
@@ -381,13 +392,15 @@ impl Pages {
     }
 
     pub(crate) fn start_comment(&mut self, cx: &mut Context<Self>) {
-        let Some(block) = self.focus else { return };
+        let Some(block) = self.focus.row() else {
+            return;
+        };
         self.open_comments(block, cx);
     }
 
     pub(crate) fn reveal_block(&mut self, block: BlockId) {
         self.scroll_to_block(block);
-        self.focus = Some(block);
+        self.focus = Focus::on(Some(block));
         self.pending_focus = Some(block);
     }
 

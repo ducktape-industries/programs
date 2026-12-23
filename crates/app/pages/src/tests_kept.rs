@@ -11,8 +11,8 @@ use crate::state::{WRITERS, WRITERS_PASS, WRITTEN_THROUGH, WritersPass};
 use crate::*;
 
 const WORKSPACE: &str = "workspace-tree";
-const ORTHORY: u64 = 15;
-const TECH: u64 = 21;
+pub(crate) const ORTHORY: u64 = 15;
+pub(crate) const TECH: u64 = 21;
 const KEPT_PAGE: &str = "@ducktape-industries/pages/7";
 
 fn key(account: u64) -> Vec<u8> {
@@ -31,7 +31,7 @@ fn with_workspace(env: Env) -> Env {
     }
 }
 
-fn orthory_keeps_page_seven(request: &[u8]) -> Result<Vec<u8>, Error> {
+pub(crate) fn orthory_keeps_page_seven(request: &[u8]) -> Result<Vec<u8>, Error> {
     let hierarchy::Query::Kept { children } = abi::decode(request).unwrap() else {
         panic!("pages asks the workspace only whom it keeps a page for");
     };
@@ -45,29 +45,35 @@ fn orthory_keeps_page_seven(request: &[u8]) -> Result<Vec<u8>, Error> {
 }
 
 fn host() -> MockHost {
+    beside_a_workspace(orthory_keeps_page_seven)
+}
+
+pub(crate) fn beside_a_workspace(
+    keeps: impl Fn(&[u8]) -> Result<Vec<u8>, Error> + 'static,
+) -> MockHost {
     let host = MockHost::default();
     host.identity(Roster {
         keys: BTreeMap::from([(key(ORTHORY), ORTHORY), (key(TECH), TECH)]),
         profiles: BTreeMap::new(),
     });
-    let workspace: Sibling = Box::new(|_, request| orthory_keeps_page_seven(request));
+    let workspace: Sibling = Box::new(move |_, request| keeps(request));
     host.borrow_mut()
         .siblings
         .insert(WORKSPACE.into(), workspace);
     host
 }
 
-fn send(host: &MockHost, account: u64, op: Op) -> Result<(), Error> {
+pub(crate) fn send(host: &MockHost, account: u64, op: Op) -> Result<(), Error> {
     let env = with_workspace(MockHost::env(PROGRAM).signed(key(account), Some(account)));
     host.attempt(|| Pages::execute(&host.exec(env), op))
 }
 
-fn ask(host: &MockHost, account: u64, query: Query) -> Result<Reply, Error> {
+pub(crate) fn ask(host: &MockHost, account: u64, query: Query) -> Result<Reply, Error> {
     let env = with_workspace(MockHost::env(PROGRAM).signed(key(account), None));
     Pages::query(&host.query(env), query)
 }
 
-fn told(host: &MockHost, page: PageId) -> Result<(), Error> {
+pub(crate) fn told(host: &MockHost, page: PageId) -> Result<(), Error> {
     let from_the_workspace = with_workspace(MockHost::env(PROGRAM).from_program(WORKSPACE, None));
     let kept = Op::Kept {
         rest: page.to_string(),
@@ -75,7 +81,7 @@ fn told(host: &MockHost, page: PageId) -> Result<(), Error> {
     host.attempt(|| Pages::execute(&host.exec(from_the_workspace), kept))
 }
 
-fn make(page: PageId, place: Place) -> Op {
+pub(crate) fn make(page: PageId, place: Place) -> Op {
     Op::CreatePage {
         page,
         place,

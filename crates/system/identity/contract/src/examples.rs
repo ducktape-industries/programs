@@ -280,6 +280,15 @@ pub(crate) fn status() -> Query {
     Query::Status { account: 21 }
 }
 
+pub(crate) fn statuses() -> Query {
+    Query::Statuses {
+        page: PageRequest {
+            after: None,
+            limit: None,
+        },
+    }
+}
+
 pub(crate) fn removal_agreements() -> Query {
     Query::RemovalAgreements { account: 18 }
 }

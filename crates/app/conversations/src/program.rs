@@ -302,6 +302,9 @@ impl Program for Conversations {
                 crate::opened::register_part_label(ctx, part_label)
             }
             Op::RegisterPlaceOf { place_of } => crate::opened::register_place_of(ctx, place_of),
+            Op::RegisterLinkPlace { link_place } => {
+                crate::opened::register_link_place(ctx, link_place)
+            }
             Op::Switch { switch, on } => crate::opened::switch(ctx, switch, on),
             Op::Retell { kind, id } => crate::opened::retell(ctx, kind, id),
             Op::Move { program, limit } => crate::moved::run(ctx, &program, limit),
@@ -643,6 +646,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             Reply::Words(crate::worded::words(ctx, &change.0)?.map(Box::new)),
             vec![],
         ),
+        Query::Drawn { change } => (Reply::Drawn(crate::worded::drawn(ctx, &change.0)?), vec![]),
         Query::Hearing { resource } => (
             Reply::Hearing(crate::hearing::stated(ctx, &key(&resource)?)?),
             vec![],
@@ -676,7 +680,15 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             let place = crate::opened::place_shown(ctx, reader, &object)?;
             (Reply::Place(place), vec![])
         }
-        Query::Linked { link } => (Reply::Linked(crate::opened::named(ctx, &link)?), vec![]),
+        Query::Linked { link } => {
+            let named = crate::opened::named(ctx, &link)?;
+            let named = named.map(|(at, seq)| (at.resource, seq));
+            (Reply::Linked(named), vec![])
+        }
+        Query::LinkedAt { link } => (
+            Reply::LinkedAt(crate::opened::discussed_at(ctx, &link)?),
+            vec![],
+        ),
         Query::Switches { program } => (
             Reply::Switches(crate::opened::switches(ctx, &program)?),
             vec![],

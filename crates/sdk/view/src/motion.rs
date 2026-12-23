@@ -12,6 +12,7 @@ pub struct Motion {
     pub press: Option<Timing>,
     pub repeat: Option<Leg>,
     pub layout: Option<Timing>,
+    pub shared: Option<String>,
 }
 
 #[derive(Clone, Default)]
@@ -39,6 +40,7 @@ impl Motion {
             press: self.press,
             repeat: leg(self.repeat),
             layout: self.layout,
+            shared: self.shared,
         }
     }
 }

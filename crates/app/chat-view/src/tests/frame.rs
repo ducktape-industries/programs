@@ -37,9 +37,14 @@ fn asked(cx: &mut TestAppContext, ask: u64, kind: &str, body: Vec<u8>) -> Option
 }
 
 pub(super) fn thread_beside(cx: &mut TestAppContext, root: u64) {
+    thread_asked(cx, root, None);
+}
+
+pub(super) fn thread_asked(cx: &mut TestAppContext, root: u64, seq: Option<u64>) {
     let open = talk::encode(&ThreadOpen {
         at: at("general", None),
         root,
+        seq,
     });
     cx.simulate_frame_ask(ROOM, Some(1000 + root), THREAD_OPEN, open);
     cx.run_until_parked();
@@ -125,6 +130,7 @@ fn a_thread_opens_beside_the_room_until_the_reader_sets_them_below() {
     let open = talk::encode(&ThreadOpen {
         at: at("general", None),
         root: 2,
+        seq: None,
     });
     let opened = asked(&mut cx, 1, THREAD_OPEN, open.clone()).expect("answered");
     assert_eq!(

@@ -1,7 +1,6 @@
 //! What each op writes and each query answers: every change to a task is a step of its own, every
 //! write wakes the task's owner unless the owner made it, and finishing a task closes its
 //! conversation.
-use ::program::preview::Tone;
 use ::program::{Error, ExecCtx, QueryCtx, corrupt, invalid, not_found, wrong_state};
 use abi::open::Open;
 use store::standings::{On, Stage, Standing};
@@ -9,9 +8,10 @@ use store::standings::{On, Stage, Standing};
 use crate::attributed::report;
 use crate::discussed::{bind_for, close_bound, follow, retell, take_back, tell, wake};
 use crate::filed::register_opened;
-use crate::heard::{announce_status, hear_link, hear_links, hears, unhear_link};
+use crate::heard::{announce_progress, announce_status, hear_link, hear_links, hears, unhear_link};
+use crate::stages::ended;
 use crate::state::{
-    BRIEFS, BY_STATUS, COUNTS, FILING, INVOLVED, LINK_KINDS, LINKED_AT, LINKS, NEWEST,
+    BRIEFS, BY_STATUS, COUNTS, FILING, FINISHED, INVOLVED, LINK_KINDS, LINKED_AT, LINKS, NEWEST,
     NEWEST_BY_STATUS, NEXT, PARTICIPANTS, STEPS, TASKS, WAITS,
 };
 use crate::waits::{unmark, waits_on};
@@ -47,6 +47,22 @@ pub(crate) fn stored(ctx: &QueryCtx, task: TaskId) -> Result<TaskRow, Error> {
 
 fn newest_first(task: TaskId) -> TaskId {
     TaskId::MAX - task
+}
+
+fn finished_key(account: AccountNumber, at: Stamp, id: TaskId) -> (AccountNumber, u64, TaskId) {
+    (account, u64::MAX - at.time, id)
+}
+
+fn list_finished(ctx: &ExecCtx, task: &TaskRow, at: Stamp) {
+    for account in task.owner.into_iter().chain(task.requester) {
+        FINISHED.insert(ctx, &finished_key(account, at, task.id));
+    }
+}
+
+fn unlist_finished(ctx: &ExecCtx, task: &TaskRow, at: Stamp) {
+    for account in task.owner.into_iter().chain(task.requester) {
+        FINISHED.remove(ctx, &finished_key(account, at, task.id));
+    }
 }
 
 fn file(ctx: &ExecCtx, status: Status, id: TaskId) -> Result<(), Error> {
@@ -91,13 +107,23 @@ pub(crate) fn step(ctx: &ExecCtx, task: &mut TaskRow, at: Stamp, what: What) {
 }
 
 fn kept(ctx: &ExecCtx, task: &TaskRow, at: Stamp, woke_by: &What) -> Result<(), Error> {
-    keep(ctx, task, at);
+    keep(ctx, task, at)?;
+    if let What::Now(_) | What::Title(_) | What::Owner(_) = woke_by {
+        announce_progress(ctx, task)?;
+    }
     wake(ctx, task, at, woke_by)
 }
 
-fn keep(ctx: &ExecCtx, task: &TaskRow, at: Stamp) {
+fn keep(ctx: &ExecCtx, task: &TaskRow, at: Stamp) -> Result<(), Error> {
     PARTICIPANTS.insert(ctx, &(task.id, at.by));
+    put(ctx, task)
+}
+
+pub(crate) fn put(ctx: &ExecCtx, task: &TaskRow) -> Result<(), Error> {
+    let before = TASKS.get(ctx, &task.id)?;
+    crate::panels::shelve(ctx, before.as_ref(), task)?;
     TASKS.put(ctx, &task.id, task);
+    Ok(())
 }
 
 fn titled(title: String) -> Result<String, Error> {
@@ -219,6 +245,7 @@ pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<TaskId, Error> {
     }
     kept(ctx, &task, at, &opened)?;
     report(ctx, &task)?;
+    crate::panels::register(ctx);
     register_opened(ctx, id, opening.parent)?;
     ctx.set_return_data(abi::encode(&id));
     Ok(id)
@@ -259,11 +286,17 @@ pub(crate) fn set_status_at(
     unfile(ctx, task.status, id)?;
     file(ctx, status, id)?;
     task.status = status;
+    let finished_before = task.finished;
     task.finished = match (was_finished, finishes) {
-        (true, true) => task.finished,
+        (true, true) => finished_before,
         (false, true) => Some(at),
         (_, false) => None,
     };
+    match (finished_before, task.finished) {
+        (None, Some(at)) => list_finished(ctx, &task, at),
+        (Some(at), None) => unlist_finished(ctx, &task, at),
+        _ => {}
+    }
     let unwaited = match status {
         Status::Waiting => None,
         _ => unmark(ctx, id)?,
@@ -273,7 +306,7 @@ pub(crate) fn set_status_at(
     }
     let what = What::Status(status);
     step(ctx, &mut task, at, what.clone());
-    keep(ctx, &task, at);
+    keep(ctx, &task, at)?;
     match (was_finished, finishes) {
         (false, false) => tell(ctx, &task, at, &what, None)?,
         (false, true) => {
@@ -317,6 +350,12 @@ pub(crate) fn assign(ctx: &ExecCtx, id: TaskId, owner: Option<AccountNumber>) ->
     let still_asked = was_owner.is_some() && was_owner == task.requester;
     if let Some(account) = was_owner.filter(|_| !still_asked) {
         INVOLVED.remove(ctx, &(account, id));
+        if let Some(at) = task.finished {
+            FINISHED.remove(ctx, &finished_key(account, at, id));
+        }
+    }
+    if let Some(at) = task.finished {
+        list_finished(ctx, &task, at);
     }
     if let Some(account) = was_owner.filter(|_| !task.status.is_finished()) {
         take_back(ctx, id, account, at.by);
@@ -592,6 +631,9 @@ pub(crate) fn file_by_status(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
     let walked = TASKS.range(ctx, &page)?;
     for (id, task) in walked.items {
         file(ctx, task.status, id)?;
+        if let Some(at) = task.finished {
+            list_finished(ctx, &task, at);
+        }
     }
     let ended = walked.next.is_none();
     FILING.put(ctx, &walked.next);
@@ -732,6 +774,21 @@ pub(crate) fn involved(
         .try_map(|(_, id)| listed(ctx, id))
 }
 
+pub(crate) fn finished(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    since: u64,
+    page: &PageRequest,
+) -> Result<PageResponse<TaskRow>, Error> {
+    let mut rows = FINISHED.range_of(ctx, &account, page)?;
+    let finished_before = |(_, newest, _): &(AccountNumber, u64, TaskId)| u64::MAX - newest < since;
+    if let Some(end) = rows.items.iter().position(finished_before) {
+        rows.items.truncate(end);
+        rows.next = None;
+    }
+    rows.try_map(|(_, _, id)| listed(ctx, id))
+}
+
 pub(crate) fn candidates(
     ctx: &QueryCtx,
     skip: &[Status],
@@ -748,20 +805,21 @@ pub(crate) fn candidates(
 }
 
 pub(crate) fn standing(ctx: &QueryCtx, task: TaskRow) -> Result<Standing, Error> {
-    let over = |word: &str, tone: Tone| Stage::Over {
-        word: word.to_owned(),
-        tone,
-    };
-    let ended = task.finished.map_or(task.updated.time, |at| at.time);
+    if let Some((word, tone)) = ended(task.status) {
+        let since = task.finished.map_or(task.updated.time, |at| at.time);
+        let word = word.to_owned();
+        let stage = Stage::Over { word, tone };
+        return Ok(Standing { stage, since });
+    }
     let (stage, since) = match task.status {
         Status::Todo => {
             let word = "Todo".to_owned();
             (Stage::Unstarted { word }, task.created.time)
         }
-        Status::Active => (under_way(ctx, task.owner)?, task.updated.time),
         Status::Waiting => waiting(ctx, &task)?,
-        Status::Done => (over("Done", Tone::Good), ended),
-        Status::Cancelled => (over("Cancelled", Tone::Quiet), ended),
+        Status::Active | Status::Done | Status::Cancelled => {
+            (under_way(ctx, task.owner)?, task.updated.time)
+        }
     };
     Ok(Standing { stage, since })
 }

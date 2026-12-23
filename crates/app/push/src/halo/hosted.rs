@@ -26,11 +26,13 @@ pub(crate) async fn asked<R: BorshDeserialize>(
     program: &str,
     query: &impl BorshSerialize,
 ) -> Result<R, Error> {
-    let ask = QueryAsk {
-        program: program.to_owned(),
-        query: abi::encode(query),
-    };
-    decode(&ctx.call_raw(QUERY, abi::encode(&ask)).await?)
+    decode(&asked_raw(ctx, program, abi::encode(query)).await?)
+}
+
+pub(crate) async fn asked_raw(ctx: &Ctx, program: &str, query: Vec<u8>) -> Result<Vec<u8>, Error> {
+    let program = program.to_owned();
+    ctx.call_raw(QUERY, abi::encode(&QueryAsk { program, query }))
+        .await
 }
 
 pub(crate) async fn query(ctx: &Ctx, query: Query) -> Result<Reply, Error> {
@@ -39,6 +41,20 @@ pub(crate) async fn query(ctx: &Ctx, query: Query) -> Result<Reply, Error> {
 
 pub(crate) async fn secret<T: BorshDeserialize>(ctx: &Ctx, ask: SecretAsk) -> Result<T, Error> {
     decode(&ctx.call_raw(SECRETS, abi::encode(&ask)).await?)
+}
+
+/// None where what a device gave is of no use to this node: sealed to another key, or a key nothing seals to.
+pub(crate) async fn offered<T: BorshDeserialize>(
+    ctx: &Ctx,
+    ask: SecretAsk,
+) -> Result<Option<T>, Error> {
+    match secret(ctx, ask).await {
+        Ok(answer) => Ok(Some(answer)),
+        Err(error) => match error.code.as_str() {
+            program::code::INVALID_INPUT | program::code::UNAUTHORIZED => Ok(None),
+            _ => Err(error),
+        },
+    }
 }
 
 pub(crate) async fn kept<T: BorshDeserialize>(ctx: &Ctx, name: &str) -> Result<Option<T>, Error> {
@@ -80,12 +96,12 @@ pub(crate) async fn land(ctx: &Ctx, program: &str, op: Vec<u8>) -> Result<Vec<u8
 }
 
 pub(crate) async fn release(ctx: &Ctx, bundle: u64, kind: &str) -> Result<(), Error> {
-    let ask = QueryAsk {
-        program: programs_contract::PROGRAM.to_owned(),
-        query: abi::encode(&programs_contract::Query::Roles),
-    };
-    let programs_contract::Reply::Roles(roles) =
-        decode(&ctx.call_raw(QUERY, abi::encode(&ask)).await?)?
+    let programs_contract::Reply::Roles(roles) = asked(
+        ctx,
+        programs_contract::PROGRAM,
+        &programs_contract::Query::Roles,
+    )
+    .await?
     else {
         return Err(wrong_state("programs answered Roles with another reply"));
     };

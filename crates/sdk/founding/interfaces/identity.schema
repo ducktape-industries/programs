@@ -2239,6 +2239,19 @@
       }
     ],
     [
+      "Open<Stated>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Option<Account>",
       {
         "enum": {
@@ -2823,6 +2836,29 @@
       }
     ],
     [
+      "PageResponse<Open<Stated>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Stated>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<ReaderKey>",
       {
         "struct": {
@@ -3249,6 +3285,11 @@
               47,
               "Acts",
               "Query__Acts"
+            ],
+            [
+              48,
+              "Statuses",
+              "Query__Statuses"
             ]
           ]
         }
@@ -4133,6 +4174,21 @@
       }
     ],
     [
+      "Query__Statuses",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "ReaderKey",
       {
         "struct": {
@@ -4496,6 +4552,11 @@
               35,
               "Acts",
               "Reply__Acts"
+            ],
+            [
+              36,
+              "Statuses",
+              "Reply__Statuses"
             ]
           ]
         }
@@ -4950,6 +5011,18 @@
       }
     ],
     [
+      "Reply__Statuses",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<Stated>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Welcome",
       {
         "struct": {
@@ -5184,6 +5257,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stated",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "status",
+                "Status"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -5583,6 +5675,19 @@
       {
         "sequence": {
           "elements": "Open<AskingAnswer>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Stated>>",
+      {
+        "sequence": {
+          "elements": "Open<Stated>",
           "length_range": {
             "end": 4294967295,
             "start": 0

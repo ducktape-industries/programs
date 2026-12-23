@@ -1,10 +1,10 @@
-//! Every table task keeps: tasks by number, the next number, each task's links with who linked each,
-//! when and its kind, steps, brief and participants, the indexes its listings page over, how many
-//! tasks each status holds, the open tasks listening at each subscribed address, and waits.
+//! Every table task keeps: tasks by number, each one's links, steps, brief, stages and participants,
+//! the indexes its listings page over, how many each status holds, the open ones listening at each
+//! subscribed address, waits, and each account's tasks as its panels read them.
 use hierarchy_contract::keeping::Keepers;
 use store::{Item, Map, Set};
 
-use crate::{AccountNumber, BriefRow, Stamp, Step, TaskId, TaskRow, Wait};
+use crate::{AccountNumber, BriefRow, Stages, Stamp, Step, TaskId, TaskRow, Wait};
 
 pub const TASKS: Map<TaskId, TaskRow> = Map::new("t/");
 pub const NEXT: Item<TaskId> = Item::new("next");
@@ -22,6 +22,7 @@ pub const COMMITS_LINKED: Map<(String, String, TaskId), String> = Map::new("kk/"
 pub const PLACES_LINKED: Map<(String, TaskId), String> = Map::new("kp/");
 pub const THREADS_LINKED: Map<(String, u64, TaskId), String> = Map::new("kt/");
 pub const HEARD: Item<Option<Vec<u8>>> = Item::new("heard");
+pub const LEAVING: Item<Option<Vec<u8>>> = Item::new("leaving");
 pub const REPORTING: Item<Option<(u8, Option<Vec<u8>>)>> = Item::new("reporting");
 pub const NEWEST_BY_STATUS: Set<(u8, TaskId)> = Set::new("bn/");
 pub const COUNTS: Map<u8, u64> = Map::new("bc/");
@@ -32,6 +33,10 @@ pub const CLOSED: Map<(TaskId, String), String> = Map::new("ks/");
 pub const WAITS: Map<TaskId, Wait> = Map::new("w/");
 pub const AWAITED: Set<(AccountNumber, TaskId)> = Set::new("wa/");
 pub const TELLING: Map<u64, (TaskId, bool)> = Map::new("wt/");
+pub const SHELVES: Set<(AccountNumber, u8, u64, TaskId)> = Set::new("sh/");
+pub const SHELVED: Item<Option<Vec<u8>>> = Item::new("shelved");
+pub const STAGES: Map<TaskId, Stages> = Map::new("sg/");
+pub const FINISHED: Set<(AccountNumber, u64, TaskId)> = Set::new("f/");
 
 pub(crate) const KEEPERS: Keepers = Keepers {
     kept: Map::new("keeper/"),
@@ -54,6 +59,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     PLACES_LINKED.table(),
     THREADS_LINKED.table(),
     HEARD.table(),
+    LEAVING.table(),
     REPORTING.table(),
     LINK_KINDS.table(),
     NEWEST_BY_STATUS.table(),
@@ -65,6 +71,10 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     WAITS.table(),
     AWAITED.table(),
     TELLING.table(),
+    SHELVES.table(),
+    SHELVED.table(),
+    STAGES.table(),
+    FINISHED.table(),
     KEEPERS.kept.table(),
     KEEPERS.learned.table(),
 ];

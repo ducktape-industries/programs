@@ -1,6 +1,6 @@
 //! A working value of each task op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use crate::{Op, PageRequest, Query, Status};
+use crate::{Op, PageRequest, Query, StageMark, Status};
 
 fn first_page() -> PageRequest {
     PageRequest {
@@ -115,6 +115,13 @@ pub(crate) fn awaited_by() -> Query {
     }
 }
 
+pub(crate) fn panels() -> Query {
+    Query::Panels(notifications_contract::PanelsFor {
+        account: 18,
+        rows: 3,
+    })
+}
+
 pub(crate) fn hear() -> Op {
     Op::Hear { limit: 200 }
 }
@@ -222,6 +229,14 @@ pub(crate) fn label() -> Query {
 pub(crate) fn involved() -> Query {
     Query::Involved {
         account: 21,
+        page: first_page(),
+    }
+}
+
+pub(crate) fn finished() -> Query {
+    Query::Finished {
+        account: 21,
+        since: 1_800_000_000_000,
         page: first_page(),
     }
 }
@@ -334,4 +349,36 @@ pub(crate) fn alone() -> Query {
         rest: "1610".into(),
         account: 15,
     }
+}
+
+pub(crate) fn set_stages() -> Op {
+    let stage = |name: &str, icon: &str, color: [u8; 3]| StageMark {
+        name: name.into(),
+        icon: Some(icon.into()),
+        color: Some(color),
+    };
+    Op::SetStages {
+        task: 1104,
+        stages: vec![
+            stage("Reading", "📖", [0x6d, 0x3f, 0xd0]),
+            stage("Draft", "✍️", [0x6d, 0x3f, 0xd0]),
+            stage("Check", "🔎", [0x2e, 0x7d, 0x32]),
+        ],
+        at: 0,
+    }
+}
+
+pub(crate) fn reach_stage() -> Op {
+    Op::ReachStage { task: 1104, at: 1 }
+}
+
+pub(crate) fn stages() -> Query {
+    Query::Stages { task: 1104 }
+}
+
+pub(crate) fn link_progress() -> Query {
+    Query::LinkProgress(::store::progress::LinkProgress {
+        paths: vec![vec!["1104".into()]],
+        page: first_page(),
+    })
 }

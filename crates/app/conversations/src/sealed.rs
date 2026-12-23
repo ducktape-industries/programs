@@ -79,6 +79,7 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         | Op::RegisterWritten { .. }
         | Op::RegisterPartLabel { .. }
         | Op::RegisterPlaceOf { .. }
+        | Op::RegisterLinkPlace { .. }
         | Op::Switch { .. }
         | Op::Retell { .. }
         | Op::Migrate { .. }

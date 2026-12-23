@@ -2,7 +2,7 @@ mod batches;
 mod registration;
 
 use super::*;
-use program::{Cause, Env, MessageId, MockChain, MockHost, Origin};
+use program::{Cause, Env, MockChain, MockHost, Origin};
 use std::cell::Cell;
 
 const KEY: Key = [42; 32];
@@ -69,8 +69,10 @@ impl Program for Roster {
     type Reply = programs::Reply;
 
     fn query(_: &QueryCtx, query: Self::Query) -> Result<Self::Reply, Error> {
-        let programs::Query::Owner(name) = query else {
-            panic!()
+        let name = match query {
+            programs::Query::Owner(name) => name,
+            programs::Query::Renames(_) => return Ok(programs::Reply::Renames(Vec::new())),
+            other => panic!("{other:?}"),
         };
         assert_eq!(name, "renamed");
         Ok(programs::Reply::Owner {

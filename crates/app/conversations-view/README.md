@@ -110,17 +110,20 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   or the conversation it left, where it stood. The host's own `host.visible` does not say this: a
   frame under a hidden box keeps the answer it had. An embedder that only covers a frame it still
   counts as open leaves this false, and the conversation stays live under the cover.
-- `THREAD_OPEN` (`ThreadOpen { at, root }`): asked when a reply count is pressed and an embedder
-  hears the frame. `ThreadOpened::Opened` means the embedder opened the thread itself; `Below`, a
-  refusal or no answer opens it below its message here.
+- `THREAD_OPEN` (`ThreadOpen { at, root, seq }`): asked when a press or a link opens a thread and an
+  embedder hears the frame. `root` is the message the thread stands under, and `seq` the reply it
+  lands on: the one pressed or linked, none where the thread was opened by its root.
+  `ThreadOpened::Opened` means the embedder opened the thread itself, and the timeline here stays
+  where it is; `Below`, a refusal or no answer opens it below its root here.
 - `SHOWN` (`Shown { at, read_to, threads }`): each visible message advances its own part. A loaded
   page or a visible parent alone does not show its replies. The frame reports advances together to
   `host.shown` and tells the embedder, which need not return them to the host. It is never answered.
   On hosts offering `host.read_parts`, each reply button follows the position and outstanding
   notifications of its thread. Neither mounting a button nor subscribing marks a message read.
 - `LANDED` (`Landed { at, seq }`): told once, while an embedder hears, after a route names a
-  message of a room and the view lands there. A route that then names that room alone, as the
-  embedder's address does once it drops the landing, leaves the view where it stands.
+  message of a room or a reply of a thread, `at` then naming that thread, and the view lands there.
+  A route that then names that room or thread alone, as the embedder's address does once it drops
+  the landing, leaves the view where it stands.
 - `Given { rows }` and `ROWS` (`RowsAsk { since, after, limit }`, answered
   `Rows { items, next, reached }`): an embedder that supplies rows of its own names their
   revision, and the view asks them in plain pages, newest first, each row whole under a key that
@@ -148,8 +151,9 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   place with threads; a place without them draws a thread's replies as rows in its flow).
   The thread it was routed to is kept with the room it holds, so a view whose state new code takes
   over (the host hands a route out once) still draws that thread alone. Framed, it reads that thread
-  and not the room's timeline, and a thread the frame is moved off closes. It reads the thread without asking `THREAD_OPEN`, and tells it
-  read in `SHOWN` as that thread.
+  and not the room's timeline, and a thread the frame is moved off closes. A route that names one of
+  its replies lands on that reply, the thread's pages read until it is in. The frame reads the
+  thread without asking `THREAD_OPEN`, and tells it read in `SHOWN` as that thread.
 - `NOTES` (`NotesAsk { at, messages }`, answered `Notes { notes }`): the line under each of the
   reader's posts, asked again when `notes` moves. Asked only of an embedder whose `accessories`
   is 0.
@@ -231,8 +235,8 @@ elsewhere from one version to the next moves nothing here.
 In the open conversation, rows more than two screenfuls from where the reader stands go as they
 scroll, and a room followed at its tail holds a window off its head however much lands. A thread
 the reader opened keeps its root and the rows between it and the window; a comment list's replies
-keep no row. The network's names, pictures, agents' answer lists and custom emoji are one followed
-answer each, for the session.
+keep no row. The network's names, pictures, agents' answer lists, custom emoji and what each account
+says it is up to are one followed answer each, for the session.
 
 The recent reactions (`emoji`, a list of texts) and the skin tone (`tone`, a number) follow the
 reader across the account's approved devices: the view keeps them in its program's personal
@@ -305,6 +309,13 @@ agent's conversation, by its number, in a pane beside it. The view reads harness
 the whole conversation as one standing question (`working.rs`), and the turns of the
 conversations it holds (`WorkingTurns`) as another; where a mark stands, what it
 says and how it is drawn is `working-view`'s, shared with chat-view.
+
+## What someone is up to
+
+The custom status an account sets on its profile (identity's `Statuses`) stands last in the line over
+its posts, after the name and the time, on every width. One that changes while its post is on screen
+rolls up out of the way of the next (`design::rolls`), and a post that scrolls into view shows what
+stands. A network whose identity does not answer `Statuses` yet shows none (`statuses.rs`).
 
 ## What a linked thing stands at
 
@@ -440,6 +451,14 @@ Where threads are offered, every message's action strip carries Open thread, whe
 message has replies yet. The list keeps a drawn strip only while the program's answer about
 threads still applies. After a view handover the room keeps its address, not its gates: the
 view reads access, switches and sealing again without waiting for another route or change.
+
+A thread is kept by its root (`Room::threads`), while a reply also posted to the channel stands in
+the timeline under its own number. So nothing opens a thread by a bare number: each control takes
+an `InThread` (`state.rs`), the root and the reply it was pressed on, made from the message drawn.
+Replied in a thread, Open thread and Reply in thread open the whole thread on that reply, on a
+pointer screen and a phone. Where the thread opens below its root, the timeline goes to the root
+first, reading the rows around it when they are not held, as a link to a reply does. Pressed
+again they land on the reply again; only the root's own count, then Hide thread, closes it.
 
 ## One read for every device
 

@@ -8,7 +8,7 @@ use crate::copy_picture::Holder;
 use crate::message::{ChatMessage, chat_message, mark_message_groups, zone};
 use crate::stamped::Stamped;
 use crate::state::{RowStamps, Spot};
-use crate::{Control, Conversation, CopyRange, Folded, Menu, Mode, Pane, links};
+use crate::{Control, Conversation, CopyRange, Folded, InThread, Menu, Mode, Pane, links};
 use conversations_contract::view::Names;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -190,12 +190,8 @@ impl Conversation {
             Control::More => self.open_menu(pane, seq, rev, Mode::More, from, window),
             Control::Save => self.toggle_saved(seq, cx),
             Control::Fold(id) => self.toggle_fold(pane, &id, cx),
-            Control::Replies => self.toggle_thread(seq, cx),
-            Control::Thread => {
-                let shown = self.shown(pane).find(|row| row.seq == seq);
-                let root = shown.and_then(|row| row.thread).unwrap_or(seq);
-                self.reply_in_thread(root, cx)
-            }
+            Control::Replies(at) => self.toggle_thread(at, cx),
+            Control::Thread(at) => self.reply_in_thread(at, cx),
             Control::Approve => self.approve_proposal(pane, seq, cx),
             Control::Decline => self.decline_proposal(pane, seq, cx),
             Control::PostOutcome => self.post_proposal_outcome(pane, seq, cx),
@@ -212,6 +208,11 @@ impl Conversation {
         let row = self.shown(pane).find(|row| row.seq == seq)?.clone();
         let message = chat_message(row, &names, &links::Rooms::default(), &self.stored);
         self.editable(pane, seq).then_some(message.edit_body)
+    }
+
+    pub(crate) fn in_thread(&self, pane: Pane, seq: u64) -> InThread {
+        let row = self.shown(pane).find(|row| row.seq == seq);
+        InThread::of(seq, row.and_then(|row| row.thread))
     }
 
     pub(crate) fn shown(&self, pane: Pane) -> Box<dyn Iterator<Item = &MsgRow> + '_> {

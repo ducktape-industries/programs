@@ -239,6 +239,12 @@ pub(crate) fn link() -> Query {
     }
 }
 
+pub(crate) fn link_place() -> Query {
+    Query::LinkPlace {
+        tail: vec!["7".into(), "5".into()],
+    }
+}
+
 pub(crate) fn part_label() -> Query {
     Query::PartLabel {
         kind: "page".into(),
@@ -336,5 +342,20 @@ pub(crate) fn words() -> Query {
             cause: Cause::Direct,
             height: 4_200_000,
         })),
+    }
+}
+
+pub(crate) fn prepare_live() -> Op {
+    Op::PrepareLive { page: 1796975457 }
+}
+
+pub(crate) fn show_place() -> Op {
+    Op::ShowPlace { shown: false }
+}
+
+pub(crate) fn presence() -> Query {
+    Query::Presence {
+        page: 1796975457,
+        account: 15,
     }
 }

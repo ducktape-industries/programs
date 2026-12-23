@@ -1,6 +1,7 @@
 //! What pages answers conversations about its pages (who reads and posts on each, its title and
 //! its blocks' names, where its objects sit) and the ops it sends there: Register, RegisterHearing,
-//! RegisterPartLabel, RegisterPlaceOf, its switches, a page's Retell, Follow, and run edit entries.
+//! RegisterPartLabel, RegisterPlaceOf, RegisterLinkPlace, its switches, a page's Retell, Follow,
+//! and run edit entries.
 use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
 pub use pages_contract::discussed::*;
 
@@ -82,6 +83,20 @@ pub(crate) fn link(tail: &[String]) -> Option<conversations_contract::Linked> {
     })
 }
 
+pub(crate) fn link_place(tail: &[String]) -> Option<conversations_contract::Address> {
+    let (page, block) = match tail {
+        [page] => (page, None),
+        [page, block] => (page, Some(block)),
+        [page, block, comments] if comments == COMMENTS => (page, Some(block)),
+        _ => return None,
+    };
+    let page: PageId = page.parse().ok()?;
+    match block {
+        Some(block) => Some(block_address(page, block.parse().ok()?)),
+        None => Some(conversations_contract::Address::of(resource(page))),
+    }
+}
+
 pub(crate) fn send(ctx: &ExecCtx, op: &conversations_contract::Op) {
     ctx.emit(CONVERSATIONS, op, ::program::Reply::None);
 }
@@ -113,6 +128,12 @@ pub(crate) fn register(ctx: &ExecCtx) -> Result<(), Error> {
             place_of: place_of_tags(),
         },
     );
+    send(
+        ctx,
+        &conversations_contract::Op::RegisterLinkPlace {
+            link_place: link_place_tags(),
+        },
+    );
     let switches = [(Switch::NotifyParent, true), (Switch::Threads, false)];
     for (switch, on) in switches {
         send(ctx, &conversations_contract::Op::Switch { switch, on });
@@ -139,6 +160,10 @@ pub(crate) fn place_of_tags() -> Tags {
         },
         &Reply::Place(None),
     )
+}
+
+pub(crate) fn link_place_tags() -> Tags {
+    tags(&Query::LinkPlace { tail: Vec::new() }, &Reply::Place(None))
 }
 
 pub(crate) fn tell_edited(ctx: &ExecCtx, page: PageId, by: AccountNumber, run: u64) {

@@ -1,16 +1,18 @@
 //! An account's face, drawn in one place for every view: its picture, or what stands for it
 //! where it has none. A person wears the pattern of their name, an agent its tinted letter and
 //! a program its letter on a square, and an agent that no longer acts wears its own faded.
-use super::{Face, fonts, initial, pattern};
+use super::{Face, fonts, initial, pattern, rem, space};
 use crate::faces::{Known, Picture, Wearer};
 use crate::prelude::*;
-use crate::{Div, Rems};
+use crate::{Div, FontWeight, Rems, Stateful};
 use gpui::Rgba;
 use identity_contract::{Being, Standing};
 
 const DISC: f32 = 0.5;
 
 const NOT_ACTING: f32 = 0.5;
+
+pub const NAME_TAG_H: Rems = rem(12.);
 
 /// `wearer`'s face at `size` (a [`Face`]: a ladder's rung, or a side alone). A picture still on
 /// its way, and an account whose name or being is not read yet, leave the plain ground, so
@@ -54,6 +56,25 @@ pub fn initialed(words: &str, size: impl Into<Face>, theme: &Theme) -> Div {
     lettered(words, size.into(), theme.surface_raised, theme.muted)
 }
 
+pub fn name_tag(
+    id: impl Into<ElementId>,
+    name: &str,
+    words: impl Into<SharedString>,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex_none()
+        .h(NAME_TAG_H)
+        .px(space::XS)
+        .rounded_sm()
+        .bg(tone(::design::ink(name)))
+        .text_color(gpui::white())
+        .text_size(rem(10.))
+        .line_height(NAME_TAG_H)
+        .font_weight(FontWeight::MEDIUM)
+        .child(div().truncate().child(words.into()))
+}
+
 fn stand_in(being: Known, name: &str, size: Face, theme: &Theme) -> Div {
     if name.trim().is_empty() {
         return ground(size, theme.surface_raised);
@@ -70,12 +91,16 @@ fn stand_in(being: Known, name: &str, size: Face, theme: &Theme) -> Div {
 fn patterned(name: &str, size: Face) -> Div {
     let corner = (size.corner).map_or(DISC, |radius| radius.0 / size.side.0);
     let drawn = pattern(name, corner);
-    let [ink, pale] = [drawn.ink, drawn.ground].map(|[r, g, b, a]| Hsla::from(Rgba { r, g, b, a }));
+    let [ink, pale] = [drawn.ink, drawn.ground].map(tone);
     let shapes = svg()
         .data(drawn.shapes.as_bytes())
         .size_full()
         .text_color(ink);
     ground(size, pale).child(shapes)
+}
+
+fn tone([r, g, b, a]: ::design::Color) -> Hsla {
+    Hsla::from(Rgba { r, g, b, a })
 }
 
 fn agent_mark(name: &str, size: Face, theme: &Theme) -> Div {

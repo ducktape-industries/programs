@@ -14,7 +14,7 @@ fn appeared(cx: &mut TestAppContext, seq: u64) {
     cx.run_until_parked();
 }
 
-fn told(cx: &mut TestAppContext) -> Rc<RefCell<Vec<FrameAsking>>> {
+pub(super) fn told(cx: &mut TestAppContext) -> Rc<RefCell<Vec<FrameAsking>>> {
     let told = Rc::new(RefCell::new(Vec::new()));
     let heard = told.clone();
     cx.host().handle::<FrameTell>(move |asking| {
@@ -24,7 +24,7 @@ fn told(cx: &mut TestAppContext) -> Rc<RefCell<Vec<FrameAsking>>> {
     told
 }
 
-fn framed(cx: &mut TestAppContext, entry: Option<u64>, hears: bool) {
+pub(super) fn framed(cx: &mut TestAppContext, entry: Option<u64>, hears: bool) {
     let given = borsh::to_vec(&Given {
         entry,
         ..Given::default()
@@ -154,7 +154,9 @@ fn a_thread_below_its_message_keeps_its_rows_on_its_shade() {
     let whole_page = conversations::link::path(&Address::of(a_page()), None).join("/");
     cx.host().stream::<HostRoute>().send(whole_page);
     cx.run_until_parked();
-    cx.update(&view, |chat, _, cx| chat.toggle_thread(2, cx));
+    cx.update(&view, |chat, _, cx| {
+        chat.toggle_thread(InThread::under(2), cx)
+    });
     cx.run_until_parked();
     view.read(|chat| {
         assert!(!chat.flat(), "a whole page's conversation has threads");
@@ -244,7 +246,10 @@ fn chat_framed(view: &Entity<Conversation>) -> bool {
     view.read(|chat| chat.framed)
 }
 
-fn thread_opened_by(cx: &mut TestAppContext, opened: ThreadOpened) -> Rc<RefCell<Vec<ThreadOpen>>> {
+pub(super) fn thread_opened_by(
+    cx: &mut TestAppContext,
+    opened: ThreadOpened,
+) -> Rc<RefCell<Vec<ThreadOpen>>> {
     let asked = Rc::new(RefCell::new(Vec::new()));
     let heard = asked.clone();
     cx.host().handle::<FrameAsk>(move |asking| {
@@ -266,10 +271,15 @@ fn a_hearing_embedder_is_asked_to_open_a_thread_and_one_it_opens_stays_shut_belo
         framed(&mut cx, None, true);
         cx.update(&view, |chat, _, cx| {
             cx.notify();
-            chat.open_thread(2, cx);
+            chat.open_thread(InThread::under(2), cx);
         });
         cx.run_until_parked();
-        assert_eq!(*asked.borrow(), [ThreadOpen { at: at(), root: 2 }]);
+        let by_its_root = ThreadOpen {
+            at: at(),
+            root: 2,
+            seq: None,
+        };
+        assert_eq!(*asked.borrow(), [by_its_root]);
         let shown = view.read(|chat| {
             chat.room
                 .as_ref()
@@ -284,7 +294,7 @@ fn a_frame_nobody_hears_opens_its_threads_below_unasked() {
     let (mut cx, view, _) = opened();
     cx.update(&view, |chat, _, cx| {
         cx.notify();
-        chat.open_thread(2, cx);
+        chat.open_thread(InThread::under(2), cx);
     });
     cx.run_until_parked();
     view.read(|chat| {
@@ -803,7 +813,7 @@ fn a_close_listener_posts_and_does_not_own_threads() {
         };
         cx.notify();
         chat.post_now(target, send, cx);
-        chat.open_thread(2, cx);
+        chat.open_thread(InThread::under(2), cx);
     });
     cx.run_until_parked();
     assert!(asked.borrow().is_empty());
@@ -1028,7 +1038,7 @@ fn a_thread_below_its_message_leaves_its_root_to_the_row_above_it() {
     let (mut cx, view, _) = open_on(one_reply_under_2(), |_| {});
     cx.update(&view, |chat, _, cx| {
         cx.notify();
-        chat.open_thread(2, cx);
+        chat.open_thread(InThread::under(2), cx);
     });
     cx.run_until_parked();
     assert!(cx.has_text("the one reply"), "{:?}", cx.texts());
@@ -1067,6 +1077,37 @@ fn a_landing_its_route_named_is_told_once_and_a_route_dropping_it_leaves_the_vie
     framed(&mut cx, None, true);
     let landed = told.borrow().iter().filter_map(landed_told).count();
     assert_eq!(landed, 1, "a landing is told once");
+}
+
+#[test]
+fn a_frame_at_a_thread_lands_on_each_reply_its_route_names_and_tells_it_of_that_thread() {
+    let mut told_to = None;
+    let (mut cx, view, _) = open_on(one_reply_under_2(), |cx| told_to = Some(told(cx)));
+    let told = told_to.expect("the frame's tell is answered");
+    framed(&mut cx, None, true);
+    let thread = crate::place::in_thread(&Address::of(a_page()).place_key(), Some(2));
+    let goes = |cx: &mut TestAppContext, seq: Option<u64>| {
+        let route = conversations::link::path(&thread, seq).join("/");
+        cx.host().stream::<HostRoute>().send(route);
+        cx.run_until_parked();
+        view.read(|chat| chat.thread(2).map(|thread| thread.target))
+    };
+    let on_the_reply = Landed {
+        at: thread.clone(),
+        seq: 4,
+    };
+    assert_eq!(goes(&mut cx, None), Some(0));
+    assert_eq!(told.borrow().iter().filter_map(landed_told).count(), 0);
+    for landings in [1, 2] {
+        assert_eq!(goes(&mut cx, Some(4)), Some(4));
+        let landed: Vec<Landed> = told.borrow().iter().filter_map(landed_told).collect();
+        assert_eq!(landed, vec![on_the_reply.clone(); landings]);
+        assert_eq!(
+            goes(&mut cx, None),
+            Some(4),
+            "the thread's address alone leaves it on the reply it landed on"
+        );
+    }
 }
 
 #[test]

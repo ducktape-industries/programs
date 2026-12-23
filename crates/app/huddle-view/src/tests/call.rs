@@ -10,7 +10,8 @@ use ::program::{Cause, Env, MockHost, Program};
 use huddle::{Huddle as Calls, Op};
 use view::methods::{
     HostId, HostRoute, HostSession, HostUnfloat, LiveAnnounce, LiveMode, LiveTrack, LiveTracks,
-    OpFarewell, Query as Ask, Session, Submit, Watching,
+    LowerHostCard, OpFarewell, Query as Ask, RaiseHostCard, Session, Submit, WatchHostCards,
+    Watching, refusal,
 };
 use view::testing::{Relay, Standings, StreamSender, TestAppContext};
 use view::wire::{MediaState, MediaStatus, Node, RemoteMedia, TrackState};
@@ -1769,6 +1770,42 @@ fn copy_link_puts_the_calls_link_on_the_clipboard() {
     assert!(line.cx.has_text("Link copied"));
     line.cx.simulate_click("huddle-mic");
     assert!(line.cx.has_text("Copy link"));
+}
+
+#[test]
+fn a_call_goes_on_the_lock_screen_by_a_press_where_the_phone_keeps_cards() {
+    let mut line = line(true);
+    let labelled = |line: &Line| {
+        line.cx.find("huddle-card")?;
+        let label = line.cx.interactivity("huddle-card").aria.label.as_ref()?;
+        Some(label.to_string())
+    };
+    let up = line.cx.host().stream::<WatchHostCards>();
+    let why = "The card could not be put up.";
+    line.cx
+        .host()
+        .refuse::<RaiseHostCard>(refusal::HOST_FAULT, why);
+    line.cx.host().handle::<LowerHostCard>(|_| Ok(()));
+    line.cx.simulate_click("huddle-join");
+    line.cx.run_until_parked();
+    line.cx.simulate_click("huddle-start");
+    line.cx.run_until_parked();
+    assert_eq!(labelled(&line), None, "a phone that keeps no cards");
+    up.send(Vec::new());
+    line.cx.run_until_parked();
+    assert_eq!(labelled(&line).as_deref(), Some("Show on the lock screen"));
+    line.cx.simulate_click("huddle-card");
+    line.cx.run_until_parked();
+    let path = vec!["call".to_owned(), MINTED.to_owned()];
+    let asked = line.cx.host().requests::<RaiseHostCard>();
+    assert_eq!(asked.last().map(|card| &card.path), Some(&path));
+    assert!(line.cx.has_text(why), "{:?}", line.cx.texts());
+    up.send(vec![path.clone()]);
+    line.cx.run_until_parked();
+    assert_eq!(labelled(&line).as_deref(), Some("Take off the lock screen"));
+    line.cx.simulate_click("huddle-card");
+    line.cx.run_until_parked();
+    assert_eq!(line.cx.host().requests::<LowerHostCard>(), [path]);
 }
 
 /// On a phone the door is the whole screen, and the room's knocks a strip

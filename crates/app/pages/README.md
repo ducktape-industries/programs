@@ -59,6 +59,9 @@ and the word index by place first).
   made; the page seq through which a page's writers are whole, which an edit moves only when it
   follows on from it, so an edit such a build made leaves the page short until `IndexWriters` reads
   it; and where `IndexWriters`'s pass stands.
+- `hidden/`: each account that keeps to itself which block of a page it is on (`ShowPlace`).
+- `live/page/<id>/*`: who may say and hear, over the page's live tracks, which block each person
+  on it is on (`crates/sdk/program/src/live.rs`), once someone opened it.
 
 The log and the feed keep an entry for 256 blocks after it lands (`KEPT_FOR_THE_FRAME_ANCHOR_WINDOW`),
 the anchor window a frame lands within (core `crates/kernel/host` `ANCHOR_WINDOW`). Each write
@@ -200,9 +203,19 @@ this one.
 - `Kept { rest }` — the program filling the hierarchy role alone. The page that `rest` names went
   into or came out of a Personal Workspace: pages retells conversations, which reads the page's
   access again.
+- `PrepareLive { page }` — anyone who reads the page. Opens the live room `page/<id>`, where the
+  people on the page now say which block they are on: each account under `at/<its own number>/`
+  alone, all of it heard by whoever reads the page. What a track is called and what one object on
+  it holds is the contract's (`pages-contract` `presence`), so any view of a page shows the same
+  people. A view sends it when the node answers that the
+  room is not open yet, so it is sent once in a page's life. Refused for a page that is removed or
+  kept in a Personal Workspace.
+- `ShowPlace { shown }` — any account, for itself. Whether the others on a page may see which block
+  it is on, on every page; they may until it says otherwise. The account's own view keeps it (it
+  says no place while this is off), and it still sees where the others are.
 - `Discuss` — anyone. Registers pages with conversations as a program whose pages are discussed
   there (its hooks: `Discussable`, `MayPost`, `Label`, `Link`, its part label hook `PartLabel`, its place hook `PlaceOf`,
-  and the hand stream while pages holds notes from before; and to the program filling the hierarchy role its keep hooks, `Alone` and `Kept`; its switches: `NotifyParent` on, so a
+  its link place hook `LinkPlace`, and the hand stream while pages holds notes from before; and to the program filling the hierarchy role its keep hooks, `Alone` and `Kept`; its switches: `NotifyParent` on, so a
   block's comment leaves its bare link as an activity row in the page's conversation, and `Threads` off, so its conversations take no thread reply), as `init` does when pages is founded (a Set runs no `init`, so one is sent after
   it); no page op registers. While pages still holds notes from before, it offers conversations its history so the stream can move it. A page's
   access there: anyone reads and anyone posts on a `Shared` page, a `Home(a)` page asks `MayPost`
@@ -246,7 +259,9 @@ one boundary, `crates/app/pages/src/kept.rs`, which every op and query passes:
   `PagesOf`, `Search`, `Behind`) leaves it out, and `LinkPreviews` answers no title for it;
 - `Discussable` answers its owner as its one reader and posting `Asked`, and `MayPost` answers its
   owner alone, so its conversation is the owner's alone; the workspace's `Kept` has pages retell
-  conversations as it goes in or comes out.
+  conversations as it goes in or comes out;
+- `Presence` answers its owner null, `PrepareLive` is refused, and `Kept` ends the page's live room
+  as the page goes in and opens it as it comes out, so who is on a kept page is told to nobody.
 
 `Alone { rest, account }` is the workspace's question before a page goes in: the account made the
 page and is its one writer, as its `Home` page or by `writer/` for a shared page (false while its
@@ -256,7 +271,7 @@ itself, `Label` answer conversations and the page's readers: conversations shows
 to those readers alone, and answers anyone who may read, post and hear. A block or a version has no
 conversation, so no one but pages knows its readers, and `Label` of one checks the reader itself.
 Which account keeps a page is therefore visible to anyone; its title and text are not.
-`Link`, `Held`, `Holds` and `Shapes`, by hash, name no page's content and answer anyone. The boundary itself
+`Link`, `LinkPlace`, `Held`, `Holds` and `Shapes`, by hash, name no page's content and answer anyone. The boundary itself
 (whom the workspace keeps an address for, whether a reader sees it, which ops tell) is
 `hierarchy_contract::keeping`, shared by every program whose resources go in; `kept.rs` keeps only pages'
 addresses, `Alone` and which op or query names which page. This is a query gate, not secrecy: a node reading the chain's blocks reads
@@ -293,7 +308,10 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
   attribution about, is called and where it opens: a `page` `<page>` reads as its title and
   `[page]`, a `block` `<page>.<block>` as its page's title and `[page, block]`, a `version`
   `<page>.v<n>` as its page's title and `[page, v, n]`; null for a removed or missing page), `Link { tail }` (the page a page link's tail `<page>` names, so a link to a page
-  names its conversation), `PartLabel { kind, id, anchor }` (a block `[block:<id>]` of a live
+  names its conversation), `LinkPlace { tail }` (the conversation place a tail names, read from
+  the tail alone: `<page>` the page's own conversation, `<page>/<block>` and
+  `<page>/<block>/comments` the page's `[block:<id>]` part, so whoever waits on a link to a block hears that block; null for a
+  version or a run), `PartLabel { kind, id, anchor }` (a block `[block:<id>]` of a live
   page: its first line and its link path `[page, block, comments]`, which opens that block's
   comments; null for a removed page or block or any
   other part), `PlaceOf { kind, id }` (where an object pages tells attribution about is
@@ -310,6 +328,12 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
   `Authors { page, list }` (each block's authors in block order, each with the seq of its last
   edit to the block and its run), `Cursor { account, page }` (the seq the account has read the
   page through, 0 when never).
+
+- `Presence { page, account }`: the live room where the people on the page now say which block they
+  are on, and whether `account` lets the others see its own; null for a page that is missing,
+  removed or kept in a Personal Workspace. Who is on the page is only ever in that room's tracks,
+  each up while its person has the page on screen, so nothing of it is on chain and none of it is
+  answered here.
 
 Cursors are on chain, so who has read which page through which seq is public.
 

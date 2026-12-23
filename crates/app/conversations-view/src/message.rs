@@ -111,6 +111,10 @@ impl ChatMessage {
         self.origin.as_ref().map(|origin| origin.conversation)
     }
 
+    pub(crate) fn in_thread(&self) -> crate::InThread {
+        crate::InThread::of(self.seq, self.thread)
+    }
+
     pub(crate) fn reacted(&self, emoji: &str) -> bool {
         self.reactions
             .iter()

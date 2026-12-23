@@ -2607,6 +2607,31 @@ methods! {
     /// more. A view that only moves between windows has not gone. Nobody hears its answer, and a crash sends nothing,
     /// so a program still has to bear a person who never said goodbye. `unknown_request` before.
     OpFarewell, "op.farewell", Option<Call>, ();
+    /// `host.card`: puts how far along one of this view's own things is on the device's lock screen
+    /// ([`CardAsk`]), and keeps it moving with the app closed until the thing is over, the person
+    /// takes it off, or `host.card_lower`. Honoured at a press or key, else `needs_gesture`; answered
+    /// once it is up; refused `consent_refused` where the person lets the app show none, and
+    /// `host_fault` with why where it could not be put up or kept moving. Up already, it stays.
+    /// A device with no such cards, and a host older than this, answer `unknown_request`.
+    RaiseHostCard, "host.card", CardAsk, ();
+    /// `host.card_lower`: takes this view's card of that link path off; one that is not up is off
+    /// already. `unknown_request` as `host.card`.
+    LowerHostCard, "host.card_lower", Vec<String>, ();
+    /// `host.cards`: a subscription to the link paths of this view's cards that are up on this
+    /// device, all of them an item, the first at subscribe. `unknown_request` as `host.card`, which
+    /// is how a view knows to offer none.
+    WatchHostCards, "host.cards", (), Vec<Vec<String>>;
+}
+
+/// One thing of the asking view's program as `host.card` shows it: its link path, decoded, and how
+/// the program is asked its progress there, the tags its `link_progress` query and that query's
+/// reply open with (the store crate's `ProgressAsk`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct CardAsk {
+    pub path: Vec<String>,
+    pub query: u8,
+    pub reply: u8,
 }
 
 /// The request of `host.navigate`. A place is bytes only the view that names it reads; the empty place is the view's root, where a view that has named no place stands.

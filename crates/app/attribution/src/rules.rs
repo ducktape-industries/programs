@@ -406,6 +406,7 @@ pub(crate) fn register(ctx: &ExecCtx, deliver: Vec<u8>) -> Result<(), Error> {
 pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
     FOLLOWS.put(ctx, &to.to_owned(), &from.to_owned());
     crate::words::renamed(ctx, from, to)?;
+    crate::panels::renamed(ctx, from, to)?;
     let only = Some(REGISTERED.key(&from.to_owned()));
     let range = within(REGISTERED.prefix_of(&()), only.clone(), only);
     registered_renamed(ctx, &Renames::of(from, to), range)

@@ -289,6 +289,7 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::SavedIn(_)
         | Reply::Switches(_)
         | Reply::Linked(_)
+        | Reply::LinkedAt(_)
         | Reply::ArchiveChain(_)
         | Reply::Archived(_)
         | Reply::DeviceGroup(_)
@@ -311,6 +312,7 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::ThreadLinks(_)
         | Reply::Reread { .. }
         | Reply::Words(_)
+        | Reply::Drawn(_)
         | Reply::Unread(_) => vec![],
     }
 }

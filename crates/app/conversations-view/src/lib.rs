@@ -50,6 +50,7 @@ mod sight;
 mod snippets;
 mod stamped;
 mod state;
+mod statuses;
 mod tagged;
 mod threads_open;
 mod titles;
@@ -126,7 +127,7 @@ impl View for Conversation {
                 self.open(id, cx);
             }
             for root in threads {
-                self.reply_in_thread(root, cx);
+                self.reply_in_thread(InThread::under(root), cx);
             }
         }
     }

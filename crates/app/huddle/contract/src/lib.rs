@@ -322,6 +322,9 @@ pub enum Query {
     Words {
         change: Box<notifications_contract::Reported>,
     },
+    #[ask(Reply::LinkProgress(::store::progress::Progresses))]
+    #[tool_query(description = "How each call a link path [\"call\", id] names is going: its room's title or Huddle, its caller, the names of who is in it, since when it runs, and that it ended; null for no such call. What a card outside the app shows. huddle announces at the call's own address whoever comes in or goes out, and its end. An omitted limit returns one reference.", example = examples::link_progress)]
+    LinkProgress(::store::progress::LinkProgress),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -339,6 +342,7 @@ pub enum Reply {
     Discussable(Option<conversations_contract::Access>),
     Label(Option<conversations_contract::Label>),
     Words(Option<Box<notifications_contract::Words>>),
+    LinkProgress(::store::progress::Progresses),
 }
 
 /// A call's door as someone in it reads it: the call, and the knocks waiting at it.

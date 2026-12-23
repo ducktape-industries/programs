@@ -272,10 +272,23 @@ pub enum Posted {
     Refused(String),
 }
 
-#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
+/// The thread a press opens, and the reply it lands on, none where the press named no reply.
+#[derive(BorshSerialize, Clone, Debug, PartialEq, Eq)]
 pub struct ThreadOpen {
     pub at: Address,
     pub root: u64,
+    pub seq: Option<u64>,
+}
+
+impl BorshDeserialize for ThreadOpen {
+    fn deserialize_reader<R: Read>(reader: &mut R) -> Result<Self> {
+        let at = Address::deserialize_reader(reader)?;
+        let root = u64::deserialize_reader(reader)?;
+        let mut rest = Vec::new();
+        reader.read_to_end(&mut rest)?;
+        let seq = decode::<Option<u64>>(&rest).flatten();
+        Ok(ThreadOpen { at, root, seq })
+    }
 }
 
 #[derive(BorshSerialize, BorshDeserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -594,6 +607,26 @@ mod tests {
         type Before = (Vec<Vec<u8>>, Option<Vec<u8>>);
         let old = decode::<Before>(&encode(&rows));
         assert_eq!(old, Some((Vec::new(), Some(vec![2]))));
+    }
+
+    #[test]
+    fn a_thread_open_from_before_its_reply_names_none_and_a_reader_before_it_reads_the_root() {
+        let at = Address::of(crate::Resource::new("chat", "room", "general"));
+        let on_a_reply = ThreadOpen {
+            at: at.clone(),
+            root: 2,
+            seq: Some(6),
+        };
+        let whole = encode(&on_a_reply);
+        let read_before = decode::<(Address, u64)>(&whole);
+        assert_eq!(read_before, Some((at.clone(), 2)));
+        assert_eq!(decode::<ThreadOpen>(&whole), Some(on_a_reply.clone()));
+        let asked_before = encode(&(at, 2u64));
+        let on_no_reply = ThreadOpen {
+            seq: None,
+            ..on_a_reply
+        };
+        assert_eq!(decode::<ThreadOpen>(&asked_before), Some(on_no_reply));
     }
 
     #[test]

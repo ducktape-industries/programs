@@ -65,6 +65,16 @@ pub const SINK: Timing = Timing {
     },
 };
 
+pub const CARRY: Timing = Timing {
+    duration_ms: 560,
+    delay_ms: 0,
+    curve: Curve {
+        bezier: None,
+        spring_damping: Some(0.75),
+        steps: None,
+    },
+};
+
 pub const STAGGER_MS: u32 = 30;
 
 const LAST_TO_WAIT: usize = 10;
@@ -170,6 +180,14 @@ pub fn reorders() -> Motion {
     Motion {
         layout: Some(CHANGE),
         ..changes()
+    }
+}
+
+pub fn carried(name: impl Into<String>) -> Motion {
+    Motion {
+        layout: Some(CARRY),
+        shared: Some(name.into()),
+        ..appears()
     }
 }
 

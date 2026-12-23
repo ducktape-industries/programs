@@ -327,7 +327,7 @@ fn act(
     match action {
         Action::CopyQuote => chat.copy_quote(seq, cx),
         Action::Quote => chat.quote_message(pane, seq, window, cx),
-        Action::Reply => chat.reply_in_thread(seq, cx),
+        Action::Reply => chat.reply_in_thread(chat.in_thread(pane, seq), cx),
         Action::React => chat.open_menu(pane, seq, rev, Mode::Reactions, from, window),
         Action::WhoCanEdit => chat.who_can_edit(pane, seq, cx),
         Action::Save => {

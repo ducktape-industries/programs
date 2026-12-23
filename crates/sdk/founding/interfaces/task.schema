@@ -52,6 +52,17 @@
       }
     ],
     [
+      "(Vec<String>, Option<Open<Progress>>)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<String>",
+            "Option<Open<Progress>>"
+          ]
+        }
+      }
+    ],
+    [
       "(Vec<String>, Option<Standing>)",
       {
         "tuple": {
@@ -733,6 +744,25 @@
       }
     ],
     [
+      "LinkProgress",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "paths",
+                "Vec<Vec<String>>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "LinkStandings",
       {
         "struct": {
@@ -960,6 +990,16 @@
               23,
               "Announced",
               "Op__Announced"
+            ],
+            [
+              24,
+              "SetStages",
+              "Op__SetStages"
+            ],
+            [
+              25,
+              "ReachStage",
+              "Op__ReachStage"
             ]
           ]
         }
@@ -1270,6 +1310,25 @@
       }
     ],
     [
+      "Op__ReachStage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "at",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__RegisterExisting",
       {
         "struct": {
@@ -1365,6 +1424,29 @@
       }
     ],
     [
+      "Op__SetStages",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "stages",
+                "Vec<StageMark>"
+              ],
+              [
+                "at",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__SetStatus",
       {
         "struct": {
@@ -1434,6 +1516,58 @@
     ],
     [
       "Open<Candidate>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Panel>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<PanelRow>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Progress>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Stages>",
       {
         "sequence": {
           "elements": "u8",
@@ -1560,6 +1694,66 @@
               1,
               "Some",
               "Linked"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Progress>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Progress>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Stages>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Stages>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Over>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Over"
             ]
           ]
         }
@@ -1706,6 +1900,26 @@
       }
     ],
     [
+      "Option<[u8; 3]>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "[u8; 3]"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<u64>",
       {
         "enum": {
@@ -1722,6 +1936,29 @@
               "u64"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Over",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "word",
+                "String"
+              ],
+              [
+                "tone",
+                "Tone"
+              ],
+              [
+                "stays",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1803,6 +2040,29 @@
               [
                 "items",
                 "Vec<(String, String)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<(Vec<String>, Option<Open<Progress>>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(Vec<String>, Option<Open<Progress>>)>"
               ],
               [
                 "next",
@@ -1998,6 +2258,224 @@
       }
     ],
     [
+      "Panel",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "room",
+                "PanelRoom"
+              ],
+              [
+                "count",
+                "Option<String>"
+              ],
+              [
+                "rows",
+                "Vec<Open<PanelRow>>"
+              ],
+              [
+                "link",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PanelMark",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Rests",
+              "PanelMark__Rests"
+            ],
+            [
+              1,
+              "Works",
+              "PanelMark__Works"
+            ],
+            [
+              2,
+              "Waits",
+              "PanelMark__Waits"
+            ],
+            [
+              3,
+              "Due",
+              "PanelMark__Due"
+            ],
+            [
+              4,
+              "Done",
+              "PanelMark__Done"
+            ],
+            [
+              255,
+              "Other",
+              "PanelMark__Other"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PanelMark__Done",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelMark__Due",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelMark__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelMark__Rests",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelMark__Waits",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelMark__Works",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelRoom",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Wide",
+              "PanelRoom__Wide"
+            ],
+            [
+              1,
+              "Square",
+              "PanelRoom__Square"
+            ],
+            [
+              255,
+              "Other",
+              "PanelRoom__Other"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PanelRoom__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelRoom__Square",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelRoom__Wide",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "who",
+                "Option<u64>"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "mark",
+                "PanelMark"
+              ],
+              [
+                "link",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PanelsFor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "rows",
+                "u8"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Posted",
       {
         "struct": {
@@ -2122,6 +2600,45 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Progress",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "who",
+                "Option<u64>"
+              ],
+              [
+                "line",
+                "String"
+              ],
+              [
+                "stages",
+                "Vec<StageMark>"
+              ],
+              [
+                "at",
+                "u32"
+              ],
+              [
+                "running",
+                "Option<u64>"
+              ],
+              [
+                "over",
+                "Option<Over>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2265,6 +2782,26 @@
               27,
               "Candidates",
               "Query__Candidates"
+            ],
+            [
+              28,
+              "Panels",
+              "Query__Panels"
+            ],
+            [
+              29,
+              "Stages",
+              "Query__Stages"
+            ],
+            [
+              30,
+              "LinkProgress",
+              "Query__LinkProgress"
+            ],
+            [
+              31,
+              "Finished",
+              "Query__Finished"
             ]
           ]
         }
@@ -2363,6 +2900,29 @@
               [
                 "id",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Finished",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -2515,6 +3075,18 @@
       }
     ],
     [
+      "Query__LinkProgress",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinkProgress"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__LinkStamps",
       {
         "struct": {
@@ -2645,6 +3217,18 @@
       }
     ],
     [
+      "Query__Panels",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PanelsFor"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Participants",
       {
         "struct": {
@@ -2672,6 +3256,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Stages",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
               ]
             ]
           }
@@ -2895,6 +3494,21 @@
               20,
               "Candidates",
               "Reply__Candidates"
+            ],
+            [
+              21,
+              "Panels",
+              "Reply__Panels"
+            ],
+            [
+              22,
+              "Stages",
+              "Reply__Stages"
+            ],
+            [
+              23,
+              "LinkProgress",
+              "Reply__LinkProgress"
             ]
           ]
         }
@@ -3045,6 +3659,18 @@
       }
     ],
     [
+      "Reply__LinkProgress",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(Vec<String>, Option<Open<Progress>>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__LinkStamps",
       {
         "struct": {
@@ -3087,6 +3713,30 @@
           "fields": {
             "unnamed_fields": [
               "bool"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Panels",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Open<Panel>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Stages",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Stages>>"
             ]
           }
         }
@@ -3281,6 +3931,29 @@
       }
     ],
     [
+      "StageMark",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "icon",
+                "Option<String>"
+              ],
+              [
+                "color",
+                "Option<[u8; 3]>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Stage__Over",
       {
         "struct": {
@@ -3331,6 +4004,25 @@
               [
                 "on",
                 "On"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stages",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "all",
+                "Vec<StageMark>"
+              ],
+              [
+                "at",
+                "u32"
               ]
             ]
           }
@@ -3596,6 +4288,10 @@
                 "Option<Vec<u8>>"
               ],
               [
+                "leaving",
+                "Option<Vec<u8>>"
+              ],
+              [
                 "reporting",
                 "Option<(u8, Option<Vec<u8>>)>"
               ],
@@ -3638,6 +4334,22 @@
               [
                 "wt/",
                 "(u32, bool)"
+              ],
+              [
+                "sh/",
+                "()"
+              ],
+              [
+                "shelved",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "sg/",
+                "Stages"
+              ],
+              [
+                "f/",
+                "()"
               ],
               [
                 "keeper/",
@@ -3818,6 +4530,19 @@
       }
     ],
     [
+      "Vec<(Vec<String>, Option<Open<Progress>>)>",
+      {
+        "sequence": {
+          "elements": "(Vec<String>, Option<Open<Progress>>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(Vec<String>, Option<Standing>)>",
       {
         "sequence": {
@@ -3870,10 +4595,49 @@
       }
     ],
     [
+      "Vec<Open<Panel>>",
+      {
+        "sequence": {
+          "elements": "Open<Panel>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<PanelRow>>",
+      {
+        "sequence": {
+          "elements": "Open<PanelRow>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Principal>",
       {
         "sequence": {
           "elements": "Principal",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<StageMark>",
+      {
+        "sequence": {
+          "elements": "StageMark",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -4734,6 +5498,19 @@
               "String"
             ]
           }
+        }
+      }
+    ],
+    [
+      "[u8; 3]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 3,
+            "start": 3
+          },
+          "length_width": 0
         }
       }
     ],

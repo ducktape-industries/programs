@@ -1,11 +1,12 @@
 //! What a device and its network's sender seal to each other: the enrollment that says how to wake
-//! the device, the letter each wake carries it, and the envelope a provider hands that letter over
-//! in. A phone installed today reads and writes these for as long as it is installed, so each is
+//! the device or to move a card it shows, the letter each wake carries it, and the envelope a
+//! provider hands that letter over in. A phone installed today reads and writes these for as long as it is installed, so each is
 //! sealed as an `Open`: what one end adds, the other passes over.
 use abi::AccountNumber;
 use abi::open::Open;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as URL};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use store::progress::Progress;
 
 use crate::{Key, Token};
 
@@ -41,6 +42,7 @@ impl<T> Reads<T> {
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Enrollment {
     Device(Enrolled),
+    Card(EnrolledCard),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -49,6 +51,19 @@ pub struct Enrolled {
     pub sender: Key,
     pub letters: Reads<Open<Letter>>,
     pub token: Sealed<Open<Token>>,
+}
+
+/// One card a device shows outside its app: the thing whose progress it shows, the key its words are
+/// sealed to, made for this card and kept in it alone, the token that moves it and nothing else, and how many
+/// bytes of words its device has room for before they are sealed.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct EnrolledCard {
+    pub holder: Holder,
+    pub address: String,
+    pub sender: Key,
+    pub words: Reads<Open<Progress>>,
+    pub token: Sealed<Open<Token>>,
+    pub room: u32,
 }
 
 /// The device an enrollment or a letter is of: on which network, for which account, under which of
@@ -67,8 +82,11 @@ impl Enrollment {
         program: &str,
         random: &delivery::Seeds,
     ) -> Result<Sealed<Open<Enrollment>>, delivery::Refused> {
-        let Enrollment::Device(device) = self;
-        let recipient = delivery::node_recipient(&device.sender)?;
+        let sender = match self {
+            Enrollment::Device(device) => &device.sender,
+            Enrollment::Card(card) => &card.sender,
+        };
+        let recipient = delivery::node_recipient(sender)?;
         let opened = abi::encode(&Open::of(self));
         let letter = abi::encode(&(program.to_owned(), opened));
         delivery::seal(recipient, random, &letter).map(Sealed::new)
@@ -76,10 +94,30 @@ impl Enrollment {
 
     /// The device this opened enrollment is of, unless it was sealed as another's or to another sender.
     pub fn of(opened: &[u8], holder: &Holder, sender: &Key) -> Option<Enrolled> {
-        let Enrollment::Device(device) = abi::decode::<Open<_>>(opened).ok()?.read()?;
+        let Enrollment::Device(device) = read(opened)? else {
+            return None;
+        };
         let its_own = device.holder == *holder && device.sender == *sender;
         its_own.then_some(device)
     }
+
+    /// The card of `address` this opened enrollment is of, as `of` answers a device.
+    pub fn card(
+        opened: &[u8],
+        holder: &Holder,
+        address: &str,
+        sender: &Key,
+    ) -> Option<EnrolledCard> {
+        let Enrollment::Card(card) = read(opened)? else {
+            return None;
+        };
+        let its_own = card.holder == *holder && card.sender == *sender;
+        (its_own && card.address == address).then_some(card)
+    }
+}
+
+fn read(opened: &[u8]) -> Option<Enrollment> {
+    abi::decode::<Open<Enrollment>>(opened).ok()?.read()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -134,6 +172,12 @@ impl Letter {
             _ => Opened::Unread,
         })
     }
+}
+
+/// What a card's sealed words are, read with the seed it keeps: none where they are another card's.
+pub fn words(seed: [u8; 32], sealed: &[u8]) -> Option<Progress> {
+    let bytes = delivery::Pending::from_seed(seed).accept(sealed).ok()?;
+    abi::decode::<Open<Progress>>(&bytes).ok()?.read()
 }
 
 pub fn carried(letter: &[u8]) -> String {

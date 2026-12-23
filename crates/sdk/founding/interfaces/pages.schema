@@ -3226,6 +3226,16 @@
               21,
               "RetellKept",
               "Op__RetellKept"
+            ],
+            [
+              22,
+              "PrepareLive",
+              "Op__PrepareLive"
+            ],
+            [
+              23,
+              "ShowPlace",
+              "Op__ShowPlace"
             ]
           ]
         }
@@ -3388,6 +3398,21 @@
       }
     ],
     [
+      "Op__PrepareLive",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__RegisterExisting",
       {
         "struct": {
@@ -3452,6 +3477,21 @@
       }
     ],
     [
+      "Op__ShowPlace",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "shown",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__WriteMarkdown",
       {
         "struct": {
@@ -3479,6 +3519,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Open<Presence>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
@@ -3676,6 +3729,26 @@
               1,
               "Some",
               "NoticeWords"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Presence>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Presence>"
             ]
           ]
         }
@@ -4326,6 +4399,25 @@
       }
     ],
     [
+      "Presence",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "room",
+                "String"
+              ],
+              [
+                "shown",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Principal",
       {
         "enum": {
@@ -4520,6 +4612,16 @@
               35,
               "Words",
               "Query__Words"
+            ],
+            [
+              36,
+              "LinkPlace",
+              "Query__LinkPlace"
+            ],
+            [
+              37,
+              "Presence",
+              "Query__Presence"
             ]
           ]
         }
@@ -4815,6 +4917,21 @@
       }
     ],
     [
+      "Query__LinkPlace",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tail",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__LinkPreviews",
       {
         "struct": {
@@ -4942,6 +5059,25 @@
               [
                 "list",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Presence",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "account",
+                "u64"
               ]
             ]
           }
@@ -5330,6 +5466,11 @@
               30,
               "Words",
               "Reply__Words"
+            ],
+            [
+              31,
+              "Presence",
+              "Reply__Presence"
             ]
           ]
         }
@@ -5558,6 +5699,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Address>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Presence",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Presence>>"
             ]
           }
         }
@@ -6404,6 +6557,10 @@
               [
                 "writers-pass",
                 "WritersPass"
+              ],
+              [
+                "hidden/",
+                "()"
               ],
               [
                 "handed-through",

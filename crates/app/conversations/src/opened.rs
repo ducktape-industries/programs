@@ -7,8 +7,8 @@ use ::program::{
 };
 
 use crate::state::{
-    ACCESS, FOLLOWED, FOLLOWING, HANDING, HOOKS, MESSAGE_IDS, PART_LABELS, PLACES_OF, SWITCHES,
-    WRITTEN,
+    ACCESS, FOLLOWED, FOLLOWING, HANDING, HOOKS, LINK_PLACES, MESSAGE_IDS, PART_LABELS, PLACES_OF,
+    SWITCHES, WRITTEN,
 };
 use crate::{
     Access, AccountNumber, Address, Hooks, Posted, Posting, Resource, Switch, Tags, Written,
@@ -78,12 +78,40 @@ fn place_of(ctx: &QueryCtx, object: &Resource) -> Result<Option<Address>, Error>
         return Ok(None);
     };
     let fields = abi::encode(&(object.kind.clone(), object.id.clone()));
-    let place: Option<Address> = ask(ctx, &object.program, &tags, fields, "place")?;
+    let place = ask(ctx, &object.program, &tags, fields, "place")?;
+    of_its_own(ctx, &object.program, place)
+}
+
+fn of_its_own(
+    ctx: &QueryCtx,
+    program: &str,
+    place: Option<Address>,
+) -> Result<Option<Address>, Error> {
     let Some(mut at) = place else {
         return Ok(None);
     };
     crate::names::Names::stored(ctx).address(&mut at)?;
-    Ok((at.resource.program == object.program).then_some(at))
+    Ok((at.resource.program == program).then_some(at))
+}
+
+pub(crate) fn register_link_place(ctx: &ExecCtx, link_place: Tags) -> Result<(), Error> {
+    let Some(program) = program_of(ctx)? else {
+        return Err(unauthorized(
+            "RegisterLinkPlace comes from a program, as itself",
+        ));
+    };
+    LINK_PLACES.put(ctx, &program.to_string(), &link_place);
+    Ok(())
+}
+
+fn link_place(ctx: &QueryCtx, program: &str, tail: &[String]) -> Result<Option<Address>, Error> {
+    let program = crate::names::stored(ctx, program)?;
+    let Some(tags) = LINK_PLACES.get(ctx, &program)? else {
+        return Ok(None);
+    };
+    let fields = abi::encode(&tail.to_vec());
+    let place = ask(ctx, &program, &tags, fields, "link place")?;
+    of_its_own(ctx, &program, place)
 }
 
 pub(crate) fn switch(ctx: &ExecCtx, switch: Switch, on: bool) -> Result<(), Error> {
@@ -225,7 +253,7 @@ pub(crate) fn linked(
     Ok(named.map(|linked| (Resource::new(program, &linked.kind, &linked.id), linked.seq)))
 }
 
-pub(crate) fn named(ctx: &QueryCtx, link: &str) -> Result<Option<(Resource, Option<u64>)>, Error> {
+pub(crate) fn named(ctx: &QueryCtx, link: &str) -> Result<Option<(Address, Option<u64>)>, Error> {
     let Ok(link) = ducklink::Link::parse(link) else {
         return Ok(None);
     };
@@ -235,9 +263,31 @@ pub(crate) fn named(ctx: &QueryCtx, link: &str) -> Result<Option<(Resource, Opti
     }
     if ctx.same_program(&link.program, crate::PROGRAM)? {
         let tail: Vec<&str> = link.tail.iter().map(String::as_str).collect();
-        return Ok(crate::link::of(&tail).map(|(at, seq)| (at.resource, seq)));
+        return Ok(crate::link::of(&tail));
     }
-    linked(ctx, &link.program, &link.tail)
+    if let Some(at) = link_place(ctx, &link.program, &link.tail)? {
+        return Ok(Some((at, None)));
+    }
+    let named = linked(ctx, &link.program, &link.tail)?;
+    Ok(named.map(|(resource, seq)| (Address::of(resource), seq)))
+}
+
+pub(crate) fn discussed_at(
+    ctx: &QueryCtx,
+    link: &str,
+) -> Result<Option<(Address, Option<u64>)>, Error> {
+    let Some((mut at, message)) = named(ctx, link)? else {
+        return Ok(None);
+    };
+    let Some(seq) = message else {
+        return Ok(Some((at, None)));
+    };
+    crate::names::Names::stored(ctx).address(&mut at)?;
+    let Some(said) = crate::state::stored(ctx, &(at.resource.key(), seq))? else {
+        return Ok(None);
+    };
+    let place = crate::discussion::of(ctx, &said.row())?.place();
+    Ok(place.map(|place| (place, message)))
 }
 
 pub(crate) fn told(ctx: &QueryCtx, root_key: &str) -> Result<Option<Access>, Error> {

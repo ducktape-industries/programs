@@ -2,6 +2,7 @@
 
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
+use abi::open::Open;
 use abi::{carrier, kernel};
 
 use crate::devices::{device, devices_of, publish, removals, retire};
@@ -265,6 +266,10 @@ impl Program for Identity {
             Query::Hears { account, from } => Reply::Hears(hears(ctx, account, from)?),
             Query::Narrowed { page } => Reply::Narrowed(ANSWERS.range(ctx, &page)?),
             Query::Status { account } => Reply::Status(STATUSES.get(ctx, &account)?),
+            Query::Statuses { page } => {
+                let stated = |(account, status)| Open::of(&crate::Stated { account, status });
+                Reply::Statuses(STATUSES.range(ctx, &page)?.map(stated))
+            }
             Query::RemovalAgreements { account } => {
                 Reply::RemovalAgreements(removal_agreements(ctx, account)?)
             }

@@ -49,7 +49,12 @@ program at the role nobody is taken out this way, and a call that was held
 before huddle subscribed hears nothing until the room's next call.
 
 InPlace, InChannels and HeldAt read what is live where; LinkPreviews labels
-`call/<id>` links for chat. Each seat also publishes `voice/{account}`, the
+`call/<id>` links for chat, and LinkProgress answers how each stands, in the
+store crate's `progress` contract: a public room's title or Huddle, who
+called, the names of who is in it, since when it runs and one stage, On the
+call, whose icon and colour are a call's own, over the moment it ends. As someone joins or leaves and as it ends, huddle announces kind
+`progress` at the call's address, by nobody and settling nothing, so whoever
+shows a call hears it move and a task that links it gains no step. Each seat also publishes `voice/{account}`, the
 voice its holder called in, and `words/{account}`, that voice's transcript,
 which everyone seated reads.
 
@@ -118,8 +123,8 @@ Only ops write Call.joined: Start puts its
 caller in, Join puts the sender in (sent again, it changes nothing), Leave
 takes them out and the last Leave ends the call, and End ends it for
 everyone. Nothing reads the clock: a call is over once it has ended, and
-Mine, LetIn, PublicRooms, PublicRoom, InPlace, InChannels and LinkPreviews
-count who joined. A window closed or an app quit sends Leave: huddle-view
+Mine, LetIn, PublicRooms, PublicRoom, InPlace, InChannels, LinkPreviews and
+LinkProgress count who joined. A window closed or an app quit sends Leave: huddle-view
 leaves it with the host (`op.farewell`) for as long as you are in a call, and
 code that replaces the view's takes it over, so a call outlives huddle's Set.
 Leave is the person's, not a device's: it takes them out on every device. A

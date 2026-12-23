@@ -10,6 +10,8 @@ const ORTHORY: u64 = 15;
 const TECH: u64 = 21;
 const PAGE: &str = "duck://duckpond-725bcad1/@ducktape-industries/pages/1795920001";
 const PAGE_TALK: &str = "duck://net-725bcad1/@ducktape-industries/conversations/%40ducktape-industries/pages/page/1795920001";
+const BLOCK_TALK: &str = "duck://net-725bcad1/@ducktape-industries/conversations/%40ducktape-industries/pages/page/1795920001/block%3A5";
+const BLOCK: &str = "duck://net-725bcad1/@ducktape-industries/pages/1795920001/5/comments";
 const ROOM: &str = "duck://net-725bcad1/@ducktape-industries/chat/general";
 const MESSAGE: &str = "duck://net-725bcad1/@ducktape-industries/chat/general/3";
 const OTHER_TASK: &str = "duck://net-725bcad1/@ducktape-industries/task/1105";
@@ -51,12 +53,20 @@ fn general() -> conversations::Resource {
     conversations::Resource::new("ducktape-industries/chat", "room", "general")
 }
 
-fn named(link: &str) -> Option<(conversations::Resource, Option<u64>)> {
-    let page = conversations::Resource::new("ducktape-industries/pages", "page", "1795920001");
+fn at_block(id: &str) -> conversations::Address {
+    let block = conversations::Part::new("block", id);
+    conversations::Address::at(the_page(), vec![block])
+}
+
+fn named(link: &str) -> Option<(conversations::Address, Option<u64>)> {
     match link {
-        PAGE_TALK => Some((page, None)),
-        MESSAGE => Some((general(), Some(3))),
-        OTHER_TASK => Some((resource(1105), None)),
+        PAGE_TALK => Some((conversations::Address::of(the_page()), None)),
+        BLOCK_TALK | BLOCK => Some((at_block("5"), None)),
+        MESSAGE => Some((
+            conversations::Address::in_thread(general(), Some(3)),
+            Some(3),
+        )),
+        OTHER_TASK => Some((conversations::Address::of(resource(1105)), None)),
         _ => None,
     }
 }
@@ -87,15 +97,15 @@ fn notice_once_sent(message_id: &str) -> Option<conversations::MsgRow> {
 
 fn conversations_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
     match abi::decode(asked) {
-        Ok(conversations::Query::Linked { link }) => {
-            Ok(abi::encode(&conversations::Reply::Linked(named(&link))))
+        Ok(conversations::Query::LinkedAt { link }) => {
+            Ok(abi::encode(&conversations::Reply::LinkedAt(named(&link))))
         }
         Ok(conversations::Query::MessageById { message_id }) => {
             let row = notice_once_sent(&message_id);
             Ok(abi::encode(&conversations::Reply::Message(row)))
         }
         _ => Err(::program::invalid(
-            "this conversations answers Linked and MessageById alone",
+            "this conversations answers LinkedAt and MessageById alone",
         )),
     }
 }
@@ -251,8 +261,12 @@ fn host_numbered_from(first: TaskId) -> MockHost {
 }
 
 fn send(host: &MockHost, account: u64, op: Op) -> Result<(), Error> {
+    send_at(host, account, env().time, op)
+}
+
+fn send_at(host: &MockHost, account: u64, time: u64, op: Op) -> Result<(), Error> {
     let key = format!("key-{account}").into_bytes();
-    let env = env().signed(key, Some(account));
+    let env = Env { time, ..env() }.signed(key, Some(account));
     host.attempt(|| Task::execute(&host.exec(env), op))
 }
 
@@ -1019,6 +1033,116 @@ fn a_finished_task_leaves_its_owners_and_requesters_lists_and_comes_back_reopene
     assert!(of(TECH).is_empty());
 }
 
+fn finished_of(host: &MockHost, account: u64, since: u64) -> Vec<TaskId> {
+    let page = page();
+    ids(ask(
+        host,
+        Query::Finished {
+            account,
+            since,
+            page,
+        },
+    ))
+}
+
+#[test]
+fn finished_tasks_are_read_from_the_last_back_to_a_moment_by_owner_and_requester() {
+    let host = host_numbered_from(1104);
+    for title in ["yesterday", "first", "dropped", "open"] {
+        open(&host, title).unwrap();
+    }
+    let day = env().time;
+    let end = |task, status, time| {
+        send_at(&host, TECH, time, Op::SetStatus { task, status }).unwrap();
+    };
+    end(1104, Status::Done, day - 1);
+    end(1105, Status::Done, day);
+    end(1106, Status::Cancelled, day + 5);
+    for account in [TECH, ORTHORY] {
+        assert_eq!(finished_of(&host, account, day), [1106, 1105]);
+        assert_eq!(finished_of(&host, account, 0), [1106, 1105, 1104]);
+        assert!(finished_of(&host, account, day + 6).is_empty());
+    }
+    assert!(finished_of(&host, 33, 0).is_empty());
+
+    let first = Query::Finished {
+        account: TECH,
+        since: day,
+        page: PageRequest {
+            after: None,
+            limit: Some(1),
+        },
+    };
+    let Reply::Tasks(first) = ask(&host, first) else {
+        panic!("not tasks");
+    };
+    let rest = Query::Finished {
+        account: TECH,
+        since: day,
+        page: PageRequest {
+            after: first.next,
+            limit: Some(5),
+        },
+    };
+    let Reply::Tasks(rest) = ask(&host, rest) else {
+        panic!("not tasks");
+    };
+    assert_eq!(first.items[0].id, 1106);
+    assert_eq!(
+        rest.items.len(),
+        1,
+        "the page that meets an older task ends there"
+    );
+    assert_eq!(rest.next, None);
+}
+
+#[test]
+fn a_finished_task_follows_its_new_owner_and_leaves_the_list_reopened() {
+    let host = host_numbered_from(1104);
+    open(&host, "t").unwrap();
+    let day = env().time;
+    let status = |status| Op::SetStatus { task: 1104, status };
+    let owned_by = |owner| Op::Assign { task: 1104, owner };
+    send(&host, TECH, status(Status::Done)).unwrap();
+    send(&host, ORTHORY, owned_by(Some(33))).unwrap();
+    assert!(finished_of(&host, TECH, day).is_empty());
+    assert_eq!(finished_of(&host, 33, day), [1104]);
+    send(&host, ORTHORY, owned_by(Some(ORTHORY))).unwrap();
+    send(&host, ORTHORY, owned_by(None)).unwrap();
+    assert_eq!(
+        finished_of(&host, ORTHORY, day),
+        [1104],
+        "the requester stays"
+    );
+    send_at(&host, TECH, day + 9, status(Status::Cancelled)).unwrap();
+    assert!(
+        finished_of(&host, ORTHORY, day + 1).is_empty(),
+        "it finished once"
+    );
+    send(&host, TECH, status(Status::Active)).unwrap();
+    assert!(finished_of(&host, ORTHORY, 0).is_empty());
+}
+
+#[test]
+fn a_filing_walk_lists_what_finished_before_the_list_was_kept() {
+    let host = host_numbered_from(1104);
+    open(&host, "before").unwrap();
+    open(&host, "open").unwrap();
+    let done = Op::SetStatus {
+        task: 1104,
+        status: Status::Done,
+    };
+    send(&host, TECH, done).unwrap();
+    let ctx = host.exec(env());
+    for account in [TECH, ORTHORY] {
+        state::FINISHED.remove(&ctx, &(account, u64::MAX - env().time, 1104));
+    }
+    assert!(finished_of(&host, ORTHORY, 0).is_empty());
+    send(&host, TECH, Op::FileByStatus { limit: 5 }).unwrap();
+    assert_eq!(finished_of(&host, ORTHORY, 0), [1104]);
+    assert_eq!(finished_of(&host, TECH, 0), [1104]);
+}
+
 #[test]
 fn newest_steps_page_back_from_the_latest_and_end_at_the_first() {
     let host = host_numbered_from(1104);
@@ -1127,7 +1251,11 @@ fn address_of(link: &str) -> String {
 }
 
 fn spoken(at: conversations::Resource, thread: Option<u64>) -> String {
-    let tail = conversations::link::path(&conversations::Address::of(at), thread);
+    spoken_in(&conversations::Address::of(at), thread)
+}
+
+fn spoken_in(at: &conversations::Address, thread: Option<u64>) -> String {
+    let tail = conversations::link::path(at, thread);
     let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
     ducklink::path(conversations::PROGRAM, &tail).unwrap()
 }
@@ -1149,6 +1277,10 @@ fn merged(by: u64) -> Announcement {
 
 fn posted(at: conversations::Resource, thread: Option<u64>, by: u64) -> Announcement {
     activity(&spoken(at, thread), conversations::POSTED_KIND, Some(by))
+}
+
+fn posted_in(at: &conversations::Address, by: u64) -> Announcement {
+    activity(&spoken_in(at, None), conversations::POSTED_KIND, Some(by))
 }
 
 fn announced(activity: &Announcement, link: Option<&str>) -> What {
@@ -1805,6 +1937,113 @@ fn a_wait_on_a_persons_reply_is_listed_for_them_and_their_own_post_there_tells_t
 }
 
 #[test]
+fn a_wait_on_a_block_ends_on_a_post_at_that_block_and_on_none_at_another_of_its_page() {
+    for link in [BLOCK_TALK, BLOCK] {
+        let host = host_numbered_from(1104);
+        let id = open_linking(&host, link);
+        await_on(&host, id, link, Some(ORTHORY)).unwrap();
+        host.take_emitted();
+        let before = task(&host, id).steps;
+        announce(&host, posted_in(&at_block("6"), ORTHORY)).unwrap();
+        announce(&host, posted(the_page(), None, ORTHORY)).unwrap();
+        assert!(quiet(&host), "an answer elsewhere on the page wakes no one");
+        assert_eq!(task(&host, id).steps, before);
+        assert_eq!(wait_state(&host, id), Some(WaitState::Waiting));
+        announce(&host, posted_in(&at_block("5"), ORTHORY)).unwrap();
+        assert_eq!(woke(&host).0, [TECH]);
+        assert_eq!(wait_state(&host, id), Some(WaitState::Telling));
+    }
+}
+
+#[test]
+fn a_wait_on_a_whole_page_ends_on_a_post_at_any_of_its_blocks() {
+    let host = host_numbered_from(1104);
+    let id = open_linking(&host, PAGE_TALK);
+    await_on(&host, id, PAGE_TALK, Some(ORTHORY)).unwrap();
+    host.take_emitted();
+    announce(&host, posted_in(&at_block("6"), ORTHORY)).unwrap();
+    assert_eq!(woke(&host).0, [TECH]);
+}
+
+#[test]
+fn hear_leaves_what_a_links_place_no_longer_names_and_a_standing_wait_goes_on() {
+    let host = host_numbered_from(1104);
+    let id = open_linking(&host, BLOCK_TALK);
+    await_on(&host, id, BLOCK_TALK, Some(ORTHORY)).unwrap();
+    let whole_page = spoken(the_page(), None);
+    let block = spoken_in(&at_block("5"), None);
+    host.attempt(|| {
+        let ctx = host.exec(env());
+        let by_the_link = |path: &str| (path.to_owned(), id, BLOCK_TALK.to_owned());
+        crate::state::LISTENED.remove(&ctx, &by_the_link(&block));
+        crate::state::LISTENED.insert(&ctx, &by_the_link(&whole_page));
+        Ok(())
+    })
+    .unwrap();
+    host.take_emitted();
+    let (mut subscribed, mut uncovered) = (Vec::new(), Vec::new());
+    loop {
+        send(&host, 17, Op::Hear { limit: 1 }).unwrap();
+        let ended = abi::decode::<bool>(&host.take_output()).unwrap();
+        for emitted in host.take_emitted() {
+            let payload = &emitted.message.payload;
+            if emitted.message.target == SUBSCRIPTIONS {
+                subscribed.push(abi::decode::<Subscribing>(payload).unwrap());
+            }
+            if let Ok(harness::Op::Covers { place, covered, .. }) = abi::decode(payload) {
+                uncovered.extend((!covered).then_some(place));
+            }
+        }
+        if ended {
+            break;
+        }
+    }
+    let heard = subscribed
+        .iter()
+        .any(|op| matches!(op, Subscribing::Subscribe { address, .. } if *address == block));
+    assert!(heard, "the block is listened at");
+    let left = Subscribing::Unsubscribe {
+        address: whole_page,
+    };
+    assert_eq!(subscribed.last(), Some(&left));
+    let page = harness::Place::Resource {
+        resource: the_page(),
+        root: None,
+    };
+    assert_eq!(uncovered, [page]);
+    announce(&host, posted_in(&at_block("6"), ORTHORY)).unwrap();
+    assert_eq!(wait_state(&host, id), Some(WaitState::Waiting));
+    announce(&host, posted_in(&at_block("5"), ORTHORY)).unwrap();
+    assert_eq!(wait_state(&host, id), Some(WaitState::Telling));
+}
+
+#[test]
+fn a_place_two_links_of_a_task_name_stays_covered_until_the_last_of_them_goes() {
+    let host = host_numbered_from(1104);
+    let id = open_linking(&host, BLOCK_TALK);
+    let link = Op::Link {
+        task: id,
+        link: BLOCK.into(),
+    };
+    send(&host, TECH, link).unwrap();
+    let block = harness::Place::Part {
+        at: at_block("5"),
+        root: None,
+    };
+    assert_eq!(covered(&host, id), [(block.clone(), true)]);
+    let unlink = |link: &str| {
+        let op = Op::Unlink {
+            task: id,
+            link: link.into(),
+        };
+        send(&host, TECH, op).unwrap();
+        covered(&host, id)
+    };
+    assert_eq!(unlink(BLOCK_TALK), []);
+    assert_eq!(unlink(BLOCK), [(block, false)]);
+}
+
+#[test]
 fn a_wait_that_ended_and_woke_no_one_waits_on_its_account_no_more() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, CHANGE);
@@ -1986,7 +2225,7 @@ fn hear_drops_the_old_watches_subscribes_links_kept_before_and_lets_the_bridges_
     };
     assert_eq!(sent_to(&host, forge::PROGRAM), [abi::encode(&unwatch)]);
     send(&host, 17, Op::Hear { limit: 1 }).unwrap();
-    assert!(abi::decode::<bool>(&host.take_output()).unwrap());
+    assert!(!abi::decode::<bool>(&host.take_output()).unwrap());
     let bridged = |root: &str| (false, ducklink::path(root, &[]).unwrap());
     let sent = vec![
         (true, address_of(CHANGE)),
@@ -1996,6 +2235,12 @@ fn hear_drops_the_old_watches_subscribes_links_kept_before_and_lets_the_bridges_
         bridged(PROGRAM),
     ];
     assert_eq!(subscriptions_sent(&host), sent);
+    send(&host, 17, Op::Hear { limit: 1 }).unwrap();
+    assert!(abi::decode::<bool>(&host.take_output()).unwrap());
+    assert!(
+        subscriptions_sent(&host).is_empty(),
+        "what a link names is not left"
+    );
     announce(&host, reviewed(REVIEWER)).unwrap();
     assert_eq!(task(&host, id).steps, before + 1);
 }
@@ -2687,4 +2932,273 @@ fn a_waiting_tasks_link_stands_as_its_recorded_wait_until_that_ends() {
     answer_tell(&host, Outcome::Rejected(refused));
     assert_eq!(wait_state(&host, id), Some(WaitState::Unwoken));
     assert_eq!(stands(), Some(Stage::UnderWay), "nothing holds it any more");
+}
+
+fn send_in(host: &MockHost, height: u64, account: u64, op: Op) {
+    let key = format!("key-{account}").into_bytes();
+    let env = Env {
+        height,
+        ..env().signed(key, Some(account))
+    };
+    host.attempt(|| Task::execute(&host.exec(env), op)).unwrap();
+}
+
+fn asked_of(host: &MockHost, height: u64, title: &str, owner: u64) -> TaskId {
+    let op = Op::Create {
+        title: title.into(),
+        owner: Some(owner),
+        requester: Some(ORTHORY),
+        now: String::new(),
+        links: Vec::new(),
+    };
+    send_in(host, height, ORTHORY, op);
+    abi::decode(&host.take_output()).unwrap()
+}
+
+fn moved(host: &MockHost, height: u64, task: TaskId, status: Status) {
+    send_in(host, height, TECH, Op::SetStatus { task, status });
+}
+
+type Line = (Option<u64>, String, notifications_contract::PanelMark);
+
+fn panel(host: &MockHost, account: u64, name: &str) -> (Option<String>, Vec<Line>) {
+    let of = notifications_contract::PanelsFor { account, rows: 3 };
+    let Reply::Panels(made) = ask(host, Query::Panels(of)) else {
+        panic!("Panels answers panels");
+    };
+    let made = made.iter().map(|panel| panel.read().unwrap());
+    let panel = made.into_iter().find(|panel| panel.name == name).unwrap();
+    let rows = panel.rows.iter().map(|row| row.read().unwrap());
+    let lines = rows.map(|row| (row.who, row.text, row.mark)).collect();
+    (panel.count, lines)
+}
+
+#[test]
+fn what_agents_do_for_an_account_leads_with_what_moved_last() {
+    use crate::state::SHELVES;
+    use notifications_contract::PanelMark;
+    let host = host_numbered_from(1);
+    let notes = asked_of(&host, 80, "write the release notes", TECH);
+    let review = asked_of(&host, 81, "read change 1089", REVIEWER);
+    asked_of(&host, 82, "book the room", 18);
+    let dropped = asked_of(&host, 83, "try the old one", TECH);
+    moved(&host, 84, dropped, Status::Cancelled);
+    moved(&host, 85, notes, Status::Active);
+    let works = (
+        Some(TECH),
+        "write the release notes".to_owned(),
+        PanelMark::Works,
+    );
+    let rests = (
+        Some(REVIEWER),
+        "read change 1089".to_owned(),
+        PanelMark::Rests,
+    );
+    let (count, lines) = panel(&host, ORTHORY, "agents");
+    assert_eq!((count, lines), (None, vec![works, rests]));
+    let asked = SHELVES.all(&host.exec(env())).unwrap();
+    let stands = asked
+        .iter()
+        .filter(|(account, _, _, _)| *account == ORTHORY);
+    assert_eq!(
+        stands.count(),
+        2,
+        "what a person was asked for is no agent's"
+    );
+    moved(&host, 86, review, Status::Done);
+    let (_, lines) = panel(&host, ORTHORY, "agents");
+    assert_eq!((lines[0].0, lines[0].2), (Some(REVIEWER), PanelMark::Done));
+    assert_eq!(panel(&host, 18, "agents").1, []);
+}
+
+#[test]
+fn an_accounts_own_panel_counts_what_it_has_to_do_and_ends_with_what_it_finished() {
+    use notifications_contract::PanelMark;
+    let host = host_numbered_from(1);
+    let drafts = asked_of(&host, 80, "look at the drafts", 18);
+    let invitation = asked_of(&host, 81, "write the invitation", 18);
+    let waited = open_linking(&host, MESSAGE);
+    await_on(&host, waited, MESSAGE, Some(18)).unwrap();
+    let title = task(&host, waited).title;
+    let due = |text: &str| (None, text.to_owned(), PanelMark::Due);
+    let (count, lines) = panel(&host, 18, "own");
+    assert_eq!(count.as_deref(), Some("3"));
+    let open = [
+        due(&title),
+        due("write the invitation"),
+        due("look at the drafts"),
+    ];
+    assert_eq!(lines, open);
+    moved(&host, 90, drafts, Status::Done);
+    let (count, lines) = panel(&host, 18, "own");
+    assert_eq!(count.as_deref(), Some("2"));
+    let finished = (None, "look at the drafts".to_owned(), PanelMark::Done);
+    assert_eq!(
+        lines,
+        [due(&title), due("write the invitation"), finished.clone()]
+    );
+    moved(&host, 91, invitation, Status::Waiting);
+    let (count, lines) = panel(&host, 18, "own");
+    assert_eq!(
+        count.as_deref(),
+        Some("1"),
+        "what waits on another is not due"
+    );
+    let held = (None, "write the invitation".to_owned(), PanelMark::Waits);
+    assert_eq!(lines, [due(&title), held, finished]);
+}
+
+#[test]
+fn tasks_opened_before_the_panels_are_shelved_by_the_ops_that_follow() {
+    use crate::state::{SHELVED, SHELVES};
+    let host = host_numbered_from(1);
+    let old = asked_of(&host, 80, "opened long ago", 18);
+    let ctx = host.exec(env());
+    for place in SHELVES.all(&ctx).unwrap() {
+        SHELVES.remove(&ctx, &place);
+    }
+    SHELVED.remove(&ctx);
+    assert_eq!(panel(&host, 18, "own").1, []);
+    asked_of(&host, 81, "opened since", TECH);
+    assert_eq!(panel(&host, 18, "own").1[0].1, "opened long ago");
+    moved(&host, 82, old, Status::Cancelled);
+    assert_eq!(panel(&host, 18, "own").1, []);
+}
+
+#[test]
+fn an_opened_task_registers_its_panels_and_a_seat_without_them_refuses_no_task() {
+    let host = host_numbered_from(1);
+    open(&host, "first").unwrap();
+    let registering = |payload: &[u8]| match abi::decode(payload) {
+        Ok(notifications_contract::Op::RegisterPanels { ask }) => Some(ask),
+        _ => None,
+    };
+    let emitted = host.take_emitted();
+    let (seq, ask) = (emitted.iter().enumerate())
+        .find_map(|(nth, sent)| Some((nth as u64, registering(&sent.message.payload)?)))
+        .unwrap();
+    let of = notifications_contract::PanelsFor {
+        account: ORTHORY,
+        rows: 1,
+    };
+    assert_eq!(abi::encode(&Query::Panels(of))[0], ask.query);
+    assert_eq!(abi::encode(&Reply::Panels(Vec::new()))[0], ask.reply);
+    let unknown = Outcome::Rejected(::program::invalid("no such op"));
+    let id = MessageId {
+        program: PROGRAM.into(),
+        seq,
+    };
+    Task::reply(&host.exec(env()), &id, &unknown).unwrap();
+}
+
+fn stage(name: &str) -> store::progress::StageMark {
+    store::progress::StageMark {
+        name: name.into(),
+        icon: None,
+        color: None,
+    }
+}
+
+fn set_stages(host: &MockHost, names: &[&str], at: u32) -> Result<(), Error> {
+    let op = Op::SetStages {
+        task: 1104,
+        stages: names.iter().map(|name| stage(name)).collect(),
+        at,
+    };
+    send(host, TECH, op)
+}
+
+fn stages(host: &MockHost) -> Option<Stages> {
+    let Reply::Stages(stages) = ask(host, Query::Stages { task: 1104 }) else {
+        panic!("a task's stages")
+    };
+    stages.and_then(|stages| stages.read())
+}
+
+fn progress(host: &MockHost) -> Option<store::progress::Progress> {
+    let asked = store::progress::LinkProgress {
+        paths: vec![vec!["1104".into()]],
+        page: page(),
+    };
+    let Reply::LinkProgress(mut page) = ask(host, Query::LinkProgress(asked)) else {
+        panic!("how far along a task is")
+    };
+    page.items.remove(0).1.and_then(|progress| progress.read())
+}
+
+#[test]
+fn a_tasks_stages_are_named_reached_and_cleared_and_each_change_is_announced_and_no_step() {
+    let host = host_numbered_from(1104);
+    open(&host, "watched").unwrap();
+    host.take_emitted();
+    assert_eq!(stages(&host), None);
+    let refused = send(&host, TECH, Op::ReachStage { task: 1104, at: 1 }).unwrap_err();
+    assert_eq!(refused.code, ::program::code::WRONG_STATE);
+    let steps = task(&host, 1104).steps;
+    set_stages(&host, &[" read ", "write"], 0).unwrap();
+    let told = announced_at(&host);
+    assert_eq!(told.len(), 1);
+    assert_eq!(
+        told[0].addresses,
+        [ducklink::path(PROGRAM, &["1104"]).unwrap()]
+    );
+    assert_eq!(
+        (told[0].by, told[0].settles, told[0].asks),
+        (None, false, false)
+    );
+    let named = Stages {
+        all: vec![stage("read"), stage("write")],
+        at: 0,
+    };
+    assert_eq!(stages(&host), Some(named.clone()));
+    send(&host, TECH, Op::ReachStage { task: 1104, at: 2 }).unwrap();
+    assert_eq!(announced_at(&host).len(), 1);
+    assert_eq!(stages(&host), Some(Stages { at: 2, ..named }));
+    send(&host, TECH, Op::ReachStage { task: 1104, at: 2 }).unwrap();
+    assert!(announced_at(&host).is_empty(), "nothing moved");
+    let past = send(&host, TECH, Op::ReachStage { task: 1104, at: 3 }).unwrap_err();
+    assert_eq!(past.code, ::program::code::INVALID_INPUT);
+    let blank = set_stages(&host, &["read", " "], 0).unwrap_err();
+    assert_eq!(blank.code, ::program::code::INVALID_INPUT);
+    set_stages(&host, &[], 0).unwrap();
+    assert_eq!(stages(&host), None);
+    assert_eq!(task(&host, 1104).steps, steps);
+}
+
+#[test]
+fn a_task_links_progress_is_its_words_and_stages_and_its_end_once_finished() {
+    use store::progress::Tone;
+
+    let host = host_numbered_from(1104);
+    open(&host, "watched").unwrap();
+    set_stages(&host, &["read", "write"], 1).unwrap();
+    let now = Op::SetNow {
+        task: 1104,
+        now: "reading".into(),
+    };
+    host.take_emitted();
+    send(&host, TECH, now).unwrap();
+    assert_eq!(announced_at(&host).len(), 1, "its words moved");
+    let shown = progress(&host).unwrap();
+    assert_eq!((shown.title.as_str(), shown.who), ("watched", Some(TECH)));
+    assert_eq!((shown.line.as_str(), shown.at), ("reading", 1));
+    assert_eq!(shown.stages, [stage("read"), stage("write")]);
+    assert_eq!((shown.running, shown.over), (None, None));
+    let ends = |status| {
+        let op = Op::SetStatus { task: 1104, status };
+        send(&host, TECH, op).unwrap();
+        let shown = progress(&host).unwrap();
+        let over = shown.over.unwrap();
+        (shown.at, over.word, over.tone)
+    };
+    assert_eq!(
+        ends(Status::Cancelled),
+        (1, "Cancelled".into(), Tone::Quiet)
+    );
+    assert_eq!(ends(Status::Done), (2, "Done".into(), Tone::Good));
+    assert_eq!(
+        stages(&host).unwrap().at,
+        2,
+        "done has every stage behind it"
+    );
 }

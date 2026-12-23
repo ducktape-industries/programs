@@ -83,11 +83,16 @@ impl Render for Sidebar {
             .children(started_again)
             .children(now)
             .children(desk)
+            .children(self.day_line(&ladder, &theme, cx))
             .child(head)
             .child(body);
         let popup = (self.menu.as_ref()).and_then(|menu| self.popup(menu, &ladder, &theme, cx));
-        let close = cx.listener(|view, _: &(), window, cx| view.close_menu(window, cx));
-        let overlay = modal_overlay("sidebar-menu-overlay", "New", column, popup).on_dismiss(close);
+        let (label, over) = match self.day_card(&theme, cx) {
+            Some(card) => (crate::day::TITLE, Some(card)),
+            None => ("New", popup.map(|popup| popup.into_any_element())),
+        };
+        let close = cx.listener(|view, _: &(), window, cx| view.dismiss(window, cx));
+        let overlay = modal_overlay("sidebar-menu-overlay", label, column, over).on_dismiss(close);
         div()
             .id("sidebar-root")
             .size_full()

@@ -23,6 +23,22 @@ pub fn describe(op: &Op) -> Description {
         Op::Delegated { key: None } => ("Revoke a peer's push sender", vec![]),
         Op::Register { .. } | Op::Enroll { .. } => ("Register this device for push", vec![]),
         Op::Unregister => ("Stop push to this device", vec![]),
+        Op::RaiseCard { address, .. } => (
+            "Put a card on this device's lock screen",
+            vec![field("of", Value::text(address.clone()))],
+        ),
+        Op::LowerCard { address } => (
+            "Take a card off this device's lock screen",
+            vec![field("of", Value::text(address.clone()))],
+        ),
+        Op::Announced(activity) => (
+            "Move the cards of what happened",
+            vec![field("what", Value::text(activity.text.clone()))],
+        ),
+        Op::DropCards { cards } => (
+            "Drop cards nothing can be sent to",
+            vec![field("cards", Value::count(cards.len() as u64))],
+        ),
         Op::Send { wakes, .. } => (
             "Hand the push relay a batch",
             vec![field("wakes", Value::count(wakes.len() as u64))],

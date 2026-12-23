@@ -132,7 +132,7 @@ fn end(ctx: &ExecCtx, id: TaskId, at: Stamp) -> Result<(), Error> {
     };
     let mut task = stored(ctx, id)?;
     step(ctx, &mut task, at, What::Unawaited(wait.link));
-    TASKS.put(ctx, &id, &task);
+    crate::rules::put(ctx, &task)?;
     if task.status == Status::Waiting {
         set_status_at(ctx, id, Status::Active, at)?;
     }
@@ -165,8 +165,7 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
                 happened: untold,
             };
             step(ctx, &mut row, at, what);
-            TASKS.put(ctx, &task, &row);
-            Ok(())
+            crate::rules::put(ctx, &row)
         }
     }
 }

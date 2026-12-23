@@ -2,16 +2,19 @@
 //! how strongly, how a reader follows one account's notices, their words, and how far it has received
 //! and read them, and the rows node code follows. Whatever program a network seats at the role speaks it.
 mod examples;
+mod panels;
 mod words;
 
 pub use abi::AccountNumber;
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use panels::{Panel, PanelMark, PanelRoom, PanelRow, PanelsAsk, PanelsFor};
 use program::Error;
 pub use program::{Cause, Env, ProgramId};
 pub use store::{PageRequest, PageResponse};
 pub use words::{
-    NoticeFiled as Filed, NoticeWords as Words, Reported, Told, Worded, WordsAsk, for_the_seat,
+    NoticeDrawn as Drawn, NoticeFiled as Filed, NoticePicture as Picture, NoticeSaid as Said,
+    NoticeWords as Words, Reported, Told, Worded, WordsAsk, for_the_seat,
 };
 
 pub const ROLE: &str = "notifications";
@@ -272,6 +275,10 @@ pub enum Op {
     ReportWorded { report: Report, ask: WordsAsk },
     #[tool_op(description = "From an account, as itself: keep how far it has read, one row a name, for its own devices to follow with Reads. A row is a 32-byte name for a place, which its devices change with the key they share, and how far it was read, both sealed by the device for the account's other devices, so what is kept here says that something was read and when, never what. Each row takes the next of the account's read numbers and the place of the row kept under the same name. after is the newest of those numbers the sending device had taken in: the op is refused as stale, changing nothing, where a row under one of its names is newer, so a device that was away takes that one in and never puts an older read over it.", example = crate::examples::read)]
     Read { after: u64, reads: Vec<SealedRead> },
+    #[tool_op(description = "Report, from a program that says what its notices are made of: as ReportWorded, but the reply ask names answers the notice's words together with who said it, the room it was said in unless it was said to the recipient alone, the text alone, its picture (the blobs that hold it) and the op a typed answer is sent as, or none. Told hands these on beside the words, so a phone draws the notice with a face and a picture and lets the person answer it there.", example = crate::examples::report_drawn)]
+    ReportDrawn { report: Report, ask: WordsAsk },
+    #[tool_op(description = "From a program that has something to show at a glance: ask names the tag of its query that takes PanelsFor (the account and how many rows of each panel the reader draws) and the tag of its reply that answers a list of panels. Panels asks it each time they are read, so a panel says what stands then. Registering again replaces ask; the same ask changes nothing, so a program may send it along with its ordinary work.", example = crate::examples::register_panels)]
+    RegisterPanels { ask: PanelsAsk },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -376,8 +383,11 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Told(Option<Open<Told>>))]
-    #[tool_query(description = "One notice finished, by its change's number: the notice, whether it still stands, for one that took a notice back the number of the one it ends, and the words the program that reported it gives it now (title, body, the duck:// path it opens without the network, what it is filed under, and for a ring the path that leaves it), null where that program words none. What a phone shows for a push. Answered as Notice is. The notice and its words each stand in their own bytes, so an app built before a new kind of notice still shows its words.", example = crate::examples::told)]
+    #[tool_query(description = "One notice finished, by its change's number: the notice, whether it still stands, for one that took a notice back the number of the one it ends, and the words the program that reported it gives it now (title, body, the duck:// path it opens without the network, what it is filed under, and for a ring the path that leaves it), null where that program words none. What a phone shows for a push. Answered as Notice is. The notice and its words each stand in their own bytes, so an app built before a new kind of notice still shows its words. Beside them stands what a notice of something someone said is made of, null where its program gives words alone: the program that says it, under the name it runs by now, and in its words who said it, the room unless it was said to the recipient alone, the text by itself, its picture as the blobs that hold it, and the op, whole but for its last field, that a typed answer is sent to that program as.", example = crate::examples::told)]
     Told { seq: u64 },
+    #[ask(Reply::Panels(Vec<(ProgramId, Open<Panel>)>))]
+    #[tool_query(description = "What stands for one account at a glance, as a phone's home screen shows it with no app open: the panels of each program that registered some, each with its title, how it is laid out, how many there are in all, and up to `rows` rows (whom it is about, the text, whether it works, waits, is due or done, and what it opens). A program that does not answer is left out. Answered as Notices is.", example = crate::examples::panels)]
+    Panels { of: PanelsFor },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -394,6 +404,7 @@ pub enum Reply {
     Worded(Option<Box<Worded>>),
     Reads(PageResponse<KeptRead>),
     Told(Option<Open<Told>>),
+    Panels(Vec<(ProgramId, Open<Panel>)>),
 }
 
 #[test]
@@ -411,7 +422,9 @@ fn op_variants_only_append() {
             "IndexNotices",
             "Received",
             "ReportWorded",
-            "Read"
+            "Read",
+            "ReportDrawn",
+            "RegisterPanels"
         ]
     );
 }

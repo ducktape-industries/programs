@@ -1,6 +1,6 @@
 //! Each post is announced at its place's duck:// path at the subscriptions role, by its author and
 //! without its words; WatchPosts only drops a watch kept from before; Linked names what a message
-//! link or a link in conversations' own form names.
+//! link or a link in conversations' own form names, and LinkedAt the place an answer to it is said.
 use super::*;
 use crate::Posted;
 use crate::state::POST_WATCHERS;
@@ -52,22 +52,9 @@ fn watch_posts_with_a_deliver_is_refused_and_an_empty_one_drops_a_watch_kept_fro
     assert!(POST_WATCHERS.all(&chat.next(&ADA)).unwrap().is_empty());
 }
 
-fn linked(chat: &Talk, link: &str) -> Option<(Resource, Option<u64>)> {
-    let env = Env {
-        roles: MockHost::roles_with(abi::role::CROSSPOND, "crosspond"),
-        ..chat.env(Origin::Root, None)
-    };
-    let asked = Query::Linked { link: link.into() };
-    let Reply::Linked(named) = crate::Conversations::query(&chat.store.query(env), asked).unwrap()
-    else {
-        panic!("Linked answers a resource");
-    };
-    named
-}
+const HERE: &str = "duck://net-725bcad1";
 
-#[test]
-fn a_link_names_the_resource_and_any_seq_its_program_says_on_this_network_alone() {
-    let chat = Talk::with_room(Posting::Anyone);
+fn at_home(chat: &Talk) {
     let mut genesis = [0u8; 32];
     genesis[..4].copy_from_slice(&[0x72, 0x5b, 0xca, 0xd1]);
     chat.store.borrow_mut().siblings.insert(
@@ -78,8 +65,158 @@ fn a_link_names_the_resource_and_any_seq_its_program_says_on_this_network_alone(
             },
         ),
     );
+}
+
+fn asked_at_home(chat: &Talk, asked: Query) -> Reply {
+    let env = Env {
+        roles: MockHost::roles_with(abi::role::CROSSPOND, "crosspond"),
+        ..chat.env(Origin::Root, None)
+    };
+    crate::Conversations::query(&chat.store.query(env), asked).unwrap()
+}
+
+fn linked(chat: &Talk, link: &str) -> Option<(Resource, Option<u64>)> {
+    let Reply::Linked(named) = asked_at_home(chat, Query::Linked { link: link.into() }) else {
+        panic!("Linked answers a resource");
+    };
+    named
+}
+
+fn linked_at(chat: &Talk, link: &str) -> Option<(Address, Option<u64>)> {
+    let Reply::LinkedAt(named) = asked_at_home(chat, Query::LinkedAt { link: link.into() }) else {
+        panic!("LinkedAt answers a place");
+    };
+    named
+}
+
+fn own_link(at: &Address, seq: Option<u64>) -> String {
+    let path = crate::link::path(at, seq);
+    let path: Vec<&str> = path.iter().map(String::as_str).collect();
+    ducklink::mint("net-725bcad1", crate::PROGRAM, &path).unwrap()
+}
+
+fn at_line(line: &str, thread: Option<u64>) -> Address {
+    let mut anchor = vec![Part::new("line", line)];
+    anchor.extend(thread.map(|root| Part::new(MESSAGE, &root.to_string())));
+    Address::at(room(GENERAL), anchor)
+}
+
+fn say(chat: &mut Talk, at: Address, id: &str) {
+    let post = Op::Post {
+        at,
+        message_id: id.into(),
+        blocks: parse_message("hello"),
+        in_timeline: false,
+    };
+    chat.ok(&ADA, post);
+}
+
+#[test]
+fn a_link_to_a_part_is_that_part_and_one_to_the_resource_is_the_whole() {
+    let chat = Talk::with_room(Posting::Anyone);
+    at_home(&chat);
+    let on_a_line = own_link(&at_line("5", None), None);
+    assert_eq!(
+        linked_at(&chat, &on_a_line),
+        Some((at_line("5", None), None))
+    );
+    assert_eq!(linked(&chat, &on_a_line), Some((room(GENERAL), None)));
+    let whole = Address::of(room(GENERAL));
+    assert_eq!(
+        linked_at(&chat, &own_link(&whole, None)),
+        Some((whole.clone(), None))
+    );
+    assert_eq!(
+        linked_at(&chat, &format!("{HERE}/rooms/general")),
+        Some((whole, None))
+    );
+    assert_eq!(linked_at(&chat, &format!("{HERE}/elsewhere/general")), None);
+    assert_eq!(linked_at(&chat, "duck://net-00000000/rooms/general"), None);
+}
+
+#[test]
+fn a_programs_own_link_to_a_part_names_it_once_its_link_place_hook_is_registered() {
+    let mut chat = Talk::with_room(Posting::Anyone);
+    at_home(&chat);
+    let on_a_line = format!("{HERE}/rooms/general/line/5");
+    assert_eq!(linked_at(&chat, &on_a_line), None);
+    let register = Op::RegisterLinkPlace {
+        link_place: super::rooms::link_place_tags(),
+    };
+    assert_eq!(chat.refused(&ADA, register.clone()), code::UNAUTHORIZED);
+    chat.ok(&ROOM_PROGRAM, register);
+    assert_eq!(
+        linked_at(&chat, &on_a_line),
+        Some((at_line("5", None), None))
+    );
+    assert_eq!(linked(&chat, &on_a_line), Some((room(GENERAL), None)));
+    say(&mut chat, Address::of(room(GENERAL)), "first");
+    assert_eq!(
+        linked_at(&chat, &format!("{HERE}/rooms/general/1")),
+        Some((Address::in_thread(room(GENERAL), Some(1)), Some(1))),
+        "what the hook answers null for is the link hook's to name"
+    );
+    assert_eq!(
+        linked_at(&chat, &format!("{HERE}/rooms/stray/general")),
+        None,
+        "a program places its links in its own resources alone"
+    );
+}
+
+#[test]
+fn a_link_to_a_message_is_the_discussion_an_answer_to_it_is_said_in() {
+    let mut chat = Talk::with_room(Posting::Anyone);
+    at_home(&chat);
+    say(&mut chat, at_line("5", None), "first");
+    say(&mut chat, at_line("5", Some(1)), "reply");
+    let in_the_thread = |seq| Some((at_line("5", Some(1)), Some(seq)));
+    for seq in [1, 2] {
+        let by_the_rooms_program = format!("{HERE}/rooms/general/{seq}");
+        assert_eq!(linked_at(&chat, &by_the_rooms_program), in_the_thread(seq));
+        let own = own_link(&at_line("5", None), Some(seq));
+        assert_eq!(linked_at(&chat, &own), in_the_thread(seq));
+    }
+    assert_eq!(linked_at(&chat, &format!("{HERE}/rooms/general/3")), None);
+    let threads_off = Op::Switch {
+        switch: crate::Switch::Threads,
+        on: false,
+    };
+    chat.ok(&ROOM_PROGRAM, threads_off);
+    assert_eq!(
+        linked_at(&chat, &format!("{HERE}/rooms/general/2")),
+        Some((at_line("5", None), Some(2))),
+        "with no threads an answer is said in the place itself"
+    );
+}
+
+#[test]
+fn a_post_is_announced_where_a_link_to_it_and_to_its_place_say() {
+    let mut chat = Talk::with_room(Posting::Anyone);
+    at_home(&chat);
+    chat.announcing = true;
+    say(&mut chat, at_line("5", None), "first");
+    say(&mut chat, at_line("5", Some(1)), "reply");
+    let announced: Vec<String> = told(&chat).into_iter().map(|(at, ..)| at).collect();
+    let path_of = |link: &str| {
+        let (at, _) = linked_at(&chat, link).expect("the link names a place");
+        let whole = Address::at(at.resource.clone(), at.timeline().to_vec());
+        let path = crate::link::path(&whole, at.thread());
+        let path: Vec<&str> = path.iter().map(String::as_str).collect();
+        ducklink::path(crate::PROGRAM, &path).unwrap()
+    };
+    let by_link = [
+        path_of(&own_link(&at_line("5", None), None)),
+        path_of(&format!("{HERE}/rooms/general/2")),
+    ];
+    assert_eq!(announced, by_link);
+}
+
+#[test]
+fn a_link_names_the_resource_and_any_seq_its_program_says_on_this_network_alone() {
+    let chat = Talk::with_room(Posting::Anyone);
+    at_home(&chat);
     let general = room(GENERAL);
-    let here = "duck://net-725bcad1";
+    let here = HERE;
     assert_eq!(
         linked(&chat, &format!("{here}/rooms/general/7")),
         Some((general.clone(), Some(7)))

@@ -98,9 +98,10 @@ impl View for Chat {
         self.begin_reads(cx);
         if let Some(room) = &self.room {
             let (id, thread) = (room.id.clone(), room.thread);
+            let landing = room.thread_landing_untaken;
             self.open(id.clone(), cx);
             if let Some(root) = thread {
-                self.open_thread_beside(id, root, cx);
+                self.open_thread_beside(id, root, landing, cx);
             }
         }
         let unanswered = !self.search.query.is_empty() && self.search.hits.is_idle();

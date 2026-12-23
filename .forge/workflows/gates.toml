@@ -3,7 +3,8 @@
 # and clippy are lint.toml's, which runs on a change's heads too. The wasm job builds and packs every
 # program and view as the founding does, with the fast profile: every build and ABI check, no release
 # optimization and no wasm-opt. The guide job does what docs/ducktape-for-self-improvement.md tells
-# someone outside this repository to do, in an empty folder (tools/guide-check.py). A push to main or to
+# someone outside this repository to do, in an empty folder (tools/guide-check.py), and packs with the fast
+# build too: no job here makes the bytes a release does. A push to main or to
 # a change runs nothing here: a job runs, and holds a merge, only while the repository requires its
 # status, so a new job is required once the merge that adds it is on main: required earlier, it puts out
 # of the line every change staged without it. Release bytes are built once where they ship: a deploy's

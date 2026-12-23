@@ -222,6 +222,13 @@ pub struct Status {
     pub set_by: Vec<Party>,
 }
 
+/// An account that has a status, in a list of them.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Stated {
+    pub account: AccountNumber,
+    pub status: Status,
+}
+
 /// A key's recorded agreement to remove a senior key of its account.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct RemovalAgreement {
@@ -1021,6 +1028,9 @@ pub enum Query {
         account: AccountNumber,
         key: Vec<u8>,
     },
+    #[ask(Reply::Statuses(PageResponse<Open<Stated>>))]
+    #[tool_query(description = "Every account that has a custom status, with the status Status answers for it, in number order a page at a time; an account not listed has none. What shows a status beside each of many names reads, once for all of them.", example = examples::statuses)]
+    Statuses { page: PageRequest },
 }
 
 /// Whether a key acts for an account, and if it did, the height it stopped at: `Until` a height
@@ -1084,6 +1094,7 @@ pub enum Reply {
     Asking(Option<Open<Asking>>),
     AskingAnswers(Vec<Open<AskingAnswer>>),
     Acts(Acting),
+    Statuses(PageResponse<Open<Stated>>),
 }
 
 /// What the identity role says about an account a program is asked to name.
@@ -1396,6 +1407,7 @@ fn query_and_reply_variants_only_append() {
             "Asking",
             "AskingAnswers",
             "Acts",
+            "Statuses",
         ]
     );
     assert_eq!(
@@ -1437,6 +1449,7 @@ fn query_and_reply_variants_only_append() {
             "Asking",
             "AskingAnswers",
             "Acts",
+            "Statuses",
         ]
     );
 }

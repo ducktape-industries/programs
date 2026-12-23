@@ -15,6 +15,7 @@ use view::wire::Node;
 
 use super::*;
 
+mod stages;
 mod waits;
 
 const DAY: u64 = 86_400_000;
@@ -174,6 +175,7 @@ fn answer(query: Query, empty: bool) -> Result<Reply, Error> {
             at: at(15, 90 * DAY),
         }))),
         Query::Brief { .. } => Ok(Reply::Brief(None)),
+        Query::Stages { .. } => Ok(Reply::Stages(None)),
         Query::Participants { .. } => Ok(Reply::Accounts(page(vec![15, 17, 21]))),
         Query::NewestSteps {
             task: 1111,
@@ -909,6 +911,7 @@ fn a_thread_the_conversation_asks_to_open_opens_below_and_a_write_reads_the_rows
     let body = conversations::frame::encode(&conversations::frame::ThreadOpen {
         at: conversations::Address::in_thread(::task::resource(1111), None),
         root: 9,
+        seq: None,
     });
     cx.simulate_frame_ask("task-talk-frame", Some(5), THREAD_OPEN, body);
     cx.run_until_parked();

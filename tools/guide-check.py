@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Runs what docs/ducktape-for-self-improvement.md tells someone outside this repository to run, from
 this checkout, in an empty folder: every block marked `sh run`, and each `diff run` applied, in the
-order the page has them. The page ends with a program packed twice, the second an update of the first;
+order the page has them, but for one word: what the page packs to ship is packed with `pack.sh --fast`
+here, since nothing ships from a check. The page ends with a program packed twice, the second an update of the first;
 release's judge then has to set the second over the first with nobody asked. Last, `make new-program`
 and `make new-view` in the checkout the page cloned, whose crates must build and test.
   tools/guide-check.py [FOLDER]   FOLDER (target/guide-check if omitted) is emptied first
@@ -19,6 +20,7 @@ GUIDE = ROOT / "docs/ducktape-for-self-improvement.md"
 BLOCK = re.compile(r"^```(sh|diff) run\n(.*?)^```$", re.M | re.S)
 NETWORK = "duckpond-725bcad1"
 PACKED = ("tally-1.wasm", "tally-2.wasm")
+PACK = "../programs/tools/pack.sh "
 CARGO = os.environ.get("CARGO", "cargo")
 JUDGED = "tests::an_update_packed_outside_this_repository_is_set_with_no_review"
 AUTHOR = {f"GIT_{who}_{what}": f"guide-check{at}" for who in ("AUTHOR", "COMMITTER") for what, at in (("NAME", ""), ("EMAIL", "@localhost"))}
@@ -47,7 +49,7 @@ def main(folder):
 def step(kind, body):
     match kind:
         case "sh":
-            return body
+            return body.replace(PACK, f"{PACK}--fast ")
         case "diff":
             return f"git apply <<'CHANGE'\n{body}CHANGE\n"
 

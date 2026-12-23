@@ -244,7 +244,7 @@ impl Chat {
     ) -> Option<view::Embed> {
         let landing = self.room.as_ref().and_then(|room| match root {
             None => room.landing_untaken,
-            Some(_) => None,
+            Some(root) => (room.thread_landing_untaken).filter(|_| room.thread == Some(root)),
         });
         let link = self.frame_link(id, root, landing)?;
         let given = frame::encode(&given);
@@ -312,9 +312,14 @@ impl Chat {
 
     fn thread_asked(&mut self, open: ThreadOpen, cx: &mut Context<Self>) -> Option<Vec<u8>> {
         let opened = match self.threads_below() || open.at.thread().is_some() {
-            true => ThreadOpened::Below,
+            true => {
+                if open.seq.is_some() {
+                    self.pick_filter(None, cx);
+                }
+                ThreadOpened::Below
+            }
             false => {
-                self.open_thread_beside(place_of(&open.at), open.root, cx);
+                self.open_thread_beside(place_of(&open.at), open.root, open.seq, cx);
                 ThreadOpened::Opened
             }
         };

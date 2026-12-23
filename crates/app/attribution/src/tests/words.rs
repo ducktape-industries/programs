@@ -10,17 +10,20 @@ const SAID: Item<String> = Item::new("said");
 enum Act {
     Tell(Box<::notifications_contract::Report>),
     Say(String),
+    Draw(Box<::notifications_contract::Report>),
 }
 
 #[derive(Debug, BorshSerialize, BorshDeserialize)]
 enum Asked {
     Nothing,
     Words(Box<Change>),
+    Drawn(Box<Change>),
 }
 
 #[derive(Debug, BorshSerialize, BorshDeserialize)]
 enum Answered {
     Words(Option<Words>),
+    Drawn(Option<Open<Drawn>>),
 }
 
 struct Worder;
@@ -42,27 +45,55 @@ impl Program for Worder {
                 ctx.emit(PROGRAM, &told, Wanted::None);
             }
             Act::Say(said) => SAID.put(ctx, &said),
+            Act::Draw(report) => {
+                let ask = WordsAsk { query: 2, reply: 1 };
+                let told = Op::ReportDrawn {
+                    report: *report,
+                    ask,
+                };
+                ctx.emit(PROGRAM, &told, Wanted::None);
+            }
         }
         Ok(())
     }
 
     fn query(ctx: &QueryCtx, query: Asked) -> Result<Answered, Error> {
-        let Asked::Words(change) = query else {
-            return Err(::program::invalid("only words"));
-        };
-        Ok(Answered::Words(SAID.get(ctx)?.map(|title| Words {
-            title,
-            body: change.reason.said(),
-            link: Some(format!("worder/{}", change.source.object.id())),
-            filed: Some(Filed {
-                program: WORDER.into(),
-                item: change.source.object.id().to_owned(),
-                title: "t".into(),
-                conversation: None,
-            }),
-            leave: None,
-            waits: false,
-        })))
+        match query {
+            Asked::Words(change) => Ok(Answered::Words(words_of(ctx, &change)?)),
+            Asked::Drawn(change) => Ok(Answered::Drawn(words_of(ctx, &change)?.map(|words| {
+                Open::from(Drawn {
+                    said: Some(Open::from(made_of(words.title.clone()))),
+                    words: Open::from(words),
+                })
+            }))),
+            Asked::Nothing => Err(::program::invalid("only words")),
+        }
+    }
+}
+
+fn words_of(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Error> {
+    Ok(SAID.get(ctx)?.map(|title| Words {
+        title,
+        body: change.reason.said(),
+        link: Some(format!("worder/{}", change.source.object.id())),
+        filed: Some(Filed {
+            program: WORDER.into(),
+            item: change.source.object.id().to_owned(),
+            title: "t".into(),
+            conversation: None,
+        }),
+        leave: None,
+        waits: false,
+    }))
+}
+
+fn made_of(text: String) -> Said {
+    Said {
+        by: Some(2),
+        room: None,
+        text,
+        picture: None,
+        answer: Some(vec![7]),
     }
 }
 
@@ -104,6 +135,31 @@ fn a_notice_reads_in_its_programs_words_as_they_are_when_it_is_read() {
     }
     let refused = asked_by(&chain, signed(b"nobody"), Query::Worded { seq: 1 });
     assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
+}
+
+fn made(chain: &MockChain, seq: u64) -> Option<(ProgramId, Said)> {
+    let asked = asked_by(chain, signed(ADA), Query::Told { seq });
+    let Reply::Told(Some(told)) = asked.unwrap() else {
+        panic!("Told answers the notice");
+    };
+    let said = told.read().unwrap().said.0;
+    said.map(|(program, said)| (program, said.read().unwrap()))
+}
+
+#[test]
+fn a_notice_says_what_it_is_made_of_once_its_program_does() {
+    let chain = worders();
+    act(&chain, &Act::Say("first".into()));
+    act(&chain, &rung(1, vec![noted(1, Some(Strength::Alert))]));
+    assert_eq!(made(&chain, 1), None, "words alone");
+    let later = telling("u", 1, Actor::System, vec![noted(1, Some(Strength::Alert))]);
+    act(&chain, &Act::Draw(Box::new(later)));
+    for seq in [1, 2] {
+        let said = (WORDER.to_owned(), made_of("first".into()));
+        assert_eq!(made(&chain, seq), Some(said));
+        let words = worded(&chain, seq).unwrap().words.unwrap();
+        assert_eq!(words.title, "first", "a reader of words alone reads them");
+    }
 }
 
 #[test]
@@ -161,7 +217,8 @@ fn what_takes_a_notice_back_names_the_change_that_added_it() {
 fn a_renamed_programs_older_notices_are_asked_of_it_under_its_new_name() {
     let mut chain = worders();
     act(&chain, &Act::Say("before".into()));
-    act(&chain, &rung(1, vec![noted(1, Some(Strength::Alert))]));
+    let told = telling("t", 1, Actor::System, vec![noted(1, Some(Strength::Alert))]);
+    act(&chain, &Act::Draw(Box::new(told)));
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
     crate::words::renamed(&ctx, WORDER, "again").unwrap();
     crate::words::renamed(&ctx, "again", RENAMED).unwrap();
@@ -171,6 +228,8 @@ fn a_renamed_programs_older_notices_are_asked_of_it_under_its_new_name() {
         .submit(signed(ADA), RENAMED, &Act::Say("after".into()))
         .unwrap();
     assert_eq!(worded(&chain, 1).unwrap().words.unwrap().title, "after");
+    let (takes_the_answer, _) = made(&chain, 1).unwrap();
+    assert_eq!(takes_the_answer, RENAMED);
 }
 
 #[test]

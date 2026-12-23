@@ -11,7 +11,7 @@ use view::motion::Motion;
 use view::prelude::*;
 
 use crate::block::{Kind, Shape};
-use crate::doc::{Row, field_id};
+use crate::doc::Row;
 use crate::slides::{Leaving, Placing, Slides, Spot};
 use crate::{Cx, Pages};
 
@@ -74,6 +74,26 @@ fn line_in(row: &Row, block: BlockId) -> Option<Line> {
         (_, Some(line)) => Some(Line::Table(row.id, line)),
         (true, None) => Some(Line::Table(row.id, 0)),
         (false, None) => None,
+    }
+}
+
+/// What a mark beside `block` is drawn at: a block, or one line of a table.
+pub(crate) type Beside = (BlockId, usize);
+
+pub(crate) fn beside(rows: &[Row], block: BlockId) -> Option<Beside> {
+    rows.iter().find_map(|row| match line_in(row, block)? {
+        Line::Table(table, line) => Some((table, line)),
+        Line::Block(_) => Some((shown_in(row, block), 0)),
+        Line::End => None,
+    })
+}
+
+fn shown_in(row: &Row, block: BlockId) -> BlockId {
+    let is_open = matches!(row.block.kind, Kind::Toggle { open: true });
+    let inside = (row.children.iter()).find(|child| is_open && holds(child, block));
+    match inside {
+        Some(child) => shown_in(child, block),
+        None => row.id,
     }
 }
 
@@ -221,6 +241,7 @@ impl Pages {
         let was = self.contents.clone();
         let has_stopped = self.listed.is_scrolled(seen.clone()) && self.stops_moving();
         self.contents.heard_lines(page, seen, &laid.heads);
+        self.settle_here(cx);
         self.forget_undrawn();
         let reads_another_heading = self.contents != was;
         if has_stopped | reads_another_heading {
@@ -250,16 +271,6 @@ impl Pages {
         if let Some(line) = line_of(&doc.rows, id) {
             self.listed.turns(id, line, &doc.laid());
         }
-    }
-
-    /// Gives the keyboard to `row`'s field, turning the list to its line first: a field is focused
-    /// only where the app draws it, and the app draws only the lines in view.
-    pub(crate) fn focus_row(&self, row: BlockId, window: &mut Window) {
-        let line = (self.doc.as_ref()).and_then(|doc| line_of(&doc.rows, row));
-        if let Some(line) = line {
-            self.listed.aim(line);
-        }
-        window.focus(ElementId::Name(field_id(row).into()));
     }
 }
 
@@ -299,6 +310,10 @@ mod tests {
             block(9, Some(7), pages::Kind::Cell, 2),
             block(10, None, pages::Kind::Paragraph, 4),
         ];
+        doc_of(Tree::of(blocks))
+    }
+
+    fn doc_of(tree: Tree) -> Doc {
         let page = pages::Page {
             id: 1,
             place: pages::Place::Shared,
@@ -307,7 +322,7 @@ mod tests {
             made: 0,
             seq: 0,
         };
-        Doc::of(page, Sync::of(1, 0, Tree::of(blocks)), 100)
+        Doc::of(page, Sync::of(1, 0, tree), 100)
     }
 
     #[test]
@@ -353,6 +368,28 @@ mod tests {
         assert_eq!(line_of(&doc.rows, 7), Some(Line::Table(3, 1)));
         assert_eq!(line_of(&doc.rows, 9), Some(Line::Table(3, 1)));
         assert_eq!(line_of(&doc.rows, 99), None);
+    }
+
+    #[test]
+    fn a_mark_stands_beside_its_block_the_closed_toggle_that_hides_it_or_its_tables_line() {
+        let toggled = |open| {
+            let blocks = vec![
+                block(pages::TITLE, None, pages::Kind::Title, 1),
+                block(2, None, pages::Kind::Toggle { open }, 2),
+                block(3, Some(2), pages::Kind::Toggle { open: false }, 1),
+                block(4, Some(3), pages::Kind::Paragraph, 1),
+            ];
+            Tree::of(blocks)
+        };
+        let shown = |open, id| beside(&doc_of(toggled(open)).rows, id);
+        assert_eq!(shown(false, 4), Some((2, 0)));
+        assert_eq!(shown(true, 4), Some((3, 0)));
+        assert_eq!(shown(true, 3), Some((3, 0)));
+        assert_eq!(shown(true, 9), None);
+        let rows = doc().rows;
+        assert_eq!(beside(&rows, 3), Some((3, 0)));
+        assert_eq!(beside(&rows, 7), Some((3, 1)));
+        assert_eq!(beside(&rows, 9), Some((3, 1)));
     }
 
     #[test]

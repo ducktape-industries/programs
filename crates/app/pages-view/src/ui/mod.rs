@@ -1,6 +1,6 @@
 //! Pages under a pointer: with no page open, the search and the Shared and Mine trees; else the
 //! open page with its state and actions, and beside it its history or its discussion (`blocks.rs`,
-//! `contents.rs`, `history.rs`, `discussion.rs`, `phone.rs`, `tree.rs`).
+//! `here.rs`, `contents.rs`, `history.rs`, `discussion.rs`, `phone.rs`, `tree.rs`).
 use view::design::{self, SidePane, space};
 use view::prelude::*;
 use view::{Anchor, Div, Edges, Stateful};
@@ -14,6 +14,7 @@ pub(crate) mod contents;
 pub(crate) mod discussion;
 pub(crate) mod find;
 mod fresh;
+mod here;
 pub(crate) mod history;
 pub(crate) mod phone;
 pub(crate) mod tree;
@@ -403,12 +404,28 @@ fn page_menu(view: &Pages, cx: Cx, k: &Kit) -> Option<design::Menu> {
         copy,
     )
     .icon("copy");
-    Some(
-        design::menu(more::MENU, words::PAGE_ACTIONS, at, &k.theme)
-            .active(menu.active)
-            .on_move(moved)
-            .item(copy),
-    )
+    let place = view.shows_my_place().map(|shown| {
+        let turn = cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| {
+            view.pick_my_place(window, cx)
+        });
+        let (label, glyph) = my_place(shown);
+        design::menu_item(more::PLACE_ITEM, label, &k.ladder, &k.theme, turn).icon(glyph)
+    });
+    let menu = design::menu(more::MENU, words::PAGE_ACTIONS, at, &k.theme)
+        .active(menu.active)
+        .on_move(moved)
+        .item(copy);
+    Some(match place {
+        Some(place) => menu.item(place),
+        None => menu,
+    })
+}
+
+fn my_place(shown: bool) -> (&'static str, &'static str) {
+    match shown {
+        true => (words::HIDE_MY_PLACE, "eye-off"),
+        false => (words::SHOW_MY_PLACE, "eye"),
+    }
 }
 
 fn note(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {

@@ -8,6 +8,28 @@
       }
     ],
     [
+      "(String, Open<NoticeSaid>)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Open<NoticeSaid>"
+          ]
+        }
+      }
+    ],
+    [
+      "(String, Open<Panel>)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Open<Panel>"
+          ]
+        }
+      }
+    ],
+    [
       "(String, String, String)",
       {
         "tuple": {
@@ -33,12 +55,13 @@
       }
     ],
     [
-      "(String, WordsAsk)",
+      "(String, WordsAsk, Later<bool>)",
       {
         "tuple": {
           "elements": [
             "String",
-            "WordsAsk"
+            "WordsAsk",
+            "Later<bool>"
           ]
         }
       }
@@ -114,6 +137,50 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "BlobId",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sha256",
+              "BlobId__Sha256"
+            ],
+            [
+              1,
+              "Sha1",
+              "BlobId__Sha1"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "BlobId__Sha1",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 20]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlobId__Sha256",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 32]"
+            ]
+          }
         }
       }
     ],
@@ -387,6 +454,26 @@
       }
     ],
     [
+      "Later<Option<(String, Open<NoticeSaid>)>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<(String, Open<NoticeSaid>)>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<bool>",
+      {
+        "tuple": {
+          "elements": [
+            "bool"
+          ]
+        }
+      }
+    ],
+    [
       "MessageId",
       {
         "struct": {
@@ -472,6 +559,60 @@
               [
                 "conversation",
                 "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticePicture",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "content_type",
+                "String"
+              ],
+              [
+                "size",
+                "u64"
+              ],
+              [
+                "chunks",
+                "Vec<BlobId>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeSaid",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "Option<u64>"
+              ],
+              [
+                "room",
+                "Option<String>"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "picture",
+                "Option<NoticePicture>"
+              ],
+              [
+                "answer",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -582,6 +723,16 @@
               10,
               "Read",
               "Op__Read"
+            ],
+            [
+              11,
+              "ReportDrawn",
+              "Op__ReportDrawn"
+            ],
+            [
+              12,
+              "RegisterPanels",
+              "Op__RegisterPanels"
             ]
           ]
         }
@@ -686,6 +837,21 @@
       }
     ],
     [
+      "Op__RegisterPanels",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ask",
+                "PanelsAsk"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Report",
       {
         "struct": {
@@ -706,6 +872,25 @@
               [
                 "reports",
                 "Vec<Report>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ReportDrawn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "report",
+                "Report"
+              ],
+              [
+                "ask",
+                "WordsAsk"
               ]
             ]
           }
@@ -745,7 +930,46 @@
       }
     ],
     [
+      "Open<NoticeSaid>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<NoticeWords>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Panel>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<PanelRow>",
       {
         "sequence": {
           "elements": "u8",
@@ -767,6 +991,26 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Option<(String, Open<NoticeSaid>)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(String, Open<NoticeSaid>)"
+            ]
+          ]
         }
       }
     ],
@@ -865,6 +1109,26 @@
               1,
               "Some",
               "NoticeFiled"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<NoticePicture>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "NoticePicture"
             ]
           ]
         }
@@ -1186,6 +1450,243 @@
       }
     ],
     [
+      "Panel",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "room",
+                "PanelRoom"
+              ],
+              [
+                "count",
+                "Option<String>"
+              ],
+              [
+                "rows",
+                "Vec<Open<PanelRow>>"
+              ],
+              [
+                "link",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PanelMark",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Rests",
+              "PanelMark__Rests"
+            ],
+            [
+              1,
+              "Works",
+              "PanelMark__Works"
+            ],
+            [
+              2,
+              "Waits",
+              "PanelMark__Waits"
+            ],
+            [
+              3,
+              "Due",
+              "PanelMark__Due"
+            ],
+            [
+              4,
+              "Done",
+              "PanelMark__Done"
+            ],
+            [
+              255,
+              "Other",
+              "PanelMark__Other"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PanelMark__Done",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelMark__Due",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelMark__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelMark__Rests",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelMark__Waits",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelMark__Works",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelRoom",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Wide",
+              "PanelRoom__Wide"
+            ],
+            [
+              1,
+              "Square",
+              "PanelRoom__Square"
+            ],
+            [
+              255,
+              "Other",
+              "PanelRoom__Other"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PanelRoom__Other",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelRoom__Square",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelRoom__Wide",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PanelRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "who",
+                "Option<u64>"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "mark",
+                "PanelMark"
+              ],
+              [
+                "link",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PanelsAsk",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "query",
+                "u8"
+              ],
+              [
+                "reply",
+                "u8"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PanelsFor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "rows",
+                "u8"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query",
       {
         "enum": {
@@ -1275,6 +1776,11 @@
               16,
               "Told",
               "Query__Told"
+            ],
+            [
+              17,
+              "Panels",
+              "Query__Panels"
             ]
           ]
         }
@@ -1449,6 +1955,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Panels",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "of",
+                "PanelsFor"
               ]
             ]
           }
@@ -1806,6 +2327,11 @@
               11,
               "Told",
               "Reply__Told"
+            ],
+            [
+              12,
+              "Panels",
+              "Reply__Panels"
             ]
           ]
         }
@@ -1866,6 +2392,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Notice>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Panels",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(String, Open<Panel>)>"
             ]
           }
         }
@@ -2291,7 +2829,11 @@
               ],
               [
                 "words/",
-                "(String, WordsAsk)"
+                "(String, WordsAsk, Later<bool>)"
+              ],
+              [
+                "panels/",
+                "PanelsAsk"
               ],
               [
                 "follows/",
@@ -2343,6 +2885,10 @@
               [
                 "words",
                 "Option<Open<NoticeWords>>"
+              ],
+              [
+                "said",
+                "Later<Option<(String, Open<NoticeSaid>)>>"
               ]
             ]
           }
@@ -2369,6 +2915,32 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Vec<(String, Open<Panel>)>",
+      {
+        "sequence": {
+          "elements": "(String, Open<Panel>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<BlobId>",
+      {
+        "sequence": {
+          "elements": "BlobId",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
@@ -2416,6 +2988,19 @@
       {
         "sequence": {
           "elements": "Notice",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<PanelRow>>",
+      {
+        "sequence": {
+          "elements": "Open<PanelRow>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -2598,6 +3183,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "[u8; 20]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 20,
+            "start": 20
+          },
+          "length_width": 0
         }
       }
     ],

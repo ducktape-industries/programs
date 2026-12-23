@@ -51,7 +51,11 @@ fn room_shown(view: &Entity<Chat>) -> Option<String> {
 }
 
 fn room_frame_link(cx: &TestAppContext) -> Option<String> {
-    match cx.find("chat-room-frame")? {
+    drawn_frame_link(cx, "chat-room-frame")
+}
+
+fn drawn_frame_link(cx: &TestAppContext, key: &str) -> Option<String> {
+    match cx.find(key)? {
         wire::Node::Embed { link, .. } => Some(link.clone()),
         _ => None,
     }
@@ -305,6 +309,53 @@ fn tell_landed(cx: &mut TestAppContext, room: &str, seq: u64) {
     let kind = conversations::frame::LANDED;
     cx.simulate_frame_ask("chat-room-frame", None, kind, landed);
     cx.run_until_parked();
+}
+
+fn tell_thread_landed(cx: &mut TestAppContext, root: u64, seq: u64) {
+    let landed = conversations::frame::encode(&conversations::frame::Landed {
+        at: crate::place::in_thread("general", Some(root)),
+        seq,
+    });
+    let kind = conversations::frame::LANDED;
+    cx.simulate_frame_ask("chat-thread-frame", None, kind, landed);
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_thread_opened_on_a_reply_names_it_until_its_frame_lands_there_and_again_when_asked_again() {
+    for touch in [false, true] {
+        let (mut cx, view) = boot(touch);
+        route_untaken(&mut cx, "general");
+        let link = |seq| view.read(|chat| chat.frame_link("general", Some(10), seq));
+        let (on_the_reply, alone) = (link(Some(150)), link(None));
+        let thread = |cx: &TestAppContext| drawn_frame_link(cx, "chat-thread-frame");
+        for _ in ["pressed", "pressed again"] {
+            super::frame::thread_asked(&mut cx, 10, Some(150));
+            assert_eq!(thread(&cx), on_the_reply);
+            tell_thread_landed(&mut cx, 11, 150);
+            tell_thread_landed(&mut cx, 10, 149);
+            assert_eq!(thread(&cx), on_the_reply, "neither is the landing it named");
+            tell_thread_landed(&mut cx, 10, 150);
+            assert_eq!(thread(&cx), alone);
+        }
+        super::frame::thread_asked(&mut cx, 10, Some(150));
+        cx.update(&view, |chat, _, cx| chat.close_thread_beside(cx));
+        cx.run_until_parked();
+        super::frame::thread_beside(&mut cx, 10);
+        assert_eq!(thread(&cx), alone, "opened by its root it names no reply");
+    }
+}
+
+#[test]
+fn a_thread_that_has_not_landed_on_its_reply_still_names_it_once_new_code_takes_the_view_over() {
+    let (mut cx, _view) = opened();
+    super::frame::thread_asked(&mut cx, 2, Some(3));
+    let (_restored, view) = restored(&cx);
+    let kept = view.read(|chat| {
+        let room = chat.room.as_ref().expect("the room is kept");
+        (room.thread, room.thread_landing_untaken)
+    });
+    assert_eq!(kept, (Some(2), Some(3)));
 }
 
 #[test]

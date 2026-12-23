@@ -8,6 +8,7 @@ use ::program::{
     unexpected_reply, wrong_state,
 };
 
+use crate::heard::announce_progress;
 use crate::state::{ASKS, CALLS, HERE, KNOCKS, MINE, OUT, PLACES, PUBLIC, spot};
 use crate::{
     Answer, Ask, Asking, Call, Invitee, KNOCK_MS, Knock, Knocker, LET_IN_MS, MAX_CALL_ID,
@@ -128,6 +129,9 @@ pub(crate) fn join(
     }
     call.declined.retain(|account| *account != me);
     CALLS.put(ctx, &id, &call);
+    if entering {
+        announce_progress(ctx, &id, &call);
+    }
     sit(ctx, &id, &call, me);
     speak_through(ctx, &id, me, node, entering)?;
     ask_ends(ctx, &id, me);
@@ -389,6 +393,7 @@ fn go(ctx: &ExecCtx, id: &str, call: &mut Call, leaving: &[u64], now: u64) -> Re
         return close(ctx, id, call, now);
     }
     CALLS.put(ctx, &id.to_owned(), call);
+    announce_progress(ctx, id, call);
     tell_door(ctx, id, call)
 }
 
@@ -513,6 +518,7 @@ fn close(ctx: &ExecCtx, id: &str, call: &mut Call, now: u64) -> Result<(), Error
     call.ended = Some(now);
     let call: &Call = call;
     CALLS.put(ctx, &id.to_owned(), call);
+    announce_progress(ctx, id, call);
     for account in call.people() {
         stand(ctx, id, call, account);
     }

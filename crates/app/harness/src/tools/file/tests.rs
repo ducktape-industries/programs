@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use serde_json::{Map, Value, json};
 
-use super::{Piece, filled, pieces};
+use super::{Piece, filled, heard, noted, pieces, stream};
 
 fn bound() -> Map<String, Value> {
     let Value::Object(bound) = json!({
@@ -13,6 +13,18 @@ fn bound() -> Map<String, Value> {
         unreachable!()
     };
     bound
+}
+
+#[test]
+fn a_streamed_call_from_a_later_workspace_reads_as_what_this_build_knows_of_it() {
+    let measured = stream::event("measured", r#"{"id":7}"#);
+    assert_eq!((heard(&measured), noted(&measured)), (None, None));
+    let ran = json!({ "id": 7, "exit_code": 0, "stdout": "done", "cost": { "seconds": 3 } });
+    let ended = stream::event(stream::ENDED, &ran.to_string());
+    assert_eq!((heard(&ended), noted(&ended)), (Some(ran), None));
+    let line = json!({ "line": "alive", "load": 2 });
+    let note = stream::event(stream::NOTE, &line.to_string());
+    assert_eq!((heard(&note), noted(&note)), (None, Some(line)));
 }
 
 #[test]

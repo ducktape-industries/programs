@@ -865,6 +865,31 @@ impl Huddle {
         )
     }
 
+    fn card(&self) -> Option<Vec<String>> {
+        let call = self.call.as_ref()?;
+        Some(vec!["call".to_owned(), call.id.clone()])
+    }
+
+    pub(crate) fn card_up(&self) -> Option<bool> {
+        self.cards.up(&self.card()?)
+    }
+
+    pub(crate) fn press_card(&mut self, cx: &mut Context<Self>) {
+        self.acted();
+        let Some(card) = self.card() else { return };
+        let ask = view::ProgressAsk::of(
+            huddle_contract::Query::LinkProgress,
+            huddle_contract::Reply::LinkProgress,
+        );
+        self.cards.press(card, ask, cx, |view, refused, cx| {
+            if let Some(refused) = refused {
+                view.say(refused, About::Press);
+            }
+            cx.notify();
+        });
+        cx.notify();
+    }
+
     /// Whether Copy link still says the link was copied.
     pub(crate) fn just_copied(&self) -> bool {
         self.copied

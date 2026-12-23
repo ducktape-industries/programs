@@ -138,6 +138,16 @@ pub(crate) fn held_at() -> Query {
     Query::HeldAt { call: call() }
 }
 
+pub(crate) fn link_progress() -> Query {
+    Query::LinkProgress(::store::progress::LinkProgress {
+        paths: vec![vec!["call".into(), call()]],
+        page: PageRequest {
+            after: None,
+            limit: Some(1),
+        },
+    })
+}
+
 pub(crate) fn link_previews() -> Query {
     Query::LinkPreviews(::store::labels::LinkPreviews {
         paths: vec![vec!["call".into(), call()]],

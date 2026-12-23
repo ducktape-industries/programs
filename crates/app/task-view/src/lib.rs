@@ -11,6 +11,7 @@ mod river;
 mod rows;
 mod sections;
 mod sessions;
+mod stages;
 #[cfg(test)]
 mod tests;
 mod told;
@@ -105,6 +106,10 @@ pub struct Tasks {
     #[serde(skip)]
     pub(crate) visits: view::Visits,
     #[serde(skip)]
+    pub(crate) cards: view::Cards,
+    #[serde(skip)]
+    pub(crate) card_refused: Option<stages::Refused>,
+    #[serde(skip)]
     pub(crate) labels: view::labels::Labels,
     #[serde(skip)]
     landing: Option<u64>,
@@ -163,6 +168,22 @@ pub struct Head {
     pub updated: u64,
     #[serde(default)]
     pub wait: Option<Wait>,
+    #[serde(default)]
+    pub stages: Vec<StageRow>,
+    /// The stage under way, counted from 0: past the last once all are behind it.
+    #[serde(default)]
+    pub stage: u32,
+    /// How much of the way is behind it, from 0 to 1.
+    #[serde(default)]
+    pub share: f32,
+}
+
+/// One stage of a task's way, as whoever does it named it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct StageRow {
+    pub name: String,
+    pub icon: Option<String>,
+    pub color: Option<u32>,
 }
 
 /// One stamp of the task's own (its opening, its brief): what it says, who wrote it and when.
@@ -290,6 +311,7 @@ impl View for Tasks {
                 view.open(words::route_of(&place), cx);
             },
         );
+        view::Cards::follow(cx, |view| &mut view.cards);
         cx.follow::<view::methods::WatchItemAsks>((), |_, ask, cx| match ask {
             Ok(ask) => {
                 let item = words::item_of(&ask.route);

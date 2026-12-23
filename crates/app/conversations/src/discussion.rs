@@ -5,7 +5,7 @@ use ::program::{Error, ExecCtx, QueryCtx, invalid};
 
 use crate::attributed::mentioned;
 use crate::state::TAKING_PART;
-use crate::{AccountNumber, MsgRow, Principal, Resource, Switch};
+use crate::{AccountNumber, Address, MsgRow, Principal, Resource, Switch};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Discussion {
@@ -23,6 +23,13 @@ impl Discussion {
             root_key: row.root_key.clone(),
             thread,
         }
+    }
+
+    pub(crate) fn place(&self) -> Option<Address> {
+        let mut at = Address::of_root_key(&self.root_key)?;
+        at.anchor
+            .extend(Address::in_thread(at.resource.clone(), self.thread).anchor);
+        Some(at)
     }
 }
 

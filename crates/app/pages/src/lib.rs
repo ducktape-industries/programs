@@ -6,6 +6,7 @@ mod history;
 mod kept;
 pub mod markdown;
 mod notes;
+mod people;
 mod program;
 mod rules;
 mod search;
@@ -25,6 +26,8 @@ mod tests_kept;
 mod tests_labels;
 #[cfg(test)]
 mod tests_markdown;
+#[cfg(test)]
+mod tests_presence;
 #[cfg(test)]
 mod tests_removed;
 #[cfg(test)]
@@ -116,6 +119,15 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::IndexWriters { .. } => ("Index who has written each page".to_owned(), Vec::new()),
         Op::RetellKept { .. } => (
             "Tell conversations again who reads each kept page".to_owned(),
+            Vec::new(),
+        ),
+        Op::PrepareLive { page } => ("Open who is on a page".to_owned(), vec![page_field(page)]),
+        Op::ShowPlace { shown: true } => (
+            "Let others see where you are on a page".to_owned(),
+            Vec::new(),
+        ),
+        Op::ShowPlace { shown: false } => (
+            "Keep where you are on a page to yourself".to_owned(),
             Vec::new(),
         ),
     };

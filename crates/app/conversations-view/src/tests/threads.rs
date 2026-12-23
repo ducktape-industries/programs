@@ -36,7 +36,9 @@ fn a_thread_below_its_message_is_as_tall_as_its_replies_up_to_its_cap() {
     });
     let (mut cx, view) = a_whole_page(talk);
     cx.simulate_resize(800., 600.);
-    cx.update(&view, |chat, _, cx| chat.toggle_thread(2, cx));
+    cx.update(&view, |chat, _, cx| {
+        chat.toggle_thread(InThread::under(2), cx)
+    });
     cx.run_until_parked();
     assert!(cx.has_text("the one reply"), "{:?}", cx.texts());
     let cap = view.read(|chat| {
@@ -242,7 +244,9 @@ pub(super) fn room_of(chat_view: &Entity<Conversation>) -> String {
 fn a_reply_field_holding_many_pictures_stands_in_the_share_its_replies_leave() {
     let (mut cx, view) = a_whole_page(Talk::new());
     cx.simulate_resize(800., 600.);
-    cx.update(&view, |chat, _, cx| chat.toggle_thread(2, cx));
+    cx.update(&view, |chat, _, cx| {
+        chat.toggle_thread(InThread::under(2), cx)
+    });
     cx.run_until_parked();
     let room = room_of(&view);
     let pane = 600.;
@@ -277,7 +281,9 @@ fn a_dragged_pane_caps_the_replies_at_its_new_height_with_nothing_built() {
     });
     let (mut cx, view) = a_whole_page(talk);
     cx.simulate_resize(800., 600.);
-    cx.update(&view, |chat, _, cx| chat.toggle_thread(2, cx));
+    cx.update(&view, |chat, _, cx| {
+        chat.toggle_thread(InThread::under(2), cx)
+    });
     cx.run_until_parked();
     let renders = cx.renders();
     for step in 1..=100 {

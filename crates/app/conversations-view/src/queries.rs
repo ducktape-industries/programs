@@ -220,6 +220,20 @@ pub(crate) async fn ownerships(host: Host) -> Result<BTreeMap<u64, Ownership>, E
     Ok(narrowed.into_iter().collect())
 }
 
+pub(crate) async fn statuses(host: Host) -> Result<BTreeMap<u64, String>, Error> {
+    let standing = host
+        .query_all(|after| identity_contract::ask::Statuses {
+            page: identity_contract::PageRequest {
+                after,
+                ..identity_contract::PageRequest::every()
+            },
+        })
+        .await?;
+    let said = |stated: identity_contract::Stated| (stated.account, stated.status.text);
+    let stated = standing.into_iter().filter_map(|stated| stated.read());
+    Ok(stated.map(said).collect())
+}
+
 pub(crate) fn reactors_of(chosen: Vec<conversations_contract::ReactedBy>) -> Reactors {
     let mut reactors = Reactors::new();
     for chosen in chosen {

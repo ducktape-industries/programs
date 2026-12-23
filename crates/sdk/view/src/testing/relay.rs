@@ -199,7 +199,7 @@ impl Ask {
 struct Published {
     link: usize,
     request: u64,
-    mode: LiveMode,
+    publish: LivePublish,
     group: Option<Group>,
     subscribers: Vec<Subscriber>,
 }
@@ -209,7 +209,7 @@ impl Published {
         let announce = LiveAnnounce {
             name: name.to_owned(),
             by: State::account(self.link),
-            mode: self.mode,
+            mode: self.publish.mode,
             up,
         };
         item::<LiveTracks>(id, Ok(Watching::Announce(announce)), false)
@@ -311,18 +311,9 @@ impl Relay {
     /// goes down in every `live.tracks`; each of its subscriptions is
     /// dropped, and the track's publisher hears the lower count.
     pub fn gone(&self, cx: &TestAppContext) {
-        let host = cx.host();
         let mut state = self.0.borrow_mut();
-        let Some(link) = state.hosts.iter().position(|linked| linked.same(&host)) else {
-            panic!("this view is not linked to the relay");
-        };
-        let up: Vec<_> = state
-            .tracks
-            .iter()
-            .filter(|(_, published)| published.link == link)
-            .map(|(track, _)| track.clone())
-            .collect();
-        for track in up {
+        let link = state.link_of(&cx.host());
+        for (track, _) in state.published_by(link) {
             state.end(&track, refusal::PUBLISHER_GONE, "the publisher went away");
         }
         let subscribed: Vec<u64> = state
@@ -337,6 +328,22 @@ impl Relay {
         state.watches.retain(|(at, _), _| *at != link);
         state.waiting.retain(|waiting| waiting.link != link);
         state.pieces.retain(|piece| piece.link != link);
+    }
+
+    /// The view linked as `cx` loses its node and has it again, as an app
+    /// whose connection dropped: each track it publishes ends
+    /// `publisher_gone` for its subscribers and comes up again as a new one
+    /// under the same `live.publish`, holding nothing sent before. The view
+    /// is told only what the new track tells, its count of subscribers.
+    pub fn reconnects(&self, cx: &TestAppContext) {
+        let mut state = self.0.borrow_mut();
+        let link = state.link_of(&cx.host());
+        for (track, publish) in state.published_by(link) {
+            let ended = state.end(&track, refusal::PUBLISHER_GONE, "the publisher went away");
+            if let Some(published) = ended {
+                state.ask(link, published.request, Ask::Publish(publish, Vec::new()));
+            }
+        }
     }
 
     fn take(&self, link: usize, frame: &Frame, tree: Option<&Node>) {
@@ -381,6 +388,20 @@ impl Relay {
 }
 
 impl State {
+    fn link_of(&self, host: &FakeHost) -> usize {
+        let Some(link) = self.hosts.iter().position(|linked| linked.same(host)) else {
+            panic!("this view is not linked to the relay");
+        };
+        link
+    }
+
+    fn published_by(&self, link: usize) -> Vec<((String, String), LivePublish)> {
+        (self.tracks.iter())
+            .filter(|(_, published)| published.link == link)
+            .map(|(track, published)| (track.clone(), published.publish.clone()))
+            .collect()
+    }
+
     fn tell(&self, link: usize, event: Event) {
         if let Event::Response { id, result, done } = &event
             && *id >= PIECES
@@ -650,7 +671,7 @@ impl State {
     }
 
     fn publish(&mut self, link: usize, id: u64, publish: LivePublish) {
-        let track = (publish.track.room, publish.track.name);
+        let track = (publish.track.room.clone(), publish.track.name.clone());
         if self.tracks.contains_key(&track) {
             let refusal = Error::new(refusal::DUPLICATE_TRACK, "another account publishes it");
             self.tell(link, item::<LivePublishTrack>(id, Err(refusal), true));
@@ -659,7 +680,7 @@ impl State {
         let published = Published {
             link,
             request: id,
-            mode: publish.mode,
+            publish,
             group: None,
             subscribers: Vec::new(),
         };
@@ -741,7 +762,7 @@ impl State {
             return;
         };
         let mut items = Vec::new();
-        match published.mode {
+        match published.publish.mode {
             LiveMode::Datagram => {
                 let newest = published
                     .group
@@ -826,7 +847,7 @@ impl State {
         };
         let in_hand = published.group.as_ref();
         let in_flight = in_hand
-            .filter(|group| published.mode == LiveMode::Stream && !group.closed)
+            .filter(|group| published.publish.mode == LiveMode::Stream && !group.closed)
             .map(|group| group.number);
         let (replay, passed) = match subscribe.from {
             LiveStart::Latest => (in_hand, None),
@@ -835,7 +856,7 @@ impl State {
         published.subscribers.push(Subscriber { link, id, passed });
         let mut items = vec![LiveItem::Opened {
             by: Self::account(published.link),
-            mode: published.mode,
+            mode: published.publish.mode,
             latest: replay.map(|group| group.number),
         }];
         if let Some(group) = replay {
@@ -1062,6 +1083,41 @@ mod tests {
         });
         assert_eq!(refused, [refusal::PUBLISHER_GONE]);
         assert!(roster.contains(&("echo/1".into(), 1, false)), "{roster:?}");
+    }
+
+    #[test]
+    fn a_publisher_that_reconnects_comes_up_again_empty_and_is_told_only_its_count() {
+        let (mut a, mut b) = (TestAppContext::new(), TestAppContext::new());
+        let relay = Relay::new();
+        relay.link(&a).link(&b);
+        let one = echo(&mut a, 1);
+        let two = echo(&mut b, 2);
+        a.update(&one, |echo, _, cx| echo.say("hello", cx));
+        a.run_until_parked();
+        b.run_until_parked();
+        relay.reconnects(&a);
+        a.update(&one, |echo, _, _| echo.subscribers = None);
+        for _ in 0..2 {
+            b.run_until_parked();
+            a.run_until_parked();
+        }
+        let (heard, refused, roster) = b.update(&two, |echo, _, _| {
+            (
+                echo.heard.clone(),
+                echo.refused.clone(),
+                echo.roster.clone(),
+            )
+        });
+        assert_eq!(heard, ["hello"], "nothing sent before is held");
+        assert_eq!(refused, [refusal::PUBLISHER_GONE]);
+        let up: Vec<bool> = (roster.iter())
+            .filter(|(name, ..)| name == "echo/1")
+            .map(|(.., up)| *up)
+            .collect();
+        assert_eq!(up, [true, false, true]);
+        let (subscribers, refused) =
+            a.update(&one, |echo, _, _| (echo.subscribers, echo.refused.clone()));
+        assert_eq!((subscribers, refused), (Some(1), Vec::new()));
     }
 
     #[test]

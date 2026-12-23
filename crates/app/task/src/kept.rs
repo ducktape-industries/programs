@@ -3,6 +3,7 @@
 //! account alone; and whether a task is one account's alone.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use hierarchy_contract::keeping;
+use store::progress::Progress;
 use store::standings::Standing;
 
 use crate::state::{KEEPERS, PARTICIPANTS, TASKS};
@@ -34,11 +35,13 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::Participants { task, .. }
         | Query::LinkKinds { task, .. }
         | Query::KindedLinks { task, .. }
-        | Query::KindedLinksOf { task, .. } => *task,
+        | Query::KindedLinksOf { task, .. }
+        | Query::Stages { task } => *task,
         Query::Tasks { .. }
         | Query::River { .. }
         | Query::Candidates { .. }
         | Query::Involved { .. }
+        | Query::Finished { .. }
         | Query::NewestInStatus { .. }
         | Query::Numbered { .. }
         | Query::Waits { .. }
@@ -46,11 +49,13 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::Counts => return Ok(()),
         Query::LinkPreviews(_)
         | Query::LinkStandings(_)
+        | Query::LinkProgress(_)
         | Query::Label { .. }
         | Query::Link { .. } => return Ok(()),
         Query::Discussable { .. }
         | Query::MayPost { .. }
         | Query::Hearing { .. }
+        | Query::Panels(_)
         | Query::Alone { .. } => return Ok(()),
     };
     KEEPERS.reads(ctx, task.into())
@@ -83,6 +88,12 @@ pub(crate) fn link_standing(ctx: &QueryCtx, path: &[String]) -> Result<Option<St
         .transpose()
 }
 
+pub(crate) fn link_progress(ctx: &QueryCtx, path: &[String]) -> Result<Option<Progress>, Error> {
+    (linked(ctx, path)?)
+        .map(|task| crate::stages::progress(ctx, task))
+        .transpose()
+}
+
 fn linked(ctx: &QueryCtx, path: &[String]) -> Result<Option<TaskRow>, Error> {
     let [number] = path else {
         return Ok(None);
@@ -108,7 +119,9 @@ pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
         | Op::SetBrief { task, .. }
         | Op::SetLinkKind { task, .. }
         | Op::Hand { task, .. }
-        | Op::Await { task, .. } => *task,
+        | Op::Await { task, .. }
+        | Op::SetStages { task, .. }
+        | Op::ReachStage { task, .. } => *task,
         Op::Create { .. }
         | Op::Open { .. }
         | Op::OpenUnder { .. }
@@ -141,6 +154,9 @@ pub(crate) fn kept(ctx: &ExecCtx, rest: &str) -> Result<(), Error> {
     let told = KEEPERS.told(ctx, rest)?;
     if let Some(task) = told.and_then(|task| TaskId::try_from(task).ok()) {
         crate::discussed::retell(ctx, task);
+        if let Some(row) = TASKS.get(ctx, &task)? {
+            crate::heard::announce_moved(ctx, &row);
+        }
     }
     Ok(())
 }

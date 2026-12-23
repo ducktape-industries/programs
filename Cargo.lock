@@ -7970,6 +7970,7 @@ dependencies = [
  "crosspond-contract",
  "delivery",
  "describe",
+ "ducklink",
  "ed25519-dalek",
  "egress-contract",
  "identity-contract",
@@ -7979,6 +7980,7 @@ dependencies = [
  "programs-contract",
  "push-contract",
  "store",
+ "subscriptions-contract",
 ]
 
 [[package]]
@@ -7993,6 +7995,7 @@ dependencies = [
  "program",
  "sha2 0.10.9",
  "store",
+ "subscriptions-contract",
 ]
 
 [[package]]
@@ -9354,6 +9357,8 @@ name = "sidebar-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "approvals",
+ "approvals-contract",
  "attribution",
  "borsh",
  "conversations",
@@ -9382,6 +9387,8 @@ dependencies = [
  "store",
  "subscriptions",
  "subscriptions-contract",
+ "task",
+ "task-contract",
  "view",
 ]
 
@@ -9991,6 +9998,7 @@ dependencies = [
  "conversations-contract",
  "describe",
  "forge-contract",
+ "notifications-contract",
  "program",
  "store",
  "subscriptions-contract",

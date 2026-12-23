@@ -22,6 +22,7 @@ use attribution::Filed;
 use hierarchy::{Hierarchy, Parent, Placed};
 use std::rc::Rc;
 
+mod day;
 mod phone;
 mod screens;
 
@@ -140,12 +141,13 @@ fn in_words(notice: attribution::Notice, filed: bool) -> attribution::Reply {
         leave: None,
         waits: false,
     };
-    attribution::Reply::Told(Some(Open::from(attribution::Told {
-        words: Some(Open::from(words)),
+    let told = attribution::Told::from(attribution::Worded {
+        words: Some(words),
         stands: true,
         ends: None,
-        notice: Open::from(notice),
-    })))
+        notice,
+    });
+    attribution::Reply::Told(Some(Open::from(told)))
 }
 
 fn notice(
@@ -958,12 +960,12 @@ fn a_refused_roster_is_logged_once_and_not_asked_again_on_a_later_rail() {
     cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<Asked<Programs>>().len(),
-        5,
-        "the rail's icons once; the renames and whether quickchat runs, each once more as the blocks are followed"
+        9,
+        "the rail's icons once; the renames and whether quickchat, task and approvals run, each once more as the blocks are followed"
     );
     rail.send(chat(3));
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<Asked<Programs>>().len(), 5);
+    assert_eq!(cx.host().requests::<Asked<Programs>>().len(), 9);
     assert!(cx.host().requests::<BlobManifest>().is_empty());
 }
 

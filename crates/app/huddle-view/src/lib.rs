@@ -150,6 +150,8 @@ pub struct Huddle {
     #[serde(skip)]
     pub(crate) speech: view::Running,
     #[serde(skip)]
+    pub(crate) cards: view::Cards,
+    #[serde(skip)]
     pub(crate) sharing: bool,
     #[serde(skip)]
     pub(crate) sharing_trouble: Option<String>,
@@ -271,6 +273,7 @@ impl View for Huddle {
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.faces = view::faces::Faces::new(cx);
         self.watch_calls(cx);
+        view::Cards::follow(cx, |view| &mut view.cards);
         cx.follow_running(
             self,
             huddle_contract::VOICE,

@@ -130,6 +130,7 @@ pub(crate) fn reply(ctx: &QueryCtx, reply: Reply) -> Result<Reply, Error> {
         }
         Reply::Place(at) => Reply::Place(at.map(|at| address(ctx, at)).transpose()?),
         Reply::Linked(Some((at, seq))) => Reply::Linked(Some((resource(ctx, at)?, seq))),
+        Reply::LinkedAt(Some((at, seq))) => Reply::LinkedAt(Some((address(ctx, at)?, seq))),
         other => other,
     })
 }

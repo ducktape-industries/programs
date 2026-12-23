@@ -3,6 +3,7 @@
 use ::program::requires::Requires;
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
+use abi::open::Open;
 
 use crate::discussed::{
     discuss, discussable, follow, hearing, label, link, may_post, part_label, retell,
@@ -12,6 +13,7 @@ use crate::history::{
     authors, block_runs, editing, editing_of, freeze, frozen, index_history, runs, shapes, unseen,
     versions,
 };
+use crate::people::{prepare, presence, show_place};
 use crate::rules::{
     blocks, create_page, edit, page, pages, pages_of, remove_page, since, titles, write_markdown,
 };
@@ -103,6 +105,7 @@ impl Program for Pages {
             Query::Holds { message_id } => Reply::Holds(holds(ctx, &message_id)?),
             Query::Hearing { kind, id } => Reply::Hearing(hearing(ctx, &kind, &id)?),
             Query::Link { tail } => Reply::Link(link(&tail)),
+            Query::LinkPlace { tail } => Reply::Place(crate::discussed::link_place(&tail)),
             Query::PartLabel { kind, id, anchor } => {
                 Reply::Label(part_label(ctx, &kind, &id, &anchor)?)
             }
@@ -120,6 +123,10 @@ impl Program for Pages {
                 Reply::Alone(crate::kept::alone(ctx, &rest, account)?)
             }
             Query::Titles { place, list } => Reply::Titles(titles(ctx, &place, &list)?),
+            Query::Presence { page, account } => {
+                let presence = presence(ctx, page, account)?;
+                Reply::Presence(presence.map(|presence| Open::of(&presence)))
+            }
         };
         crate::kept::reply_shown(ctx, reply)
     }
@@ -149,7 +156,7 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             remove_page(ctx, page)?;
             retell(ctx, page);
             crate::workspace::end(ctx, page);
-            Ok(())
+            crate::people::refresh(ctx, page)
         }
         Op::IndexHistory { list } => index_history(ctx, list),
         Op::Discuss => {
@@ -172,5 +179,7 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         Op::IndexWriters { limit } => crate::kept::index_writers(ctx, limit),
         Op::RetellKept { list } => crate::kept::retell_kept(ctx, list),
         Op::RegisterExisting { list } => crate::workspace::register_existing(ctx, list),
+        Op::PrepareLive { page } => prepare(ctx, page),
+        Op::ShowPlace { shown } => show_place(ctx, shown),
     }
 }

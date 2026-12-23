@@ -34,6 +34,9 @@ host.act_ran None ActRan -> ()
 host.act_runs None () -> ActRun
 host.acts None ActsOffered -> ()
 host.badge None i64 -> ()
+host.card None CardAsk -> ()
+host.card_lower None Vec<String> -> ()
+host.cards None () -> Vec<Vec<String>>
 host.create_asks None () -> CreateAsk
 host.created None CreateAnswer -> ()
 host.debug None () -> bool
@@ -237,6 +240,7 @@ Capability__Store = Struct { fields: Empty }
 Capability__Text = Struct { fields: Empty }
 Capability__Voice = Struct { fields: Empty }
 Capability__Web = Struct { fields: Empty }
+CardAsk = Struct { fields: NamedFields([("path", "Vec<String>"), ("query", "u8"), ("reply", "u8")]) }
 CarriedView = Struct { fields: NamedFields([("size", "u64"), ("manifest", "Option<Manifest>")]) }
 CatalogAsk = Struct { fields: NamedFields([("after", "Option<String>"), ("limit", "u32")]) }
 CatalogCode = Struct { fields: NamedFields([("code", "String"), ("len", "u64")]) }
@@ -620,6 +624,7 @@ Vec<Trail> = Sequence { length_width: 4, length_range: 0..=4294967295, elements:
 Vec<Tx> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Tx" }
 Vec<TxSummary> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "TxSummary" }
 Vec<Value> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Value" }
+Vec<Vec<String>> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Vec<String>" }
 Vec<Vec<u8>> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Vec<u8>" }
 Vec<ViewCost> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ViewCost" }
 Vec<WorkspaceEntry> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "WorkspaceEntry" }
@@ -1350,6 +1355,7 @@ Motion struct
   press: Option(TypeName("Timing"))
   repeat: Option(TypeName("Leg"))
   layout: Option(TypeName("Timing"))
+  shared: Option(Str)
 MouseButton enum
   0 Left: Unit
   1 Right: Unit

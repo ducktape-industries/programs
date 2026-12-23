@@ -1,6 +1,6 @@
-//! Everything pages keeps, keyed by page first: pages, blocks and order, the log and feed, a place's
-//! pages and tree, runs and versions over shared shapes, each block's runs and authors, each page's
-//! writers, cursors, comment threads, followers, removed pages and the words search reads.
+//! Everything pages keeps, keyed by page first: pages, blocks, the log and feed, a place's pages and
+//! tree, runs and versions, writers, cursors, comment threads, followers, removed pages, the words
+//! search reads and who keeps their place on a page to themselves.
 use hierarchy_contract::keeping::Keepers;
 use store::{Item, Map, Set};
 
@@ -101,6 +101,7 @@ pub const WORDS: Set<(Place, String, (u64, PageId, BlockId))> = Set::new("word/"
 pub const WRITERS: Set<(PageId, AccountNumber)> = Set::new("writer/");
 pub const WRITTEN_THROUGH: Map<PageId, u64> = Map::new("written-through/");
 pub const WRITERS_PASS: Item<WritersPass> = Item::new("writers-pass");
+pub const HIDDEN: Set<AccountNumber> = Set::new("hidden/");
 
 pub(crate) const KEEPERS: Keepers = Keepers {
     kept: Map::new("keeper/"),
@@ -138,6 +139,7 @@ pub const TABLES: &[::program::schema::Table] = &[
     WRITERS.table(),
     WRITTEN_THROUGH.table(),
     WRITERS_PASS.table(),
+    HIDDEN.table(),
     crate::held::HANDED_THROUGH.table(),
     KEEPERS.kept.table(),
     KEEPERS.learned.table(),

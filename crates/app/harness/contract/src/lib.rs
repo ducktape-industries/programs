@@ -1953,7 +1953,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::StandingAt(PageResponse<(String, BoundConversation)>))]
-    #[tool_query(description = "Every open conversation bound to what each duck:// link names, as its program's link hook says (a task, a page, a change), beside that link: BoundHere's rows for many places in one read, by link then conversation, a page at a time. A link to a chat room answers none, since a room is where agents talk, not a thing one works on (BoundHere answers it); nor does a link to a message or to nothing. Anyone may.", example = examples::standing_at)]
+    #[tool_query(description = "Every open conversation bound to what each duck:// link names, as conversations' LinkedAt says (a task, a page, a change, or a part of one), beside that link: BoundHere's rows for many places in one read, by link then conversation, a page at a time. A link to a chat room answers none, since a room is where agents talk, not a thing one works on (BoundHere answers it); nor does a link to a message or to nothing. Anyone may.", example = examples::standing_at)]
     StandingAt {
         links: Vec<String>,
         page: PageRequest,

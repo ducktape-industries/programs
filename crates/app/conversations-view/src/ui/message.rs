@@ -73,6 +73,7 @@ pub(crate) struct Seen {
     replies: Replies,
     counted: bool,
     strip: crate::threads_open::StripShows,
+    status: crate::statuses::Status,
     arrives: bool,
 }
 
@@ -200,6 +201,7 @@ impl Seen {
             replies: Replies::of(chat, seq),
             counted: Replies::counted(chat, seq),
             strip: chat.strip_shows(pane, seq),
+            status: chat.status(pane, message, cx),
             arrives: chat.arrives(pane, &message.id),
         }
     }
@@ -632,8 +634,9 @@ fn action_strip(
         StripShows::UnderPointer => button,
     };
     let thread = chat.offered(pane, seq).thread.then(|| {
-        let active = cells.push(Control::Thread);
-        let open = acts(pane, seq, rev, Control::Thread, cx);
+        let at = message.in_thread();
+        let active = cells.push(Control::Thread(at));
+        let open = acts(pane, seq, rev, Control::Thread(at), cx);
         let id = format!("chat-message-{id}-thread");
         cell(
             action_button(id, "💬", "Open thread", theme, true, active, open).into_any_element(),
@@ -1085,9 +1088,10 @@ fn replies(
         return mark.map(|mark| div().flex().pt_1().child(mark).into_any_element());
     }
     let shown_from_its_thread = pane == Pane::Timeline && message.thread.is_some();
+    let at = message.in_thread();
     if shown_from_its_thread {
-        let active = cells.push(Control::Replies);
-        let open = acts(pane, message.seq, message.rev, Control::Replies, cx);
+        let active = cells.push(Control::Replies(at));
+        let open = acts(pane, message.seq, message.rev, Control::Replies(at), cx);
         let id = format!("chat-message-{}-in-thread", message.id);
         let said = words::IN_A_THREAD.to_owned();
         let said_as = div().id("said").child(said.clone());
@@ -1107,8 +1111,8 @@ fn replies(
         return mark.map(|mark| div().flex().pt_1().child(mark).into_any_element());
     }
     if pane == Pane::Timeline {
-        let active = cells.push(Control::Replies);
-        let open = acts(pane, message.seq, message.rev, Control::Replies, cx);
+        let active = cells.push(Control::Replies(at));
+        let open = acts(pane, message.seq, message.rev, Control::Replies(at), cx);
         let id = format!("chat-message-{}-replies", message.id);
         let replies = match open_below {
             true => words::HIDE_THREAD.to_owned(),
@@ -1248,7 +1252,9 @@ fn header(
     if chat.is_saved(message.seq) {
         header = header.child(crate::saved::saved_mark(&message.id, theme, ladder));
     }
-    header.into_any_element()
+    let status = crate::statuses::draw(chat, message, pane, cx, theme, ladder);
+    let status = status.map(|status| div().flex_1().min_w(px(0.)).flex().child(status));
+    header.children(status).into_any_element()
 }
 
 // A program's own post: what it says, quiet and mono, and a link to where the program itself

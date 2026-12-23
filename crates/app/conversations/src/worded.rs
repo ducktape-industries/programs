@@ -1,18 +1,34 @@
-//! The words of a message's notice, as the notifications role hands them to the one it concerns:
-//! its conversation's name, who said it and its first line, else the reason it was told for.
+//! A message's notice, as the notifications role hands it to the one it concerns: in words (its
+//! conversation's name, who said it and its first line, else the reason it was told for), and what it
+//! is made of (whose face, the text alone, its first picture and what a typed answer is posted as).
 use ::program::{Error, QueryCtx, unexpected_reply};
+use abi::open::Open;
 use identity_contract as role;
-use notifications_contract::{Change, Filed, Reason, Words, for_the_seat};
+use notifications_contract::{Change, Drawn, Filed, Picture, Reason, Said, Words, for_the_seat};
 
+use crate::address::{MESSAGE as MESSAGE_PART, Part};
 use crate::attributed::{CHANNEL, DIRECT, HERE, MESSAGE, THREAD, WATCH};
-use crate::{Address, MsgRow};
+use crate::state::MESSAGE_IDS;
+use crate::{Address, Block, MsgRow, Op, Principal};
 
-pub(crate) struct Said {
+pub(crate) struct Told {
     pub(crate) by: Option<String>,
     pub(crate) text: String,
 }
 
 pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Error> {
+    Ok(made(ctx, change)?.map(|(words, _)| words))
+}
+
+pub(crate) fn drawn(ctx: &QueryCtx, change: &Change) -> Result<Option<Open<Drawn>>, Error> {
+    let made = made(ctx, change)?.map(|(words, said)| Drawn {
+        words: Open::from(words),
+        said: said.map(Open::from),
+    });
+    Ok(made.map(Open::from))
+}
+
+fn made(ctx: &QueryCtx, change: &Change) -> Result<Option<(Words, Option<Said>)>, Error> {
     for_the_seat(ctx)?;
     let object = &change.source.object;
     if object.kind() != MESSAGE {
@@ -35,22 +51,101 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Er
     crate::names::Names::current(ctx).address(&mut at)?;
     let link = crate::link::path(&at, Some(row.seq));
     let segments: Vec<&str> = link.iter().map(String::as_str).collect();
-    Ok(Some(Words {
+    let told = told(ctx, &row)?;
+    let peers = crate::opened::peers(ctx, &row.root_key)?;
+    let to_one = peers.is_some_and(|peers| peers.len() <= 2);
+    let words = Words {
         title: named.title.clone(),
-        body: body(&change.reason, said(ctx, &row)?.as_ref()),
+        body: body(&change.reason, told.as_ref()),
         link: ducklink::path(&ctx.env().program, &segments),
         filed: Some(Filed {
             conversation: Some(crate::link::path(&at, None).join("/")),
-            program: at.resource.program,
+            program: at.resource.program.clone(),
             item: named.path.join("/"),
-            title: named.title,
+            title: named.title.clone(),
         }),
         leave: None,
         waits: false,
+    };
+    let named_teller = told.filter(|told| told.by.is_some());
+    let said = match named_teller {
+        Some(told) => Some(Said {
+            by: row.author.account(),
+            room: (!to_one).then_some(named.title),
+            text: match told.text.is_empty() {
+                true => told_for(&change.reason),
+                false => told.text,
+            },
+            picture: picture(ctx, &row.blocks)?,
+            answer: answer(ctx, change, &row, at, to_one)?,
+        }),
+        None => None,
+    };
+    Ok(Some((words, said)))
+}
+
+pub(crate) fn picture(ctx: &QueryCtx, blocks: &[Block]) -> Result<Option<Picture>, Error> {
+    let pictured = crate::every_block(blocks).find_map(|block| match block {
+        Block::Attachment(file) => file.content_type.starts_with("image/").then_some(file),
+        _ => None,
+    });
+    let Some(file) = pictured else {
+        return Ok(None);
+    };
+    let Some(object) = crate::attached::held(ctx, file.path.clone(), file.snapshot)? else {
+        return Ok(None);
+    };
+    let asked = files_contract::Query::Spans {
+        file: object,
+        offset: 0,
+        len: u64::MAX,
+    };
+    let answer =
+        ctx.query::<files_contract::Query, files_contract::Reply>(files_contract::PROGRAM, &asked);
+    let Ok(files_contract::Reply::Spans(Some(held))) = answer else {
+        return Ok(None);
+    };
+    Ok(Some(Picture {
+        content_type: file.content_type.clone(),
+        size: held.size,
+        chunks: held.spans.into_iter().map(|span| span.blob).collect(),
     }))
 }
 
-fn said(ctx: &QueryCtx, row: &MsgRow) -> Result<Option<Said>, Error> {
+fn answer(
+    ctx: &QueryCtx,
+    change: &Change,
+    row: &MsgRow,
+    mut at: Address,
+    to_one: bool,
+) -> Result<Option<Vec<u8>>, Error> {
+    let message_id = format!("answer-{}", change.seq);
+    let recipient = Principal::Account(change.recipient);
+    let answered = MESSAGE_IDS.has(ctx, &message_id);
+    let sealed = crate::sealed::is_sealed(ctx, &row.root_key);
+    let refused = crate::opened::admits(ctx, &row.root_key, &recipient).is_err();
+    let takes_none = answered || sealed || refused;
+    if takes_none {
+        return Ok(None);
+    }
+    let threads = crate::discussion::uses_threads(ctx, &row.root_key)?;
+    let thread = match (to_one, threads) {
+        (false, true) => Some(row.thread.unwrap_or(row.seq)),
+        _ => row.thread,
+    };
+    let part = thread.map(|root| Part::new(MESSAGE_PART, &root.to_string()));
+    at.anchor.extend(part);
+    let untold = Op::PostText {
+        at,
+        message_id,
+        text: String::new(),
+    };
+    let mut op = abi::encode(&untold);
+    op.truncate(op.len() - abi::encode(&String::new()).len());
+    Ok(Some(op))
+}
+
+fn told(ctx: &QueryCtx, row: &MsgRow) -> Result<Option<Told>, Error> {
     let Some(number) = row.author.account() else {
         return Ok(None);
     };
@@ -71,10 +166,10 @@ fn said(ctx: &QueryCtx, row: &MsgRow) -> Result<Option<Said>, Error> {
         Some(notice) => notice.detail.clone(),
         None => crate::plain_text(&crate::naming_mentions(ctx, &row.blocks)?),
     };
-    Ok(Some(Said { by, text }))
+    Ok(Some(Told { by, text }))
 }
 
-pub(crate) fn body(reason: &Reason, said: Option<&Said>) -> String {
+pub(crate) fn body(reason: &Reason, said: Option<&Told>) -> String {
     let told = told_for(reason);
     let Some(said) = said else {
         return told;

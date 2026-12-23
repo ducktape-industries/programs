@@ -140,10 +140,10 @@ pub(crate) fn report(
         transfers: Vec::new(),
     };
     let ask = WordsAsk::of(
-        |change| crate::Query::Words { change },
-        &crate::Reply::Words(None),
+        |change| crate::Query::Drawn { change },
+        &crate::Reply::Drawn(None),
     )?;
-    let op = notifications_contract::Op::ReportWorded { report, ask };
+    let op = notifications_contract::Op::ReportDrawn { report, ask };
     crate::refused::ask(ctx, &row.message_id, &seat, Vec::new(), &op)
 }
 

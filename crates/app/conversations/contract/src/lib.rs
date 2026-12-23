@@ -320,6 +320,8 @@ pub enum Op {
         devices_epoch: u64,
         sealed: Vec<u8>,
     } = 57,
+    #[tool_op(description = "From a program, as itself: name the tags of the query that says which conversation place a link of its own names and of the reply it answers (an optional Address of one of the program's own resources, the part included), asked with the link's tail. For a program whose links name parts of its resources, which the link hook of Register has no field for; that hook is asked where this one answers null. LinkedAt and Linked read it.", example = examples::register_link_place)]
+    RegisterLinkPlace { link_place: Tags } = 58,
 }
 
 #[derive(
@@ -774,6 +776,14 @@ pub enum Query {
         from: u64,
         limit: u32,
     } = 91,
+    #[ask(Reply::LinkedAt(Option<(Address, Option<u64>)>))]
+    #[tool_query(description = "The conversation place a duck:// link of this network names, and the seq of the message it names where it names one. A link to a resource or a part of one is that place; a link to a message is the discussion it was said in, where an answer to it is said: its thread, as the place's last part (message:<seq of the thread's first message>), or the place alone where the program uses no threads. Null where the link names no place, or a message that was never said. A post in the place is announced at the place's own duck:// path, so whoever waits for an answer to a link listens there.", example = examples::linked_at)]
+    LinkedAt { link: String } = 92,
+    #[ask(Reply::Drawn(Option<Open<notifications_contract::Drawn>>))]
+    #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the notice change names, in words as Words gives them and as what it is made of, for a reader that draws it: whose face, the room unless it was said to the recipient alone, the text alone, the first picture's blobs, and the post a typed answer goes out as, whole but for its text; no answer where they may not post there or answered already. Null where the message words none.", example = examples::drawn)]
+    Drawn {
+        change: Box<notifications_contract::Reported>,
+    } = 93,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -864,6 +874,8 @@ pub enum Reply {
     Words(Option<Box<notifications_contract::Words>>) = 76,
     Refused(Vec<Refused>) = 77,
     Restarts(Vec<Open<Restart>>) = 78,
+    LinkedAt(Option<(Address, Option<u64>)>) = 79,
+    Drawn(Option<Open<notifications_contract::Drawn>>) = 80,
 }
 
 #[derive(
@@ -1272,6 +1284,7 @@ fn op_variants_only_append() {
             "RegisterWritten",
             "RestartGroup",
             "ArchiveAt",
+            "RegisterLinkPlace",
         ]
     );
 }

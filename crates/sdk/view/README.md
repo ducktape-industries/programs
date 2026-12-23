@@ -568,6 +568,8 @@ the being is not read, the face is the plain ground: nothing stands in for a
 face that is about to come. An account identity cannot say the being of wears
 its first letter in grey, neither a person's face nor an agent's. Words that
 name no account are no one's face: `design::initialed` draws the same letter.
+Whose something is, where a face is too small to tell, `design::name_tag` says
+in words on the colour that account's own pattern is drawn in.
 
 A view that reads every account keeps a `faces::Faces`: `list(&accounts)`
 takes them as identity lists them, and `of(account, cx)` answers that
@@ -1153,8 +1155,11 @@ only motions that repeat are the marks of work under way (`pulses`, `turns`, `br
 | A share of something gets done | `design::done_ring(id, done, of, was, side, &theme)` sweeps from the share `was` and closes with a check at the whole. |
 | What a link names comes to stand another way | `moved: Some(LinkMoved { .. })` in the `design::LinkStanding` its card is given: the line turns over from the old words to the new and the card is washed once in the new state's tone. The view says when, with `design::Moves` over what the card stands as. |
 | A step of a job waits, runs and ends | `design::step(id, label, step, was, &ladder, &theme)`, with `was` from a `design::Moves` of the steps: an empty ring, an arc that goes round it, a ring that closes with a check. The arc keeps its length while the step runs, since nobody knows how far it has come. A step that failed is not one of these: it takes a still mark. |
+| A line gives way to the next | `design::rolls(id, line, was, now)`, a place `line` tall in which `was` rolls up out of sight and `now` comes from under it, with `was` from a `design::Moves` of the lines. The `id` names both, so each change plays, and the place is as wide as the wider of the two, so it stands last in its row. |
 | A line is finished | `design::wipes_off(id, cover, design::STRIKE)` over the words as they end up, with `cover` a copy of them as they were on the row's own ground: it is wiped off from the start of the line, and the line and its colour come from under it together. The cover stays in the tree unseen, so the view takes it away before the row is drawn anew. |
+| Something goes from one part of the page to another | `.motion(design::carried(name))`, with a `name` one node on the screen carries at a time, as a face that goes from the paragraph its person read to the next one they read. It comes in, leaves and, on a host that does not know `shared`, changes its place as `design::appears()` does. |
 | A finished row goes to its place | `.motion(design::sinks())` on the rows in the render that moves them and the one after, and `design::stands()` in every other, so a resize never plays the slow slide. A row that goes out of sight is drawn where it goes with `design::sinks_from(above)`. |
+| The reader is told good night, or yes, by the duck | `design::Nods`: `nods.give()` where it happens and `nods.duck(side, cx)` where it stands. It nods once for each and rests awake; one not on screen just before stands still. |
 | A part has to know whether it stood on screen | `design::Stood`: `stood.until(cx)` says whether the last render drew it too. |
 
 A ground that only clears is painted once for each shade it passes through (`design::a_step_a_shade`): an
@@ -1288,6 +1293,23 @@ A route that is an act and not a place (joining a call) names nothing.
 
 On a host from before level 84 (`host.navigate`, `host.return`) nothing is named and `pops` is
 true for every page over the root: Back is the view's page stack alone.
+
+## Its cards on the lock screen
+
+A phone may keep a card on its lock screen of how far along one of a view's things is, moving it
+with the app closed. The program answers `link_progress` (`store::progress`) for the thing's link
+path and announces at its address what changes that answer; the view's part is `view::Cards`, one
+field of its state:
+
+- `Cards::follow(cx, |view| &mut view.cards)` in `attach` keeps which of the view's things have a
+  card up on this device.
+- `cards.up(path)` is whether that thing's is, or none where the device keeps no cards: a desktop,
+  Android, or an app from before level 97. Offer nothing then.
+- `cards.press(path, ask, cx, landed)` in the press of a control puts the card up, or takes it off
+  while it is up. `ask` is `ProgressAsk::of(Query::LinkProgress, Reply::LinkProgress)` of the view's
+  own program; `landed` is handed what the press was refused for, to say where it was made.
+
+Only a press puts one up. The device takes it down once the program says the thing is over.
 
 ## A host built at another commit
 
@@ -1491,7 +1513,9 @@ hear `publisher_gone`), then subscriptions, then room lists; a room list
 they still let watch hears the tracks still up that its row adds and drops;
 then what waited and is covered now is answered. The views opened in one
 `TestAppContext` are windows of one app: a second publication of a track it
-publishes is refused `duplicate_track`, as the app refuses it. A call's
+publishes is refused `duplicate_track`, as the app refuses it. `gone(&a)` is an
+app that quit, and `reconnects(&a)` one whose connection dropped: its tracks
+come up again empty and it hears only their counts. A call's
 pieces ask as the app asks for them: a publishing camera or microphone is a
 `live.publish` while its view's frames place it, a remote piece a
 `live.subscribe`, and each hears its `MediaState::track` through `on_state`

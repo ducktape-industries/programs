@@ -103,10 +103,14 @@ whose threads are read with it at its foot, and `rooms`, which moves when a list
 workspace files it or its folder's name changes (`Chat::rooms_moved`), and not when a room is
 posted in: the frame asks for the order again when a person starts a `#`. It answers each ask the
 frame sends:
-- `THREAD_OPEN`: `Below`, or `Opened` after opening the pane beside the room.
-- `LANDED` (told, never answered): the frame took the landing a route gave the room, so chat drops
-  it from the room's address (`Room::landing_untaken`, `Chat::landing_taken`); any later seat of
-  the frame opens the room where it stood, never at that landing again. `Room::landing` stays
+- `THREAD_OPEN`: `Below`, or `Opened` after opening the pane beside the room, its frame's address
+  naming the reply the ask names. `Below` on a reply lets the picked tag go, as a link to a message
+  does: the thread opens under its root, which may not carry that tag.
+- `LANDED` (told, never answered): the frame took the landing its address named, so chat drops
+  it from that address, the room's (`Room::landing_untaken`) or the thread's beside it
+  (`Room::thread_landing_untaken`), in `Chat::landing_taken`; any later seat of
+  the frame opens where it stood, never at that landing again, and the same reply pressed again is
+  a new address to land on. `Room::landing` stays
   where the route put the reader, which the place chat names carries. An inline chat keeps its landing in
   the address, where it names the one post it shows.
 - `NOTES`: the line under each of the reader's posts in a room linked to another network

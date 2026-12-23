@@ -1057,6 +1057,16 @@ fn every_method() -> Vec<Sampled> {
             (),
         ),
         exchange::<OpFarewell>(None, ()),
+        exchange::<methods::RaiseHostCard>(
+            methods::CardAsk {
+                path: vec!["1961".into()],
+                query: 33,
+                reply: 25,
+            },
+            (),
+        ),
+        exchange::<methods::LowerHostCard>(vec!["1961".into()], ()),
+        exchange::<methods::WatchHostCards>((), vec![vec!["call".into(), "c1".into()]]),
         exchange::<methods::FrameGiven>(
             (),
             methods::Framed {

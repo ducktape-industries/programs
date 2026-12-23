@@ -20,7 +20,7 @@ The loop:
 
 §10 takes a release another network already built, and lets others take yours.
 
-The commands of §4, §5 and §8 run as they stand, one after the other, in an empty folder. `tools/guide-check.py` runs exactly those on every change to this repository, so a command that stops working stops the change.
+The commands of §4, §5 and §8 run as they stand, one after the other, in an empty folder. `tools/guide-check.py` runs those on every change to this repository, so a command that stops working stops the change. It adds one word to them: it packs with `tools/pack.sh --fast`, which skips the slow optimizing of bytes that ship.
 
 ## Read this first
 

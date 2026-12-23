@@ -19,6 +19,8 @@ pub struct Motion {
     pub repeat: Option<Leg>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layout: Option<Timing>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shared: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

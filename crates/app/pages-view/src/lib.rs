@@ -12,6 +12,7 @@ mod edit;
 mod fence_tests;
 mod filed;
 mod find;
+mod focus;
 mod fresh;
 mod history;
 mod inline;
@@ -22,6 +23,7 @@ mod page;
 mod page_lines;
 mod places;
 mod pointer;
+mod present;
 mod records;
 mod search;
 mod sections;
@@ -104,6 +106,8 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) editing: Reread<Vec<pages_contract::Editor>>,
     #[serde(skip)]
+    pub(crate) present: present::Present,
+    #[serde(skip)]
     pub(crate) places: places::Places,
     // where the workspace files the places' pages, and the order under each unfolded page
     #[serde(skip)]
@@ -142,7 +146,7 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) reading: Option<pages_contract::PageId>,
     #[serde(skip)]
-    pub(crate) focus: Option<u64>,
+    pub(crate) focus: focus::Focus,
     #[serde(skip)]
     pub(crate) selected: Selection,
     #[serde(skip)]
@@ -239,6 +243,7 @@ impl Default for Pages {
             faces: Default::default(),
             roster: conversations_contract::view::Names::empty(),
             editing: Default::default(),
+            present: Default::default(),
             places: Default::default(),
             filed: Default::default(),
             orders: BTreeMap::new(),
@@ -257,7 +262,7 @@ impl Default for Pages {
             outbox: None,
             heads: None,
             reading: None,
-            focus: None,
+            focus: Default::default(),
             selected: Selection::default(),
             pointer: Pointer::Up,
             in_hand: None,
@@ -324,6 +329,7 @@ impl View for Pages {
         Capability::Store,
         Capability::Blob,
         Capability::Text,
+        Capability::Live,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(360.);
 
@@ -368,6 +374,7 @@ impl Render for Pages {
         if let Some(row) = self.pending_focus.take() {
             self.focus_row(row, window);
         }
+        self.settle_here(cx);
         match window.touch() {
             true => ui::phone::render(self, cx),
             false => ui::render(self, cx),

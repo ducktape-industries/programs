@@ -1,6 +1,8 @@
 //! One function per [`Query`](crate::Query), each named by [`Huddle::query`](crate::Huddle)'s
 //! match and each a bounded read of the tables in `state.rs`.
 use ::program::{Error, QueryCtx, corrupt};
+use identity_contract::CallsAccount as _;
+use store::progress::{Over, Progress, StageMark, Tone};
 
 use crate::rules::{asking, knocks, standing, waiting};
 use crate::state::{CALLS, HERE, MINE, PLACES, PUBLIC, spot};
@@ -9,6 +11,7 @@ use crate::{Asking, Call, Door, Knocking, Listed, Place, Placed};
 /// The most of an account's calls, newest first, a list reads.
 const NEWEST: u64 = 32;
 const PUBLIC_LISTED: u64 = 20;
+const GREEN: [u8; 3] = [0x5b, 0xd1, 0x6b];
 
 pub(crate) fn call(ctx: &QueryCtx, id: &str) -> Result<Option<Call>, Error> {
     CALLS.get(ctx, &id.to_owned())
@@ -167,14 +170,46 @@ pub(crate) fn held_at(ctx: &QueryCtx, id: &str) -> Result<Option<Place>, Error> 
     PLACES.get(ctx, &id.to_owned())
 }
 
-pub(crate) fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
+fn linked<'a>(ctx: &QueryCtx, path: &'a [String]) -> Result<Option<(&'a String, Call)>, Error> {
     let [kind, id] = path else {
         return Ok(None);
     };
     if kind != "call" {
         return Ok(None);
     }
-    let Some(call) = CALLS.get(ctx, id)? else {
+    Ok(CALLS.get(ctx, id)?.map(|call| (id, call)))
+}
+
+pub(crate) fn progress(ctx: &QueryCtx, path: &[String]) -> Result<Option<Progress>, Error> {
+    let Some((id, call)) = linked(ctx, path)? else {
+        return Ok(None);
+    };
+    let mut names = Vec::new();
+    for account in &call.joined {
+        names.push(ctx.called(*account)?);
+    }
+    let title = PUBLIC.get(ctx, id)?.flatten();
+    Ok(Some(Progress {
+        title: title.unwrap_or_else(|| "Huddle".to_owned()),
+        who: Some(call.caller),
+        line: names.join(", "),
+        stages: vec![StageMark {
+            name: "On the call".to_owned(),
+            icon: Some("🎧".to_owned()),
+            color: Some(GREEN),
+        }],
+        at: 0,
+        running: Some(call.started * 1000),
+        over: call.ended.map(|_| Over {
+            word: "Ended".to_owned(),
+            tone: Tone::Quiet,
+            stays: 0,
+        }),
+    }))
+}
+
+pub(crate) fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
+    let Some((_, call)) = linked(ctx, path)? else {
         return Ok(None);
     };
     let Some(ended) = call.ended else {

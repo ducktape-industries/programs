@@ -1,11 +1,11 @@
 //! What the view reads: a page of one status's tasks newest first or of those waiting on an account,
 //! each waiting one with its wait, how many tasks each status holds, and of an opened task its links
-//! with their kinds, its participants, its steps newest first, its own row and its brief.
+//! with their kinds, its participants, its steps newest first, its own row, its stages and its brief.
 use std::collections::HashMap;
 
 use view::prelude::*;
 
-use crate::{Head, PAGE, Row, Said, Wait, Word};
+use crate::{Head, PAGE, Row, Said, StageRow, Wait, Word};
 use ::task_contract::{PageRequest, Status, Step, TaskRow};
 
 type Page<T> = (Vec<T>, Option<Vec<u8>>);
@@ -197,6 +197,8 @@ pub(crate) async fn read_head(host: Host, opened: Option<u32>) -> Result<Option<
         return Ok(None);
     };
     let wait = waits(&host, std::slice::from_ref(&row)).await?;
+    let way = host.query(::task_contract::ask::Stages { task }).await?;
+    let way = way.and_then(|way| way.read()).unwrap_or_default();
     Ok(Some(Head {
         id: row.id,
         title: row.title,
@@ -212,7 +214,21 @@ pub(crate) async fn read_head(host: Host, opened: Option<u32>) -> Result<Option<
         },
         updated: row.updated.time,
         wait: wait.into_values().next(),
+        stage: way.at,
+        share: way.share(),
+        stages: way.all.into_iter().map(StageRow::from).collect(),
     }))
+}
+
+impl From<::task_contract::StageMark> for StageRow {
+    fn from(stage: ::task_contract::StageMark) -> StageRow {
+        StageRow {
+            name: stage.name,
+            icon: stage.icon,
+            color: (stage.color)
+                .map(|[red, green, blue]| u32::from_be_bytes([0, red, green, blue])),
+        }
+    }
 }
 
 pub(crate) async fn read_brief(host: Host, opened: Option<u32>) -> Result<Option<Said>, Error> {

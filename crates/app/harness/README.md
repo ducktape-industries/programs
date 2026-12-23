@@ -131,8 +131,8 @@ the newest and when one last moved. `ConversationsOpened { agent }` counts every
 `StandingOf { conversations, page }` answers the same rows for the open conversations named by number,
 wherever they are bound, for a reader that holds them by their `<agent>/~<conversation>` links.
 `StandingAt { links, page }` answers them for many places at once, each row beside the duck:// link
-that names its place (a task, a page, a change, as conversations' `Linked` reads it), for a reader that
-draws links; a link to a chat room or a message answers none.
+that names its place (a task, a page, a change, or a part of one, as conversations' `LinkedAt` reads it),
+for a reader that draws links; a link to a chat room or a message answers none.
 
 `files_read` text slices (lines, headings and Rust items, from `crates/lib/text-reads`, which forge's `forge_read` shares) answer
 under 4096 serialized JSON bytes. Small slices keep their exact text. A clipped

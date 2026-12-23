@@ -1,10 +1,10 @@
 //! Find in the open page (Cmd/Ctrl+F) on the view SDK's find: the places each drawn block's field
 //! and cells are, laid in page order and seen again as the doc's edits move them, and where landing
 //! on one scrolls and closing focuses.
+use view::Window;
 use view::find::{Find, Step, asks_to_find};
 use view::prelude::*;
 use view::wire::TextRange;
-use view::{ElementId, Window};
 
 use crate::block::{Kind, Shape};
 use crate::doc::{Doc, Row, cell_id, field_id};
@@ -20,13 +20,13 @@ pub(crate) enum Place {
 }
 
 impl Place {
-    fn row(self) -> u64 {
+    pub(crate) fn row(self) -> u64 {
         match self {
             Place::Block(row) | Place::Cell(row, _, _) => row,
         }
     }
 
-    fn field(self) -> String {
+    pub(crate) fn field(self) -> String {
         match self {
             Place::Block(row) => field_id(row),
             Place::Cell(row, line, column) => cell_id(row, line, column),
@@ -38,14 +38,14 @@ pub(crate) type PageFind = Find<Place>;
 
 fn places(row: &Row) -> Vec<(Place, String)> {
     match &row.block.kind {
-        Kind::Divider | Kind::Image { .. } | Kind::Embed { .. } => Vec::new(),
         kind if kind.is_table() => (row.cells.iter().enumerate())
             .flat_map(|(line, cells)| {
                 (cells.iter().enumerate())
                     .map(move |(column, cell)| (Place::Cell(row.id, line, column), cell.text()))
             })
             .collect(),
-        _ => vec![(Place::Block(row.id), row.field.text())],
+        kind if kind.has_field() => vec![(Place::Block(row.id), row.field.text())],
+        _ => Vec::new(),
     }
 }
 
@@ -74,7 +74,7 @@ impl Pages {
         let opens = asks_to_find(window, &event.keystroke) & self.doc.is_some();
         if opens {
             self.find.get_or_insert_with(PageFind::default);
-            window.focus(ElementId::Name(FIELD.into()));
+            self.focus_off(FIELD, window);
             cx.notify();
         }
     }
@@ -82,16 +82,14 @@ impl Pages {
     pub(crate) fn find_close(&mut self, window: &mut Window, cx: Cx) {
         let landed = (self.find.take()).and_then(|find| find.landed().map(|(place, _)| *place));
         match landed {
-            Some(place) => {
-                self.focus = Some(place.row());
-                window.focus(ElementId::Name(place.field().into()));
-            }
-            None => window.focus("pages-paper"),
+            Some(place) => self.focus_words(place, window),
+            None => self.focus_off("pages-paper", window),
         }
         cx.notify();
     }
 
     pub(crate) fn find_changed(&mut self, cx: Cx) {
+        self.focus.lets_go();
         let (Some(find), Some(doc)) = (self.find.as_mut(), self.doc.as_ref()) else {
             return;
         };
@@ -112,7 +110,7 @@ impl Pages {
         cx.notify();
     }
 
-    fn line_block(&self, place: Place) -> u64 {
+    pub(crate) fn line_block(&self, place: Place) -> u64 {
         let line = match place {
             Place::Cell(table, line, _) => (self.doc.as_ref())
                 .and_then(|doc| doc.row(table)?.lines.get(line).map(|(block, _)| *block)),

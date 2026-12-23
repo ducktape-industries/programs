@@ -1,8 +1,8 @@
 //! A working value of each attribution op and query, as `#[tool_op]` and `#[tool_query]` name
 //! them: what an agent edits rather than build one from the schema.
 use crate::{
-    Actor, Noted, Object, Op, PageRequest, Query, Reason, Report, Rows, SealedRead, Source,
-    Strength, WordsAsk,
+    Actor, Noted, Object, Op, PageRequest, PanelsAsk, PanelsFor, Query, Reason, Report, Rows,
+    SealedRead, Source, Strength, WordsAsk,
 };
 
 fn object() -> Object {
@@ -177,6 +177,31 @@ pub(crate) fn report_worded() -> Op {
     Op::ReportWorded {
         report,
         ask: WordsAsk { query: 7, reply: 5 },
+    }
+}
+
+pub(crate) fn report_drawn() -> Op {
+    let Op::Report(report) = report() else {
+        unreachable!("the example of Report is a report")
+    };
+    Op::ReportDrawn {
+        report,
+        ask: WordsAsk { query: 9, reply: 7 },
+    }
+}
+
+pub(crate) fn register_panels() -> Op {
+    Op::RegisterPanels {
+        ask: PanelsAsk { query: 8, reply: 6 },
+    }
+}
+
+pub(crate) fn panels() -> Query {
+    Query::Panels {
+        of: PanelsFor {
+            account: 17,
+            rows: 3,
+        },
     }
 }
 

@@ -246,6 +246,10 @@ fn content(
     let beside: Vec<AnyElement> = match message.show_author {
         true => {
             let sent = crate::ui::message::delivery(chat, message, cx, theme, ladder);
+            let saved = (chat.is_saved(message.seq))
+                .then(|| crate::saved::saved_mark(&message.id, theme, ladder).into_any_element());
+            let status = crate::statuses::draw(chat, message, pane, cx, theme, ladder);
+            let status = status.map(IntoElement::into_any_element);
             let accessory = crate::ui::accessory::pressed(
                 chat,
                 message,
@@ -254,11 +258,13 @@ fn content(
                 cx,
                 (theme, ladder),
             );
-            sent.into_iter().chain(accessory).collect()
+            (sent.into_iter().chain(accessory))
+                .chain(saved)
+                .chain(status)
+                .collect()
         }
         false => Vec::new(),
     };
-    let saved = chat.is_saved(message.seq);
     div()
         .flex_1()
         .min_w(px(0.))
@@ -268,7 +274,7 @@ fn content(
         .children(
             message
                 .show_author
-                .then(|| byline(message, pane, saved, beside, cx, theme, ladder)),
+                .then(|| byline(message, pane, beside, cx, theme, ladder)),
         )
         .children(crate::post_debug::draw(chat, message, theme, ladder))
         .child(body(chat, message, pane, cx, theme, ladder))
@@ -280,32 +286,16 @@ fn content(
             let replies = design::plural(message.reply_count, "reply", "replies");
             let mark = Replies::of(chat, message.seq);
             let count = Replies::count(chat, message.seq, replies.clone());
-            thread_button(
-                message,
-                message.seq,
-                (replies, count),
-                mark,
-                cx,
-                theme,
-                ladder,
-            )
+            thread_button(message, (replies, count), mark, cx, theme, ladder)
         }))
         .children(
             message
                 .thread
                 .filter(|_| pane == Pane::Timeline && !chat.flat())
-                .map(|root| {
+                .map(|_| {
                     let said = words::IN_A_THREAD.to_owned();
                     let drawn = div().id("said").child(said.clone());
-                    thread_button(
-                        message,
-                        root,
-                        (said, drawn),
-                        Replies(None),
-                        cx,
-                        theme,
-                        ladder,
-                    )
+                    thread_button(message, (said, drawn), Replies(None), cx, theme, ladder)
                 }),
         )
         .children(mark)
@@ -370,7 +360,6 @@ fn profile(
 fn byline(
     message: &ChatMessage,
     pane: Pane,
-    saved: bool,
     beside: Vec<AnyElement>,
     cx: &mut Context<Conversation>,
     theme: &Theme,
@@ -426,7 +415,6 @@ fn byline(
                 .child(design::clock(time))
         }))
         .children(beside)
-        .children(saved.then(|| crate::saved::saved_mark(&message.id, theme, ladder)))
 }
 
 fn body(
@@ -669,16 +657,16 @@ fn add_chip(
 
 fn thread_button(
     message: &ChatMessage,
-    root: u64,
     (replies, count): (String, Stateful<Div>),
     mark: Replies,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    let at = message.in_thread();
     let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
         cx.notify();
-        chat.open_thread(root, cx)
+        chat.open_thread(at, cx)
     });
     let hit = design::hit(
         format!("chat-message-{}-replies", message.id),

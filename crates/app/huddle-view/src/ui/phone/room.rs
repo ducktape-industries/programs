@@ -9,7 +9,8 @@
 //! it is (a phone keeps one window): no pin, no float.
 //!
 //! Beside Invite in the title row: Start a call with no call, Copy link in
-//! one. The knocks at the door are a strip over the stage, each with Let in
+//! one, and before it, where the device keeps cards on its lock screen,
+//! the call's card, pressed while it is up. The knocks at the door are a strip over the stage, each with Let in
 //! and Turn away.
 //!
 //! Reads the picks and switches, what the pieces told, the call's people,
@@ -22,7 +23,7 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use super::SOUND;
-use super::parts::{self, FLIP};
+use super::parts::{self, FLIP, SMARTPHONE};
 use crate::look::{self, LEAVE, MIC, SPEAKER, VIDEO, black, glass, white};
 use crate::people;
 use crate::sharing;
@@ -61,6 +62,9 @@ pub(super) fn screen(
         theme,
     )
     .caption(words::in_room(&view.clock(), view.people_here()))
+    .when_some(card(view, cx, ladder, theme), |page, card| {
+        page.trailing(card)
+    })
     .trailing(link_or_start(view, cx, ladder, theme))
     .trailing(invite(cx, ladder, theme))
     .children(people::voices(view, cx))
@@ -116,6 +120,22 @@ fn link_or_start(
         theme,
         press,
     )
+}
+
+fn card(
+    view: &Huddle,
+    cx: &mut Context<Huddle>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<impl IntoElement> {
+    let up = view.card_up()?;
+    let name = match up {
+        true => words::CARD_LOWER,
+        false => words::CARD_RAISE,
+    };
+    let press = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.press_card(cx));
+    let glyph = design::icon(SMARTPHONE, ladder.icon);
+    Some(design::icon_button("huddle-card", glyph, name, ladder, theme, press).toggled(up))
 }
 
 /// The knocks at the door, a strip over the stage: each one's face and

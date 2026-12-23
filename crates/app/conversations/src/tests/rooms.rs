@@ -103,6 +103,9 @@ pub(super) enum RoomsQuery {
         id: String,
         accounts: Vec<u64>,
     } = 10,
+    LinkPlace {
+        tail: Vec<String>,
+    } = 11,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, Debug)]
@@ -157,6 +160,13 @@ pub(super) const STRAY: &str = "stray";
 
 pub(super) fn place_of_tags() -> Tags {
     Tags { query: 9, reply: 8 }
+}
+
+pub(super) fn link_place_tags() -> Tags {
+    Tags {
+        query: 11,
+        reply: 8,
+    }
 }
 
 fn change(ctx: &ExecCtx, id: &str, edit: impl FnOnce(&mut Row)) -> Result<(), Error> {
@@ -283,6 +293,16 @@ impl Program for Rooms {
                     path: vec![id, line],
                 }))
             }
+            RoomsQuery::LinkPlace { tail } => RoomsReply::Place(match tail.as_slice() {
+                [room, kind, line] if kind == LINE => {
+                    let resource = crate::Resource::new(ROOMS, KIND, room);
+                    Some(crate::Address::at(resource, vec![crate::Part::new(LINE, line)]))
+                }
+                [kind, room] if kind == STRAY => Some(crate::Address::of(
+                    crate::Resource::new("elsewhere", KIND, room),
+                )),
+                _ => None,
+            }),
             RoomsQuery::PlaceOf { kind, id } => {
                 let line = id.split_once('.');
                 let place = match (kind.as_str(), line) {

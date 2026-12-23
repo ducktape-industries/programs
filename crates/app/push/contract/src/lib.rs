@@ -1,6 +1,8 @@
 //! The push wire between a network's sender, the app publisher's relay (pushd) and a device: the
 //! batch the sender signs and the receipt the relay answers, what a device and the sender seal to
-//! each other (`device`), and what a device asks of the push role (`interface`).
+//! each other (`device`), the cards it shows (`cards`), and what it asks of the push role
+//! (`interface`).
+pub mod cards;
 mod device;
 pub mod devices;
 mod interface;
@@ -13,10 +15,13 @@ use abi::{BlobId, NetworkId};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as URL;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use cards::{Card, Shown};
 pub use device::*;
 use devices::{Device, Retired};
 pub use interface::*;
+use store::progress::ProgressAsk;
 use store::{PageRequest, PageResponse};
+use subscriptions_contract::Announcement;
 
 pub const PROGRAM: &str = "ducktape-industries/push";
 pub const PURPOSE: &str = "push-batch/v1";
@@ -25,6 +30,7 @@ pub const BATCH_HEADER: &str = "push-batch";
 
 const SENDER_QUERY: u8 = 1;
 const AUTHORITY_REPLY: u8 = 1;
+const ADDRESS: &str = "@ducktape-industries/task/1961";
 
 pub type Key = [u8; 32];
 
@@ -77,6 +83,8 @@ pub enum Class {
     Withdraw,
     /// A ring is over: a device ringing now has to hear it now.
     RingOver,
+    /// A card the device shows moves on; its letter is a `Progress`, sealed to the card.
+    Card(Shown),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -93,6 +101,11 @@ pub enum Address {
         endpoint: String,
         p256dh: Vec<u8>,
         auth: Vec<u8>,
+    },
+    /// One Live Activity of an Apple device.
+    AppleCard {
+        token: String,
+        sandbox: bool,
     },
 }
 
@@ -192,7 +205,7 @@ pub struct Route {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Described,
 )]
 #[tool_about(
-    "How a network's notices and calls reach a phone or browser whose app is closed. Read Routed when someone asks why their phone stays quiet: null means this network has no push yet, and SetRoute gives it one, by the validators' vote or the holder of this program's name. It holds the network's route (the key of the node that sends, and the app publisher's relay, trusted over a crosspond link or here) and each device's sealed enrollment, and its placement on the sending node wakes one device of an account for each notice the notifications role rings or alerts, and again when that notice is over. Neither the relay nor the chain reads what a notice says."
+    "How a network's notices and calls reach a phone or browser whose app is closed. Read Routed when someone asks why their phone stays quiet: null means this network has no push yet, and SetRoute gives it one, by the validators' vote or the holder of this program's name. It holds the network's route (the key of the node that sends, and the app publisher's relay, trusted over a crosspond link or here) and each device's sealed enrollment, and its placement on the sending node wakes one device of an account for each notice the notifications role rings or alerts, and again when that notice is over. A device also raises a card of one thing (a task, a call) to its lock screen, and the placement moves it as that thing's program announces that it moved on, until it is over. Neither the relay nor the chain reads what a notice or a card says."
 )]
 pub enum Op {
     #[tool_op(description = "Refused: SetRoute selects the sender, with the relay's web key beside its address, and only a phone that reads today's letters enrolls with it.", returns = Update, example = set_example)]
@@ -201,9 +214,9 @@ pub enum Op {
     Delegated { key: Option<Key> },
     #[tool_op(description = "Refused: Enroll registers a device that reads today's letters.", example = register_example)]
     Register { sender: Key, sealed: Vec<u8> },
-    #[tool_op(description = "The device signing this frame removes its own registration.", example = unregister_example)]
+    #[tool_op(description = "The device signing this frame removes its own registration and every card it raised.", example = unregister_example)]
     Unregister,
-    #[tool_op(description = "The sending node hands the relay a batch: its signed header, a blob holding the body's wakes, and, in the body's order, the registration each wake was built from. Push posts the body through egress to the route's relay with the header in `push-batch` and removes each registration whose wake the relay's receipt calls gone, unless it was replaced since. Only a frame signed by the route's sending key.", example = send_example)]
+    #[tool_op(description = "The sending node hands the relay a batch: its signed header, a blob holding the body's wakes, and, in the body's order, the registration each wake was built from. Push posts the body through egress to the route's relay with the header in `push-batch` and removes each registration or card whose wake the relay's receipt calls gone, unless it was replaced since. Only a frame signed by the route's sending key.", example = send_example)]
     Send {
         signed: Signed,
         body: BlobId,
@@ -216,6 +229,19 @@ pub enum Op {
         sender: Key,
         sealed: Sealed<Open<Enrollment>>,
     },
+    #[tool_op(description = "A device key puts a card of the thing at address (a duck:// path without the network, like @ducktape-industries/task/1961) on its own lock screen: asks is how that thing's program is asked its progress, the tags its link_progress query and that query's reply open with (network_encode shows the first byte of the query), and sealed is the card's enrollment, sealed to this network's sender. From here the card moves each time the program announces at address, and goes once the thing is over, or once nothing can be sent to it any more. Raising it again replaces its seal. Refused where the program answers no progress that anyone may read, or answers that it is over.", example = raise_example)]
+    RaiseCard {
+        address: String,
+        asks: ProgressAsk,
+        sender: Key,
+        sealed: Sealed<Open<Enrollment>>,
+    },
+    #[tool_op(description = "The device signing this frame took down its card of address, as Cards answers it: nothing is sent to it any more.", example = lower_example)]
+    LowerCard { address: String },
+    #[tool_op(description = "From the program at the subscriptions role: something happened at an address a card shows, so the sender moves the cards of that address. Not for people or agents.", example = announced_example)]
+    Announced(Announcement),
+    #[tool_op(description = "The sending node names the cards it can send nothing to: raised to another sender or by a key whose membership moved since, or under a seal that does not open or a key nothing seals to. Each is dropped, unless it was raised again since, and its device raises it anew when it sees it gone. Only a frame signed by the route's sending key.", example = drop_example)]
+    DropCards { cards: Vec<Retired> },
 }
 
 #[derive(
@@ -252,6 +278,16 @@ pub enum Query {
     #[ask(Reply::Registered(Option<Open<Registration>>))]
     #[tool_query(description = "One device key's sealed registration on an account as it is kept, or null. A device reads its own to see whether its enrollment still stands: null once the sender retired it, and another sender or generation than the current ones once the route or the key's membership moved.", example = registered_example)]
     Registered { account: u64, key: Vec<u8> },
+    #[ask(Reply::Cards(PageResponse<Open<Card>>))]
+    #[tool_query(description = "The cards one device key raised on an account, by address. stands is false once the route's sender or the key's membership moved, and then the device raises the card again.", example = cards_example)]
+    Cards {
+        account: u64,
+        key: Vec<u8>,
+        page: PageRequest,
+    },
+    #[ask(Reply::Cards(PageResponse<Open<Card>>))]
+    #[tool_query(description = "The cards that show the thing at address (a duck:// path without the network), every device's.", example = cards_at_example)]
+    CardsAt { address: String, page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -262,6 +298,7 @@ pub enum Reply {
     Registration(Option<Registration>),
     Routed(Option<Open<Routed>>),
     Registered(Option<Open<Registration>>),
+    Cards(PageResponse<Open<Card>>),
 }
 
 fn set_example() -> Op {
@@ -295,6 +332,55 @@ fn enroll_example() -> Op {
     Op::Enroll {
         sender: [1; 32],
         sealed: Sealed::new(vec![]),
+    }
+}
+
+fn raise_example() -> Op {
+    Op::RaiseCard {
+        address: ADDRESS.into(),
+        asks: ProgressAsk {
+            query: 33,
+            reply: 25,
+        },
+        sender: [1; 32],
+        sealed: Sealed::new(vec![]),
+    }
+}
+
+fn lower_example() -> Op {
+    Op::LowerCard {
+        address: ADDRESS.into(),
+    }
+}
+
+fn announced_example() -> Op {
+    Op::Announced(Announcement {
+        n: 1,
+        addresses: vec![ADDRESS.into()],
+        kind: "progress".into(),
+        by: None,
+        height: 7,
+        text: "task 1961 moved on".into(),
+        settles: false,
+        asks: false,
+        closed: false,
+        related: Vec::new(),
+        event: Vec::new(),
+    })
+}
+
+fn cards_example() -> Query {
+    Query::Cards {
+        account: 15,
+        key: vec![1; 32],
+        page: PageRequest::default(),
+    }
+}
+
+fn cards_at_example() -> Query {
+    Query::CardsAt {
+        address: ADDRESS.into(),
+        page: PageRequest::default(),
     }
 }
 
@@ -345,6 +431,16 @@ fn send_example() -> Op {
         },
         body: BlobId::Sha256([0; 32]),
         wakes: vec![],
+    }
+}
+
+fn drop_example() -> Op {
+    Op::DropCards {
+        cards: vec![Retired {
+            account: 15,
+            key: vec![1; 32],
+            sealed: [0; 32],
+        }],
     }
 }
 

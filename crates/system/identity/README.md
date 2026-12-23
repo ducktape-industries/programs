@@ -91,7 +91,9 @@ bio. Null or whitespace-only text clears it. It uses the same account resource
 and editable check as `SetProfile`: the account's existing profile stewards may
 act, and revoked accounts cannot be edited. The setter parties come from the
 execution environment, never caller-supplied provenance. `Status { account }`
-answers the text and setter parties to anyone, or null when unset. It does not
+answers the text and setter parties to anyone, or null when unset, and
+`Statuses { page }` the same for every account that has one, in number order: one
+question for whatever shows a status beside many names. It does not
 assert connection presence, observed activity or execution. Existing account,
 card and identity-role profile encodings are unchanged.
 
@@ -283,8 +285,8 @@ account halo manages for the key, or null.
 ## Hearing that an account changed
 
 A reader lets its question stand (`Get`, `List`, `Profile`, `Answers`, `Narrowed`, `Being`,
-`HomeCard`, `Crossing`, `Departed`, `Asking`) and hears each answer that moved. The contract's
-`tables` are for this program's own crates: no other names them.
+`Status`, `Statuses`, `HomeCard`, `Crossing`, `Departed`, `Asking`) and hears each answer that
+moved. The contract's `tables` are for this program's own crates: no other names them.
 
 ## Link previews
 

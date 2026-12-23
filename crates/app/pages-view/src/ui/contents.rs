@@ -400,7 +400,7 @@ mod tests {
         cx.update(&pages, |view, _, _| {
             assert!(!view.contents.floats());
             assert_eq!(view.contents.chosen, None);
-            assert_eq!(view.focus, None);
+            assert_eq!(view.focus.row(), None);
             assert!(view.selected.is_empty());
             assert_eq!((view.focus, words_of(view)), before);
         });

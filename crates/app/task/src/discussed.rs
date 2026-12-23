@@ -340,16 +340,11 @@ pub(crate) fn withdraw_post_notices(ctx: &ExecCtx, limit: u32) -> Result<bool, E
     Ok(ended)
 }
 
-pub(crate) fn cover(
-    ctx: &ExecCtx,
-    task: TaskId,
-    at: &conversations_contract::Resource,
-    seq: Option<u64>,
-    covered: bool,
-) {
+pub(crate) fn cover(ctx: &ExecCtx, task: TaskId, at: Address, covered: bool) {
+    let thread = at.thread();
     let op = harness_contract::Op::Covers {
         resource: resource(task),
-        place: harness_contract::Place::of(Address::of(at.clone()), seq),
+        place: harness_contract::Place::of(at, thread),
         covered,
     };
     send(ctx, HARNESS, &op);

@@ -61,7 +61,9 @@ fn an_open_threads_new_reply_shows() {
     let route = conversations::link::path(&Address::of(a_page()), None).join("/");
     cx.host().stream::<HostRoute>().send(route);
     cx.run_until_parked();
-    cx.update(&view, |chat, _, cx| chat.toggle_thread(2, cx));
+    cx.update(&view, |chat, _, cx| {
+        chat.toggle_thread(InThread::under(2), cx)
+    });
     cx.run_until_parked();
     talk.replies.borrow_mut().push(MsgRow {
         thread: Some(2),

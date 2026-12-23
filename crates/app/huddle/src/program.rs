@@ -94,6 +94,11 @@ impl Program for Huddle {
                     queries::label(ctx, path)
                 })?)
             }
+            Query::LinkProgress(ask) => {
+                Reply::LinkProgress(::store::progress::answer(ctx, ask, |path| {
+                    queries::progress(ctx, path)
+                })?)
+            }
             Query::Discussable { .. } => Reply::Discussable(None),
             Query::Label { kind, id } => Reply::Label(crate::told::label(ctx, &kind, &id)?),
             Query::Words { change } => {

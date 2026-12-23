@@ -6,6 +6,7 @@ use view::prelude::*;
 
 use crate::doc::Doc;
 use crate::edit::{Landing, Target};
+use crate::focus::Focus;
 use crate::store::{self, Found};
 use crate::{Pages, words};
 
@@ -41,6 +42,11 @@ impl Pages {
             Err(refused) => cx.log_refused("the host's create asks", &refused),
         })
         .detach();
+        cx.follow::<HostVisible>((), |view, visible, cx| match visible {
+            Ok(visible) => view.seen_on_screen(visible, cx),
+            Err(refusal) => cx.log_refused("whether the page is on screen", &refusal),
+        })
+        .detach();
     }
 
     fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
@@ -49,6 +55,7 @@ impl Pages {
             return cx.notify();
         }
         self.me = session.account;
+        self.present.leaves_page();
         let kept = self.me.map(|me| format!("reader/{me}/fences-settled"));
         self.fences.screens().keep_at(kept, cx);
         self.places.home = Reread::default();
@@ -269,6 +276,7 @@ impl Pages {
         self.talk = Default::default();
         self.fresh = Default::default();
         self.editing = Default::default();
+        self.present.leaves_page();
         self.history = Default::default();
         match left {
             Some(doc) => self.show(doc, cx),
@@ -309,13 +317,14 @@ impl Pages {
         self.removing = false;
         self.kept = None;
         self.visits.replaces();
-        self.focus = None;
+        self.focus = Focus::default();
         self.menu = None;
         self.page_menu = None;
         self.side = crate::Side::None;
         self.talk = Default::default();
         self.fresh = Default::default();
         self.editing = Default::default();
+        self.present.leaves_page();
         self.history = Default::default();
         self.stand_pages(cx);
         self.cursor = None;
@@ -344,7 +353,7 @@ impl Pages {
         let Some(doc) = &self.doc else { return };
         let page = doc.page.id;
         self.kept = Some(page);
-        self.focus = doc.rows.first().map(|row| row.id);
+        self.focus = Focus::on(doc.rows.first().map(|row| row.id));
         self.unfold_to(page);
         self.read_discussion(cx);
         self.read_cursor(cx);

@@ -36,7 +36,9 @@ fn messages_wait_for_their_own_appearance_and_only_advance_their_part() {
         assert_eq!(reports[0].read_to, 3);
         assert!(reports[0].threads.is_empty());
         assert!(cx.find("chat-shown-m3").is_none());
-        cx.update(&view, |chat, _, cx| chat.toggle_thread(2, cx));
+        cx.update(&view, |chat, _, cx| {
+            chat.toggle_thread(InThread::under(2), cx)
+        });
         cx.run_until_parked();
         assert_eq!(cx.host().requests::<TellShown>().len(), 1);
         appeared(&mut cx, 4);

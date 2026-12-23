@@ -1,14 +1,22 @@
 #!/bin/sh
 # Packs a program crate kept outside this repository as a founding packs its own programs, and
 # prints its code id. Run it from a checkout of the program's repository.
-#   tools/pack.sh [--view VIEW_CRATE] PROGRAM_CRATE OUT
+#   tools/pack.sh [--fast] [--view VIEW_CRATE] PROGRAM_CRATE OUT
 # PROGRAM_CRATE's folder holds its program/ and describe/ crates (<name>-program and <name>-describe),
 # as a program crate of this repository does, its warning/ crate (<name>-warning) where its ops can take
 # something away, and an `interface` example that writes every part its code carries
 # (parts::interface!). A crate that supplies getrandom's custom backends says
 # `host_random = true` under [package.metadata.ducktape]: the program/ crate, or the view's own.
+# `--fast` builds as the Makefile's `WASM_PROFILE=fast` does, no fat LTO and no wasm-opt, for a check of
+# the packing itself (tools/guide-check.py): such bytes never ship. Only that flag asks for it, never
+# the environment.
 set -eu
-usage() { echo "usage: tools/pack.sh [--view VIEW_CRATE] PROGRAM_CRATE OUT" >&2; exit 2; }
+usage() { echo "usage: tools/pack.sh [--fast] [--view VIEW_CRATE] PROGRAM_CRATE OUT" >&2; exit 2; }
+fast=
+if [ "${1:-}" = --fast ]; then
+    fast=--fast
+    shift
+fi
 view_crate=
 if [ "${1:-}" = --view ]; then
     [ $# -ge 2 ] || usage
@@ -38,7 +46,7 @@ described=$(package_and_root "$program_crate")
 program=$(printf '%s\n' "$described" | sed -n 1p)
 root=$(printf '%s\n' "$described" | sed -n 2p)
 stem=$(printf '%s' "$program" | tr - _)
-target=${CARGO_TARGET_DIR:-$root/target}/pack
+target=${CARGO_TARGET_DIR:-$root/target}/pack${fast:+-fast}
 mkdir -p "$target"
 target=$(cd "$target" && pwd)
 built=$target/$program
@@ -46,6 +54,10 @@ rm -rf "$built"
 mkdir -p "$built"
 release=wasm32-unknown-unknown/release
 for_speed="--config profile.release.opt-level=3" # a program's code, as the Makefile's FOR_SPEED says
+fast_profile=
+if [ -n "$fast" ]; then
+    fast_profile="--config profile.release.lto=false --config profile.release.codegen-units=16"
+fi
 sysroot=$(rustc --print sysroot)
 rustc_commit=$(rustc -vV | sed -n 's/^commit-hash: //p')
 cargo_home=${CARGO_HOME:-$HOME/.cargo}
@@ -61,7 +73,7 @@ wasm() {
     fi
     shift
     # shellcheck disable=SC2086
-    (cd "$root" && RUSTFLAGS="$flags" $CARGO build --locked --target wasm32-unknown-unknown --release --target-dir "$wasm" "$@")
+    (cd "$root" && RUSTFLAGS="$flags" $CARGO build --locked --target wasm32-unknown-unknown --release $fast_profile --target-dir "$wasm" "$@")
     wasm=$wasm/$release
 }
 
@@ -104,7 +116,8 @@ if [ -n "$view_crate" ]; then
     view_stem=$(printf '%s' "$view" | tr - _)
     wasm "$view_crate/Cargo.toml" -p "$view"
     cp "$wasm/$view_stem.wasm" "$built/$view_stem.wasm"
-    sh "$sdk/tools/view-gate.sh" "$view" "$built/$view_stem.wasm"
+    # shellcheck disable=SC2086
+    sh "$sdk/tools/view-gate.sh" $fast "$view" "$built/$view_stem.wasm"
     set -- "$@" --view "$built/$view_stem.wasm"
 fi
 

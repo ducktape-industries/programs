@@ -9,6 +9,7 @@ use identity_contract::mock::{HostIdentity as _, Roster};
 use crate::*;
 
 const WORKSPACE: &str = "workspace-tree";
+const SUBSCRIPTIONS: &str = "subscriptions";
 const ORTHORY: u64 = 15;
 const TECH: u64 = 21;
 const KEPT_TASK: &str = "@ducktape-industries/task/1";
@@ -20,7 +21,13 @@ fn key(account: u64) -> Vec<u8> {
 fn with_workspace(env: Env) -> Env {
     let roles = (env.roles.iter())
         .map(|(role, program)| (role.to_owned(), program.clone()))
-        .chain([(hierarchy::ROLE.to_owned(), WORKSPACE.to_owned())])
+        .chain([
+            (hierarchy::ROLE.to_owned(), WORKSPACE.to_owned()),
+            (
+                subscriptions_contract::ROLE.to_owned(),
+                SUBSCRIPTIONS.to_owned(),
+            ),
+        ])
         .collect();
     Env {
         height: 77,
@@ -328,4 +335,76 @@ fn a_task_told_kept_stays_its_owners_once_the_hierarchy_role_is_empty() {
             "{query:?}"
         );
     }
+}
+
+#[test]
+fn a_panel_leaves_out_a_task_kept_for_another_account() {
+    let host = host();
+    send(&host, ORTHORY, open(TECH, ORTHORY)).unwrap();
+    let own = |account: u64| {
+        let of = notifications_contract::PanelsFor { account, rows: 3 };
+        let env = with_workspace(MockHost::env(PROGRAM));
+        let Reply::Panels(made) = Task::query(&host.query(env), Query::Panels(of)).unwrap() else {
+            panic!("Panels answers panels");
+        };
+        made[1].read().unwrap().rows.len()
+    };
+    assert_eq!(own(TECH), 1);
+    told(&host, 1).unwrap();
+    assert_eq!(own(TECH), 0);
+}
+
+fn progress_told(host: &MockHost) -> usize {
+    let mut told = 0;
+    for emitted in host.take_emitted() {
+        if emitted.message.target != SUBSCRIPTIONS {
+            continue;
+        }
+        let sent = abi::decode(&emitted.message.payload).unwrap();
+        if let subscriptions_contract::Op::Announce(announced) = sent {
+            told += usize::from(announced.kind == "progress");
+        }
+    }
+    told
+}
+
+fn progress(host: &MockHost, account: u64) -> bool {
+    let asked = store::progress::LinkProgress {
+        paths: vec![vec!["1".into()]],
+        page: PageRequest {
+            after: None,
+            limit: Some(1),
+        },
+    };
+    match ask(host, account, Query::LinkProgress(asked)).unwrap() {
+        Reply::LinkProgress(page) => page.items[0].1.is_some(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_task_going_in_is_told_once_so_what_shows_it_comes_down_and_nothing_after_is() {
+    let host = host();
+    let reach = |at| Op::ReachStage { task: 1, at };
+    let stage = store::progress::StageMark {
+        name: "read".into(),
+        icon: None,
+        color: None,
+    };
+    let stages = Op::SetStages {
+        task: 1,
+        stages: vec![stage],
+        at: 0,
+    };
+    send(&host, ORTHORY, open(ORTHORY, ORTHORY)).unwrap();
+    host.take_emitted();
+    told(&host, 1).unwrap();
+    assert_eq!(progress_told(&host), 1);
+    assert!(progress(&host, ORTHORY));
+    assert!(!progress(&host, TECH));
+    send(&host, ORTHORY, stages).unwrap();
+    send(&host, ORTHORY, reach(1)).unwrap();
+    send(&host, ORTHORY, set_now(1)).unwrap();
+    assert_eq!(progress_told(&host), 0);
+    assert!(send(&host, TECH, reach(0)).is_err());
 }

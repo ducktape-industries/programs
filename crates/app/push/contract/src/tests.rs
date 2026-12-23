@@ -85,6 +85,43 @@ fn an_installed_app_reads_its_registration_in_the_bytes_it_was_built_for() {
     assert_eq!(answered, as_installed.concat());
 }
 
+#[test]
+fn a_card_enrolls_as_itself_and_its_words_open_with_the_seed_it_keeps_alone() {
+    use store::progress::Progress;
+
+    let sender = ed25519_dalek::SigningKey::from_bytes(&[8; 32]);
+    let card = EnrolledCard {
+        holder: holder(),
+        address: ADDRESS.into(),
+        sender: sender.verifying_key().to_bytes(),
+        words: Reads::new(phone(4).recipient()),
+        token: Sealed::new(vec![1]),
+        room: 900,
+    };
+    let sealed = Enrollment::Card(card.clone())
+        .seal(PROGRAM, &seeds(2))
+        .unwrap();
+    let plain = delivery::open_as_node(&[8; 32], &sealed.bytes).unwrap();
+    let (_, opened): (String, Vec<u8>) = abi::decode(&plain).unwrap();
+    let read = |address: &str| Enrollment::card(&opened, &holder(), address, &card.sender);
+    assert_eq!(read(ADDRESS), Some(card.clone()));
+    assert_eq!(read("task/7"), None);
+    assert_eq!(Enrollment::of(&opened, &holder(), &card.sender), None);
+
+    let progress = Progress {
+        title: "notes".into(),
+        who: Some(21),
+        line: "reading".into(),
+        stages: Vec::new(),
+        at: 0,
+        running: None,
+        over: None,
+    };
+    let letter = sealed_to(&phone(4), &abi::encode(&Open::of(&progress)));
+    assert_eq!(words([4; 32], &letter), Some(progress));
+    assert_eq!(words([5; 32], &letter), None);
+}
+
 fn seeds(byte: u8) -> delivery::Seeds {
     delivery::Seeds {
         ephemeral: [byte; delivery::KEY],

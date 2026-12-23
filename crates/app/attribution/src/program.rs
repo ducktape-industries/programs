@@ -2,15 +2,14 @@
 //! change handed to it is absorbed, so it never fails the write that reported the change.
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
-use abi::open::Open;
 
 use crate::rules::{
     change_at, changes, changes_of, changes_to, changes_to_after, head, index, index_notices,
     live_notices, live_to, migrate, notice, notices, read, reads, received, received_by, register,
     registered, relations, report, standing,
 };
-use crate::words::{ask_at, worded};
-use crate::{Op, PROGRAM, Query, Reply, Told};
+use crate::words::{ask_at, told, worded};
+use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Attribution;
 
@@ -40,9 +39,14 @@ impl Program for Attribution {
             Op::IndexNotices { limit } => index_notices(ctx, limit),
             Op::Received { through } => received(ctx, through),
             Op::ReportWorded { report: told, ask } => {
-                ask_at(ctx, ask)?;
+                ask_at(ctx, ask, false)?;
                 report(ctx, vec![told])
             }
+            Op::ReportDrawn { report: told, ask } => {
+                ask_at(ctx, ask, true)?;
+                report(ctx, vec![told])
+            }
+            Op::RegisterPanels { ask } => crate::panels::register(ctx, ask),
             Op::Read { after, reads } => read(ctx, after, reads),
         }
     }
@@ -97,10 +101,8 @@ impl Program for Attribution {
                 after,
                 page,
             } => Ok(Reply::Reads(reads(ctx, account, after, &page)?)),
-            Query::Told { seq } => {
-                let told = worded(ctx, seq)?.map(|worded| Open::from(Told::from(worded)));
-                Ok(Reply::Told(told))
-            }
+            Query::Told { seq } => Ok(Reply::Told(told(ctx, seq)?)),
+            Query::Panels { of } => Ok(Reply::Panels(crate::panels::panels(ctx, of)?)),
         }
     }
 }

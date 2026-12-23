@@ -1,5 +1,7 @@
 //! The sender on a node it calls: what it hands the relay where the node refuses it a call, where
 //! it starts again, and where another program comes to fill the notifications role.
+mod cards;
+
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
@@ -12,8 +14,10 @@ use blob::contract::Released;
 use borsh::io::{Read, Write};
 use notifications_contract::{Change, Kind, Object, Reason, Source, Strength};
 use program::{Cause, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx};
-use push_contract::{Enrolled, Holder, Path, Reads, RelayAt, Sealed};
+use push_contract::cards::{Card, Shown};
+use push_contract::{Class, Enrolled, Holder, Path, Reads, RelayAt, Sealed};
 use store::PageResponse;
+use store::progress::{Progress, Progresses};
 
 use super::*;
 use crate::halo::PushHalo;
@@ -29,11 +33,16 @@ struct Node {
     rows: BTreeMap<ProgramId, BTreeMap<Vec<u8>, Vec<u8>>>,
     secrets: BTreeMap<String, Vec<u8>>,
     devices: Vec<Device>,
+    cards: Vec<Card>,
+    /// What the program a card is of answers; none where it refuses.
+    progress: Option<Option<Progress>>,
+    shown: Vec<(Vec<u8>, Shown, Vec<u8>)>,
     bodies: Vec<(BlobId, Vec<u8>)>,
     followed: Vec<(u32, ProgramId)>,
     sent: Vec<(Vec<u8>, u64, What)>,
     numbers: Vec<u64>,
     refuses: Option<&'static str>,
+    dropped: Vec<Vec<u8>>,
 }
 
 thread_local! {
@@ -43,6 +52,9 @@ thread_local! {
 fn told<T: BorshDeserialize>(bytes: &[u8]) -> T {
     abi::decode(bytes).unwrap()
 }
+
+/// A key no value seals to: X25519's identity.
+const SEALS_NOTHING: [u8; 32] = [0; 32];
 
 /// What a node takes as a secret's name: core's `named` in `crates/halo-node/src/placed/secrets.rs`.
 fn is_a_name(name: &str) -> bool {
@@ -115,8 +127,17 @@ impl Node {
                     next: None,
                     height: 1,
                 }),
+                Query::CardsAt { address, .. } => {
+                    let of_it = self.cards.iter().filter(|card| card.address == address);
+                    Reply::Cards(PageResponse {
+                        items: of_it.cloned().map(Open::from).collect(),
+                        next: None,
+                        height: 1,
+                    })
+                }
                 other => panic!("the sender asked push {other:?}"),
             }),
+            cards::OF => cards::answered(self.progress.clone().unwrap()),
             programs_contract::PROGRAM => {
                 abi::encode(&programs_contract::Reply::Roles(MockHost::roles()))
             }
@@ -131,18 +152,26 @@ impl Node {
                 next: None,
             });
         }
-        let Op::Send {
-            signed,
-            body,
-            wakes,
-        } = told(&op)
-        else {
-            panic!("the sender landed another op than Send");
+        let (signed, body, wakes) = match told(&op) {
+            Op::Send {
+                signed,
+                body,
+                wakes,
+            } => (signed, body, wakes),
+            Op::DropCards { cards } => {
+                self.dropped.extend(cards.into_iter().map(|card| card.key));
+                return Vec::new();
+            }
+            other => panic!("the sender landed {other:?}"),
         };
         self.numbers.push(signed.header.sequence);
         let (_, letters) = self.bodies.iter().find(|(id, _)| *id == body).unwrap();
         let letters: Vec<Wake> = told(letters);
         for (retired, wake) in wakes.into_iter().zip(letters) {
+            if let Class::Card(shown) = wake.class {
+                self.shown.push((retired.key, shown, wake.letter));
+                continue;
+            }
             let Letter::Told(letter) = told::<Open<Letter>>(&wake.letter).read().unwrap();
             self.sent.push((retired.key, letter.change, letter.what));
         }
@@ -193,6 +222,17 @@ impl Program for Call {
             },
             _ => call.to_owned(),
         };
+        let asks_a_silent_program = call == QUERY
+            && told::<QueryAsk>(&asked).program == cards::OF
+            && ON.with_borrow(|node| node.progress.is_none());
+        if asks_a_silent_program {
+            return Err(wrong_state("it answers nobody"));
+        }
+        let seals_nothing = call == SECRETS
+            && matches!(told(&asked), SecretAsk::Seal { to, .. } if to == SEALS_NOTHING);
+        if seals_nothing {
+            return Err(program::invalid("the value does not seal"));
+        }
         let refused = ON.with_borrow_mut(|node| node.refuses.take_if(|call| **call == named));
         if refused.is_some() {
             return Err(wrong_state(format!("the node refuses {named} once")));
@@ -277,9 +317,9 @@ fn changed(id: u32, writes: Vec<Row>) -> Event {
     }
 }
 
-fn seeded(entries: Vec<(Vec<u8>, Vec<u8>)>) -> Event {
+fn seeded(id: u32, entries: Vec<(Vec<u8>, Vec<u8>)>) -> Event {
     Event::Seeded {
-        id: ENROLLED,
+        id,
         since: 0,
         height: 2,
         entries,
@@ -426,20 +466,21 @@ fn a_phone_that_enrolled_while_the_sender_was_down_is_handed_what_it_is_owed_onc
     let chain = started();
     let first = notified_on_the_first_phone(&chain);
     let every = vec![first, phone(2, 2)];
-    hears(&chain, seeded(every.clone())).unwrap();
+    hears(&chain, seeded(ENROLLED, every.clone())).unwrap();
     assert_eq!(sent()[1..], [(2, 1, What::Notice)]);
-    hears(&chain, seeded(every)).unwrap();
+    hears(&chain, seeded(ENROLLED, every)).unwrap();
     assert_eq!(sent().len(), 2);
 }
 
 #[test]
-fn the_sender_follows_the_row_of_the_role_beside_the_record_and_the_enrollments() {
+fn the_sender_follows_the_row_of_the_role_beside_the_record_the_enrollments_and_the_cards() {
     started();
     let programs = programs_contract::PROGRAM;
     for follow in [
         (FOLLOWED, RECORD),
         (ENROLLED, crate::PROGRAM),
         (SEATED, programs),
+        (CARDED, crate::PROGRAM),
     ] {
         assert!(followed().contains(&(follow.0, follow.1.to_owned())));
     }
@@ -495,4 +536,15 @@ fn a_phone_an_older_app_registered_is_passed_over() {
     };
     ON.with_borrow_mut(|node| node.devices.push(device));
     notified_on_the_first_phone(&chain);
+}
+
+#[test]
+fn a_phone_whose_key_nothing_seals_to_holds_up_no_notice_after_it() {
+    let chain = started();
+    phone(0, 1);
+    alerts(RECORD, 1, None);
+    hears(&chain, changed(FOLLOWED, Vec::new())).unwrap();
+    assert!(sent().is_empty());
+    hears(&chain, changed(ENROLLED, enrolls(phone(1, 2)))).unwrap();
+    assert_eq!(sent(), [(1, 1, What::Notice)]);
 }

@@ -25,8 +25,8 @@
 //!   [`breathing`], [`bar`], [`top_bar`]; how it ends: [`Button::result`], [`done_icon`]
 //! - what moves: a row [`reorders`] or [`slides`], or comes in with [`appears_in_turn`] and
 //!   [`Arrivals`]; a mark that turns, [`swapped_icon`], [`struck_icon`], [`tick`]
-//! - what changes by itself: a number, [`rolling`]; a row's value, [`Moves`] and [`lit`]; a share
-//!   done, [`done_ring`]
+//! - what changes by itself: a number, [`rolling`]; a line that gives way to the next, [`rolls`];
+//!   a row's value, [`Moves`] and [`lit`]; a share done, [`done_ring`]
 //! - what ends: a step of a job, [`step`], with [`Moves`] for what its row showed before; a line
 //!   struck through or written, [`wipes_off`] and [`wipes_in`]; a finished row, [`sinks`]
 //! - a press: [`pressed`], [`hit`] for a control smaller than a finger,
@@ -46,6 +46,7 @@ mod motion;
 #[cfg(test)]
 mod motion_tests;
 mod moves;
+mod nod;
 mod opening;
 mod pages;
 mod parts;
@@ -56,6 +57,7 @@ mod progress;
 mod progress_tests;
 mod ring;
 mod rolling;
+mod rolls;
 mod side_pane;
 mod steps;
 mod swaps;
@@ -74,17 +76,18 @@ pub use chart::{
     Chart, Series, Span, Stacks, chart, column_at, nearest, plot, shade, stacked, time_at, trace,
 };
 pub use disc::disc_button;
-pub use faces::{face, initialed};
+pub use faces::{NAME_TAG_H, face, initialed, name_tag};
 pub(crate) use format::set_utc_offset;
 pub use format::{
     ago, byte_size, clock, date, day, first_day_of_its_year, grouped, initial, local, plural,
 };
 pub use motion::{
-    ARRIVE, CHANGE, LEAVE, PULSE, SINK, STAGGER_MS, STROKE, TAP, TURN, appears, appears_in_turn,
-    arrives, arrives_from, changes, eases, gives, pulses, reorders, sinks, sinks_from, slides,
-    stands, turns,
+    ARRIVE, CARRY, CHANGE, LEAVE, PULSE, SINK, STAGGER_MS, STROKE, TAP, TURN, appears,
+    appears_in_turn, arrives, arrives_from, carried, changes, eases, gives, pulses, reorders,
+    sinks, sinks_from, slides, stands, turns,
 };
 pub use moves::{LIT, Moved, Moves, a_step_a_shade, clears_from, lit};
+pub use nod::Nods;
 pub use opening::Opening;
 pub(crate) use pages::FLOATED_CONTROLS;
 pub use pages::{
@@ -100,6 +103,7 @@ pub use progress::{
 };
 pub use ring::done_ring;
 pub use rolling::rolling;
+pub use rolls::{ROLL, rolls};
 pub use side_pane::SidePane;
 pub use steps::{Step, step};
 pub use swaps::{struck_icon, swapped_icon, tick};

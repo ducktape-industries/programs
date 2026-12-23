@@ -48,6 +48,10 @@ pub fn pattern(name: &str, corner: f32) -> Pattern {
     }
 }
 
+pub fn ink(name: &str) -> Color {
+    hex(Draws::of(name.trim()).one_of(&TINTS).0)
+}
+
 /// Five rows of five cells, the right half mirroring the left; every row has a cell and a gap.
 fn cells(draws: &mut Draws) -> String {
     let mut path = String::new();
@@ -160,6 +164,7 @@ mod tests {
         let eddy = pattern("eddy", 0.5);
         assert_eq!((eddy.ink, eddy.ground), (hex(0x3e9b4f), hex(0xd6efd9)));
         assert!(eddy.shapes.contains("<mask"), "{}", eddy.shapes);
+        assert_eq!(ink(" eddy "), eddy.ink);
     }
 
     #[test]

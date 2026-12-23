@@ -1,10 +1,11 @@
 # Push
 
 The program at a network's `push` role gets the network's notices to phones and browsers whose app is
-closed. It holds the network's route: the key of the node that sends, and the relay that hands each
+closed, and keeps the cards a phone shows on its lock screen moving. It holds the network's route: the key of the node that sends, and the relay that hands each
 wake to a phone maker's push service. The relay is the app publisher's HTTPS daemon (`pushd`), because
 only the publisher of an app may push to it, and it takes batches from the sending keys one network
-keeps. No notice travels through crosspond, and neither the relay nor the chain reads one.
+keeps. No notice travels through crosspond, and neither the relay nor the chain reads one, or a card's
+words.
 
 What a device, a sender and a relay say to each other is the `push-contract` crate
 (`crates/app/push/contract`), and an installed phone reads it for as long as it is installed, so its
@@ -39,11 +40,18 @@ sequence if one was sent: a peer still holds a revoked key until the revocation 
   key kept for that delivery's link.
 - `Enroll { sender, sealed }`: a device key, for its own account. It replaces the device's sealed
   enrollment for the current sender and takes the next enrollment order. `Unregister` removes the
-  device's own row, route or none.
+  device's own row and its cards, route or none.
+- `RaiseCard { address, asks, sender, sealed }`: a device key, for its own account, says it shows a card
+  of the thing at `address`. It is refused unless that thing's program answers a progress there that
+  anyone may read and that is not over, and where no program is at the `subscriptions` role, since
+  nothing would move the card. `LowerCard { address }` is the device's too: it took the card down.
+- `Announced`: the program at the `subscriptions` role alone hands push what happened at an address a
+  card shows. `DropCards { cards }` is the sending key's alone: the cards it can send nothing to, each
+  dropped while its row still holds that ciphertext.
 - `Send`: signed by the route's sending key: a batch's signed header, a blob of its body and, in the
   body's order, the registration each wake was built from. Push posts the body to the relay at
   `/v1/batch` through egress, with the header in `push-batch`, and reads the relay's `Receipt`. Each
-  wake it calls gone removes its registration while the row still holds that ciphertext. A relay that
+  wake it calls gone removes its registration, or its card, while the row still holds that ciphertext. A relay that
   says the batch can never be taken (400, 421) ends it with no receipt; any other answer fails the op,
   and the sender keeps the batch.
 - `SetSender` and `Register` are refused, and `Route` answers null: an app that knows only them reads
@@ -61,14 +69,18 @@ for this network where `link` is null: what a relay asks, in the bytes `sender_q
 account's registrations still active for the home sender: its keys hold, at the generation enrolled,
 and the sender is the route's. `Registered` is one device's row as kept, by which a device sees that
 its enrollment no longer stands. `Registration` answers the same bare, to an app installed before
-`Registered`, which asks it before it leaves. All are public and answer ciphertext.
+`Registered`, which asks it before it leaves. `Cards` pages the cards one device raised, and `CardsAt`
+every device's of one address; `stands` is false in either once the route's sender or the key's
+membership moved, and the device raises that card again. All are public and answer ciphertext.
 
 ## What a device enrolls, and what it is told
 
 A device seals an `Enrollment` to the sender: who holds it (`Holder`: network, account, key and that
 key's generation), the key its letters are sealed to, and its provider token, itself sealed to the
 relay with the network's name, so the sender never reads the token and the relay refuses it from
-another network.
+another network. A card's `Enrollment` holds the same of the card: the address it shows, the key
+its words are sealed to, the token that moves that one card, and how many bytes of words its device has
+room for.
 
 Each wake carries one `Letter`, sealed to the device. `Told { holder, change, what }` says of which of
 the device's networks and accounts it is, the number of the notice's change at the notifications role,
@@ -92,8 +104,48 @@ before it. The relay also opens a token sealed bare, as apps installed before th
 its first length is its network name's, and so never that of all that follows, as an `Open`'s is. A new
 kind of letter or of `what` reads as `Unread` on such a phone.
 
-The relay learns the class alone, in the clear: `alert`, `ring`, `ring over` or `withdraw`. It picks the
-provider request from it.
+The relay learns the class alone, in the clear: `alert`, `ring`, `ring over`, `withdraw` or `card`. It
+picks the provider request from it. A card's class also says when the move was made, the number of the
+stage under way and whether it is the card's last, because the phone's system reads those itself.
+
+## Cards
+
+A card shows how far along one thing is (a task, a call) outside the app, for as long as the thing is
+under way. Its person puts it up, from the app: push starts none, since a card nobody asked for is
+noise and Apple refuses an app that pushes one. push knows no program that has cards. A device names an
+address and how that address's program is asked its `link_progress` (`ProgressAsk`, the two tags), and
+that is all a program owes to be shown: it answers the query, and it announces at the thing's address
+what changes the answer (the store crate's `progress`).
+
+`RaiseCard` keeps the card under its device, `cards/`, and under its address, `cards-at/`, and
+subscribes push to the address with the first card of it; the last one to go unsubscribes. What is
+announced there puts the next order in `moved/<address>`, and so does raising a card, so a card is sent
+how things stand once it is raised even where they moved while its op was on its way.
+
+The sender follows `moved/`. For each address that moved it asks the program its progress once per card
+standing there, as anyone may read it, cuts it to the room the card's device has, and never past what
+one push holds (`Progress::within`), and seals it to the key that card alone holds: the phone's system
+draws the card with the app closed, and may read no key kept anywhere else then. A thing that is over is
+told as such, and its card's end is sent in the next batch, since the relay hands one batch's wakes out
+together, to come down after as long as the program says it `stays`; one that no longer answers, because
+it went into a Personal Workspace say, ends at once with no words. A program that refuses or answers in
+another shape moves no card.
+
+Each push of a card carries a time later than the last one sent, since a phone passes over an older
+one. The node keeps that time as `cards`, apart from the notices' `place`. It keeps no count of the
+moves it told: a row stands only for a card that is up and a push says how things stand now, so a
+placement that starts again tells every one of them, and what stopped or was refused half way is told
+then.
+
+A card's row goes in one of three ways:
+
+- its device says so: it took the card down (`LowerCard`) or unregistered;
+- the relay calls it gone, since its end arrived or its token is dead. An end the phone's maker did not
+  take leaves the row, and is sent again when the placement starts again;
+- the sender can send it nothing (`DropCards`): the route's sender or the key's membership moved since
+  it was raised, its seal does not open, or nothing seals to the key it gave. The sender meets such a
+  card at the next move of its thing, or as it starts to follow the cards, and it holds up no other.
+  A device that sees its card's row gone raises it again.
 
 ## Sending
 
@@ -116,14 +168,15 @@ batch holds. A batch is written there before it leaves and stays until the relay
 failure hands the same batch over again, under its own number, at the sender's next event, before any
 later one. The relay answers a number it has already taken with that batch's first receipt and sends
 nothing, so a device is woken once unless the relay lost its own record. A placement that starts again
-is handed every enrollment, and takes those past the one it had read through as if just written.
+is handed every enrollment, and takes those past the ones it had read through as if just written. A
+device whose key nothing seals to is passed over, as one whose enrollment does not open.
 
 The sender follows the role's own row too (`tables::ROLES` of `programs-contract`), so when another
 program takes the `notifications` role it goes on with that one's record at once, from its newest
 change. What an account was handed is kept with the record its number is of, and a number is never read
 against another record.
 
-All of it is kept in the node's own store, as `place` and `marked.<account>`. A node takes only letters,
+All of it is kept in the node's own store, as `place`, `marked.<account>` and `cards`. A node takes only letters,
 digits, `.`, `_` and `-` in such a name, not led by `.`, and refuses any other: the run ends there and
 wakes nobody. The node the tests play refuses the same names.
 

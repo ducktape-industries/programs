@@ -9,6 +9,7 @@ mod key;
 pub mod labels;
 mod mentions;
 mod page;
+pub mod progress;
 pub mod standings;
 mod table;
 

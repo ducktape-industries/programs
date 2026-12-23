@@ -18,7 +18,10 @@ message and whose, with what was done and its blocks each in an `Open`, so a blo
 makes a program built before refuse the post (`told`, its form with the blocks bare, is what a program that has not
 registered `written` still hears); `link` maps a
 link's tail to the resource it names and, for a message, its seq (a `Linked { kind, id, seq }`), which `Query::Linked { link }` brokers for a
-whole link of this network beside a link in conversations' own form; `label` answers a resource's title and link path,
+whole link of this network beside a link in conversations' own form, by resource alone;
+`Query::LinkedAt { link }` answers the place the link names, its part included: a message's is the discussion it
+was said in (`discussion.rs`: its thread, else the place itself where the program uses no threads), so it is the place an answer
+to it is announced at. Anyone may ask either: like the announcement of a post, it says where a message is and never what it says. `label` answers a resource's title and link path,
 which `Query::Label { resource }` brokers for readers such as harness.
 For this program's own `message` kind (the object attribution's changes name, by message id) it
 answers the title of the message's conversation and `link::path` of its place and seq; `hand` names the query
@@ -43,6 +46,15 @@ resources. `Query::PlaceOf { object }` brokers it to the readers of the conversa
 answers null where the program registered none, states none, or names another program's resource. harness asks it so an agent's working
 mark stands where the object that woke it is discussed (pages answers a block `<page>.<block>`
 with its page's `[block:<id>]` part).
+
+A program whose own links name parts of its resources says which with
+`RegisterLinkPlace { link_place }`, sent as itself: the tags of its query asked with a link's tail,
+answering an optional `Address` of one of its own resources, the part included, since the `link` hook
+answers a `Linked`, which has no field for a part. The answer is read from the link alone, never from
+who asks or what the program holds then, because whoever listens at a link's place reads it again to
+leave. `LinkedAt` and `Linked` ask it first and the `link` hook where it answers null or the program
+registered none, so a link a program gives for a part (`PartLabel`'s path) is read back as that part
+(pages answers `<page>/<block>` and `<page>/<block>/comments` with the page's `[block:<id>]` part).
 
 A program may also say who hears its resources by default with `RegisterHearing { hearing }`,
 sent as itself: the tags of its query that answers a resource's `Hearing { owner, level }`.
@@ -574,6 +586,13 @@ come from whom each mention's mark names, never from the text it was typed or de
 link here, is filed under the resource's program and item, and names the place it was said in as this
 program's links spell it, so a reader that opens the place can take its notices down.
 
+It gives the notice as what it is made of too (`Drawn { change }`, `ReportDrawn` at the role), for a reader that
+draws it, such as a phone's: whose face, the text alone, the message's first picture by the blobs that hold it, and
+the post a typed answer goes out as, whole but for its text: beside the message in a direct conversation, in its
+thread anywhere else threads are taken. That post's id is `answer-<the notice's number>`, so an answer sent twice is
+one message, and there is none once it stands, in a sealed conversation, or where the recipient may not post. The
+room is left out where it was said to the recipient alone, whose name for the place is whoever wrote.
+
 conversations tells the role each reaction as an object of its own, kind `reaction`
 (`attributed::REACTION`), one for each message, emoji and reacting account (`reaction_id`, whose
 root key reads as hex where it holds a `/`, as a namespaced program's does, since attribution
@@ -659,11 +678,13 @@ that names no valid address. Chat's older links put their form before the same p
 conversations-view (`crates/app/conversations-view`) draws one conversation, opened by its link,
 and a view that owns a place embeds it there. What the two hand each other is `frame`, in borsh:
 `Given { entry }` is where the embedder puts the unread line; `THREAD_OPEN` asks the embedder to
-open a thread (`ThreadOpen { at, root }`), answered `ThreadOpened::Opened` when it did and
+open a thread, on the reply `seq` names where one was pressed or linked
+(`ThreadOpen { at, root, seq }`), answered `ThreadOpened::Opened` when it did and
 `Below` when the view should open it under its message; `SHOWN` tells what is on screen
 (`Shown { at, read_to, threads }`) and is never answered; `LANDED` (`Landed { at, seq }`) tells the
-embedder once that the view took the landing its route named, so the embedder drops it from the
-address, and a route to that room alone then leaves the view where it stands; `Given { rows }` with `ROWS` lets the
+embedder once that the view took the landing its route named in a room or a thread, so the embedder
+drops it from the address, and a route to that room or thread alone then leaves the view where it
+stands; `Given { rows }` with `ROWS` lets the
 embedder supply rows of its own in plain pages (`RowsAsk`, answered `Rows`), newest first, each
 whole under a key of its own, read again from the top on a new revision until a page's `reached`, the
 place in the embedder's order of the oldest entry it read, meets the newest place the view read;

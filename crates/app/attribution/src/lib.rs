@@ -2,6 +2,7 @@
 //! objects relate to and how strongly each is told, every change to those relations, each
 //! account's notices, and the program each change is handed to.
 mod kept;
+mod panels;
 mod program;
 mod reader;
 mod rules;
@@ -80,7 +81,7 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Index the relations each account holds · {limit} objects"),
             Vec::new(),
         ),
-        Op::Report(report) | Op::ReportWorded { report, .. } => (
+        Op::Report(report) | Op::ReportWorded { report, .. } | Op::ReportDrawn { report, .. } => (
             format!("Report revision {}", report.revision),
             vec![object_of(&report.object), reported(report)],
         ),
@@ -93,6 +94,10 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::IndexNotices { limit } => (
             format!("Index the notices each account holds · {limit} changes"),
+            Vec::new(),
+        ),
+        Op::RegisterPanels { .. } => (
+            "Register the panels this program shows at a glance".to_owned(),
             Vec::new(),
         ),
         Op::Received { through } => (

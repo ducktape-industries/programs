@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 delivery = { workspace = true }
 describe = { path = "../../sdk/describe" }
+ducklink = { workspace = true }
 abi = { workspace = true }
 blob = { workspace = true }
 borsh = { workspace = true }
@@ -18,6 +19,7 @@ programs-contract = { path = "../../system/programs/contract" }
 push-contract = { path = "contract" }
 egress-contract = { path = "../egress/contract" }
 store = { path = "../../sdk/store" }
+subscriptions-contract = { path = "../subscriptions/contract" }
 
 [dev-dependencies]
 programs = { path = "../../system/programs" }

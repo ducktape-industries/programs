@@ -268,6 +268,50 @@ fn a_page_block_or_version_sits_in_its_pages_conversation_and_a_block_where_its_
 }
 
 #[test]
+fn a_link_to_a_block_or_its_comments_names_the_blocks_place_whether_or_not_it_is_there() {
+    let host = MockHost::default();
+    let named = |tail: &[&str]| {
+        let tail = tail.iter().map(|part| part.to_string()).collect();
+        let asked = Query::LinkPlace { tail };
+        match Pages::query(&host.query(MockHost::env(PROGRAM)), asked).unwrap() {
+            Reply::Place(place) => place,
+            other => panic!("LinkPlace answers a place, not {other:?}"),
+        }
+    };
+    let page = conversations::Address::of(crate::discussed::resource(7));
+    let block = crate::discussed::block_address(7, 5);
+    assert_eq!(named(&["7"]), Some(page));
+    assert_eq!(named(&["7", "5"]), Some(block.clone()));
+    assert_eq!(named(&["7", "5", "comments"]), Some(block));
+    assert_eq!(named(&["7", "v", "1"]), None);
+    assert_eq!(named(&["7", "run", "1"]), None);
+    assert_eq!(named(&["7", "5", "6"]), None);
+    assert_eq!(named(&["roadmap"]), None);
+    assert_eq!(named(&[]), None);
+}
+
+#[test]
+fn the_link_place_hook_pages_registers_asks_its_link_place_query() {
+    let fresh = MockHost::default();
+    Pages::init(&fresh.exec(MockHost::env(PROGRAM)), &[]).unwrap();
+    let to = ::program::ProgramId::from(conversations::PROGRAM);
+    let registered = (fresh.take_emitted().into_iter())
+        .filter(|emitted| emitted.message.target == to)
+        .filter_map(|emitted| abi::decode::<conversations::Op>(&emitted.message.payload).ok())
+        .find_map(|op| match op {
+            conversations::Op::RegisterLinkPlace { link_place } => Some(link_place),
+            _ => None,
+        })
+        .expect("pages registers a link place hook");
+    let tail = vec!["7".to_owned(), "5".to_owned()];
+    let mut asked = vec![registered.query];
+    asked.extend(abi::encode(&tail));
+    let expected = Query::LinkPlace { tail };
+    assert_eq!(abi::decode::<Query>(&asked).unwrap(), expected);
+    assert_eq!(abi::encode(&Reply::Place(None))[0], registered.reply);
+}
+
+#[test]
 fn the_place_hook_pages_registers_asks_its_place_of_query() {
     let fresh = MockHost::default();
     Pages::init(&fresh.exec(MockHost::env(PROGRAM)), &[]).unwrap();

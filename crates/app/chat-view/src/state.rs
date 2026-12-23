@@ -161,6 +161,8 @@ pub struct Room {
     pub(crate) landing: Option<u64>,
     #[serde(default)]
     pub(crate) landing_untaken: Option<u64>,
+    #[serde(default)]
+    pub(crate) thread_landing_untaken: Option<u64>,
     #[serde(skip)]
     pub(crate) notes: u64,
     #[serde(skip)]

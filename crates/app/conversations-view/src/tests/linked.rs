@@ -238,7 +238,7 @@ fn a_thread_linking(tasks: &[u64], works: &Works) -> (TestAppContext, Entity<Con
     cx.run_until_parked();
     cx.update(&view, |chat, _, cx| {
         chat.host_draws_embeds = true;
-        chat.toggle_thread(2, cx);
+        chat.toggle_thread(InThread::under(2), cx);
     });
     cx.run_until_parked();
     (cx, view, talk)
@@ -625,7 +625,9 @@ fn the_readers_fold_outlives_the_threads_rows() {
     cx.run_until_parked();
     assert_eq!(stands_whole(&cx, 0), None);
     for _ in ["closed", "opened again"] {
-        cx.update(&view, |chat, _, cx| chat.toggle_thread(2, cx));
+        cx.update(&view, |chat, _, cx| {
+            chat.toggle_thread(InThread::under(2), cx)
+        });
         cx.run_until_parked();
     }
     assert!(cx.has_text("Task 7"), "{:?}", cx.texts());

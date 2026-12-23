@@ -7,6 +7,7 @@ pub use ::program::AccountNumber;
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use discussed::{TASK, resource};
+pub use store::progress::StageMark;
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/task";
@@ -112,6 +113,19 @@ pub struct TaskRow {
     pub updated: Stamp,
     pub finished: Option<Stamp>,
     pub steps: u32,
+}
+
+/// The stages a task goes through, and the one under way: counted from 0, past the last once all are behind it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Stages {
+    pub all: Vec<StageMark>,
+    pub at: u32,
+}
+
+impl Stages {
+    pub fn share(&self) -> f32 {
+        store::progress::share(self.at, self.all.len())
+    }
 }
 
 /// What one step records.
@@ -239,7 +253,7 @@ pub enum Op {
         description = "Refused: task hears posts at a linked place or in a task's own conversation from the subscriptions role (Announced)."
     )]
     Posted(conversations_contract::Posted),
-    #[tool_op(description = "Register task's hearing with conversations, tell the program filling the hierarchy role its keep hooks (alone, kept), drop the forge Watch and conversations WatchPosts task once kept, subscribe at the subscriptions role to every task's own conversation, and subscribe up to limit more links of open tasks at the addresses each names (its own duck:// path and its conversation's), from where the last call stopped; it writes only what the links already hold. The call that passes the last link lets go of the program roots (forge, conversations, compute, task) a network's params subscribed task to while it moved onto subscriptions, unless a task links one. Returns whether every link is walked: send it again until it answers true. Anyone.", returns = bool, example = crate::examples::hear)]
+    #[tool_op(description = "Register task's hearing with conversations, tell the program filling the hierarchy role its keep hooks (alone, kept), drop the forge Watch and conversations WatchPosts task once kept, subscribe at the subscriptions role to every task's own conversation, and subscribe up to limit more links of open tasks at the addresses each names (its own duck:// path and its conversation's), from where the last call stopped; it writes only what the links already hold. The call that passes the last link lets go of the program roots (forge, conversations, compute, task) a network's params subscribed task to while it moved onto subscriptions, unless a task links one; the calls after it leave, up to limit a call, the addresses kept for a link that names them no longer, with what harness was told the task covers there. Returns whether all of it is walked: send it again until it answers true. Anyone.", returns = bool, example = crate::examples::hear)]
     Hear { limit: u32 },
     #[tool_op(description = "Report to attribution, as the task program and from where the last call stopped, up to limit open tasks (todo, then active, then waiting) with an owner or requester that attribution holds nothing for yet; it writes no step and wakes no one. Returns whether the walk has passed every open task: send it again until it answers true, and the call after that starts a new walk. Anyone.", returns = bool, example = crate::examples::index)]
     Index { limit: u32 },
@@ -249,7 +263,7 @@ pub enum Op {
         link: String,
         kind: String,
     },
-    #[tool_op(description = "File up to limit more tasks, from where the last call stopped, in each status's newest-first listing and its count, skipping a task filed already; it writes no step and wakes no one. Returns whether the walk has passed every task: send it again until it answers true, and the call after that starts a new walk. Anyone.", returns = bool, example = crate::examples::file_by_status)]
+    #[tool_op(description = "File up to limit more tasks, from where the last call stopped, in each status's newest-first listing and its count, and a finished one in what Finished lists, skipping a task filed already; it writes no step and wakes no one. Returns whether the walk has passed every task: send it again until it answers true, and the call after that starts a new walk. Anyone.", returns = bool, example = crate::examples::file_by_status)]
     FileByStatus { limit: u32 },
     #[tool_op(description = "Turn thread replies in every task's conversation on or off, a setting of task's own: task tells conversations (Switch threads), which then refuses a reply in a thread at task/<n> and the app offers none; threads already there stay readable. task turns threads off when it is installed, so they stay off until this turns them on. Only the validators' vote or an account holding task's name (programs Owner).", example = crate::examples::set_threads)]
     SetThreads { on: bool },
@@ -285,6 +299,14 @@ pub enum Op {
         description = "From the subscriptions role only: an activity announced at an address an open task links (at it, below it, or naming it as related) or in a task's own conversation, written as a step on each such task; one no account caused that neither settles nor asks is no step. It tells an agent owner through harness Tell when it ends the task's wait (it settles the waited link, whoever caused it, or the awaited account did it there, a post included), or when it asks and the owner did not cause it; any other post tells no one through task, since harness decides whom a post gives its turn. A link whose own address it names closed cannot be waited on until an activity there is not closed or the link is made anew."
     )]
     Announced(subscriptions_contract::Announcement),
+    #[tool_op(description = "Set the stages a task goes through, so a person sees how far along it is, on the task and on a card they put on their phone's lock screen. Each is a short name in the requester's language, a word or two such as Reading, Draft and Check, in order, with an emoji and a colour of its own where that helps; at is the one under way, counted from 0. Set them once the work's shape is known, and ReachStage as it moves; NOW says the rest in words. It replaces the stages there; none clears them. A blank name or icon, or an at past the end, is refused. No step: writes nothing when it is unchanged. Anyone.", example = crate::examples::set_stages)]
+    SetStages {
+        task: TaskId,
+        stages: Vec<StageMark>,
+        at: u32,
+    },
+    #[tool_op(description = "Say which of a task's stages is under way now, counted from 0; as many as there are says all are behind it. Done says so by itself. One past that, or on a task with no stages, is refused. No step: writes nothing when it is unchanged. Anyone.", example = crate::examples::reach_stage)]
+    ReachStage { task: TaskId, at: u32 },
 }
 
 #[derive(
@@ -409,6 +431,22 @@ pub enum Query {
         skip: Option<Vec<Status>>,
         page: PageRequest,
     },
+    #[ask(Reply::Panels(Vec<Open<notifications_contract::Panel>>))]
+    #[tool_query(description = "For the notifications role alone, which hands it to the account it is for: what stands for the account at a glance, as a phone's home screen draws it. The panel agents holds the tasks agents have from it, the ones that moved last first; own holds those it has to do itself, the ones waiting on it first, with how many there are, then its own that wait on someone or something else, and then what it finished last. A task kept in another account's Personal Workspace is left out.", example = crate::examples::panels)]
+    Panels(notifications_contract::PanelsFor),
+    #[ask(Reply::Stages(Option<Open<Stages>>))]
+    #[tool_query(description = "The stages a task goes through, each with its name, icon and colour, and the one under way, counted from 0; null for a task with none.", example = crate::examples::stages)]
+    Stages { task: TaskId },
+    #[ask(Reply::LinkProgress(::store::progress::Progresses))]
+    #[tool_query(description = "How far along the tasks a reader's links [n] name are, a page at a time: title, owner, NOW, stages and the one under way, and how it ended; null for a task that does not exist. What a card outside the app shows. task announces at a task's own address whatever changes it. An omitted limit returns one reference.", example = crate::examples::link_progress)]
+    LinkProgress(::store::progress::LinkProgress),
+    #[ask(Reply::Tasks(PageResponse<TaskRow>))]
+    #[tool_query(description = "The tasks an account owned or asked for that finished (done or cancelled, as each row's status says) at or after since, in milliseconds: the last to finish first, a page at a time.", example = crate::examples::finished)]
+    Finished {
+        account: AccountNumber,
+        since: u64,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -435,6 +473,9 @@ pub enum Reply {
     Link(Option<conversations_contract::Linked>),
     Waits(PageResponse<(TaskId, Wait)>),
     Candidates(PageResponse<Open<Candidate>>),
+    Panels(Vec<Open<notifications_contract::Panel>>),
+    Stages(Option<Open<Stages>>),
+    LinkProgress(::store::progress::Progresses),
 }
 
 #[test]
@@ -465,7 +506,9 @@ fn op_variants_only_append() {
             "RegisterExisting",
             "Kept",
             "Await",
-            "Announced"
+            "Announced",
+            "SetStages",
+            "ReachStage"
         ]
     );
 }
@@ -502,7 +545,11 @@ fn query_and_reply_variants_only_append() {
             "Link",
             "Waits",
             "AwaitedBy",
-            "Candidates"
+            "Candidates",
+            "Panels",
+            "Stages",
+            "LinkProgress",
+            "Finished"
         ]
     );
     assert_eq!(
@@ -528,7 +575,10 @@ fn query_and_reply_variants_only_append() {
             "LinkStandings",
             "Link",
             "Waits",
-            "Candidates"
+            "Candidates",
+            "Panels",
+            "Stages",
+            "LinkProgress"
         ]
     );
 }

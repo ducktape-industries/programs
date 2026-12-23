@@ -41,7 +41,7 @@ VIEW_FORBIDDEN := blst commonware-cryptography wasm-bindgen js-sys web-sys
 
 # Cargo uses this directory for both workspaces.
 BUILD_TARGET := $(abspath $(or $(CARGO_TARGET_DIR),target))
-# The Cargo.toml profile every wasm build below comes out of: `release`, the
+# The Cargo.toml profile every wasm build below comes out of, and the tools that pack it: `release`, the
 # bytes a release ships (`make wasm-founding`), or `fast`, the edit loop's
 # (`make dev` builds with it) and the merge line's (gates.toml#wasm), whose
 # views wasm-opt skips. Each profile has its own output dir,
@@ -196,7 +196,7 @@ wasm-schemas:
 # role's `Sources` reads back for a program). tools/source-commit.sh names it, and fails the pack
 # where git sees a change in the checkout, so no pack leaves its commit out or names a wrong one.
 pack = commit=$$(tools/source-commit.sh) && echo "source: $$commit" && \
-	  $(CARGO) run --locked --release -p founding -- pack --commit $$commit $1
+	  $(CARGO) run --locked --profile $(WASM_PROFILE) -p founding -- pack --commit $$commit $1
 
 ## builds every program, its describe module and schema, every view (with
 ## its notifier, when it has one) and the founding procedure under $(WASM_OUT)/, unpacked.
@@ -217,8 +217,8 @@ export FOUNDING_ANCHORS := $(if $(ANCHORS),$(abspath $(ANCHORS)))
 wasm-founding: wasm-modules
 	@rm -rf $(WASM_OUT)/founding $(WASM_OUT)/founding.tar.gz $(WASM_OUT)/packed $(WASM_OUT)/config
 	@$(call pack,$(WASM_OUT) $(WASM_OUT)/packed)
-	@$(CARGO) run --locked --release -p founding -- config $(if $(FOUNDING_ANCHORS),--anchors $(FOUNDING_ANCHORS)) $(WASM_OUT) $(WASM_OUT)/config
-	@$(CARGO) run --locked --release -p pack --bin found -- $(WASM_OUT)/config $(WASM_OUT)/founding $(WASM_OUT)/packed $(PACKED)
+	@$(CARGO) run --locked --profile $(WASM_PROFILE) -p founding -- config $(if $(FOUNDING_ANCHORS),--anchors $(FOUNDING_ANCHORS)) $(WASM_OUT) $(WASM_OUT)/config
+	@$(CARGO) run --locked --profile $(WASM_PROFILE) -p pack --bin found -- $(WASM_OUT)/config $(WASM_OUT)/founding $(WASM_OUT)/packed $(PACKED)
 	@cd $(WASM_OUT)/founding && find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
 	@tar --sort=name --format=gnu --owner=0 --group=0 --numeric-owner --mtime=@$$(git show -s --format=%ct HEAD) \
 	  -cf $(WASM_OUT)/founding.tar -C $(WASM_OUT) founding && gzip -n $(WASM_OUT)/founding.tar

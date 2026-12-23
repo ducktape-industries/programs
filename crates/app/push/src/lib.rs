@@ -1,5 +1,6 @@
 //! A network selects its sender. A relay learns a remote sender only from crosspond's proof of the peer's push role.
 pub mod batch;
+pub mod cards;
 mod description;
 pub mod devices;
 mod halo;
@@ -15,7 +16,9 @@ use devices::{DEVICES, ORDER};
 pub use halo::PushHalo;
 use program::requires::{Halo, Requires};
 use program::tools::Tools;
-use program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx, unexpected_reply};
+use program::{
+    Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, unexpected_reply,
+};
 pub use push_contract::*;
 use store::{Item, Map};
 
@@ -48,6 +51,9 @@ impl Program for Push {
         DEVICES.table(),
         ORDER.table(),
         ROUTED.table(),
+        cards::RAISED.table(),
+        cards::AT.table(),
+        cards::MOVED.table(),
     ];
 
     fn calls() -> Option<::program::schema::Calls> {
@@ -56,6 +62,10 @@ impl Program for Push {
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
+    }
+
+    fn reply(_: &ExecCtx, _: &MessageId, _: &Outcome) -> Result<(), Error> {
+        Ok(())
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
@@ -72,6 +82,12 @@ impl Program for Push {
             Query::Routed => Reply::Routed(ROUTED.get(ctx)?.map(Open::from)),
             Query::Registered { account, key } => {
                 Reply::Registered(DEVICES.get(ctx, &(account, key))?.map(Open::from))
+            }
+            Query::Cards { account, key, page } => {
+                Reply::Cards(cards::cards(ctx, &(account, key), &page)?)
+            }
+            Query::CardsAt { address, page } => {
+                Reply::Cards(cards::cards_at(ctx, &address, &page)?)
             }
         })
     }
@@ -91,8 +107,21 @@ impl Awaiting for Push {
             } => send::send(&ctx, &signed, body, wakes).await,
             Op::SetRoute { route } => set(&ctx, route).await,
             Op::Enroll { sender, sealed } => devices::enroll(&ctx, sender, sealed),
+            Op::RaiseCard {
+                address,
+                asks,
+                sender,
+                sealed,
+            } => cards::raise(&ctx, &address, asks, sender, sealed),
+            Op::LowerCard { address } => cards::lower(&ctx, &address),
+            Op::Announced(activity) => cards::announced(&ctx, activity),
+            Op::DropCards { cards } => cards::dropped(&ctx, &cards),
         }
     }
+}
+
+fn announced_as() -> Vec<u8> {
+    vec![9]
 }
 
 fn unsupported(instead: &str) -> Error {

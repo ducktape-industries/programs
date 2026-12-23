@@ -35,6 +35,8 @@ mod post_debug;
 mod role_vote;
 mod seals;
 mod send;
+mod shared_replies;
+mod statuses;
 mod threads;
 mod titles;
 mod unfolds;
@@ -400,6 +402,11 @@ fn in_the_roster(
             next: None,
         })),
         identity::Query::Narrowed { .. } => Ok(identity::Reply::Narrowed(identity::PageResponse {
+            height: 1,
+            items: Vec::new(),
+            next: None,
+        })),
+        identity::Query::Statuses { .. } => Ok(identity::Reply::Statuses(identity::PageResponse {
             height: 1,
             items: Vec::new(),
             next: None,

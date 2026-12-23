@@ -4,6 +4,7 @@
 use ::program::requires::Requires;
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
+use abi::open::Open;
 
 use crate::attributed::index;
 use crate::discussed::{
@@ -11,11 +12,12 @@ use crate::discussed::{
 };
 use crate::heard::{announced, hear, subscribe};
 use crate::rules::{
-    Opening, assign, await_on, brief, candidates, counts, file_by_status, first_number, hand,
-    involved, kinded_links, kinded_links_of, link, link_kinds, link_stamps, links,
+    Opening, assign, await_on, brief, candidates, counts, file_by_status, finished, first_number,
+    hand, involved, kinded_links, kinded_links_of, link, link_kinds, link_stamps, links,
     newest_in_status, newest_steps, note, number_from, numbered, open, participants, retitle,
     river, set_brief, set_link_kind, set_now, set_status, steps, task, tasks, unlink,
 };
+use crate::stages::{reach_stage, set_stages, way};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Task;
@@ -62,6 +64,7 @@ impl Program for Task {
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         crate::kept::op_writes(ctx, &op)?;
         run(ctx, op)?;
+        crate::panels::shelve_older(ctx)?;
         crate::state::KEEPERS.learn(ctx, &crate::state::TASKS)
     }
 
@@ -90,6 +93,11 @@ impl Program for Task {
             Query::Discussable { kind, id } => Reply::Discussable(discussable(ctx, &kind, &id)?),
             Query::Label { kind, id } => Reply::Label(label(ctx, &kind, &id)?),
             Query::Involved { account, page } => Reply::Tasks(involved(ctx, account, &page)?),
+            Query::Finished {
+                account,
+                since,
+                page,
+            } => Reply::Tasks(finished(ctx, account, since, &page)?),
             Query::NewestSteps { task, page } => Reply::Steps(newest_steps(ctx, task, &page)?),
             Query::Brief { task } => Reply::Brief(brief(ctx, task)?),
             Query::LinkStamps { task, page } => Reply::LinkStamps(link_stamps(ctx, task, &page)?),
@@ -116,6 +124,13 @@ impl Program for Task {
             Query::Waits { tasks, page } => Reply::Waits(crate::waits::waits(ctx, &tasks, &page)?),
             Query::AwaitedBy { account, page } => {
                 Reply::Tasks(crate::waits::awaited_by(ctx, account, &page)?)
+            }
+            Query::Panels(of) => Reply::Panels(crate::panels::panels(ctx, of)?),
+            Query::Stages { task } => Reply::Stages(way(ctx, task)?.map(Open::from)),
+            Query::LinkProgress(ask) => {
+                Reply::LinkProgress(::store::progress::answer(ctx, ask, |path| {
+                    crate::kept::link_progress(ctx, path)
+                })?)
             }
         };
         crate::kept::reply_shown(ctx, reply)
@@ -211,5 +226,7 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             awaited,
         } => await_on(ctx, task, link, awaited),
         Op::Announced(activity) => announced(ctx, activity),
+        Op::SetStages { task, stages, at } => set_stages(ctx, task, stages, at),
+        Op::ReachStage { task, at } => reach_stage(ctx, task, at),
     }
 }

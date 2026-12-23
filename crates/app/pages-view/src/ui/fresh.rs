@@ -8,6 +8,7 @@ use view::wire::{CanvasCommand, CanvasSegment, CanvasShape};
 use view::{Anchor, Canvas, Div, FontWeight, Stateful, StyleRefinement};
 
 use crate::fresh::{Done, Edited, Said};
+use crate::present::Person;
 use crate::ui::blocks::{name_of, title_type};
 use crate::{Cx, Kit, Pages, words};
 
@@ -81,8 +82,15 @@ pub(super) fn light(edited: Edited, theme: &Theme) -> Stateful<Div> {
         .motion(design::clears_from(lit, CLEARS))
 }
 
-pub(super) fn name_tag(view: &Pages, edited: Edited, cx: Cx, k: &Kit) -> Stateful<Div> {
+pub(super) fn name_tag(
+    view: &Pages,
+    edited: Edited,
+    people: &[Person],
+    cx: Cx,
+    k: &Kit,
+) -> Stateful<Div> {
     let theme = k.theme;
+    let is_named = (people.iter()).any(|person| person.editing & (person.account == edited.by));
     let name = name_of(view, edited.by);
     let tag = div()
         .id("clears")
@@ -112,6 +120,7 @@ pub(super) fn name_tag(view: &Pages, edited: Edited, cx: Cx, k: &Kit) -> Statefu
         .absolute()
         .top_0()
         .right_0()
+        .when(is_named, |tag| tag.invisible())
         .motion(comes(1., 4., springs(0.62, 420)))
         .child(tag)
 }

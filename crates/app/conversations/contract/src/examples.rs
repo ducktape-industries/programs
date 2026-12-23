@@ -376,6 +376,15 @@ pub(crate) fn register_place_of() -> Op {
     }
 }
 
+pub(crate) fn register_link_place() -> Op {
+    Op::RegisterLinkPlace {
+        link_place: Tags {
+            query: 36,
+            reply: 26,
+        },
+    }
+}
+
 pub(crate) fn place_of() -> Query {
     Query::PlaceOf {
         object: Resource::new("ducktape-industries/pages", "block", "7.5"),
@@ -392,6 +401,12 @@ pub(crate) fn switch() -> Op {
 pub(crate) fn linked() -> Query {
     Query::Linked {
         link: "duck://example-0a1b2c3d/@ducktape-industries/chat/design/42".into(),
+    }
+}
+
+pub(crate) fn linked_at() -> Query {
+    Query::LinkedAt {
+        link: "duck://example-0a1b2c3d/@ducktape-industries/conversations/%40ducktape-industries/pages/page/7/block:5".into(),
     }
 }
 
@@ -1072,24 +1087,30 @@ pub(crate) fn archived() -> Query {
     }
 }
 
-pub(crate) fn words() -> Query {
+fn reported() -> Box<notifications_contract::Reported> {
     use notifications_contract::{Actor, Cause, Change, Kind, Reason, Reported, Source};
-    Query::Words {
-        change: Box::new(Reported(Change {
-            seq: 12,
-            source: Source {
-                program: crate::PROGRAM.into(),
-                object: notifications_contract::Object::new(crate::attributed::MESSAGE, "design-1")
-                    .expect("a message has a kind and an id"),
-            },
-            revision: 0,
-            recipient: 21,
-            reason: Reason::Mention,
-            kind: Kind::Added,
-            detail: Vec::new(),
-            actor: Actor::Account(17),
-            cause: Cause::Direct,
-            height: 4_200_000,
-        })),
-    }
+    Box::new(Reported(Change {
+        seq: 12,
+        source: Source {
+            program: crate::PROGRAM.into(),
+            object: notifications_contract::Object::new(crate::attributed::MESSAGE, "design-1")
+                .expect("a message has a kind and an id"),
+        },
+        revision: 0,
+        recipient: 21,
+        reason: Reason::Mention,
+        kind: Kind::Added,
+        detail: Vec::new(),
+        actor: Actor::Account(17),
+        cause: Cause::Direct,
+        height: 4_200_000,
+    }))
+}
+
+pub(crate) fn words() -> Query {
+    Query::Words { change: reported() }
+}
+
+pub(crate) fn drawn() -> Query {
+    Query::Drawn { change: reported() }
 }

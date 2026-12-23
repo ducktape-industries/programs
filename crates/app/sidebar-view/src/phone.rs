@@ -124,6 +124,7 @@ impl Sidebar {
         };
         self.phone.place = place;
         self.menu = None;
+        self.fold_day();
         self.enter(None, cx);
         if let Some(mode) = place.mode() {
             self.set_mode(mode, cx);
@@ -171,8 +172,8 @@ impl Sidebar {
     }
 
     fn step_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match self.menu.is_some() {
-            true => self.close_menu(window, cx),
+        match self.menu.is_some() | self.day.is_open() {
+            true => self.dismiss(window, cx),
             false => self.enter(None, cx),
         }
     }
@@ -196,7 +197,8 @@ impl Sidebar {
             (Place::Resources, Some(row)) => self.phone_list(row, theme, ladder, cx),
             (Place::Resources, None) => self.phone_resources(theme, ladder, cx),
         };
-        let sheet = self.phone_menu(theme, ladder, cx);
+        let menu = self.phone_menu(theme, ladder, cx);
+        let sheet = menu.or_else(|| self.day_sheet(theme, ladder, cx));
         let steps_back = sheet.is_some() | entered.is_some();
         let back = steps_back
             .then(|| cx.listener(|view, _: &BackEvent, window, cx| view.step_back(window, cx)));
@@ -274,6 +276,7 @@ impl Sidebar {
             pick: |phone, second| phone.unread_alone = second,
         };
         let now = self.happening(ladder, theme, cx);
+        let day = self.day_line(ladder, theme, cx);
         let page = page("phone-desk", 0, theme)
             .child(title(
                 "Desk",
@@ -287,7 +290,7 @@ impl Sidebar {
             .child(self.phone_tabs(tabs, theme, ladder, cx));
         if rows.is_empty() {
             let says = match (self.loaded, none_kept) {
-                (false, _) => return page.into_any_element(),
+                (false, _) => return page.children(day).into_any_element(),
                 (true, true) => design::empty_state(
                     "desk-empty",
                     "panels-top-left",
@@ -305,7 +308,7 @@ impl Sidebar {
                     theme,
                 ),
             };
-            return page.child(says).into_any_element();
+            return page.child(says).children(day).into_any_element();
         }
         let shows = self.desk_shows();
         let more = rows.len() > shows as usize;
@@ -351,7 +354,9 @@ impl Sidebar {
             let line = resources::more(id, 0, self.page(ladder), ladder, theme, near);
             children.push(line.into_any_element());
         }
-        page.child(list.children(children)).into_any_element()
+        page.child(list.children(children))
+            .children(day)
+            .into_any_element()
     }
 
     fn phone_row(

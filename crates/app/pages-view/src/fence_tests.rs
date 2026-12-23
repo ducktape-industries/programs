@@ -54,7 +54,7 @@ fn shown(cx: &mut TestAppContext, pages: &Entity<Pages>, tree: Tree, seq: u64) {
 
 fn focused(cx: &mut TestAppContext, pages: &Entity<Pages>, row: Option<u64>) {
     cx.update(pages, |view, _, cx| {
-        view.focus = row;
+        view.focus = crate::focus::Focus::on(row);
         cx.notify();
     });
     cx.run_until_parked();

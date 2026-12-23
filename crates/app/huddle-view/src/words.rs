@@ -148,6 +148,9 @@ pub(crate) const START_CALL: &str = "Start a call";
 pub(crate) const COPY_LINK: &str = "Copy link";
 pub(crate) const LINK_COPIED: &str = "Link copied";
 
+pub(crate) const CARD_RAISE: &str = "Show on the lock screen";
+pub(crate) const CARD_LOWER: &str = "Take off the lock screen";
+
 // ---------- an agent's voice ----------
 
 /// The control that calls an agent into a call held at a place, and the

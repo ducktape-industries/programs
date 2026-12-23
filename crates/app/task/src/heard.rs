@@ -6,17 +6,19 @@ use std::collections::BTreeMap;
 use ::program::{
     Error, ExecCtx, ProgramId, QueryCtx, Reply as Wanted, unauthorized, unexpected_reply,
 };
+use conversations_contract::Address;
 use subscriptions_contract::{Announced, Announcement, lineage};
 
 use crate::discussed::{TASK, cover, notify, resource};
 use crate::rules::step;
 use crate::state::{
-    CHANGES_LINKED, CLOSED, COMMITS_LINKED, HEARD, LINKS, LISTENED, PLACES_LINKED, TASKS,
+    CHANGES_LINKED, CLOSED, COMMITS_LINKED, HEARD, LEAVING, LINKS, LISTENED, PLACES_LINKED, TASKS,
     THREADS_LINKED,
 };
 use crate::{Happened, Op, PageRequest, Stamp, Status, TaskId, TaskRow, What};
 
 pub const STATUS: &str = "status";
+const PROGRESS: &str = "progress";
 
 const BRIDGED: [&str; 4] = [
     forge_contract::PROGRAM,
@@ -25,11 +27,9 @@ const BRIDGED: [&str; 4] = [
     crate::PROGRAM,
 ];
 
-type Place = (conversations_contract::Resource, Option<u64>);
-
 struct Heard {
     paths: Vec<String>,
-    place: Option<Place>,
+    place: Option<Address>,
 }
 
 #[derive(Default)]
@@ -67,22 +67,38 @@ fn deliver() -> Vec<u8> {
     vec![abi::encode(&Op::Announced(activity))[0]]
 }
 
-fn place_of(ctx: &QueryCtx, link: &str) -> Result<Option<Place>, Error> {
+fn place_of(ctx: &QueryCtx, link: &str) -> Result<Option<Address>, Error> {
     let program = conversations_contract::PROGRAM;
-    let asked = conversations_contract::Query::Linked {
+    let asked = conversations_contract::Query::LinkedAt {
         link: link.to_owned(),
     };
     match ctx.query::<_, conversations_contract::Reply>(program, &asked)? {
-        conversations_contract::Reply::Linked(named) => Ok(named),
-        other => Err(unexpected_reply(program, "Linked", &other)),
+        conversations_contract::Reply::LinkedAt(named) => Ok(named.map(|(place, _)| place)),
+        other => Err(unexpected_reply(program, "LinkedAt", &other)),
     }
 }
 
-fn spoken_at((resource, thread): &Place) -> Option<String> {
-    let at = conversations_contract::Address::of(resource.clone());
-    let tail = conversations_contract::link::path(&at, *thread);
+fn spoken_at(place: &Address) -> Option<String> {
+    let talk = Address::at(place.resource.clone(), place.timeline().to_vec());
+    let tail = conversations_contract::link::path(&talk, place.thread());
     let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
     ducklink::path(conversations_contract::PROGRAM, &tail)
+}
+
+fn place_at(ctx: &QueryCtx, address: &str) -> Result<Option<Address>, Error> {
+    let Some((program, tail)) = ducklink::parts(address) else {
+        return Ok(None);
+    };
+    if !ctx.same_program(&program, conversations_contract::PROGRAM)? {
+        return Ok(None);
+    }
+    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+    let Some((mut at, thread)) = conversations_contract::link::of(&tail) else {
+        return Ok(None);
+    };
+    at.anchor
+        .extend(Address::in_thread(at.resource.clone(), thread).anchor);
+    Ok(Some(at))
 }
 
 fn heard_as(ctx: &QueryCtx, link: &str) -> Result<Heard, Error> {
@@ -140,25 +156,35 @@ pub(crate) fn hear_link(ctx: &ExecCtx, id: TaskId, link: &str) -> Result<(), Err
         }
         LISTENED.insert(ctx, &(path, id, link.to_owned()));
     }
-    if let Some((resource, thread)) = heard.place {
-        cover(ctx, id, &resource, thread, true);
+    if let Some(place) = heard.place {
+        cover(ctx, id, place, true);
+    }
+    Ok(())
+}
+
+fn leave(ctx: &ExecCtx, path: String, id: TaskId, link: &str) -> Result<(), Error> {
+    LISTENED.remove(ctx, &(path.clone(), id, link.to_owned()));
+    let by_another_link = LISTENED.prefix_of(&(path.clone(), id)).limit(1);
+    let covered = !LISTENED.scan(ctx, by_another_link)?.is_empty();
+    let place = match covered {
+        true => None,
+        false => place_at(ctx, &path)?,
+    };
+    if let Some(place) = place {
+        cover(ctx, id, place, false);
+    }
+    if !listened(ctx, &path)? {
+        let unsubscribe = subscriptions_contract::Op::Unsubscribe { address: path };
+        subscriptions(ctx, &unsubscribe);
     }
     Ok(())
 }
 
 pub(crate) fn unhear_link(ctx: &ExecCtx, id: TaskId, link: &str) -> Result<(), Error> {
-    let heard = heard_as(ctx, link)?;
-    for path in heard.paths {
-        LISTENED.remove(ctx, &(path.clone(), id, link.to_owned()));
-        if !listened(ctx, &path)? {
-            let unsubscribe = subscriptions_contract::Op::Unsubscribe { address: path };
-            subscriptions(ctx, &unsubscribe);
-        }
+    for path in heard_as(ctx, link)?.paths {
+        leave(ctx, path, id, link)?;
     }
     CLOSED.remove(ctx, &(id, link.to_owned()));
-    if let Some((resource, thread)) = heard.place {
-        cover(ctx, id, &resource, thread, false);
-    }
     Ok(())
 }
 
@@ -173,8 +199,7 @@ pub(crate) fn hear_links(ctx: &ExecCtx, id: TaskId, hearing: bool) -> Result<(),
 }
 
 fn own_rooms() -> Option<String> {
-    let mut tail =
-        conversations_contract::link::path(&conversations_contract::Address::of(resource(0)), None);
+    let mut tail = conversations_contract::link::path(&Address::of(resource(0)), None);
     tail.pop();
     let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
     ducklink::path(conversations_contract::PROGRAM, &tail)
@@ -215,14 +240,7 @@ fn unbridge(ctx: &ExecCtx) -> Result<(), Error> {
 }
 
 fn own_room(ctx: &QueryCtx, address: &str) -> Result<Option<TaskId>, Error> {
-    let Some((program, tail)) = ducklink::parts(address) else {
-        return Ok(None);
-    };
-    if !ctx.same_program(&program, conversations_contract::PROGRAM)? {
-        return Ok(None);
-    }
-    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-    let Some((at, _)) = conversations_contract::link::of(&tail) else {
+    let Some(at) = place_at(ctx, address)? else {
         return Ok(None);
     };
     let ours = ctx.same_program(&at.resource.program, &ctx.env().program)?;
@@ -338,21 +356,58 @@ fn heard_on(
     };
     let what = What::Happened { link, happened };
     step(ctx, &mut task, at, what.clone());
-    TASKS.put(ctx, &id, &task);
+    crate::rules::put(ctx, &task)?;
     let woken = crate::waits::woken(ctx, &task, activity, &reached.direct)?;
     notify(ctx, &task, at, &what, woken.tells())?;
     crate::waits::wake(ctx, &task, activity, &address, woken, at)
 }
 
-pub(crate) fn announce_status(ctx: &ExecCtx, task: &TaskRow, at: Stamp) -> Result<(), Error> {
-    let Some(seat) = seated(ctx) else {
-        return Ok(());
+fn own_address(ctx: &QueryCtx, task: TaskId) -> Option<String> {
+    let number = task.to_string();
+    ducklink::path(&ctx.env().program, &[number.as_str()])
+}
+
+fn is_kept(ctx: &QueryCtx, task: TaskId) -> Result<bool, Error> {
+    Ok(crate::kept::readers(ctx, task)?.is_some())
+}
+
+fn announce(ctx: &ExecCtx, announced: Announced) {
+    if let Some(seat) = seated(ctx) {
+        let announce = subscriptions_contract::Op::Announce(announced);
+        ctx.emit(seat, &announce, Wanted::Wanted);
+    }
+}
+
+pub(crate) fn announce_progress(ctx: &ExecCtx, task: &TaskRow) -> Result<(), Error> {
+    if !is_kept(ctx, task.id)? {
+        announce_moved(ctx, task);
+    }
+    Ok(())
+}
+
+pub(crate) fn announce_moved(ctx: &ExecCtx, task: &TaskRow) {
+    let Some(address) = own_address(ctx, task.id) else {
+        return;
     };
-    if crate::kept::readers(ctx, task.id)?.is_some() {
+    let moved = Announced {
+        addresses: vec![address],
+        kind: PROGRESS.to_owned(),
+        by: None,
+        text: format!("task {} moved on", task.id),
+        settles: false,
+        asks: false,
+        closed: task.status.is_finished(),
+        related: Vec::new(),
+        event: Vec::new(),
+    };
+    announce(ctx, moved);
+}
+
+pub(crate) fn announce_status(ctx: &ExecCtx, task: &TaskRow, at: Stamp) -> Result<(), Error> {
+    if is_kept(ctx, task.id)? {
         return Ok(());
     }
-    let number = task.id.to_string();
-    let Some(address) = ducklink::path(&ctx.env().program, &[number.as_str()]) else {
+    let Some(address) = own_address(ctx, task.id) else {
         return Ok(());
     };
     let announced = Announced {
@@ -366,8 +421,7 @@ pub(crate) fn announce_status(ctx: &ExecCtx, task: &TaskRow, at: Stamp) -> Resul
         related: Vec::new(),
         event: abi::encode(&task.status),
     };
-    let announce = subscriptions_contract::Op::Announce(announced);
-    ctx.emit(seat, &announce, Wanted::Wanted);
+    announce(ctx, announced);
     Ok(())
 }
 
@@ -392,11 +446,7 @@ fn forget_old(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     Ok(forgot)
 }
 
-pub(crate) fn hear(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
-    if forget_old(ctx, u64::from(limit))? {
-        ctx.set_return_data(abi::encode(&false));
-        return Ok(false);
-    }
+fn hear_a_page_of_links(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
     let after = HEARD.get(ctx)?.flatten();
     if after.is_none() {
         crate::discussed::register_hooks(ctx);
@@ -407,7 +457,7 @@ pub(crate) fn hear(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
     }
     let page = PageRequest {
         after,
-        limit: Some(u64::from(limit)),
+        limit: Some(limit),
     };
     let listed = LINKS.range(ctx, &page)?;
     for (id, address) in listed.items {
@@ -418,11 +468,51 @@ pub(crate) fn hear(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
             hear_link(ctx, id, &address)?;
         }
     }
-    let ended = listed.next.is_none();
-    if ended {
+    if listed.next.is_none() {
         unbridge(ctx)?;
+        LEAVING.put(ctx, &None);
     }
     HEARD.put(ctx, &listed.next);
+    Ok(())
+}
+
+fn leave_a_page_no_link_names(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<bool, Error> {
+    let page = PageRequest {
+        after,
+        limit: Some(limit),
+    };
+    let listed = LISTENED.range(ctx, &page)?;
+    for (path, id, link) in listed.items {
+        let named = heard_as(ctx, &link)?.paths.contains(&path);
+        if !named {
+            leave(ctx, path, id, &link)?;
+        }
+    }
+    let ended = listed.next.is_none();
+    match ended {
+        true => LEAVING.remove(ctx),
+        false => LEAVING.put(ctx, &listed.next),
+    }
+    Ok(ended)
+}
+
+pub(crate) fn hear(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
+    let limit = u64::from(limit);
+    if forget_old(ctx, limit)? {
+        ctx.set_return_data(abi::encode(&false));
+        return Ok(false);
+    }
+    let ended = match LEAVING.get(ctx)? {
+        Some(after) => leave_a_page_no_link_names(ctx, after, limit)?,
+        None => {
+            hear_a_page_of_links(ctx, limit)?;
+            false
+        }
+    };
     ctx.set_return_data(abi::encode(&ended));
     Ok(ended)
 }

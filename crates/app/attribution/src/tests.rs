@@ -8,6 +8,7 @@ use store::Item;
 
 use crate::*;
 
+mod panels;
 mod words;
 
 const ADA: &[u8] = b"ada-key";

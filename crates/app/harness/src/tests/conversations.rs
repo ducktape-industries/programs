@@ -2480,4 +2480,29 @@ fn links_name_the_open_conversations_bound_to_what_they_link() {
         .unwrap();
     let (page, _) = read(None);
     assert_eq!(page, [(boards[1].clone(), second, world.agent)]);
+    let board = ::conversations::Resource::new(BOARDS, "board", "2");
+    let cell = ::conversations::Part::new("cell", "5");
+    let in_cell = ::conversations::Address::at(board, vec![cell]);
+    let at_the_cell = Place::Part {
+        at: in_cell.clone(),
+        root: None,
+    };
+    let third = bind(&world, ADA, at_the_cell).unwrap();
+    let path = ::conversations::link::path(&in_cell, None);
+    let path: Vec<&str> = path.iter().map(String::as_str).collect();
+    let cell_link = ducklink::mint(&here, ::conversations::PROGRAM, &path).unwrap();
+    let of_both = Query::StandingAt {
+        links: vec![boards[1].clone(), cell_link.clone()],
+        page: crate::PageRequest::first(20),
+    };
+    let Reply::StandingAt(both) = chain.query(PROGRAM, &of_both).unwrap() else {
+        panic!("who is at each link")
+    };
+    let mut listed: Vec<_> = (both.items.into_iter())
+        .map(|(link, row)| (link, row.conversation))
+        .collect();
+    listed.sort();
+    let mut each_at_its_own = vec![(boards[1].clone(), second), (cell_link, third)];
+    each_at_its_own.sort();
+    assert_eq!(listed, each_at_its_own, "a part's link is not the whole's");
 }

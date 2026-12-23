@@ -19,6 +19,17 @@
       }
     ],
     [
+      "(Address, Option<u64>)",
+      {
+        "tuple": {
+          "elements": [
+            "Address",
+            "Option<u64>"
+          ]
+        }
+      }
+    ],
+    [
       "(Address, ReadPosition)",
       {
         "tuple": {
@@ -1996,6 +2007,25 @@
       }
     ],
     [
+      "NoticeDrawn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "words",
+                "Open<NoticeWords>"
+              ],
+              [
+                "said",
+                "Option<Open<NoticeSaid>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "NoticeError",
       {
         "struct": {
@@ -2203,6 +2233,29 @@
       }
     ],
     [
+      "NoticePicture",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "content_type",
+                "String"
+              ],
+              [
+                "size",
+                "u64"
+              ],
+              [
+                "chunks",
+                "Vec<BlobId>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "NoticeReason",
       {
         "enum": {
@@ -2317,6 +2370,37 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "NoticeSaid",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "Option<u64>"
+              ],
+              [
+                "room",
+                "Option<String>"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "picture",
+                "Option<NoticePicture>"
+              ],
+              [
+                "answer",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2675,6 +2759,11 @@
               57,
               "ArchiveAt",
               "Op__ArchiveAt"
+            ],
+            [
+              58,
+              "RegisterLinkPlace",
+              "Op__RegisterLinkPlace"
             ]
           ]
         }
@@ -3371,6 +3460,21 @@
       }
     ],
     [
+      "Op__RegisterLinkPlace",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link_place",
+                "Tags"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__RegisterMembers",
       {
         "struct": {
@@ -3749,6 +3853,45 @@
       }
     ],
     [
+      "Open<NoticeDrawn>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<NoticeSaid>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<NoticeWords>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Restart>",
       {
         "sequence": {
@@ -3758,6 +3901,26 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Option<(Address, Option<u64>)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(Address, Option<u64>)"
+            ]
+          ]
         }
       }
     ],
@@ -4122,6 +4285,26 @@
       }
     ],
     [
+      "Option<NoticePicture>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "NoticePicture"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<NoticeWords>",
       {
         "enum": {
@@ -4156,6 +4339,46 @@
               1,
               "Some",
               "Notices"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<NoticeDrawn>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<NoticeDrawn>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<NoticeSaid>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<NoticeSaid>"
             ]
           ]
         }
@@ -5467,6 +5690,16 @@
               91,
               "Restarts",
               "Query__Restarts"
+            ],
+            [
+              92,
+              "LinkedAt",
+              "Query__LinkedAt"
+            ],
+            [
+              93,
+              "Drawn",
+              "Query__Drawn"
             ]
           ]
         }
@@ -5902,6 +6135,21 @@
       }
     ],
     [
+      "Query__Drawn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "change",
+                "NoticeChange"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Emojis",
       {
         "struct": {
@@ -6222,6 +6470,21 @@
     ],
     [
       "Query__Linked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkedAt",
       {
         "struct": {
           "fields": {
@@ -7586,6 +7849,16 @@
               78,
               "Restarts",
               "Reply__Restarts"
+            ],
+            [
+              79,
+              "LinkedAt",
+              "Reply__LinkedAt"
+            ],
+            [
+              80,
+              "Drawn",
+              "Reply__Drawn"
             ]
           ]
         }
@@ -7761,6 +8034,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<(u64, Group)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Drawn",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<NoticeDrawn>>"
             ]
           }
         }
@@ -7965,6 +8250,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<(Resource, Option<u64>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinkedAt",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<(Address, Option<u64>)>"
             ]
           }
         }
@@ -9126,6 +9423,10 @@
                 "Tags"
               ],
               [
+                "link-place/",
+                "Tags"
+              ],
+              [
                 "written/",
                 "u8"
               ],
@@ -9698,6 +9999,19 @@
       {
         "sequence": {
           "elements": "ArchiveRow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<BlobId>",
+      {
+        "sequence": {
+          "elements": "BlobId",
           "length_range": {
             "end": 4294967295,
             "start": 0

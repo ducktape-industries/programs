@@ -178,6 +178,7 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::WatchPosts { .. }
         | Op::RegisterPartLabel { .. }
         | Op::RegisterPlaceOf { .. }
+        | Op::RegisterLinkPlace { .. }
         | Op::RetireTurns { .. }
         | Op::IndexSeats { .. }
         | Op::IndexThreadLinks { .. } => Ok(()),
@@ -271,9 +272,11 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::Reread { .. }
         | Query::Swept
         | Query::Linked { .. }
+        | Query::LinkedAt { .. }
         | Query::Reached { .. }
         | Query::Renamed { .. }
         | Query::Words { .. }
+        | Query::Drawn { .. }
         | Query::KeptAs { .. } => Ok(()),
     }
 }
@@ -304,6 +307,7 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
             names.resources((seats.iter_mut().chain(next)).map(|seat| &mut seat.resource))
         }
         Reply::Linked(linked) => names.resources(linked.iter_mut().map(|(at, _)| at)),
+        Reply::LinkedAt(named) => (named.iter_mut()).try_for_each(|(at, _)| names.address(at)),
         Reply::Newest(newest) => names.resources(newest.iter_mut().map(|(at, _, _)| at)),
         Reply::Refused(refused) => {
             (refused.iter_mut()).try_for_each(|one| names.program(&mut one.program))
@@ -360,6 +364,7 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::Unread(_)
         | Reply::ThreadLinks(_)
         | Reply::Reread { .. }
-        | Reply::Words(_) => Ok(()),
+        | Reply::Words(_)
+        | Reply::Drawn(_) => Ok(()),
     }
 }

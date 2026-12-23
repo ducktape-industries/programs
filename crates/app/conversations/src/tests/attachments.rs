@@ -422,3 +422,24 @@ fn a_file_files_refuses_to_let_go_is_told_beside_the_message_that_named_it() {
         "the edit stands"
     );
 }
+
+#[test]
+fn a_notice_is_drawn_with_the_messages_first_picture() {
+    let (mut chat, named) = with_files();
+    let path = "/chat/general/m1/duck.png";
+    let (_, chunk) = filed(&chat, &named, path, b"hi");
+    let Block::Attachment(named_text) = attachment("duck.png") else {
+        panic!("an attachment is one")
+    };
+    let picture = Block::Attachment(Attachment {
+        content_type: "image/png".into(),
+        ..named_text
+    });
+    let blocks = vec![attachment("plan.txt"), picture];
+    posted(&mut chat, blocks.clone());
+    let ctx = chat.next(&ADA);
+    let drawn = crate::worded::picture(&ctx, &blocks).unwrap().unwrap();
+    assert_eq!(drawn.content_type, "image/png");
+    assert_eq!((drawn.size, drawn.chunks), (2, vec![chunk]));
+    assert_eq!(crate::worded::picture(&ctx, &blocks[..1]).unwrap(), None);
+}

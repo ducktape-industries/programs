@@ -4,10 +4,13 @@ pub mod discussed;
 mod examples;
 pub mod markdown;
 pub mod order;
+pub mod presence;
 pub mod text;
 
 pub use ::program::AccountNumber;
+use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use presence::Presence;
 pub use store::{PageRequest, PageResponse, PageRows};
 pub use text::{Marked, Splice, Style};
 
@@ -438,6 +441,10 @@ pub enum Op {
     IndexWriters { limit: u32 } = 20,
     #[tool_op(description = "Tell conversations again who reads each page a Personal Workspace keeps, for a network that ran a pages build knowing no Personal Workspace after pages were kept: conversations keeps the access it read when a discussion opened, so a kept page's discussion first opened under such a build stays open to anyone until pages retells it. A walk over every page in id order, list.limit pages a call (20 when null), each page the program filling the hierarchy role keeps retold. Answers the cursor to pass as list.after for the next call, null once every page is walked. Anyone: it only has conversations read again what pages answers.", returns = Option<Vec<u8>>, example = crate::examples::retell_kept)]
     RetellKept { list: PageRequest } = 21,
+    #[tool_op(description = "Open the live room in which the people reading a page now say which block they are on (presence names it), for the accounts that read the page: each of an account's views publishes one stream track, at/<its account's number>/<a name of the view's own>, and hears every other account's. An object there is the whole place: a u32 length and then, in borsh, the block's id (u64) and whether the caret stands in its words (bool), so they are writing there and not reading; the newest one says where that person is, a track that ends that the view is gone, and bytes past those are a later build's to read. A view says its place again whenever it is told that who listens changed. Nothing said there touches the chain. Whoever opens the room first sends this once and the page keeps it, through a removal or a filing in a Personal Workspace, which end it. Refused for a page that is removed or kept in a Personal Workspace, which shows nobody. Anyone who reads the page.", example = crate::examples::prepare_live)]
+    PrepareLive { page: PageId } = 22,
+    #[tool_op(description = "Say whether the others on a page may see which block of it you are on, on every page and from each of your devices; they may until you say otherwise. It hides you from them and nothing from you. Any account, for itself.", example = crate::examples::show_place)]
+    ShowPlace { shown: bool } = 23,
 }
 
 #[derive(
@@ -596,6 +603,15 @@ pub enum Query {
     Words {
         change: Box<notifications_contract::Reported>,
     } = 35,
+    #[ask(Reply::Place(Option<conversations_contract::Address>))]
+    #[tool_query(description = "For conversations: the conversation place a page link's tail names, read from the tail alone: a page <page> is the page's own conversation, a block <page>/<block>, or its comments <page>/<block>/comments, the page's [block:<block>] part; null for a version, a run or any other tail. It says nothing of whether the page or the block is there.", example = crate::examples::link_place)]
+    LinkPlace { tail: Vec<String> } = 36,
+    #[ask(Reply::Presence(Option<Open<crate::Presence>>))]
+    #[tool_query(description = "Where the people on a page now say which block they are on, the live room prepare_live opens, and whether account lets the others see its own; null for a page that is missing, removed or kept in a Personal Workspace, which shows nobody. Who is there now is in the room's live tracks and never on chain.", example = crate::examples::presence)]
+    Presence {
+        page: PageId,
+        account: AccountNumber,
+    } = 37,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -629,6 +645,7 @@ pub enum Reply {
     Alone(bool) = 28,
     Titles(PageRows<Titled>) = 29,
     Words(Option<Box<notifications_contract::Words>>) = 30,
+    Presence(Option<Open<Presence>>) = 31,
 }
 
 #[test]
@@ -657,7 +674,9 @@ fn op_variants_only_append() {
             "RegisterExisting",
             "Kept",
             "IndexWriters",
-            "RetellKept"
+            "RetellKept",
+            "PrepareLive",
+            "ShowPlace"
         ]
     );
 }
@@ -720,7 +739,9 @@ fn query_variants_only_append() {
             "PagesOf",
             "Alone",
             "Titles",
-            "Words"
+            "Words",
+            "LinkPlace",
+            "Presence"
         ]
     );
 }
@@ -760,7 +781,8 @@ fn reply_variants_only_append() {
             "-",
             "Alone",
             "Titles",
-            "Words"
+            "Words",
+            "Presence"
         ]
     );
 }

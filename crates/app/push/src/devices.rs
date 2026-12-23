@@ -24,7 +24,7 @@ fn generation(ctx: &QueryCtx, key: &[u8]) -> Result<u64, Error> {
     }
 }
 
-fn signing(ctx: &ExecCtx) -> Result<(AccountNumber, Vec<u8>), Error> {
+pub(crate) fn signing(ctx: &ExecCtx) -> Result<(AccountNumber, Vec<u8>), Error> {
     let env = ctx.env();
     let key = env.signer()?;
     let account = ctx.sender_account()?;
@@ -38,43 +38,52 @@ fn signing(ctx: &ExecCtx) -> Result<(AccountNumber, Vec<u8>), Error> {
     }
 }
 
-pub(crate) fn enroll(
-    ctx: &ExecCtx,
-    sender: Key,
-    sealed: Sealed<Open<Enrollment>>,
-) -> Result<(), Error> {
-    let sealed = sealed.bytes;
-    let device = signing(ctx)?;
-    if ROUTED.get(ctx)?.map(|route| route.key) != Some(sender) {
-        return Err(wrong_state("seal to the home network's current sender"));
-    }
-    if sealed.is_empty() {
-        return Err(invalid("a device needs a sealed registration"));
-    }
-    let generation = generation(ctx, &device.1)?;
+pub(crate) fn next_order(ctx: &ExecCtx) -> Result<u64, Error> {
     let order = ORDER
         .get(ctx)?
         .unwrap_or_default()
         .checked_add(1)
         .ok_or_else(|| wrong_state("push enrollment order exhausted"))?;
     ORDER.put(ctx, &order);
-    DEVICES.put(
-        ctx,
-        &device,
-        &Registration {
-            generation,
-            sender,
-            order,
-            sealed,
-        },
-    );
+    Ok(order)
+}
+
+pub(crate) fn registered(
+    ctx: &ExecCtx,
+    key: &[u8],
+    sender: Key,
+    sealed: Sealed<Open<Enrollment>>,
+) -> Result<Registration, Error> {
+    let sealed = sealed.bytes;
+    if ROUTED.get(ctx)?.map(|route| route.key) != Some(sender) {
+        return Err(wrong_state("seal to the home network's current sender"));
+    }
+    if sealed.is_empty() {
+        return Err(invalid("a device needs a sealed registration"));
+    }
+    Ok(Registration {
+        generation: generation(ctx, key)?,
+        sender,
+        order: next_order(ctx)?,
+        sealed,
+    })
+}
+
+pub(crate) fn enroll(
+    ctx: &ExecCtx,
+    sender: Key,
+    sealed: Sealed<Open<Enrollment>>,
+) -> Result<(), Error> {
+    let device = signing(ctx)?;
+    let registration = registered(ctx, &device.1, sender, sealed)?;
+    DEVICES.put(ctx, &device, &registration);
     Ok(())
 }
 
 pub(crate) fn unregister(ctx: &ExecCtx) -> Result<(), Error> {
     let device = signing(ctx)?;
     DEVICES.remove(ctx, &device);
-    Ok(())
+    crate::cards::drop_device(ctx, &device)
 }
 
 pub(crate) fn retire_gone(ctx: &ExecCtx, wakes: &[Retired], gone: &[u32]) -> Result<(), Error> {
@@ -83,14 +92,57 @@ pub(crate) fn retire_gone(ctx: &ExecCtx, wakes: &[Retired], gone: &[u32]) -> Res
             continue;
         };
         let at = (device.account, device.key.clone());
-        let Some(row) = DEVICES.get(ctx, &at)? else {
-            continue;
-        };
-        if ctx.sha256(row.sealed.as_slice()) == device.sealed {
+        let row = DEVICES.get(ctx, &at)?;
+        if row.is_some_and(|row| ctx.sha256(row.sealed.as_slice()) == device.sealed) {
             DEVICES.remove(ctx, &at);
+            continue;
         }
+        crate::cards::drop_sealed(ctx, &at, &device.sealed)?;
     }
     Ok(())
+}
+
+/// Whom a sealed registration still stands for: an account that acts, under the route's sender.
+pub(crate) struct Standing {
+    owner: identity_contract::Account,
+    sender: Key,
+}
+
+impl Standing {
+    pub(crate) fn of(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<Standing>, Error> {
+        let env = ctx.env();
+        let target = env.role(abi::role::IDENTITY)?;
+        let owner = match ctx.query(target, &Identity::Get { number: account })? {
+            Answer::Account(owner) => owner,
+            other => return Err(unexpected_reply(target, "Get", &other)),
+        };
+        let active = owner.filter(|owner| {
+            !matches!(
+                owner.control,
+                identity_contract::Control::Program {
+                    life: identity_contract::Life::Suspended { .. },
+                    ..
+                }
+            )
+        });
+        let sender = ROUTED.get(ctx)?.map(|route| route.key);
+        Ok(active
+            .zip(sender)
+            .map(|(owner, sender)| Standing { owner, sender }))
+    }
+
+    pub(crate) fn holds(
+        &self,
+        ctx: &QueryCtx,
+        key: &[u8],
+        registration: &Registration,
+    ) -> Result<bool, Error> {
+        let belongs = registration.sender == self.sender && self.owner.holds(key);
+        match belongs {
+            true => Ok(registration.generation == generation(ctx, key)?),
+            false => Ok(false),
+        }
+    }
 }
 
 pub(crate) fn devices(
@@ -98,33 +150,14 @@ pub(crate) fn devices(
     account: AccountNumber,
     page: PageRequest,
 ) -> Result<PageResponse<Device>, Error> {
-    let env = ctx.env();
-    let target = env.role(abi::role::IDENTITY)?;
-    let owner = match ctx.query(target, &Identity::Get { number: account })? {
-        Answer::Account(owner) => owner,
-        other => return Err(unexpected_reply(target, "Get", &other)),
-    };
-    let active = owner.filter(|owner| {
-        !matches!(
-            owner.control,
-            identity_contract::Control::Program {
-                life: identity_contract::Life::Suspended { .. },
-                ..
-            }
-        )
-    });
-    let route = ROUTED.get(ctx)?;
+    let standing = Standing::of(ctx, account)?;
     let mut page = DEVICES
         .range_of(ctx, &account, &page)?
         .map(|((_, key), registration)| Device { key, registration });
     let mut live = Vec::new();
-    if let (Some(owner), Some(route)) = (active, route) {
+    if let Some(standing) = standing {
         for device in page.items {
-            let belongs = device.registration.sender == route.key && owner.holds(&device.key);
-            if !belongs {
-                continue;
-            }
-            if device.registration.generation == generation(ctx, &device.key)? {
+            if standing.holds(ctx, &device.key, &device.registration)? {
                 live.push(device);
             }
         }

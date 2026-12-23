@@ -1,16 +1,43 @@
 //! huddle at the subscriptions role: a room its calls are held in announces that who may post there
 //! may have changed, and one the room no longer lets post is out of its calls unless asked in;
-//! subscribed from the first call in a room to the end of the last, and handed it by the role alone.
-use ::program::{Error, MockChain, MockHost, Origin, Program, QueryCtx, code};
+//! subscribed from the first call in a room to the end of the last, and handed it by the role alone;
+//! and whoever subscribed to a call hears who is in it change, by no account.
+use std::cell::RefCell;
+
+use ::program::{Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, code};
 use abi::kernel::programs::{Read, Reply as Programs};
 use conversations::{ACCESS_KIND, AccessChanged, Address, Resource};
+use store::progress::{LinkProgress, Progress};
 use subscriptions::Subscriptions;
+use subscriptions_contract::Announcement;
 
 use super::places::{LOBBY, Rooms, SEATED, TEAM, at, join, leave, start_in};
 use super::{ADA, BO, CY, DEE};
 use crate::{Call, Huddle, Op, PROGRAM, Query, Reply, announced_as};
 
 struct Named;
+
+thread_local! {
+    static SHOWN: RefCell<Vec<Announcement>> = const { RefCell::new(Vec::new()) };
+}
+
+struct Showing;
+
+impl Program for Showing {
+    const NAME: &'static str = "showing";
+    type Op = Announcement;
+    type Query = ();
+    type Reply = ();
+
+    fn execute(_: &ExecCtx, heard: Announcement) -> Result<(), Error> {
+        SHOWN.with_borrow_mut(|shown| shown.push(heard));
+        Ok(())
+    }
+
+    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
 
 impl Program for Named {
     const NAME: &'static str = "programs";
@@ -179,4 +206,59 @@ fn the_subscriptions_role_alone_hands_huddle_an_activity() {
         assert_eq!(refused.code, code::UNAUTHORIZED);
     }
     assert_eq!(call(&chain, "c1").joined, [BO]);
+}
+
+fn progress(chain: &MockChain, id: &str) -> Option<Progress> {
+    let asked = Query::LinkProgress(LinkProgress {
+        paths: vec![vec!["call".into(), id.into()]],
+        page: store::PageRequest::default(),
+    });
+    let Reply::LinkProgress(mut page) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("how a call stands");
+    };
+    page.items.remove(0).1.and_then(|progress| progress.read())
+}
+
+#[test]
+fn who_shows_a_call_hears_it_change_and_reads_who_is_in_it_until_it_ended() {
+    let mut chain = chain();
+    chain.seat::<Showing>("showing");
+    SHOWN.take();
+    let subscribe = subscriptions_contract::Op::Subscribe {
+        address: ducklink::path(PROGRAM, &["call", "c1"]).unwrap(),
+        deliver: Vec::new(),
+    };
+    let showing = Origin::Program("showing".into());
+    chain
+        .submit(showing, subscriptions::PROGRAM, &subscribe)
+        .unwrap();
+    let heard = || {
+        let mut heard = Vec::new();
+        for told in SHOWN.take() {
+            assert_eq!((told.by, told.settles, told.asks), (None, false, false));
+            heard.push(told.closed);
+        }
+        heard
+    };
+
+    send(&chain, ADA, start_in("c1", &at(TEAM, None))).unwrap();
+    heard();
+    let alone = progress(&chain, "c1").unwrap();
+    assert_eq!((alone.title.as_str(), alone.who), ("Huddle", Some(ADA)));
+    assert_eq!(alone.stages[0].icon.as_deref(), Some("🎧"));
+    assert_eq!((alone.stages.len(), alone.over), (1, None));
+    assert!(alone.running.is_some());
+    send(&chain, BO, join("c1")).unwrap();
+    assert_eq!(heard(), [false]);
+    send(&chain, BO, join("c1")).unwrap();
+    assert!(heard().is_empty(), "BO was in it already");
+    let both = progress(&chain, "c1").unwrap();
+    assert_ne!(both.line, alone.line);
+    send(&chain, BO, leave("c1")).unwrap();
+    assert_eq!(heard(), [false]);
+    send(&chain, ADA, leave("c1")).unwrap();
+    assert_eq!(heard(), [true]);
+    let over = progress(&chain, "c1").unwrap().over.unwrap();
+    assert_eq!(over.stays, 0);
+    assert_eq!(progress(&chain, "c9"), None);
 }

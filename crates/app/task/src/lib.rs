@@ -6,8 +6,10 @@ mod discussed;
 mod filed;
 mod heard;
 mod kept;
+mod panels;
 mod program;
 mod rules;
+mod stages;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -134,6 +136,17 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Announced(activity) => (
             format!("Hear activity {}", activity.n),
             vec![field("activity", Value::count(activity.n))],
+        ),
+        Op::SetStages { task, stages, .. } => {
+            let names: Vec<&str> = stages.iter().map(|stage| stage.name.as_str()).collect();
+            (
+                format!("Set task {task}'s stages"),
+                vec![field("stages", Value::text(names.join(", ")))],
+            )
+        }
+        Op::ReachStage { task, at } => (
+            format!("Move task {task} to another stage"),
+            vec![field("stage", Value::count(u64::from(*at)))],
         ),
     };
     describe::Description { title, fields }

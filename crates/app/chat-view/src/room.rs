@@ -50,7 +50,7 @@ impl Chat {
         if let Some(room) = &mut self.room {
             room.landing = landing;
             room.landing_untaken = room.landing_untaken.filter(|_| landing.is_some());
-            room.thread = thread;
+            room.puts_beside(thread, None);
         }
         self.details = None;
         self.settle(Moved::PLACE, cx);
@@ -79,7 +79,7 @@ impl Chat {
         room.reader = reader;
         if land > 0 {
             room.filter = None;
-            room.thread = None;
+            room.puts_beside(None, None);
             room.landing = Some(land);
             room.landing_untaken = Some(land);
         }
@@ -91,11 +91,17 @@ impl Chat {
         room.thread.filter(|_| !self.threads_below())
     }
 
-    pub(crate) fn open_thread_beside(&mut self, id: String, root: u64, cx: &mut Context<Self>) {
+    pub(crate) fn open_thread_beside(
+        &mut self,
+        id: String,
+        root: u64,
+        landing: Option<u64>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(room) = self.room.as_mut().filter(|room| room.id == id) else {
             return;
         };
-        room.thread = Some(root);
+        room.puts_beside(Some(root), landing);
         self.details = None;
         self.settle(Moved::PLACE, cx);
         cx.notify();
@@ -107,19 +113,27 @@ impl Chat {
         cx: &mut Context<Self>,
     ) {
         let id = crate::frame::place_of(&landed.at);
+        let thread = landed.at.thread();
         let inline = self.inline;
         let room = self.room.as_mut().filter(|room| room.id == id);
-        let untaken = Some(landed.seq);
-        let Some(room) = room.filter(|room| !inline && room.landing_untaken == untaken) else {
+        let Some(room) = room.filter(|_| !inline) else {
             return;
         };
-        room.landing_untaken = None;
-        cx.notify();
+        let stands = thread.is_none() || thread == room.thread;
+        let untaken = match thread {
+            Some(_) => &mut room.thread_landing_untaken,
+            None => &mut room.landing_untaken,
+        };
+        let taken = stands && *untaken == Some(landed.seq);
+        if taken {
+            *untaken = None;
+            cx.notify();
+        }
     }
 
     pub(crate) fn close_thread_beside(&mut self, cx: &mut Context<Self>) {
         if let Some(room) = &mut self.room {
-            room.thread = None;
+            room.puts_beside(None, None);
         }
         self.visits.replaces();
         self.settle(Moved::PLACE, cx);
@@ -256,7 +270,12 @@ impl Chat {
     }
 }
 
-// The root of the reply at `seq` among `rows`, and whether `rows` hold it.
+impl Room {
+    fn puts_beside(&mut self, thread: Option<u64>, landing: Option<u64>) {
+        self.thread = thread;
+        self.thread_landing_untaken = landing;
+    }
+}
 
 pub(crate) fn room_of(chat: &mut Chat) -> &mut Room {
     chat.room.get_or_insert_default()

@@ -414,6 +414,7 @@ pub(crate) fn task_page(
         .id("task-head")
         .flex_none();
     let waits = waits::line(view, &task, ladder, theme, cx);
+    let stages = crate::stages::line(view, &task, ladder, theme, cx);
     let preamble = match view.preamble_open {
         true => Some(preamble(view, &task, ladder, theme, cx)),
         false => None,
@@ -476,6 +477,7 @@ pub(crate) fn task_page(
         .children(over);
     page.child(top)
         .children(waits)
+        .children(stages)
         .children(preamble)
         .child(body)
 }

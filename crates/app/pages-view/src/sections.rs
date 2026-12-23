@@ -220,10 +220,7 @@ pub(crate) fn reading(
     page: PageId,
     heads: &BTreeMap<BlockId, usize>,
 ) -> Option<BlockId> {
-    if contents.page != Some(page) {
-        return None;
-    }
-    let seen = contents.seen.clone()?;
+    let seen = contents.seen_of(page)?;
     if let Some(chosen) = (contents.chosen).filter(|chosen| contents.in_view(*chosen, heads)) {
         return Some(chosen);
     }
@@ -234,12 +231,13 @@ pub(crate) fn reading(
 }
 
 impl Pages {
-    pub(crate) fn sections(&self) -> BTreeMap<BlockId, Section> {
+    pub(crate) fn sections(&self, agents: &[Editor]) -> BTreeMap<BlockId, Section> {
         let Some(doc) = &self.doc else {
             return BTreeMap::new();
         };
-        let editors = self.editing.ready().map(Vec::as_slice).unwrap_or_default();
-        sections(&doc.rows, editors, self.me)
+        let mut editors = self.people_editing();
+        editors.extend(agents.iter().cloned());
+        sections(&doc.rows, &editors, self.me)
     }
 
     pub(crate) fn go_to_heading(&mut self, block: BlockId) {

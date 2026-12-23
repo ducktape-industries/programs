@@ -185,12 +185,13 @@ impl World {
                 if let Some(code) = world.refused.borrow().get(change.source.object.id()) {
                     return Err(view::host::Error::new(*code, "kept to its readers"));
                 }
-                Ok(attribution::Reply::Told(Some(Open::from(Told {
-                    words: Some(Open::from(words(&change))),
+                let told = Told::from(attribution::Worded {
+                    words: Some(words(&change)),
                     stands: true,
                     ends: None,
-                    notice: Open::from(world.told(change)),
-                }))))
+                    notice: world.told(change),
+                });
+                Ok(attribution::Reply::Told(Some(Open::from(told))))
             }
             other => panic!("the notifier asked attribution {other:?}"),
         });

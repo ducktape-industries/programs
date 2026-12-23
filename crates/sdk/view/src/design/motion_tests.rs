@@ -53,6 +53,7 @@ fn nothing_that_answers_a_person_keeps_moving() {
         slides(),
         reorders(),
         appears_in_turn(Some(3), reorders()),
+        carried("ada"),
         gives(),
         eases(STROKE),
         eases(ROLL),
@@ -284,4 +285,33 @@ fn a_step_first_shown_done_stands_closed_and_one_that_ends_sweeps_on_and_then_cl
     assert_eq!(ends(Some(Step::Going)), [0, 102, 360, 360]);
     let going = |was| drawn(|| step("build", "running", Step::Going, was, &POINTER, &theme)).0;
     assert!(repeats(&going(None)) && repeats(&going(Some(Step::Waits))));
+}
+
+#[test]
+fn a_line_that_gives_way_rolls_out_as_the_next_rolls_in() {
+    let line = rem(20.);
+    let words = |id: &'static str| div().id(id).child(id);
+    let (place, styles) = drawn(|| rolls("place", line, words("was"), words("now")));
+    assert_eq!(look(&place, &styles).size.height, Some(line.into()));
+    assert_eq!(
+        look(&place, &styles).overflow.y,
+        Some(gpui::Overflow::Hidden)
+    );
+    let entering = |node: &wire::Node| {
+        let motion = motion(node).expect("it moves");
+        let quiet = motion.exit.is_none() & motion.repeat.is_none();
+        assert!(quiet, "once, and nothing is left behind");
+        let enter = motion.enter.clone().expect("as it comes in");
+        assert_eq!(enter.timing, ROLL);
+        styles[enter.pose.style.expect("a look it comes from")].clone()
+    };
+    let held = &place.children()[0];
+    assert_eq!(entering(held).inset.top, Some(Rems(0.).into()));
+    assert_eq!(look(held, &styles).inset.top, Some(Rems(-line.0).into()));
+    let ends = held.children().iter().map(|place| {
+        let said = &place.children()[0];
+        (entering(said).opacity, look(said, &styles).opacity)
+    });
+    let ends: Vec<_> = ends.collect();
+    assert_eq!(ends, [(Some(1.), Some(0.)), (Some(0.), None)]);
 }

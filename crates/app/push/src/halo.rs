@@ -1,5 +1,6 @@
 //! push's placed code: on the node that holds the route's sending key it follows the notices
-//! record and push's registrations, and hands each batch of wakes to push's own `Send`.
+//! record, push's registrations and the cards its devices raised, and hands each batch of wakes to push's own `Send`.
+mod cards;
 mod hosted;
 mod sender;
 mod stream;
@@ -59,6 +60,24 @@ impl Awaiting for PushHalo {
                 entries,
                 ..
             } => sender::seeded(&ctx, entries).await,
+            Event::Changed {
+                id: sender::CARDED,
+                writes,
+                ..
+            }
+            | Event::Unanswered {
+                id: sender::CARDED,
+                writes,
+                ..
+            } => cards::moved(&ctx, writes).await,
+            Event::Seeded {
+                id: sender::CARDED,
+                entries,
+                ..
+            } => {
+                let every = entries.into_iter().map(|(key, row)| (key, Some(row)));
+                cards::moved(&ctx, every.collect()).await
+            }
             Event::Seeded {
                 id: sender::SEATED, ..
             }

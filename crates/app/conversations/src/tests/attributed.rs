@@ -1416,6 +1416,73 @@ fn a_mentions_notice_reads_as_the_message_it_is_told_for() {
     assert_eq!(worded(&chain, 1), None);
 }
 
+fn said(chain: &MockChain, seq: u64) -> notifications_contract::Said {
+    let asked = attribution::Query::Told { seq };
+    let attribution::Reply::Told(Some(told)) = chain.query(attribution::PROGRAM, &asked).unwrap()
+    else {
+        panic!()
+    };
+    let (program, said) = told.read().unwrap().said.0.unwrap();
+    assert_eq!(program, crate::PROGRAM);
+    said.read().unwrap()
+}
+
+fn answer(chain: &MockChain, key: &[u8], answer: Vec<u8>, text: &str) -> crate::MsgRow {
+    let whole = [answer, abi::encode(&text.to_owned())].concat();
+    let op: Op = abi::decode(&whole).unwrap();
+    let Op::PostText { message_id, .. } = op.clone() else {
+        panic!("an answer is a post of text: {op:?}");
+    };
+    chain.submit(signed(key), crate::PROGRAM, &op).unwrap();
+    let asked = Query::MessageById { message_id };
+    let crate::Reply::Message(Some(row)) = chain.query(crate::PROGRAM, &asked).unwrap() else {
+        panic!("an answer is posted");
+    };
+    row
+}
+
+#[test]
+fn a_rooms_notice_is_answered_in_the_messages_thread_and_once() {
+    let chain = chain();
+    open_general(&chain);
+    post(&chain, ADA, "general", "m1", "it is live, <@2>");
+    let told = said(&chain, 1);
+    assert_eq!(told.by, Some(1));
+    assert_eq!(told.room.as_deref(), Some("Room general"));
+    assert_eq!(told.text, "it is live, @Bo");
+    assert_eq!(told.picture, None);
+    let posted = answer(&chain, BO, told.answer.unwrap(), "seen it");
+    assert_eq!(posted.author, crate::Principal::Account(2));
+    assert_eq!((posted.thread, posted.text.as_str()), (Some(1), "seen it"));
+    assert_eq!(said(&chain, 1).answer, None);
+}
+
+#[test]
+fn a_direct_notice_is_answered_beside_the_message() {
+    let chain = chain();
+    let room = dm_on(&chain, 1, 2);
+    post(&chain, ADA, &room, "m1", "are you there");
+    let told = said(&chain, 1);
+    assert_eq!(told.room, None, "said to its reader alone");
+    let posted = answer(&chain, BO, told.answer.unwrap(), "here");
+    assert_eq!((posted.thread, posted.text.as_str()), (None, "here"));
+}
+
+#[test]
+fn a_notice_of_a_place_its_reader_may_not_post_in_offers_no_answer() {
+    let chain = chain();
+    open_on(
+        &chain,
+        "news",
+        super::open(crate::Posting::Asked),
+        crate::Principal::Account(1),
+    );
+    seat_on(&chain, "news", 1, true);
+    post(&chain, ADA, "news", "m1", "released, <@2>");
+    let told = said(&chain, 1);
+    assert_eq!((told.by, told.answer), (Some(1), None));
+}
+
 #[test]
 fn a_messages_words_are_told_to_the_notifications_role_alone() {
     let chain = chain();

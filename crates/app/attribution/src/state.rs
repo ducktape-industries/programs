@@ -1,11 +1,11 @@
-//! Everything attribution keeps: each object's current relations, every change in order
-//! with its indexes by recipient, by object and by the relations each recipient still holds,
-//! the walk that fills each account's notices, each registered program's prefix, the program
-//! that words each reporter's notices, and how far each account has read, sealed.
+//! Everything attribution keeps: each object's current relations, every change and its indexes, the
+//! programs changes are handed to, who words each reporter's notices and draws them, the programs with
+//! panels to show, and how far each account has read, sealed.
+use abi::open::Later;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Map, Set};
 
-use notifications_contract::{KeptRead, WordsAsk};
+use notifications_contract::{KeptRead, PanelsAsk, WordsAsk};
 
 use crate::{AccountNumber, ProgramId, Relations};
 
@@ -25,8 +25,9 @@ pub const TO: Set<(AccountNumber, u64)> = Set::new("to/");
 pub const LIVE: Set<(AccountNumber, u64)> = Set::new("live/");
 pub const LIVE_WALK: Item<Walk> = Item::new("live-walk");
 pub const REGISTERED: Map<ProgramId, Vec<u8>> = Map::new("registered/");
-/// By reporter, the program that words its notices and the query it words them by.
-pub const WORDS: Map<ProgramId, (ProgramId, WordsAsk)> = Map::new("words/");
+pub const WORDS: Map<ProgramId, Worder> = Map::new("words/");
+pub type Worder = (ProgramId, WordsAsk, Later<bool>);
+pub const PANELS: Map<ProgramId, PanelsAsk> = Map::new("panels/");
 pub const FOLLOWS: Map<ProgramId, ProgramId> = Map::new("follows/");
 pub const LIVE_NOTICES: Set<(AccountNumber, u64)> = Set::new("live-notice/");
 pub const NOTICES_SINCE: Item<u64> = Item::new("notices-since");

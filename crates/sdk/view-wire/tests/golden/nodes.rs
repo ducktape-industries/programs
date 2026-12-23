@@ -249,6 +249,7 @@ fn every_motion() -> view_wire::Motion {
             alternate: true,
         }),
         layout: Some(timing(Default::default())),
+        shared: Some("face-21".into()),
     }
 }
 

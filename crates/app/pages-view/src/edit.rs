@@ -8,6 +8,8 @@ use view::wire::{self, Mark, TextChange, TextMark, TextRange, WidgetCommand};
 use crate::block::Kind;
 use crate::columns::Sizing;
 use crate::doc::{Caret, field_id};
+use crate::find::Place;
+use crate::focus::Focus;
 use crate::inline::Inline;
 use crate::pointer::Pointer;
 use crate::store;
@@ -25,7 +27,7 @@ impl Pages {
             .and_then(|doc| doc.row(id))
             .is_some_and(|row| row.asked.is_some());
         if !answers & !self.pointer.across() {
-            self.focus = Some(id);
+            self.focus.types_in(id, id);
             self.selected.clear();
         }
         let Some(doc) = &mut self.doc else { return };
@@ -53,7 +55,8 @@ impl Pages {
         column: usize,
         cx: &mut Context<Self>,
     ) {
-        self.focus = Some(id);
+        let block = self.line_block(Place::Cell(id, line, column));
+        self.focus.types_in(id, block);
         let moved = self
             .doc
             .as_mut()
@@ -102,7 +105,6 @@ impl Pages {
     }
 
     pub(crate) fn land(&mut self, caret: Caret, commands: Vec<WidgetCommand>, window: &mut Window) {
-        self.focus = Some(caret.row);
         for command in commands {
             window.dispatch(command);
         }
@@ -191,7 +193,7 @@ impl Pages {
             Act::Escape => {
                 self.menu = None;
                 self.selected = Selection::new(id, id, vec![id]);
-                window.focus("pages-paper");
+                self.focus_off("pages-paper", window);
                 return cx.notify();
             }
             Act::MenuUp | Act::MenuDown => {
@@ -239,7 +241,7 @@ impl Pages {
         let Some(doc) = &mut self.doc else { return };
         if let Some((caret, commands)) = doc.paste(id, range, &text, &names) {
             self.edited(cx);
-            self.focus = Some(caret.row);
+            self.focus = Focus::on(Some(caret.row));
             self.pending.extend(commands);
             self.pending_focus = Some(caret.row);
         }
@@ -437,7 +439,7 @@ impl Pages {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(id) = self.focus else { return };
+        let Some(id) = self.focus.row() else { return };
         let act = match mark {
             Mark::Link(_) => crate::keys::Act::Link,
             mark => crate::keys::Act::Mark(mark),
@@ -497,7 +499,8 @@ impl Pages {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let anchor = self.selected.anchor().or(self.focus);
+        let anchor = self.selected.anchor().or(self.focus.row());
+        self.press_lands(row, cx);
         let (pointer, span) = self.pointer.press(row, shift, anchor);
         self.pointer = pointer;
         if self.in_hand != row {
@@ -541,7 +544,7 @@ impl Pages {
         }
         self.selected = span;
         self.menu = None;
-        window.focus("pages-paper");
+        self.focus_off("pages-paper", window);
         cx.notify();
     }
 
@@ -607,7 +610,10 @@ impl Pages {
 
     pub(crate) fn add_block(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = &mut self.doc else { return };
-        let after = self.focus.or_else(|| doc.rows.last().map(|row| row.id));
+        let after = self
+            .focus
+            .row()
+            .or_else(|| doc.rows.last().map(|row| row.id));
         let Some(after) = after else { return };
         let Some(new) = doc.add_after(after, Kind::Paragraph) else {
             return;
@@ -623,7 +629,7 @@ impl Pages {
     }
 
     pub(crate) fn turn_into_menu(&mut self, cx: &mut Context<Self>) {
-        let Some(row) = self.focus else { return };
+        let Some(row) = self.focus.row() else { return };
         let caret = (self.doc.as_ref().and_then(|doc| doc.row(row)))
             .map_or(0, |row| row.field.selection().start);
         self.menu = Some(Menu {

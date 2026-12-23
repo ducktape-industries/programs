@@ -115,6 +115,17 @@ pub(crate) fn editing(name: &str) -> String {
     format!("{name} is editing this block")
 }
 
+pub(crate) fn reading(name: &str) -> String {
+    format!("{name} is reading here")
+}
+
+pub(crate) fn also_here(names: &[String]) -> String {
+    format!("Also here: {}", names.join(", "))
+}
+
+pub(crate) const HIDE_MY_PLACE: &str = "Hide where I am from others";
+pub(crate) const SHOW_MY_PLACE: &str = "Show others where I am";
+
 pub(crate) fn count(n: usize) -> String {
     n.to_string()
 }

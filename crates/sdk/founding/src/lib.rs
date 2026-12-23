@@ -89,7 +89,6 @@ pub fn halo_lanes() -> Genesis {
         lanes: vec![
             lane("ducktape/blobs", Class::Critical, true),
             lane("ducktape/live", Class::Client, false),
-            lane("ducktape/state", Class::Member, false),
             lane("ducktape/halo", Class::Member, false),
         ],
         grants: Vec::new(),

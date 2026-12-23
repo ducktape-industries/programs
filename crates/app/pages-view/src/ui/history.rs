@@ -86,8 +86,13 @@ pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit, close: Option<AnyElement>) ->
 fn freeze(view: &Pages, next: u64, cx: Cx, k: &Kit) -> Div {
     let theme = k.theme;
     let send = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.freeze(cx));
+    let changed = cx.listener(|view: &mut Pages, _: &view::wire::TextChange, _, cx| {
+        view.focus.lets_go();
+        cx.notify();
+    });
     let field = Textarea::new("pages-freeze-note", &view.history.note, words::FREEZE_NOTE)
-        .placeholder(words::FREEZE_NOTE);
+        .placeholder(words::FREEZE_NOTE)
+        .on_change(changed);
     div()
         .p(space::MD)
         .flex()

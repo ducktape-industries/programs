@@ -49,6 +49,42 @@ fn custom_status_is_separate_from_profile_and_records_the_actual_setter() {
 }
 
 #[test]
+fn one_page_answers_every_account_that_has_a_status() {
+    let store = memory();
+    let alice = create(&store, ALICE, "Alice");
+    let bob = create(&store, BOB, "Bob");
+    let listed = || {
+        let page = crate::PageRequest {
+            after: None,
+            limit: None,
+        };
+        let Reply::Statuses(page) = query(&store, Query::Statuses { page }) else {
+            panic!("statuses reply")
+        };
+        let said = page.items.into_iter();
+        said.map(|stated| stated.read().unwrap())
+            .map(|stated| (stated.account, stated.status.text))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(listed(), []);
+    let says = |key, account, text: Option<&str>| {
+        let text = text.map(str::to_owned);
+        run(
+            &store,
+            &signed(&store, key),
+            Op::SetStatus { account, text },
+        )
+        .unwrap();
+    };
+    says(BOB, bob, Some("Away"));
+    says(ALICE, alice, Some("Drawing"));
+    let both = [(alice, "Drawing".to_owned()), (bob, "Away".to_owned())];
+    assert_eq!(listed(), both);
+    says(BOB, bob, None);
+    assert_eq!(listed(), both[..1]);
+}
+
+#[test]
 fn status_uses_existing_profile_authority_and_revoked_accounts_remain_unchanged() {
     let store = memory();
     create(&store, ALICE, "Alice");

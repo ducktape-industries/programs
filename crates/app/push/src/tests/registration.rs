@@ -1,3 +1,5 @@
+mod cards;
+
 use super::*;
 use crate::devices::{Device, Sealed, enroll, unregister};
 use identity_contract as identity;

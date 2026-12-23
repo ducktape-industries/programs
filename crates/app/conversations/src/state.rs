@@ -24,6 +24,7 @@ pub const MEMBERSHIP: Map<String, crate::Tags> = Map::new("membership/");
 pub const NAMING: Map<String, crate::Tags> = Map::new("naming/");
 pub const PART_LABELS: Map<String, crate::Tags> = Map::new("part-label/");
 pub const PLACES_OF: Map<String, crate::Tags> = Map::new("place-of/");
+pub const LINK_PLACES: Map<String, crate::Tags> = Map::new("link-place/");
 pub const HANDING: Set<String> = Set::new("handing/");
 pub const SWITCHES: Map<(String, crate::Switch), bool> = Map::new("switches/");
 pub const FOLLOWING: Set<(RootKey, AccountNumber)> = Set::new("following/");
@@ -84,6 +85,7 @@ const OWN: &[Table] = &[
     NAMING.table(),
     PART_LABELS.table(),
     PLACES_OF.table(),
+    LINK_PLACES.table(),
     WRITTEN.table(),
     HANDING.table(),
     crate::thread_links::THREAD_LINKS.table(),

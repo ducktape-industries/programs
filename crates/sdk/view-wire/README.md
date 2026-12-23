@@ -69,7 +69,19 @@ or top in pixels among them (an offset says that), rests: the node is drawn stil
 Every repeat goes round on one clock of the host's, so marks that repeat alike move together
 whenever each appeared, one that appears joins the round under way, and a repeat's delay is not a
 wait before its first round but how far behind that clock it stands. `exit` and `layout` follow a node across frames by its id,
-so they play only for a node that has one. Under the system's Reduce Motion a host draws each leg's end at
+so they play only for a node that has one: a node at the same place in the tree is the same node,
+with a name or without. A node that leaves one place in the tree and stands in
+another is followed by a name of the view's own, `shared`: the host takes the node carrying the name now
+for the one that carried it in the frame it drew last, wherever the two stand (another row of a list, a
+layer over the pane), and `layout` moves it from the box it had to the one it has. What it holds goes
+with it: a node in it with an id neither enters nor leaves nor slides by itself, and a change of look on
+its way goes on. It grows with its box,
+all of it as one picture, corners and words with it, and is cut to the box where the two shapes differ,
+never stretched. Turned back on its way it goes on from where it is drawn. One that was out of sight in
+the last frame has nowhere to come from and enters, and a name two nodes carry in one frame names
+neither: each enters, leaves and moves as itself. A node that leaves with an `exit` of its own is drawn
+leaving without the named node it held, where that one goes on elsewhere, and keeps its room. A host
+that does not know `shared` lets the node leave the one place and enter the other. Under the system's Reduce Motion a host draws each leg's end at
 once and a repeating node still. Every struct under `motion` is sparse: a host before level 88
 skips it and draws the node as it always did, and a trigger or curve a later build adds is
 skipped the same way.
@@ -403,6 +415,15 @@ before its own Notifications and Settings. A pressed cell hands its route to the
 `host.route`, and the cell whose route the view names on `host.showing` is lit, so which place
 shows is the view's alone. A manifest without the line, or with one that does not read, names no
 place, and the phone keeps its own dock; a host before level 96 reads the line past.
+
+At wire level 97 a view can put one thing of its program on the device's lock screen: `host.card` (`CardAsk`: the
+thing's own link path and how the program is asked its progress), `host.card_lower`, and `host.cards`,
+which tells the view which of its things are up. The view names nothing the card says: the app asks the
+program its `link_progress` as anyone may, draws that, and has the network's push program move it
+while the app is closed, so a card is the same whatever program it is of and a view's update changes
+none that is up. The person puts one up, by a press, and nothing else does. A device without such cards
+and a host before level 97 answer `unknown_request` to all three; a view that hears that of
+`host.cards` offers none.
 
 ## Scenarios
 

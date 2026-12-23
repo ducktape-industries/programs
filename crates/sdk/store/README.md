@@ -9,5 +9,10 @@ of `(path, label)`) answered, `answer(ctx, ask, label)` the one handler, which a
 label as none so a reader keeps the link's address. `standings` is the link_standings contract a program
 whose links name things that get finished answers for the same paths: a `Standing` each (how far the
 thing has got, `Stage`, and since when), none for a path that names nothing finishable; with feature `json`,
-`query` writes a reader's ask and `page` reads its answer. A read takes `&QueryCtx` (an
+`query` writes a reader's ask and `page` reads its answer. `progress` is the link_progress contract a
+program whose links name things that move on their way to an end answers for the same paths: a
+`Progress` each (title, who does it, its line now, its stages and the one under way, how it ended),
+none for a path that names nothing of the kind. It announces at the thing's address what changes that
+answer, and a `ProgressAsk` lets a reader that knows no program's queries carry the question. `within` fits a
+`Progress` in a room of bytes: its line gives way first, then its title, then its stages. A read takes `&QueryCtx` (an
 `&ExecCtx` serves it), a write `&ExecCtx`. A view links it and calls none of it

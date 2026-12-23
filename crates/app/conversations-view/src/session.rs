@@ -55,6 +55,7 @@ impl Conversation {
         if network_changed {
             self.roster = Reread::default();
             self.ownerships = Reread::default();
+            self.statuses = Default::default();
             self.titles = Default::default();
             self.fences = Default::default();
         }
@@ -138,6 +139,7 @@ impl Conversation {
         }
         self.read_roster(cx);
         self.read_ownerships(cx);
+        self.read_statuses(cx);
     }
 
     pub(crate) fn seed_names(&mut self, cx: &mut Context<Self>) {

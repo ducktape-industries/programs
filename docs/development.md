@@ -197,7 +197,7 @@ that job's status (forge's `RequireStatus`, context `gates.toml#<job>`, reported
 a new one requires it as soon as the merge is on main, and not before: a change staged on a main without the
 job fails the status it is asked for and leaves the line. `make guide-check` is what holds the way in for
 someone outside this repository: it runs every block marked `sh run` or `diff run` in
-[`ducktape-for-self-improvement.md`](ducktape-for-self-improvement.md), then release's judge over the
+[`ducktape-for-self-improvement.md`](ducktape-for-self-improvement.md), packing with `tools/pack.sh --fast`, then release's judge over the
 two builds they end in, then `make new-program` and `make new-view`. `examples` and `fuzz` are
 workspaces with a `Cargo.lock` each, so a change that moves core's rev or a dependency they share runs
 `cargo metadata` in both and commits what it writes. The toolchain is pinned in `rust-toolchain.toml`.
@@ -319,7 +319,7 @@ validator-only changes to chief's standing and manager, before opting in.
 `SHA256SUMS` covers these assets recursively as well as the founding programs.
 
 A program built outside this repository packs to code the same way:
-`tools/pack.sh [--view VIEW_CRATE] PROGRAM_CRATE OUT`, run from a
+`tools/pack.sh [--fast] [--view VIEW_CRATE] PROGRAM_CRATE OUT`, run from a
 checkout of the program's own repository, builds the program (`program/`), its
 describe module (`describe/`), its warning module (`warning/`) where its folder holds one, and any
 view (with its notifier, when the view crate exports one), runs the crate's `interface` example,
@@ -328,7 +328,9 @@ carries, packs them all with `crates/sdk/pack`, stamps the checkout's HEAD as bu
 names when git sees no change there, and prints its code id
 (the id the blobs contract gives the code framed as a
 `program` blob, never the file's own sha256). `parts` (`crates/sdk/parts`) is a
-dev-dependency of the crate, and its workspace's `[profile.release]` is this one's.
+dev-dependency of the crate, and its workspace's `[profile.release]` is this one's. `--fast` leaves
+out fat LTO and wasm-opt, as the `fast` profile does here, for a check of the packing whose code never
+ships.
 
 `make dev`'s view gate requires `wasm-tools` and Python 3; view releases also need [Binaryen wasm-opt 132](https://github.com/WebAssembly/binaryen/releases/tag/version_132).
 `make wasm-views` builds, optimizes, and checks the exact view ABI, printing

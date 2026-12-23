@@ -1,5 +1,6 @@
-//! The open page's ⋯ menu, where the header keeps Copy as markdown: it opens under its button once
-//! the button says where it is, holds the keys while open, and gives them back to the button.
+//! The open page's ⋯ menu, where the header keeps Copy as markdown and whether the others on a page
+//! see where this person is: it opens under its button once the button says where it is, holds the
+//! keys while open, and gives them back to the button.
 use view::Point;
 use view::methods::ClipboardWrite;
 use view::prelude::*;
@@ -11,6 +12,7 @@ pub(crate) const ANCHOR: &str = "pages-more-anchor";
 pub(crate) const OVERLAY: &str = "pages-more-overlay";
 pub(crate) const MENU: &str = "pages-more-menu";
 pub(crate) const COPY_ITEM: &str = "pages-more-menu/copy-markdown";
+pub(crate) const PLACE_ITEM: &str = "pages-more-menu/my-place";
 
 /// The ⋯ menu while open: where it hangs once its button said, and the item the keys are on.
 #[derive(Clone, Copy, Debug, Default)]
@@ -37,7 +39,7 @@ impl Pages {
         };
         if menu.at.is_none() {
             menu.at = Some(button.bottom_right());
-            window.focus(MENU);
+            self.focus_off(MENU, window);
             cx.notify();
         }
     }
@@ -51,9 +53,14 @@ impl Pages {
 
     pub(crate) fn close_page_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.page_menu.take().is_some() {
-            window.focus(BUTTON);
+            self.focus_off(BUTTON, window);
             cx.notify();
         }
+    }
+
+    pub(crate) fn pick_my_place(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_page_menu(window, cx);
+        self.turn_my_place(cx);
     }
 
     pub(crate) fn copy_markdown(&mut self, window: &mut Window, cx: &mut Context<Self>) {

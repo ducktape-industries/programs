@@ -10,7 +10,7 @@ use identity_contract::Account;
 use store::standings::Stage;
 use subscriptions_contract::Newest;
 use view::design::{self, Ladder};
-use view::faces::{Portraits, Wearer};
+use view::faces::Wearer;
 use view::labels::{Named, Stands, of_link};
 use view::motion::{Leg, Motion, Pose, Timing};
 use view::prelude::*;
@@ -51,7 +51,6 @@ pub(crate) struct Now {
     reader: Option<(String, Option<u64>)>,
     did: Reread<Vec<Did>>,
     came: design::Arrivals<u64>,
-    portraits: Option<Entity<Portraits>>,
 }
 
 impl Now {
@@ -69,9 +68,6 @@ impl Sidebar {
         }
         self.now.reader = reader;
         self.now.did = Reread::default();
-        if self.now.portraits.is_none() {
-            self.now.portraits = Some(cx.new(|_| Portraits::default()));
-        }
         self.read_now(cx);
     }
 
@@ -140,7 +136,7 @@ impl Sidebar {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let wearer = Wearer::of(&did.who, self.now.portraits.as_ref(), cx);
+        let wearer = Wearer::of(&did.who, self.portraits.as_ref(), cx);
         let face = design::face(wearer, FACE, theme);
         let place = match &did.place {
             Place::Named(name) => name.clone(),
