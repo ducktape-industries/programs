@@ -966,6 +966,41 @@ fn a_run_its_body_puts_ahead_goes_before_its_accounts_older_runs_and_leaves_its_
 }
 
 #[test]
+fn a_run_ahead_counts_its_accounts_runs_ahead_alone_and_an_ordinary_run_counts_them_all() {
+    let World {
+        chain,
+        agent: other,
+    } = world();
+    let asker = agent(&chain, OWNER_KEY, "asker");
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
+    at_once(&chain, OWNER_KEY, NODE, Some(4)).unwrap();
+    for _ in 1..=2 {
+        run(&chain, asker, &[]);
+    }
+    for _ in 3..=4 {
+        run(&chain, other, &[]);
+    }
+    let ahead = br#"{"command":["true"],"ahead":true}"#;
+    for _ in 5..=6 {
+        run_asking(&chain, asker, ahead, &[], None, None);
+    }
+    run(&chain, asker, &[]);
+    for _ in 8..=9 {
+        run(&chain, other, &[]);
+    }
+    for (block, (ended, next)) in (2..).zip([(3, 5), (1, 6), (2, 8), (4, 9), (5, 7)]) {
+        chain.at(block, 0);
+        assert_eq!(handed(&chain, next), None);
+        ends(&chain, ended);
+        assert_eq!(
+            handed(&chain, next),
+            Some(NODE),
+            "the place run {ended} left goes to run {next}"
+        );
+    }
+}
+
+#[test]
 fn runs_queued_before_compute_indexed_them_are_indexed_by_migrate_and_handed_by_fill() {
     let World { chain, agent } = world();
     run(&chain, agent, &[]);

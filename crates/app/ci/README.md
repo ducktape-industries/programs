@@ -162,7 +162,7 @@ check's number and what it is of (`repo`, `commit`, `workflow`, `job`, `attempt`
 | `keep` | the files folder its log goes in, as `log` |
 | `outputs` | where what it leaves in `OUT` goes: files under `keep`'s `out`, named in no report, or a blob each, of this kind, named in its report |
 | `cache` | the line of build state it starts from, and whether a pass writes it |
-| `ahead` | whether a merge line waits on it, so it goes before a check nothing waits on |
+| `ahead` | whether a merge line waits on it, or whoever asked for its run by a dispatch or a trigger, so it goes before a check nothing waits on; a rerun is its run's again |
 
 An offer, like each row ci answers, stands in an `Open`, so it can gain a field at its end and a runner
 built before still takes it. A runner passes such a field over, so what it must not pass over is a new

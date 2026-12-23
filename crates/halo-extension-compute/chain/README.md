@@ -10,7 +10,10 @@ when a node's run ends, its node gives it back or the node's offer, limit or ter
 compute hands that node queued runs it takes. Each place goes to the account that holds the fewest
 of that node's places, the one waiting longest when several hold as few, so one account's many runs
 hold up no other's; and of that account's runs, those whose body says `ahead` go first, then its
-oldest, since which of its own runs the rest wait on is the asker's to say. The node starts every
+oldest, since which of its own runs the rest wait on is the asker's to say. A run that says `ahead`
+counts only its account's other runs ahead there, so an account's ordinary runs do not hold up the
+one others wait for. An ordinary run counts them all: an account that mixes both holds at most twice
+its share, and gets no more ordinary places until it is back at it. The node starts every
 run it is handed at once, the machine's OS shares its cores among them, and the run's log and out are kept in files
 under the folder it names. A stopped node holds at most its slot's runs and is handed nothing
 more; `lost` hands its runs again once it holds compute's placement no more. A run ends once, on the
@@ -142,8 +145,9 @@ optional field, in a Set of compute that ships before any caller writes it.
   make room, gets them from there before the command. A run that writes its build line puts back
   what it fetched later than what is kept there. No command sees that line, and a run with no
   forge input has none.
-- `ahead` (`true`) puts the run before its account's other queued runs when a place comes to that
-  account; how many places each account holds is shared out the same with it or without it.
+- `ahead` (`true`) puts the run before its account's other queued runs, and when a place frees it
+  counts only the places its account's other runs ahead hold, where an ordinary run counts them all.
+  Say it of a run others wait for.
 - `keep.outputs` `files` (the default) commits each file of `out` under the run's keep folder's
   `out/`; `blobs`, or a `keep.kind`, puts each as a held blob of that kind (`output` unless
   named). The run's log is kept as `log` there.

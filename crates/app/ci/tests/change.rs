@@ -161,6 +161,9 @@ fn a_trigger_and_a_rerun_are_for_whoever_may_push() {
     assert_eq!(triggered.len(), 1);
     assert_eq!(triggered[0].commit, commit);
     assert_eq!(triggered[0].by, Some(Principal::Account(WRITER.1)));
+    let offers = world.offered(MAC.1);
+    let ahead: Vec<bool> = offers.iter().map(|offer| offer.ahead).collect();
+    assert_eq!(ahead, [true, false], "the rerun is its push's check again");
 }
 
 #[test]

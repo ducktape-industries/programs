@@ -191,7 +191,10 @@ pub(crate) fn offer_of(
             line: format!("{name} {}", cache.branch),
             writes: cache.writes,
         },
-        ahead: matches!(run.event, Event::Merge { .. }),
+        ahead: matches!(
+            run.event,
+            Event::Merge { .. } | Event::Dispatch { .. } | Event::Trigger
+        ),
     })
 }
 

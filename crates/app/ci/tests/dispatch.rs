@@ -67,6 +67,7 @@ fn a_dispatch_hands_its_payload_to_the_jobs_of_the_files_that_name_its_event() {
     let offers = world.offered(MAC.1);
     let payload = ("DISPATCH_PAYLOAD".to_owned(), "from the test".to_owned());
     assert_eq!(offers[0].env, [payload]);
+    assert!(offers[0].ahead, "whoever dispatched it waits on it");
 }
 
 #[test]

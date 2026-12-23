@@ -537,6 +537,8 @@ async fn hand_again(ctx: &Ctx, id: u64) -> Result<(), Error> {
     hand(ctx, id, &run_of(&queued.ask)?).await
 }
 
+type Holders = BTreeMap<(AccountNumber, bool), u64>;
+
 async fn fill(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
     if let Some(mut room) = Room::of(ctx, node)? {
         let mut holders = match room.free() {
@@ -550,20 +552,21 @@ async fn fill(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
             waiting_line(next.ahead).remove(ctx, &(next.kind, next.id));
             assign(ctx, next.id, node.to_vec()).await?;
             room.held += 1;
-            *holders.entry(next.account).or_default() += 1;
+            *holders.entry((next.account, next.ahead)).or_default() += 1;
         }
     }
     seat(ctx, node)
 }
 
-fn holders(ctx: &QueryCtx, node: &[u8]) -> Result<BTreeMap<AccountNumber, u64>, Error> {
+fn holders(ctx: &QueryCtx, node: &[u8]) -> Result<Holders, Error> {
     let mut holders = BTreeMap::new();
     let mut after = None;
     loop {
         let page = PageRequest { after, limit: None };
         let calls = halo_queue::pending_calls(ctx, node, &page)?;
         for call in &calls.items {
-            *holders.entry(run_of(&call.ask)?.account).or_default() += 1;
+            let run = run_of(&call.ask)?;
+            *holders.entry((run.account, runs_ahead(&run))).or_default() += 1;
         }
         after = calls.next;
         if after.is_none() {
@@ -579,11 +582,7 @@ struct Waits {
     id: u64,
 }
 
-fn next_taken(
-    ctx: &QueryCtx,
-    taker: &Taker,
-    holders: &BTreeMap<AccountNumber, u64>,
-) -> Result<Option<Waits>, Error> {
+fn next_taken(ctx: &QueryCtx, taker: &Taker, holders: &Holders) -> Result<Option<Waits>, Error> {
     let mut firsts = first_taken_of_each_kind(ctx, taker, true)?;
     firsts.extend(first_taken_of_each_kind(ctx, taker, false)?);
     let mut waiting_since: BTreeMap<AccountNumber, u64> = BTreeMap::new();
@@ -592,7 +591,14 @@ fn next_taken(
         *oldest = first.id.min(*oldest);
     }
     Ok(firsts.into_iter().min_by_key(|first| {
-        let holds = holders.get(&first.account).copied().unwrap_or_default();
+        let held = |ahead| {
+            let held = holders.get(&(first.account, ahead));
+            held.copied().unwrap_or_default()
+        };
+        let holds = match first.ahead {
+            true => held(true),
+            false => held(true) + held(false),
+        };
         (holds, waiting_since[&first.account], !first.ahead, first.id)
     }))
 }
