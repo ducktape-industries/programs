@@ -211,7 +211,8 @@ onto the current front, as the fork is a new conversation; `Query::ThreadCard { 
 }` answers `Card` as that conversation runs it, and `Query::ConversationModels { agent,
 page }` what each of an agent's conversations keeps with its model's window.
 `Op::ChangeModel { thread, expected, destination, compact }` requests a model change on
-that same conversation. Anyone may call it. `expected` must match its kept settings;
+that same conversation. Who may is as for `Close`; anyone else is refused and nothing is said in
+the conversation. `expected` must match its kept settings;
 `destination` names the provider/model and output/thinking/compaction settings, with
 no service pin; a provider model serves none of (anthropic, openai or google) is refused. An active model request finishes under its original identity first.
 An unfinished provider-hosted continuation must be resolved before requesting a switch.
@@ -647,7 +648,8 @@ no conversation of the agent is bound goes to the current thread. The agent, its
 or one that begins from the current thread's context with `ForkThread { agent }`, which copies the
 current thread's frames (its summary included) and leaves out a last turn whose tool
 calls are not all back; either becomes current. The agent, its manager or a member of the owners
-group closes, renews or binds a conversation, canonical or bound to a place, too. harness checks
+group closes, renews or binds a conversation, canonical or bound to a place, or changes its model
+(`ChangeModel`), too. harness checks
 this itself in each of these ops (`gate::stewarded`), so it holds where no program fills the access
 role. An agent handed to another manager takes its open conversations along while they are
 unclaimed; a claimed row and its policy (below) stay with the account that claimed it until that
@@ -666,7 +668,7 @@ missing. `Owners` reads the group for anyone. Its manager may also claim its
 conversations (`ClaimConversations { agent }`): the ownership role then records the row
 as theirs (kind `harness.agent-conversation`), and its policy decides each later
 `ForkThread`, and each `NewThread`, `OpenExternal`, `Close`, `CloseBound`, `CloseQuiet`, `Renew`,
-`Bind`, `BindFor`, `Record` and `Ask` but the agent's own and a
+`Bind`, `BindFor`, `ChangeModel`, `Record` and `Ask` but the agent's own and a
 system frame's, whether or not a program fills the access role. The last two write and ask as the
 agent, so whoever that policy lists speaks for it in the conversations it keeps outside harness.
 `Query::MayStart { agent, account }` answers whether all this admits `account` to `NewThread`, and,

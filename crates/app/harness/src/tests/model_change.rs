@@ -2,7 +2,7 @@
 use super::accounts::from_node;
 use super::*;
 
-fn settings(model: &str) -> ModelKept {
+pub(super) fn settings(model: &str) -> ModelKept {
     ModelKept {
         model: model.into(),
         provider: model_wire::anthropic::PROVIDER.into(),
@@ -13,20 +13,18 @@ fn settings(model: &str) -> ModelKept {
     }
 }
 
+fn asked(world: &World, key: &[u8], thread: u64, compact: bool) -> Result<Vec<u8>, Error> {
+    let change = Op::ChangeModel {
+        thread,
+        expected: settings(MODEL),
+        destination: settings("claude-next"),
+        compact,
+    };
+    world.chain.submit(signed(key), PROGRAM, &change)
+}
+
 fn change(world: &World, thread: u64, compact: bool) {
-    world
-        .chain
-        .submit(
-            signed(BO),
-            PROGRAM,
-            &Op::ChangeModel {
-                thread,
-                expected: settings(MODEL),
-                destination: settings("claude-next"),
-                compact,
-            },
-        )
-        .unwrap();
+    asked(world, ADA, thread, compact).unwrap();
 }
 
 fn status(chain: &MockChain, thread: u64) -> ModelChange {
@@ -69,6 +67,58 @@ fn destination_window(chain: &MockChain, window: u64) {
             json!({ "type": "model", "id": "claude-next", "max_input_tokens": window }),
         )),
     );
+}
+
+fn is_refused_to_a_stranger_and_taken_from_who_runs_the_agent(found: fn() -> World) {
+    let world = found();
+    let thread = world.opened("m1", "pending", Some(WINDOW));
+    let before = thread_row(&world.chain, thread);
+    let refused = asked(&world, BO, thread, false).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
+    assert_eq!(thread_row(&world.chain, thread), before, "no line is said");
+    assert_eq!(kept(&world.chain, thread), Some(settings(MODEL)));
+    let latest = Query::ModelChange { thread };
+    let latest = world.chain.query(PROGRAM, &latest).unwrap();
+    assert!(matches!(latest, Reply::ModelChange(None)));
+
+    let taken_from = |world: &World, key: &[u8], account: AccountNumber| {
+        let thread = world.opened("m1", "pending", Some(WINDOW));
+        asked(world, key, thread, false).unwrap();
+        let by = status(&world.chain, thread).requested_by;
+        assert_eq!(by, Principal::Account(account));
+    };
+    let world = found();
+    taken_from(&world, ADA, world.ada);
+    let world = found();
+    taken_from(&world, &key_of(world.agent), world.agent);
+    let mut world = found();
+    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    let owners = ownership::Op::CreateGroup {
+        name: "owners".into(),
+        manager: ownership::Party::Account(world.ada),
+        members: vec![world.bo],
+    };
+    let made = world
+        .chain
+        .submit(signed(ADA), ownership::PROGRAM, &owners)
+        .unwrap();
+    let group: ownership::GroupId = abi::decode(&made).unwrap();
+    let named = ownership::Op::NameOwners { group };
+    world
+        .chain
+        .submit(super::conversations::vote(), ownership::PROGRAM, &named)
+        .unwrap();
+    taken_from(&world, BO, world.bo);
+}
+
+#[test]
+fn the_agent_its_manager_and_the_networks_owners_change_a_model_and_a_stranger_does_not() {
+    is_refused_to_a_stranger_and_taken_from_who_runs_the_agent(world);
+}
+
+#[test]
+fn who_changes_a_model_is_the_same_where_no_program_fills_the_access_role() {
+    is_refused_to_a_stranger_and_taken_from_who_runs_the_agent(world_without_access);
 }
 
 #[test]
@@ -198,7 +248,7 @@ fn stale_request_refuses_without_altering_model_or_history() {
     let before = thread_row(chain, thread);
     let error = chain
         .submit(
-            signed(BO),
+            signed(ADA),
             PROGRAM,
             &Op::ChangeModel {
                 thread,
@@ -289,7 +339,7 @@ fn cross_provider_uses_portable_history_not_source_reasoning() {
     };
     chain
         .submit(
-            signed(BO),
+            signed(ADA),
             PROGRAM,
             &Op::ChangeModel {
                 thread,
@@ -320,7 +370,7 @@ fn cross_provider_uses_portable_history_not_source_reasoning() {
     ));
     chain
         .submit(
-            signed(BO),
+            signed(ADA),
             PROGRAM,
             &Op::ChangeModel {
                 thread,
@@ -461,7 +511,7 @@ fn native_pause_is_not_silently_abandoned() {
     assert!(before.paused());
     let error = chain
         .submit(
-            signed(BO),
+            signed(ADA),
             PROGRAM,
             &Op::ChangeModel {
                 thread,
@@ -484,7 +534,7 @@ fn a_destination_of_a_provider_model_serves_none_of_is_refused_at_request() {
     super::kept::done(chain);
     let refused = chain
         .submit(
-            signed(BO),
+            signed(ADA),
             PROGRAM,
             &Op::ChangeModel {
                 thread,
@@ -644,7 +694,7 @@ fn a_compaction_on_the_source_provider_is_never_sent_as_the_destinations_account
         destination,
         compact: true,
     };
-    chain.submit(signed(BO), PROGRAM, &change).unwrap();
+    chain.submit(signed(ADA), PROGRAM, &change).unwrap();
     chain.at(4, 0);
     let codex = model_wire::codex::PROVIDER;
     model_read_on(chain, codex, "gpt-test", codex);

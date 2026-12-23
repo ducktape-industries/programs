@@ -133,7 +133,7 @@ pub mod op {
         Wait { thread: u64, event: WaitFor } = 18,
         #[tool_op(description = "Cancel an open wait. The agent that made it.", example = examples::unwait)]
         Unwait { wait: u64 },
-        #[tool_op(description = "Claim who besides an agent itself may act on its conversations: the ownership role records the row as yours, and from then on its policy decides who else starts one (NewThread, OpenExternal, and ForkThread, the agent's own too), closes, renews or binds one (Close, CloseBound, CloseQuiet, Renew, Bind, BindFor), and speaks as the agent in one kept outside harness (Record, Ask). Whoever that policy lists may do all of these. An agent given another manager leaves the row yours until you Transfer it. The agent's manager only.", example = examples::claim)]
+        #[tool_op(description = "Claim who besides an agent itself may act on its conversations: the ownership role records the row as yours, and from then on its policy decides who else starts one (NewThread, OpenExternal, and ForkThread, the agent's own too), closes, renews or binds one (Close, CloseBound, CloseQuiet, Renew, Bind, BindFor), changes the model of one (ChangeModel), and speaks as the agent in one kept outside harness (Record, Ask). Whoever that policy lists may do all of these. An agent given another manager leaves the row yours until you Transfer it. The agent's manager only.", example = examples::claim)]
         ClaimConversations { agent: AccountNumber } = 24,
         #[tool_op(description = "One-time backfill of owners for harness's rows from before ownership was recorded, a page at a time; returns the key to resume after, or null when done.", returns = Option<Vec<u8>>, example = examples::adopt)]
         AdoptOwners {
@@ -154,7 +154,7 @@ pub mod op {
         #[tool_op(description = "Explicitly pick up a conversation whose model ask failed (retrying, exhausted or given up) with a fresh initial attempt and three automatic retries, preserving its context: the input a step gave up on is asked again, and a failed idle compaction compacts again. A conversation still waiting on its model call has that call withdrawn, and its turn asks again. Anyone may, as with Resume; closed conversations, inactive agents and conversations neither failed nor waiting on the model cannot be retried. Background Resume does not replenish exhaustion.", example = examples::retry)]
         Retry { thread: u64 },
         #[tool_op(
-            description = "Request an in-place model change. Anyone may. The expected kept settings prevent stale replacement, and a destination provider harness has no route for is refused; the destination is applied only after its answered turn, and a change that fails leaves the conversation asking on its kept settings. Existing tools, history and waits remain in this conversation."
+            description = "Request an in-place model change. Who may is as for Close. The expected kept settings prevent stale replacement, and a destination provider harness has no route for is refused; the destination is applied only after its answered turn, and a change that fails leaves the conversation asking on its kept settings. Existing tools, history and waits remain in this conversation."
         )]
         ChangeModel {
             thread: u64,

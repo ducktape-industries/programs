@@ -1,5 +1,6 @@
 //! A conversation changes its model only when the destination has answered on its existing history.
 use crate::agents::{Agent, thread};
+use crate::gate::Act;
 use crate::state::{MODEL_KEPT, THREADS};
 use crate::{
     Body, Configured, Context, HarnessNotice, ModelChange, ModelChangeState, ModelKept, Op,
@@ -31,6 +32,9 @@ pub(crate) fn request(
     compact: bool,
 ) -> Result<(), Error> {
     let mut row = thread(ctx, id)?;
+    if !crate::gate::sent_by_agent(ctx, row.agent) {
+        crate::gate::stewarded(ctx, row.agent, Some(row.manager), Act::Run)?;
+    }
     if row.closed {
         return Err(wrong_state("a closed conversation cannot change model"));
     }

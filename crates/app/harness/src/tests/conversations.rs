@@ -316,7 +316,7 @@ fn only_its_manager_closes_renews_or_binds_an_agents_conversation_until_its_list
     assert!(thread_row(chain, a).closed);
 }
 
-fn vote() -> Origin {
+pub(super) fn vote() -> Origin {
     Origin::Program(::program::MockHost::role(abi::role::VALIDATORS))
 }
 
@@ -1154,7 +1154,7 @@ fn where_a_program_fills_the_access_role_its_list_says_who_may_start_one() {
     assert!(may_start(&world, world.bo));
 }
 
-fn on_its_conversations(agent: AccountNumber, thread: u64) -> [Op; 5] {
+fn on_its_conversations(agent: AccountNumber, thread: u64) -> [Op; 6] {
     let place = in_room("j-b");
     [
         Op::Bind { thread, place },
@@ -1162,6 +1162,12 @@ fn on_its_conversations(agent: AccountNumber, thread: u64) -> [Op; 5] {
         Op::Close { thread },
         Op::NewThread { agent },
         Op::ForkThread { agent },
+        Op::ChangeModel {
+            thread,
+            expected: super::model_change::settings(MODEL),
+            destination: super::model_change::settings("claude-next"),
+            compact: false,
+        },
     ]
 }
 
