@@ -103,6 +103,46 @@ fn a_refused_sub_page_leaves_neither_and_both_go_again_with_the_next_edit() {
 }
 
 #[test]
+fn a_network_that_runs_no_bulk_yet_makes_the_sub_page_then_links_it() {
+    let (mut cx, pages, chain) = at_plans();
+    chain.takes_edits_of(&cx.host(), 15);
+    cx.host().runs_no_bulk();
+    picks_sub_page(&mut cx);
+    assert_eq!((chain.made(), chain.linked()), (true, true));
+    assert_eq!(shown(&mut cx, &pages), (None, Some(SUB)));
+}
+
+fn refused(code: &str, why: &str) -> Submitted {
+    Submitted::Refused {
+        frame: FRAME,
+        until: UNTIL,
+        refusal: view::host::Error::new(code, why),
+    }
+}
+
+#[test]
+fn a_sub_page_made_there_before_its_link_was_refused_is_linked_by_the_next_edit() {
+    let (mut cx, pages, chain) = at_plans();
+    cx.host().runs_no_bulk();
+    let made = chain.clone();
+    cx.host().handle::<Send>(move |op| match op {
+        Op::Edit { .. } => Ok(refused("unauthorized", REASON)),
+        op => Ok(made.carry(15, op)),
+    });
+    picks_sub_page(&mut cx);
+    assert_eq!((chain.made(), chain.linked()), (true, false));
+    assert!(cx.has_text(REASON), "{:?}", cx.texts());
+    let held = chain.clone();
+    cx.host().handle::<Send>(move |op| match op {
+        Op::CreatePage { .. } => Ok(refused(abi::reason::ALREADY_EXISTS, "page 7 is taken")),
+        op => Ok(held.carry(15, op)),
+    });
+    types(&mut cx, "Plans");
+    assert_eq!((chain.made(), chain.linked()), (true, true));
+    assert_eq!(shown(&mut cx, &pages).1, Some(SUB));
+}
+
+#[test]
 fn a_reader_who_left_before_the_answer_stays_where_they_went_and_the_page_is_linked() {
     let (mut cx, pages, chain) = at_plans();
     chain.takes_edits_of(&cx.host(), 15);

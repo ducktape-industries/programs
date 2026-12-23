@@ -107,6 +107,7 @@ mod text;
 pub use text::TextField;
 pub mod acts;
 pub mod borsh_bytes;
+pub mod bulk;
 pub mod create;
 pub mod described;
 pub mod design;

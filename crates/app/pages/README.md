@@ -362,7 +362,9 @@ with it.
 
 A sub-page picked in a page is linked there at once and made by the edit that first saves the link:
 the `CreatePage` and the `Edit` go as one `op.bulk` (`crates/app/pages-view/src/sub_page.rs`). Both are kept or neither,
-a refusal is the edit's, and a link taken out before it was saved makes no page.
+a refusal is the edit's, and a link taken out before it was saved makes no page. A network that runs no bulk yet
+(`view::bulk`) takes the two in turn. Where the `Edit` is refused there after the page was made, the page stands under
+its parent, and the next edit links that page: its number is the view's own, so `already_exists` is the page made before.
 
 ## What a tick does
 

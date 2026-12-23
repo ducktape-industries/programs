@@ -114,19 +114,24 @@ comes from its start to its end.
 
 - Approve of one op or vote is two `LinkOp`s, the op and `Ran { n }`. They go as one bulk, so the
   op never applies with the request left open. The kernel refuses a bulk holding an op that waits
-  on another program's answer, such as an egress request, with the code `unsupported`; only then do
-  the two go in turn, the second once the first applied, which is what `LinkActions` means by its
-  order. An op that ran while its `Ran` did not land is told as that, cannot be declined, and offers
+  on another program's answer, such as an egress request, with the code `unsupported`, and a network
+  at a protocol before `abi::version::Version::Bulk` refuses every bulk (`view::bulk`). In those two
+  cases alone the two go in turn, the second once the first applied, which is what `LinkActions`
+  means by its order. An op refused on its way in turn goes in turn at the next press too: one the
+  app asks about itself takes a press of its own, which a bulk sent first would spend. An op that
+  ran while its `Ran` did not land is told as that, cannot be declined, and offers
   Record it, which sends `Ran` alone. The view knows this while it is open; opened anew, it sees an
   open request like any other.
 - Approve of several ops is one `LinkOp`, the kernel's bulk of them all and `Ran { n }`. It is never
-  sent apart: all of them land or none does.
+  sent apart: all of them land or none does. A network that runs no bulk yet can take none of them,
+  and the card says so.
 - Decline and Withdraw are one approvals op each. On a choice a program asked, Approve and Decline
   each send that program's own op alone, and the program settles the request in the frame it
   applies.
 
 A refused send leaves the request as it was, and the card says why, naming the op at fault when
-there were several. Decisions are made by a refusal's code, never by its sentence.
+there were several. Decisions are made by a refusal's code, and by the program an `unknown_program`
+names, never by a sentence.
 
 ## Tests
 

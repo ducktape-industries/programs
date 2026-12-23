@@ -1,6 +1,6 @@
 //! A page made inside another: its link stands in the page at once, and the edit that first saves
-//! the link makes the page in the same write, under the page the link stands in, so neither is
-//! ever kept without the other. The page opens once the program's copy holds its link.
+//! the link makes the page first, under the page the link stands in: one write where the network
+//! runs a bulk, else two in turn. The page opens once the program's copy holds its link.
 use std::collections::BTreeSet;
 
 use pages_contract::PageId;

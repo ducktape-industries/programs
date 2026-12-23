@@ -31,4 +31,5 @@ sent, names a commit the reader never saw, and the write would go over it.
 
 A new file or folder with a list of its own is one `op.bulk`: the commit, then the list on the
 access role where a program fills it, the guard and its policy (`policies::with_its_list`). They
-land together or not at all.
+land together or not at all. A network that runs no bulk yet (`view::bulk`) makes neither, and the
+form says so.

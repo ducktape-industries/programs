@@ -58,7 +58,8 @@ given before approvals kept that list, and the vote requests open before it list
 `Ran` is the signer's own record that their op applied: approvals does not see the op, so the
 asker checks the signer's frame before relying on it. The request's view sends the op and its
 `Ran` as one, so there either both land or neither does. Sent apart, as the command line sends
-them, the op may run and its record never land: the request then stays open though the op ran.
+them, and the view where the network takes no bulk of the two, the op may run and its record never
+land: the request then stays open though the op ran.
 
 ## Who may call each op
 

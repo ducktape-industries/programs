@@ -4,7 +4,8 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use view::methods::{BlobBody, BulkStep, Bulked, NewBlob, OpBulk, PutBlobs, bulk_fill, encode};
+use view::bulk;
+use view::methods::{BlobBody, BulkStep, Bulked, NewBlob, PutBlobs, bulk_fill, encode};
 use view::prelude::*;
 
 use access_contract::Writers;
@@ -566,7 +567,7 @@ impl Agents {
             if steps.is_empty() {
                 return Ok(Ok(None));
             }
-            host.ask::<OpBulk>(steps)
+            bulk::send(&host, steps)
                 .await
                 .map(|bulked| Ok(Some(bulked)))
         };

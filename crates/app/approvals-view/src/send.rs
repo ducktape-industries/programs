@@ -1,9 +1,10 @@
 //! Sends what one verb of one request means: its op and approvals' record of it as one op kept all
 //! or none, so a request is never left waiting for an op that already ran. Where the two must go
 //! apart, an op that ran without its record is told as that, and only the record is sent again.
-use abi::bulk;
+use abi::bulk::Bulk;
 use approvals_contract::{LinkAction, LinkOp};
-use view::methods::{BulkStep, Bulked, Call, NamedSubmit, OpBulk, Submitted, refusal};
+use view::bulk;
+use view::methods::{BulkStep, Bulked, Call, NamedSubmit, Submitted, refusal};
 use view::prelude::*;
 
 use crate::words;
@@ -36,6 +37,7 @@ pub(crate) struct Stop {
     pub(crate) stands: Stands,
     pub(crate) step: Option<usize>,
     pub(crate) why: String,
+    pub(crate) in_turn: bool,
 }
 
 pub(crate) type Sent = Result<(), Stop>;
@@ -46,6 +48,7 @@ impl Stop {
             stands,
             step: None,
             why: why.into(),
+            in_turn: false,
         }
     }
 
@@ -60,6 +63,10 @@ impl Stop {
         Stop::at(Stands::Unknown, words::IN_DOUBT)
     }
 
+    fn has_run(&self) -> bool {
+        self.stands == Stands::Unrecorded
+    }
+
     fn unrecorded(self) -> Stop {
         Stop::at(Stands::Unrecorded, words::ran_unrecorded(&self.why))
     }
@@ -70,9 +77,9 @@ pub(crate) async fn answer(
     reader: u64,
     n: u64,
     verb: Verb,
-    held: Option<Stands>,
+    held: Option<&Stop>,
 ) -> Sent {
-    let ran = held == Some(Stands::Unrecorded);
+    let ran = held.is_some_and(Stop::has_run);
     let stays = |stop: Stop| match ran {
         true => stop.unrecorded(),
         false => stop,
@@ -89,33 +96,35 @@ pub(crate) async fn answer(
     act(host, action.ok_or_else(gone)?, held).await
 }
 
-pub(crate) async fn act(host: &Host, action: &LinkAction, held: Option<Stands>) -> Sent {
-    if held == Some(Stands::Unrecorded) {
+pub(crate) async fn act(host: &Host, action: &LinkAction, held: Option<&Stop>) -> Sent {
+    if held.is_some_and(Stop::has_run) {
         return record(host, action.sends.get(1..).unwrap_or_default()).await;
     }
     match action.sends.as_slice() {
-        [one] if one.program == bulk::PROGRAM => match abi::decode::<bulk::Bulk>(&one.op) {
+        [one] if one.program == abi::bulk::PROGRAM => match abi::decode::<Bulk>(&one.op) {
             Ok(held) => {
                 let steps = held.steps.into_iter().map(|step| BulkStep {
                     target: step.target,
                     body: step.payload,
                     fills: Vec::new(),
                 });
-                told(host.ask::<OpBulk>(steps.collect()).await)
+                told(bulk::send(host, steps.collect()).await)
             }
             Err(unread) => Err(Stop::at(Stands::Refused, unread.to_string())),
         },
         [_] => in_turn(host, &action.sends).await,
+        several if held.is_some_and(|held| held.in_turn) => in_turn(host, several).await,
         several => {
             let steps = several.iter().map(|send| BulkStep {
                 target: send.program.clone(),
                 body: send.op.clone(),
                 fills: Vec::new(),
             });
-            match host.ask::<OpBulk>(steps.collect()).await {
+            match bulk::send(host, steps.collect()).await {
                 Ok(Bulked::Refused { refusal, .. }) if waits_on_another(&refusal) => {
                     in_turn(host, several).await
                 }
+                Err(refusal) if bulk::is_not_run_here(&refusal) => in_turn(host, several).await,
                 answered => told(answered),
             }
         }
@@ -149,7 +158,11 @@ async fn in_turn(host: &Host, sends: &[LinkOp]) -> Sent {
     let Some((op, records)) = sends.split_first() else {
         return Ok(());
     };
-    alone(host, op).await?;
+    let stays_in_turn = |stop| Stop {
+        in_turn: true,
+        ..stop
+    };
+    alone(host, op).await.map_err(stays_in_turn)?;
     record(host, records).await
 }
 

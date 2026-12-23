@@ -1976,6 +1976,36 @@ fn a_refused_step_keeps_nothing_and_the_next_press_sends_the_whole_create_again(
 }
 
 #[test]
+fn a_create_on_a_network_that_runs_no_bulk_yet_says_so_and_makes_no_account() {
+    let (mut cx, _) = seated(Net::default(), EDDY);
+    identity_takes(&cx);
+    files_take(&cx);
+    let why = cx.host().runs_no_bulk();
+    cx.simulate_click("agents-create");
+    cx.run_until_parked();
+    cx.simulate_input("create-name", "Rover");
+    fill(&mut cx);
+    cx.simulate_click("create-next");
+    cx.run_until_parked();
+    let texts = cx.texts();
+    assert!(texts.iter().any(|text| text.contains(&why)), "{texts:?}");
+    assert!(cx.host().requests::<Submit<Identity>>().is_empty());
+}
+
+#[test]
+fn a_prompt_alone_is_saved_on_a_network_that_runs_no_bulk_yet() {
+    let (mut cx, _) = seated(Net::default(), EDDY);
+    files_take(&cx);
+    cx.host().runs_no_bulk();
+    editing_scout(&mut cx);
+    cx.simulate_input("create-system", "You are Scout, on call.");
+    cx.simulate_click("create-next");
+    cx.run_until_parked();
+    assert_eq!(commits(&cx).len(), 1);
+    assert!(cx.find("create-next").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_create_with_no_answer_says_the_account_may_exist() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     cx.host().handle::<Submit<Identity>>(|_| {

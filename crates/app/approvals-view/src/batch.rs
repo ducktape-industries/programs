@@ -151,7 +151,7 @@ impl Requests {
                 let Ok(Some((n, verb, held))) = turn else {
                     return;
                 };
-                let sent = send::answer(&host, reader, n, verb, held).await;
+                let sent = send::answer(&host, reader, n, verb, held.as_ref()).await;
                 if this
                     .update(cx, |view, cx| view.stood(at, sent, cx))
                     .is_err()
@@ -164,12 +164,12 @@ impl Requests {
         cx.notify();
     }
 
-    fn turn(&mut self, at: usize, cx: &mut Context<Self>) -> Option<(u64, Verb, Option<Stands>)> {
+    fn turn(&mut self, at: usize, cx: &mut Context<Self>) -> Option<(u64, Verb, Option<Stop>)> {
         let each = self.each_of_batch(at)?;
         each.stood = Stood::Sending;
         let (n, verb) = (each.asked.n, each.verb);
-        let last = each.stop.as_ref().map(|stop| stop.stands);
-        let held = self.stopped.remove(&n).map(|stop| stop.stands);
+        let last = each.stop.clone();
+        let held = self.stopped.remove(&n);
         cx.notify();
         Some((n, verb, last.or(held)))
     }

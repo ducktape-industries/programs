@@ -70,8 +70,8 @@ and harness-view's "Who can edit" rows; members-view's policy pages). It links
   relink it to one of its owner's live policies whose writers are exactly `write`
   (`link::same`): the `Relink` alone, or `Create` under the item's label and a
   `Relink` whose policy is filled from that `Create`, which runs as step `first`
-  of the caller's bulk. It sends nothing: the caller sends its whole act as one
-  `op.bulk`, so the act lands whole or not at all. `link::access_step` is
+  of the caller's bulk. It sends nothing: the caller sends its whole act through
+  `view::bulk::send`, so the act lands whole or not at all. `link::access_step` is
   access's own list as a step, while programs' `Roles` still binds the access
   role, and none once it's unbound. `link::step` makes any program's op a step.
   `link::list`/`link::writers` convert between access's lists and ownership's

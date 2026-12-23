@@ -486,19 +486,46 @@ fn an_op_that_waits_on_another_program_goes_first_and_its_record_once_it_applied
     book.refuse(3, 0, error::code::UNSUPPORTED, waits);
     let mut cx = opened(&book, 3);
     press(&mut cx, "approval-verb-0");
-    let op = archive("builds", true);
-    let ran = here(approvals::Op::Ran { n: 3 });
-    let in_turn = [
-        Call {
-            target: op.program,
-            body: op.payload,
-        },
-        Call {
-            target: ran.program,
-            body: ran.op,
-        },
-    ];
+    let in_turn = the_op_then_its_record(archive("builds", true), 3);
     assert_eq!(cx.host().requests::<NamedSubmit>(), in_turn);
+    assert!(shows(&cx, "approval-badge"), "{:?}", cx.texts());
+}
+
+fn the_op_then_its_record(op: ProgramOp, n: u64) -> [Call; 2] {
+    [step(op), ran(n)].map(|step| Call {
+        target: step.target,
+        body: step.body,
+    })
+}
+
+#[test]
+fn a_network_that_runs_no_bulk_yet_takes_the_op_then_its_record() {
+    let mut cx = opened(&builds(), 3);
+    cx.host().runs_no_bulk();
+    press(&mut cx, "approval-verb-0");
+    let in_turn = the_op_then_its_record(archive("builds", true), 3);
+    assert_eq!(cx.host().requests::<NamedSubmit>(), in_turn);
+    assert!(shows(&cx, "approval-badge"), "{:?}", cx.texts());
+}
+
+#[test]
+fn an_op_the_app_asks_about_itself_there_goes_at_the_next_press_with_no_bulk_before_it() {
+    let book = builds();
+    let mut cx = opened(&book, 3);
+    cx.host().runs_no_bulk();
+    cx.host()
+        .refuse::<NamedSubmit>(refusal::NEEDS_GESTURE, "needs a press or key");
+    press(&mut cx, "approval-verb-0");
+    assert!(cx.has_text(words::NEEDS_PRESS), "{:?}", cx.texts());
+    let sent = book.clone();
+    cx.host().handle::<NamedSubmit>(move |call| {
+        if call.target == approvals::PROGRAM {
+            sent.record(&call.body);
+        }
+        Ok(view::testing::applied(Vec::new()))
+    });
+    press(&mut cx, "approval-verb-0");
+    assert_eq!(cx.host().requests::<OpBulk>().len(), 1);
     assert!(shows(&cx, "approval-badge"), "{:?}", cx.texts());
 }
 
@@ -656,6 +683,18 @@ fn several_ops_are_all_written_out_and_go_as_the_one_op_approvals_offers() {
     let steps: Vec<BulkStep> = ops.into_iter().map(step).chain([ran(3)]).collect();
     assert_eq!(cx.host().requests::<OpBulk>(), [steps]);
     assert!(shows(&cx, "approval-badge"), "{:?}", cx.texts());
+}
+
+#[test]
+fn several_ops_a_network_runs_no_bulk_for_are_refused_in_words_and_none_is_sent_apart() {
+    let (book, _) = several();
+    let mut cx = opened(&book, 3);
+    let why = cx.host().runs_no_bulk();
+    press(&mut cx, "approval-verb-0");
+    let texts = cx.texts();
+    let said = |text: &String| text.starts_with(&why);
+    assert!(texts.iter().any(said), "{texts:?}");
+    assert!(cx.host().requests::<NamedSubmit>().is_empty());
 }
 
 #[test]

@@ -56,7 +56,8 @@ its name and choices, starts from what stands.
 While harness runs no agent, the list, and on a phone the Work page too, offers "Set up the team":
 chief, tech and reviewer with the founding's own files and rooms, sent as one bulk
 (`crates/sdk/starting-team`), then the notice that calls chief to greet. It is offered where a model
-account is ready; else the page leads to Models. If agents appeared meanwhile, the press goes back to
+account is ready; else the page leads to Models. A network that runs no bulk yet (`view::bulk`)
+makes no part of the team, and the page says so. If agents appeared meanwhile, the press goes back to
 the list. "Create an agent…" stays beside it.
 
 ## What it follows

@@ -4,8 +4,9 @@
 //! started in place of a lost one takes that one's writers in the frame that seals it.
 use ownership_contract::{Party, Writers};
 use policy_view::{Editing, Item, item, link};
+use view::bulk;
 use view::design::Ladder;
-use view::methods::{Bulked, OpBulk, Submitted};
+use view::methods::{Bulked, Submitted};
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -65,7 +66,7 @@ pub(crate) async fn seal_beside(
     steps.extend(link::access_step(host, files_contract::PROGRAM, to, &write).await?);
     let first = steps.len() as u32;
     steps.extend(link::link(host, guard_item(to), me, write, first).await?);
-    let until = match host.ask::<OpBulk>(steps).await.map(Bulked::submitted)? {
+    let until = match bulk::send(host, steps).await.map(Bulked::submitted)? {
         Submitted::Applied { until, .. } | Submitted::InDoubt { until, .. } => until,
         Submitted::Refused { refusal, .. } => return Err(refusal),
     };
@@ -94,7 +95,7 @@ pub(crate) async fn with_its_list(
     let owner = Party::Account(account);
     let first = steps.len() as u32;
     steps.extend(link::link(&host, guard_item(&path), owner, write, first).await?);
-    host.ask::<OpBulk>(steps).await.map(Bulked::submitted)
+    bulk::send(&host, steps).await.map(Bulked::submitted)
 }
 
 impl Files {

@@ -187,6 +187,12 @@ impl FakeHost {
             .insert(key::<C>(), answer::<C>(move |_| Some(Err(refusal.clone()))));
     }
 
+    pub fn runs_no_bulk(&self) -> String {
+        let refused = Error::new(::error::code::UNKNOWN_PROGRAM, abi::bulk::PROGRAM);
+        self.refuse::<methods::OpBulk>(&refused.code, &refused.message);
+        crate::design::sentence(&refused)
+    }
+
     pub fn runs(&self, programs: &[&str]) {
         let runs: Vec<String> = programs.iter().map(|&program| program.to_owned()).collect();
         self.handle::<methods::Query<programs_contract::Contract>>(move |asked| {

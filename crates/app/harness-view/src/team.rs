@@ -7,7 +7,8 @@ use harness_contract::Thinking;
 use model_wire::naming;
 use serde::{Deserialize, Serialize};
 use starting_team::{Model, Node, Reader, Setting};
-use view::methods::{BlobBody, BulkFill, BulkStep, Bulked, NewBlob, OpBulk, PutBlobs};
+use view::bulk;
+use view::methods::{BlobBody, BulkFill, BulkStep, Bulked, NewBlob, PutBlobs};
 use view::prelude::*;
 
 use crate::ui::model_pick::{Picked, newest};
@@ -179,7 +180,7 @@ impl Agents {
                 Ok(steps) => steps,
                 Err(problem) => return Ok(Err(problem)),
             };
-            host.ask::<OpBulk>(steps).await.map(Ok)
+            bulk::send(&host, steps).await.map(Ok)
         };
         self.team.sending = Some(cx.land(work, move |view, answer, cx| {
             view.team.sending = None;

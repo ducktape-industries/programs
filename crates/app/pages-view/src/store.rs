@@ -3,7 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pages_contract::{BlockEdit, PageId, Place, Titled};
-use view::methods::{BulkStep, Bulked, OpBulk, Submit, Submitted, encode};
+use view::bulk;
+use view::methods::{BulkStep, Bulked, Submit, Submitted, encode};
 use view::pictures::picture_in_chunks;
 use view::prelude::*;
 
@@ -138,8 +139,29 @@ pub(crate) async fn edit(
         body: encode(op),
         fills: Vec::new(),
     });
-    let steps = steps.collect();
-    host.ask::<OpBulk>(steps).await.map(Bulked::submitted)
+    match bulk::send(&host, steps.collect()).await {
+        Err(refusal) if bulk::is_not_run_here(&refusal) => in_turn(&host, makes, edit).await,
+        answered => answered.map(Bulked::submitted),
+    }
+}
+
+async fn in_turn(
+    host: &Host,
+    makes: Vec<pages_contract::Op>,
+    edit: pages_contract::Op,
+) -> Result<Submitted, Error> {
+    for make in makes {
+        match host.ask::<Submit<pages_contract::Contract>>(make).await? {
+            Submitted::Applied { .. } => {}
+            Submitted::Refused { refusal, .. } if is_made_already(&refusal) => {}
+            stopped => return Ok(stopped),
+        }
+    }
+    host.ask::<Submit<pages_contract::Contract>>(edit).await
+}
+
+fn is_made_already(refusal: &Error) -> bool {
+    refusal.code == abi::reason::ALREADY_EXISTS
 }
 
 pub(crate) async fn random(host: Host) -> Result<u64, Error> {

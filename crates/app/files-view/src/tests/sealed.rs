@@ -357,6 +357,22 @@ fn governs(net: &Network, path: &str) -> ownership::Policy {
 }
 
 #[test]
+fn a_network_that_runs_no_bulk_yet_starts_no_folder_beside_a_lost_one_and_says_so() {
+    let net = seeded();
+    sealed_finance(&net);
+    let mut laptop = rigged(&net);
+    let why = laptop.host().runs_no_bulk();
+    press(&mut laptop, "files/place/shared");
+    press(&mut laptop, "files/entry/finance");
+    press(&mut laptop, "files/sealed/act");
+    assert!(laptop.has_text(words::SEALED_LOST), "{:?}", laptop.texts());
+    press(&mut laptop, "files/sealed/act");
+    let texts = laptop.texts();
+    assert!(texts.iter().any(|text| text.contains(&why)), "{texts:?}");
+    assert!(!texts.iter().any(|text| text.contains("finance-2")));
+}
+
+#[test]
 fn a_group_folder_no_device_can_open_is_kept_at_a_press_beside_a_new_one() {
     let net = seeded();
     let mut lost = sealed_finance(&net);

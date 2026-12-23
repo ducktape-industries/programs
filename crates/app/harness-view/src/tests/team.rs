@@ -77,6 +77,21 @@ fn an_empty_network_sets_up_the_team_as_one_bulk_and_tells_chief() {
 }
 
 #[test]
+fn a_network_that_runs_no_bulk_yet_says_so_and_makes_no_part_of_the_team() {
+    let (mut cx, _) = seated(without_agents(), EDDY);
+    takes(&cx);
+    let why = cx.host().runs_no_bulk();
+    for press in ["agents-empty-team", "team-set-up"] {
+        cx.simulate_click(press);
+        cx.run_until_parked();
+    }
+    let texts = cx.texts();
+    assert!(texts.iter().any(|text| text.contains(&why)), "{texts:?}");
+    assert!(cx.host().requests::<Submit<Identity>>().is_empty());
+    assert!(cx.has_text("Try again"), "{texts:?}");
+}
+
+#[test]
 fn a_phone_sets_up_the_team_from_the_same_buttons() {
     let (mut cx, _) = seated(without_agents(), EDDY);
     takes(&cx);

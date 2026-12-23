@@ -480,6 +480,15 @@ accounts and nothing else. A program's `Query` derives `program::Ask`, which
 writes those types into its `ask` module; a reply to another question is
 refused as `unexpected_reply`, so a view has no arm for the others.
 
+An act that takes several ops goes out by `bulk::send(&host, steps)`: one `op.bulk`, or
+the op as itself where the act is a single one. A network at a protocol before
+`abi::version::Version::Bulk` takes the single one and refuses several before any runs.
+`bulk::is_not_run_here(&refusal)` tells that refusal from every other, and
+`design::sentence` says it in words, so the person reads why nothing was done. A view sends
+the ops in turn instead only where each state a refusal could leave between them is one it
+already carries on from: approvals-view's op and its record, pages-view's sub-page and its
+link. An act that must land whole is never sent apart.
+
 A node program is addressed by its contract crate's `Contract`, the type that
 implements `program::Interface`, so a view links no program's code:
 `Query<P>`, `Submit<P>` and `Changes<P>` are its three methods, and
@@ -1349,7 +1358,8 @@ An ask waits for its answer, so a test says what comes back:
 `handle::<Method>`, `refuse`, or `never` for one that stays out; an ask
 nothing answers fails the test, naming it. `runs(&[program])` answers which
 programs the network runs, for a view that asks through `Running`, and tells
-its followers when it is called again. `answer_held::<Method>()` answers
+its followers when it is called again. `runs_no_bulk()` makes it a network at a
+protocol before `Version::Bulk`, and answers the words a view says of that. `answer_held::<Method>()` answers
 the asks `never` held, with the handler given since: a host slow to answer. A subscription nothing feeds
 stays open; `stream::<Method>()` is its feed, and a feed nobody hears
 fails the test; `end_refused(code, message)` ends every open subscription

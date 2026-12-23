@@ -2,6 +2,7 @@
 //! that did not land. One table, so no view words them its own way (the
 //! Expo app's `src/write/words.ts:72-85`).
 
+use crate::bulk;
 use crate::host::Error;
 use crate::methods::{Submitted, refusal};
 
@@ -15,6 +16,10 @@ pub fn sentence(error: &Error) -> String {
         ::error::code::UNKNOWN_PROGRAM if program::is_id(&error.message) => {
             format!("This network runs no program called {}.", error.message)
         }
+        _ if bulk::is_not_run_here(error) => format!(
+            "This network can’t take these changes as one yet. It can from protocol {}, once its validators vote it in.",
+            bulk::BEGAN_AT_PROTOCOL
+        ),
         _ => error.message.clone(),
     }
 }
@@ -71,6 +76,10 @@ mod tests {
         assert_eq!(
             sentence(&error("unknown_program", "activity")),
             "This network runs no program called activity."
+        );
+        assert_eq!(
+            sentence(&error("unknown_program", "$bulk")),
+            "This network can’t take these changes as one yet. It can from protocol 3, once its validators vote it in."
         );
         let stopped = "activity is on the roster at code 0a but does not run: trap: no fuel";
         assert_eq!(sentence(&error("unknown_program", stopped)), stopped);

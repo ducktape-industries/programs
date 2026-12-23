@@ -484,7 +484,7 @@ impl Forge {
                 }
                 None => {}
             }
-            let sent = host.ask::<view::methods::OpBulk>(steps).await;
+            let sent = view::bulk::send(&host, steps).await;
             sent.map(view::methods::Bulked::submitted)
         };
         cx.land(work, move |forge, answer, cx| {

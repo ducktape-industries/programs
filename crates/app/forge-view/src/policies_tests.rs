@@ -305,6 +305,37 @@ fn a_grant_relinks_the_repository_to_its_owners_policy_with_those_writers() {
 }
 
 #[test]
+fn a_grant_of_two_ops_on_a_network_that_runs_no_bulk_yet_sets_neither_and_says_so() {
+    let mine = a_policy(4, 1, "Only me", Writers::Owner);
+    let team = a_policy(5, 1, "Team", Writers::Listed(vec![account(2)]));
+    let records = vec![(custody(), 1, mine.clone())];
+    let (mut cx, _) = opened_owned(1, records, vec![mine, team]);
+    let why = cx.host().runs_no_bulk();
+    grant_rae(&mut cx);
+    let texts = cx.texts();
+    assert!(texts.iter().any(|text| text.contains(&why)), "{texts:?}");
+    assert!(set_lists(&cx).is_empty());
+    let relinked = cx.host().requests::<Submit<ownership::Ownership>>();
+    assert!(relinked.is_empty(), "{relinked:?}");
+}
+
+#[test]
+fn a_grant_of_one_op_is_taken_on_a_network_that_runs_no_bulk_yet() {
+    let mine = a_policy(4, 1, "Only me", Writers::Owner);
+    let team = a_policy(5, 1, "Team", Writers::Listed(vec![account(2)]));
+    let records = vec![(custody(), 1, mine.clone())];
+    let (mut cx, _) = opened_owned(1, records, vec![mine, team]);
+    roles(&cx, false);
+    cx.host().runs_no_bulk();
+    grant_rae(&mut cx);
+    let sent = cx.host().requests::<Submit<ownership::Ownership>>();
+    assert!(
+        matches!(sent.as_slice(), [Owned::Relink { policy: 5, .. }]),
+        "{sent:?}"
+    );
+}
+
+#[test]
 fn with_access_unbound_a_grant_sends_no_access_list_and_makes_the_policy_it_needs() {
     let mine = a_policy(4, 1, "Only me", Writers::Owner);
     let (mut cx, _) = opened_owned(1, vec![(custody(), 1, mine.clone())], vec![mine]);

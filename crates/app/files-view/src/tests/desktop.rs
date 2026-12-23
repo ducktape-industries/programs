@@ -259,6 +259,25 @@ fn a_new_text_file_picked_only_mine_is_committed_with_its_list() {
 }
 
 #[test]
+fn a_new_file_with_a_list_is_not_made_without_it_on_a_network_that_runs_no_bulk_yet() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    let why = cx.host().runs_no_bulk();
+    cx.simulate_click("files/place/shared");
+    cx.run_until_parked();
+    begin(&mut cx, "new-file");
+    cx.simulate_input("files/write/name", "mine.txt");
+    cx.simulate_input("files/write/text", "keep out");
+    cx.simulate_click("files/write/list/me");
+    cx.run_until_parked();
+    commit_form(&mut cx);
+    let texts = cx.texts();
+    assert!(texts.iter().any(|text| text.contains(&why)), "{texts:?}");
+    assert!(cx.find("files/write").is_some(), "the form stays");
+    assert!(cx.find("files/entry/mine.txt").is_none(), "{texts:?}");
+}
+
+#[test]
 fn a_new_folder_listed_for_accounts_and_programs_is_made_with_its_list() {
     let net = seeded();
     let mut cx = desktop(&net);

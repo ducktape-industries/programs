@@ -425,10 +425,10 @@ impl Requests {
         let Some(action) = shown.actions.get(at).cloned() else {
             return;
         };
-        let held = self.stopped.remove(&n).map(|stop| stop.stands);
+        let held = self.stopped.remove(&n);
         let host = cx.host();
         let acting = cx.land(
-            async move { Ok(send::act(&host, &action, held).await) },
+            async move { Ok(send::act(&host, &action, held.as_ref()).await) },
             move |view, sent, cx| view.acted(n, sent, cx),
         );
         self.acting = Some((n, at, acting));
