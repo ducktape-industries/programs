@@ -54,7 +54,10 @@ impl Program for Wants {
 
 impl Awaiting for Wants {
     async fn execute(ctx: Ctx, (): ()) -> Result<(), Error> {
-        crate::letters::wanted(&ctx, FAR, None).await.map(drop)
+        let wanted = crate::owed::wanted(&ctx, FAR).await?;
+        crate::owed::asking(&ctx, None, &wanted.carriages)
+            .await
+            .map(drop)
     }
 }
 
@@ -188,7 +191,6 @@ fn a_claimed_blob_is_asked_of_its_link_until_blobs_holds_it() {
     let proving: Prove = abi::decode(&asking[4].1).unwrap();
     assert_eq!(proving.rows.len(), 1);
     assert_eq!(proving.rows[0].key, carriage_key(REQUEST));
-    assert_eq!(proving.rows[0].value, Some(abi::encode(&claimed())));
     let brought = calls_until_a_proof_or_the_end::<Wants>(held(LEN));
     assert_eq!(targets(&brought), [PLACEMENT, QUERY]);
 }

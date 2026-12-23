@@ -381,11 +381,10 @@ impl Awaiting for Crosspond {
             Op::Received { request } => crate::rules::carriage::received(&ctx, request),
             Op::Failed { request, why } => crate::rules::carriage::failed(&ctx, request, why),
             Op::Cancel { request } => crate::rules::carriage::cancel(&ctx, request),
-            Op::Said {
-                link,
-                role,
-                versions,
-            } => crate::rules::carriage::said(&ctx, link, role, versions),
+            Op::Said { .. } => crate::rules::carriage::unkept(
+                "Said",
+                "a role is told a link until the other end's standing shows it heard it",
+            ),
             Op::Unspoken { link, role } => crate::rules::carriage::unspoken(&ctx, link, role),
             Op::Meet => crate::rules::meet(&ctx),
             Op::Meets {
@@ -402,7 +401,15 @@ impl Awaiting for Crosspond {
                 taken,
                 proof,
             } => crate::rules::reported(&ctx, link, height, header, taken, proof),
-            Op::Written { link, reported } => crate::rules::carriage::written(&ctx, link, reported),
+            Op::Written { .. } => crate::rules::carriage::unkept(
+                "Written",
+                "Wrote keeps the letter a halo wrote, and the other end's Closed that it was told",
+            ),
+            Op::Wrote {
+                link,
+                letter,
+                stood,
+            } => crate::rules::carriage::wrote(&ctx, link, letter, stood),
             Op::Letters { link, known, met } => {
                 crate::rules::carriage::letters(&ctx, link, known, met)
             }

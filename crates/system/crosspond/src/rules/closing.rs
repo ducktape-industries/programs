@@ -4,11 +4,14 @@
 use ::program::{Error, ExecCtx, Reply as Wanted, code, wrong_state};
 use abi::Refusal;
 
-use super::{carriage, changed, link, open_link, peer_of, proving_root, put_link, steward, tell};
+use super::{
+    carriage, changed, link, open_link, open_or_untold, peer_of, proving_root, put_link, steward,
+    tell,
+};
 use crate::light;
 use crate::state::{
     ASKED, CARDS, CLOSED, HEARING, JOINED, LinkRow, OFFERS, OPENED, OUTBOX, PORTS, RECORDING,
-    UNTOLD, WAITING, WATCHES,
+    REPEATED, STOOD, UNTOLD, WAITING, WATCHES, WRITTEN, WRITTEN_AT, WROTE, written_now,
 };
 use crate::{Header, LinkId, MAX_PAGE, Op, StateProof, Status};
 
@@ -28,18 +31,40 @@ pub(crate) fn closed_there(
     header: Option<Header>,
     proof: StateProof,
 ) -> Result<(), Error> {
-    let mut row = open_link(ctx, id)?;
+    let mut row = open_or_untold(ctx, id)?;
     let peer = peer_of(id, &row)?;
     let root = proving_root(ctx, id, &mut row, height, header.as_ref())?;
     light::closed(&root, peer, &proof)?;
+    if !row.closed {
+        said_closed(ctx, id);
+        return shut(ctx, id, row);
+    }
+    put_link(ctx, id, &row)?;
+    UNTOLD.remove(ctx, &id);
+    forget_letters(ctx, id)
+}
+
+fn said_closed(ctx: &ExecCtx, id: LinkId) {
     CLOSED.insert(ctx, &id);
-    shut(ctx, id, row)
+    written_now(ctx, CLOSED.key(&id));
+}
+
+fn forget_letters(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
+    for (key, _) in WROTE.scan(ctx, WROTE.prefix_of(&id))? {
+        WROTE.remove(ctx, &key);
+    }
+    Ok(())
 }
 
 fn shut(ctx: &ExecCtx, id: LinkId, mut row: LinkRow) -> Result<(), Error> {
     row.closed = true;
     put_link(ctx, id, &row)?;
     OPENED.remove(ctx, &id);
+    WRITTEN_AT.remove(ctx, &OPENED.key(&id));
+    WRITTEN.remove(ctx, &id);
+    STOOD.remove(ctx, &id);
+    REPEATED.remove(ctx, &id);
+    forget_letters(ctx, id)?;
     end(ctx, id)
 }
 
@@ -60,7 +85,7 @@ pub(crate) fn end(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     }
     let told_by_us = row.peer.is_some() && !CLOSED.has(ctx, &id);
     if told_by_us {
-        CLOSED.insert(ctx, &id);
+        said_closed(ctx, id);
         UNTOLD.insert(ctx, &id);
     }
     JOINED.remove(ctx, &id);
@@ -80,6 +105,7 @@ pub(crate) fn end(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     most = most.max(owed.len());
     for (key, packet) in owed {
         OUTBOX.remove(ctx, &key);
+        WRITTEN_AT.remove(ctx, &OUTBOX.key(&key));
         CARDS.remove(ctx, &key);
         let closed = Refusal::new(
             code::WRONG_STATE,

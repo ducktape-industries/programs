@@ -10,7 +10,7 @@ use crosspond_contract::{
 use program::{Ctx, Error, kernel::error_from, wrong_state};
 
 use crate::hosted;
-use crate::relay::{Walked, walk};
+use crate::relay::{Row, Walked, walk};
 
 pub(crate) async fn follow(ctx: &Ctx) -> Result<(), Error> {
     let ask = FollowAsk {
@@ -51,20 +51,15 @@ pub(crate) struct Written {
 }
 
 async fn written(ctx: &Ctx, origin: &str, key: Vec<u8>) -> Result<Option<Written>, Error> {
-    let row = Asked {
-        key,
-        value: None,
-        before: None,
-    };
     let page = async |rows| {
         let ask = request(origin, rows);
         let response = ctx.call_raw(HTTP, abi::encode(&ask)).await?;
         let proved = told(abi::decode(&response).map_err(error_from)?)?;
-        Ok((proved.header.block.clone(), proved))
+        Ok((placed::proven_height(&proved.header)?, proved))
     };
     let Walked {
         header, mut found, ..
-    } = walk(vec![row], page).await?;
+    } = walk(vec![Row::newest(key)], page).await?;
     Ok(match found.pop() {
         Some(Found::Written { value, proof }) => Some(Written {
             header,

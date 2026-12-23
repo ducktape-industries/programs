@@ -5,13 +5,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use ::program::{Error, QueryCtx, invalid, unexpected_reply, wrong_state};
 
 use crate::state::{
-    CARDS, CARRIAGES, CLAIMS, DOOR, GENESIS, HEARD, HEARING, HOLDER, HOME, LINKED, LINKS, LOWS,
-    LinkRow, OFFERED, OFFERS, OUTBOX, PEER_READS, PERIODS, PORTS, RECEIPTS, RECORDING, RECORDS,
-    RELAYS, SINCE, SPOKEN, STATUSES, TO, UNCLAIMED, UNRECORDED, UNSPOKEN, WAITING,
+    CARDS, CARRIAGES, CLAIMS, DOOR, GENESIS, HALOS, HEARD, HEARING, HOLDER, HOME, LINKED, LINKS,
+    LOWS, LinkRow, OFFERED, OFFERS, OUTBOX, PEER_READS, PERIODS, PORTS, RECEIPTS, RECORDING,
+    RECORDS, RELAYS, SINCE, SPOKEN, STATUSES, STUCK, TO, UNCLAIMED, UNRECORDED, UNSPOKEN,
+    UNWRITTEN, WAITING,
 };
 use crate::{
     AccountNumber, Anchor, Cards, Carriage, Door, Genesis, Hears, Holder, HomeCard, Link, LinkId,
-    MAX_PAGE, NetworkId, Packet, Receipt, Relay, Status, TrustPeriod, Version,
+    MAX_PAGE, NetworkId, Packet, Receipt, Relay, Status, TrustPeriod, Version, Way,
 };
 use abi::BlobId;
 
@@ -283,16 +284,32 @@ pub(crate) fn link_told(ctx: &QueryCtx, link: LinkId) -> Result<Option<Link>, Er
     let Some(mut row) = link_row(ctx, link)? else {
         return Ok(None);
     };
-    if row.closed {
-        return Ok(Some(row));
-    }
-    if let Some(silent) = crate::hosts::silent(ctx)? {
-        row.refused = Some(match row.refused {
-            Some(refused) => format!("{silent}; {refused}"),
-            None => silent,
-        });
-    }
+    let silent = match row.closed {
+        true => None,
+        false => crate::hosts::silent(ctx)?,
+    };
+    let not_written = match silent {
+        Some(silent) => Some(silent),
+        None => unwritten(ctx, link)?,
+    };
+    let not_read = STUCK
+        .get(ctx, &(link, Way::Reading as u8))?
+        .map(|why| format!("a letter of it was not taken whole: {why}"));
+    let refused: Vec<String> = not_written.into_iter().chain(not_read).collect();
+    row.refused = (!refused.is_empty()).then(|| refused.join("; "));
     Ok(Some(row))
+}
+
+fn unwritten(ctx: &QueryCtx, link: LinkId) -> Result<Option<String>, Error> {
+    let mut whys = BTreeSet::new();
+    for halo in HALOS.get(ctx)?.unwrap_or_default() {
+        let Some(why) = UNWRITTEN.get(ctx, &(link, halo.key))? else {
+            return Ok(None);
+        };
+        whys.insert(why);
+    }
+    let whys: Vec<String> = whys.into_iter().collect();
+    Ok((!whys.is_empty()).then(|| format!("its letters are not written: {}", whys.join("; "))))
 }
 
 pub(crate) fn trust_period(ctx: &QueryCtx, link: LinkId) -> Result<Option<TrustPeriod>, Error> {
@@ -315,7 +332,7 @@ pub(crate) fn link_of(row: LinkRow) -> Link {
         header: row.header.map(|header| header.height),
         next_in: row.next_in,
         next_out: row.next_out,
-        refused: row.refused,
+        refused: None,
         closed: row.closed,
         validators: row.trusted.validators,
     }

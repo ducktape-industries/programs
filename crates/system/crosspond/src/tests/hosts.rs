@@ -19,6 +19,15 @@ fn proven(chain: &MockChain) -> Vec<Relay> {
     abi::decode(&row).unwrap()
 }
 
+fn stuck(chain: &MockChain, node: u8, way: Way, why: Option<&str>) {
+    let op = Op::Stuck {
+        link: LINK,
+        way,
+        why: why.map(str::to_owned),
+    };
+    submit(chain, &[node; 32], &op).unwrap();
+}
+
 fn hosts(chain: &MockChain, after: Option<Vec<u8>>, limit: u32) -> (Vec<Host>, Option<Vec<u8>>) {
     let asked = Query::Hosts {
         after,
@@ -163,4 +172,39 @@ fn a_page_whose_first_computers_sit_idle_still_leads_to_the_ones_that_run() {
     assert_eq!(hosts(&chain, next, 1), (vec![host(4, false, true)], None));
     let unnamed = why(&chain).unwrap();
     assert!(unnamed.contains(&"03".repeat(32)), "{unnamed}");
+}
+
+#[test]
+fn a_link_names_why_its_letters_are_not_written_only_while_no_halo_writes_them() {
+    let chain = linked();
+    rig::place(&chain, &[FIRST; 32]);
+    rig::place(&chain, &[SECOND; 32]);
+    name(&chain, &[FIRST, SECOND]);
+    stuck(&chain, FIRST, Way::Writing, Some("no relay was reached"));
+    assert_eq!(why(&chain), None);
+    stuck(&chain, SECOND, Way::Writing, Some("the lane is cut"));
+    let both = why(&chain).unwrap();
+    assert!(both.contains("no relay was reached"), "{both}");
+    assert!(both.contains("the lane is cut"), "{both}");
+    stuck(&chain, SECOND, Way::Writing, None);
+    assert_eq!(why(&chain), None);
+    stuck(&chain, SECOND, Way::Reading, Some("DeliverProven refused"));
+    let unread = why(&chain).unwrap();
+    assert!(unread.contains("not taken whole"), "{unread}");
+    stuck(&chain, FIRST, Way::Reading, None);
+    assert_eq!(why(&chain), None);
+}
+
+#[test]
+fn a_halo_that_speaks_no_more_leaves_no_reason_behind() {
+    let chain = linked();
+    rig::place(&chain, &[FIRST; 32]);
+    rig::place(&chain, &[SECOND; 32]);
+    name(&chain, &[FIRST, SECOND]);
+    stuck(&chain, FIRST, Way::Writing, Some("no relay was reached"));
+    stuck(&chain, SECOND, Way::Writing, Some("no relay was reached"));
+    assert!(why(&chain).is_some());
+    name(&chain, &[SECOND]);
+    stuck(&chain, SECOND, Way::Writing, None);
+    assert_eq!(why(&chain), None);
 }

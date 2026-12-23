@@ -1,23 +1,24 @@
-//! Protocol roles across links: the versions each protocol role speaks here and was told to each
-//! link, those a link proved it speaks, and the blobs a protocol role's program offers or asks for over a
+//! Protocol roles across links: the versions each protocol role speaks here with the height they
+//! changed at, those a link proved it speaks, and the blobs a protocol role's program offers or asks for over a
 //! link, each request claimed by one halo here, served once there, and ended Received, Failed or
 //! Cancelled, which the program that asked is told, and what this network's halos keep of the
-//! letters they write and read: the standing written, the formats told and why a way is stuck.
+//! letters they write and read: the letter written last, the newest format they read and why a way is stuck.
 use ::program::{
     Error, ExecCtx, Origin, ProgramId, QueryCtx, Reply as Wanted, already_exists, code, invalid,
     not_found, stale, unauthorized, wrong_state,
 };
 
-use super::{not_yet, open_link, peer_of, proving_root, put_link};
+use super::{not_yet, open_link, open_or_untold, peer_of, proving_root, put_link};
 use crate::hosts;
 use crate::light;
 use crate::queries::speaking;
 use crate::state::{
     ASKED, ASKED_WHOLE, CARRIAGES, CLAIMS, FORMATS, HEARD, HEARING, Heard, NEXT_CARRIAGE, OFFERS,
-    PORTS, SAID, SERVED, SPOKEN, STUCK, UNCLAIMED, UNSPOKEN, UNTOLD,
+    PORTS, REPEATED, SAID, SERVED, SPOKE, SPOKEN, STUCK, UNCLAIMED, UNSPOKEN, UNWRITTEN, WRITTEN,
+    WRITTEN_AT, WROTE, Wrote, written_now,
 };
 use crate::{
-    Asking, Carriage, Carried, Carrying, Header, LinkId, Relay, StateProof, Version, Way,
+    Asking, Carriage, Carried, Carrying, Header, LinkId, Relay, StateProof, Stood, Version, Way,
     is_protocol_role,
 };
 use abi::BlobId;
@@ -47,21 +48,39 @@ pub(super) fn sent_by_port(ctx: &QueryCtx, port: &str) -> Result<ProgramId, Erro
     Ok(bound)
 }
 
-pub(crate) fn written(ctx: &ExecCtx, link: LinkId, reported: Option<u64>) -> Result<(), Error> {
-    our_halo(ctx)?;
-    if super::link(ctx, link)?.closed {
-        UNTOLD.remove(ctx, &link);
-        return Ok(());
+pub(crate) fn unkept(op: &str, instead: &str) -> Result<(), Error> {
+    Err(wrong_state(format!(
+        "crosspond keeps no {op} any more: {instead}"
+    )))
+}
+
+pub(crate) fn wrote(
+    ctx: &ExecCtx,
+    link: LinkId,
+    letter: [u8; 32],
+    stood: Option<Stood>,
+) -> Result<(), Error> {
+    let key = (link, our_halo(ctx)?);
+    open_or_untold(ctx, link)?;
+    let height = ctx.env().height;
+    let before = WROTE.get(ctx, &key)?.and_then(|wrote| wrote.at);
+    let at = stood.as_ref().map(|stood| stood.at).or(before);
+    WROTE.put(ctx, &key, &Wrote { letter, at, height });
+    if let Some(stood) = stood {
+        WRITTEN.put(ctx, &link, &stood.reported);
+        REPEATED.remove(ctx, &link);
     }
-    crate::state::WRITTEN.put(ctx, &link, &reported);
     Ok(())
 }
 
 pub(crate) fn told(ctx: &ExecCtx, link: LinkId, newest: Version) -> Result<(), Error> {
     our_halo(ctx)?;
     open_link(ctx, link)?;
+    if FORMATS.get(ctx, &link)? == Some(newest) {
+        return Ok(());
+    }
     FORMATS.put(ctx, &link, &newest);
-    Ok(())
+    super::standing::tell_anew(ctx, link)
 }
 
 pub(crate) fn stuck(
@@ -70,23 +89,14 @@ pub(crate) fn stuck(
     way: Way,
     why: Option<String>,
 ) -> Result<(), Error> {
-    our_halo(ctx)?;
-    let mut row = super::link(ctx, link)?;
-    match &why {
-        Some(why) => STUCK.put(ctx, &(link, way as u8), why),
-        None => STUCK.remove(ctx, &(link, way as u8)),
+    let halo = our_halo(ctx)?;
+    super::link(ctx, link)?;
+    match (way, why) {
+        (Way::Writing, Some(why)) => UNWRITTEN.put(ctx, &(link, halo), &why),
+        (Way::Writing, None) => UNWRITTEN.remove(ctx, &(link, halo)),
+        (Way::Reading, Some(why)) => STUCK.put(ctx, &(link, way as u8), &why),
+        (Way::Reading, None) => STUCK.remove(ctx, &(link, way as u8)),
     }
-    let mut refused = Vec::new();
-    for (way, what) in [
-        (Way::Writing, "its letters are not written"),
-        (Way::Reading, "a letter of it was not taken whole"),
-    ] {
-        if let Some(why) = STUCK.get(ctx, &(link, way as u8))? {
-            refused.push(format!("{what}: {why}"));
-        }
-    }
-    row.refused = (!refused.is_empty()).then(|| refused.join("; "));
-    crate::state::LINKS.put(ctx, &link, &row);
     Ok(())
 }
 
@@ -114,14 +124,11 @@ pub(crate) fn letters(
     let before = crate::state::LETTERS.get(ctx, &link)?;
     let met_before = before.and_then(|letters| letters.met);
     crate::state::LETTERS.put(ctx, &link, &crate::Letters { known, met });
-    if met == met_before {
-        return Ok(());
+    let writes_as_before = closed || met == met_before;
+    match writes_as_before {
+        true => Ok(()),
+        false => super::standing::tell_anew(ctx, link),
     }
-    if closed {
-        UNTOLD.insert(ctx, &link);
-        return Ok(());
-    }
-    super::standing::tell_anew(ctx, link)
 }
 
 pub(super) fn our_halo(ctx: &QueryCtx) -> Result<Vec<u8>, Error> {
@@ -153,10 +160,25 @@ fn carriage(ctx: &QueryCtx, request: u64) -> Result<Carriage, Error> {
 pub(crate) fn spoken(ctx: &ExecCtx, role: String) -> Result<(), Error> {
     protocol_role(&role)?;
     let held = SPOKEN.get(ctx, &role)?;
-    match (speaking(ctx, &role)?, held) {
-        (Some(versions), _) => SPOKEN.put(ctx, &role, &versions),
-        (None, Some(_)) => SPOKEN.put(ctx, &role, &Vec::new()),
-        (None, None) => {}
+    let now = match (speaking(ctx, &role)?, &held) {
+        (Some(versions), _) => Some(versions),
+        (None, held) => held.as_ref().map(|_| Vec::new()),
+    };
+    let dated = WRITTEN_AT.has(ctx, &SPOKEN.key(&role));
+    let told_from_then = now == held && dated;
+    if told_from_then {
+        return Ok(());
+    }
+    if let Some(versions) = now {
+        SPOKEN.put(ctx, &role, &versions);
+        written_now(ctx, SPOKEN.key(&role));
+        SPOKE.put(ctx, &ctx.env().height);
+    }
+    if !dated {
+        let told = SAID.all(ctx)?.into_iter().map(|(key, _)| key);
+        for key in told.filter(|(_, told)| *told == role) {
+            SAID.remove(ctx, &key);
+        }
     }
     Ok(())
 }
@@ -208,25 +230,6 @@ pub(crate) fn heard(ctx: &ExecCtx, hearing: Hearing) -> Result<(), Error> {
     HEARING.remove(ctx, &key);
     UNSPOKEN.remove(ctx, &key);
     HEARD.put(ctx, &key, &Heard { height, versions });
-    Ok(())
-}
-
-pub(crate) fn said(
-    ctx: &ExecCtx,
-    link: LinkId,
-    role: String,
-    versions: Vec<Version>,
-) -> Result<(), Error> {
-    our_halo(ctx)?;
-    protocol_role(&role)?;
-    super::link(ctx, link)?;
-    let spoken = SPOKEN.get(ctx, &role)?.unwrap_or_default();
-    if spoken != versions {
-        return Err(wrong_state(format!(
-            "this network speaks other versions of {role} now: what is told to a link is what it speaks"
-        )));
-    }
-    SAID.put(ctx, &(link, role), &versions);
     Ok(())
 }
 
@@ -347,6 +350,7 @@ pub(crate) fn claim(ctx: &ExecCtx, request: u64) -> Result<(), Error> {
     UNCLAIMED.remove(ctx, &request);
     CLAIMS.insert(ctx, &(key, request));
     CARRIAGES.put(ctx, &request, &taken);
+    written_now(ctx, CARRIAGES.key(&request));
     Ok(())
 }
 
@@ -499,6 +503,7 @@ pub(super) fn closed(ctx: &ExecCtx, request: u64, name: &str) -> Result<(), Erro
 fn ended(ctx: &ExecCtx, request: u64, mut taken: Carriage, state: Carrying) {
     if let Carrying::Claimed { key } = &taken.state {
         CLAIMS.remove(ctx, &(key.clone(), request));
+        WRITTEN_AT.remove(ctx, &CARRIAGES.key(&request));
     }
     UNCLAIMED.remove(ctx, &request);
     ASKED.remove(ctx, &(taken.link, request));

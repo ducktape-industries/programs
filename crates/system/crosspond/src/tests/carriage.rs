@@ -1,7 +1,7 @@
 use ::program::{BlobId, HashKind};
 
 use super::*;
-use crate::state::{HEARD, HEARING, Heard, SAID};
+use crate::state::{HEARD, HEARING, Heard, SAID, SPOKEN, TAKEN, WRITTEN_AT};
 
 const PROTOCOL: &str = "crosspond/board";
 const ELSEWHERE: &str = "crosspond/elsewhere";
@@ -240,25 +240,54 @@ fn a_role_newly_ported_waits_to_be_heard_until_heard_or_answered_unspoken() {
 }
 
 #[test]
-fn what_a_link_was_told_is_kept_by_a_halo_of_ours_as_this_network_speaks_it() {
+fn what_was_written_to_a_link_is_no_proof_that_its_other_end_heard_it() {
     let chain = linked();
-    let said = |versions: Vec<Version>| Op::Said {
+    let said = Op::Said {
         link: LINK,
         role: PROTOCOL.into(),
-        versions,
+        versions: Vec::new(),
     };
-    assert_eq!(
-        code_of(submit(&chain, STRANGER, &said(Vec::new()))),
-        code::UNAUTHORIZED
-    );
-    assert_eq!(
-        code_of(submit(&chain, FETCHER, &said(vec![FIRST]))),
-        code::WRONG_STATE
-    );
-    submit(&chain, FETCHER, &said(Vec::new())).unwrap();
-    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
-    let kept = SAID.get(&ctx, &(LINK, PROTOCOL.to_owned())).unwrap();
-    assert_eq!(kept, Some(Vec::new()));
+    let written = Op::Written {
+        link: LINK,
+        reported: None,
+    };
+    for op in [said, written] {
+        assert_eq!(code_of(submit(&chain, FETCHER, &op)), code::WRONG_STATE);
+    }
+}
+
+#[test]
+fn a_role_kept_with_no_height_is_dated_once_and_every_link_stands_anew_for_it() {
+    let chain = linked();
+    let kept: Vec<Version> = Vec::new();
+    let role = ELSEWHERE.to_owned();
+    let said = SAID.key(&(LINK, role.clone()));
+    for key in [SPOKEN.key(&role), said.clone()] {
+        let crosspond = chain.host(PROGRAM);
+        crosspond.borrow_mut().state.insert(key, abi::encode(&kept));
+    }
+    let dated = |chain: &MockChain| {
+        let row = raw(chain, &WRITTEN_AT.key(&SPOKEN.key(&role)))?;
+        Some(abi::decode::<u64>(&row).unwrap())
+    };
+    let stands = |chain: &MockChain| {
+        submit(chain, STRANGER, &Op::Stand { link: LINK }).unwrap();
+        let row = raw(chain, &TAKEN.key(&LINK)).unwrap();
+        abi::decode::<Taken>(&row).unwrap().at
+    };
+    stands(&chain);
+    let spoken = Op::Spoken { role: role.clone() };
+    let first = chain.env(PROGRAM).height + 1;
+    chain.at(first, 0);
+    submit(&chain, STRANGER, &spoken).unwrap();
+    assert_eq!(dated(&chain), Some(first));
+    assert_eq!(raw(&chain, &said), None);
+    chain.at(first + 1, 0);
+    assert_eq!(stands(&chain), first + 1);
+    submit(&chain, STRANGER, &spoken).unwrap();
+    assert_eq!(dated(&chain), Some(first));
+    chain.at(first + 2, 0);
+    assert_eq!(stands(&chain), first + 1);
 }
 
 #[test]

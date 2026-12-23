@@ -8,7 +8,9 @@ use abi::role::{self, halo};
 use abi::{BlobId, NetworkId};
 use borsh::{BorshDeserialize, BorshSerialize};
 use crosspond::Crosspond;
-use crosspond_contract::{CertificateKind, Link, LinkId, Op, Query, Relay, Reply, Status, Version};
+use crosspond_contract::{
+    CertificateKind, Link, LinkId, Op, Query, Relay, Reply, Status, Taken, Version,
+};
 use crosspond_rig::{Clocked, Context, Network, Runner as _, Writes, seat_keys};
 use program::awaiting::{Step, Suspended, resume, start};
 use program::{
@@ -24,7 +26,7 @@ const BLOBS: &str = "blobs";
 const PORT: &str = "chat";
 const PACKS: &str = "crosspond/packs";
 const VALIDATORS: &str = "valset";
-const EPOCH_LENGTH: u64 = 4;
+const EPOCH_LENGTH: u64 = 64;
 const PAGE: u64 = 1024;
 const USER: [u8; 32] = [0x75; 32];
 
@@ -133,20 +135,37 @@ fn seated(id: NetworkId) -> MockChain {
 
 type State = BTreeMap<Vec<u8>, Vec<u8>>;
 
+const BEFORE_LETTERS_WERE_SAID_ONCE: usize = 2;
+
+struct Older {
+    epoch: u64,
+    named: Vec<Version>,
+}
+
+enum Opening {
+    Reads,
+    Drops,
+    Names,
+}
+
 struct Side {
     name: &'static str,
     id: NetworkId,
     seeds: Vec<u64>,
     key: Vec<u8>,
+    others: Vec<Vec<u8>>,
     chain: MockChain,
     log: Network,
     closed: State,
     height: u64,
     blobs: BTreeMap<BlobId, Blob>,
-    locks: BTreeMap<Vec<u8>, usize>,
-    holding: Option<usize>,
+    locks: BTreeMap<(Vec<u8>, Vec<u8>), usize>,
+    holding: BTreeMap<Vec<u8>, usize>,
     refuses: fn(&Op) -> bool,
     refused: Vec<(Op, Error)>,
+    landed: Vec<Op>,
+    older: Option<Older>,
+    speaks: BTreeMap<String, Vec<Version>>,
 }
 
 impl Side {
@@ -243,12 +262,119 @@ impl Side {
         self.chain.submit(signed, CROSSPOND, &letters).unwrap();
     }
 
+    fn formats(&self) -> crosspond_contract::Letters {
+        match self.ask(&Query::Letters { link: LINK }) {
+            Reply::Letters(Some(letters)) => letters,
+            other => panic!("the link holds its other end's formats, not {other:?}"),
+        }
+    }
+
+    fn rolls_back(&mut self) {
+        let named = self.formats().known;
+        self.reads_only(crate::versions::VERSIONS[BEFORE_LETTERS_WERE_SAID_ONCE]);
+        self.older = Some(Older { epoch: 0, named });
+    }
+
+    fn set_forward(&mut self) {
+        let older = self.older.take().unwrap();
+        let letters = Op::Letters {
+            link: LINK,
+            known: older.named,
+            met: Some(crate::versions::VERSIONS[BEFORE_LETTERS_WERE_SAID_ONCE]),
+        };
+        let signed = Origin::Signed(self.key.clone());
+        self.chain.submit(signed, CROSSPOND, &letters).unwrap();
+    }
+
+    fn opening(&mut self, meta: &[u8]) -> Opening {
+        let oldest = crate::versions::VERSIONS[BEFORE_LETTERS_WERE_SAID_ONCE];
+        match (&mut self.older, abi::decode(meta)) {
+            (Some(_), Ok(Meta::Letters { .. })) => Opening::Drops,
+            (Some(older), Ok(Meta::Versions { known, .. })) => {
+                older.named = known;
+                Opening::Drops
+            }
+            (Some(_), Ok(Meta::Message { version, .. }))
+                if crate::letters::newer(&oldest).contains(&version) =>
+            {
+                Opening::Names
+            }
+            _ => Opening::Reads,
+        }
+    }
+
+    fn speaks(&mut self, role: &str, versions: Vec<Version>) {
+        let spoken = crosspond_contract::spoken_key(role);
+        let written = store::Map::<Vec<u8>, u64>::new("written-at/").key(&spoken);
+        let spoke = store::Item::<u64>::new("spoke").key();
+        let height = abi::encode(&self.height);
+        let crosspond = self.chain.host(CROSSPOND);
+        let state = &mut crosspond.borrow_mut().state;
+        state.insert(spoken, abi::encode(&versions));
+        state.insert(written, height.clone());
+        state.insert(spoke, height);
+        self.speaks.insert(role.to_owned(), versions);
+    }
+
+    fn heard(&self, role: &str) -> Option<Vec<Version>> {
+        let asked = Query::Heard {
+            link: LINK,
+            role: role.to_owned(),
+        };
+        match self.ask(&asked) {
+            Reply::Spoken(heard) => heard,
+            other => panic!("no answer to Heard: {other:?}"),
+        }
+    }
+
     fn halos(&mut self, key: &[u8]) {
         self.key = key.to_vec();
         crosspond_rig::halo::place(&self.chain, key);
         self.vote(&Op::Halos {
             halos: vec![relay(key)],
         });
+    }
+
+    fn nodes(&self) -> Vec<Vec<u8>> {
+        let first = std::iter::once(&self.key);
+        first.chain(&self.others).cloned().collect()
+    }
+
+    fn joined_by(&mut self, other: &[u8]) {
+        crosspond_rig::halo::place(&self.chain, other);
+        self.others.push(other.to_vec());
+        let halos = self.nodes().iter().map(|key| relay(key)).collect();
+        self.vote(&Op::Halos { halos });
+    }
+
+    fn as_older(&mut self) {
+        let Some(older) = self.older.as_mut() else {
+            return;
+        };
+        let crosspond = self.chain.host(CROSSPOND);
+        let state = &mut crosspond.borrow_mut().state;
+        state.retain(|key, _| !key.starts_with(b"wrote/"));
+        let row = state.get_mut(&crosspond_contract::taken_key(LINK)).unwrap();
+        let mut taken: Taken = abi::decode(row).unwrap();
+        if taken.epoch != older.epoch {
+            taken.at = self.height;
+            older.epoch = taken.epoch;
+            *row = abi::encode(&taken);
+        }
+    }
+
+    fn asks(&self, over: LinkId, blob: BlobId, len: usize) -> u64 {
+        let ask = Op::Request {
+            link: over,
+            port: PACKS.into(),
+            blob,
+            len: len as u64,
+            told: Some(vec![1]),
+        };
+        self.by_board(&ask).unwrap();
+        let state = self.state();
+        let next: u64 = abi::decode(&state[b"next-carriage".as_slice()]).unwrap();
+        next - 1
     }
 
     fn holds(&mut self, kind: &str, body: &[u8]) -> BlobId {
@@ -298,6 +424,7 @@ struct End {
 
 struct Run {
     side: usize,
+    node: Vec<u8>,
     host: MockHost,
     parked: Option<Suspended>,
     calls: VecDeque<Called>,
@@ -309,7 +436,13 @@ struct Rig {
     ends: Vec<End>,
     runs: Vec<Run>,
     silent: BTreeSet<Vec<u8>>,
+    cut: BTreeSet<Vec<u8>>,
+    loses: BTreeSet<usize>,
+    breaks: BTreeSet<usize>,
     wrote: Vec<(usize, Letter)>,
+    sent: Vec<usize>,
+    failed: Vec<(usize, Error)>,
+    paged: usize,
     opened: usize,
 }
 
@@ -324,7 +457,13 @@ impl Rig {
             ends: Vec::new(),
             runs: Vec::new(),
             silent: BTreeSet::new(),
+            cut: BTreeSet::new(),
+            loses: BTreeSet::new(),
+            breaks: BTreeSet::new(),
             wrote: Vec::new(),
+            sent: Vec::new(),
+            failed: Vec::new(),
+            paged: 0,
             opened: 0,
         };
         rig.found(context, "here", 1).await;
@@ -343,15 +482,19 @@ impl Rig {
             id,
             seeds,
             key: Vec::new(),
+            others: Vec::new(),
             chain: seated(id),
             log,
             closed: State::new(),
             height: 1,
             blobs: BTreeMap::new(),
             locks: BTreeMap::new(),
-            holding: None,
+            holding: BTreeMap::new(),
             refuses: |_| false,
             refused: Vec::new(),
+            landed: Vec::new(),
+            older: None,
+            speaks: BTreeMap::new(),
         };
         side.halos(&[0x40 + number; 32]);
         self.sides.push(side);
@@ -388,8 +531,12 @@ impl Rig {
     }
 
     async fn close_with(&mut self, side: usize, others: u64) {
+        let opening = (self.sides[side].height / EPOCH_LENGTH + 1) * EPOCH_LENGTH;
+        self.close_at(side, opening, others).await;
+    }
+
+    async fn close_at(&mut self, side: usize, opening: u64, others: u64) {
         let side = &mut self.sides[side];
-        let opening = (side.height / EPOCH_LENGTH + 1) * EPOCH_LENGTH;
         side.chain.at(opening, opening * 1_000);
         side.height = opening;
         let now = side.state();
@@ -417,18 +564,31 @@ impl Rig {
             side.chain.at(side.height, side.height * 1_000);
             side.height
         };
-        if self.sides[side].holding.is_some() {
-            return;
-        }
+        self.sides[side].as_older();
         self.opened = 0;
-        self.spawn(
-            side,
-            &halo::Event::Head {
-                since: height - 1,
-                height,
-            },
-        );
+        let head = halo::Event::Head {
+            since: height - 1,
+            height,
+        };
+        for node in self.sides[side].nodes() {
+            if !self.sides[side].holding.contains_key(&node) {
+                self.spawn(side, node, &head);
+            }
+        }
         self.pump().await;
+    }
+
+    async fn beats(&mut self, count: usize) {
+        for _ in 0..count {
+            for side in 0..self.sides.len() {
+                let next = self.sides[side].height + 1;
+                assert_ne!(next % EPOCH_LENGTH, 0, "the epoch ran out of blocks");
+                self.close_at(side, next, 0).await;
+            }
+            for side in 0..self.sides.len() {
+                self.head(side).await;
+            }
+        }
     }
 
     async fn round(&mut self) {
@@ -446,7 +606,7 @@ impl Rig {
         }
     }
 
-    fn spawn(&mut self, side: usize, event: &halo::Event) -> usize {
+    fn spawn(&mut self, side: usize, node: Vec<u8>, event: &halo::Event) -> usize {
         let of = &self.sides[side];
         let host = MockHost::placed();
         let rows = of.chain.host(CROSSPOND).clone();
@@ -464,6 +624,7 @@ impl Rig {
         let at = self.runs.len();
         self.runs.push(Run {
             side,
+            node,
             host,
             parked: None,
             calls: VecDeque::new(),
@@ -479,17 +640,16 @@ impl Rig {
         run.calls.extend(run.host.take_calls());
         match step {
             Step::Parked(suspended) => run.parked = Some(suspended),
-            Step::Done(_) => {
+            Step::Done(ended) => {
                 run.calls.clear();
                 let (side, ends) = (run.side, std::mem::take(&mut run.ends));
+                self.failed.extend(ended.err().map(|error| (side, error)));
                 for end in ends {
                     self.other(end).finished = true;
                 }
                 let side = &mut self.sides[side];
                 side.locks.retain(|_, holder| *holder != at);
-                if side.holding == Some(at) {
-                    side.holding = None;
-                }
+                side.holding.retain(|_, holder| *holder != at);
             }
         }
     }
@@ -536,19 +696,21 @@ impl Rig {
 
     async fn answer(&mut self, at: usize, call: &Called) -> Option<Result<Vec<u8>, Error>> {
         let of = self.runs[at].side;
+        let node = self.runs[at].node.clone();
         let payload = &call.payload;
         let side = &mut self.sides[of];
         Some(match call.target.as_str() {
             halo::SUBMIT | halo::LAND => {
                 let (program, op): (String, Vec<u8>) = abi::decode(payload).unwrap();
-                let signed = Origin::Signed(side.key.clone());
-                let ran = match (side.refuses)(&abi::decode(&op).unwrap()) {
+                let landing: Op = abi::decode(&op).unwrap();
+                let signed = Origin::Signed(node);
+                let ran = match (side.refuses)(&landing) {
                     true => Err(program::wrong_state("this network refuses it")),
                     false => side.chain.submit_raw(signed, program, &op),
                 };
-                if let Err(error) = &ran {
-                    side.refused
-                        .push((abi::decode(&op).unwrap(), error.clone()));
+                match &ran {
+                    Ok(_) => side.landed.push(landing),
+                    Err(error) => side.refused.push((landing, error.clone())),
                 }
                 match call.target == halo::LAND {
                     true => ran,
@@ -557,6 +719,8 @@ impl Rig {
             }
             halo::PROVE => {
                 let asked: Prove = abi::decode(payload).unwrap();
+                let further = asked.rows.iter().filter(|row| row.before.is_some());
+                self.paged += further.count();
                 let proved = side.log.proved(asked).await;
                 proved
                     .map(|proved| abi::encode(&proved))
@@ -568,7 +732,7 @@ impl Rig {
             })),
             halo::PLACEMENT => Ok(abi::encode(&halo::Placement {
                 id: 1,
-                node: side.key.clone(),
+                node,
                 program: CROSSPOND.into(),
                 code: BlobId::Sha256([0; 32]),
                 grants: Vec::new(),
@@ -577,11 +741,12 @@ impl Rig {
                 since: 0,
             })),
             halo::HOLD => {
-                side.holding = Some(at);
+                side.holding.insert(node, at);
                 Ok(abi::encode(&()))
             }
             halo::LOCK => match abi::decode(payload).unwrap() {
                 halo::LockAsk::Take { name } => {
+                    let name = (node, name);
                     let busy = side.locks.contains_key(&name);
                     side.locks.entry(name).or_insert(at);
                     Ok(abi::encode(&match busy {
@@ -590,15 +755,23 @@ impl Rig {
                     }))
                 }
                 halo::LockAsk::Release { name } => {
-                    side.locks.remove(&name);
+                    side.locks.remove(&(node, name));
                     Ok(abi::encode(&()))
                 }
             },
             halo::QUERY => {
                 let asked: halo::QueryAsk = abi::decode(payload).unwrap();
-                match asked.program == BLOBS {
-                    true => Ok(side.held(&asked.query)),
-                    false => side.chain.query_bytes(&asked.program, &asked.query),
+                let of_its_code = match abi::decode(&asked.query) {
+                    Ok(Query::Speaking { role }) => {
+                        Some(Reply::Spoken(side.speaks.get(&role).cloned()))
+                    }
+                    Ok(Query::Record { .. }) => Some(Reply::Record(None)),
+                    _ => None,
+                };
+                match (asked.program.as_str(), of_its_code) {
+                    (BLOBS, _) => Ok(side.held(&asked.query)),
+                    (CROSSPOND, Some(reply)) => Ok(abi::encode(&reply)),
+                    (program, _) => side.chain.query_bytes(program, &asked.query),
                 }
             }
             halo::BLOBS => {
@@ -615,14 +788,52 @@ impl Rig {
         })
     }
 
+    fn ends(&mut self, from: usize, to: usize, carries_letters: bool) -> halo::StreamId {
+        let mine = self.ends.len() as u64;
+        for side in [from, to] {
+            self.ends.push(End {
+                side,
+                inbox: VecDeque::new(),
+                finished: false,
+                carries_letters,
+            });
+        }
+        mine
+    }
+
+    fn arrives(
+        &mut self,
+        mine: halo::StreamId,
+        side: usize,
+        to: Vec<u8>,
+        lane: String,
+        from: Vec<u8>,
+        meta: Vec<u8>,
+    ) {
+        let arrived = halo::Arrived::Opened {
+            stream: mine + 1,
+            from,
+            meta,
+        };
+        let there = self.spawn(side, to, &halo::Event::Lane { lane, arrived });
+        match self.runs[there].parked.is_some() {
+            true => self.runs[there].ends.push(mine + 1),
+            false => self.ends[mine as usize].finished = true,
+        }
+    }
+
     fn lane(&mut self, at: usize, ask: halo::LaneAsk) -> Option<Result<Vec<u8>, Error>> {
         Some(match ask {
             halo::LaneAsk::Open { lane, to, meta, .. } => {
                 if self.silent.contains(&to) {
                     return None;
                 }
-                let Some(side) = self.sides.iter().position(|side| side.key == to) else {
-                    return Some(Err(program::wrong_state("no node answers at that key")));
+                let from = self.runs[at].side;
+                let node = self.runs[at].node.clone();
+                let reached = (self.sides.iter()).position(|side| side.nodes().contains(&to));
+                let side = match reached.filter(|_| !self.cut.contains(&node)) {
+                    Some(side) => side,
+                    None => return Some(Err(program::wrong_state("no node answers at that key"))),
                 };
                 self.opened += 1;
                 let ends = self.opened < STREAMS;
@@ -630,27 +841,42 @@ impl Rig {
                     ends,
                     "one head has the relays answer each other without end"
                 );
-                let from = self.runs[at].side;
-                let carries_letters = matches!(abi::decode(&meta), Ok(Meta::Message { .. }));
-                let mine = self.ends.len() as u64;
-                for side in [from, side] {
-                    self.ends.push(End {
-                        side,
-                        inbox: VecDeque::new(),
-                        finished: false,
-                        carries_letters,
-                    });
-                }
-                self.runs[at].ends.push(mine);
-                let arrived = halo::Arrived::Opened {
-                    stream: mine + 1,
-                    from: self.sides[from].key.clone(),
-                    meta,
+                assert!(meta.len() <= usize::from(u16::MAX), "{}", meta.len());
+                let first = match abi::decode(&meta) {
+                    Ok(Meta::Message { .. }) => Some(Vec::new()),
+                    Ok(Meta::Letters { first, .. }) => Some(first),
+                    _ => None,
                 };
-                let there = self.spawn(side, &halo::Event::Lane { lane, arrived });
-                match self.runs[there].parked.is_some() {
-                    true => self.runs[there].ends.push(mine + 1),
-                    false => self.ends[mine as usize].finished = true,
+                let carries_letters = first.is_some();
+                if let Some(first) = first {
+                    self.sent.push(from);
+                    self.reads(from, &first);
+                }
+                let mine = self.ends(from, side, carries_letters);
+                self.runs[at].ends.push(mine);
+                let names_formats = matches!(abi::decode(&meta), Ok(Meta::Versions { .. }));
+                let one_way = carries_letters || names_formats;
+                let never_said = names_formats && self.sides[from].older.is_some();
+                let lost = never_said || (one_way && self.loses.contains(&side));
+                let opening = match lost {
+                    true => Opening::Drops,
+                    false => self.sides[side].opening(&meta),
+                };
+                if !matches!(opening, Opening::Reads) {
+                    self.ends[mine as usize].finished = true;
+                }
+                match opening {
+                    Opening::Reads => self.arrives(mine, side, to, lane, node, meta),
+                    Opening::Drops => {}
+                    Opening::Names => {
+                        let back = self.ends(side, from, false);
+                        let known = &crate::versions::VERSIONS[..=BEFORE_LETTERS_WERE_SAID_ONCE];
+                        let named = Meta::Versions {
+                            link: LINK,
+                            known: known.to_vec(),
+                        };
+                        self.arrives(back, from, node, lane, to, abi::encode(&named));
+                    }
                 }
                 Ok(abi::encode(&mine))
             }
@@ -667,11 +893,13 @@ impl Rig {
                     let end = &self.ends[stream as usize];
                     (end.side, end.carries_letters)
                 };
+                let to = self.other(stream).side;
+                if self.breaks.contains(&to) {
+                    self.other(stream).finished = true;
+                    return Some(Err(program::wrong_state("the stream broke")));
+                }
                 if letters {
-                    let mut frames = Frames::default();
-                    frames.push(&bytes);
-                    let letter = frames.next::<Letter>().unwrap();
-                    self.wrote.extend(letter.map(|letter| (by, letter)));
+                    self.reads(by, &bytes);
                 }
                 self.other(stream).inbox.push_back(bytes);
                 Ok(Vec::new())
@@ -685,22 +913,72 @@ impl Rig {
         })
     }
 
-    async fn only_stand(&mut self, rounds: usize) {
+    async fn opens(&mut self, from: usize, to: usize) -> halo::StreamId {
+        let meta = Meta::Message {
+            link: LINK,
+            collects: false,
+            version: *crate::versions::VERSIONS.last().unwrap(),
+        };
+        let mine = self.ends(from, to, true);
+        let (node, by) = (self.sides[to].key.clone(), self.sides[from].key.clone());
+        let lane = crate::LANE.to_owned();
+        self.arrives(mine, to, node, lane, by, abi::encode(&meta));
+        self.pump().await;
+        mine
+    }
+
+    fn reads(&mut self, by: usize, bytes: &[u8]) {
+        let mut frames = Frames::default();
+        frames.push(bytes);
+        while let Some(letter) = frames.next::<Letter>().unwrap() {
+            self.wrote.push((by, letter));
+        }
+    }
+
+    fn says(&mut self, stream: halo::StreamId, letter: &Letter) {
+        let framed = crate::wire::framed(letter);
+        self.other(stream).inbox.push_back(framed);
+    }
+
+    fn waiting(&self, at: usize) -> usize {
+        let of = self.runs.iter().filter(|run| run.side == at);
+        of.filter(|run| run.parked.is_some()).count()
+    }
+
+    fn forgets_what_was_said(&mut self) {
         self.wrote.clear();
-        self.rounds(rounds).await;
-        for side in [HERE, THERE] {
-            let mut stood = 0;
-            for (_, letter) in self.wrote.iter().filter(|(by, _)| *by == side) {
-                let stands =
-                    matches!(letter, Letter::Land(op) if matches!(**op, Op::Reported { .. }));
-                assert!(stands, "side {side} says again {letter:.80?}");
-                stood += 1;
-            }
+        self.sent.clear();
+        for side in &mut self.sides {
+            side.landed.clear();
+        }
+    }
+
+    fn letters(&self, by: usize) -> usize {
+        self.sent.iter().filter(|side| **side == by).count()
+    }
+
+    fn says_nothing(&self) {
+        assert!(self.sent.is_empty(), "{:.800?}", self.wrote);
+        for side in &self.sides {
             assert!(
-                stood <= rounds,
-                "side {side} wrote {stood} in {rounds} rounds"
+                side.landed.is_empty(),
+                "{} {:.400?}",
+                side.name,
+                side.landed
             );
         }
+    }
+
+    async fn settles(&mut self) {
+        self.round().await;
+        self.beats(8).await;
+    }
+
+    async fn stays_silent(&mut self) {
+        self.forgets_what_was_said();
+        self.beats(3).await;
+        self.rounds(3).await;
+        self.says_nothing();
     }
 
     fn unrefused(&self) {
@@ -743,7 +1021,7 @@ fn run(test: impl AsyncFnOnce(Rig)) {
 const LINK: LinkId = 1;
 
 #[test]
-fn two_ends_carry_a_packet_and_its_ack_and_then_tell_only_where_they_stand() {
+fn two_ends_carry_a_packet_and_its_ack_and_then_say_nothing_however_many_epochs_pass() {
     run(async |mut rig: Rig| {
         rig.rounds(3).await;
         let seq = rig.sides[HERE].post(LINK, "hello");
@@ -754,8 +1032,7 @@ fn two_ends_carry_a_packet_and_its_ack_and_then_tell_only_where_they_stand() {
             Some(Status::Done(Ok(_)))
         ));
         rig.unrefused();
-        rig.rounds(3).await;
-        rig.only_stand(3).await;
+        rig.stays_silent().await;
     });
 }
 
@@ -793,8 +1070,7 @@ fn a_packet_answered_later_holds_no_other_and_nothing_is_said_again_while_it_wai
         };
         assert!(others.iter().all(|seq| done(&rig, *seq)));
         assert!(!done(&rig, waits));
-        rig.rounds(3).await;
-        rig.only_stand(3).await;
+        rig.stays_silent().await;
         let told = rig.sides[THERE].posts();
         let message = told[0].trim_end_matches(" waits").parse().unwrap();
         let by_its_program = Origin::Signed(USER.to_vec());
@@ -929,9 +1205,7 @@ fn a_link_closed_while_the_other_end_read_an_older_format_is_told_by_the_first_n
 fn a_closed_link_says_whom_it_cannot_tell_and_tells_it_once_that_end_reads_the_newest_format() {
     run(async |mut rig: Rig| {
         rig.rounds(3).await;
-        for side in &rig.sides {
-            side.reads_only(crate::versions::VERSIONS[0]);
-        }
+        with_an_older_end(&mut rig);
         rig.sides[HERE].vote(&Op::Close { link: LINK });
         rig.rounds(2).await;
         assert!(!rig.sides[THERE].link(LINK).closed);
@@ -939,7 +1213,8 @@ fn a_closed_link_says_whom_it_cannot_tell_and_tells_it_once_that_end_reads_the_n
         assert!(refused.is_some_and(|why| why.contains("no letter that says a link closed")));
         let told = store::Map::<LinkId, Version>::new("formats-told/").key(&LINK);
         rig.sides[THERE].forgets(&told);
-        rig.rounds(3).await;
+        rig.sides[THERE].older = None;
+        rig.rounds(4).await;
         assert!(rig.sides[THERE].link(LINK).closed);
         assert_eq!(rig.sides[HERE].link(LINK).refused, None);
     });
@@ -999,6 +1274,50 @@ fn both_ends_closing_at_once_fall_silent() {
         rig.rounds(2).await;
         assert!(rig.wrote.is_empty(), "{:.400?}", rig.wrote);
     });
+}
+
+#[test]
+fn a_closing_the_other_end_never_took_is_said_once_an_epoch_until_that_end_closed_too() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        let watch = Op::Watch {
+            link: LINK,
+            port: PACKS.into(),
+            told: abi::encode(&Note::Post("the link closed".into())),
+        };
+        rig.sides[THERE].by_board(&watch).unwrap();
+        rig.loses.insert(THERE);
+        rig.sides[HERE].vote(&Op::Close { link: LINK });
+        rig.forgets_what_was_said();
+        rig.beats(5).await;
+        assert_eq!(rig.letters(HERE), 1);
+        rig.round().await;
+        rig.beats(5).await;
+        assert_eq!(rig.letters(HERE), 2);
+        assert!(!rig.sides[THERE].link(LINK).closed);
+        rig.loses.clear();
+        rig.round().await;
+        rig.beats(1).await;
+        assert!(rig.sides[THERE].link(LINK).closed);
+        assert_eq!(rig.sides[THERE].posts(), ["the link closed"]);
+        rig.rounds(2).await;
+        rig.stays_silent().await;
+        rig.unrefused();
+    });
+}
+
+#[test]
+fn a_link_that_closes_as_either_end_moves_its_halos_is_told_to_the_other_end() {
+    for moves in [HERE, THERE] {
+        run(async move |mut rig: Rig| {
+            rig.rounds(4).await;
+            rig.sides[moves].halos(&[0x61; 32]);
+            rig.sides[HERE].vote(&Op::Close { link: LINK });
+            rig.rounds(5).await;
+            assert!(rig.sides[THERE].link(LINK).closed, "{moves}");
+            rig.stays_silent().await;
+        });
+    }
 }
 
 #[test]
@@ -1069,10 +1388,7 @@ fn two_ends_that_wrote_in_an_older_format_write_in_the_newest_once_both_read_it(
         rig.rounds(4).await;
         let newest = crate::versions::VERSIONS.last().copied();
         for side in &rig.sides {
-            let Reply::Letters(Some(letters)) = side.ask(&Query::Letters { link: LINK }) else {
-                panic!("the link holds its other end's formats");
-            };
-            assert_eq!(letters.met, newest);
+            assert_eq!(side.formats().met, newest);
         }
     });
 }
@@ -1088,9 +1404,475 @@ fn a_link_whose_letters_reach_no_relay_says_so_until_one_is_reached() {
         rig.head(HERE).await;
         let refused = rig.sides[HERE].link(LINK).refused;
         assert!(refused.is_some_and(|why| why.contains("no relay of the linked network")));
+        assert!(rig.failed.is_empty(), "{:?}", rig.failed);
         rig.sides[THERE].key = there;
         rig.rounds(4).await;
         assert_eq!(rig.sides[HERE].link(LINK).refused, None);
         assert_eq!(rig.sides[THERE].posts(), ["to nobody yet"]);
+    });
+}
+
+#[test]
+fn a_letter_the_other_end_never_took_is_written_once_an_epoch_until_it_does() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        rig.loses.insert(THERE);
+        rig.sides[HERE].post(LINK, "said again");
+        rig.forgets_what_was_said();
+        rig.beats(5).await;
+        assert_eq!(rig.letters(HERE), 1);
+        rig.round().await;
+        rig.beats(5).await;
+        assert_eq!(rig.letters(HERE), 2);
+        rig.loses.clear();
+        rig.round().await;
+        rig.beats(1).await;
+        assert_eq!(rig.sides[THERE].posts(), ["said again"]);
+        rig.beats(3).await;
+        rig.stays_silent().await;
+        rig.unrefused();
+    });
+}
+
+#[test]
+fn a_letter_cut_while_it_is_written_gives_its_reason_until_one_is_written_whole() {
+    run(async |mut rig: Rig| {
+        rig.rounds(4).await;
+        rig.breaks.insert(THERE);
+        let long = "long".repeat(20_000);
+        rig.sides[HERE].post(LINK, &long);
+        rig.beats(2).await;
+        let refused = rig.sides[HERE].link(LINK).refused;
+        assert!(refused.is_some_and(|why| why.contains("the stream broke")));
+        rig.breaks.clear();
+        rig.beats(2).await;
+        assert_eq!(rig.sides[THERE].posts(), [long]);
+        assert_eq!(rig.sides[HERE].link(LINK).refused, None);
+        assert!(rig.failed.is_empty(), "{:?}", rig.failed);
+    });
+}
+
+#[test]
+fn a_reason_letters_were_not_written_ends_once_nothing_is_owed() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        let there = rig.sides[THERE].key.clone();
+        rig.sides[THERE].key = vec![0; 32];
+        let request = rig.sides[HERE].asks(LINK, BlobId::Sha256([9; 32]), 9);
+        rig.beats(3).await;
+        assert!(rig.sides[HERE].link(LINK).refused.is_some());
+        rig.sides[HERE].by_board(&Op::Cancel { request }).unwrap();
+        rig.beats(2).await;
+        assert_eq!(rig.sides[HERE].link(LINK).refused, None);
+        rig.sides[THERE].key = there;
+        rig.stays_silent().await;
+    });
+}
+
+#[test]
+fn what_a_role_speaks_is_said_once_an_epoch_until_the_other_end_heard_it() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        rig.loses.insert(THERE);
+        rig.sides[HERE].speaks(PACKS, vec![[5; 32]]);
+        rig.forgets_what_was_said();
+        rig.beats(5).await;
+        assert_eq!(rig.letters(HERE), 1);
+        assert_eq!(rig.sides[THERE].heard(PACKS), None);
+        rig.round().await;
+        rig.beats(5).await;
+        assert_eq!(rig.letters(HERE), 2);
+        rig.loses.clear();
+        rig.round().await;
+        rig.beats(2).await;
+        assert_eq!(rig.sides[THERE].heard(PACKS), Some(vec![[5; 32]]));
+        rig.beats(2).await;
+        rig.stays_silent().await;
+        rig.unrefused();
+    });
+}
+
+#[test]
+fn a_role_the_other_end_does_not_hear_is_told_with_no_reason_left_there() {
+    run(async |mut rig: Rig| {
+        rig.rounds(4).await;
+        let unheard = "crosspond/unheard";
+        rig.sides[HERE].speaks(unheard, vec![[5; 32]]);
+        rig.rounds(3).await;
+        assert_eq!(rig.sides[THERE].heard(unheard), None);
+        assert_eq!(rig.sides[THERE].link(LINK).refused, None);
+        rig.stays_silent().await;
+        rig.unrefused();
+    });
+}
+
+#[test]
+fn a_role_an_earlier_build_kept_without_its_height_is_told_once_more() {
+    run(async |mut rig: Rig| {
+        let gone = "crosspond/gone";
+        rig.sides[THERE].vote(&Op::Port {
+            role: gone.into(),
+            from: vec![LINK],
+        });
+        rig.rounds(5).await;
+        assert_eq!(rig.sides[THERE].heard(gone), None);
+        let none: Vec<Version> = Vec::new();
+        let spoken = crosspond_contract::spoken_key(gone);
+        let crosspond = rig.sides[HERE].chain.host(CROSSPOND);
+        crosspond
+            .borrow_mut()
+            .state
+            .insert(spoken, abi::encode(&none));
+        rig.rounds(4).await;
+        assert_eq!(rig.sides[THERE].heard(gone), Some(none));
+        rig.stays_silent().await;
+        rig.unrefused();
+    });
+}
+
+#[test]
+fn an_ack_settled_after_its_standing_was_said_anew_is_told_once() {
+    run(async |mut rig: Rig| {
+        rig.rounds(4).await;
+        rig.loses.insert(HERE);
+        let waits = rig.sides[HERE].send(LINK, &Note::Later("waits".into()));
+        let settles = rig.sides[HERE].send(LINK, &Note::Later("settles".into()));
+        rig.beats(3).await;
+        rig.loses.clear();
+        rig.round().await;
+        rig.beats(3).await;
+        let told = rig.sides[THERE].posts();
+        let message = told[1].trim_end_matches(" settles").parse().unwrap();
+        let by_its_program = Origin::Signed(USER.to_vec());
+        let there = &rig.sides[THERE].chain;
+        there
+            .submit(by_its_program, BOARD, &Note::Settle(message))
+            .unwrap();
+        rig.beats(4).await;
+        let status = |seq| rig.sides[HERE].status(LINK, seq);
+        assert!(matches!(status(settles), Some(Status::Done(Ok(_)))));
+        assert!(matches!(status(waits), Some(Status::Pending)));
+        rig.stays_silent().await;
+        rig.unrefused();
+    });
+}
+
+#[test]
+fn an_answer_lost_on_its_way_back_is_said_anew_once_an_epoch_until_it_is_heard() {
+    run(async |mut rig: Rig| {
+        rig.rounds(4).await;
+        rig.loses.insert(HERE);
+        let seq = rig.sides[HERE].post(LINK, "answered in the end");
+        rig.beats(1).await;
+        assert_eq!(rig.sides[THERE].posts(), ["answered in the end"]);
+        rig.forgets_what_was_said();
+        rig.beats(5).await;
+        assert!(rig.letters(THERE) <= 2, "{}", rig.letters(THERE));
+        for _ in 0..3 {
+            rig.round().await;
+            rig.forgets_what_was_said();
+            rig.beats(5).await;
+            assert!(rig.letters(THERE) <= 2, "{}", rig.letters(THERE));
+        }
+        rig.loses.clear();
+        rig.round().await;
+        rig.beats(3).await;
+        let status = rig.sides[HERE].status(LINK, seq);
+        assert!(matches!(status, Some(Status::Done(Ok(_)))), "{status:?}");
+        rig.stays_silent().await;
+        rig.unrefused();
+    });
+}
+
+fn with_an_older_end(rig: &mut Rig) {
+    rig.sides[HERE].reads_only(crate::versions::VERSIONS[BEFORE_LETTERS_WERE_SAID_ONCE]);
+    rig.sides[THERE].rolls_back();
+}
+
+#[test]
+fn an_end_rolled_back_to_older_code_is_written_in_what_it_reads_once_it_writes() {
+    run(async |mut rig: Rig| {
+        rig.rounds(4).await;
+        rig.sides[THERE].rolls_back();
+        rig.sides[HERE].post(LINK, "to an end rolled back");
+        rig.rounds(4).await;
+        rig.beats(4).await;
+        assert_eq!(rig.sides[THERE].posts(), ["to an end rolled back"]);
+        let older = crate::versions::VERSIONS[BEFORE_LETTERS_WERE_SAID_ONCE];
+        assert_eq!(rig.sides[HERE].formats().met, Some(older));
+        rig.sides[THERE].set_forward();
+        rig.sides[HERE].post(LINK, "to an end set forward again");
+        rig.rounds(4).await;
+        let posts = rig.sides[THERE].posts();
+        assert_eq!(posts.last().unwrap(), "to an end set forward again");
+        let newest = crate::versions::VERSIONS.last().copied();
+        for side in &rig.sides {
+            assert_eq!(side.formats().met, newest);
+        }
+        rig.stays_silent().await;
+        rig.unrefused();
+    });
+}
+
+#[test]
+fn two_ends_that_read_the_newest_format_meet_in_it_whichever_holds_the_other_at_an_older_one() {
+    for held in [vec![HERE], vec![THERE], vec![HERE, THERE]] {
+        run(async move |mut rig: Rig| {
+            rig.settles().await;
+            for side in &held {
+                rig.sides[*side].reads_only(crate::versions::VERSIONS[3]);
+            }
+            rig.settles().await;
+            let newest = crate::versions::VERSIONS.last().copied();
+            for side in &rig.sides {
+                assert_eq!(side.formats().met, newest, "{held:?}");
+            }
+            rig.stays_silent().await;
+            rig.unrefused();
+        });
+    }
+}
+
+#[test]
+fn an_end_that_named_no_format_is_written_to_in_an_opening_every_end_reads() {
+    run(async |mut rig: Rig| {
+        rig.rounds(6).await;
+        let formats = store::Map::<LinkId, crosspond_contract::Letters>::new("letters/");
+        rig.sides[HERE].forgets(&formats.key(&LINK));
+        rig.sides[THERE].rolls_back();
+        rig.sides[HERE].post(LINK, "to an end not heard of");
+        rig.close(HERE).await;
+        rig.head(HERE).await;
+        rig.head(HERE).await;
+        assert_eq!(rig.sides[THERE].posts(), ["to an end not heard of"]);
+    });
+}
+
+#[test]
+fn an_older_end_that_calls_each_epoch_news_is_answered_and_both_fall_silent() {
+    run(async |mut rig: Rig| {
+        rig.rounds(4).await;
+        with_an_older_end(&mut rig);
+        rig.round().await;
+        rig.beats(6).await;
+        rig.forgets_what_was_said();
+        rig.beats(3).await;
+        rig.says_nothing();
+        rig.sides[HERE].post(LINK, "to an older end");
+        rig.round().await;
+        rig.beats(8).await;
+        assert_eq!(rig.sides[THERE].posts(), ["to an older end"]);
+        rig.stays_silent().await;
+        rig.unrefused();
+    });
+}
+
+#[test]
+fn an_older_end_that_repeats_what_it_said_is_answered_again_in_the_same_epoch() {
+    run(async |mut rig: Rig| {
+        rig.rounds(4).await;
+        with_an_older_end(&mut rig);
+        rig.round().await;
+        rig.beats(6).await;
+        let seq = rig.sides[THERE].post(LINK, "from an older end");
+        rig.beats(1).await;
+        assert_eq!(rig.sides[HERE].posts(), ["from an older end"]);
+        rig.loses.insert(THERE);
+        rig.beats(4).await;
+        rig.loses.clear();
+        rig.beats(6).await;
+        let status = rig.sides[THERE].status(LINK, seq);
+        assert!(matches!(status, Some(Status::Done(Ok(_)))), "{status:?}");
+        rig.stays_silent().await;
+        rig.unrefused();
+    });
+}
+
+#[test]
+fn a_link_one_halo_cannot_reach_is_carried_by_the_other_and_names_no_reason() {
+    run(async |mut rig: Rig| {
+        rig.rounds(3).await;
+        let apart = [0x4a; 32];
+        rig.sides[HERE].joined_by(&apart);
+        rig.rounds(3).await;
+        rig.beats(3).await;
+        rig.cut.insert(apart.to_vec());
+        rig.forgets_what_was_said();
+        rig.sides[HERE].post(LINK, "by the one that can");
+        for _ in 0..6 {
+            rig.beats(1).await;
+            assert_eq!(rig.sides[HERE].link(LINK).refused, None);
+        }
+        assert_eq!(rig.sides[THERE].posts(), ["by the one that can"]);
+        let stuck = |op: &&Op| matches!(op, Op::Stuck { .. });
+        let told = rig.sides[HERE].landed.iter().filter(stuck).count();
+        assert!(told <= 2, "{told}");
+        assert!(rig.failed.is_empty(), "{:?}", rig.failed);
+        rig.stays_silent().await;
+        rig.unrefused();
+    });
+}
+
+#[test]
+fn streams_that_say_nothing_leave_one_run_waiting_however_many_a_linked_end_opens() {
+    run(async |mut rig: Rig| {
+        rig.rounds(4).await;
+        let silent = rig.opens(HERE, THERE).await;
+        for _ in 0..3 {
+            rig.opens(HERE, THERE).await;
+        }
+        rig.sides[HERE].post(LINK, "past the one that waits");
+        rig.beats(4).await;
+        assert_eq!(rig.waiting(THERE), 1);
+        assert_eq!(rig.sides[THERE].posts(), ["past the one that waits"]);
+        rig.other(silent).finished = true;
+        rig.pump().await;
+        assert_eq!(rig.waiting(THERE), 0);
+        rig.stays_silent().await;
+        rig.unrefused();
+    });
+}
+
+#[test]
+fn a_letter_longer_than_its_stream_opening_holds_is_read_whole() {
+    run(async |mut rig: Rig| {
+        rig.rounds(4).await;
+        let long = "long".repeat(20_000);
+        rig.sides[HERE].post(LINK, &long);
+        rig.sides[HERE].post(LINK, "short");
+        rig.beats(4).await;
+        assert_eq!(rig.sides[THERE].posts(), [long.as_str(), "short"]);
+        rig.unrefused();
+    });
+}
+
+#[test]
+fn a_letter_is_taken_while_a_blob_asked_of_its_link_is_still_coming() {
+    run(async |mut rig: Rig| {
+        rig.rounds(4).await;
+        rig.loses.insert(THERE);
+        let body = b"a pack in two parts".to_vec();
+        let offering = &rig.sides[THERE].chain;
+        let blob = offering.put_blob("pack", body.clone()).unwrap();
+        let request = rig.sides[HERE].asks(LINK, blob, body.len());
+        rig.beats(2).await;
+        rig.loses.clear();
+        let coming = rig.opens(THERE, HERE).await;
+        let (first, rest) = body.split_at(7);
+        let blob = Letter::Blob {
+            request,
+            kind: "pack".into(),
+            len: body.len() as u64,
+        };
+        rig.says(coming, &blob);
+        rig.says(coming, &Letter::Part(first.to_vec()));
+        rig.pump().await;
+        rig.sides[THERE].post(LINK, "beside the pack");
+        rig.beats(3).await;
+        assert_eq!(rig.sides[HERE].posts(), ["beside the pack"]);
+        rig.says(coming, &Letter::Part(rest.to_vec()));
+        rig.other(coming).finished = true;
+        rig.pump().await;
+        let told = rig.sides[HERE].posts();
+        assert!(
+            told.iter().any(|told| told.contains("Received")),
+            "{told:?}"
+        );
+        rig.unrefused();
+    });
+}
+
+#[test]
+fn two_halos_that_ask_for_different_things_each_write_a_lost_letter_once() {
+    run(async |mut rig: Rig| {
+        rig.rounds(3).await;
+        rig.sides[HERE].joined_by(&[0x4a; 32]);
+        rig.rounds(3).await;
+        rig.loses.insert(THERE);
+        rig.sides[HERE].asks(LINK, BlobId::Sha256([9; 32]), 9);
+        rig.sides[HERE].post(LINK, "told by both");
+        rig.beats(3).await;
+        rig.forgets_what_was_said();
+        rig.beats(5).await;
+        assert_eq!(rig.letters(HERE), 0);
+        rig.loses.clear();
+        rig.rounds(2).await;
+        assert_eq!(rig.sides[THERE].posts(), ["told by both"]);
+    });
+}
+
+#[test]
+fn a_linked_end_ends_no_request_asked_of_another() {
+    Clocked::default().start(|context| async move {
+        let mut rig = Rig::linked(&context).await;
+        rig.found(&context, "beyond", 3).await;
+        let elsewhere = rig.link(HERE, 2, 1);
+        rig.link(2, HERE, elsewhere);
+        rig.rounds(4).await;
+        rig.loses.insert(2);
+        let request = rig.sides[HERE].asks(elsewhere, BlobId::Sha256([9; 32]), 9);
+        rig.beats(2).await;
+        let stream = rig.opens(THERE, HERE).await;
+        rig.says(
+            stream,
+            &Letter::Unserved {
+                request,
+                why: "not mine to say".into(),
+            },
+        );
+        rig.other(stream).finished = true;
+        rig.pump().await;
+        assert_eq!(rig.sides[HERE].posts(), Vec::<String>::new());
+    });
+}
+
+#[test]
+fn a_packet_the_newest_close_lacks_is_not_sought_through_the_log_before_it() {
+    run(async |mut rig: Rig| {
+        rig.rounds(6).await;
+        rig.close_with(HERE, 3 * PAGE).await;
+        rig.sides[HERE].post(LINK, "after the close");
+        rig.forgets_what_was_said();
+        rig.paged = 0;
+        rig.head(HERE).await;
+        assert_eq!(rig.paged, 0);
+        assert_eq!(rig.letters(HERE), 0);
+        rig.beats(1).await;
+        assert_eq!(rig.sides[THERE].posts(), ["after the close"]);
+        rig.unrefused();
+    });
+}
+
+#[test]
+fn a_blob_asked_again_while_it_is_on_its_way_arrives_and_is_not_failed() {
+    run(async |mut rig: Rig| {
+        rig.rounds(4).await;
+        let body = b"a pack on its way".to_vec();
+        let blob = rig.sides[THERE].holds("pack", &body);
+        let len = body.len() as u64;
+        let offer = Op::Offer {
+            link: LINK,
+            port: PACKS.into(),
+            blobs: vec![(blob, len)],
+        };
+        rig.sides[THERE].by_board(&offer).unwrap();
+        let ask = Op::Request {
+            link: LINK,
+            port: PACKS.into(),
+            blob,
+            len,
+            told: Some(vec![1]),
+        };
+        rig.sides[HERE].by_board(&ask).unwrap();
+        let here = rig.sides[HERE].key.clone();
+        rig.silent.insert(here);
+        rig.rounds(3).await;
+        assert!(rig.letters(HERE) > 1);
+        assert_eq!(rig.sides[HERE].posts(), Vec::<String>::new());
+        rig.silent.clear();
+        rig.rounds(3).await;
+        let told = rig.sides[HERE].posts();
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert!(told[0].contains("Received"), "{told:?}");
     });
 }

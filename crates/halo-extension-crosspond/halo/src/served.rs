@@ -1,14 +1,15 @@
 //! The far end of a link: each stream a linked relay opens, by its meta: letters (`letters`), the
 //! formats a relay knows, an older relay's asks answered under the link's lock taken before the
 //! first read, or a pairing stream from any relay, answered its pairings or one Join crosspond admits.
-use abi::prove::{Asked, Found};
+use abi::prove::Found;
 use abi::role::halo::{Lock, StreamId};
 use abi::{NetworkId, Refusal, reason};
 use crosspond::placed;
 use crosspond_contract::{LinkId, Op, meeting_key, opened_key, reads_key};
 use program::{Ctx, Error};
 
-use crate::relay::{due_acks, due_deliveries, due_pictures, prove, relays_of};
+use crate::letters::Message;
+use crate::relay::{Row, due_acks, due_deliveries, due_pictures, prove, relays_of};
 use crate::wire::{Ask, Meeting, Meta, Paired, Read, Stream, Told};
 use crate::{carried, hosted};
 
@@ -26,7 +27,30 @@ pub(crate) async fn serve(
             link,
             collects,
             version,
-        }) => crate::letters::received(ctx, stream, from, link, collects, version).await,
+        }) => {
+            let message = Message {
+                stream: Stream::new(stream),
+                link,
+                collects,
+                version,
+            };
+            crate::letters::received(ctx, message, from).await
+        }
+        Ok(Meta::Letters {
+            link,
+            collects,
+            version,
+            first,
+            more,
+        }) => {
+            let message = Message {
+                stream: Stream::opened_with(stream, &first, more),
+                link,
+                collects,
+                version,
+            };
+            crate::letters::received(ctx, message, from).await
+        }
         Ok(Meta::Versions { link, known }) => {
             crate::letters::versions(ctx, stream, from, link, known).await
         }
@@ -97,12 +121,8 @@ async fn proven_reads(ctx: &Ctx) -> Result<Option<Read>, Error> {
     let Some(level) = placed::reads(ctx, &hosted::crosspond(ctx)?)? else {
         return Ok(None);
     };
-    let asked = Asked {
-        key: reads_key(),
-        value: Some(abi::encode(&level)),
-        before: None,
-    };
-    let mut proof = prove(ctx, vec![asked]).await?;
+    let row = Row::holding(reads_key(), abi::encode(&level));
+    let mut proof = prove(ctx, vec![row]).await?;
     match proof.found.pop() {
         Some(Found::Written { proof: written, .. }) => Ok(Some(Read {
             height: proof.height,
@@ -122,12 +142,8 @@ async fn proven_meeting(ctx: &Ctx, known: Option<u64>) -> Result<Option<Box<Meet
     if held_already {
         return Ok(None);
     }
-    let asked = Asked {
-        key: meeting_key(),
-        value: Some(abi::encode(&meeting)),
-        before: None,
-    };
-    let mut proof = prove(ctx, vec![asked]).await?;
+    let row = Row::holding(meeting_key(), abi::encode(&meeting));
+    let mut proof = prove(ctx, vec![row]).await?;
     match proof.found.pop() {
         Some(Found::Written { proof: written, .. }) => Ok(Some(Box::new(Meeting {
             height: proof.height,
@@ -294,12 +310,8 @@ async fn opened(ctx: &Ctx, link: LinkId) -> Result<Option<Paired>, Error> {
     let Some(row) = placed::opened(ctx, &hosted::crosspond(ctx)?, link)? else {
         return Ok(None);
     };
-    let asked = Asked {
-        key: opened_key(link),
-        value: Some(abi::encode(&row)),
-        before: None,
-    };
-    let mut proof = prove(ctx, vec![asked]).await?;
+    let opened = Row::holding(opened_key(link), abi::encode(&row));
+    let mut proof = prove(ctx, vec![opened]).await?;
     match proof.found.pop() {
         Some(Found::Written { proof: written, .. }) => Ok(Some(Paired {
             link,
@@ -368,6 +380,7 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::Later { .. }
         | Op::Settle { .. }
         | Op::Watch { .. }
+        | Op::Wrote { .. }
         | Op::Told { .. } => false,
     }
 }

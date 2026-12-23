@@ -1,14 +1,14 @@
 //! Protocol roles and blobs across links, from this node: each protocol role's versions kept as its
 //! program speaks them, each blob asked of a link claimed (letters carry the asking and the blob),
 //! and an older relay's Spoken and Carry asks answered.
-use abi::prove::{Asked, Found};
+use abi::prove::Found;
 use abi::{BLOCK_BYTES, BlobId};
 use crosspond::placed;
 use crosspond_contract::{Asking, LinkId, Op, Query, Reply, Version, is_protocol_role, spoken_key};
 use program::{Ctx, Error};
 
 use crate::hosted;
-use crate::relay::prove;
+use crate::relay::{Row, prove};
 use crate::wire::{Speech, Stream, Told};
 
 pub(crate) async fn speak(ctx: &Ctx) -> Result<(), Error> {
@@ -23,7 +23,10 @@ pub(crate) async fn speak(ctx: &Ctx) -> Result<(), Error> {
     for role in roles {
         let held = placed::spoken(ctx, &crosspond, &role)?;
         let speaking = speaking(ctx, &crosspond, &role).await?;
-        if respoken(held.as_deref(), speaking.as_deref()) {
+        let dated = placed::written_at(ctx, &crosspond, &spoken_key(&role))?.is_some();
+        let undated = held.is_some() && !dated;
+        let changed = undated || respoken(held.as_deref(), speaking.as_deref());
+        if changed {
             hosted::submit(ctx, &Op::Spoken { role }).await?;
         }
     }
@@ -72,12 +75,8 @@ pub(crate) async fn spoken(ctx: &Ctx, role: &str) -> Result<Told, Error> {
     let Some(versions) = placed::spoken(ctx, &hosted::crosspond(ctx)?, role)? else {
         return Ok(Told::Spoken(None));
     };
-    let asked = Asked {
-        key: spoken_key(role),
-        value: Some(abi::encode(&versions)),
-        before: None,
-    };
-    let mut proof = prove(ctx, vec![asked]).await?;
+    let row = Row::holding(spoken_key(role), abi::encode(&versions));
+    let mut proof = prove(ctx, vec![row]).await?;
     let Some(Found::Written { proof: written, .. }) = proof.found.pop() else {
         return Ok(Told::Spoken(None));
     };

@@ -25,8 +25,8 @@ use crate::queries::home;
 use crate::state::{
     CARDS, DOOR, GENESIS, HALOS, HOLDER, HOME, JOINED, LATER, LINKED, LINKS, LOWS, LinkRow, NAMED,
     NEXT_LINK, OFFERED, OPENED, OUTBOX, PAIRED, PERIODS, PORTS, PRUNED, Parked, READS, RECEIPTS,
-    RELAYS, REPLIES, REPORTED, SETTLED, SETTLED_AT, SINCE, STATUSES, Step, TAKEN, TO, TOLD,
-    Trusted, WAITING,
+    RELAYS, REPEATED, REPLIES, REPORTED, SETTLED, SETTLED_AT, SINCE, STATUSES, STOOD, Step, TAKEN,
+    TO, TOLD, Trusted, UNTOLD, WAITING, WRITTEN_AT, written_now,
 };
 use crate::{
     AccountNumber, Acked, Anchor, BORSH_LENGTH, Carded, Cards, CertificateKind, Changed, Delivery,
@@ -200,6 +200,13 @@ fn open_link(ctx: &QueryCtx, id: LinkId) -> Result<LinkRow, Error> {
     Ok(row)
 }
 
+fn open_or_untold(ctx: &QueryCtx, id: LinkId) -> Result<LinkRow, Error> {
+    match UNTOLD.has(ctx, &id) {
+        true => link(ctx, id),
+        false => open_link(ctx, id),
+    }
+}
+
 fn peer_of(id: LinkId, row: &LinkRow) -> Result<LinkId, Error> {
     row.peer.ok_or_else(|| {
         not_yet(format!(
@@ -300,13 +307,21 @@ pub(crate) fn period(ctx: &ExecCtx, id: LinkId, period: Option<u64>) -> Result<(
     Ok(())
 }
 
-fn pin(ctx: &ExecCtx, id: LinkId, row: &LinkRow) {
+fn pin(ctx: &ExecCtx, id: LinkId, row: &LinkRow) -> Result<(), Error> {
+    if row.closed {
+        return Ok(());
+    }
     let opened = Opened {
         network: row.network,
         peer: row.peer,
         validators: pinned(ctx, &row.trusted.validators),
     };
+    if OPENED.get(ctx, &id)?.as_ref() == Some(&opened) {
+        return Ok(());
+    }
     OPENED.put(ctx, &id, &opened);
+    written_now(ctx, OPENED.key(&id));
+    Ok(())
 }
 
 fn pair(
@@ -330,8 +345,7 @@ fn keep(ctx: &ExecCtx, id: LinkId, row: &LinkRow, since: u64) -> Result<(), Erro
     TO.insert(ctx, &(row.network, id));
     put_link(ctx, id, row)?;
     SINCE.put(ctx, &id, &since);
-    pin(ctx, id, row);
-    Ok(())
+    pin(ctx, id, row)
 }
 
 pub(crate) struct Opening {
@@ -452,8 +466,7 @@ pub(crate) fn confirm(
         trust(ctx, id, &mut row, checked);
     }
     put_link(ctx, id, &row)?;
-    pin(ctx, id, &row);
-    Ok(())
+    pin(ctx, id, &row)
 }
 
 pub(crate) fn door(ctx: &ExecCtx, door: Option<Door>) -> Result<(), Error> {
@@ -481,8 +494,7 @@ pub(crate) fn repin(
     row.trusted = Trusted { epoch, validators };
     put_link(ctx, id, &row)?;
     SINCE.put(ctx, &id, &ctx.env().time);
-    pin(ctx, id, &row);
-    Ok(())
+    pin(ctx, id, &row)
 }
 
 pub(crate) fn relays(ctx: &ExecCtx, id: LinkId, relays: Vec<Relay>) -> Result<(), Error> {
@@ -684,6 +696,7 @@ async fn commit(
     CARDS.put(ctx, &(to, seq), &cards);
     advertise(ctx)?;
     OUTBOX.put(ctx, &(to, seq), &packet);
+    written_now(ctx, OUTBOX.key(&(to, seq)));
     if let Some(told) = told {
         TOLD.put(ctx, &(to, seq), &told);
     }
@@ -711,6 +724,7 @@ pub(crate) fn acked(ctx: &ExecCtx, id: LinkId, answer: Acked) -> Result<(), Erro
         };
         light::acked(ctx, id, peer, &root, &packet, &proven)?;
         OUTBOX.remove(ctx, &key);
+        WRITTEN_AT.remove(ctx, &OUTBOX.key(&key));
         CARDS.remove(ctx, &key);
         let result = proven.settled.result;
         tell(ctx, &packet, result.clone())?;
@@ -757,9 +771,10 @@ fn proving_root(
             row.name
         )));
     };
-    if row.closed {
+    let ended = row.closed && !UNTOLD.has(ctx, &id);
+    if ended {
         return Err(wrong_state(format!(
-            "the link to {} is closed and takes no header",
+            "the link to {} is closed at both ends and takes no header",
             row.name
         )));
     }
@@ -774,7 +789,7 @@ fn proving_root(
     let newer = row.header.as_ref().is_none_or(|held| carried > held.height);
     if newer {
         trust(ctx, id, row, checked);
-        pin(ctx, id, row);
+        pin(ctx, id, row)?;
     }
     Ok(root)
 }
@@ -791,9 +806,11 @@ fn lowered(ctx: &ExecCtx, id: LinkId, next_out: u64) -> Result<(), Error> {
     }
     for key in kept {
         LOWS.remove(ctx, &key);
+        WRITTEN_AT.remove(ctx, &LOWS.key(&key));
     }
     if lowest > 1 {
         LOWS.insert(ctx, &(id, lowest));
+        written_now(ctx, LOWS.key(&(id, lowest)));
     }
     match LINKS.get(ctx, &id)? {
         Some(row) => stand(ctx, id, &row),
@@ -811,6 +828,18 @@ fn stand(ctx: &ExecCtx, id: LinkId, row: &LinkRow) -> Result<(), Error> {
     stand_as(ctx, id, row, reported)
 }
 
+fn since(ctx: &QueryCtx, id: LinkId, taken: &Taken) -> Result<u64, Error> {
+    Ok(STOOD.get(ctx, &id)?.unwrap_or(taken.at))
+}
+
+fn put_taken(ctx: &ExecCtx, id: LinkId, taken: &Taken, since: u64) {
+    match since == taken.at {
+        true => STOOD.remove(ctx, &id),
+        false => STOOD.put(ctx, &id, &since),
+    }
+    TAKEN.put(ctx, &id, taken);
+}
+
 fn stand_as(ctx: &ExecCtx, id: LinkId, row: &LinkRow, reported: Option<u64>) -> Result<(), Error> {
     let low_out = LOWS
         .scan(ctx, LOWS.prefix_of(&id).reverse().limit(1))?
@@ -826,23 +855,26 @@ fn stand_as(ctx: &ExecCtx, id: LinkId, row: &LinkRow, reported: Option<u64>) -> 
         at: ctx.env().height,
         reported,
     };
+    let mut stood = taken.at;
     if let Some(held) = held {
         let told_anew = held.at < standing::told_from(ctx, id)?;
         let unmoved = !told_anew
             && Taken {
                 at: held.at,
+                epoch: held.epoch,
                 header: held.header,
                 reported: held.reported,
                 ..taken.clone()
             } == held;
         if unmoved {
             taken.at = held.at;
+            stood = since(ctx, id, &held)?;
         }
         if taken == held {
             return Ok(());
         }
     }
-    TAKEN.put(ctx, &id, &taken);
+    put_taken(ctx, id, &taken, stood);
     Ok(())
 }
 
@@ -860,19 +892,29 @@ pub(crate) fn reported(
     light::taken(&root, peer, &taken, &proof)?;
     LINKS.put(ctx, &id, &row);
     let held = TAKEN.get(ctx, &id)?.and_then(|held| held.reported);
-    let newer = REPORTED
-        .get(ctx, &id)?
-        .is_none_or(|(kept, _)| height > kept);
+    let before = REPORTED.get(ctx, &id)?;
+    let newer = before.as_ref().is_none_or(|(kept, _)| height > *kept);
     if !newer {
         return stand_as(ctx, id, &row, held);
     }
     let at = taken.at;
+    let says_nothing_new = before.is_some_and(|(_, before)| {
+        let of_now = Taken {
+            epoch: taken.epoch,
+            header: taken.header,
+            ..before
+        };
+        of_now == taken
+    });
+    if says_nothing_new {
+        REPEATED.insert(ctx, &id);
+    }
     REPORTED.put(ctx, &id, &(height, taken));
     stand_as(ctx, id, &row, Some(at))
 }
 
 pub(crate) fn take_header(ctx: &ExecCtx, id: LinkId, header: Header) -> Result<(), Error> {
-    let mut row = open_link(ctx, id)?;
+    let mut row = open_or_untold(ctx, id)?;
     let checked = verified(ctx, id, &row, &header)?;
     let height = checked.header.height;
     let held = row.header.as_ref().map(|held| held.height);
@@ -885,7 +927,7 @@ pub(crate) fn take_header(ctx: &ExecCtx, id: LinkId, header: Header) -> Result<(
     if held != Some(height) {
         trust(ctx, id, &mut row, checked);
         put_link(ctx, id, &row)?;
-        pin(ctx, id, &row);
+        pin(ctx, id, &row)?;
     }
     Ok(())
 }
@@ -1190,7 +1232,7 @@ pub(crate) fn settle_after(
     settle(ctx, key, source, packet, result)?;
     if let Some(held) = TAKEN.get(ctx, &key.0)? {
         let at = ctx.env().height;
-        TAKEN.put(ctx, &key.0, &Taken { at, ..held });
+        put_taken(ctx, key.0, &Taken { at, ..held }, at);
     }
     Ok(())
 }

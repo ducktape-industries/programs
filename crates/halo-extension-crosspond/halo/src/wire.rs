@@ -10,6 +10,7 @@ use program::{Ctx, Error};
 use crate::hosted;
 
 const LENGTH: usize = 4;
+const META_BYTES: usize = u16::MAX as usize;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub enum Meta {
@@ -27,6 +28,13 @@ pub enum Meta {
     Versions {
         link: LinkId,
         known: Vec<Version>,
+    },
+    Letters {
+        link: LinkId,
+        collects: bool,
+        version: Version,
+        first: Vec<u8>,
+        more: bool,
     },
 }
 
@@ -58,6 +66,34 @@ pub struct Wants {
     pub pictures: Vec<(AccountNumber, BlobId)>,
     pub hearing: Vec<String>,
     pub carriages: Vec<Asking>,
+}
+
+pub fn opening<'a>(
+    link: LinkId,
+    collects: bool,
+    version: Version,
+    letters: &[&'a Letter],
+) -> (Meta, Vec<&'a Letter>) {
+    let meta = |first: Vec<u8>, more: bool| Meta::Letters {
+        link,
+        collects,
+        version,
+        first,
+        more,
+    };
+    let room = META_BYTES - abi::encode(&meta(Vec::new(), true)).len();
+    let mut first = Vec::new();
+    let mut held = 0;
+    for letter in letters {
+        let frame = framed(*letter);
+        if first.len() + frame.len() > room {
+            break;
+        }
+        first.extend(frame);
+        held += 1;
+    }
+    let rest = letters[held..].to_vec();
+    (meta(first, !rest.is_empty()), rest)
 }
 
 impl Wants {
@@ -171,11 +207,21 @@ impl Frames {
         self.buffered.extend_from_slice(bytes);
     }
 
+    fn length(&self) -> Option<usize> {
+        let head = self.buffered.get(..LENGTH)?;
+        Some(u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize)
+    }
+
+    fn holds_one(&self) -> bool {
+        let held = self.buffered.len().saturating_sub(LENGTH);
+        self.length()
+            .is_some_and(|length| length > BLOCK_BYTES || length <= held)
+    }
+
     pub fn next<T: BorshDeserialize>(&mut self) -> Result<Option<T>, Error> {
-        let Some(head) = self.buffered.get(..LENGTH) else {
+        let Some(length) = self.length() else {
             return Ok(None);
         };
-        let length = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize;
         let past_a_block = length > BLOCK_BYTES;
         if past_a_block {
             return Err(program::invalid(format!(
@@ -194,6 +240,7 @@ impl Frames {
 pub struct Stream {
     pub id: StreamId,
     frames: Frames,
+    more: bool,
 }
 
 impl Stream {
@@ -201,7 +248,18 @@ impl Stream {
         Stream {
             id,
             frames: Frames::default(),
+            more: true,
         }
+    }
+
+    pub fn opened_with(id: StreamId, first: &[u8], more: bool) -> Stream {
+        let mut frames = Frames::default();
+        frames.push(first);
+        Stream { id, frames, more }
+    }
+
+    pub fn waits_on_no_one(&self) -> bool {
+        !self.more || self.frames.holds_one()
     }
 
     pub async fn send<T: BorshSerialize>(&self, ctx: &Ctx, value: &T) -> Result<(), Error> {
@@ -212,6 +270,9 @@ impl Stream {
         loop {
             if let Some(value) = self.frames.next()? {
                 return Ok(Some(value));
+            }
+            if !self.more {
+                return Ok(None);
             }
             let bytes = hosted::read(ctx, self.id).await?;
             if bytes.is_empty() {

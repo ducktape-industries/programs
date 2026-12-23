@@ -86,6 +86,12 @@ pub struct Taken {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Stood {
+    pub at: u64,
+    pub reported: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Letters {
     pub known: Vec<Version>,
     pub met: Option<Version>,
@@ -610,6 +616,11 @@ pub enum Op {
         port: String,
         told: Vec<u8>,
     } = 56,
+    Wrote {
+        link: LinkId,
+        letter: [u8; 32],
+        stood: Option<Stood>,
+    } = 57,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

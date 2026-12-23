@@ -792,9 +792,10 @@ name for that work (`relay/<link>`), and a run that finds it `Busy` leaves the w
 head. `None` code has no later head, so it may leave `Busy` work only where the run holding the lock
 does that same work, as forge-sync's run holding a pack's lock builds that pack. A lock
 is this placement's alone and is given back at the latest when its run ends.
-The serving end keeps the same rule for a peer whose code it does not control: crosspond serves a
-linked network's relay conversation under `served/<link>`, and a stream that finds it `Busy` is
-finished at once, so a peer that dials on every head holds one run here, not one per head.
+The serving end keeps the same rule for a peer whose code it does not control: crosspond waits on a
+linked network's stream only under `served/<link>`, and one that finds it `Busy` is waited for no
+more, so a peer that dials on every head holds one run here, not one per head. What a stream's
+opening carries has arrived with it and takes no lock.
 
 A placed run's `Err` says the work it was handed is still to be done. The halo hands that work
 again at each head until a run over it ends well: blocks as `Unfinished`, a follow's writes as

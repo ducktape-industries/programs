@@ -109,7 +109,7 @@ impl Described for Ops {
             ),
             op(
                 "Close",
-                "Close a link for good: it takes no send, header or delivery again, and a later Open makes a new link. Each Close, the first or a later one, also ends the lowest 64 packets the link still owes: each leaves the outbox with status Closed, and a SendFor's told op goes to its program with a Delivery refused wrong_state. Close again while Outbound answers packets. The validators' vote, or the holder it named.",
+                "Close a link for good: it takes no send, header or delivery again, and a later Open makes a new link. It ends all the link holds, a page a block until nothing is left (End): each packet it owes leaves the outbox with status Closed, and a SendFor's told op goes to its program with a Delivery refused wrong_state. The validators' vote, or the holder it named.",
                 Op::Close { link: LINK },
             ),
             op(
@@ -439,7 +439,7 @@ impl Described for Ops {
             ),
             op(
                 "Said",
-                "Keep the versions of a protocol role this network's relay told a link, once the other network took its Heard or refused it: the relay tells a link again only when the role's Spoken row differs from what it was told. Only a halo this network names in Halos, and only the versions the role's Spoken row holds now.",
+                "Refused wrong_state: an earlier build's relay kept here what it had told a link once its letter was written, whether or not the other end heard it. A protocol role is now told a link until the other end's proven standing reaches the height the role's Spoken row was written at.",
                 Op::Said {
                     link: LINK,
                     role: "crosspond/release".into(),
@@ -486,7 +486,7 @@ impl Described for Ops {
             ),
             op(
                 "Reported",
-                "Take where the other end of a link stands: its taken row (the next packet it takes from here, the epoch and set it trusts of this network and the newest header of it it holds, the lowest packet it still owes here, the height its next packet, lowest owed packet or trusted set last changed, and the change of this end's row it holds), proven under its crosspond root at height, by the header the link holds or the one the frame carries. Kept when proven at a later height than the one kept; this network's relay reads it to know what to carry to that end, and this end's own taken row then names the change it holds. Anyone; a proof that does not hold refuses the frame, and a link with no peer refuses it.",
+                "Take where the other end of a link stands: its taken row (the next packet it takes from here, the epoch and set it trusts of this network and the newest header of it it holds, the lowest packet it still owes here, the height its next packet, lowest owed packet or trusted validators last changed, or it last said this again unheard, and the change of this end's row it holds), proven under its crosspond root at height, by the header the link holds or the one the frame carries. Kept when proven at a later height than the one kept; this network's relay reads it to know what to carry to that end, and this end's own taken row then names the change it holds. Anyone; a proof that does not hold refuses the frame, and a link with no peer refuses it.",
                 Op::Reported {
                     link: LINK,
                     height: 3,
@@ -505,10 +505,10 @@ impl Described for Ops {
             ),
             op(
                 "Written",
-                "Keep which reported this end last wrote the other end of a link in its own standing row: a halo this network names in Halos lands it once a letter carrying this end's Reported is written. The relay owes the other end this end's row again while taken's reported differs from it, so the other end learns once that its standing was proven here, and stops.",
+                "Refused wrong_state: an earlier build's relay kept here that a letter was written. Wrote keeps the letter a halo wrote, and the other end's Closed keeps that it knows a link closed.",
                 Op::Written {
                     link: LINK,
-                    reported: Some(2),
+                    reported: None,
                 },
             ),
             op(
@@ -560,12 +560,12 @@ impl Described for Ops {
             ),
             op(
                 "Stand",
-                "Write this network's standing row of a link again when what every link is told changed since, so the next letter carries it. Anyone: it says only what crosspond already holds, and writes nothing when nothing changed.",
+                "Write this network's standing row of a link again, at this height, when what every link is told changed since, what a protocol role speaks among them, or when an epoch of this network passed since it was written to the other end and that end has not proven it took it: the next letter then carries it as new, and the other end answers it. Anyone: it says only what crosspond already holds, and writes nothing otherwise.",
                 Op::Stand { link: LINK },
             ),
             op(
                 "Stuck",
-                "Say why a link's letters do not get through, as Link then answers in refused: way is Writing for those this network writes and Reading for those it reads, and why the reason, or null once one got through. Only a halo this network names in Halos.",
+                "Say why a link's letters do not get through, as Link then answers in refused: way is Writing for those the halo that lands it writes and Reading for those this network reads, and why the reason, or null once one got through. Link names a reason for Writing only while every halo that speaks for this network has one. Only a halo this network names in Halos.",
                 Op::Stuck {
                     link: LINK,
                     way: Way::Writing,
@@ -574,7 +574,7 @@ impl Described for Ops {
             ),
             op(
                 "Closed",
-                "Close this end of a link the other end closed: proof holds the other network's closed row of the link under its crosspond root at height. Ends all the link holds here, as Close does. Anyone: the proof decides.",
+                "Close this end of a link the other end closed: proof holds the other network's closed row of the link under its crosspond root at height. Ends all the link holds here, as Close does; over a link closed here first it says the other end knows, and this network's relay tells it no more. Anyone: the proof decides.",
                 Op::Closed {
                     link: LINK,
                     height: 96,
@@ -589,7 +589,7 @@ impl Described for Ops {
             ),
             op(
                 "Told",
-                "Keep that a link's other end was told the newest letter format this network's relay knows, so it is told once. Only a halo this network names in Halos.",
+                "Keep the newest letter format this network's relay reads, once for each new one, and write the link's standing anew at this height: the relay names its formats to the other end with that standing until the other end proves it holds it. Only a halo this network names in Halos.",
                 Op::Told {
                     link: LINK,
                     newest: [7; 32],
@@ -617,6 +617,18 @@ impl Described for Ops {
                     told: vec![1, 0],
                 },
             ),
+            op(
+                "Wrote",
+                "Keep the letter the sending halo last wrote the other end of a link, so that no halo of this network writes it again before this network's next epoch: letter is the sha256 of the borsh of all it told (its own standing, packets, acks, what its roles speak and its asks) and the format it was written in, stood the at and reported of the standing it carried, null where it carried none. A letter that carried one ends the mark that the other end said its own standing again. Only a halo this network names in Halos; the link must be open, or closed here and not yet proven closed at its other end.",
+                Op::Wrote {
+                    link: LINK,
+                    letter: [7; 32],
+                    stood: Some(crate::Stood {
+                        at: 96,
+                        reported: Some(2),
+                    }),
+                },
+            ),
         ]
     }
 }
@@ -626,7 +638,7 @@ impl Described for Queries {
         vec![
             query(
                 "Link",
-                "A link's row: the other network's id, the other end's link (null until confirmed), the other network's name and epoch length, the epoch trusted and the height its header proves, the next sequence numbers in and out, why an earlier build's scheduled relay last failed (no op writes it now), whether it is closed, and the validator set it trusts; null for a handle no link has.",
+                "A link's row: the other network's id, the other end's link (null until confirmed), the other network's name and epoch length, the epoch trusted and the height its header proves, the next sequence numbers in and out, refused (why letters over the link do not get through, null while they do), whether it is closed, and the validator set it trusts; null for a handle no link has.",
                 Query::Link { link: LINK },
             ),
             query(

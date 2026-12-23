@@ -5,17 +5,20 @@
 //! this network's own halos, its genesis name and time, the links its founding offered, the packet
 //! shape this network reads and each peer proved it reads, the cards committed beside packets, and
 //! the cards taken from each link that wait for their pictures, the protocol versions each
-//! protocol role speaks here, those last told to each link and those each link proved it speaks
+//! protocol role speaks here, those an earlier build kept as told and those each link proved it speaks
 //! at the height proven, the roles still to hear and those a link answered it speaks none of, the blobs offered over each link, and
 //! each blob requested from a link with the halo that claimed it, the requests served, how long each link trusts its set,
 //! the coordinators this network's nodes meet at and those each link proved its own meet at, and
 //! where each end of each link stands: this end's own and the other end's as it proved it, and the
 //! letter formats each link's other end said it knows and the newest this end told it, and each
 //! protocol version's record with those awaited from each link and those a link answered it holds
-//! none of, since when each link is told this network's reads, meeting and halos, the height each
-//! link proved its own halos at, why each way of a link's letters is stuck, the requests each link
-//! still owes an end, the links closed here with those whose other end is still to be told, the
-//! programs to tell when a link closes, and the halos the holder named, of which this network's own
+//! none of, since when each link is told this network's reads, meeting and halos and since when what
+//! its roles speak, the height each link proved its own halos at, why each halo's letters of a link
+//! are not written and why the last one read was not taken whole, the last letter each halo wrote
+//! over each link, since when this end's standing holds where it was said anew and which links said
+//! theirs again, the requests each link still owes an end, the links closed here with those whose
+//! other end has not said it closed too, the programs to tell when a link closes, the height each
+//! row a link waits for was written at, and the halos the holder named, of which this network's own
 //! halos are those that run crosspond.
 use abi::{BlobId, Refusal};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -58,6 +61,13 @@ pub(crate) struct LinkRow {
 pub(crate) struct Heard {
     pub(crate) height: u64,
     pub(crate) versions: Vec<Version>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
+pub(crate) struct Wrote {
+    pub(crate) letter: [u8; 32],
+    pub(crate) at: Option<u64>,
+    pub(crate) height: u64,
 }
 
 pub(crate) type Taken = Option<Result<Vec<u8>, Refusal>>;
@@ -108,6 +118,9 @@ pub(crate) const TAKEN: Map<LinkId, crate::Taken> = Map::new("taken/");
 pub(crate) const REPORTED: Map<LinkId, (u64, crate::Taken)> = Map::new("reported/");
 pub(crate) const LETTERS: Map<LinkId, crate::Letters> = Map::new("letters/");
 pub(crate) const WRITTEN: Map<LinkId, Option<u64>> = Map::new("written/");
+pub(crate) const WROTE: Map<(LinkId, Vec<u8>), Wrote> = Map::new("wrote/");
+pub(crate) const STOOD: Map<LinkId, u64> = Map::new("stood/");
+pub(crate) const REPEATED: Set<LinkId> = Set::new("repeated/");
 pub(crate) const GENESIS: Item<Genesis> = Item::new("genesis");
 pub(crate) const OFFERED: Map<NetworkId, Anchor> = Map::new("offered/");
 pub(crate) const INTRODUCTION: Item<crate::Introduction> = Item::new("introduction");
@@ -130,9 +143,11 @@ pub(crate) const UNCLAIMED: Set<u64> = Set::new("unclaimed/");
 pub(crate) const CLAIMS: Set<(Vec<u8>, u64)> = Set::new("claims/");
 pub(crate) const SERVED: Set<(LinkId, u64)> = Set::new("served/");
 pub(crate) const STANDS: Item<u64> = Item::new("stands");
+pub(crate) const SPOKE: Item<u64> = Item::new("spoke");
 pub(crate) const STANDS_FROM: Map<LinkId, u64> = Map::new("stands-from/");
 pub(crate) const RELAYED: Map<LinkId, u64> = Map::new("relayed/");
 pub(crate) const STUCK: Map<(LinkId, u8), String> = Map::new("stuck/");
+pub(crate) const UNWRITTEN: Map<(LinkId, Vec<u8>), String> = Map::new("unwritten/");
 pub(crate) const FORMATS: Map<LinkId, Version> = Map::new("formats-told/");
 pub(crate) const ASKED: Set<(LinkId, u64)> = Set::new("asked/");
 pub(crate) const ASKED_WHOLE: Item<()> = Item::new("asked-whole");
@@ -141,3 +156,8 @@ pub(crate) const UNTOLD: Set<LinkId> = Set::new("untold/");
 pub(crate) const WATCHES: Map<(LinkId, String), Vec<u8>> = Map::new("watch/");
 pub(crate) const PERIODS: Map<LinkId, u64> = Map::new("trust-period/");
 pub(crate) const SINCE: Map<LinkId, u64> = Map::new("trusted-since/");
+pub(crate) const WRITTEN_AT: Map<Vec<u8>, u64> = Map::new("written-at/");
+
+pub(crate) fn written_now(ctx: &::program::ExecCtx, row: Vec<u8>) {
+    WRITTEN_AT.put(ctx, &row, &ctx.env().height);
+}

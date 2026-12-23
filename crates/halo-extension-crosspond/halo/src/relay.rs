@@ -66,16 +66,24 @@ async fn network(ctx: &Ctx, crosspond: &str, links: &[(LinkId, Vec<Relay>)]) -> 
     ran.into_iter().collect()
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Went {
+    Through,
+    Nowhere,
+}
+
 pub(crate) async fn alone(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(), Error> {
     let name = format!("relay/{link}").into_bytes();
     if hosted::lock(ctx, name.clone()).await? == Lock::Busy {
         return Ok(());
     }
-    let relayed = relay(ctx, link, relays).await;
-    let why = relayed.as_ref().err().map(|error| error.message.clone());
-    let kept = stuck(ctx, link, Way::Writing, why).await;
+    let kept = match relay(ctx, link, relays).await {
+        Ok(Went::Through) => stuck(ctx, link, Way::Writing, None).await,
+        Ok(Went::Nowhere) => Ok(()),
+        Err(error) => stuck(ctx, link, Way::Writing, Some(error.message)).await,
+    };
     hosted::unlock(ctx, name).await?;
-    relayed.and(kept)
+    kept
 }
 
 pub(crate) async fn stuck(
@@ -84,7 +92,8 @@ pub(crate) async fn stuck(
     way: Way,
     why: Option<String>,
 ) -> Result<(), Error> {
-    let kept = placed::stuck(ctx, &hosted::crosspond(ctx)?, link, way)?;
+    let node = hosted::placement(ctx).await?.node;
+    let kept = placed::stuck(ctx, &hosted::crosspond(ctx)?, link, way, &node)?;
     if reason(kept.as_deref()) == reason(why.as_deref()) {
         return Ok(());
     }
@@ -115,7 +124,8 @@ async fn keep(ctx: &Ctx, crosspond: &str, links: &[(LinkId, Vec<Relay>)]) -> Res
     let mut peers = Vec::new();
     let mut coordinators = Vec::new();
     for (link, relays) in links {
-        if our_link(ctx, *link)?.closed {
+        let ended = our_link(ctx, *link)?.closed && !placed::untold(ctx, crosspond, *link)?;
+        if ended {
             continue;
         }
         peers.extend(relays.iter().map(kept));
@@ -126,7 +136,7 @@ async fn keep(ctx: &Ctx, crosspond: &str, links: &[(LinkId, Vec<Relay>)]) -> Res
     hosted::keep(ctx, peers, coordinators).await
 }
 
-async fn relay(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(), Error> {
+async fn relay(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<Went, Error> {
     let ours = our_link(ctx, link)?;
     let Some(peer) = ours.peer else {
         return confirm(ctx, link, &ours, relays).await;
@@ -214,6 +224,7 @@ fn carried_header(op: &Op) -> Option<&Header> {
         | Op::Later { .. }
         | Op::Settle { .. }
         | Op::Watch { .. }
+        | Op::Wrote { .. }
         | Op::Told { .. } => None,
     }
 }
@@ -257,9 +268,8 @@ pub(crate) async fn due_deliveries(
         return Ok(None);
     };
     let unsent = unsent(ctx, link, theirs.next_in)?;
-    let reads_cards = placed::peer_reads(ctx, &hosted::crosspond(ctx)?, link)?
-        .is_some_and(|level| level >= READS_CARDS);
-    delivery(ctx, link, peer, &ours, theirs.header, unsent, reads_cards).await
+    let delivery = delivery(ctx, link, peer, &ours, theirs.header, unsent).await?;
+    Ok(delivery.op)
 }
 
 pub(crate) async fn due_pictures(
@@ -287,18 +297,15 @@ pub(crate) async fn due_acks(
     let Some(peer) = ours.peer else {
         return Ok(None);
     };
-    let seqs = answered(ctx, link)?
-        .into_iter()
-        .map(|answered| answered.seq)
-        .filter(|seq| still.contains(seq))
-        .collect();
-    let acks = acks(ctx, link, peer, &ours, theirs.header, seqs).await?;
-    Ok(acks.into_iter().next())
+    let mut asked = answered(ctx, link)?;
+    asked.retain(|answered| still.contains(&answered.seq));
+    let acks = acks(ctx, link, peer, &ours, theirs.header, &asked).await?;
+    Ok(acks.ops.into_iter().next())
 }
 
-async fn confirm(ctx: &Ctx, link: LinkId, ours: &Link, relays: &[Relay]) -> Result<(), Error> {
+async fn confirm(ctx: &Ctx, link: LinkId, ours: &Link, relays: &[Relay]) -> Result<Went, Error> {
     if ours.closed {
-        return Ok(());
+        return Ok(Went::Nowhere);
     }
     let network = placed::home(ctx, &hosted::crosspond(ctx)?)?;
     let pairing = Meta::Pairing {
@@ -312,14 +319,11 @@ async fn confirm(ctx: &Ctx, link: LinkId, ours: &Link, relays: &[Relay]) -> Resu
     };
     let settled = match pairings(ctx, &mut there).await {
         Ok(paired) if paired.is_empty() => join(ctx, &mut there, network, link).await,
-        Ok(paired) => match confirmed(ctx, link, paired).await {
-            Ok(()) => return hosted::finish(ctx, there.id).await,
-            Err(error) => Err(error),
-        },
+        Ok(paired) => confirmed(ctx, link, paired).await,
         Err(error) => Err(error),
     };
     hosted::finish(ctx, there.id).await?;
-    settled
+    settled.map(|()| Went::Through)
 }
 
 async fn pairings(ctx: &Ctx, there: &mut Stream) -> Result<Vec<Paired>, Error> {
@@ -391,8 +395,8 @@ async fn join(
         ));
     }
     let rows = vec![
-        asked(opened_key(link), Some(abi::encode(&opened))),
-        asked(halos_key(), Some(abi::encode(&halos))),
+        Row::holding(opened_key(link), abi::encode(&opened)),
+        Row::holding(halos_key(), abi::encode(&halos)).beside(),
     ];
     let Proof { header, found, .. } = prove(ctx, rows).await?;
     let Ok(
@@ -426,6 +430,12 @@ async fn join(
     }
 }
 
+#[derive(Default)]
+pub(crate) struct Delivery {
+    pub(crate) op: Option<Op>,
+    pub(crate) unheld: Option<u64>,
+}
+
 pub(crate) async fn delivery(
     ctx: &Ctx,
     link: LinkId,
@@ -433,12 +443,13 @@ pub(crate) async fn delivery(
     ours: &Link,
     held: Option<u64>,
     mut unsent: Vec<Packet>,
-    reads_cards: bool,
-) -> Result<Option<Op>, Error> {
+) -> Result<Delivery, Error> {
     if unsent.is_empty() {
-        return Ok(None);
+        return Ok(Delivery::default());
     }
     let crosspond = hosted::crosspond(ctx)?;
+    let reads_cards =
+        placed::peer_reads(ctx, &crosspond, link)?.is_some_and(|level| level >= READS_CARDS);
     let mut carded = Vec::new();
     if reads_cards {
         for packet in &unsent {
@@ -455,25 +466,16 @@ pub(crate) async fn delivery(
     if reads_cards {
         unsent.truncate(without_cards);
     }
-    let low = low(ctx, link)?;
-    let mut rows: Vec<Asked> = unsent
+    let rows = unsent
         .iter()
-        .map(|packet| asked(commitment_key(link, packet.seq), Some(abi::encode(packet))))
+        .map(|packet| Row::holding(commitment_key(link, packet.seq), abi::encode(packet)))
         .collect();
-    if let Some(n) = low {
-        rows.push(asked(low_key(link, n), None));
-    }
-    let mut proof = prove(ctx, rows).await?;
-    let proven_low = match low {
-        Some(n) => match proof.found.pop() {
-            Some(Found::Written { proof, .. }) => Some(ProvenLow { n, proof }),
-            _ => None,
-        },
-        None => None,
-    };
+    let (proof, proven_low) = prove_with_low(ctx, &crosspond, link, rows).await?;
+    let seqs: Vec<u64> = unsent.iter().map(|packet| packet.seq).collect();
     let packets = delivered(unsent, proof.found);
+    let unheld = seqs.get(packets.len()).copied();
     if packets.is_empty() {
-        return Ok(None);
+        return Ok(Delivery { op: None, unheld });
     }
     let header = carried(held, proof.height, proof.header);
     let deliver = |packets: Vec<Proven>| Op::DeliverProven {
@@ -483,7 +485,29 @@ pub(crate) async fn delivery(
         low: proven_low.clone(),
         packets,
     };
-    fitted(&ours.name, packets, deliver).map(Some)
+    let op = fitted(&ours.name, packets, deliver)?;
+    Ok(Delivery {
+        op: Some(op),
+        unheld,
+    })
+}
+
+async fn prove_with_low(
+    ctx: &Ctx,
+    crosspond: &str,
+    link: LinkId,
+    mut rows: Vec<Row>,
+) -> Result<(Proof, Option<ProvenLow>), Error> {
+    let Some(n) = placed::low(ctx, crosspond, link)? else {
+        return Ok((prove(ctx, rows).await?, None));
+    };
+    rows.push(Row::newest(low_key(link, n)).beside());
+    let mut proof = prove(ctx, rows).await?;
+    let low = match proof.found.pop() {
+        Some(Found::Written { proof, .. }) => Some(ProvenLow { n, proof }),
+        _ => None,
+    };
+    Ok((proof, low))
 }
 
 async fn carded_delivery(
@@ -494,30 +518,18 @@ async fn carded_delivery(
     held: Option<u64>,
     unsent: Vec<Packet>,
     cards: Vec<Cards>,
-) -> Result<Option<Op>, Error> {
-    let low = low(ctx, link)?;
+) -> Result<Delivery, Error> {
+    let crosspond = hosted::crosspond(ctx)?;
     let mut rows = Vec::new();
     for (packet, carried) in unsent.iter().zip(&cards) {
-        rows.push(asked(
-            commitment_key(link, packet.seq),
-            Some(abi::encode(packet)),
-        ));
-        rows.push(asked(
-            cards_key(link, packet.seq),
-            Some(abi::encode(carried)),
-        ));
+        let committed = commitment_key(link, packet.seq);
+        let sent = placed::written_at(ctx, &crosspond, &committed)?;
+        let carded = Row::holding(cards_key(link, packet.seq), abi::encode(carried));
+        rows.push(Row::holding(committed, abi::encode(packet)));
+        rows.push(carded.since(sent));
     }
-    if let Some(n) = low {
-        rows.push(asked(low_key(link, n), None));
-    }
-    let mut proof = prove(ctx, rows).await?;
-    let proven_low = match low {
-        Some(n) => match proof.found.pop() {
-            Some(Found::Written { proof, .. }) => Some(ProvenLow { n, proof }),
-            _ => None,
-        },
-        None => None,
-    };
+    let (proof, proven_low) = prove_with_low(ctx, &crosspond, link, rows).await?;
+    let seqs: Vec<u64> = unsent.iter().map(|packet| packet.seq).collect();
     let mut found = proof.found.into_iter();
     let mut packets = Vec::new();
     for (packet, carried) in unsent.into_iter().zip(cards) {
@@ -535,8 +547,9 @@ async fn carded_delivery(
             proof: cards,
         });
     }
+    let unheld = seqs.get(packets.len()).copied();
     if packets.is_empty() {
-        return Ok(None);
+        return Ok(Delivery { op: None, unheld });
     }
     let header = carried(held, proof.height, proof.header);
     let deliver = |packets: Vec<Carded>| Op::DeliverCarded {
@@ -546,7 +559,11 @@ async fn carded_delivery(
         low: proven_low.clone(),
         packets,
     };
-    fitted(&ours.name, packets, deliver).map(Some)
+    let op = fitted(&ours.name, packets, deliver)?;
+    Ok(Delivery {
+        op: Some(op),
+        unheld,
+    })
 }
 
 pub(crate) async fn pictures(
@@ -621,23 +638,30 @@ async fn our_picture(
     }))
 }
 
+#[derive(Default)]
+pub(crate) struct Acks {
+    pub(crate) ops: Vec<Op>,
+    pub(crate) seqs: Vec<u64>,
+}
+
 pub(crate) async fn acks(
     ctx: &Ctx,
     link: LinkId,
     peer: LinkId,
     ours: &Link,
     held: Option<u64>,
-    seqs: Vec<u64>,
-) -> Result<Vec<Op>, Error> {
-    if seqs.is_empty() {
-        return Ok(Vec::new());
+    answered: &[Answered],
+) -> Result<Acks, Error> {
+    if answered.is_empty() {
+        return Ok(Acks::default());
     }
-    let rows = seqs
+    let rows = answered
         .iter()
-        .map(|seq| asked(settled_key(link, *seq), None))
+        .map(|ack| Row::newest(settled_key(link, ack.seq)).since(ack.at))
         .collect();
     let proof = prove(ctx, rows).await?;
     let acks = settled(proof.found)?;
+    let seqs = acks.iter().map(|ack| ack.settled.seq).collect();
     let header = carried(held, proof.height, proof.header);
     let acked = |acks: Vec<ProvenAck>| Op::Acked {
         link: peer,
@@ -647,7 +671,8 @@ pub(crate) async fn acks(
             acks,
         },
     };
-    batched(&ours.name, acks, acked)
+    let ops = batched(&ours.name, acks, acked)?;
+    Ok(Acks { ops, seqs })
 }
 
 pub(crate) async fn reach(
@@ -676,8 +701,73 @@ pub(crate) async fn reach(
     )))
 }
 
-pub(crate) async fn prove(ctx: &Ctx, rows: Vec<Asked>) -> Result<Proof, Error> {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Row {
+    key: Vec<u8>,
+    value: Option<Vec<u8>>,
+    since: Option<u64>,
+    beside: bool,
+}
+
+impl Row {
+    pub fn newest(key: Vec<u8>) -> Row {
+        Row {
+            key,
+            value: None,
+            since: None,
+            beside: false,
+        }
+    }
+
+    pub fn holding(key: Vec<u8>, value: Vec<u8>) -> Row {
+        Row {
+            value: Some(value),
+            ..Row::newest(key)
+        }
+    }
+
+    pub fn since(self, since: Option<u64>) -> Row {
+        Row { since, ..self }
+    }
+
+    pub fn beside(self) -> Row {
+        Row {
+            beside: true,
+            ..self
+        }
+    }
+
+    fn asked(&self, before: Option<u64>) -> Asked {
+        Asked {
+            key: self.key.clone(),
+            value: None,
+            before,
+        }
+    }
+
+    fn settles(&self, close: u64, found: Found) -> Found {
+        let written_after = self.since.is_some_and(|since| since > close);
+        match found {
+            Found::Before(_) | Found::Unheld if written_after => Found::Absent,
+            Found::Written { value, proof } => {
+                let another = (self.value.as_ref()).is_some_and(|held| !value.starts_with(held));
+                match another {
+                    true => Found::Absent,
+                    false => Found::Written { value, proof },
+                }
+            }
+            told => told,
+        }
+    }
+}
+
+pub(crate) async fn prove(ctx: &Ctx, mut rows: Vec<Row>) -> Result<Proof, Error> {
     let program = hosted::crosspond(ctx)?;
+    for row in &mut rows {
+        if row.since.is_none() {
+            row.since = placed::written_at(ctx, &program, &row.key)?;
+        }
+    }
     let page = async |rows| {
         let program = program.clone();
         hosted::prove(ctx, &Prove { program, rows }).await
@@ -694,27 +784,27 @@ pub(crate) async fn prove(ctx: &Ctx, rows: Vec<Asked>) -> Result<Proof, Error> {
     })
 }
 
-pub struct Walked<C> {
-    pub close: C,
+pub struct Walked {
+    pub close: u64,
     pub header: Header,
     pub found: Vec<Found>,
 }
 
-pub async fn walk<C: PartialEq>(
-    rows: Vec<Asked>,
-    mut page: impl AsyncFnMut(Vec<Asked>) -> Result<(C, Proved), Error>,
-) -> Result<Walked<C>, Error> {
+pub async fn walk(
+    rows: Vec<Row>,
+    mut page: impl AsyncFnMut(Vec<Asked>) -> Result<(u64, Proved), Error>,
+) -> Result<Walked, Error> {
     let mut found: Vec<Option<Found>> = vec![None; rows.len()];
-    let mut asks = rows.clone();
-    let mut under: Option<C> = None;
+    let mut before: Vec<Option<u64>> = vec![None; rows.len()];
+    let mut under: Option<u64> = None;
     loop {
         let open: Vec<usize> = (0..rows.len()).filter(|at| found[*at].is_none()).collect();
-        let asked: Vec<Asked> = open.iter().map(|at| asks[*at].clone()).collect();
+        let asked = open.iter().map(|at| rows[*at].asked(before[*at])).collect();
         let (close, Proved { header, rows: told }) = page(asked).await?;
-        let another_close = under.as_ref().is_some_and(|under| *under != close);
+        let another_close = under.is_some_and(|under| under != close);
         if another_close {
             found = vec![None; rows.len()];
-            asks = rows.clone();
+            before = vec![None; rows.len()];
             under = None;
             continue;
         }
@@ -724,18 +814,17 @@ pub async fn walk<C: PartialEq>(
             ));
         }
         for (at, row) in open.into_iter().zip(told) {
-            let ask = &mut asks[at];
-            if row.key != ask.key {
+            if row.key != rows[at].key {
                 return Err(program::invalid(
                     "the proof names another row than the one asked",
                 ));
             }
-            match row.found {
+            match rows[at].settles(close, row.found) {
                 Found::Before(end) => {
-                    if ask.before.is_some_and(|before| end >= before) {
+                    if before[at].is_some_and(|before| end >= before) {
                         return Err(program::invalid("the proof did not advance its cursor"));
                     }
-                    ask.before = Some(end);
+                    before[at] = Some(end);
                 }
                 Found::Unheld => {
                     return Err(program::wrong_state(format!(
@@ -745,6 +834,10 @@ pub async fn walk<C: PartialEq>(
                 }
                 settled => found[at] = Some(settled),
             }
+        }
+        let mut alone = rows.iter().zip(&found).filter(|(row, _)| !row.beside);
+        if alone.all(|(_, found)| *found == Some(Found::Absent)) {
+            found.fill(Some(Found::Absent));
         }
         if found.iter().all(Option::is_some) {
             return Ok(Walked {
@@ -767,14 +860,6 @@ pub fn kept(relay: &Relay) -> abi::role::halo::KeptPeer {
 
 pub fn undialable(halos: &[Relay]) -> bool {
     halos.iter().all(|relay| relay.at.is_empty())
-}
-
-fn asked(key: Vec<u8>, value: Option<Vec<u8>>) -> Asked {
-    Asked {
-        key,
-        value,
-        before: None,
-    }
 }
 
 pub(crate) fn unsent(ctx: &Ctx, link: LinkId, next_in: u64) -> Result<Vec<Packet>, Error> {
@@ -863,8 +948,4 @@ fn outbound(ctx: &Ctx, link: LinkId, after: u64) -> Result<Vec<Packet>, Error> {
 
 pub(crate) fn answered(ctx: &Ctx, link: LinkId) -> Result<Vec<Answered>, Error> {
     placed::answered(ctx, &hosted::crosspond(ctx)?, link)
-}
-
-fn low(ctx: &Ctx, link: LinkId) -> Result<Option<u64>, Error> {
-    placed::low(ctx, &hosted::crosspond(ctx)?, link)
 }

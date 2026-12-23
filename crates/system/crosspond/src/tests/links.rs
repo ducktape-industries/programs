@@ -111,11 +111,16 @@ fn repin_and_close_name_a_link() {
 }
 
 #[test]
-fn a_closed_link_takes_no_send_header_or_delivery_and_stays_closed() {
+fn a_closed_link_takes_no_send_or_delivery_and_a_header_only_until_its_other_end_closed_too() {
     let chain = chain();
     open(&chain, &[1, 2, 3, 4]);
     open_port(&chain, PORT, vec![LINK]);
-    let built = there(vec![Epoch::seated(&[1, 2, 3, 4], vec![post(1)])]);
+    let closes = Epoch {
+        rows: vec![(crate::closed_key(THERE_LINK), Vec::new())],
+        ..Epoch::seated(&[1, 2, 3, 4], vec![post(1)])
+    };
+    let later = Epoch::seated(&[1, 2, 3, 4], Vec::new());
+    let built = there(vec![closes, later]);
     vote(&chain, &Op::Close { link: LINK }).unwrap();
     let closed = trusted_link(&[1, 2, 3, 4], 0, (1, 1), true);
     assert_eq!(link_of(&chain, LINK), Some(closed));
@@ -126,10 +131,21 @@ fn a_closed_link_takes_no_send_header_or_delivery_and_stays_closed() {
         deadline: None,
     };
     assert_eq!(code_of(submit(&chain, USER, &send)), code::WRONG_STATE);
-    assert_eq!(code_of(header(&chain, &built[0])), code::WRONG_STATE);
+    header(&chain, &built[0]).unwrap();
     let delivered = deliver(&chain, 1, built[0].proven.clone());
     assert_eq!(code_of(delivered), code::WRONG_STATE);
     assert!(posts(&chain).is_empty());
+    let there_too = Op::Closed {
+        link: LINK,
+        height: built[0].height,
+        header: None,
+        proof: built[0].rows[0].clone(),
+    };
+    submit(&chain, STRANGER, &there_too).unwrap();
+    assert_eq!(code_of(header(&chain, &built[1])), code::WRONG_STATE);
+    let again = submit(&chain, STRANGER, &there_too);
+    assert_eq!(code_of(again), code::WRONG_STATE);
+    assert!(link_of(&chain, LINK).is_some_and(|link| link.closed));
 }
 
 #[test]

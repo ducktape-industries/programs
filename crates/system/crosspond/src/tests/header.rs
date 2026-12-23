@@ -417,11 +417,12 @@ fn a_later_header_of_the_trusted_epoch_moves_the_held_header_and_not_when_this_e
 }
 
 #[test]
-fn a_header_of_a_later_epoch_moves_when_this_end_stood_so_the_other_end_is_told() {
+fn a_header_of_a_later_epoch_is_held_and_moves_when_this_end_stood_only_with_another_set() {
     let chain = trusting(&[1, 2, 3, 4]);
     let epochs = there(vec![
         Epoch::seated(&[1, 2, 3, 4], Vec::new()),
         Epoch::seated(&[1, 2, 3, 4], Vec::new()),
+        Epoch::seated(&[1, 2, 3, 5], Vec::new()),
     ]);
     header(&chain, &epochs[0]).unwrap();
     let first = standing(&chain);
@@ -431,5 +432,10 @@ fn a_header_of_a_later_epoch_moves_when_this_end_stood_so_the_other_end_is_told(
     let second = standing(&chain);
     assert!(second.epoch > first.epoch);
     assert_eq!(second.validators, first.validators);
-    assert_eq!(second.at, height);
+    assert_eq!(second.at, first.at);
+    chain.at(height + 1, 0);
+    header(&chain, &epochs[2]).unwrap();
+    let third = standing(&chain);
+    assert_ne!(third.validators, second.validators);
+    assert_eq!(third.at, height + 1);
 }

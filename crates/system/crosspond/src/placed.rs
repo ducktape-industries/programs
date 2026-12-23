@@ -10,12 +10,12 @@ use crate::{Op, light};
 use crate::queries::{Owed, Relays, Waits, link_of, owed_page, page, waits};
 use crate::state::{
     CARDS, CARRIAGES, CLAIMS, DOOR, GENESIS, HALOS, HEARD, HEARING, HOME, LINKS, LOWS, OPENED,
-    OUTBOX, PAIRED, PEER_READS, READS, RECEIPTS, RECORDING, RELAYS, SAID, SETTLED_AT, SPOKEN,
-    UNCLAIMED, WAITING,
+    OUTBOX, PAIRED, PEER_READS, PORTS, READS, RECEIPTS, RECORDING, RELAYS, SETTLED_AT, SPOKE,
+    SPOKEN, STOOD, UNCLAIMED, WAITING, WROTE, Wrote,
 };
 use crate::{
     AccountNumber, Cards, Carriage, Door, Genesis, Link, LinkId, MAX_PAGE, NetworkId, Opened,
-    Relay, Version,
+    Relay, Taken, Version,
 };
 
 pub fn introduction_key() -> Vec<u8> {
@@ -66,6 +66,73 @@ pub fn written(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Option<Opt
     crate::state::WRITTEN.row_of(ctx, program, &link)
 }
 
+pub fn since(ctx: &QueryCtx, program: &str, link: LinkId, mine: &Taken) -> Result<u64, Error> {
+    Ok(STOOD.row_of(ctx, program, &link)?.unwrap_or(mine.at))
+}
+
+pub fn repeated(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<bool, Error> {
+    crate::state::REPEATED.row_of(ctx, program, &link)
+}
+
+pub fn behind(theirs: Option<&Taken>, since: u64) -> bool {
+    theirs.is_none_or(|taken| taken.reported < Some(since))
+}
+
+pub(crate) fn epoch_passed(ours: Option<Genesis>, theirs: u64, from: u64, to: u64) -> bool {
+    let length = ours.and_then(|genesis| genesis.epoch_length);
+    let length = length.unwrap_or(theirs).max(1);
+    from / length < to / length
+}
+
+fn before_this_epoch(
+    ctx: &QueryCtx,
+    program: &str,
+    of: LinkId,
+    written: u64,
+) -> Result<bool, Error> {
+    let theirs = link(ctx, program, of)?.map_or(1, |link| link.epoch_length);
+    let height = ctx.env().height;
+    Ok(epoch_passed(
+        genesis(ctx, program)?,
+        theirs,
+        written,
+        height,
+    ))
+}
+
+fn last_letters(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Vec<Wrote>, Error> {
+    let rows = WROTE.rows_of(ctx, program, WROTE.prefix_of(&link))?;
+    Ok(rows.into_iter().map(|(_, wrote)| wrote).collect())
+}
+
+pub(crate) fn told_last(letters: Vec<Wrote>, at: u64) -> Option<u64> {
+    let telling = letters.into_iter().filter(|wrote| wrote.at == Some(at));
+    telling.map(|wrote| wrote.height).max()
+}
+
+pub fn written_this_epoch(
+    ctx: &QueryCtx,
+    program: &str,
+    link: LinkId,
+    letter: &[u8; 32],
+) -> Result<bool, Error> {
+    let letters = last_letters(ctx, program, link)?.into_iter();
+    let same = letters.filter(|wrote| wrote.letter == *letter);
+    match same.map(|wrote| wrote.height).max() {
+        Some(written) => Ok(!before_this_epoch(ctx, program, link, written)?),
+        None => Ok(false),
+    }
+}
+
+pub fn unheard(ctx: &QueryCtx, program: &str, link: LinkId, mine: &Taken) -> Result<bool, Error> {
+    let Some(told) = told_last(last_letters(ctx, program, link)?, mine.at) else {
+        return Ok(false);
+    };
+    let theirs = reported(ctx, program, link)?.map(|(_, taken)| taken);
+    let lacks_it = behind(theirs.as_ref(), since(ctx, program, link, mine)?);
+    Ok(lacks_it && before_this_epoch(ctx, program, link, told)?)
+}
+
 pub fn stands(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Option<u64>, Error> {
     let Some(network) = crate::state::STANDS.row_of(ctx, program)? else {
         return Ok(None);
@@ -74,13 +141,22 @@ pub fn stands(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Option<u64>
     Ok(Some(network.max(link.unwrap_or(0))))
 }
 
+pub fn told_from(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Option<u64>, Error> {
+    let roles = SPOKE.row_of(ctx, program)?.unwrap_or(0);
+    Ok(stands(ctx, program, link)?.map(|from| from.max(roles)))
+}
+
 pub fn stuck(
     ctx: &QueryCtx,
     program: &str,
     link: LinkId,
     way: crate::Way,
+    halo: &[u8],
 ) -> Result<Option<String>, Error> {
-    crate::state::STUCK.row_of(ctx, program, &(link, way as u8))
+    match way {
+        crate::Way::Writing => crate::state::UNWRITTEN.row_of(ctx, program, &(link, halo.to_vec())),
+        crate::Way::Reading => crate::state::STUCK.row_of(ctx, program, &(link, way as u8)),
+    }
 }
 
 pub fn formats_told(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Option<Version>, Error> {
@@ -93,6 +169,10 @@ pub fn untold(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<bool, Error
 
 pub fn closed(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<bool, Error> {
     crate::state::CLOSED.row_of(ctx, program, &link)
+}
+
+pub fn written_at(ctx: &QueryCtx, program: &str, row: &[u8]) -> Result<Option<u64>, Error> {
+    crate::state::WRITTEN_AT.row_of(ctx, program, &row.to_vec())
 }
 
 pub fn owes(ctx: &QueryCtx, program: &str, to: LinkId, seq: u64) -> Result<bool, Error> {
@@ -257,24 +337,21 @@ pub fn spoken_roles(ctx: &QueryCtx, program: &str) -> Result<Vec<String>, Error>
     }
 }
 
-pub fn said(
+pub fn hears(
     ctx: &QueryCtx,
     program: &str,
     link: LinkId,
     role: &str,
-) -> Result<Vec<Version>, Error> {
-    let said = SAID.row_of(ctx, program, &(link, role.to_owned()))?;
-    Ok(said.unwrap_or_default())
-}
-
-pub fn heard(
-    ctx: &QueryCtx,
-    program: &str,
-    link: LinkId,
-    role: &str,
-) -> Result<Option<Vec<Version>>, Error> {
-    let heard = HEARD.row_of(ctx, program, &(link, role.to_owned()))?;
-    Ok(heard.map(|heard| heard.versions))
+    height: u64,
+    versions: &[Version],
+) -> Result<bool, Error> {
+    let waits = waits_to_hear(ctx, program, link, role)?;
+    if let Some(kept) = HEARD.row_of(ctx, program, &(link, role.to_owned()))? {
+        let another = waits || kept.versions != versions;
+        return Ok(another && kept.height <= height);
+    }
+    let ported = PORTS.row_of(ctx, program, &role.to_owned())?;
+    Ok(waits || ported.is_some_and(|links| links.contains(&link)))
 }
 
 pub fn hearing(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Vec<String>, Error> {
@@ -372,9 +449,10 @@ pub fn moved(
             "a relay proves it is one with its network's Halos, in a Stands",
         ));
     };
+    let told_there = untold(ctx, program, link)?;
     let mut row = LINKS
         .row_of(ctx, program, &link)?
-        .filter(|row| !row.closed)
+        .filter(|row| told_there || !row.closed)
         .ok_or_else(|| ::program::not_found(format!("no open link {link}")))?;
     for header in headers.iter().chain(header) {
         let checked = light::check(ctx, &row, header)?;

@@ -1,26 +1,26 @@
 //! One-way letters between linked networks' relays: each end writes what the other lacks, by the
-//! row it last proved of where it stands, finishes and never waits for an answer; a letter that
-//! arrives is landed as this node, and what it wants goes back as a letter of this end's own.
+//! row it last proved of where it stands, and finishes; a letter that arrives is landed as this
+//! node, and what it wants goes back as a letter of this end's own.
 use abi::BLOCK_BYTES;
-use abi::prove::{Asked, Found};
+use abi::prove::Found;
 use abi::role::halo::{Lock, StreamId};
-use crosspond::placed::{self, Answered};
+use crosspond::placed;
 use crosspond_contract::{
-    Asking, Carriage, Carrying, Letters as Formats, Link, LinkId, Op, READS_CARDS, Relay,
-    StandingRow, StateProof, Taken, Version, Way, carriage_key, closed_key, halos_key, meeting_key,
-    reads_key, taken_key,
+    Carriage, Carrying, Letters as Formats, Link, LinkId, Op, Relay, StandingRow, StateProof,
+    Taken, Version, Way, closed_key,
 };
 use program::awaiting::all;
 use program::{Ctx, Error};
 
+use crate::owed::{Letters, Owed, heard, stands, told_anew, wanted};
 use crate::relay::{
-    Run, Trusting, acks, answered, carried, catch_up, delivery, our_link, pictures, prove, reach,
-    relays_of, rotated, stuck, undialable, unsent,
+    Row, Run, Trusting, Went, carried, catch_up, our_link, pictures, prove, reach, relays_of,
+    rotated, stuck, undialable,
 };
 use crate::served::{UNLANDABLE, landable, names};
 use crate::versions::{RECORDS, VERSIONS};
 use crate::wire::{Letter, Meta, Stream, Wants};
-use crate::{carried as speech, hosted};
+use crate::{carried as speech, hosted, wire};
 
 pub(crate) async fn deliver(
     ctx: &Ctx,
@@ -28,48 +28,86 @@ pub(crate) async fn deliver(
     peer: LinkId,
     ours: &Link,
     relays: &[Relay],
-) -> Result<(), Error> {
+) -> Result<Went, Error> {
     let crosspond = hosted::crosspond(ctx)?;
-    raise(ctx, &crosspond, link).await?;
-    formats(ctx, &crosspond, link, peer, relays).await?;
-    let theirs = placed::reported(ctx, &crosspond, link)?.map(|(_, taken)| taken);
-    let wants = wanted(ctx, link, theirs.as_ref()).await?;
-    let recording = recording(ctx, &crosspond, link)?;
-    let asks = !wants.is_empty() || recording.is_some();
-    if !asks && !owing(ctx, link, theirs.as_ref())? {
-        return Ok(());
+    if reads_more(ctx, &crosspond, link).await? {
+        return Ok(Went::Nowhere);
     }
-    let collects = undialable(&placed::halos(ctx, &crosspond)?);
+    if stands_anew(ctx, &crosspond, link).await? {
+        return Ok(Went::Nowhere);
+    }
     let version = chosen(ctx, link)?;
-    let mut letters = owed(
-        ctx,
-        link,
-        peer,
-        ours,
-        theirs.as_ref(),
-        Answering::none(version),
-    )
-    .await?;
-    if !wants.is_empty() {
-        letters.told.push(Letter::Wants(wants));
+    let theirs = placed::reported(ctx, &crosspond, link)?.map(|(_, taken)| taken);
+    let mut owed = Owed::of(ctx, link, theirs.as_ref(), &version)?;
+    owed.wanted = wanted(ctx, link).await?;
+    owed.records = recording(ctx, &crosspond, link, &version)?;
+    if owed.is_empty() {
+        return Ok(Went::Through);
     }
-    letters.told.extend(recording);
-    if letters.told.is_empty() {
-        return Ok(());
+    if owed.told_already(ctx, &crosspond, link)? {
+        return Ok(Went::Nowhere);
     }
-    let meta = Meta::Message {
+    let mut letters = owed.proven(ctx, link, peer, ours).await?;
+    if letters.nothing_new(ctx, &crosspond, link)? {
+        return Ok(Went::Nowhere);
+    }
+    let from = placed::stands(ctx, &crosspond, link)?;
+    let lacks_ours = told_anew(theirs.as_ref(), from) || !newer(&version).is_empty();
+    let names_ours = letters.stands() && lacks_ours;
+    if names_ours {
+        name_ours(ctx, link).await?;
+    }
+    let told = letters.told(ctx, peer, theirs.as_ref()).await?;
+    let collects = undialable(&placed::halos(ctx, &crosspond)?);
+    let opening = Opening {
         link: peer,
         collects,
         version,
+        takes_letters: opens_with_letters(ctx, link, &version)?,
     };
-    let mut stream = reached(ctx, &meta, relays).await?;
-    write(ctx, &stream, &version, &letters.told).await?;
-    letters.said(ctx, link).await?;
-    if !collects {
-        return Ok(());
+    let mut posted = Posted::open(ctx, opening, relays, &told).await?;
+    posted.finish(ctx).await?;
+    letters.wrote(ctx, link).await?;
+    if collects {
+        collected(ctx, link, &mut posted.stream).await?;
     }
-    let took = take(ctx, &mut stream, link).await?;
+    Ok(Went::Through)
+}
+
+async fn collected(ctx: &Ctx, link: LinkId, stream: &mut Stream) -> Result<(), Error> {
+    let mut hold = Hold::on(format!("collected/{link}"));
+    let took = take(ctx, stream, link, &mut hold).await?;
+    hold.leave(ctx).await?;
     read_whole(ctx, link, took.reading).await
+}
+
+async fn reads_more(ctx: &Ctx, crosspond: &str, link: LinkId) -> Result<bool, Error> {
+    let Some(newest) = VERSIONS.last().copied() else {
+        return Ok(false);
+    };
+    if placed::formats_told(ctx, crosspond, link)? == Some(newest) {
+        return Ok(false);
+    }
+    hosted::submit(ctx, &Op::Told { link, newest }).await?;
+    Ok(true)
+}
+
+async fn stands_anew(ctx: &Ctx, crosspond: &str, link: LinkId) -> Result<bool, Error> {
+    let from = placed::told_from(ctx, crosspond, link)?;
+    let mine = placed::taken(ctx, crosspond, link)?;
+    let raised = match (from, &mine) {
+        (Some(from), Some(mine)) => mine.at >= from,
+        _ => false,
+    };
+    let unheard = match &mine {
+        Some(mine) => placed::unheard(ctx, crosspond, link, mine)?,
+        None => false,
+    };
+    let owes_a_stand = !raised || unheard;
+    if owes_a_stand {
+        hosted::submit(ctx, &Op::Stand { link }).await?;
+    }
+    Ok(unheard)
 }
 
 async fn read_whole(ctx: &Ctx, link: LinkId, reading: Reading) -> Result<(), Error> {
@@ -78,6 +116,16 @@ async fn read_whole(ctx: &Ctx, link: LinkId, reading: Reading) -> Result<(), Err
         sent,
         last,
     } = reading;
+    let mut hold = Hold::on(format!("judging/{link}"));
+    if !hold.take(ctx).await? {
+        if let Some(op) = &last {
+            hosted::submit(ctx, op).await?;
+        }
+        return match refused {
+            Some(why) => stuck(ctx, link, Way::Reading, Some(why)).await,
+            None => Ok(()),
+        };
+    }
     let ended = match &last {
         Some(op) => hosted::land(ctx, op).await,
         None => Ok(()),
@@ -89,7 +137,8 @@ async fn read_whole(ctx: &Ctx, link: LinkId, reading: Reading) -> Result<(), Err
     if let (None, Some(op), Err(error)) = (&why, &last, ended) {
         why = Some(refusal(&variant(op), &error));
     }
-    stuck(ctx, link, Way::Reading, why).await
+    stuck(ctx, link, Way::Reading, why).await?;
+    hold.leave(ctx).await
 }
 
 async fn untaken(ctx: &Ctx, link: LinkId, sent: Vec<Op>) -> Result<Option<String>, Error> {
@@ -111,53 +160,19 @@ async fn reached(ctx: &Ctx, meta: &Meta, relays: &[Relay]) -> Result<Stream, Err
         .ok_or_else(|| program::wrong_state("the linked network names no relay to write to"))
 }
 
-async fn raise(ctx: &Ctx, crosspond: &str, link: LinkId) -> Result<(), Error> {
-    let from = placed::stands(ctx, crosspond, link)?;
-    let mine = placed::taken(ctx, crosspond, link)?;
-    let raised = match (from, mine) {
-        (Some(from), Some(mine)) => mine.at >= from,
-        _ => false,
-    };
-    match raised {
-        true => Ok(()),
-        false => hosted::submit(ctx, &Op::Stand { link }).await,
-    }
-}
-
-async fn formats(
-    ctx: &Ctx,
-    crosspond: &str,
-    link: LinkId,
-    peer: LinkId,
-    relays: &[Relay],
-) -> Result<(), Error> {
-    let Some(newest) = VERSIONS.last().copied() else {
-        return Ok(());
-    };
-    if placed::formats_told(ctx, crosspond, link)? == Some(newest) {
-        return Ok(());
-    }
-    let meta = Meta::Versions {
-        link: peer,
-        known: VERSIONS.to_vec(),
-    };
-    let stream = reached(ctx, &meta, relays).await?;
-    hosted::finish(ctx, stream.id).await?;
-    hosted::submit(ctx, &Op::Told { link, newest }).await
-}
-
 pub(crate) async fn closing(
     ctx: &Ctx,
     link: LinkId,
     peer: LinkId,
     relays: &[Relay],
-) -> Result<(), Error> {
+) -> Result<Went, Error> {
     let crosspond = hosted::crosspond(ctx)?;
     if !placed::closed(ctx, &crosspond, link)? {
-        return hosted::submit(ctx, &Op::End { link }).await;
+        hosted::submit(ctx, &Op::End { link }).await?;
+        return Ok(Went::Nowhere);
     }
     if !placed::untold(ctx, &crosspond, link)? {
-        return Ok(());
+        return Ok(Went::Through);
     }
     let version = chosen(ctx, link)?;
     if !tells_a_close(&version) {
@@ -165,22 +180,34 @@ pub(crate) async fn closing(
             "the other end reads no letter that says a link closed: it is told once it says it does",
         ));
     }
+    let letter = ctx.sha256(abi::encode(&(version, closed_key(link))));
+    if placed::written_this_epoch(ctx, &crosspond, link, &letter)? {
+        return Ok(Went::Nowhere);
+    }
     let letters = closed(ctx, link, peer).await?;
     if letters.is_empty() {
-        return Ok(());
+        return Ok(Went::Nowhere);
     }
-    let told = Op::Written {
-        link,
-        reported: None,
-    };
-    hosted::submit(ctx, &told).await?;
-    let meta = Meta::Message {
+    let opening = Opening {
         link: peer,
-        collects: false,
+        collects: true,
         version,
+        takes_letters: opens_with_letters(ctx, link, &version)?,
     };
-    let stream = reached(ctx, &meta, relays).await?;
-    write(ctx, &stream, &version, &letters).await
+    let mut posted = Posted::open(ctx, opening, relays, &letters).await?;
+    posted.finish(ctx).await?;
+    let wrote = Op::Wrote {
+        link,
+        letter,
+        stood: None,
+    };
+    hosted::submit(ctx, &wrote).await?;
+    collected(ctx, link, &mut posted.stream).await?;
+    Ok(Went::Through)
+}
+
+fn reads(version: &Version, op: Op) -> bool {
+    carries(version, &Letter::Land(Box::new(op)))
 }
 
 fn tells_a_close(version: &Version) -> bool {
@@ -194,42 +221,68 @@ fn tells_a_close(version: &Version) -> bool {
         header: None,
         proof,
     };
-    carries(version, &Letter::Land(Box::new(closed)))
+    reads(version, closed)
+}
+
+pub(crate) fn tells_a_standing(version: &Version) -> bool {
+    let stands = Op::Stands {
+        link: 0,
+        height: 0,
+        header: None,
+        rows: Vec::new(),
+    };
+    reads(version, stands)
+}
+
+fn opens_with_letters(ctx: &Ctx, link: LinkId, version: &Version) -> Result<bool, Error> {
+    let known = placed::letters(ctx, &hosted::crosspond(ctx)?, link)?;
+    let named = known.is_some_and(|letters| letters.known.contains(version));
+    Ok(named && says_a_letter_once(version))
+}
+
+pub(crate) fn says_a_letter_once(version: &Version) -> bool {
+    let wrote = Op::Wrote {
+        link: 0,
+        letter: [0; 32],
+        stood: None,
+    };
+    reads(version, wrote)
 }
 
 async fn closed(ctx: &Ctx, link: LinkId, peer: LinkId) -> Result<Vec<Letter>, Error> {
-    let row = Asked {
-        key: closed_key(link),
-        value: None,
-        before: None,
-    };
-    let mut proof = prove(ctx, vec![row]).await?;
+    let crosspond = hosted::crosspond(ctx)?;
+    let theirs = placed::reported(ctx, &crosspond, link)?.map(|(_, taken)| taken);
+    let held = theirs.as_ref().and_then(|taken| taken.header);
+    let from = placed::stands(ctx, &crosspond, link)?;
+    let mut due = Vec::new();
+    if told_anew(theirs.as_ref(), from) {
+        due.extend(stands(ctx, peer, held, from).await?);
+    }
+    let mut proof = prove(ctx, vec![Row::newest(closed_key(link))]).await?;
     let Some(Found::Written { proof: written, .. }) = proof.found.pop() else {
         return Ok(Vec::new());
     };
-    let theirs = placed::reported(ctx, &hosted::crosspond(ctx)?, link)?.map(|(_, taken)| taken);
-    let held = theirs.as_ref().and_then(|taken| taken.header);
-    let closed = Op::Closed {
+    due.push(Op::Closed {
         link: peer,
         height: proof.height,
         header: carried(held, proof.height, proof.header),
         proof: written,
-    };
-    let mut letters = trusted(ctx, peer, theirs.as_ref(), std::slice::from_ref(&closed)).await?;
-    letters.push(Letter::Land(Box::new(closed)));
+    });
+    let mut letters = trusted(ctx, peer, theirs.as_ref(), &due).await?;
+    letters.extend(due.into_iter().map(|op| Letter::Land(Box::new(op))));
     Ok(letters)
 }
 
-fn recording(ctx: &Ctx, crosspond: &str, link: LinkId) -> Result<Option<Letter>, Error> {
-    let wanted = placed::recording(ctx, crosspond, link)?;
-    if wanted.is_empty() {
-        return Ok(None);
+fn recording(
+    ctx: &Ctx,
+    crosspond: &str,
+    link: LinkId,
+    version: &Version,
+) -> Result<Vec<(String, Version)>, Error> {
+    match carries(version, &Letter::Records(Vec::new())) {
+        true => placed::recording(ctx, crosspond, link),
+        false => Ok(Vec::new()),
     }
-    let Some(version) = chosen_of(placed::letters(ctx, crosspond, link)?.as_ref()) else {
-        return Ok(None);
-    };
-    let letter = Letter::Records(wanted);
-    Ok(carries(&version, &letter).then_some(letter))
 }
 
 pub fn carries(version: &Version, letter: &Letter) -> bool {
@@ -242,49 +295,8 @@ pub fn carries(version: &Version, letter: &Letter) -> bool {
     protocol::written(record, &abi::encode(letter)).is_ok()
 }
 
-fn owing(ctx: &Ctx, link: LinkId, theirs: Option<&Taken>) -> Result<bool, Error> {
-    let crosspond = hosted::crosspond(ctx)?;
-    let mine = placed::taken(ctx, &crosspond, link)?;
-    let written = placed::written(ctx, &crosspond, link)?;
-    if mine
-        .as_ref()
-        .is_some_and(|mine| reports(theirs, mine, written))
-    {
-        return Ok(true);
-    }
-    let Some(taken) = theirs else {
-        return Ok(false);
-    };
-    if !unsent(ctx, link, taken.next_in)?.is_empty() {
-        return Ok(true);
-    }
-    if !still(&answered(ctx, link)?, taken).is_empty() {
-        return Ok(true);
-    }
-    for role in placed::spoken_roles(ctx, &crosspond)? {
-        let versions = placed::spoken(ctx, &crosspond, &role)?.unwrap_or_default();
-        if versions != placed::said(ctx, &crosspond, link, &role)? {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-pub(crate) async fn received(
-    ctx: &Ctx,
-    stream: StreamId,
-    from: &[u8],
-    link: LinkId,
-    collects: bool,
-    version: Version,
-) -> Result<(), Error> {
-    let message = Message {
-        stream: Stream::new(stream),
-        link,
-        collects,
-        version,
-    };
-    if !names(ctx, link, from)? {
+pub(crate) async fn received(ctx: &Ctx, message: Message, from: &[u8]) -> Result<(), Error> {
+    if !names(ctx, message.link, from)? {
         return moved(ctx, message, from).await;
     }
     taking(ctx, message, from).await
@@ -299,13 +311,14 @@ pub(crate) struct Message {
 
 async fn moved(ctx: &Ctx, mut message: Message, from: &[u8]) -> Result<(), Error> {
     let link = message.link;
-    let name = [format!("moved/{link}/").as_bytes(), from].concat();
+    our_link(ctx, link)?;
+    let mut hold = Hold::on(format!("moved/{link}"));
     let readable = VERSIONS.contains(&message.version);
-    if !readable || hosted::lock(ctx, name.clone()).await? == Lock::Busy {
+    if !readable || !hold.take(ctx).await? {
         return hosted::finish(ctx, message.stream.id).await;
     }
     let named = introduced(ctx, &mut message.stream, link, from).await;
-    hosted::unlock(ctx, name).await?;
+    hold.leave(ctx).await?;
     let Ok(Some(proven)) = named else {
         return hosted::finish(ctx, message.stream.id).await;
     };
@@ -390,15 +403,31 @@ async fn know(ctx: &Ctx, link: LinkId, known: Vec<Version>) -> Result<(), Error>
     hosted::submit(ctx, &Op::Letters { link, known, met }).await
 }
 
-async fn learned(ctx: &Ctx, link: LinkId, version: Version) -> Result<(), Error> {
+async fn learned(ctx: &Ctx, link: LinkId, version: Version) -> Result<bool, Error> {
     let crosspond = hosted::crosspond(ctx)?;
     let row = placed::letters(ctx, &crosspond, link)?;
     let mut known = row.map(|letters| letters.known).unwrap_or_default();
-    if known.contains(&version) {
-        return Ok(());
+    if !known.contains(&version) {
+        known.push(version);
     }
-    known.push(version);
-    know(ctx, link, known).await
+    let reads_newer = newer(&version).iter().any(|newer| known.contains(newer));
+    know(ctx, link, known).await?;
+    Ok(reads_newer)
+}
+
+async fn show_newest(ctx: &Ctx, link: LinkId, peer: LinkId) -> Result<(), Error> {
+    let meta = Meta::Message {
+        link: peer,
+        collects: false,
+        version: chosen(ctx, link)?,
+    };
+    let shown = reached(ctx, &meta, &relays_of(ctx, link)?).await?;
+    hosted::finish(ctx, shown.id).await
+}
+
+pub fn newer(version: &Version) -> &'static [Version] {
+    let at = VERSIONS.iter().position(|known| known == version);
+    at.map_or(&[], |at| &VERSIONS[at + 1..])
 }
 
 pub(crate) async fn versions(
@@ -417,6 +446,10 @@ pub(crate) async fn versions(
 
 async fn unknown(ctx: &Ctx, stream: StreamId, link: LinkId) -> Result<(), Error> {
     hosted::finish(ctx, stream).await?;
+    name_ours(ctx, link).await
+}
+
+async fn name_ours(ctx: &Ctx, link: LinkId) -> Result<(), Error> {
     let Some(peer) = our_link(ctx, link)?.peer else {
         return Ok(());
     };
@@ -430,47 +463,59 @@ async fn unknown(ctx: &Ctx, stream: StreamId, link: LinkId) -> Result<(), Error>
     }
 }
 
-pub(crate) async fn taking(ctx: &Ctx, message: Message, from: &[u8]) -> Result<(), Error> {
+struct Hold {
+    name: Vec<u8>,
+    held: bool,
+}
+
+impl Hold {
+    fn on(name: String) -> Hold {
+        Hold {
+            name: name.into_bytes(),
+            held: false,
+        }
+    }
+
+    async fn take(&mut self, ctx: &Ctx) -> Result<bool, Error> {
+        if !self.held {
+            self.held = hosted::lock(ctx, self.name.clone()).await? != Lock::Busy;
+        }
+        Ok(self.held)
+    }
+
+    async fn leave(&mut self, ctx: &Ctx) -> Result<(), Error> {
+        match std::mem::take(&mut self.held) {
+            true => hosted::unlock(ctx, self.name.clone()).await,
+            false => Ok(()),
+        }
+    }
+}
+
+pub(crate) async fn taking(ctx: &Ctx, mut message: Message, from: &[u8]) -> Result<(), Error> {
     let link = message.link;
-    let name = format!("served/{link}").into_bytes();
-    if hosted::lock(ctx, name.clone()).await? == Lock::Busy {
+    let readable = VERSIONS.contains(&message.version);
+    let waits_on_no_one = readable && message.stream.waits_on_no_one();
+    let mut hold = Hold::on(format!("served/{link}"));
+    if !waits_on_no_one && !hold.take(ctx).await? {
         return hosted::finish(ctx, message.stream.id).await;
     }
-    if !VERSIONS.contains(&message.version) {
-        let answered = unknown(ctx, message.stream.id, link).await;
-        hosted::unlock(ctx, name).await?;
-        return answered;
+    if !readable {
+        let told = unknown(ctx, message.stream.id, link).await;
+        hold.leave(ctx).await?;
+        return told;
     }
-    if our_link(ctx, link)?.closed {
-        let answered = tell_closed(ctx, message).await;
-        hosted::unlock(ctx, name).await?;
-        return answered;
-    }
-    let mut message = message;
-    let mut took = take(ctx, &mut message.stream, link).await?;
+    let mut took = take(ctx, &mut message.stream, link, &mut hold).await?;
+    hold.leave(ctx).await?;
     let reading = std::mem::take(&mut took.reading);
-    let answering = async {
-        let answered = answer(ctx, message, from, took).await;
-        hosted::unlock(ctx, name).await?;
-        answered
-    };
     let both: [Run; 2] = [
-        Box::pin(answering),
+        Box::pin(answer(ctx, message, from, took)),
         Box::pin(read_whole(ctx, link, reading)),
     ];
     all(both).await.into_iter().collect()
 }
 
-async fn tell_closed(ctx: &Ctx, mut message: Message) -> Result<(), Error> {
-    let Some(peer) = our_link(ctx, message.link)?.peer else {
-        return hosted::finish(ctx, message.stream.id).await;
-    };
-    while let Some(letter) = message.stream.next::<Letter>(ctx).await? {
-        let closed_there = matches!(&letter, Letter::Land(op) if matches!(**op, Op::Closed { .. }));
-        if closed_there {
-            return hosted::finish(ctx, message.stream.id).await;
-        }
-    }
+async fn tell_closed(ctx: &Ctx, mut message: Message, peer: LinkId) -> Result<(), Error> {
+    let takes_letters = says_a_letter_once(&message.version);
     if !message.collects {
         message.version = newest_read(ctx, message.link, message.version)?;
     }
@@ -478,7 +523,7 @@ async fn tell_closed(ctx: &Ctx, mut message: Message) -> Result<(), Error> {
         return hosted::finish(ctx, message.stream.id).await;
     }
     let letters = closed(ctx, message.link, peer).await?;
-    respond(ctx, message, peer, &letters).await
+    respond(ctx, message, peer, &letters, takes_letters).await
 }
 
 async fn respond(
@@ -486,6 +531,7 @@ async fn respond(
     message: Message,
     peer: LinkId,
     letters: &[Letter],
+    takes_letters: bool,
 ) -> Result<(), Error> {
     let Message {
         stream,
@@ -500,16 +546,54 @@ async fn respond(
         return write(ctx, &stream, &version, letters).await;
     }
     hosted::finish(ctx, stream.id).await?;
-    let meta = Meta::Message {
+    let opening = Opening {
         link: peer,
         collects: false,
         version,
+        takes_letters,
     };
-    let back = reached(ctx, &meta, &relays_of(ctx, link)?).await?;
-    write(ctx, &back, &version, letters).await
+    let posted = Posted::open(ctx, opening, &relays_of(ctx, link)?, letters).await?;
+    posted.finish(ctx).await
 }
 
-async fn answer(ctx: &Ctx, mut message: Message, from: &[u8], took: Took) -> Result<(), Error> {
+async fn answer(ctx: &Ctx, message: Message, from: &[u8], took: Took) -> Result<(), Error> {
+    let link = message.link;
+    let ours = our_link(ctx, link)?;
+    let Some(peer) = ours.peer else {
+        return hosted::finish(ctx, message.stream.id).await;
+    };
+    let reads_newer = learned(ctx, link, message.version).await?;
+    let holds_us_older = reads_newer && !ours.closed && !message.collects;
+    if holds_us_older {
+        show_newest(ctx, link, peer).await?;
+    }
+    let wants = !took.wants.is_empty() || !took.records.is_empty();
+    let asks = match (ours.closed, took.closes) {
+        (true, false) => true,
+        (true, true) => message.collects,
+        (false, false) => message.collects || wants,
+        (false, true) => false,
+    };
+    let mut hold = Hold::on(format!("answering/{link}"));
+    if !asks || !hold.take(ctx).await? {
+        return hosted::finish(ctx, message.stream.id).await;
+    }
+    let told = match ours.closed {
+        true => tell_closed(ctx, message, peer).await,
+        false => tell(ctx, message, from, took, &ours, peer).await,
+    };
+    hold.leave(ctx).await?;
+    told
+}
+
+async fn tell(
+    ctx: &Ctx,
+    message: Message,
+    from: &[u8],
+    took: Took,
+    ours: &Link,
+    peer: LinkId,
+) -> Result<(), Error> {
     let link = message.link;
     let Took {
         theirs,
@@ -517,30 +601,76 @@ async fn answer(ctx: &Ctx, mut message: Message, from: &[u8], took: Took) -> Res
         records,
         ..
     } = took;
-    let ours = our_link(ctx, link)?;
-    let peer = ours.peer.filter(|_| !ours.closed);
-    let Some(peer) = peer else {
-        return hosted::finish(ctx, message.stream.id).await;
-    };
-    learned(ctx, link, message.version).await?;
     let crosspond = hosted::crosspond(ctx)?;
     let theirs = match theirs {
         Some(taken) => Some(taken),
         None => placed::reported(ctx, &crosspond, link)?.map(|(_, taken)| taken),
     };
-    if !message.collects {
-        message.version = chosen(ctx, link)?;
+    let mut letters = Letters::default();
+    if message.collects {
+        let version = message.version;
+        let owed = Owed::of(ctx, link, theirs.as_ref(), &version)?;
+        let quiet = owed.is_empty() || owed.told_already(ctx, &crosspond, link)?;
+        if !quiet {
+            let proven = owed.proven(ctx, link, peer, ours).await?;
+            if !proven.nothing_new(ctx, &crosspond, link)? {
+                letters = proven;
+            }
+        }
     }
-    let answering = Answering {
-        version: message.version,
-        wants: &wants,
-        records: &records,
-        owes: message.collects,
-    };
-    let mut letters = owed(ctx, link, peer, &ours, theirs.as_ref(), answering).await?;
-    letters.told.extend(serve(ctx, link, from, &wants).await?);
-    respond(ctx, message, peer, &letters.told).await?;
-    letters.said(ctx, link).await
+    tell_asked(ctx, peer, ours, theirs.as_ref(), &wants, &mut letters).await?;
+    letters
+        .after
+        .extend(recorded(ctx, &crosspond, peer, &records).await?);
+    letters.after.extend(serve(ctx, link, from, &wants).await?);
+    let told = letters.told(ctx, peer, theirs.as_ref()).await?;
+    let takes_letters = says_a_letter_once(&message.version);
+    respond(ctx, message, peer, &told, takes_letters).await?;
+    letters.wrote(ctx, link).await
+}
+
+async fn tell_asked(
+    ctx: &Ctx,
+    peer: LinkId,
+    ours: &Link,
+    theirs: Option<&Taken>,
+    wants: &Wants,
+    letters: &mut Letters,
+) -> Result<(), Error> {
+    let crosspond = hosted::crosspond(ctx)?;
+    let held = theirs.and_then(|taken| taken.header);
+    let kept = placed::spoken_roles(ctx, &crosspond)?;
+    for role in wants.hearing.iter().filter(|role| kept.contains(role)) {
+        if letters.says(role) {
+            continue;
+        }
+        letters.due.extend(heard(ctx, peer, held, role).await?);
+    }
+    let pictured = pictures(ctx, &ours.name, peer, wants.pictures.clone()).await?;
+    letters.due.extend(pictured);
+    letters.after.extend(speaks_none(&wants.hearing, &kept));
+    Ok(())
+}
+
+async fn recorded(
+    ctx: &Ctx,
+    crosspond: &str,
+    peer: LinkId,
+    records: &[(String, Version)],
+) -> Result<Vec<Letter>, Error> {
+    let mut letters = Vec::new();
+    for (role, version) in records {
+        let version = *version;
+        letters.push(match speech::record(ctx, crosspond, role, version).await? {
+            Some(record) => Letter::Land(Box::new(Op::Recorded {
+                link: peer,
+                version,
+                record,
+            })),
+            None => Letter::Unrecorded { version },
+        });
+    }
+    Ok(letters)
 }
 
 async fn write(
@@ -555,155 +685,57 @@ async fn write(
     hosted::finish(ctx, stream.id).await
 }
 
-struct Letters {
-    told: Vec<Letter>,
-    spoken: Vec<(String, Vec<crosspond_contract::Version>)>,
-    written: Option<Option<u64>>,
-}
-
-impl Letters {
-    async fn said(self, ctx: &Ctx, link: LinkId) -> Result<(), Error> {
-        if let Some(reported) = self.written {
-            hosted::submit(ctx, &Op::Written { link, reported }).await?;
-        }
-        for (role, versions) in self.spoken {
-            hosted::submit(
-                ctx,
-                &Op::Said {
-                    link,
-                    role,
-                    versions,
-                },
-            )
-            .await?;
-        }
-        Ok(())
-    }
-}
-
-async fn stands(ctx: &Ctx, peer: LinkId, held: Option<u64>) -> Result<Option<Op>, Error> {
-    let crosspond = hosted::crosspond(ctx)?;
-    let mut rows = Vec::new();
-    if let Some(level) = placed::reads(ctx, &crosspond)? {
-        rows.push(asked(reads_key(), abi::encode(&level)));
-    }
-    if let Some(meeting) = placed::meeting(ctx, &crosspond)? {
-        rows.push(asked(meeting_key(), abi::encode(&meeting)));
-    }
-    let halos = placed::halos(ctx, &crosspond)?;
-    if !halos.is_empty() {
-        rows.push(asked(halos_key(), abi::encode(&halos)));
-    }
-    let keys: Vec<Vec<u8>> = rows.iter().map(|row| row.key.clone()).collect();
-    let proof = prove(ctx, rows).await?;
-    let mut standing = Vec::new();
-    for (key, found) in keys.iter().zip(proof.found) {
-        let Found::Written {
-            value,
-            proof: written,
-        } = found
-        else {
-            return Ok(None);
-        };
-        standing.push(standing_of(key, &value, written)?);
-    }
-    Ok(Some(Op::Stands {
-        link: peer,
-        height: proof.height,
-        header: carried(held, proof.height, proof.header),
-        rows: standing,
-    }))
-}
-
-fn standing_of(key: &[u8], value: &[u8], proof: StateProof) -> Result<StandingRow, Error> {
-    let error = program::kernel::error_from;
-    if key == reads_key() {
-        let level = abi::decode(value).map_err(error)?;
-        return Ok(StandingRow::Reads { level, proof });
-    }
-    if key == meeting_key() {
-        let meeting = abi::decode(value).map_err(error)?;
-        return Ok(StandingRow::Meeting { meeting, proof });
-    }
-    let halos = abi::decode(value).map_err(error)?;
-    Ok(StandingRow::Halos { halos, proof })
-}
-
-struct Answering<'a> {
-    version: Version,
-    wants: &'a Wants,
-    records: &'a [(String, Version)],
-    owes: bool,
-}
-
-static UNASKED: Wants = Wants {
-    pictures: Vec::new(),
-    hearing: Vec::new(),
-    carriages: Vec::new(),
-};
-
-impl Answering<'static> {
-    fn none(version: Version) -> Answering<'static> {
-        Answering {
-            version,
-            wants: &UNASKED,
-            records: &[],
-            owes: true,
-        }
-    }
-}
-
-struct Standing {
-    first: Option<Op>,
-    last: Op,
-    written: Option<u64>,
-}
-
-async fn standing(
-    ctx: &Ctx,
+struct Opening {
     link: LinkId,
-    peer: LinkId,
-    theirs: Option<&Taken>,
-    version: &Version,
-) -> Result<Option<Standing>, Error> {
-    let crosspond = hosted::crosspond(ctx)?;
-    let Some(mine) = placed::taken(ctx, &crosspond, link)? else {
-        return Ok(None);
-    };
-    if !reports(theirs, &mine, placed::written(ctx, &crosspond, link)?) {
-        return Ok(None);
-    }
-    let held = theirs.and_then(|taken| taken.header);
-    let Some((op, proven)) = reported(ctx, link, peer, held).await? else {
-        return Ok(None);
-    };
-    if !reports(theirs, &proven, placed::written(ctx, &crosspond, link)?) {
-        return Ok(None);
-    }
-    let from = placed::stands(ctx, &crosspond, link)?;
-    if !told_anew(theirs, from) {
-        return Ok(Some(Standing {
-            first: None,
-            last: op,
-            written: proven.reported,
-        }));
-    }
-    let Some(stands) = stands(ctx, peer, held).await? else {
-        return Ok(None);
-    };
-    let told = Letter::Land(Box::new(stands.clone()));
-    Ok(Some(Standing {
-        first: carries(version, &told).then_some(stands),
-        last: op,
-        written: proven.reported,
-    }))
+    collects: bool,
+    version: Version,
+    takes_letters: bool,
 }
 
-pub fn told_anew(theirs: Option<&Taken>, from: Option<u64>) -> bool {
-    theirs.is_none_or(|taken| taken.reported < from)
+struct Posted<'a> {
+    stream: Stream,
+    rest: Vec<&'a Letter>,
 }
 
-async fn trusted(
+impl<'a> Posted<'a> {
+    async fn open(
+        ctx: &Ctx,
+        opening: Opening,
+        relays: &[Relay],
+        letters: &'a [Letter],
+    ) -> Result<Posted<'a>, Error> {
+        let Opening {
+            link,
+            collects,
+            version,
+            takes_letters,
+        } = opening;
+        let carried = letters.iter().filter(|letter| carries(&version, letter));
+        let carried: Vec<&Letter> = carried.collect();
+        let (meta, rest) = match takes_letters {
+            true => wire::opening(link, collects, version, &carried),
+            false => {
+                let meta = Meta::Message {
+                    link,
+                    collects,
+                    version,
+                };
+                (meta, carried)
+            }
+        };
+        let stream = reached(ctx, &meta, relays).await?;
+        Ok(Posted { stream, rest })
+    }
+
+    async fn finish(&self, ctx: &Ctx) -> Result<(), Error> {
+        for letter in &self.rest {
+            self.stream.send(ctx, *letter).await?;
+        }
+        hosted::finish(ctx, self.stream.id).await
+    }
+}
+
+pub(crate) async fn trusted(
     ctx: &Ctx,
     peer: LinkId,
     theirs: Option<&Taken>,
@@ -727,208 +759,12 @@ async fn trusted(
     Ok(headers)
 }
 
-async fn owed(
-    ctx: &Ctx,
-    link: LinkId,
-    peer: LinkId,
-    ours: &Link,
-    theirs: Option<&Taken>,
-    answering: Answering<'_>,
-) -> Result<Letters, Error> {
-    let Answering {
-        version,
-        wants,
-        records,
-        owes,
-    } = answering;
-    let crosspond = hosted::crosspond(ctx)?;
-    let held = theirs.and_then(|taken| taken.header);
-    let mut due = Vec::new();
-    let mut standing = match owes {
-        true => standing(ctx, link, peer, theirs, &version).await?,
-        false => None,
-    };
-    let written = standing.as_ref().map(|standing| standing.written);
-    due.extend(standing.as_mut().and_then(|standing| standing.first.take()));
-    let mut spoken = Vec::new();
-    if let Some(taken) = theirs {
-        let reads_cards =
-            placed::peer_reads(ctx, &crosspond, link)?.is_some_and(|level| level >= READS_CARDS);
-        if owes {
-            let unsent = unsent(ctx, link, taken.next_in)?;
-            due.extend(delivery(ctx, link, peer, ours, held, unsent, reads_cards).await?);
-            let still = still(&answered(ctx, link)?, taken);
-            due.extend(acks(ctx, link, peer, ours, held, still).await?);
-        }
-        for role in placed::spoken_roles(ctx, &crosspond)? {
-            let versions = placed::spoken(ctx, &crosspond, &role)?.unwrap_or_default();
-            let asked_for = wants.hearing.contains(&role);
-            let untold = owes && versions != placed::said(ctx, &crosspond, link, &role)?;
-            if !asked_for && !untold {
-                continue;
-            }
-            if let Some(op) = heard(ctx, peer, held, &role).await? {
-                spoken.push((role, versions));
-                due.push(op);
-            }
-        }
-        if !wants.pictures.is_empty() {
-            due.extend(pictures(ctx, &ours.name, peer, wants.pictures.clone()).await?);
-        }
-    }
-    due.extend(standing.map(|standing| standing.last));
-    let mut told = trusted(ctx, peer, theirs, &due).await?;
-    let mut after = Vec::new();
-    if !wants.hearing.is_empty() {
-        let kept = placed::spoken_roles(ctx, &crosspond)?;
-        after.extend(speaks_none(&wants.hearing, &kept));
-    }
-    for (role, version) in records {
-        match speech::record(ctx, &crosspond, role, *version).await? {
-            Some(record) => due.push(Op::Recorded {
-                link: peer,
-                version: *version,
-                record,
-            }),
-            None => after.push(Letter::Unrecorded { version: *version }),
-        }
-    }
-    told.extend(due.into_iter().map(|op| Letter::Land(Box::new(op))));
-    told.extend(after);
-    Ok(Letters {
-        told,
-        spoken,
-        written,
-    })
-}
-
 pub fn speaks_none(asked: &[String], kept: &[String]) -> Vec<Letter> {
     asked
         .iter()
         .filter(|role| !kept.contains(*role))
         .map(|role| Letter::Unspoken { role: role.clone() })
         .collect()
-}
-
-pub fn behind(theirs: Option<&Taken>, mine: &Taken) -> bool {
-    theirs.is_none_or(|taken| taken.reported < Some(mine.at))
-}
-
-pub fn reports(theirs: Option<&Taken>, mine: &Taken, written: Option<Option<u64>>) -> bool {
-    behind(theirs, mine) || written != Some(mine.reported)
-}
-
-pub fn still(answered: &[Answered], theirs: &Taken) -> Vec<u64> {
-    let lacks_the_lowest = answered.iter().any(|ack| ack.seq == theirs.low_out);
-    let unheard = |ack: &&Answered| {
-        let after_its_last_word = ack.at.is_none_or(|at| theirs.reported < Some(at));
-        ack.seq >= theirs.low_out && (lacks_the_lowest || after_its_last_word)
-    };
-    answered.iter().filter(unheard).map(|ack| ack.seq).collect()
-}
-
-async fn reported(
-    ctx: &Ctx,
-    link: LinkId,
-    peer: LinkId,
-    held: Option<u64>,
-) -> Result<Option<(Op, Taken)>, Error> {
-    let row = Asked {
-        key: taken_key(link),
-        value: None,
-        before: None,
-    };
-    let mut proof = prove(ctx, vec![row]).await?;
-    let Some(Found::Written {
-        value,
-        proof: written,
-    }) = proof.found.pop()
-    else {
-        return Ok(None);
-    };
-    let taken: Taken = abi::decode(&value).map_err(program::kernel::error_from)?;
-    let op = Op::Reported {
-        link: peer,
-        height: proof.height,
-        header: carried(held, proof.height, proof.header),
-        taken: taken.clone(),
-        proof: written,
-    };
-    Ok(Some((op, taken)))
-}
-
-async fn heard(
-    ctx: &Ctx,
-    peer: LinkId,
-    held: Option<u64>,
-    role: &str,
-) -> Result<Option<Op>, Error> {
-    let crate::wire::Told::Spoken(Some(speech)) = speech::spoken(ctx, role).await? else {
-        return Ok(None);
-    };
-    let crate::wire::Speech {
-        height,
-        header,
-        versions,
-        proof,
-    } = *speech;
-    Ok(Some(Op::Heard {
-        link: peer,
-        role: role.to_owned(),
-        versions,
-        height,
-        header: carried(held, height, header),
-        proof,
-    }))
-}
-
-pub(crate) async fn wanted(
-    ctx: &Ctx,
-    link: LinkId,
-    theirs: Option<&Taken>,
-) -> Result<Wants, Error> {
-    let crosspond = hosted::crosspond(ctx)?;
-    let mut wants = Wants::default();
-    let reads_cards =
-        placed::peer_reads(ctx, &crosspond, link)?.is_some_and(|level| level >= READS_CARDS);
-    if reads_cards {
-        (wants.pictures, _) = placed::waiting(ctx, &crosspond, link, None)?;
-    }
-    wants.hearing = placed::hearing(ctx, &crosspond, link)?;
-    let key = hosted::placement(ctx).await?.node;
-    let held = theirs.and_then(|taken| taken.header);
-    for request in placed::claims(ctx, &crosspond, &key)? {
-        let Some(carriage) = placed::carriage(ctx, &crosspond, request)? else {
-            continue;
-        };
-        if carriage.link != link {
-            continue;
-        }
-        if hosted::holds(ctx, &carriage).await? {
-            continue;
-        }
-        let name = format!("carriage/{request}").into_bytes();
-        if hosted::lock(ctx, name.clone()).await? == Lock::Busy {
-            continue;
-        }
-        hosted::unlock(ctx, name).await?;
-        let mut proof = prove(
-            ctx,
-            vec![asked(carriage_key(request), abi::encode(&carriage))],
-        )
-        .await?;
-        let Some(Found::Written { proof: written, .. }) = proof.found.pop() else {
-            continue;
-        };
-        wants.carriages.push(Asking {
-            request,
-            carriage,
-            height: proof.height,
-            header: carried(held, proof.height, proof.header),
-            proof: written,
-        });
-    }
-    Ok(wants)
 }
 
 async fn serve(ctx: &Ctx, link: LinkId, from: &[u8], wants: &Wants) -> Result<Vec<Letter>, Error> {
@@ -977,6 +813,7 @@ struct Took {
     theirs: Option<Taken>,
     wants: Wants,
     records: Vec<(String, Version)>,
+    closes: bool,
     reading: Reading,
 }
 
@@ -1011,26 +848,40 @@ fn refusal(what: &str, error: &Error) -> String {
     format!("{what} refused as {}: {}", error.code, error.message)
 }
 
-async fn take(ctx: &Ctx, stream: &mut Stream, link: LinkId) -> Result<Took, Error> {
+async fn take(
+    ctx: &Ctx,
+    stream: &mut Stream,
+    link: LinkId,
+    hold: &mut Hold,
+) -> Result<Took, Error> {
     let crosspond = hosted::crosspond(ctx)?;
     let mut took = Took::default();
     let mut bringing: Option<Bringing> = None;
     loop {
+        if bringing.is_some() {
+            hold.leave(ctx).await?;
+        }
+        let waits_on_no_one = bringing.is_some() || stream.waits_on_no_one();
+        if !waits_on_no_one && !hold.take(ctx).await? {
+            break;
+        }
         let letter = match stream.next::<Letter>(ctx).await {
             Ok(Some(letter)) => letter,
             Ok(None) => break,
             Err(error) => {
                 took.ran("the rest of a letter", Err(error));
-                if let Some(cut) = bringing.take() {
-                    cut.leave(ctx).await?;
+                if let Some(mut cut) = bringing.take() {
+                    cut.hold.leave(ctx).await?;
                 }
                 break;
             }
         };
         match letter {
             Letter::Land(op) => {
-                if let Op::Reported { taken, .. } = op.as_ref() {
-                    took.theirs = Some(taken.clone());
+                match op.as_ref() {
+                    Op::Reported { taken, .. } => took.theirs = Some(taken.clone()),
+                    Op::Closed { .. } => took.closes = true,
+                    _ => {}
                 }
                 let what = variant(&op);
                 let landed = took.land(ctx, link, *op).await;
@@ -1051,7 +902,7 @@ async fn take(ctx: &Ctx, stream: &mut Stream, link: LinkId) -> Result<Took, Erro
                 }
             }
             Letter::Unserved { request, why } => {
-                let landed = ended(ctx, request, Op::Failed { request, why }).await;
+                let landed = unserved(ctx, link, request, why).await;
                 took.ran("Unserved", landed);
             }
             Letter::Blob { request, kind, .. } => {
@@ -1059,7 +910,7 @@ async fn take(ctx: &Ctx, stream: &mut Stream, link: LinkId) -> Result<Took, Erro
                     let landed = done.end(ctx).await;
                     took.ran("Blob", landed);
                 }
-                bringing = Bringing::start(ctx, request, kind).await?;
+                bringing = Bringing::start(ctx, link, request, kind).await?;
             }
             Letter::Part(part) => {
                 if let Some(brought) = bringing.as_mut() {
@@ -1083,12 +934,29 @@ fn variant(op: &Op) -> String {
     named.unwrap_or_default().to_owned()
 }
 
-async fn ended(ctx: &Ctx, request: u64, end: Op) -> Result<(), Error> {
-    let claimed = placed::carriage(ctx, &hosted::crosspond(ctx)?, request)?
-        .is_some_and(|carriage| matches!(carriage.state, Carrying::Claimed { .. }));
-    match claimed {
-        true => hosted::submit(ctx, &end).await,
-        false => Ok(()),
+async fn unserved(ctx: &Ctx, link: LinkId, request: u64, why: String) -> Result<(), Error> {
+    let mut hold = Hold::on(format!("carriage/{request}"));
+    let already_coming = !hold.take(ctx).await?;
+    if already_coming {
+        return Ok(());
+    }
+    let failed = ended(ctx, link, request, Op::Failed { request, why }).await;
+    hold.leave(ctx).await?;
+    failed
+}
+
+fn awaited(ctx: &Ctx, link: LinkId, request: u64) -> Result<Option<Carriage>, Error> {
+    let carriage = placed::carriage(ctx, &hosted::crosspond(ctx)?, request)?;
+    Ok(carriage.filter(|carriage| {
+        let claimed = matches!(carriage.state, Carrying::Claimed { .. });
+        carriage.link == link && claimed
+    }))
+}
+
+async fn ended(ctx: &Ctx, link: LinkId, request: u64, end: Op) -> Result<(), Error> {
+    match awaited(ctx, link, request)? {
+        Some(_) => hosted::submit(ctx, &end).await,
+        None => Ok(()),
     }
 }
 
@@ -1097,6 +965,7 @@ pub fn fits(held: usize, part: usize, asked: u64) -> bool {
 }
 
 struct Bringing {
+    hold: Hold,
     request: u64,
     kind: String,
     carriage: Carriage,
@@ -1105,16 +974,21 @@ struct Bringing {
 }
 
 impl Bringing {
-    async fn start(ctx: &Ctx, request: u64, kind: String) -> Result<Option<Bringing>, Error> {
-        let crosspond = hosted::crosspond(ctx)?;
-        let Some(carriage) = placed::carriage(ctx, &crosspond, request)? else {
+    async fn start(
+        ctx: &Ctx,
+        link: LinkId,
+        request: u64,
+        kind: String,
+    ) -> Result<Option<Bringing>, Error> {
+        let Some(carriage) = awaited(ctx, link, request)? else {
             return Ok(None);
         };
-        let name = format!("carriage/{request}").into_bytes();
-        if hosted::lock(ctx, name).await? == Lock::Busy {
+        let mut hold = Hold::on(format!("carriage/{request}"));
+        if !hold.take(ctx).await? {
             return Ok(None);
         }
         Ok(Some(Bringing {
+            hold,
             request,
             kind,
             carriage,
@@ -1132,14 +1006,10 @@ impl Bringing {
         self.body.extend_from_slice(part);
     }
 
-    async fn leave(&self, ctx: &Ctx) -> Result<(), Error> {
-        hosted::unlock(ctx, format!("carriage/{}", self.request).into_bytes()).await
-    }
-
-    async fn end(self, ctx: &Ctx) -> Result<(), Error> {
+    async fn end(mut self, ctx: &Ctx) -> Result<(), Error> {
         let ended = self.ended(ctx).await;
-        self.leave(ctx).await?;
-        self::ended(ctx, self.request, ended).await
+        self.hold.leave(ctx).await?;
+        self::ended(ctx, self.carriage.link, self.request, ended).await
     }
 
     async fn ended(&self, ctx: &Ctx) -> Op {
@@ -1193,6 +1063,14 @@ fn land_new(ctx: &Ctx, link: LinkId, op: Op) -> Result<Option<Op>, Error> {
 fn fresh(ctx: &Ctx, link: LinkId, op: &Op) -> Result<bool, Error> {
     let crosspond = hosted::crosspond(ctx)?;
     let ours = our_link(ctx, link)?;
+    let ends_it = matches!(
+        op,
+        Op::Header { .. } | Op::Stands { .. } | Op::Closed { .. }
+    );
+    let takes_it = !ours.closed || (ends_it && placed::untold(ctx, &crosspond, link)?);
+    if !takes_it {
+        return Ok(false);
+    }
     Ok(match op {
         Op::Header { header, .. } => {
             let height = placed::proven_height(header)?;
@@ -1212,10 +1090,12 @@ fn fresh(ctx: &Ctx, link: LinkId, op: &Op) -> Result<bool, Error> {
         }
         Op::Meets { meeting, .. } => placed::meets(ctx, &crosspond, link)?
             .is_none_or(|kept| kept.sequence < meeting.sequence),
-        Op::Heard { role, versions, .. } => {
-            placed::heard(ctx, &crosspond, link, role)?.as_ref() != Some(versions)
-                || placed::waits_to_hear(ctx, &crosspond, link, role)?
-        }
+        Op::Heard {
+            role,
+            versions,
+            height,
+            ..
+        } => placed::hears(ctx, &crosspond, link, role, *height, versions)?,
         Op::DeliverPictures { pictures, .. } => {
             let mut waited = false;
             for picture in pictures {
@@ -1247,15 +1127,6 @@ fn fresh(ctx: &Ctx, link: LinkId, op: &Op) -> Result<bool, Error> {
             }
             news
         }
-        Op::Closed { .. } => !ours.closed,
         _ => true,
     })
-}
-
-fn asked(key: Vec<u8>, value: Vec<u8>) -> Asked {
-    Asked {
-        key,
-        value: Some(value),
-        before: None,
-    }
 }

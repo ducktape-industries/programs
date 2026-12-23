@@ -1346,6 +1346,11 @@
               56,
               "Watch",
               "Op__Watch"
+            ],
+            [
+              57,
+              "Wrote",
+              "Op__Wrote"
             ]
           ]
         }
@@ -2582,6 +2587,29 @@
       }
     ],
     [
+      "Op__Wrote",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "letter",
+                "[u8; 32]"
+              ],
+              [
+                "stood",
+                "Option<Stood>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Opened",
       {
         "struct": {
@@ -2859,6 +2887,26 @@
               1,
               "Some",
               "Status"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Stood>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Stood"
             ]
           ]
         }
@@ -5070,6 +5118,25 @@
       }
     ],
     [
+      "Stood",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "reported",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "String",
       {
         "sequence": {
@@ -5309,6 +5376,10 @@
                 "u64"
               ],
               [
+                "spoke",
+                "u64"
+              ],
+              [
                 "relayed/",
                 "u64"
               ],
@@ -5339,6 +5410,26 @@
               [
                 "watch/",
                 "Vec<u8>"
+              ],
+              [
+                "written-at/",
+                "u64"
+              ],
+              [
+                "wrote/",
+                "Wrote"
+              ],
+              [
+                "stood/",
+                "u64"
+              ],
+              [
+                "repeated/",
+                "()"
+              ],
+              [
+                "unwritten/",
+                "String"
               ]
             ]
           }
@@ -5783,6 +5874,29 @@
               [
                 "op",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Wrote",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "letter",
+                "[u8; 32]"
+              ],
+              [
+                "at",
+                "Option<u64>"
+              ],
+              [
+                "height",
+                "u64"
               ]
             ]
           }

@@ -6,13 +6,15 @@ use crosspond_contract::{
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
-use abi::prove::{Change, Changes};
+use abi::prove::{Asked, Change, Changes, Proved};
 use abi::role::halo::KeptPeer;
 use crosspond::placed::Answered;
 use program::Error;
 
-use crate::letters::{behind, still};
-use crate::relay::{Trusting, carried, catch_up, delivered, fitted, kept, rotated, undialable};
+use crate::owed::still;
+use crate::relay::{
+    Row, Trusting, carried, catch_up, delivered, fitted, kept, rotated, undialable, walk,
+};
 use crate::served::landable;
 use crate::wire::{Ask, Frames, Meta, Paired, Told, framed};
 
@@ -171,6 +173,13 @@ fn a_streams_meta_names_a_link_or_a_pairing_and_an_opened_row_reads_back() {
             link: FAR,
             collects: true,
             version: [4; 32],
+        },
+        Meta::Letters {
+            link: FAR,
+            collects: false,
+            version: [7; 32],
+            first: framed(&crate::wire::Letter::Part(vec![1])),
+            more: true,
         },
         Meta::Versions {
             link: FAR,
@@ -592,11 +601,11 @@ fn taken(next_in: u64, low_out: u64, at: u64, reported: Option<u64>) -> crosspon
 
 #[test]
 fn a_letter_carries_this_ends_standing_until_the_other_end_proved_it_holds_the_newest() {
-    let mine = taken(3, 1, 9, None);
-    assert!(behind(None, &mine));
-    assert!(behind(Some(&taken(1, 1, 4, None)), &mine));
-    assert!(behind(Some(&taken(1, 1, 4, Some(8))), &mine));
-    assert!(!behind(Some(&taken(1, 1, 4, Some(9))), &mine));
+    use crosspond::placed::behind;
+    assert!(behind(None, 9));
+    assert!(behind(Some(&taken(1, 1, 4, None)), 9));
+    assert!(behind(Some(&taken(1, 1, 4, Some(8))), 9));
+    assert!(!behind(Some(&taken(1, 1, 4, Some(9))), 9));
 }
 
 #[test]
@@ -608,13 +617,14 @@ fn acks_go_only_for_what_the_other_end_still_owes() {
         };
         seqs.iter().map(ack).collect()
     };
+    let seqs = |acks: Vec<Answered>| -> Vec<u64> { acks.iter().map(|ack| ack.seq).collect() };
     let theirs = taken(1, 4, 2, Some(20));
     let lacks_the_lowest = settled(&[(2, 9), (3, 9), (4, 9), (6, 9)]);
-    assert_eq!(still(&lacks_the_lowest, &theirs), [4, 6]);
+    assert_eq!(seqs(still(lacks_the_lowest, &theirs)), [4, 6]);
     let behind_one_that_waits = settled(&[(5, 19), (6, 20), (7, 21)]);
-    assert_eq!(still(&behind_one_that_waits, &theirs), [7]);
-    let of_no_known_height = [Answered { seq: 5, at: None }];
-    assert_eq!(still(&of_no_known_height, &theirs), [5]);
+    assert_eq!(seqs(still(behind_one_that_waits, &theirs)), [7]);
+    let of_no_known_height = vec![Answered { seq: 5, at: None }];
+    assert_eq!(seqs(still(of_no_known_height, &theirs)), [5]);
 }
 
 #[test]
@@ -650,31 +660,6 @@ fn a_letter_names_what_it_wants_and_reads_back_whole() {
     }
     for letter in letters {
         assert_eq!(frames.next::<Letter>().unwrap(), Some(letter));
-    }
-}
-
-struct Takes;
-
-impl program::Program for Takes {
-    const NAME: &'static str = "takes";
-    type Op = ();
-    type Query = ();
-    type Reply = ();
-
-    fn query(_: &program::QueryCtx, (): ()) -> Result<(), Error> {
-        Ok(())
-    }
-}
-
-impl program::Awaiting for Takes {
-    async fn execute(ctx: program::Ctx, (): ()) -> Result<(), Error> {
-        let message = crate::letters::Message {
-            stream: crate::wire::Stream::new(7),
-            link: FAR,
-            collects: false,
-            version: crate::versions::VERSIONS[0],
-        };
-        crate::letters::taking(&ctx, message, &[]).await
     }
 }
 
@@ -714,12 +699,6 @@ fn finishes(host: &program::MockHost, step: program::awaiting::Step, name: &str)
     let step = program::awaiting::resume(parked, env, calls[0].ticket, Ok(Vec::new()));
     assert!(matches!(step, program::awaiting::Step::Done(Ok(()))));
     assert!(host.take_calls().is_empty());
-}
-
-#[test]
-fn a_letter_finds_its_link_busy_and_its_stream_is_finished_unread() {
-    let (host, step) = locked_first::<Takes>("takes", abi::role::halo::Lock::Busy);
-    finishes(&host, step, "takes");
 }
 
 #[test]
@@ -834,7 +813,7 @@ fn each_letter_format_grows_only_at_its_end_and_the_newest_is_the_wire() {
 
 #[test]
 fn a_letter_is_written_in_the_newest_format_the_other_end_knows_and_in_none_it_does_not() {
-    use crate::letters::chosen_of;
+    use crate::letters::{chosen_of, newer};
     use crate::versions::VERSIONS;
     use crosspond_contract::Letters;
     let newest = *VERSIONS.last().unwrap();
@@ -846,6 +825,9 @@ fn a_letter_is_written_in_the_newest_format_the_other_end_knows_and_in_none_it_d
     );
     assert_eq!(chosen_of(Some(&knowing(VERSIONS.to_vec()))), Some(newest));
     assert_eq!(chosen_of(Some(&knowing(vec![[9; 32]]))), None);
+    assert_eq!(newer(&VERSIONS[0]), &VERSIONS[1..]);
+    assert!(newer(&newest).is_empty());
+    assert!(newer(&[9; 32]).is_empty());
 }
 
 #[test]
@@ -860,7 +842,7 @@ fn a_carriages_parts_fit_only_within_the_length_the_chain_asks_whatever_the_rela
 
 #[test]
 fn two_ends_that_owe_each_other_nothing_stop_writing_their_standing() {
-    use crate::letters::reports;
+    use crate::owed::reports;
     use crosspond_contract::Taken;
     struct End {
         mine: Taken,
@@ -896,6 +878,7 @@ fn two_ends_that_owe_each_other_nothing_stop_writing_their_standing() {
             let owes = reports(
                 ends[from].theirs.as_ref(),
                 &ends[from].mine,
+                ends[from].mine.at,
                 ends[from].written,
             );
             if !owes {
@@ -914,4 +897,73 @@ fn two_ends_that_owe_each_other_nothing_stop_writing_their_standing() {
         }
     }
     panic!("two ends still write their standing after {letters} letters");
+}
+
+fn found_at(close: u64, row: Row, answers: &[Found]) -> (Found, Vec<Option<u64>>) {
+    let mut told = answers.iter().cloned();
+    let mut before = Vec::new();
+    let walked = ready(walk(vec![row], async |asked: Vec<Asked>| {
+        before.extend(asked.iter().map(|asked| asked.before));
+        let rows = asked
+            .into_iter()
+            .map(|asked| abi::prove::Proven {
+                key: asked.key,
+                found: told
+                    .next()
+                    .expect("one page more was asked than the log has"),
+            })
+            .collect();
+        let header = header();
+        Ok((close, Proved { header, rows }))
+    }));
+    (walked.unwrap().found.pop().unwrap(), before)
+}
+
+#[test]
+fn a_row_is_paged_back_only_while_the_close_may_hold_it() {
+    let row = |since| Row::holding(vec![1], Vec::new()).since(since);
+    let further = [Found::Before(2_048), Found::Before(1_024), written(7)];
+    for held in [Some(9), Some(3), None] {
+        let (found, before) = found_at(9, row(held), &further);
+        assert_eq!(found, written(7));
+        assert_eq!(before, [None, Some(2_048), Some(1_024)]);
+    }
+    let (found, before) = found_at(9, row(Some(10)), &further);
+    assert_eq!(found, Found::Absent);
+    assert_eq!(before, [None]);
+}
+
+#[test]
+fn a_row_beside_others_is_paged_back_only_while_the_close_holds_one_of_them() {
+    let paged = |sent: u64| {
+        let mut pages = 0;
+        let packet = Row::newest(vec![1]).since(Some(sent));
+        let low = Row::newest(vec![2]).beside();
+        let walked = ready(walk(vec![packet, low], async |asked: Vec<Asked>| {
+            pages += 1;
+            let rows = asked
+                .into_iter()
+                .map(|asked| abi::prove::Proven {
+                    found: match asked.before {
+                        None => Found::Before(1_024),
+                        Some(_) => written(asked.key[0].into()),
+                    },
+                    key: asked.key,
+                })
+                .collect();
+            let header = header();
+            Ok((9, Proved { header, rows }))
+        }));
+        (walked.unwrap().found, pages)
+    };
+    assert_eq!(paged(9), (vec![written(1), written(2)], 2));
+    assert_eq!(paged(10), (vec![Found::Absent, Found::Absent], 1));
+}
+
+#[test]
+fn a_row_the_close_holds_at_another_value_is_not_the_one_asked() {
+    let changed = Row::holding(vec![1], vec![5]);
+    let (found, before) = found_at(9, changed, &[written(7)]);
+    assert_eq!(found, Found::Absent);
+    assert_eq!(before, [None]);
 }

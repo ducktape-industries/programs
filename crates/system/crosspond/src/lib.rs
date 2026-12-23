@@ -342,7 +342,7 @@ pub fn describe(op: &Op) -> describe::Description {
             role,
             versions,
         } => (
-            format!("Keep the versions of {role} told to another network"),
+            format!("Keep the versions of {role} told to another network, as an earlier build did"),
             vec![
                 link(id),
                 field("versions", Value::count(versions.len() as u64)),
@@ -384,7 +384,7 @@ pub fn describe(op: &Op) -> describe::Description {
             ],
         ),
         Op::Written { link: id, reported } => (
-            "Keep which proven standing of the other end this end last wrote it".to_owned(),
+            "Keep that a letter was written, as an earlier build did".to_owned(),
             vec![
                 link(id),
                 field(
@@ -392,6 +392,12 @@ pub fn describe(op: &Op) -> describe::Description {
                     reported.map_or(Value::Text("none yet".into()), Value::count),
                 ),
             ],
+        ),
+        Op::Wrote {
+            link: id, letter, ..
+        } => (
+            "Keep the letter this halo last wrote the other end of a link".to_owned(),
+            vec![link(id), field("letter", Value::Hash(letter.to_vec()))],
         ),
         Op::Letters {
             link: id,
@@ -495,7 +501,7 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![link(id), field("port", Value::Text(port.clone()))],
         ),
         Op::Told { link: id, .. } => (
-            "Keep that another network was told this one's letter formats".to_owned(),
+            "Tell another network the letter formats this one reads".to_owned(),
             vec![link(id)],
         ),
         Op::Unrecorded { link: id, version } => (
