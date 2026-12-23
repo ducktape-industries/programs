@@ -1,6 +1,6 @@
 //! A line drawn from left to right as a pen would the first time it shows, the pen's dot on it. The
 //! host moves a node along one curve and never along a line, so the dot is a run of its places, one
-//! after another, moved behind a box as large as the plot.
+//! below another and as wide as the plot, moved behind a box as large as it.
 use super::curve::come;
 use super::{comes_from, wipes_in};
 use crate::motion::Pose;
@@ -134,10 +134,10 @@ fn pen_at_each_place(
     let dots = (0..=places).flat_map(|place| {
         let come = come(bezier, place as f32 / places as f32);
         let [x, y] = place_at(&curve, first + (last - first) * come);
-        dot([x + wide * place as f32, y], ink)
+        dot([x, y + high * place as f32], ink)
     });
     let mut begins = StyleRefinement::default();
-    begins.inset.left = Some(px(0.).into());
+    begins.inset.top = Some(px(0.).into());
     let pose = Pose {
         style: Some(begins),
         ..Default::default()
@@ -153,13 +153,13 @@ fn pen_at_each_place(
     let run = div()
         .id("places")
         .absolute()
-        .top_0()
-        .left(px(-wide * places as f32))
+        .left_0()
+        .top(px(-high * places as f32))
         .motion(comes_from(pose, steps))
         .child(
             canvas()
-                .w(px(wide * (places + 1) as f32))
-                .h(px(high))
+                .w(px(wide))
+                .h(px(high * (places + 1) as f32))
                 .draw(dots),
         );
     div()
@@ -273,6 +273,21 @@ mod tests {
         assert_eq!(points, [[0., 20.], [30., 0.], [60., 10.]]);
         assert_eq!(spread(&[3., 3.], [10., 20.], 0.), [[0., 20.], [10., 20.]]);
         assert_eq!(spread(&[], [10., 20.], 0.), Vec::<[f32; 2]>::new());
+    }
+
+    #[test]
+    fn a_line_being_drawn_is_no_wider_than_its_plot() {
+        let ink = Ink {
+            tone: gpui::black(),
+            width: 2.,
+            dot: 3.,
+            halo: None,
+        };
+        let points = [[10., 100.], [290., 20.]];
+        let (line, styles, dense) = crate::testing::lower(|_: &mut crate::Context<()>| {
+            trail("line", &points, [300., 140.], ink, Some(DRAWS))
+        });
+        crate::testing::assert_fits(&line, &styles, &dense, 300., &crate::design::TOUCH);
     }
 
     #[test]

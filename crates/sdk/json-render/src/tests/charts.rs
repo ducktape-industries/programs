@@ -49,6 +49,7 @@ struct Charts {
 
 impl View for Charts {
     const NAME: &'static str = "Charts";
+    const CAPABILITIES: &'static [Capability] = &[Capability::Program];
 }
 
 impl Render for Charts {

@@ -57,6 +57,7 @@ pub(crate) fn render(
     let said = div()
         .id(id("forge-line-turn"))
         .role(Role::Status)
+        .aria_live(view::accesskit::Live::Polite)
         .py(design::space::MD)
         .when(ladder.touch, |said| said.px(design::space::BLOCK))
         .text_type(ladder.body)

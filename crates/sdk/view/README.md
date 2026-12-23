@@ -587,7 +587,7 @@ account alone asks `Wearer::of(&account, portraits, cx)` with a
 `faces::Portraits` entity of its own, and one that keeps rows of its own
 builds a `faces::Card` of each. What holds a number and no row of it, as a
 chart in a spec does, asks the entity `worn_by(number, cx)`, which reads the
-row too and follows it. Every way each blob id is read once, with
+row too and follows it, under `Capability::Program`. Every way each blob id is read once, with
 `blob.get`: a picture is a blob (identity's card names it, `avatar`), so a view
 that draws faces declares `Capability::Blob`. One no node answered for, while
 the network is out of reach, keeps its plain ground and is asked again once the

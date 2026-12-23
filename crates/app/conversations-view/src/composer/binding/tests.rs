@@ -794,12 +794,20 @@ fn a_mention_choice_carries_its_hint() {
     assert!(node(&root, "c/mention/<@1>/hint").is_none());
 }
 
+fn assert_the_text_then_its_controls(row: &wire::Node) {
+    let [column, controls] = row.children() else {
+        panic!("two parts: {:?}", row.children().len());
+    };
+    let within: Vec<Option<&str>> = column.children().iter().map(wire::Node::key).collect();
+    assert_eq!(within, [Some("c/text")], "no file, so the text alone");
+    assert_eq!(controls.key(), Some("c/controls"));
+}
+
 #[test]
 fn the_field_and_its_controls_are_one_row_with_send_last() {
     let (root, styles) = drawn_styled(&caret("hello", 5));
     let row = parent_of(&root, "c/controls").expect("the controls sit in a row");
-    let keys: Vec<Option<&str>> = row.children().iter().map(wire::Node::key).collect();
-    assert_eq!(keys, [Some("c/text"), Some("c/controls")]);
+    assert_the_text_then_its_controls(row);
     let style = &styles[row.style().expect("a styled row")];
     assert_eq!(style.flex_direction, None, "a row, not a column");
     let controls = node(&root, "c/controls").unwrap();
@@ -831,8 +839,7 @@ fn a_reply_shares_to_the_channel_on_its_own_row_under_the_field() {
     let order: Vec<Option<&str>> = controls.children().iter().map(wire::Node::key).collect();
     assert_eq!(order, [Some("c/attach"), Some("c/send")]);
     let field_row = parent_of(&root, "c/controls").expect("the field's row");
-    let keys: Vec<Option<&str>> = field_row.children().iter().map(wire::Node::key).collect();
-    assert_eq!(keys, [Some("c/text"), Some("c/controls")]);
+    assert_the_text_then_its_controls(field_row);
     let column = parent_of(&root, "c/to-channel").expect("the share row is drawn");
     let rows = column.children();
     let field_at = rows
