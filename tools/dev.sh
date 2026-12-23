@@ -7,7 +7,7 @@
 # arguments choose only what is tested, copied, gated and printed. Freshness is cargo's own (`"fresh"` in its JSON messages), never an
 # mtime computed here.
 #   env: CARGO, BUILD_TARGET, WASM_PROFILE, WASM_OUT, WASM_BUILD, HOST_RANDOM, HOST_RANDOM_BUILD,
-#        HOST_RANDOM_PROGRAMS, PROGRAMS_TARGET, HOST_RANDOM_TARGET, VIEWS_TARGET,
+#        PROGRAMS_BUILD, HOST_RANDOM_PROGRAMS_BUILD, HOST_RANDOM_PROGRAMS, PROGRAMS_TARGET, HOST_RANDOM_TARGET, VIEWS_TARGET,
 #        HOST_RANDOM_VIEWS_TARGET, ALL_PROGRAMS, SHIPPING_VIEWS, PROGRAMS_PACKAGES,
 #        HOST_RANDOM_PROGRAMS_PACKAGES, VIEWS_PACKAGES, HOST_RANDOM_VIEWS_PACKAGES (the Makefile's)
 #   tools/dev.sh "<program ...>" "<view ...>"
@@ -71,9 +71,9 @@ else
 fi
 
 if [ -n "$programs" ]; then
-    eval "$WASM_BUILD" --target-dir "$PROGRAMS_TARGET" $PROGRAMS_PACKAGES --message-format=json-render-diagnostics > "$log.programs"
+    eval "$PROGRAMS_BUILD" --target-dir "$PROGRAMS_TARGET" $PROGRAMS_PACKAGES --message-format=json-render-diagnostics > "$log.programs"
     if [ -n "$HOST_RANDOM_PROGRAMS_PACKAGES" ]; then
-        eval "$HOST_RANDOM_BUILD" --target-dir "$HOST_RANDOM_TARGET" $HOST_RANDOM_PROGRAMS_PACKAGES --message-format=json-render-diagnostics >> "$log.programs"
+        eval "$HOST_RANDOM_PROGRAMS_BUILD" --target-dir "$HOST_RANDOM_TARGET" $HOST_RANDOM_PROGRAMS_PACKAGES --message-format=json-render-diagnostics >> "$log.programs"
     fi
     mv "$log.programs" "$log"
 fi

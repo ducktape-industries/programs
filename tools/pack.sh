@@ -45,6 +45,7 @@ built=$target/$program
 rm -rf "$built"
 mkdir -p "$built"
 release=wasm32-unknown-unknown/release
+for_speed="--config profile.release.opt-level=3" # a program's code, as the Makefile's FOR_SPEED says
 sysroot=$(rustc --print sysroot)
 rustc_commit=$(rustc -vV | sed -n 's/^commit-hash: //p')
 cargo_home=${CARGO_HOME:-$HOME/.cargo}
@@ -74,11 +75,11 @@ for shape in $pure; do
 done
 # shellcheck disable=SC2086
 if grep -q '^host_random = true' "$program_crate/program/Cargo.toml"; then
-    wasm "$program_crate/program/Cargo.toml" -p "$program-program"
+    wasm "$program_crate/program/Cargo.toml" $for_speed -p "$program-program"
     cp "$wasm/${stem}_program.wasm" "$built/$stem.wasm"
-    wasm "$program_crate/describe/Cargo.toml" $packages
+    wasm "$program_crate/describe/Cargo.toml" $for_speed $packages
 else
-    wasm "$program_crate/program/Cargo.toml" -p "$program-program" $packages
+    wasm "$program_crate/program/Cargo.toml" $for_speed -p "$program-program" $packages
     cp "$wasm/${stem}_program.wasm" "$built/$stem.wasm"
 fi
 for shape in $pure; do

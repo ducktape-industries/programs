@@ -80,6 +80,12 @@ HOST_RANDOM := $(call crates_with,^host_random = true)
 HOST_RANDOM_CFG := --cfg getrandom_backend=\"custom\"
 HOST_RANDOM_CARGO := RUSTFLAGS="$(WASM_RUSTFLAGS) $(HOST_RANDOM_CFG)" $(CARGO) build --locked --target wasm32-unknown-unknown
 HOST_RANDOM_BUILD = $(HOST_RANDOM_CARGO) --profile $(WASM_PROFILE)
+# A view's bytes are fetched by every client, so the profile builds the crates views share for size.
+# A program's code runs in every block and everyone waits while it does, so all of it, the crates
+# it shares with views included, builds for speed. tools/pack.sh builds a program the same way.
+FOR_SPEED = --config profile.$(WASM_PROFILE).opt-level=3
+PROGRAMS_BUILD = $(WASM_BUILD) $(FOR_SPEED)
+HOST_RANDOM_PROGRAMS_BUILD = $(HOST_RANDOM_BUILD) $(FOR_SPEED)
 # The view gate: wasm-opt, then the ABI check; `--fast` skips wasm-opt for
 # any profile but release (tools/view-gate.sh).
 VIEW_GATE = tools/view-gate.sh $(if $(filter release,$(WASM_PROFILE)),,--fast)
@@ -104,7 +110,7 @@ place = cp $1 $2.part && mv -f $2.part $2
 # place_pure NAME,SHAPE: a program's describe or warning module, placed and ABI-checked.
 place_pure = $(call place,$(call pure_built,$1,$2),$(WASM_OUT)/$(subst -,_,$1).$2.wasm) && python3 tools/check-describe-abi.py $(WASM_OUT)/$(subst -,_,$1).$2.wasm
 export CARGO BUILD_TARGET WASM_PROFILE WASM_OUT WASM_BUILD HOST_RANDOM HOST_RANDOM_BUILD WASM_OPT
-export HOST_RANDOM_PROGRAMS PROGRAMS_TARGET HOST_RANDOM_TARGET VIEWS_TARGET HOST_RANDOM_VIEWS_TARGET
+export PROGRAMS_BUILD HOST_RANDOM_PROGRAMS_BUILD HOST_RANDOM_PROGRAMS PROGRAMS_TARGET HOST_RANDOM_TARGET VIEWS_TARGET HOST_RANDOM_VIEWS_TARGET
 export ALL_PROGRAMS SHIPPING_VIEWS PROGRAMS_PACKAGES HOST_RANDOM_PROGRAMS_PACKAGES VIEWS_PACKAGES HOST_RANDOM_VIEWS_PACKAGES
 
 .PHONY: dev wasm-why new-program new-view guide-check
@@ -162,8 +168,8 @@ guide-check:
 ## `ducktape.describe` and `ducktape.warning` sections of their program.
 wasm-programs:
 	@mkdir -p $(WASM_OUT)
-	+@$(WASM_BUILD) --target-dir $(PROGRAMS_TARGET) $(PROGRAMS_PACKAGES)
-	+@$(if $(HOST_RANDOM_PROGRAMS_PACKAGES),$(HOST_RANDOM_BUILD) --target-dir $(HOST_RANDOM_TARGET) $(HOST_RANDOM_PROGRAMS_PACKAGES),true)
+	+@$(PROGRAMS_BUILD) --target-dir $(PROGRAMS_TARGET) $(PROGRAMS_PACKAGES)
+	+@$(if $(HOST_RANDOM_PROGRAMS_PACKAGES),$(HOST_RANDOM_PROGRAMS_BUILD) --target-dir $(HOST_RANDOM_TARGET) $(HOST_RANDOM_PROGRAMS_PACKAGES),true)
 	@$(foreach p,$(PROGRAMS),$(call place,$(call program_built,$p),$(WASM_OUT)/$(subst -,_,$p).wasm) && \
 	  $(call place_pure,$p,describe) && $(if $(filter $p,$(WARNED_PROGRAMS)),$(call place_pure,$p,warning) && )) \
 	  $(call place,$(call built_in,$(PROGRAMS_TARGET))/founding_procedure.wasm,$(WASM_OUT)/founding_procedure.wasm)

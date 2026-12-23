@@ -205,7 +205,9 @@ nothing built is committed. `make dev` and a view's `--example live` build
 with the `fast` profile instead (`Cargo.toml`): no fat LTO, sixteen codegen
 units and no wasm-opt, into `wasm32-unknown-unknown/fast/`, for the edit
 loop; a founding, and every program a hosted network runs, is always the
-release profile's bytes. A hosted network's compute machines build a commit on
+release profile's bytes. Under either profile a program is built for speed (`opt-level=3`, the
+Makefile's `FOR_SPEED`) and what views share for size: every member runs a program's code in every
+block, while a view's bytes are what a client fetches. A hosted network's compute machines build a commit on
 its forge's `main`, and the builder puts it as a blob.
 `WASM_PROFILE=fast` on a wasm target's command line asks for it
 (`make dev WASM_PROFILE=release` for the bytes that ship), and in the

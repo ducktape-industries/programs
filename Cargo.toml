@@ -164,7 +164,8 @@ opt-level = 3
 # a view and a program ship as cdylibs for wasm32-unknown-unknown; the release
 # profile is what their bytes come out of.
 [profile.release]
-# Wire serde visitors dominate views; optimize their shared code for size.
+# Wire serde visitors dominate views; optimize their shared code for size. A program's build says
+# `opt-level = 3` over this (the Makefile's FOR_SPEED), so what is listed below is for views.
 opt-level = "z"
 lto = "fat"
 codegen-units = 1
@@ -216,14 +217,11 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.view-wire]
 opt-level = 3
-[profile.release.package.forge]
-opt-level = 3
 [profile.release.package.gitcore]
 opt-level = 3
 [profile.release.package.view-gpui]
 opt-level = 3
-# A picture harness shows a model is decoded, scaled and encoded in a block:
-# the image codecs it links are built for speed.
+# The image codecs the views that show a picture link.
 [profile.release.package.image]
 opt-level = 3
 [profile.release.package.png]
