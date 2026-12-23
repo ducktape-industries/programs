@@ -22,7 +22,7 @@
 //!   [`SHEET_INSET`]
 //! - a choice: [`strip`] of [`tab`]s, [`segmented`], [`switch`]
 //! - a state: [`empty_state`], [`refused`], [`quiet`], and work under way: [`spinner`], [`dots`],
-//!   [`breathing`], [`bar`], [`top_bar`]; how it ends: [`Button::result`], [`done_icon`]
+//!   [`gleams`], [`bar`], [`top_bar`]; how it ends: [`Button::result`], [`done_icon`]
 //! - what moves: a row [`reorders`] or [`slides`], or comes in with [`appears_in_turn`] and
 //!   [`Arrivals`]; a mark that turns, [`swapped_icon`], [`struck_icon`], [`tick`]
 //! - what changes by itself: a number, [`rolling`]; a line that gives way to the next, [`rolls`];
@@ -36,6 +36,7 @@ pub use ::design::*;
 
 mod arrivals;
 mod blocks;
+mod carried;
 mod chart;
 mod counted;
 mod covered;
@@ -84,6 +85,7 @@ pub use blocks::{
     Column, Section, cell, fact, figures, legend, section, section_bar, share_part, share_row,
     share_track, status_line, table_head, table_row, widths,
 };
+pub use carried::{CarriedRows, Carries, Carrying, Lands, LetGo, carried_within};
 pub use chart::{
     Chart, Series, Span, Stacks, chart, chart_to_come, column_at, nearest, plot, shade, stacked,
     time_at, trace,
@@ -118,7 +120,7 @@ pub use picker::{
     Picker, PickerChoice, PickerList, picker, picker_choice, picker_list, picker_search,
 };
 pub use progress::{
-    DONE, DOT_STEP_MS, FAILED, LOADING_CIRCLE, breathing, done_icon, dots, dots_after, dots_toned,
+    DONE, DOT_STEP_MS, FAILED, LOADING_CIRCLE, done_icon, dots, dots_after, dots_toned, gleams,
     spinner, spinner_after, spinner_sized, spinner_toned, top_bar, unconfirmed, waiting,
 };
 pub use rim::{Rim, goes_round, rimmed};

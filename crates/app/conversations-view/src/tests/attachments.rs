@@ -2,7 +2,7 @@
 //! and snapshot name bytes that never change.
 use super::*;
 use files::BlobId;
-use view::methods::BlobGet;
+use view::methods::{BlobGet, FileShrink, ShrinkPicture};
 
 const SNAPSHOT: [u8; 32] = [5; 32];
 const OBJECT: [u8; 32] = [6; 32];
@@ -63,6 +63,8 @@ fn files_host(cx: &mut TestAppContext) {
     cx.host()
         .handle::<Ask<files::Files>>(|query| Ok(files_reply(query)));
     cx.host().handle::<BlobGet>(|_| Ok(Some(png(96, 96))));
+    cx.host()
+        .handle::<FileShrink>(|_| Ok(vec![[40, 90, 160, 255], [20, 30, 60, 255]]));
 }
 
 fn tape() -> conversations::message::Attachment {
@@ -697,8 +699,98 @@ fn a_lone_videos_screen_opens_it_whole_while_its_card_stays_still_and_play_keeps
     assert_eq!(watched(&view), Some((CLIP.into(), Card, true)));
 }
 
+fn on_a_phone(cx: &mut TestAppContext) {
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 640.);
+    cx.run_until_parked();
+}
+
+fn two_pictures() -> Vec<conversations::message::Attachment> {
+    let mut second = tape();
+    second.name = "other.png".into();
+    vec![tape(), second]
+}
+
 #[test]
-fn a_phone_hands_a_messages_pictures_and_videos_to_the_device_viewer_from_either_tap() {
+fn a_phone_shows_a_picture_whole_on_the_colours_of_that_picture() {
+    use view::methods::FilePreview;
+    use view::wire::FullBleed;
+    let (mut cx, view, _) = opened_carrying(two_pictures());
+    on_a_phone(&mut cx);
+    cx.simulate_click("chat-message-m4-gallery/0");
+    cx.run_until_parked();
+    cx.simulate_bounds("chat-gallery/room", (0., 100.), (390., 400.));
+    cx.run_until_parked();
+    assert!(cx.host().requests::<FilePreview>().is_empty());
+    let halves = ShrinkPicture {
+        blobs: vec![CHUNK],
+        columns: 1,
+        rows: 2,
+    };
+    assert_eq!(cx.host().requests::<FileShrink>(), vec![halves; 2]);
+    assert!(cx.has_text("1 of 2"));
+    let bled = cx.interactivity("chat-gallery").full_bleed;
+    assert_eq!(bled, Some(FullBleed { dark: true }));
+    let covers = |cx: &TestAppContext, at: usize| {
+        let ground = cx.style(&format!("chat-gallery/ground/{at}"));
+        assert!(ground.background.is_some());
+        ground.opacity
+    };
+    assert_eq!([covers(&cx, 0), covers(&cx, 1)], [Some(1.), Some(0.)]);
+    cx.update(&view, |chat, _, cx| {
+        let next = crate::attach::gallery::Step::Next;
+        chat.picture_action(crate::attach::gallery::Action::Select(next), cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.has_text("2 of 2"));
+    assert_eq!([covers(&cx, 0), covers(&cx, 1)], [Some(1.), Some(1.)]);
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert!(cx.find("chat-gallery").is_none());
+}
+
+#[test]
+fn a_picture_whose_colours_the_host_cannot_read_stands_on_the_plain_dark_ground() {
+    let (mut cx, _view, _) = opened_carrying(vec![tape()]);
+    cx.host()
+        .refuse::<FileShrink>("malformed_request", "no picture");
+    cx.simulate_click("chat-message-m4-block-0");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<FileShrink>().len(), 1);
+    assert!(cx.find("chat-gallery/ground/0").is_some());
+}
+
+#[test]
+fn a_phone_that_reads_no_colours_hands_its_pictures_to_the_device_viewer() {
+    use view::methods::{FilePreview, HostMethods, Hosted, Method};
+    let talk = Talk::new();
+    *talk.rows.borrow_mut() = with_a_picture();
+    let (mut cx, view, _) = open_on(talk, |cx| {
+        files_host(cx);
+        cx.host().handle::<HostMethods>(|()| {
+            Ok(Hosted {
+                level: 95,
+                kinds: view::methods::ALL
+                    .iter()
+                    .copied()
+                    .filter(|kind| *kind != FileShrink::KIND)
+                    .map(str::to_owned)
+                    .collect(),
+            })
+        });
+    });
+    cx.host().never::<FilePreview>();
+    on_a_phone(&mut cx);
+    cx.update(&view, |chat, _, cx| chat.see(two_pictures(), 1, true, cx));
+    cx.run_until_parked();
+    let sent = cx.host().requests::<FilePreview>();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].selected, 1);
+    assert!(cx.find("chat-gallery").is_none());
+}
+
+#[test]
+fn a_phone_hands_a_tapped_video_to_the_device_viewer_with_the_pictures_beside_it() {
     use view::methods::FilePreview;
     for (files, tapped, selected) in [
         (vec![tape(), clip()], "chat-message-m4-gallery/1", 1),
@@ -707,9 +799,7 @@ fn a_phone_hands_a_messages_pictures_and_videos_to_the_device_viewer_from_either
         let named: Vec<String> = files.iter().map(|file| file.name.clone()).collect();
         let (mut cx, view, _) = opened_carrying(files);
         cx.host().never::<FilePreview>();
-        cx.simulate_touch(true);
-        cx.simulate_resize(390., 640.);
-        cx.run_until_parked();
+        on_a_phone(&mut cx);
         cx.simulate_click(tapped);
         cx.run_until_parked();
         let sent = cx.host().requests::<FilePreview>();

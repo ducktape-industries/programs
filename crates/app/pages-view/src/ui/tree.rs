@@ -1,6 +1,6 @@
 //! The pages down the side, drawn: each place's tree with a chevron on a page that holds pages,
-//! the row a held page lands on edged where it lands, the presses that hold, drag and drop, and
-//! while the field searches, each place's hits with the words found marked.
+//! its rows carried by the design's `CarriedRows`, and while the field searches, each place's hits
+//! with the words found marked.
 use std::rc::Rc;
 
 use pages_contract::{Hit, PageId};
@@ -10,7 +10,6 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::store::Found;
-use crate::tree::Spot;
 use crate::{Cx, Kit, Pages, words};
 
 const SMALLEST_PRESS: Pixels = px(24.);
@@ -29,50 +28,17 @@ pub(crate) fn list(
         return None;
     }
     let drawn: Rc<[PageId]> = rows.iter().map(|row| row.page).collect();
-    let mut drawn_rows = Vec::new();
+    let mut carried = design::CarriedRows::new(view, drawn, k.theme.background, &k.theme);
     for found in rows {
-        drawn_rows.push(tree_row(view, found, cx, k));
+        carried.row(&found.page, cx, |cx| tree_row(view, found, cx, k));
     }
-    let land = cx.listener(|view: &mut Pages, _: &MouseUpEvent, _, cx| view.drop_row(cx));
     let list = div()
         .id(ElementId::Name(id.into()))
         .role(Role::Tree)
         .aria_label(named)
         .flex()
-        .flex_col()
-        .children(drawn_rows)
-        .on_mouse_up(MouseButton::Left, land);
-    Some(match touch {
-        true => lifted_by_a_long_press(list, drawn, cx),
-        false => held_by_a_press(list, drawn, cx),
-    })
-}
-
-fn held_by_a_press(list: Stateful<Div>, drawn: Rc<[PageId]>, cx: Cx) -> Stateful<Div> {
-    let (held, over) = (drawn.clone(), drawn);
-    let hold = cx.listener(move |view: &mut Pages, event: &MouseDownEvent, _, _| {
-        view.hold_row(event.position, &held)
-    });
-    let drag = cx.listener(move |view: &mut Pages, event: &MouseMoveEvent, _, cx| {
-        match event.pressed_button {
-            Some(MouseButton::Left) => view.drag_row(event.position, &over, cx),
-            _ => view.put_down(cx),
-        }
-    });
-    list.on_mouse_down(MouseButton::Left, hold)
-        .on_mouse_move(drag)
-}
-
-fn lifted_by_a_long_press(list: Stateful<Div>, drawn: Rc<[PageId]>, cx: Cx) -> Stateful<Div> {
-    let (held, over) = (drawn.clone(), drawn);
-    let lift = cx.listener(move |view: &mut Pages, event: &ClickEvent, _, cx| {
-        view.hold_row(event.position(), &held);
-        cx.notify();
-    });
-    let drag = cx.listener(move |view: &mut Pages, event: &MouseMoveEvent, _, cx| {
-        view.drag_row(event.position, &over, cx)
-    });
-    list.on_aux_click(lift).on_mouse_move(drag)
+        .flex_col();
+    Some(carried.on(list, touch, cx))
 }
 
 pub(crate) fn hits(view: &Pages, id: String, mine: bool, cx: Cx, k: &Kit) -> AnyElement {
@@ -174,7 +140,7 @@ fn hit_row(view: &Pages, hit: &Hit, terms: &[String], cx: Cx, k: &Kit) -> AnyEle
         .into_any_element()
 }
 
-fn tree_row(view: &Pages, found: &Found, cx: Cx, k: &Kit) -> AnyElement {
+fn tree_row(view: &Pages, found: &Found, cx: Cx, k: &Kit) -> Stateful<Div> {
     let theme = k.theme;
     let page = found.page;
     let here = view.doc.as_ref().is_some_and(|doc| doc.page.id == page);
@@ -214,7 +180,7 @@ fn tree_row(view: &Pages, found: &Found, cx: Cx, k: &Kit) -> AnyElement {
         false => slot.into_any_element(),
     };
     let opens = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.open(page, cx));
-    let row = div()
+    div()
         .id(ElementId::Name(format!("pages-tree-{page}").into()))
         .min_h(k.ladder.row)
         .flex()
@@ -233,31 +199,5 @@ fn tree_row(view: &Pages, found: &Found, cx: Cx, k: &Kit) -> AnyElement {
         .focusable()
         .cursor_pointer()
         .hover(move |style| style.bg(theme.surface))
-        .on_click(opens);
-    let row = match view.landing(page) {
-        Some(spot) => lands(row, spot, &theme),
-        None => row,
-    };
-    placed(row, page, cx).into_any_element()
-}
-
-fn lands(row: Stateful<Div>, spot: Spot, theme: &Theme) -> Stateful<Div> {
-    let row = match spot {
-        Spot::Before => row.border_t_2(),
-        Spot::Inside => row.border_2(),
-        Spot::After => row.border_b_2(),
-    };
-    row.border_color(theme.accent)
-}
-
-fn placed(row: Stateful<Div>, page: PageId, cx: Cx) -> Stateful<Div> {
-    let heard = cx.listener(move |view: &mut Pages, bounds: &Bounds<Pixels>, _, _| {
-        view.drawn_row(page, *bounds)
-    });
-    row.relative().child(
-        sensor(format!("pages-tree-bounds-{page}"), div().size_full())
-            .absolute()
-            .inset_0()
-            .on_bounds(heard),
-    )
+        .on_click(opens)
 }

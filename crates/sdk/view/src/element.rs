@@ -546,6 +546,13 @@ impl IntoElement for Div {
 
 impl gpui::prelude::FluentBuilder for Div {}
 
+impl crate::Stateful<Div> {
+    pub(crate) fn behind(mut self, child: impl IntoElement) -> Self {
+        self.element.children.insert(0, child.into_any_element());
+        self
+    }
+}
+
 /// Construct an empty view container.
 pub fn div() -> Div {
     Div::default()

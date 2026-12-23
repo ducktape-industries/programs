@@ -2,7 +2,7 @@
 //! `done_icon` where the result shows in place, `refused` where it failed, with the way to try
 //! again. A line a mark follows carries its own id.
 use super::*;
-use crate::motion::{Leg, Motion, Pose};
+use crate::motion::{Leg, Light, Motion, Pose};
 use crate::wire::{Curve, Timing};
 use gpui::StyleRefinement;
 
@@ -13,6 +13,19 @@ const DOTS: u32 = 3;
 const UNLIT: f32 = 0.5;
 pub const DONE: &str = "check";
 pub const FAILED: &str = "circle-x";
+const GLEAM: Light = Light {
+    rest: 0.5,
+    reach: 54.,
+    timing: Timing {
+        duration_ms: 1900,
+        delay_ms: 0,
+        curve: Curve {
+            bezier: None,
+            spring_damping: None,
+            steps: Some(57),
+        },
+    },
+};
 const RUN: f32 = 0.4;
 const RUN_HEIGHT: Rems = rem(2.);
 const RUNS: Timing = Timing {
@@ -101,10 +114,11 @@ pub fn dots_after<E: Styled + ParentElement>(
         .child(dots("dots", label, theme))
 }
 
-pub fn breathing(words: Stateful<Div>, lit: Hsla, theme: &Theme) -> Stateful<Div> {
+pub fn gleams(words: Stateful<Div>, tone: Hsla, theme: &Theme) -> Stateful<Div> {
     let mut faint = StyleRefinement::default();
     faint.text.color = Some(theme.muted);
-    words.text_color(lit).motion(Motion {
+    words.text_color(tone).motion(Motion {
+        light: Some(GLEAM),
         repeat: Some(Leg {
             pose: Pose {
                 style: Some(faint),

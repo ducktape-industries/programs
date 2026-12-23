@@ -353,7 +353,7 @@ fn row(
         .text_color(colour)
         .child(words);
     let below = match work.stands {
-        Stands::Working => design::breathing(below, theme.agent, theme),
+        Stands::Working => design::gleams(below, theme.agent, theme),
         _ => below,
     };
     let about = work.about.clone();

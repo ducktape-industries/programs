@@ -82,11 +82,11 @@ mod element_id;
 pub use element_id::{ElementIdAtom, ElementIdWire, MAX_ELEMENT_ID_DEPTH};
 mod style;
 mod style_sanitize;
-pub use style::{GroupRefinement, Interactivity, Pans, ScrollOverlay, TitleRow};
+pub use style::{FullBleed, GroupRefinement, Interactivity, Pans, ScrollOverlay, TitleRow};
 mod styles;
 pub use styles::{Interner, Style, StyleId, Styles, entry_fields};
 mod motion;
-pub use motion::{Curve, Leg, Motion, Pose, Timing};
+pub use motion::{Curve, Leg, Light, Motion, Pose, Timing};
 
 mod qr;
 pub use qr::{Qr, QrCorrection, QrSize, QrVersion};

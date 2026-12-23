@@ -105,6 +105,7 @@ impl Pages {
     }
 
     pub(crate) fn tree_moved(&mut self, cx: &mut Context<Self>) {
+        self.moves_read();
         let shared = self.tree_of(&self.places.shared);
         let mine = self.tree_of(&self.places.home);
         let mut draws = shared.is_some_and(|tree| self.shared.arrived(tree));
@@ -500,6 +501,7 @@ mod tests {
     use crate::{Pages, Side, words};
 
     mod another_page;
+    mod carried;
     mod left;
     mod message_links;
     mod sub_page;

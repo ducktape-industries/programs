@@ -1,31 +1,13 @@
-//! The pages down the side as a tree: which rows show while pages are folded, where a held page
-//! lands on the row it is let go over, and the filing that puts it there (`filed.rs`).
+//! The pages down the side as a tree: which rows show while pages are folded, where a carried page
+//! lands on the row it is over, and the filing that puts it there (`filed.rs`).
 use std::collections::{BTreeMap, BTreeSet};
 
 use pages_contract::PageId;
-use view::Point;
+use view::design::{Carries, Carrying, Lands, LetGo};
 use view::prelude::*;
 
 use crate::store::Found;
 use crate::{Cx, Pages};
-
-/// Where a held page lands on the row it is let go over.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Spot {
-    /// Above the row, beside it under the same page.
-    Before,
-    /// Under the row's page, after the pages already there.
-    Inside,
-    /// Below the row, beside it under the same page.
-    After,
-}
-
-/// A page held down in the tree, and the row and spot it lands on once let go.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Drag {
-    pub(crate) page: PageId,
-    pub(crate) onto: Option<(PageId, Spot)>,
-}
 
 /// Where a move puts a page: under `parent`, right after `after`, first when none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,22 +16,19 @@ pub(crate) struct Destination {
     pub(crate) after: Option<PageId>,
 }
 
-impl Destination {
-    /// The top keeps no order, so everywhere in it is one place.
-    fn is_the_same_place_as(self, other: Destination) -> bool {
-        let both_at_the_top = self.parent.is_none() && other.parent.is_none();
-        both_at_the_top || self == other
-    }
-}
+const ANYWHERE_AT_THE_TOP: Destination = Destination {
+    parent: None,
+    after: None,
+};
 
-pub(crate) fn spot_at(fraction_down_the_row: f32) -> Spot {
-    if fraction_down_the_row < 0.25 {
-        return Spot::Before;
+fn lands_at(share_down: f32) -> Lands {
+    if share_down < 0.25 {
+        return Lands::Above;
     }
-    if fraction_down_the_row > 0.75 {
-        return Spot::After;
+    if share_down > 0.75 {
+        return Lands::Below;
     }
-    Spot::Inside
+    Lands::Inside
 }
 
 pub(crate) fn shown<'a>(found: &'a [Found], unfolded: &BTreeSet<PageId>) -> Vec<&'a Found> {
@@ -96,7 +75,7 @@ pub(crate) fn destination(
     found: &[Found],
     page: PageId,
     onto: PageId,
-    spot: Spot,
+    lands: Lands,
 ) -> Option<Destination> {
     let held = found.iter().find(|row| row.page == page)?;
     let target = found.iter().find(|row| row.page == onto)?;
@@ -109,16 +88,16 @@ pub(crate) fn destination(
         pages.retain(|other| *other != page);
         pages
     };
-    let to = match spot {
-        Spot::Before => Destination {
+    let to = match lands {
+        Lands::Above => Destination {
             parent: target.parent,
             after: right_before(&others(target.parent), onto)?,
         },
-        Spot::Inside => Destination {
+        Lands::Inside => Destination {
             parent: Some(onto),
             after: others(Some(onto)).last().copied(),
         },
-        Spot::After => Destination {
+        Lands::Below => Destination {
             parent: target.parent,
             after: Some(onto),
         },
@@ -140,6 +119,7 @@ impl Pages {
         if !was_open {
             self.unfolded.insert(page);
         }
+        self.carrying.rest();
         self.settle_orders(cx);
         cx.notify();
     }
@@ -168,81 +148,53 @@ impl Pages {
             .find(|found| found.iter().any(|row| row.page == page))
             .map(Vec::as_slice)
     }
+}
 
-    fn row_at(&self, at: Point<Pixels>, drawn: &[PageId]) -> Option<(PageId, Spot)> {
-        drawn.iter().find_map(|page| {
-            let bounds = self.drawn_rows.get(page)?;
-            if !bounds.contains(&at) {
-                return None;
-            }
-            let down: f32 = (at.y - bounds.origin.y).into();
-            let tall: f32 = bounds.size.height.into();
-            Some((*page, spot_at(down / tall)))
-        })
+impl Carries for Pages {
+    type Row = PageId;
+
+    fn carrying(&self) -> &Carrying<PageId> {
+        &self.carrying
     }
 
-    pub(crate) fn hold_row(&mut self, at: Point<Pixels>, drawn: &[PageId]) {
-        self.drag = self
-            .row_at(at, drawn)
-            .map(|(page, _)| Drag { page, onto: None });
+    fn carrying_mut(&mut self) -> &mut Carrying<PageId> {
+        &mut self.carrying
     }
 
-    pub(crate) fn drag_row(&mut self, at: Point<Pixels>, drawn: &[PageId], cx: Cx) {
-        let Some(Drag { page, onto: was }) = self.drag.clone() else {
-            return;
-        };
-        let Some((over, spot)) = self.row_at(at, drawn) else {
-            return;
-        };
-        let lands = |(over, spot)| {
-            self.place_of(page)
-                .and_then(|found| destination(found, page, over, spot))
-        };
-        let to = lands((over, spot));
-        let onto = to.map(|_| (over, spot));
-        if was == onto {
-            return;
-        }
-        let is_a_new_place = to.is_some_and(|to| {
-            let from = was.and_then(lands);
-            from.is_none_or(|from| !from.is_the_same_place_as(to))
-        });
-        if is_a_new_place {
-            cx.haptic(Haptic::Tick);
-        }
-        self.drag = Some(Drag { page, onto });
-        cx.notify();
+    fn carries(&self, page: &PageId) -> bool {
+        self.place_of(*page).is_some()
     }
 
-    pub(crate) fn drop_row(&mut self, cx: Cx) {
-        let Some(drag) = self.drag.take() else {
-            return;
+    fn lands(&self, page: &PageId, over: &PageId, share_down: f32) -> Option<Lands> {
+        let lands = lands_at(share_down);
+        let found = self.place_of(*page)?;
+        destination(found, *page, *over, lands).map(|_| lands)
+    }
+
+    fn is_a_new_place(
+        &self,
+        page: &PageId,
+        was: Option<&(PageId, Lands)>,
+        to: &(PageId, Lands),
+    ) -> bool {
+        let place = |(over, lands): &(PageId, Lands)| {
+            let to = destination(self.place_of(*page)?, *page, *over, *lands)?;
+            let at_the_top = to.parent.is_none();
+            Some(match at_the_top {
+                true => ANYWHERE_AT_THE_TOP,
+                false => to,
+            })
         };
-        cx.notify();
-        let Some((over, spot)) = drag.onto else {
-            return;
-        };
-        let to = self
-            .place_of(drag.page)
-            .and_then(|found| destination(found, drag.page, over, spot));
+        let to = place(to);
+        to.is_some() & (to != was.and_then(place))
+    }
+
+    fn let_go(&mut self, carried: LetGo<PageId>, _: &mut Window, cx: Cx) {
+        let to = (self.place_of(carried.row))
+            .and_then(|found| destination(found, carried.row, carried.over, carried.lands));
         if let Some(to) = to {
-            self.file_at(drag.page, to, cx);
+            self.file_at(carried.row, to, cx);
         }
-    }
-
-    pub(crate) fn put_down(&mut self, cx: Cx) {
-        if self.drag.take().is_some() {
-            cx.notify();
-        }
-    }
-
-    pub(crate) fn landing(&self, page: PageId) -> Option<Spot> {
-        let (over, spot) = self.drag.as_ref()?.onto?;
-        (over == page).then_some(spot)
-    }
-
-    pub(crate) fn drawn_row(&mut self, page: PageId, bounds: Bounds<Pixels>) {
-        self.drawn_rows.insert(page, bounds);
     }
 }
 
@@ -252,7 +204,7 @@ mod tests {
 
     use view::prelude::Loadable;
 
-    use super::{Destination, Spot, destination, shown, spot_at};
+    use super::{Destination, Lands, destination, lands_at, shown};
     use crate::Pages;
     use crate::store::{Found, in_reading_order};
 
@@ -303,32 +255,35 @@ mod tests {
 
     #[test]
     fn a_row_takes_a_page_above_it_inside_it_or_below_it() {
-        assert_eq!(spot_at(0.1), Spot::Before);
-        assert_eq!(spot_at(0.5), Spot::Inside);
-        assert_eq!(spot_at(0.9), Spot::After);
+        assert_eq!(lands_at(0.1), Lands::Above);
+        assert_eq!(lands_at(0.5), Lands::Inside);
+        assert_eq!(lands_at(0.9), Lands::Below);
     }
 
     #[test]
     fn a_drop_names_the_parent_and_the_page_it_goes_after() {
         let tree = tree();
         let to = |parent, after| Some(Destination { parent, after });
-        assert_eq!(destination(&tree, 2, 1, Spot::Before), to(None, None));
-        assert_eq!(destination(&tree, 2, 1, Spot::After), to(None, Some(1)));
-        assert_eq!(destination(&tree, 4, 1, Spot::Inside), to(Some(1), Some(2)));
-        assert_eq!(destination(&tree, 4, 3, Spot::Before), to(Some(2), None));
+        assert_eq!(destination(&tree, 2, 1, Lands::Above), to(None, None));
+        assert_eq!(destination(&tree, 2, 1, Lands::Below), to(None, Some(1)));
+        assert_eq!(
+            destination(&tree, 4, 1, Lands::Inside),
+            to(Some(1), Some(2))
+        );
+        assert_eq!(destination(&tree, 4, 3, Lands::Above), to(Some(2), None));
     }
 
     #[test]
     fn a_drop_under_itself_or_where_the_page_already_is_sends_nothing() {
         let tree = tree();
-        assert_eq!(destination(&tree, 1, 1, Spot::Inside), None);
-        assert_eq!(destination(&tree, 1, 3, Spot::Inside), None);
-        assert_eq!(destination(&tree, 1, 2, Spot::After), None);
-        assert_eq!(destination(&tree, 4, 1, Spot::After), None);
-        assert_eq!(destination(&tree, 2, 1, Spot::Inside), None);
-        assert_eq!(destination(&tree, 4, 9, Spot::After), None);
+        assert_eq!(destination(&tree, 1, 1, Lands::Inside), None);
+        assert_eq!(destination(&tree, 1, 3, Lands::Inside), None);
+        assert_eq!(destination(&tree, 1, 2, Lands::Below), None);
+        assert_eq!(destination(&tree, 4, 1, Lands::Below), None);
+        assert_eq!(destination(&tree, 2, 1, Lands::Inside), None);
+        assert_eq!(destination(&tree, 4, 9, Lands::Below), None);
         assert_eq!(
-            destination(&tree, 1, 4, Spot::After),
+            destination(&tree, 1, 4, Lands::Below),
             None,
             "the top stands in id order: a page there is filed under no page and moves nowhere"
         );

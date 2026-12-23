@@ -2,7 +2,7 @@
 //! written as a style, lowered into the frame's style table like every other style.
 use crate::{Lowering, wire};
 use gpui::StyleRefinement;
-pub use wire::{Curve, Timing};
+pub use wire::{Curve, Light, Timing};
 
 #[derive(Clone, Default)]
 pub struct Motion {
@@ -13,6 +13,7 @@ pub struct Motion {
     pub repeat: Option<Leg>,
     pub layout: Option<Timing>,
     pub shared: Option<String>,
+    pub light: Option<Light>,
 }
 
 #[derive(Clone, Default)]
@@ -41,6 +42,7 @@ impl Motion {
             repeat: leg(self.repeat),
             layout: self.layout,
             shared: self.shared,
+            light: self.light,
         }
     }
 }

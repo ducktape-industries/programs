@@ -262,6 +262,7 @@ impl<T> Reread<T> {
     }
 
     pub fn ask_anew(&mut self) {
+        self.question = None;
         if let Some(asks) = &self.asks {
             asks.forget();
         }

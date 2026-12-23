@@ -14,6 +14,22 @@ use crate::{Cx, Pages, words};
 
 pub(crate) type Placings = Vec<(String, Option<Parent>)>;
 
+/// What says where the pages are: the one read of which page each is under, and the order under one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Read {
+    Under,
+    Order(PageId),
+}
+
+/// A page let go in the tree, drawn where it was let go until its op is answered and what says where
+/// it went has been read again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Moved {
+    page: PageId,
+    to: Destination,
+    unread: Option<BTreeSet<Read>>,
+}
+
 /// The address the workspace files a page under.
 pub(crate) fn address(page: PageId) -> Option<String> {
     ducklink::path(pages_contract::PROGRAM, &[&page.to_string()])
@@ -25,8 +41,14 @@ fn page_of(address: &str) -> Option<PageId> {
 }
 
 impl Pages {
-    /// The page the workspace files `page` under, once read.
     pub(crate) fn parent_of(&self, page: PageId) -> Option<PageId> {
+        match self.moved.iter().find(|moved| moved.page == page) {
+            Some(moved) => moved.to.parent,
+            None => self.read_parent_of(page),
+        }
+    }
+
+    fn read_parent_of(&self, page: PageId) -> Option<PageId> {
         let address = address(page)?;
         let placings = self.filed.ready()?;
         let (_, parent) = placings.iter().find(|(filed, _)| *filed == address)?;
@@ -36,10 +58,81 @@ impl Pages {
         }
     }
 
-    /// The order the workspace gives the pages under `page`, once read.
     pub(crate) fn order_of(&self, page: PageId) -> Option<Vec<PageId>> {
-        let rows = self.orders.get(&page)?.ready()?;
-        Some(rows.clone())
+        let mut order = self.orders.get(&page)?.ready()?.clone();
+        for moved in self
+            .moved
+            .iter()
+            .filter(|moved| moved.to.parent == Some(page))
+        {
+            order.retain(|other| *other != moved.page);
+            let after = moved.to.after;
+            let above = after.and_then(|after| order.iter().position(|other| *other == after));
+            order.insert(above.map_or(0, |above| above + 1), moved.page);
+        }
+        Some(order)
+    }
+
+    fn moves(&mut self, page: PageId, to: Destination, cx: Cx) -> Moved {
+        let moved = Moved {
+            page,
+            to,
+            unread: None,
+        };
+        self.moved.retain(|other| other.page != page);
+        self.moved.push(moved.clone());
+        self.tree_moved(cx);
+        moved
+    }
+
+    fn move_answered(&mut self, sent: &Moved, applied: bool, cx: Cx) {
+        let Some(at) = self.moved.iter().position(|moved| moved == sent) else {
+            return;
+        };
+        if !applied {
+            self.moved.remove(at);
+            return;
+        }
+        self.filed.ask_anew();
+        let mut touched = BTreeSet::from([Read::Under]);
+        if let Some(parent) = sent.to.parent {
+            touched.insert(Read::Order(parent));
+            if let Some(order) = self.orders.get_mut(&parent) {
+                order.ask_anew();
+            }
+        }
+        self.moved[at].unread = Some(touched);
+        self.settle_filed(cx);
+    }
+
+    fn read_landed(&mut self, read: Read, cx: Cx) {
+        let is_read = match read {
+            Read::Under => self.filed.ready().is_some() & self.filed.refused().is_none(),
+            Read::Order(page) => (self.orders.get(&page))
+                .is_some_and(|order| order.ready().is_some() & order.refused().is_none()),
+        };
+        if is_read {
+            for unread in self
+                .moved
+                .iter_mut()
+                .filter_map(|moved| moved.unread.as_mut())
+            {
+                unread.remove(&read);
+            }
+        }
+        self.tree_moved(cx);
+    }
+
+    pub(crate) fn moves_read(&mut self) {
+        let orders = &self.orders;
+        let stands = |read: &Read| match read {
+            Read::Under => true,
+            Read::Order(page) => orders.contains_key(page),
+        };
+        self.moved.retain(|moved| {
+            let unread = moved.unread.as_ref();
+            unread.is_none_or(|unread| unread.iter().any(stands))
+        });
     }
 
     fn listed_pages(&self) -> Vec<PageId> {
@@ -69,7 +162,7 @@ impl Pages {
             |view| &mut view.filed,
             ask,
             |placings| placings,
-            Self::tree_moved,
+            |view, cx| view.read_landed(Read::Under, cx),
         );
     }
 
@@ -88,7 +181,7 @@ impl Pages {
                 move |view| view.orders.entry(page).or_default(),
                 ask,
                 ordered,
-                Self::tree_moved,
+                move |view, cx| view.read_landed(Read::Order(page), cx),
             );
         }
     }
@@ -121,21 +214,24 @@ impl Pages {
         if let Some(parent) = to.parent {
             self.unfolded.insert(parent);
         }
-        self.send_filing(op, cx);
+        let moved = self.moves(page, to, cx);
+        self.send_filing(op, moved, cx);
     }
 
-    fn send_filing(&mut self, op: hierarchy_contract::Op, cx: Cx) {
+    fn send_filing(&mut self, op: hierarchy_contract::Op, moved: Moved, cx: Cx) {
         let host = cx.host();
         let sent = async move { host.ask::<Submit<hierarchy_contract::Contract>>(op).await };
-        cx.land(sent, |view, sent, cx| {
-            match sent {
-                Ok(Submitted::Applied { .. }) => {}
-                Ok(Submitted::Refused { refusal, .. }) => {
-                    view.note = Some(design::sentence(&refusal));
+        cx.land(sent, move |view, sent, cx| {
+            let note = match sent {
+                Ok(Submitted::Applied { .. }) => None,
+                Ok(Submitted::Refused { refusal, .. }) | Err(refusal) => {
+                    Some(design::sentence(&refusal))
                 }
-                Ok(Submitted::InDoubt { .. }) => view.note = Some(words::MOVE_IN_DOUBT.into()),
-                Err(refusal) => view.note = Some(design::sentence(&refusal)),
-            }
+                Ok(Submitted::InDoubt { .. }) => Some(words::MOVE_IN_DOUBT.into()),
+            };
+            view.move_answered(&moved, note.is_none(), cx);
+            view.note = note.or(view.note.take());
+            view.tree_moved(cx);
             cx.notify();
         })
         .detach();

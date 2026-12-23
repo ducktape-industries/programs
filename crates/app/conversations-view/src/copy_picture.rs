@@ -33,6 +33,7 @@ impl Conversation {
                 chat.reads
                     .offered(has(<view::methods::WatchReadParts as Method>::KIND));
                 chat.host_copies_pictures = has(<ClipboardImage as Method>::KIND);
+                chat.host_shrinks_pictures = has(<FileShrink as Method>::KIND);
                 chat.host_reads_links = has(<view::methods::LinkRead as Method>::KIND);
                 let draws = |node| hosted.as_ref().is_some_and(|hosted| hosted.draws(node));
                 chat.host_plays_videos = draws(NodeKind::Video);

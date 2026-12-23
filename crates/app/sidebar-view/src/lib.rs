@@ -47,9 +47,9 @@ use view::store::Store;
 use view::{Point, Task, TextField};
 
 use model::{Kept, KeptRow, NOTICED, OPEN, OpenItem, RETIRED, Rows, Writes};
-use resources::{Line, Mark, Picked};
+use resources::{Line, Picked};
 use shape::{Read, Shape};
-use workspace::{Held, Holder, Landing};
+use workspace::{Held, Holder, Landing, Moved};
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Sidebar {
@@ -112,11 +112,11 @@ pub struct Sidebar {
     #[serde(skip)]
     icons_asked: BTreeSet<String>,
     #[serde(skip)]
-    drag: Option<Drag>,
+    carrying: design::Carrying<String>,
+    #[serde(skip)]
+    moved: Vec<Moved>,
     #[serde(skip)]
     leaving: Option<(Holding, Landing)>,
-    #[serde(skip)]
-    drawn_rows: BTreeMap<String, Bounds<Pixels>>,
     #[serde(skip)]
     on_desk: design::Arrivals<String>,
     #[serde(skip)]
@@ -412,19 +412,74 @@ impl Holding {
     }
 }
 
-/// Where a held row would land if let go now: onto another row of its section, or in the
-/// workspace.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A place a held row would land in: another row's of its section, or one in the workspace.
+#[derive(PartialEq)]
 enum Onto {
     Row(String),
     Land(Landing),
 }
 
-/// A row held by the pointer, and where it would land if let go now.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Drag {
-    held: Holding,
-    onto: Option<Onto>,
+impl design::Carries for Sidebar {
+    type Row = String;
+
+    fn carrying(&self) -> &design::Carrying<String> {
+        &self.carrying
+    }
+
+    fn carrying_mut(&mut self) -> &mut design::Carrying<String> {
+        &mut self.carrying
+    }
+
+    fn carries(&self, row: &String) -> bool {
+        self.holding(row).is_some()
+    }
+
+    fn lands(&self, row: &String, over: &String, share_down: f32) -> Option<design::Lands> {
+        match self.holding(row)? {
+            Holding::Row(key) => self.rows.lands(&key, over),
+            held => self.lands_in_the_tree(&held, over, share_down),
+        }
+    }
+
+    fn is_a_new_place(
+        &self,
+        row: &String,
+        was: Option<&(String, design::Lands)>,
+        to: &(String, design::Lands),
+    ) -> bool {
+        let place = |(over, lands): &(String, design::Lands)| self.new_place(row, over, *lands);
+        let to = place(to);
+        to.is_some() & (to != was.and_then(place))
+    }
+
+    fn let_go(
+        &mut self,
+        carried: design::LetGo<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.close_preview(cx);
+        let Some(held) = self.holding(&carried.row) else {
+            return;
+        };
+        if let Holding::Row(key) = &held {
+            let writes = self.rows.placed(key, &carried.over);
+            self.write(writes, cx);
+            return;
+        }
+        let over = self.line_of(&carried.over);
+        let landing = over.and_then(|over| self.landing_on(&held, &over, carried.lands));
+        let Some(landing) = landing else {
+            return;
+        };
+        match self.leaves_kept(&held, &landing) {
+            true => {
+                self.leaving = Some((held, landing));
+                self.open_menu(Target::Leaving, Some(carried.at), window, cx);
+            }
+            false => self.landed(held, landing, cx),
+        }
+    }
 }
 
 impl View for Sidebar {
@@ -1310,7 +1365,8 @@ impl Sidebar {
         if mode == self.mode {
             return;
         }
-        (self.mode, self.picked, self.menu, self.drag) = (mode, None, None, None);
+        (self.mode, self.picked, self.menu) = (mode, None, None);
+        self.carrying.rest();
         shape::keep_mode(&cx.store(), mode);
         self.follow_unfolded(cx);
         self.follow_workspace(cx);
@@ -1444,7 +1500,7 @@ impl Sidebar {
         };
         if design::asks_for_menu(&event.keystroke) {
             if let Some(Some((id, target))) = menus.get(at) {
-                let at = (self.drawn_rows.get(id)).map(|bounds| bounds.bottom_left());
+                let at = (self.carrying.drawn(id)).map(|bounds| bounds.bottom_left());
                 self.open_menu(target.clone(), at, window, cx);
             }
             return;
@@ -1755,136 +1811,28 @@ impl Sidebar {
         cx.notify();
     }
 
-    fn row_at(&self, at: Point<Pixels>, drawn: &[String]) -> Option<String> {
-        let under = |key: &&String| {
-            let bounds = self.drawn_rows.get(key.as_str());
-            bounds.is_some_and(|bounds| bounds.contains(&at))
+    fn new_place(&self, row: &str, over: &str, lands: design::Lands) -> Option<Onto> {
+        let held = self.holding(row)?;
+        let Some(child) = held.child() else {
+            return Some(Onto::Row(over.to_owned()));
         };
-        drawn.iter().find(under).cloned()
+        let landing = self.landing_on(&held, &self.line_of(over)?, lands)?;
+        let place = self.settled(&child, &landing);
+        let stands_there = self.stands(&child).as_ref() == Some(&place);
+        (!stands_there).then_some(Onto::Land(place))
     }
 
-    fn hold_row(&mut self, at: Point<Pixels>, drawn: &[String], cx: &mut Context<Self>) {
-        cx.notify();
-        let Some(key) = self.row_at(at, drawn) else {
-            self.drag = None;
-            return;
-        };
-        let held = match self.rows.open.contains_key(&key) {
-            true => Some(Holding::Row(key)),
-            false => self.line_of(&key).and_then(|line| match line {
-                Line::Filed { address, .. } => Some(Holding::Resource(address)),
-                Line::Entry { program, item, .. } => {
-                    workspace::address(&program, &item).map(Holding::Resource)
-                }
-                Line::Folder { folder, .. } => Some(Holding::Folder(folder)),
-                _ => None,
-            }),
-        };
-        self.drag = held.map(|held| Drag { held, onto: None });
+    fn holding(&self, id: &str) -> Option<Holding> {
+        match self.rows.open.contains_key(id) {
+            true => Some(Holding::Row(id.to_owned())),
+            false => self.held_in_the_tree(id),
+        }
     }
 
     fn line_of(&self, id: &str) -> Option<Line> {
         (self.mode_lines().into_iter())
             .map(|(_, line)| line)
             .find(|line| line.id() == id)
-    }
-
-    fn drag_row(&mut self, at: Point<Pixels>, drawn: &[String], cx: &mut Context<Self>) {
-        let Some(drag) = &self.drag else {
-            return;
-        };
-        let Some(over) = self.row_at(at, drawn) else {
-            return;
-        };
-        let onto = match &drag.held {
-            Holding::Row(key) => {
-                let lands = self.rows.shares_a_section(key, &over);
-                lands.then_some(Onto::Row(over))
-            }
-            held => {
-                let down = self.fraction_down(&over, at);
-                let landing = down.and_then(|down| self.landing_on(held, &over, down));
-                landing.map(Onto::Land)
-            }
-        };
-        if drag.onto == onto {
-            return;
-        }
-        if self.is_a_new_place(drag, onto.as_ref()) {
-            cx.haptic(Haptic::Tick);
-        }
-        let held = drag.held.clone();
-        self.drag = Some(Drag { held, onto });
-        cx.notify();
-    }
-
-    /// Whether `onto` puts what is held somewhere it neither stands nor would have landed already.
-    fn is_a_new_place(&self, drag: &Drag, onto: Option<&Onto>) -> bool {
-        let settled = |onto: &Onto| match (drag.held.child(), onto) {
-            (Some(child), Onto::Land(landing)) => Onto::Land(self.settled(&child, landing)),
-            _ => onto.clone(),
-        };
-        let stands = match &drag.held {
-            Holding::Row(key) => Some(Onto::Row(key.clone())),
-            held => (held.child()).and_then(|child| self.stands(&child).map(Onto::Land)),
-        };
-        let to = onto.map(settled);
-        to.is_some() && to != stands && to != drag.onto.as_ref().map(settled)
-    }
-
-    fn fraction_down(&self, key: &str, at: Point<Pixels>) -> Option<f32> {
-        let bounds = self.drawn_rows.get(key)?;
-        let down: f32 = (at.y - bounds.origin.y).into();
-        let tall: f32 = bounds.size.height.into();
-        Some(down / tall)
-    }
-
-    fn drop_row(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(drag) = self.drag.take() else {
-            return;
-        };
-        cx.notify();
-        match (drag.held, drag.onto) {
-            (Holding::Row(key), Some(Onto::Row(row))) => {
-                let writes = self.rows.placed(&key, &row);
-                self.write(writes, cx);
-            }
-            (held, Some(Onto::Land(landing))) => match self.leaves_kept(&held, &landing) {
-                true => {
-                    self.leaving = Some((held, landing));
-                    self.open_menu(Target::Leaving, Some(at), window, cx);
-                }
-                false => self.landed(held, landing, cx),
-            },
-            _ => {}
-        }
-    }
-
-    fn put_down(&mut self, cx: &mut Context<Self>) {
-        if self.drag.take().is_some() {
-            cx.notify();
-        }
-    }
-
-    fn landing(&self, key: &str) -> Option<bool> {
-        let drag = self.drag.as_ref()?;
-        if drag.onto != Some(Onto::Row(key.to_owned())) {
-            return None;
-        }
-        let Holding::Row(held) = &drag.held else {
-            return None;
-        };
-        let order: Vec<&String> = self.rows.shown().into_iter().map(|(key, _)| key).collect();
-        let at = |wanted: &str| order.iter().position(|key| key.as_str() == wanted);
-        Some(at(held)? < at(key)?)
-    }
-
-    fn lands_on_line(&self, id: &str) -> Option<Mark> {
-        let onto = self.drag.as_ref().and_then(|drag| drag.onto.as_ref());
-        let Some(Onto::Land(landing)) = onto else {
-            return None;
-        };
-        workspace::mark_on(landing, &self.line_of(id)?)
     }
 
     fn by_level(&self, program: &str) -> Option<bool> {
@@ -1922,6 +1870,7 @@ impl Sidebar {
             false => self.unfolded.remove(&node),
         };
         if changed {
+            self.carrying.rest();
             shape::keep_node(&cx.store(), &node, unfolded);
             self.follow_unfolded(cx);
         }

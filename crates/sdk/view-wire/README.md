@@ -89,6 +89,33 @@ once and a repeating node still. Every struct under `motion` is sparse: a host b
 skips it and draws the node as it always did, and a trigger or curve a later build adds is
 skipped the same way.
 
+At wire level 97 a node's motion can have a `light` go over the words it holds itself (its
+`Text` children, not what stands deeper): from before their start to past their end, once each
+round of its timing, over all their lines at once. The words are drawn at `rest` of their opacity
+where the light is not and whole at its middle, and it has faded out `reach` pixels from there.
+The curve's `steps` say how many places a round has, evenly apart, and between two of them the
+window sleeps. A light is a `repeat` in every other way: on the host's one clock, in its scene
+with no render, nothing at all while the words are out of sight, and under Reduce Motion the
+words whole and still. A host that draws the light leaves the node's `repeat` alone, so a view
+sends in it what a host before this level is to play instead.
+
+At wire level 97 the modal of a `Node::Overlay` that fills it can say it is the whole screen
+(`Interactivity.full_bleed`): a phone takes the node on to the edges of its screen, under the
+clock and the bar at the bottom, and pads it by what it went over, so what it holds in its flow
+stands where it did and only its ground, and what it places absolutely, reaches the edges. The
+clock is white over it while `dark` says so. It covers the title row, and the phone's controls in
+it, so the view draws its own way out and hears `on_back`. Where the view's pane is not the screen
+(a desktop, the web, the view a phone keeps between its header and its tabs) and on a host before
+this level the modal fills the view's layer, as any other.
+
+At the same level `file.shrink` answers the picture the blobs it names hold, in order, made as
+small as the view asks: a grid of `columns` by `rows` is laid over it as the host decodes it to draw
+it, and each cell comes back as its mean colour, row by row from the top, as red, green, blue and how
+much of it shows. A pixel counts in the colour by how much of it shows. What the cells are for is
+the view's own: one that sets a picture on a ground of its colours asks for one by two.
+`malformed_request` says the blobs hold no picture the host can decode, or that the grid has no cell
+or more of them, one way or the other, than the picture has pixels.
+
 At wire level 83 an embedder can mark a `Node::Embed` as `body`: this frame
 is part of its own screen, not a link preview. A preview can show its body
 at the link nesting limit; that does not let it unfold more links. A chain
@@ -330,7 +357,8 @@ The boolean answer means the viewer was shown and closed, not that a file was
 saved. Cancellation before presentation suppresses opening; after presentation,
 temporary files remain until native completion. Unsupported or unavailable items
 retain their names and positions. A host without a native preview refuses the
-method. Desktop views may retain their app-drawn viewer instead.
+method. A view may draw a picture whole itself instead, on a phone too (`Interactivity.full_bleed`,
+above).
 
 From wire level 73 (`Hosted::draws_svg_pictures`) a host draws an SVG's bytes
 (`ImageData::Encoded`) or blobs (`ImageData::Blobs`) in a `Node::Image` as a

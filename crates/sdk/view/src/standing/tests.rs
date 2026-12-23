@@ -817,6 +817,31 @@ fn a_slot_on_one_question_is_read_once_until_the_question_or_its_answer_moves() 
     assert_eq!(node.standing(), 1);
 }
 
+#[test]
+fn a_standing_question_asked_anew_is_read_again_and_lands_though_its_answer_did_not_move() {
+    let counts = counts(&[("tea", 5)]);
+    let mut cx = counted(&counts);
+    let node = cx.host().stand::<Tally>();
+    let view = cx.open::<Counted>();
+    cx.run_until_parked();
+    cx.update(&view, |view, _, cx| view.stand(cx));
+    cx.run_until_parked();
+    let (watches, reads) = asked(&cx);
+    cx.update(&view, |view, _, cx| {
+        view.count.ask_anew();
+        view.stand(cx);
+        view.stand(cx);
+    });
+    cx.run_until_parked();
+    view.read(|view| assert_eq!(view.heard, [Ok(5), Ok(5)], "once for each time it is asked"));
+    assert_eq!(asked(&cx), (watches, reads + 1), "read, and not kept again");
+    counts.set("tea", 6);
+    node.moved();
+    cx.run_until_parked();
+    view.read(|view| assert_eq!(view.heard, [Ok(5), Ok(5), Ok(6)], "and it still stands"));
+    assert_eq!(node.standing(), 1);
+}
+
 #[derive(Default, Serialize, Deserialize)]
 struct Listed {
     kinds: Reread<PageResponse<String>>,

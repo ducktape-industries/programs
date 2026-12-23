@@ -995,6 +995,14 @@ fn every_method() -> Vec<Sampled> {
             ),
             true,
         ),
+        exchange::<methods::FileShrink>(
+            methods::ShrinkPicture {
+                blobs: vec![[0x11; 32], [0x22; 32]],
+                columns: 1,
+                rows: 2,
+            },
+            vec![[205, 230, 238, 255], [123, 179, 208, 255]],
+        ),
         exchange::<methods::SoundPlay>(
             SaveFile {
                 name: "quack.wav".into(),

@@ -87,6 +87,7 @@ struct FileSeen {
     watching_paused: Option<bool>,
     watch_refused: Option<String>,
     host_plays_videos: bool,
+    host_shrinks_pictures: bool,
     voice: Option<crate::voice::Seen>,
 }
 
@@ -146,6 +147,7 @@ impl Seen {
                         watching_paused,
                         watch_refused,
                         host_plays_videos: chat.host_plays_videos,
+                        host_shrinks_pictures: chat.host_shrinks_pictures,
                         voice: chat.voice_seen(file),
                     }
                 })

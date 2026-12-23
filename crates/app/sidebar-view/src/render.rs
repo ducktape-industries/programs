@@ -56,16 +56,12 @@ impl Render for Sidebar {
         let now = self.happening(&ladder, &theme, cx);
         let desk = self.desk(&ladder, &theme, cx);
         let head = self.head(&ladder, &theme, cx);
-        let body = match self.mode {
-            Mode::Workspace => {
-                let lines = self.workspace_lines();
-                self.lines(lines, &ladder, &theme, cx).into_any_element()
-            }
-            Mode::Resources => {
-                let lines = self.resource_lines();
-                self.lines(lines, &ladder, &theme, cx).into_any_element()
-            }
+        let lines = match self.mode {
+            Mode::Workspace => self.workspace_lines(),
+            Mode::Resources => self.resource_lines(),
         };
+        let list = self.lines(lines, &ladder, &theme, cx);
+        let body = design::carried_within(self, list, cx).flex_1();
         let column = div()
             .id("sidebar")
             .role(view::Role::Group)
@@ -264,23 +260,23 @@ impl Sidebar {
         let drawn: Rc<[String]> = rows.iter().map(|(key, _)| (*key).clone()).collect();
         let menus: Menus = spots.iter().map(|_| None).collect();
         let (list, items) = self.list(DESK, "Desk", spots, menus, at, cx);
-        let mut children: Vec<AnyElement> = Vec::new();
+        let mut drawn = design::CarriedRows::new(self, drawn, theme.sidebar, theme);
         let mut group = None;
         for (index, (key, item)) in rows.iter().enumerate() {
             let shown = item.shown_group();
             if let Some(name) = shown.filter(|_| shown != group) {
-                children.push(desk_group(name, theme).into_any_element());
+                drawn.child(desk_group(name, theme));
             }
             group = shown;
             let active = Some(index) == at;
-            let row = self.item_row(key, item, front.as_deref(), 0, active, cx);
-            let row = row.motion(design::appears_in_turn(
-                came.get(*key).copied(),
-                design::slides(),
-            ));
-            let row = items.item(index, row, view::Role::ListBoxOption);
-            let row = sensor(format!("bounds-{key}"), row).flex_none();
-            children.push(row.on_bounds(self.row_heard(key, cx)).into_any_element());
+            drawn.row(key, cx, |cx| {
+                let row = self.item_row(key, item, front.as_deref(), 0, active, cx);
+                let row = row.motion(design::appears_in_turn(
+                    came.get(*key).copied(),
+                    design::slides(),
+                ));
+                items.item(index, row, view::Role::ListBoxOption)
+            });
         }
         if more {
             let asked = self.desk_shows();
@@ -288,11 +284,17 @@ impl Sidebar {
                 view.reach(&Longer::Desk, asked, cx)
             });
             let id = Longer::Desk.mark(asked);
-            let line = resources::more(id, 0, self.page(ladder), ladder, theme, near);
-            children.push(line.into_any_element());
+            drawn.child(resources::more(
+                id,
+                0,
+                self.page(ladder),
+                ladder,
+                theme,
+                near,
+            ));
         }
-        let list = self.dragged(list, drawn, cx).flex_initial();
-        let desk = desk.child(list.children(children));
+        let list = drawn.on(list.flex_initial(), false, cx);
+        let desk = desk.child(design::carried_within(self, list, cx).flex_initial());
         vec![
             desk.into_any_element(),
             self.desk_edge(theme, cx).into_any_element(),
@@ -503,31 +505,6 @@ impl Sidebar {
         Some(line)
     }
 
-    fn dragged(
-        &self,
-        list: Stateful<Div>,
-        drawn: Rc<[String]>,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let (held, over) = (drawn.clone(), drawn);
-        let hold = cx.listener(move |view, event: &MouseDownEvent, _, cx| {
-            view.hold_row(event.position, &held, cx)
-        });
-        let drag =
-            cx.listener(
-                move |view, event: &MouseMoveEvent, _, cx| match event.pressed_button {
-                    Some(MouseButton::Left) => view.drag_row(event.position, &over, cx),
-                    _ => view.put_down(cx),
-                },
-            );
-        let land = cx.listener(|view, event: &MouseUpEvent, window, cx| {
-            view.drop_row(event.position, window, cx)
-        });
-        list.on_mouse_down(MouseButton::Left, hold)
-            .on_mouse_move(drag)
-            .on_mouse_up(MouseButton::Left, land)
-    }
-
     fn naming_row(
         &self,
         writing: &Writing,
@@ -581,7 +558,7 @@ impl Sidebar {
             }
         });
         let row_id = SharedString::from(format!("row-{key}"));
-        let mut row = resources::item_row(row_id, wears, active, depth, ladder, &theme)
+        let row = resources::item_row(row_id, wears, active, depth, ladder, &theme)
             .aria_selected(wears.front)
             .on_hover(hover);
         let opens = div()
@@ -604,14 +581,6 @@ impl Sidebar {
             ladder,
             &theme,
         );
-        row = row.child(opens);
-        if let Some(after) = self.landing(key) {
-            let edged = match after {
-                true => row.border_b_2(),
-                false => row.border_t_2(),
-            };
-            row = edged.border_color(theme.accent);
-        }
         let stars = div()
             .id(SharedString::from(format!("star-{key}")))
             .cursor_pointer()
@@ -629,19 +598,9 @@ impl Sidebar {
             .on_click(cx.listener(move |view, _, _, cx| {
                 view.remove(&remove_key, cx);
             }));
-        row.child(pressable(stars, star_name))
+        row.child(opens)
+            .child(pressable(stars, star_name))
             .child(pressable(removes, "Remove"))
-    }
-
-    fn row_heard(
-        &self,
-        key: &str,
-        cx: &mut Context<Self>,
-    ) -> impl Fn(&Bounds<Pixels>, &mut Window, &mut App) + 'static + use<> {
-        let key = key.to_owned();
-        cx.listener(move |view, bounds: &Bounds<Pixels>, _, _| {
-            view.drawn_rows.insert(key.clone(), *bounds);
-        })
     }
 
     fn wears(&self, front: Option<&str>, program: &str, item: &str) -> Wears {
@@ -671,7 +630,7 @@ impl Sidebar {
         let items: Rc<[Option<resources::Picked>]> = (lines.iter())
             .map(|(_, line)| resources::picked(line))
             .collect();
-        let (raised, drawn) = (line_spots.clone(), ids.clone());
+        let raised = line_spots.clone();
         let raise: Raise = Rc::new(cx.listener(
             move |view, raise: &Raised, window, cx| match raise {
                 Raised::Hovered(at) => {
@@ -696,12 +655,6 @@ impl Sidebar {
                         view.open_menu(target, Some(*point), window, cx);
                     }
                 }
-                Raised::Drawn(at, bounds) => {
-                    if let Some(id) = drawn.get(*at) {
-                        view.drawn_rows.insert(id.clone(), *bounds);
-                    }
-                }
-                Raised::Reached(list, asked) => view.reach(list, *asked, cx),
             },
         ));
         let (list, made) = self.list(LIST, "Sidebar", spots, menus, at, cx);
@@ -709,7 +662,7 @@ impl Sidebar {
         let gaps = design::sidebar_gaps(
             (lines.iter()).map(|(depth, line)| (*depth, line.opens_a_group())),
         );
-        let mut children: Vec<AnyElement> = Vec::new();
+        let mut drawn = design::CarriedRows::new(self, ids.clone(), theme.sidebar, theme);
         let mut spots_before = 0;
         for (index, (depth, line)) in lines.iter().enumerate() {
             let spot = line_spots[index].as_ref().map(|_| spots_before);
@@ -725,44 +678,54 @@ impl Sidebar {
                 _ => None,
             };
             if let Some(writing) = renamed {
-                children.push(self.naming_row(writing, *depth, gaps[index], ladder, theme, cx));
+                drawn.child(self.naming_row(writing, *depth, gaps[index], ladder, theme, cx));
+                continue;
+            }
+            if let Line::More { list, asked } = line {
+                let (list, asked) = (list.clone(), *asked);
+                let near = cx
+                    .listener(move |view, _: &Bounds<Pixels>, _, cx| view.reach(&list, asked, cx));
+                let page = self.page(ladder);
+                let id = ids[index].clone();
+                drawn.child(resources::more(id, *depth, page, ladder, theme, near));
                 continue;
             }
             let under_the_cursor = line_spots[index].is_some() & (line_spots[index] == picked);
             let active = under_the_cursor & !ladder.touch;
-            let landing = self.lands_on_line(&ids[index]);
             let wears = match line {
                 Line::Filed { program, item, .. } | Line::Entry { program, item, .. } => {
                     self.wears(front.as_deref(), program, item)
                 }
                 _ => Wears::default(),
             };
-            children.push(resources::line(
-                index,
-                *depth,
-                line,
-                active,
-                landing,
-                gaps[index],
-                wears,
-                ladder,
-                theme,
-                &raise,
-                spot,
-                &made,
-                self.page(ladder),
-            ));
+            drawn.row(&ids[index], cx, |_| {
+                resources::line(
+                    index,
+                    *depth,
+                    line,
+                    active,
+                    gaps[index],
+                    wears,
+                    ladder,
+                    theme,
+                    &raise,
+                    spot,
+                    &made,
+                )
+            });
         }
-        let list = match ladder.touch {
-            true => list,
-            false => self.dragged(list, ids, cx),
-        };
-        list.children(children)
+        match ladder.touch {
+            true => drawn.still(list),
+            false => drawn.on(list, false, cx),
+        }
     }
 
     fn preview_card(&self, theme: &Theme) -> Option<AnyElement> {
+        if self.carrying.carried().is_some() {
+            return None;
+        }
         let previewing = self.previewing.as_ref()?;
-        let bounds = self.drawn_rows.get(&previewing.key)?;
+        let bounds = self.carrying.drawn(&previewing.key)?;
         let item = self.rows.open.get(&previewing.key)?;
         let reading = matches!(previewing.shown, Shown::Reading);
         let (title, caption, said) = match &previewing.shown {

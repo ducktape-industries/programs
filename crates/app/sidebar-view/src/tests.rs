@@ -8,7 +8,7 @@ use abi::BlobId;
 use abi::open::Open;
 use programs::Programs;
 use view::methods::{
-    BlobManifest, CarriedView, Haptic, HostHaptic, Manifested, SlotRail, SlotRow, SlotShowingFrom,
+    BlobManifest, CarriedView, HostHaptic, Manifested, SlotRail, SlotRow, SlotShowingFrom,
     WatchSlotRail, WatchSlotShowingFrom,
 };
 use view::prelude::Query as Asked;
@@ -830,7 +830,9 @@ fn a_row_that_comes_to_desk_comes_in_and_the_rest_slide_inside_what_tells_their_
     cx.run_until_parked();
     assert!(drawn_after(&cx, "#b", "#a"), "starred first");
     for key in [first, second] {
-        let told = cx.find(&format!("bounds-{key}")).expect("told its place");
+        let told = cx
+            .find(&format!("bounds-row-{key}"))
+            .expect("told its place");
         assert!(holds(told, &row(&key)), "a slide moves inside its sensor");
     }
 }
@@ -853,24 +855,27 @@ fn an_open_row_dragged_onto_another_of_its_section_takes_its_place() {
         .collect();
     for (at, key) in keys.iter().enumerate() {
         let top = 30. * at as f32;
-        cx.simulate_bounds(&format!("bounds-{key}"), (0., top), (200., 30.));
+        cx.simulate_bounds(&format!("bounds-row-{key}"), (0., top), (200., 30.));
     }
     let at = |row: usize| view::Point {
         x: view::px(100.),
         y: view::px(15. + 30. * row as f32),
     };
-    let felt = |cx: &TestAppContext| cx.host().requests::<HostHaptic>();
     cx.simulate_mouse_down(&format!("row-{}", keys[0]), press(at(0)));
-    cx.simulate_mouse_move(&format!("row-{}", keys[0]), moved(at(0)));
-    assert!(felt(&cx).is_empty(), "it is over its own place");
-    for _ in 0..2 {
-        cx.simulate_mouse_move(&format!("row-{}", keys[2]), moved(at(2)));
-    }
-    cx.run_until_parked();
-    assert_eq!(felt(&cx), [Haptic::Tick]);
-    let onto = keys[2].clone();
-    let lands = view.read(move |sidebar| sidebar.landing(&onto));
-    assert_eq!(lands, Some(true), "from above, it lands below");
+    cx.simulate_mouse_move(&format!("row-{}", keys[2]), moved(at(2)));
+    told_where_it_is_carried(&mut cx, crate::DESK);
+    assert!(cx.find(&format!("row-{}-left", keys[0])).is_some());
+    assert!(
+        drawn_after(&cx, "#a", "#b") & drawn_after(&cx, "#b", "#c"),
+        "no row moves before it is let go"
+    );
+    let mut felt_at = |row: usize| {
+        cx.simulate_mouse_move(&format!("row-{}", keys[row]), moved(at(row)));
+        cx.run_until_parked();
+        cx.host().requests::<HostHaptic>().len()
+    };
+    assert_eq!(felt_at(0), 0, "it is over its own place");
+    assert_eq!([felt_at(2), felt_at(2)], [1, 1]);
     cx.simulate_mouse_up(&format!("row-{}", keys[2]), release(at(2)));
     cx.run_until_parked();
     let shown = view.read(|sidebar| {
@@ -878,8 +883,9 @@ fn an_open_row_dragged_onto_another_of_its_section_takes_its_place() {
             .map(|(_, item)| item.item.clone())
             .collect::<Vec<_>>()
     });
-    assert_eq!(shown, ["b", "c", "a"]);
-    assert!(view.read(|sidebar| sidebar.drag.is_none()));
+    assert_eq!(shown, ["b", "c", "a"], "from above, it lands below");
+    assert!(view.read(|sidebar| sidebar.carrying.carried().is_none()));
+    assert!(cx.find(&format!("row-{}-left", keys[0])).is_none());
 }
 
 #[test]
@@ -930,7 +936,7 @@ fn a_tidys_groups_draw_under_their_names_on_every_device_and_a_row_dragged_into_
     assert_eq!(shown(&view), ["a", "c", "b", "d"]);
     for (at, item) in ["a", "c", "b", "d"].iter().enumerate() {
         let top = 30. * at as f32;
-        cx.simulate_bounds(&format!("bounds-{}", key(item)), (0., top), (200., 30.));
+        cx.simulate_bounds(&format!("bounds-row-{}", key(item)), (0., top), (200., 30.));
     }
     let at = |row: usize| view::Point {
         x: view::px(100.),
@@ -938,7 +944,7 @@ fn a_tidys_groups_draw_under_their_names_on_every_device_and_a_row_dragged_into_
     };
     cx.simulate_mouse_down(&format!("row-{}", key("d")), press(at(3)));
     cx.simulate_mouse_move(&format!("row-{}", key("c")), moved(at(1)));
-    cx.run_until_parked();
+    told_where_it_is_carried(&mut cx, crate::DESK);
     cx.simulate_mouse_up(&format!("row-{}", key("c")), release(at(1)));
     cx.run_until_parked();
     assert_eq!(shown(&view), ["a", "d", "c", "b"]);
@@ -1818,7 +1824,7 @@ fn the_row_under_the_pointer_shows_its_preview_until_the_pointer_leaves_the_side
     openings.send(opened(0, "programs", "a", "Roster"));
     cx.run_until_parked();
     let key = open_key("programs", "a");
-    cx.simulate_bounds(&format!("bounds-{key}"), (0., 40.), (200., 30.));
+    cx.simulate_bounds(&format!("bounds-row-{key}"), (0., 40.), (200., 30.));
     cx.simulate_hover(&format!("row-{key}"), true);
     cx.run_until_parked();
     assert!(
@@ -3038,15 +3044,30 @@ fn an_entry_moved_while_its_new_folder_is_behind_waits_for_it() {
     an_entry_moved_between_two_open_folders_while(Parent::Folder(2), false);
 }
 
-fn let_go(cx: &mut TestAppContext, from: (&str, f32), onto: (&str, f32)) {
-    let at = |y: f32| view::Point {
-        x: view::px(100.),
+fn told_where_it_is_carried(cx: &mut TestAppContext, scroller: &str) {
+    cx.run_until_parked();
+    for sensor in ["carried-over", &format!("{scroller}-seen")] {
+        if cx.find(sensor).is_some() {
+            cx.simulate_bounds(sensor, (0., 0.), (200., 400.));
+        }
+    }
+    cx.run_until_parked();
+}
+
+fn let_go_at(cx: &mut TestAppContext, from: (&str, f32), over: &str, onto: (f32, f32)) {
+    let at = |(x, y): (f32, f32)| view::Point {
+        x: view::px(x),
         y: view::px(y),
     };
-    cx.simulate_mouse_down(from.0, press(at(from.1)));
-    cx.simulate_mouse_move(onto.0, moved(at(onto.1)));
-    cx.simulate_mouse_up(onto.0, release(at(onto.1)));
+    cx.simulate_mouse_down(from.0, press(at((100., from.1))));
+    cx.simulate_mouse_move(over, moved(at(onto)));
+    told_where_it_is_carried(cx, crate::LIST);
+    cx.simulate_mouse_up(over, release(at(onto)));
     cx.run_until_parked();
+}
+
+fn let_go(cx: &mut TestAppContext, from: (&str, f32), onto: (&str, f32)) {
+    let_go_at(cx, from, onto.0, (100., onto.1));
 }
 
 #[test]
@@ -3061,30 +3082,16 @@ fn a_held_line_or_folder_lands_before_after_or_inside_where_it_is_let_go() {
     let _node = cx.host().stand::<Hierarchy>();
     cx.host().never::<Submit<Hierarchy>>();
     cx.host().never::<Asked<Programs>>();
-    let view = cx.open::<Sidebar>();
+    cx.open::<Sidebar>();
     cx.run_until_parked();
     cx.simulate_bounds("bounds-folder-1", (0., 40.), (200., 40.));
     cx.simulate_bounds("bounds-folder-2", (0., 80.), (200., 40.));
     cx.simulate_bounds("bounds-filed-chat/notes", (0., 120.), (200., 40.));
-    let at = |y: f32| view::Point {
-        x: view::px(100.),
-        y: view::px(y),
-    };
-    cx.simulate_mouse_down("folder-2", press(at(100.)));
-    cx.simulate_mouse_move("folder-1", moved(at(45.)));
-    cx.run_until_parked();
-    let marked = view.read(|sidebar| sidebar.lands_on_line("folder-1"));
-    assert_eq!(
-        marked,
-        Some(crate::resources::Mark::Above),
-        "a folder's top quarter lands right before it"
-    );
-    cx.simulate_mouse_up("folder-1", release(at(45.)));
-    cx.run_until_parked();
+    let_go(&mut cx, ("folder-2", 100.), ("folder-1", 45.));
     let_go(&mut cx, ("filed-chat/notes", 140.), ("folder-1", 45.));
     let_go(&mut cx, ("folder-1", 60.), ("filed-chat/notes", 150.));
     let_go(&mut cx, ("folder-1", 60.), ("folder-2", 100.));
-    let_go(&mut cx, ("folder-2", 100.), ("folder-2", 101.));
+    let_go(&mut cx, ("folder-2", 100.), ("folder-2", 110.));
     let notes = hierarchy::Child::Entry("chat/notes".to_owned());
     assert_eq!(
         cx.host().requests::<Submit<Hierarchy>>(),
@@ -3116,6 +3123,185 @@ fn a_held_line_or_folder_lands_before_after_or_inside_where_it_is_let_go() {
 }
 
 #[test]
+fn a_line_let_go_off_the_list_moves_nothing_and_is_back_where_it_was() {
+    use view::methods::Submit;
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, folder(1, "tf"));
+    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    shared(&cx, &tree);
+    let _node = cx.host().stand::<Hierarchy>();
+    cx.host().never::<Submit<Hierarchy>>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    cx.simulate_bounds("bounds-folder-1", (0., 40.), (200., 40.));
+    cx.simulate_bounds("bounds-filed-chat/notes", (0., 80.), (200., 40.));
+    for off in [(600., 45.), (100., 600.)] {
+        let_go_at(&mut cx, ("filed-chat/notes", 100.), "folder-1", off);
+        assert!(cx.host().requests::<Submit<Hierarchy>>().is_empty());
+        assert!(drawn_after(&cx, "tf", "notes"));
+    }
+}
+
+#[test]
+fn a_line_let_go_stays_there_until_hierarchy_is_read_to_have_moved_it() {
+    use view::methods::Submit;
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, folder(1, "tf"));
+    tree.put(Parent::Top, folder(2, "ops"));
+    tree.put(Parent::Folder(2), filed("chat/infra", Parent::Folder(2)));
+    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    tree.put(Parent::Top, filed("chat/plans", Parent::Top));
+    shared(&cx, &tree);
+    let node = cx.host().stand::<Hierarchy>();
+    cx.host().never::<Submit<Hierarchy>>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    cx.simulate_click("folder-2");
+    cx.run_until_parked();
+    cx.simulate_bounds("bounds-folder-1", (0., 40.), (200., 40.));
+    cx.simulate_bounds("bounds-folder-2", (0., 80.), (200., 40.));
+    cx.simulate_bounds("bounds-filed-chat/infra", (0., 120.), (200., 40.));
+    cx.simulate_bounds("bounds-filed-chat/notes", (0., 160.), (200., 40.));
+    cx.simulate_bounds("bounds-filed-chat/plans", (0., 200.), (200., 40.));
+    let_go(
+        &mut cx,
+        ("filed-chat/notes", 180.),
+        ("filed-chat/infra", 130.),
+    );
+    let_go(&mut cx, ("filed-chat/plans", 220.), ("folder-1", 45.));
+    let both_stand = |cx: &TestAppContext, when: &str| {
+        assert!(drawn_after(cx, "plans", "tf"), "{when}");
+        assert!(drawn_after(cx, "ops", "notes"), "{when}");
+        assert!(drawn_after(cx, "notes", "infra"), "{when}");
+    };
+    both_stand(&cx, "before either is answered");
+
+    tree.put(Parent::Top, folder(3, "made meanwhile"));
+    node.moved();
+    cx.run_until_parked();
+    assert!(cx.has_text("made meanwhile"));
+    both_stand(&cx, "whatever else is read meanwhile");
+
+    cx.host().never::<Asked<Hierarchy>>();
+    cx.host()
+        .handle::<Submit<Hierarchy>>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.host().answer_held::<Submit<Hierarchy>>();
+    cx.run_until_parked();
+    both_stand(&cx, "answered, and not read since");
+
+    tree.refile("chat/notes", Parent::Folder(2));
+    tree.refile("chat/plans", Parent::Top);
+    shared(&cx, &tree);
+    cx.host().answer_held::<Asked<Hierarchy>>();
+    cx.run_until_parked();
+    assert!(
+        drawn_after(&cx, "infra", "notes") & drawn_after(&cx, "tf", "plans"),
+        "once read, hierarchy says where each one is"
+    );
+}
+
+#[test]
+fn a_line_let_go_into_a_folder_past_what_is_read_of_it_is_drawn_there_only_until_its_answer() {
+    use view::methods::Submit;
+    let LongFolder { mut cx, tree, .. } = long_folder(true);
+    let node = cx.host().stand::<Hierarchy>();
+    cx.host().never::<Submit<Hierarchy>>();
+    cx.simulate_click("folder-1");
+    cx.run_until_parked();
+    cx.simulate_bounds("bounds-folder-1", (0., 40.), (200., 40.));
+    cx.simulate_bounds("bounds-filed-chat/notes", (0., 300.), (200., 40.));
+    let_go(&mut cx, ("filed-chat/notes", 320.), ("folder-1", 60.));
+    tree.refile("chat/notes", Parent::Folder(1));
+    node.moved();
+    cx.run_until_parked();
+    assert!(
+        cx.find("filed-chat/notes").is_some(),
+        "before the answer it is where it was let go"
+    );
+    cx.host()
+        .handle::<Submit<Hierarchy>>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.host().answer_held::<Submit<Hierarchy>>();
+    cx.run_until_parked();
+    assert!(
+        cx.find("filed-chat/notes").is_none(),
+        "it is where hierarchy keeps it, in the part of the folder not read yet"
+    );
+    tree.refile("chat/notes", Parent::Top);
+    node.moved();
+    cx.run_until_parked();
+    assert!(
+        cx.find("filed-chat/notes").is_some(),
+        "and where anyone moves it after that"
+    );
+}
+
+#[test]
+fn a_line_whose_move_is_refused_goes_back_and_one_let_go_after_it_stands() {
+    use view::methods::{Submit, Submitted};
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, folder(1, "tf"));
+    tree.put(Parent::Top, filed("chat/notes", Parent::Top));
+    tree.put(Parent::Top, filed("chat/plans", Parent::Top));
+    shared(&cx, &tree);
+    let _node = cx.host().stand::<Hierarchy>();
+    cx.host().never::<Submit<Hierarchy>>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    cx.simulate_bounds("bounds-folder-1", (0., 40.), (200., 40.));
+    cx.simulate_bounds("bounds-filed-chat/notes", (0., 80.), (200., 40.));
+    cx.simulate_bounds("bounds-filed-chat/plans", (0., 120.), (200., 40.));
+    let_go(&mut cx, ("filed-chat/notes", 100.), ("folder-1", 45.));
+    assert!(drawn_after(&cx, "notes", "tf"));
+    cx.host().handle::<Submit<Hierarchy>>(|_| {
+        Ok(Submitted::Refused {
+            frame: [0; 32],
+            until: 9,
+            refusal: view::prelude::Error::new("invalid_input", "not yours to move"),
+        })
+    });
+    cx.host().answer_held::<Submit<Hierarchy>>();
+    cx.host().never::<Submit<Hierarchy>>();
+    let_go(&mut cx, ("filed-chat/plans", 140.), ("folder-1", 45.));
+    assert!(
+        drawn_after(&cx, "tf", "notes"),
+        "refused, it is back where it was"
+    );
+    assert!(drawn_after(&cx, "plans", "tf"));
+}
+
+#[test]
+fn an_entry_is_never_let_go_under_itself() {
+    use view::methods::Submit;
+    let page = "@ducktape-industries/pages/7";
+    let sub = "@ducktape-industries/pages/8";
+    let mut cx = TestAppContext::new();
+    let tree = Rc::new(Tree::default());
+    tree.put(Parent::Top, filed(page, Parent::Top));
+    let under_page = Parent::Entry(page.to_owned());
+    tree.put(under_page.clone(), filed(sub, under_page));
+    shared(&cx, &tree);
+    let _node = cx.host().stand::<Hierarchy>();
+    cx.host().never::<Submit<Hierarchy>>();
+    let view = cx.open::<Sidebar>();
+    cx.run_until_parked();
+    cx.update(&view, |sidebar, _, cx| {
+        sidebar.fold_held(Holder::Entry(page.to_owned()), true, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let (page, sub) = (format!("filed-{page}"), format!("filed-{sub}"));
+    assert!(cx.find(&sub).is_some());
+    cx.simulate_bounds(&format!("bounds-{page}"), (0., 40.), (200., 40.));
+    cx.simulate_bounds(&format!("bounds-{sub}"), (0., 80.), (200., 40.));
+    let_go(&mut cx, (&page, 60.), (&sub, 110.));
+    assert!(cx.host().requests::<Submit<Hierarchy>>().is_empty());
+    assert!(cx.find(&sub).is_some(), "nothing moved");
+}
+
+#[test]
 fn a_held_line_clicks_once_for_each_place_it_would_land_and_not_where_it_stands() {
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
@@ -3136,6 +3322,8 @@ fn a_held_line_clicks_once_for_each_place_it_would_land_and_not_where_it_stands(
         y: view::px(y),
     };
     cx.simulate_mouse_down("filed-chat/a", press(at(20.)));
+    cx.simulate_mouse_move("filed-chat/a", moved(at(25.)));
+    told_where_it_is_carried(&mut cx, crate::LIST);
     let mut felt_at = |y: f32| {
         cx.simulate_mouse_move("filed-chat/a", moved(at(y)));
         cx.run_until_parked();
@@ -4068,9 +4256,16 @@ fn a_filed_line_let_go_on_move_to_ungrouped_is_unfiled() {
     };
     cx.simulate_mouse_down("filed-chat/notes", press(at(100.)));
     cx.run_until_parked();
+    assert!(
+        cx.find("head-ungrouped").is_none(),
+        "a press alone may be a click"
+    );
+    cx.simulate_mouse_move("filed-chat/notes", moved(at(110.)));
+    cx.run_until_parked();
     assert!(cx.find("head-ungrouped").is_some());
     cx.simulate_bounds("bounds-head-ungrouped", (0., 120.), (200., 40.));
     cx.simulate_mouse_move("head-ungrouped", moved(at(140.)));
+    told_where_it_is_carried(&mut cx, crate::LIST);
     cx.simulate_mouse_up("head-ungrouped", release(at(140.)));
     cx.run_until_parked();
     assert_eq!(
@@ -4082,6 +4277,10 @@ fn a_filed_line_let_go_on_move_to_ungrouped_is_unfiled() {
     assert!(
         cx.find("head-ungrouped").is_none(),
         "and goes once the line is let go"
+    );
+    assert!(
+        cx.find("filed-chat/notes").is_none(),
+        "with the line, before hierarchy has answered"
     );
 }
 

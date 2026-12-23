@@ -126,7 +126,7 @@ pub const TURN: Timing = Timing {
     },
 };
 
-fn faded(rise: f32) -> Pose {
+pub(super) fn faded(rise: f32) -> Pose {
     Pose {
         style: Some(StyleRefinement {
             opacity: Some(0.),

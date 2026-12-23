@@ -274,9 +274,27 @@ window and drafts: one waiting for the network does not hold up any other.
 
 ## Viewing attached pictures and videos
 
-On desktop a single picture and a gallery share the same modal. Pinch over a detail, or use + and - to zoom about the centre. Fit or 0 restores the whole picture. While enlarged, drag, scroll or use the arrow keys to pan. At fit, left/right and a completed horizontal swipe change pictures. The previous and next controls work at either scale. A new selection starts fitted. The viewer measures the space between its controls, clips the original image there and never changes the bytes Save uses. A phone opens the selection in its device viewer instead.
+A single picture and a gallery share the same modal (`ui::attachment::gallery`). On desktop, pinch over a detail, or use + and - to zoom about the centre. Fit or 0 restores the whole picture. While enlarged, drag, scroll or use the arrow keys to pan. At fit, left/right and a completed horizontal swipe change pictures. The previous and next controls work at either scale. A new selection starts fitted. The viewer measures the space between its controls, clips the original image there and never changes the bytes Save uses.
 
-A video the host plays is treated as a picture is: it joins its message's gallery beside the pictures, drawn as its paused first picture, and a press on that tile or on a lone video's screen opens it in the same modal, where it plays and a press pauses or resumes it. Only pictures zoom. Stepping off the video or closing the modal stops it, and one video plays at a time, so the card under the modal stays still. A lone video's Play button still plays it in its card. A phone hands its pictures and videos alike to the device viewer. Which file plays as a video is `attach::plays_video`, the one rule the gallery's grouping (`markup`), its tiles and the card all read; where a video plays (`Place`) is part of the one `watching` state.
+A phone sees a picture in the same modal, laid out for a finger: the name, `1 of 3`, Save and Close
+over it, dots under it. A finger carries the picture and the one beside it, and lets go to turn to it;
+one that turns back before it lets go stays, and past the first or the last nothing follows. Fingers
+that part enlarge it. The whole screen is the modal's, the clock's strip and the home bar's too
+(`Interactivity.full_bleed`). A press on a video, or on a file that is no picture,
+goes to the device viewer with the whole gallery, as every picture does on a phone that cannot read a
+picture's colours: `Conversation::see` is the one place that says which.
+
+The ground the modal stands on is the picture's own. `file.shrink` answers the picture as one column
+of two cells, the mean colours of its upper and lower half, and `ui::attachment::ground` makes them deep enough for white words whatever the
+picture: the hue stays, the lightness is fixed, and a picture with hardly any colour gives hardly any
+tint. They are asked for when the modal opens, for the file shown and then the ones beside it, and
+nothing is kept, so a picture sent years ago has its ground too. Each near file's ground is a layer
+over the one before it, as far drawn in as the pages have moved toward it, so under a finger the two
+colours mix by how far the finger went. Until a ground is known its place shows the one under it, and
+a file with no colours to read (a video, a picture that does not decode) stands on near black. A
+desktop's ground is the same; where the host does not answer `file.shrink` it is the theme's.
+
+A video the host plays is treated as a picture is: it joins its message's gallery beside the pictures, drawn as its paused first picture, and a press on that tile or on a lone video's screen opens it in the same modal, where it plays and a press pauses or resumes it. Only pictures zoom. Stepping off the video or closing the modal stops it, and one video plays at a time, so the card under the modal stays still. A lone video's Play button still plays it in its card. A phone hands a video to its device viewer, from its tile, its card or its page of the modal, where it stands as its first picture. Which file plays as a video is `attach::plays_video`, the one rule the gallery's grouping (`markup`), its tiles and the card all read; where a video plays (`Place`) is part of the one `watching` state.
 
 ## A voice
 

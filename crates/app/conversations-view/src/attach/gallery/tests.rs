@@ -168,3 +168,38 @@ fn measurement_and_picture_are_both_needed_and_a_small_picture_grows() {
     g.apply(pane(0., 0.), Some(small), 20.);
     assert!(g.draw(small).is_none());
 }
+
+#[test]
+fn a_finger_carries_the_pages_and_their_grounds_and_one_that_turns_back_changes_nothing() {
+    let mut g = open(3);
+    send(
+        &mut g,
+        &[
+            pane(400., 300.),
+            Wheel(Started, -20., 2.),
+            Wheel(Moved, -86., 0.),
+        ],
+    );
+    assert_eq!(g.held(), Some(-106.));
+    let lefts = [g.left(0), g.left(1), g.left(2)];
+    assert_eq!(lefts, [Some(-106.), Some(318.), Some(742.)]);
+    assert_eq!([g.covers(0), g.covers(1), g.covers(2)], [1., 0.25, 0.]);
+    send(&mut g, &[Wheel(Moved, 30., 0.), Wheel(Ended, 0., 0.)]);
+    assert_eq!((g.selected, g.held(), g.left(0)), (0, None, Some(0.)));
+    assert_eq!([g.covers(0), g.covers(1)], [1., 0.]);
+    send(&mut g, &[Wheel(Started, 60., 0.)]);
+    assert_eq!(g.held(), None);
+    send(
+        &mut g,
+        &[
+            Wheel(Ended, 0., 0.),
+            Wheel(Started, -60., 0.),
+            Wheel(Ended, 0., 0.),
+        ],
+    );
+    assert_eq!(
+        (g.selected, g.left(0), g.left(1)),
+        (1, Some(-424.), Some(0.))
+    );
+    assert_eq!([g.covers(0), g.covers(1), g.covers(2)], [1., 1., 0.]);
+}

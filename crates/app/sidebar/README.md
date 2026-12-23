@@ -327,9 +327,10 @@ while only the device that asked read the answer. A row's section is whether it 
 Desk sits at the top, above the mode picker, the same in every mode: every row, the starred ones
 pinned first, then the rest in the order they came, each group gathered under its muted name
 where its first row comes. A row dragged onto another of its section takes its place and, when
-unstarred, that row's group (none when that row has none). Here and in Workspace each new place it
-would land clicks under the hand (`Haptic::Tick`). A starred row draws outside its group
-and goes back into it when unstarred. Its head folds it (kept in the store) and, while an
+unstarred, that row's group (none when that row has none). A starred row draws outside its group
+and goes back into it when unstarred. Every row a pointer can carry, here and in Workspace, is
+carried by the view SDK's `design::CarriedRows`, which draws it and clicks under the hand
+(`Haptic::Tick`) at each new place it would land. Desk's head folds it (kept in the store) and, while an
 unstarred row is there, offers Clear and, while quickchat runs, Tidy. Until its height is set it takes at most half the column's
 height and scrolls inside it past that. The line under it sets that height: pressed and dragged it
 follows the pointer (the host holds Desk at the drag once a height is set), and focused, up and down
@@ -364,14 +365,17 @@ refuses shows as one line at the top until it is pressed:
   fails says so under it as any level does. Workspace
   holds no Ungrouped and reads no program's own list; what is filed nowhere is found in Resources.
   A line or a folder's head dragged and let go lands
-  where the pointer is: on a folder's head, its top quarter right before that folder, its bottom
+  where the pointer is, or goes back when that is off the part of the list that is seen: on a folder's head, its top quarter right before that folder, its bottom
   quarter right after it (first inside it when it is unfolded, as the line under it is its first),
   and in between last inside it; on an entry, its top half right before it and its bottom half right
   after it, in the level it sits in; the quarters are the Pages tree's
   (`crates/app/pages-view/src/tree.rs`). An entry is filed there (`File`) and a folder moved there
-  (`MoveFolder`); while a filed line is held a Move to Ungrouped line shows last, and the line let
-  go on it is taken out (`Unfile`). A folder shows no landing in itself, in a folder it holds or under
-  an entry, and a direct room lands nowhere in the tree. Only the
+  (`MoveFolder`); while a filed line is carried a Move to Ungrouped line shows last, and the line
+  let go on it is taken out (`Unfile`). Nothing lands in itself or in what it holds, a folder never
+  lands under an entry, and a direct room is not carried. A line let go is drawn there at once,
+  whatever else is read meanwhile, until its op is answered and each level it left or went into has
+  been read again after that; from then on, or once it is refused or in doubt, it is drawn where
+  hierarchy has it. Only the
   top level is spaced: a gap opens above each top-level folder and above the first top-level line
   after a folder's lines, and nothing nested gets one (the view SDK's `design::sidebar_gaps`, which
   chat's room list draws by too). The + offers New folder, made last at the top; a folder's head, by a right press or the Menu key, offers New folder inside it and a

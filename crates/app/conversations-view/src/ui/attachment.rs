@@ -1,7 +1,8 @@
 //! A file a message carries, as both designs draw it: the picture itself, or a video's first picture
-//! where the host plays it (a click opens either whole over the room, a phone's tap in the system's
-//! viewer), a voice's card, else a row with its name, Save (`file.save`) and its size once read.
+//! where the host plays it (a press opens either whole, `Conversation::see`), a voice's card, else a
+//! row with its name, Save (`file.save`) and its size once read.
 pub(crate) mod gallery;
+mod ground;
 
 use conversations_contract::message::Attachment;
 use view::Img;
@@ -70,9 +71,8 @@ pub(crate) fn view(
             .is_some_and(|opening| opening.key == key);
         let open = {
             let file = file.clone();
-            cx.listener(move |chat, _: &ClickEvent, _, cx| match touch {
-                true => chat.preview_gallery(vec![file.clone()], 0, cx),
-                false => chat.open_gallery(vec![file.clone()], 0, cx),
+            cx.listener(move |chat, _: &ClickEvent, _, cx| {
+                chat.see(vec![file.clone()], 0, touch, cx)
             })
         };
         let note = opening.then(|| {
@@ -289,8 +289,7 @@ fn video_screen(
         cx.listener(move |chat, _: &ClickEvent, _, cx| {
             match (chat.watching_at(&key, at).is_some(), at) {
                 (true, _) => chat.pause_or_resume_video(cx),
-                (false, Place::Card) if touch => chat.preview_gallery(vec![file.clone()], 0, cx),
-                (false, Place::Card) => chat.open_gallery(vec![file.clone()], 0, cx),
+                (false, Place::Card) => chat.see(vec![file.clone()], 0, touch, cx),
                 (false, Place::Gallery) => chat.watch_video(&file, at, cx),
             }
         })
@@ -364,20 +363,27 @@ pub(crate) fn over(
         chat.enlarge(None);
         cx.notify();
     });
-    let (label, whole) = match chat.enlarged.as_ref() {
-        Some(Enlarged::Gallery(gallery)) => (
-            gallery.file().name.clone(),
-            Some(self::gallery::whole(chat, gallery, cx, theme, ladder)),
-        ),
-        Some(Enlarged::Face { account, name }) => (name.clone(), face(chat, *account, name, cx)),
-        None => (String::new(), None),
+    let (label, inset, whole) = match chat.enlarged.as_ref() {
+        Some(Enlarged::Gallery(gallery)) => {
+            let inset = if chat.host_shrinks_pictures {
+                px(0.)
+            } else {
+                INSET
+            };
+            let whole = self::gallery::whole(chat, gallery, cx, theme, ladder);
+            (gallery.file().name.clone(), inset, Some(whole))
+        }
+        Some(Enlarged::Face { account, name }) => {
+            (name.clone(), INSET, face(chat, *account, name, cx))
+        }
+        None => (String::new(), INSET, None),
     };
     modal_overlay(WHOLE_OVERLAY, label, screen, whole)
         .fit_base(chat.fits_frame())
         .flex()
         .items_center()
         .justify_center()
-        .p(INSET)
+        .p(inset)
         .backdrop(hsla(0., 0., 0., 0.55))
         .on_dismiss(dismiss)
         .into_any_element()

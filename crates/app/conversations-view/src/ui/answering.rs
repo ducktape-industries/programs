@@ -20,7 +20,7 @@ pub(crate) fn name(chat: &Conversation, author: &Principal) -> String {
 // who is answering under the root `id`, on its reply row in the channel; none when nobody is
 pub(crate) fn mark(id: &str, names: &[String], theme: &Theme) -> Option<Stateful<Div>> {
     let (names, doing) = words::answering_under(names)?;
-    let breathes = div().id("doing").child(doing);
+    let lit = div().id("doing").child(doing);
     let mark = div()
         .id(format!("chat-message-{id}-answering"))
         .role(Role::Status)
@@ -29,7 +29,7 @@ pub(crate) fn mark(id: &str, names: &[String], theme: &Theme) -> Option<Stateful
         .flex()
         .gap(design::space::XXS)
         .child(names)
-        .child(design::breathing(breathes, theme.foreground, theme));
+        .child(design::gleams(lit, theme.foreground, theme));
     Some(mark)
 }
 

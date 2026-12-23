@@ -241,7 +241,7 @@ pub fn mark(
         .min_w_0()
         .child(shown.doing.words());
     let said = match shown.doing.under_way() {
-        true => design::breathing(said, theme.agent, theme),
+        true => design::gleams(said, theme.agent, theme),
         false => said,
     };
     div()

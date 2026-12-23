@@ -104,9 +104,10 @@ pub(crate) struct Interactions {
     pub(crate) dense: bool,
     pub(crate) page: Option<u32>,
     pans: Option<wire::Pans>,
-    motion: Option<Box<crate::motion::Motion>>,
+    pub(crate) motion: Option<Box<crate::motion::Motion>>,
     pub(crate) title_row: Option<wire::TitleRow>,
     detent: bool,
+    full_bleed: Option<wire::FullBleed>,
 }
 
 /// Add GPUI's stateless and stateful interactivity declarations to an element.
@@ -804,6 +805,10 @@ pub trait StatefulInteractiveElement: InteractiveElement {
     }
     fn page_depth(mut self, depth: u32) -> Self {
         self.interactivity().interactions().page = Some(depth);
+        self
+    }
+    fn full_bleed(mut self, screen: wire::FullBleed) -> Self {
+        self.interactivity().interactions().full_bleed = Some(screen);
         self
     }
     fn pans(mut self, way: wire::Pans) -> Self {

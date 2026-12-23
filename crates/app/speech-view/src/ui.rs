@@ -38,7 +38,7 @@ fn stage_status(voice: &Voice, theme: &Theme) -> Stateful<Div> {
 }
 
 fn doing(word: &'static str, theme: &Theme) -> AnyElement {
-    design::breathing(div().id(word).child(word), theme.foreground, theme).into_any_element()
+    design::gleams(div().id(word).child(word), theme.foreground, theme).into_any_element()
 }
 
 fn live_line(voice: &Voice) -> String {

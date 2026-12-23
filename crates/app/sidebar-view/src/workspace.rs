@@ -6,10 +6,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use borsh::{BorshDeserialize, BorshSerialize};
 use hierarchy_contract::{Child, Filing, Parent, Placed, Spot as Place};
 use serde::{Deserialize, Serialize};
+use view::design::Lands;
 use view::methods::Submit;
 use view::prelude::*;
 
-use crate::resources::{Line, Mark, Picked};
+use crate::resources::{self, Line, Picked};
 use crate::{Holding, Longer, Mode, Node, Sidebar, shape};
 
 /// What a level sits under: the top, a folder or an entry of the shared hierarchy, the reader's
@@ -52,7 +53,8 @@ pub(crate) enum Row {
     Entry(String),
 }
 
-/// One level as hierarchy answered it, and how many rows were asked for.
+/// One level as hierarchy answered it, how many rows were asked for, and when each one filed there
+/// was last changed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Rows {
     pub(crate) page: hierarchy_contract::PageResponse<Row>,
@@ -147,6 +149,17 @@ pub(crate) enum Landing {
     Ungrouped,
 }
 
+/// A line let go in the tree, drawn where it was let go until its op is answered and each level it
+/// left or went into has been read again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Moved {
+    row: Row,
+    holds: bool,
+    into: Holder,
+    place: Place,
+    unread: Option<BTreeSet<Holder>>,
+}
+
 /// The address hierarchy files a program's item under: the chain-less duck:// path in ducklink's
 /// one spelling.
 pub(crate) fn address(program: &str, item: &str) -> Option<String> {
@@ -193,6 +206,7 @@ impl Sidebar {
             }
         }
         self.levels.retain(|holder, _| wanted.contains(holder));
+        self.moves_read();
         for holder in wanted {
             let limit = self.limit_of(&holder);
             self.stand_level(holder, limit, cx);
@@ -213,11 +227,15 @@ impl Sidebar {
     }
 
     fn wanted_under(&self, holder: &Holder, wanted: &mut BTreeSet<Holder>) {
-        wanted.insert(holder.clone());
+        let wanted_already = !wanted.insert(holder.clone());
+        if wanted_already {
+            return;
+        }
         let Some(rows) = self.levels.get(holder).and_then(Held::shown) else {
             return;
         };
-        for row in &rows.page.items {
+        let let_go_here = (self.moved.iter()).filter(|moved| moved.into == *holder);
+        for row in (rows.page.items.iter()).chain(let_go_here.map(|moved| &moved.row)) {
             let inner = as_holder(row);
             if self.opened.contains(&inner) {
                 self.wanted_under(&inner, wanted);
@@ -241,9 +259,119 @@ impl Sidebar {
                 }
             }
         }
-        (latest.into_iter())
+        let mut drawn_under: DrawnUnder = (latest.into_iter())
             .map(|(child, (_, holder))| (child, holder.clone()))
+            .collect();
+        for moved in &self.moved {
+            drawn_under.insert(as_holder(&moved.row), moved.into.clone());
+        }
+        drawn_under
+    }
+
+    fn rows_drawn_in<'a>(
+        &'a self,
+        holder: &Holder,
+        rows: &'a Rows,
+        drawn_under: &DrawnUnder,
+    ) -> Vec<&'a Row> {
+        let mut drawn: Vec<&Row> = (rows.page.items.iter())
+            .filter(|row| drawn_under.get(&as_holder(row)) == Some(holder))
+            .collect();
+        for moved in self.moved.iter().filter(|moved| moved.into == *holder) {
+            let row = as_holder(&moved.row);
+            drawn.retain(|drawn| as_holder(drawn) != row);
+            let beside = |sibling: &Child| drawn.iter().position(|row| as_child(row) == *sibling);
+            let at = match &moved.place {
+                Place::First => Some(0),
+                Place::Before(sibling) => beside(sibling),
+                Place::After(sibling) => beside(sibling).map(|before| before + 1),
+                Place::Last => None,
+            };
+            drawn.insert(at.unwrap_or(drawn.len()), &moved.row);
+        }
+        drawn
+    }
+
+    fn moves(&mut self, held: &Holding, landing: &Landing) -> Option<Moved> {
+        let (child, row) = match held {
+            Holding::Row(_) => return None,
+            Holding::Resource(address) => {
+                (Holder::Entry(address.clone()), Row::Entry(address.clone()))
+            }
+            Holding::Folder(folder) => (
+                Holder::Folder(*folder),
+                Row::Folder(self.folder_row(*folder)?.clone()),
+            ),
+        };
+        let (into, place) = match (landing, held) {
+            (Landing::In(level, place), _) => (level.clone(), place.clone()),
+            (Landing::Ungrouped, Holding::Resource(address)) => (
+                Holder::Ungrouped(ducklink::program_of(address)?),
+                Place::Last,
+            ),
+            (Landing::Ungrouped, _) => return None,
+        };
+        let from = self.drawn_under().remove(&child)?;
+        let holds = match (&row, self.levels.get(&from)) {
+            (Row::Entry(address), Some(level)) => level.holds(address),
+            _ => false,
+        };
+        self.moved.retain(|moved| as_holder(&moved.row) != child);
+        let moved = Moved {
+            row,
+            holds,
+            into,
+            place,
+            unread: None,
+        };
+        self.moved.push(moved.clone());
+        Some(moved)
+    }
+
+    fn move_answered(&mut self, sent: &Moved, applied: bool, cx: &mut Context<Self>) {
+        let Some(at) = self.moved.iter().position(|moved| moved == sent) else {
+            return;
+        };
+        if !applied {
+            self.moved.remove(at);
+            return;
+        }
+        let touched = self.levels_touched(sent);
+        self.moved[at].unread = Some(touched.clone());
+        for holder in touched {
+            self.read_anew(holder, cx);
+        }
+        self.moves_read();
+    }
+
+    fn levels_touched(&self, moved: &Moved) -> BTreeSet<Holder> {
+        let child = as_holder(&moved.row);
+        let lists_it = |level: &Held| {
+            let rows = level.shown().map(|rows| rows.page.items.iter());
+            rows.into_iter()
+                .flatten()
+                .any(|row| as_holder(row) == child)
+        };
+        (self.levels.iter())
+            .filter(|(holder, level)| (**holder == moved.into) | lists_it(level))
+            .map(|(holder, _)| holder.clone())
             .collect()
+    }
+
+    fn read_anew(&mut self, holder: Holder, cx: &mut Context<Self>) {
+        let limit = self.limit_of(&holder);
+        if let Some(level) = self.levels.get_mut(&holder) {
+            level.rows.ask_anew();
+            self.stand_level(holder, limit, cx);
+        }
+    }
+
+    fn moves_read(&mut self) {
+        let levels = &self.levels;
+        self.moved.retain(|moved| {
+            let unread = moved.unread.as_ref();
+            unread.is_none_or(|unread| unread.iter().any(|holder| levels.contains_key(holder)))
+        });
     }
 
     fn limit_of(&self, holder: &Holder) -> u32 {
@@ -316,6 +444,17 @@ impl Sidebar {
     }
 
     fn level_landed(&mut self, holder: &Holder, cx: &mut Context<Self>) {
+        let level = self.levels.get(holder).map(|level| &level.rows);
+        if level.is_some_and(|rows| rows.ready().is_some() & rows.refused().is_none()) {
+            for unread in self
+                .moved
+                .iter_mut()
+                .filter_map(|moved| moved.unread.as_mut())
+            {
+                unread.remove(holder);
+            }
+        }
+        self.moves_read();
         self.stand_holds(holder.clone(), cx);
         self.stand_kept(holder.clone(), cx);
         self.follow_workspace(cx);
@@ -377,22 +516,8 @@ impl Sidebar {
     }
 
     fn kept_at(&self, holder: &Holder, drawn_under: &DrawnUnder) -> bool {
-        let mut at = holder.clone();
-        loop {
-            at = match at {
-                Holder::Folder(folder) => {
-                    match self.folder_row(folder).and_then(|row| row.parent) {
-                        Some(parent) => Holder::Folder(parent),
-                        None => return self.kept_folder(folder),
-                    }
-                }
-                Holder::Entry(address) => match drawn_under.get(&Holder::Entry(address)) {
-                    Some(level) => level.clone(),
-                    None => return false,
-                },
-                Holder::Top | Holder::Direct | Holder::Ungrouped(_) => return false,
-            };
-        }
+        let over = holder_and_those_over_it(holder, drawn_under);
+        (over.iter()).any(|at| matches!(at, Holder::Folder(folder) if self.kept_folder(*folder)))
     }
 
     pub(crate) fn leaves_kept(&self, held: &Holding, landing: &Landing) -> bool {
@@ -426,6 +551,7 @@ impl Sidebar {
             false => self.opened.remove(&holder),
         };
         if changed {
+            self.carrying.rest();
             shape::keep_held(&cx.store(), &holder, unfolded);
             self.follow_workspace(cx);
         }
@@ -443,19 +569,33 @@ impl Sidebar {
             lines.push((0, Line::Head("direct", "Direct Messages")));
             self.held_lines(&Holder::Direct, 0, &drawn_under, &mut lines);
         }
-        if self.unfiles(&drawn_under) {
+        if self.unfiles() {
             lines.push((0, Line::Head("ungrouped", "Move to Ungrouped")));
         }
         lines
     }
 
-    fn unfiles(&self, drawn_under: &DrawnUnder) -> bool {
-        let held = self.drag.as_ref().map(|drag| &drag.held);
-        let Some(Holding::Resource(address)) = held else {
-            return false;
-        };
-        let level = drawn_under.get(&Holder::Entry(address.clone()));
-        level.is_some_and(|level| level.parent().is_some())
+    fn unfiles(&self) -> bool {
+        let carried = self.carrying.carried();
+        let held = carried.and_then(|row| self.held_in_the_tree(row));
+        matches!(held, Some(Holding::Resource(_)))
+    }
+
+    pub(crate) fn held_in_the_tree(&self, id: &str) -> Option<Holding> {
+        if self.mode != Mode::Workspace {
+            return None;
+        }
+        (self.drawn_under().into_iter())
+            .filter(|(_, level)| level.parent().is_some())
+            .find_map(|(child, _)| match child {
+                Holder::Folder(folder) => {
+                    (resources::folder_id(folder) == id).then_some(Holding::Folder(folder))
+                }
+                Holder::Entry(address) => {
+                    (resources::filed_id(&address) == id).then_some(Holding::Resource(address))
+                }
+                Holder::Top | Holder::Direct | Holder::Ungrouped(_) => None,
+            })
     }
 
     pub(crate) fn ungrouped_lines(
@@ -504,11 +644,7 @@ impl Sidebar {
             lines.push((depth, refused.unwrap_or_else(reading)));
             return;
         };
-        for row in &rows.page.items {
-            let drawn_here = drawn_under.get(&as_holder(row)) == Some(holder);
-            if !drawn_here {
-                continue;
-            }
+        for row in self.rows_drawn_in(holder, rows, drawn_under) {
             match row {
                 Row::Folder(folder) => {
                     let inner = Holder::Folder(folder.id);
@@ -565,8 +701,10 @@ impl Sidebar {
             return;
         }
         let title = (self.entry_titles.get(&named).cloned()).unwrap_or_else(|| item.clone());
-        let holds = level.holds(address);
         let inner = Holder::Entry(address.to_owned());
+        let held_before_it_moved =
+            (self.moved.iter()).any(|moved| moved.holds & (as_holder(&moved.row) == inner));
+        let holds = level.holds(address) | held_before_it_moved;
         let unfolded = holds & self.opened.contains(&inner);
         lines.push((
             depth,
@@ -600,48 +738,71 @@ impl Sidebar {
         self.send_op(hierarchy_contract::Op::File { filings }, cx);
     }
 
-    pub(crate) fn unfile(&mut self, address: String, cx: &mut Context<Self>) {
-        let addresses = vec![address];
-        self.send_op(hierarchy_contract::Op::Unfile { addresses }, cx);
+    pub(crate) fn send_op(&mut self, op: hierarchy_contract::Op, cx: &mut Context<Self>) {
+        self.send(op, None, cx);
     }
 
-    pub(crate) fn send_op(&mut self, op: hierarchy_contract::Op, cx: &mut Context<Self>) {
+    fn send(&mut self, op: hierarchy_contract::Op, moves: Option<Moved>, cx: &mut Context<Self>) {
         self.refused = None;
         let asked = cx.host().ask::<Submit<hierarchy_contract::Contract>>(op);
-        cx.land(asked, |view, sent, cx| {
+        cx.land(asked, move |view, sent, cx| {
             view.refused = view::design::failure(&sent);
+            if let Some(moved) = &moves {
+                view.move_answered(moved, view.refused.is_none(), cx);
+            }
             cx.notify();
         })
         .detach();
     }
 
-    pub(crate) fn landing_on(&self, held: &Holding, over: &str, down: f32) -> Option<Landing> {
-        if self.mode != Mode::Workspace {
-            return None;
-        }
+    pub(crate) fn lands_in_the_tree(
+        &self,
+        held: &Holding,
+        over: &str,
+        share_down: f32,
+    ) -> Option<Lands> {
+        let over = self.line_of(over)?;
+        let lands = match &over {
+            Line::Folder { .. } if share_down < 0.25 => Lands::Above,
+            Line::Folder { .. } if share_down <= 0.75 => Lands::Inside,
+            Line::Filed { .. } if share_down < 0.5 => Lands::Above,
+            _ => Lands::Below,
+        };
+        self.landing_on(held, &over, lands).map(|_| lands)
+    }
+
+    pub(crate) fn landing_on(&self, held: &Holding, over: &Line, lands: Lands) -> Option<Landing> {
         let drawn_under = self.drawn_under();
-        let landing = match self.line_of(over)? {
+        let landing = match over {
             Line::Folder {
                 folder, unfolded, ..
             } => {
-                let level = drawn_under.get(&Holder::Folder(folder))?.clone();
-                landing_on_a_folder(folder, level, unfolded, down)
+                let sibling = Child::Folder(*folder);
+                let level = drawn_under.get(&Holder::Folder(*folder))?.clone();
+                let inside = Holder::Folder(*folder);
+                match lands {
+                    Lands::Above => Landing::In(level, Place::Before(sibling)),
+                    Lands::Inside => Landing::In(inside, Place::Last),
+                    Lands::Below if *unfolded => Landing::In(inside, Place::First),
+                    Lands::Below => Landing::In(level, Place::After(sibling)),
+                }
             }
             Line::Filed { address, .. } => {
+                let sibling = Child::Entry(address.clone());
                 let level = drawn_under.get(&Holder::Entry(address.clone()))?.clone();
-                let sibling = Child::Entry(address);
-                match down < 0.5 {
-                    true => Landing::In(level, Place::Before(sibling)),
-                    false => Landing::In(level, Place::After(sibling)),
+                match lands {
+                    Lands::Above => Landing::In(level, Place::Before(sibling)),
+                    Lands::Inside => return None,
+                    Lands::Below => Landing::In(level, Place::After(sibling)),
                 }
             }
             Line::Head("ungrouped", _) => Landing::Ungrouped,
             _ => return None,
         };
-        self.takes(held, &landing, &drawn_under).then_some(landing)
+        self.takes(held, &landing).then_some(landing)
     }
 
-    fn takes(&self, held: &Holding, landing: &Landing, drawn_under: &DrawnUnder) -> bool {
+    fn takes(&self, held: &Holding, landing: &Landing) -> bool {
         let Landing::In(level, place) = landing else {
             return matches!(held, Holding::Resource(_));
         };
@@ -655,27 +816,21 @@ impl Sidebar {
             (Holding::Folder(folder), Some(Child::Folder(sibling))) => sibling == folder,
             _ => false,
         };
-        let where_a_folder_never_goes = match (held, level) {
-            (Holding::Folder(folder), Holder::Folder(into)) => self.folder_within(*into, *folder),
-            (Holding::Folder(_), Holder::Entry(_)) => true,
-            _ => false,
+        let (itself, a_folder) = match held {
+            Holding::Row(_) => return false,
+            Holding::Resource(address) => (Holder::Entry(address.clone()), false),
+            Holding::Folder(folder) => (Holder::Folder(*folder), true),
         };
-        let a_direct_room = match held {
-            Holding::Resource(address) => {
-                drawn_under.get(&Holder::Entry(address.clone())) == Some(&Holder::Direct)
-            }
-            _ => false,
-        };
-        in_the_tree & !next_to_itself & !where_a_folder_never_goes & !a_direct_room
+        let under_itself = holder_and_those_over_it(level, &self.drawn_under()).contains(&itself);
+        let a_folder_in_an_entry = a_folder & matches!(level, Holder::Entry(_));
+        in_the_tree & !next_to_itself & !under_itself & !a_folder_in_an_entry
     }
 
     /// What a level is drawn to hold, in order, and whether that is all of it.
     fn siblings(&self, level: &Holder, drawn_under: &DrawnUnder) -> Option<(Vec<Child>, bool)> {
         let rows = self.levels.get(level).and_then(Held::shown)?;
-        let children = (rows.page.items.iter())
-            .filter(|row| drawn_under.get(&as_holder(row)) == Some(level))
-            .map(as_child)
-            .collect();
+        let drawn = self.rows_drawn_in(level, rows, drawn_under);
+        let children = drawn.into_iter().map(as_child).collect();
         Some((children, rows.page.next.is_none()))
     }
 
@@ -704,9 +859,6 @@ impl Sidebar {
     pub(crate) fn stands(&self, child: &Child) -> Option<Landing> {
         let drawn_under = self.drawn_under();
         let level = drawn_under.get(&holder_of(child))?;
-        if let Holder::Ungrouped(_) = level {
-            return Some(Landing::Ungrouped);
-        }
         let (children, _) = self.siblings(level, &drawn_under)?;
         let at = children.iter().position(|other| other == child)?;
         Some(Landing::In(
@@ -715,85 +867,49 @@ impl Sidebar {
         ))
     }
 
-    fn folder_within(&self, inner: u64, outer: u64) -> bool {
-        let mut at = Some(inner);
-        while let Some(folder) = at {
-            if folder == outer {
-                return true;
-            }
-            at = self.folder_row(folder).and_then(|row| row.parent);
-        }
-        false
-    }
-
     pub(crate) fn landed(&mut self, held: Holding, landing: Landing, cx: &mut Context<Self>) {
-        let op = match (held, landing) {
-            (Holding::Resource(address), Landing::Ungrouped) => return self.unfile(address, cx),
-            (Holding::Resource(address), Landing::In(level, spot)) => {
-                let Some(parent) = level.parent() else {
-                    return;
-                };
-                let filing = Filing {
-                    address,
-                    parent,
-                    spot,
-                };
-                return self.file(vec![filing], cx);
-            }
-            (Holding::Folder(folder), Landing::In(Holder::Top, spot)) => {
-                hierarchy_contract::Op::MoveFolder {
-                    folder,
-                    parent: None,
-                    spot,
-                }
-            }
-            (Holding::Folder(folder), Landing::In(Holder::Folder(into), spot)) => {
-                hierarchy_contract::Op::MoveFolder {
-                    folder,
-                    parent: Some(into),
-                    spot,
-                }
-            }
-            _ => return,
+        let Some(op) = landing_op(&held, &landing) else {
+            return;
         };
-        self.send_op(op, cx);
+        let moves = self.moves(&held, &landing);
+        self.send(op, moves, cx);
     }
 }
 
-fn landing_on_a_folder(folder: u64, level: Holder, unfolded: bool, down: f32) -> Landing {
-    let sibling = Child::Folder(folder);
-    let inside = Holder::Folder(folder);
-    if down < 0.25 {
-        return Landing::In(level, Place::Before(sibling));
-    }
-    if down <= 0.75 {
-        return Landing::In(inside, Place::Last);
-    }
-    match unfolded {
-        true => Landing::In(inside, Place::First),
-        false => Landing::In(level, Place::After(sibling)),
-    }
+fn landing_op(held: &Holding, landing: &Landing) -> Option<hierarchy_contract::Op> {
+    Some(match (held, landing) {
+        (Holding::Resource(address), Landing::Ungrouped) => hierarchy_contract::Op::Unfile {
+            addresses: vec![address.clone()],
+        },
+        (Holding::Resource(address), Landing::In(level, spot)) => hierarchy_contract::Op::File {
+            filings: vec![Filing {
+                address: address.clone(),
+                parent: level.parent()?,
+                spot: spot.clone(),
+            }],
+        },
+        (Holding::Folder(folder), Landing::In(level, spot)) => hierarchy_contract::Op::MoveFolder {
+            folder: *folder,
+            parent: match level {
+                Holder::Top => None,
+                Holder::Folder(into) => Some(*into),
+                _ => return None,
+            },
+            spot: spot.clone(),
+        },
+        _ => return None,
+    })
 }
 
-pub(crate) fn mark_on(landing: &Landing, line: &Line) -> Option<Mark> {
-    let Landing::In(level, place) = landing else {
-        return matches!(line, Line::Head("ungrouped", _)).then_some(Mark::Below);
-    };
-    let on_this_line = |sibling: &Child| match (sibling, line) {
-        (Child::Folder(sibling), Line::Folder { folder, .. }) => sibling == folder,
-        (Child::Entry(sibling), Line::Filed { address, .. }) => sibling == address,
-        _ => false,
-    };
-    let into_this_folder = match (level, line) {
-        (Holder::Folder(into), Line::Folder { folder, .. }) => into == folder,
-        _ => false,
-    };
-    match place {
-        Place::Before(sibling) => on_this_line(sibling).then_some(Mark::Above),
-        Place::After(sibling) => on_this_line(sibling).then_some(Mark::Below),
-        Place::Last => into_this_folder.then_some(Mark::Inside),
-        Place::First => into_this_folder.then_some(Mark::Below),
+fn holder_and_those_over_it(holder: &Holder, drawn_under: &DrawnUnder) -> Vec<Holder> {
+    let mut over = vec![holder.clone()];
+    while let Some(level) = over.last().and_then(|at| drawn_under.get(at)) {
+        if over.contains(level) {
+            break;
+        }
+        over.push(level.clone());
     }
+    over
 }
 
 fn right_after(sibling: Option<&Child>) -> Place {

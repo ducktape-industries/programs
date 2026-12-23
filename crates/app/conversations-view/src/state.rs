@@ -182,6 +182,8 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) host_plays_videos: bool,
     #[serde(skip)]
+    pub(crate) host_shrinks_pictures: bool,
+    #[serde(skip)]
     pub(crate) host_draws_embeds: bool,
     #[serde(skip)]
     pub(crate) host_keeps_voices: bool,

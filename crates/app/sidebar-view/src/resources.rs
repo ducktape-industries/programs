@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use view::design::{self, Ladder};
 use view::prelude::*;
-use view::{AnyElement, Div, Point, Rems, Stateful};
+use view::{Div, Point, Rems, Stateful};
 
 use crate::workspace::Holder;
 use crate::{Longer, TRY_AGAIN};
@@ -73,8 +73,8 @@ impl Line {
         match self {
             Line::Shelf { name, .. } => format!("shelf-{name}"),
             Line::Program { program, .. } => format!("program-{program}"),
-            Line::Folder { folder, .. } => format!("folder-{folder}"),
-            Line::Filed { address, .. } => format!("filed-{address}"),
+            Line::Folder { folder, .. } => folder_id(*folder),
+            Line::Filed { address, .. } => filed_id(address),
             Line::Entry { program, item, .. } => format!("entry-{program}/{item}"),
             Line::Head(id, _) => format!("head-{id}"),
             Line::Held(holder, ..) => format!("held-end-{holder:?}"),
@@ -95,13 +95,12 @@ impl Line {
     }
 }
 
-/// Where a held line would land, drawn on the line it lands next to: above it, below it or inside
-/// it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Mark {
-    Above,
-    Below,
-    Inside,
+pub(crate) fn folder_id(folder: u64) -> String {
+    format!("folder-{folder}")
+}
+
+pub(crate) fn filed_id(address: &str) -> String {
+    format!("filed-{address}")
 }
 
 /// What an item's row shows of the item: whether it is in front, whether it is unread.
@@ -111,14 +110,11 @@ pub(crate) struct Wears {
     pub(crate) unread: bool,
 }
 
-/// What a line raises: hovered, folded, its menu asked for, drawn, or its list scrolled near where
-/// it goes on.
+/// What a line raises: hovered, folded, or its menu asked for.
 pub(crate) enum Raised {
     Hovered(usize),
     Folded(usize),
     Menu(usize, Point<Pixels>),
-    Drawn(usize, Bounds<Pixels>),
-    Reached(Longer, u32),
 }
 
 /// An item a line names: its program, its item and the title the line shows.
@@ -159,7 +155,6 @@ pub(crate) fn line(
     depth: usize,
     line: &Line,
     active: bool,
-    landing: Option<Mark>,
     gap: bool,
     wears: Wears,
     ladder: &Ladder,
@@ -167,37 +162,15 @@ pub(crate) fn line(
     raise: &Raise,
     spot: Option<usize>,
     items: &design::Items,
-    page: Rems,
-) -> AnyElement {
+) -> Stateful<Div> {
     let id = line.id();
     let row = match line {
-        Line::More { list, asked } => {
-            let (raised, reached) = (raise.clone(), Raised::Reached(list.clone(), *asked));
-            let near = move |_: &Bounds<Pixels>, window: &mut Window, app: &mut App| {
-                raised(&reached, window, app)
-            };
-            return more(id, depth, page, ladder, theme, near).into_any_element();
+        Line::Head(head, label) => {
+            let head = design::section_head(*head, *label, ladder, theme);
+            let head = div().id(SharedString::from(id)).child(head);
+            return design::sidebar_gap(head, gap);
         }
-        Line::Head(id, label) => {
-            let head = design::section_head(*id, *label, ladder, theme);
-            let drawn = raise.clone();
-            let placed = sensor(format!("bounds-head-{id}"), div().size_full())
-                .absolute()
-                .inset_0()
-                .on_bounds(
-                    move |bounds: &Bounds<Pixels>, window: &mut Window, app: &mut App| {
-                        drawn(&Raised::Drawn(at, *bounds), window, app)
-                    },
-                );
-            let head = div()
-                .id(SharedString::from(line.id()))
-                .relative()
-                .child(head)
-                .child(placed);
-            let head = design::sidebar_gap(marked(head, landing, theme), gap);
-            return head.into_any_element();
-        }
-        Line::Naming => return div().into_any_element(),
+        Line::Naming | Line::More { .. } => return div().id(SharedString::from(id)),
         Line::Shelf { name, unfolded } => folder(
             id.clone(),
             name,
@@ -347,20 +320,10 @@ pub(crate) fn line(
         Line::Naming => String::new(),
         Line::Reading(_) | Line::More { .. } => crate::LOADING.to_owned(),
     };
-    let (hovered, drawn, menu) = (raise.clone(), raise.clone(), raise.clone());
+    let (hovered, menu) = (raise.clone(), raise.clone());
     let hovers = !ladder.touch;
-    let placed = sensor(format!("bounds-{id}"), div().size_full())
-        .absolute()
-        .inset_0()
-        .on_bounds(
-            move |bounds: &Bounds<Pixels>, window: &mut Window, app: &mut App| {
-                drawn(&Raised::Drawn(at, *bounds), window, app)
-            },
-        );
-    let row = design::sidebar_gap(marked(row, landing, theme), gap);
+    let row = design::sidebar_gap(row, gap);
     let row = row
-        .relative()
-        .child(placed)
         .aria_label(name)
         .aria_selected(wears.front)
         .on_hover(move |over: &bool, window: &mut Window, app: &mut App| {
@@ -378,7 +341,6 @@ pub(crate) fn line(
         Some(spot) => items.item(spot, row.cursor_pointer(), view::Role::ListBoxOption),
         None => design::item(row, view::Role::ListBoxOption, active),
     }
-    .into_any_element()
 }
 
 pub(crate) fn more(
@@ -403,15 +365,6 @@ pub(crate) fn more(
         .child(design::sidebar_caption(crate::LOADING, theme).text_type(ladder.caption))
         .child(page_above);
     design::item(row, view::Role::ListBoxOption, false)
-}
-
-fn marked<E: Styled>(line: E, landing: Option<Mark>, theme: &Theme) -> E {
-    match landing {
-        Some(Mark::Above) => line.border_t_2().border_color(theme.accent),
-        Some(Mark::Below) => line.border_b_2().border_color(theme.accent),
-        Some(Mark::Inside) => line.border_2().border_color(theme.accent),
-        None => line,
-    }
 }
 
 fn kept_mark(id: &str, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {

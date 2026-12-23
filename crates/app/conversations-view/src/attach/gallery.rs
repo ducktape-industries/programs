@@ -1,4 +1,5 @@
-//! One open selection for one attachment or several, and handoff to the device viewer.
+//! One open selection for one attachment or several, the colours read for its ground, and handoff
+//! to the device viewer.
 use crate::{
     Conversation,
     attach::{Enlarged, Opening, Place, Unread},
@@ -7,13 +8,36 @@ use conversations_contract::message::Attachment;
 use view::prelude::*;
 use view::wire::interactivity::TouchPhase;
 
-#[derive(Clone)]
+pub(crate) const BETWEEN: f32 = 24.;
+
 pub(crate) struct Gallery {
     pub(crate) files: Vec<Attachment>,
     pub(crate) selected: usize,
     room: Option<Bounds<Pixels>>,
     detail: Option<Detail>,
     motion: Motion,
+    grounds: Vec<Ground>,
+    reading: Option<view::Task<()>>,
+}
+
+/// What a file's ground is drawn of.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Ground {
+    Unread,
+    Plain,
+    Tones { upper: [u8; 3], lower: [u8; 3] },
+}
+
+impl Ground {
+    fn of(halves: &[[u8; 4]]) -> Self {
+        let &[[red, green, blue, _], [r, g, b, _]] = halves else {
+            return Self::Plain;
+        };
+        Self::Tones {
+            upper: [red, green, blue],
+            lower: [r, g, b],
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -28,7 +52,37 @@ enum Motion {
     #[default]
     Idle,
     Drag(view::Point<Pixels>),
-    Swipe(f32, f32),
+    Swipe(Swipe),
+}
+
+/// A finger's way across since it came down, and which way across it last went.
+#[derive(Clone, Copy)]
+struct Swipe {
+    x: f32,
+    y: f32,
+    toward: f32,
+}
+
+impl Swipe {
+    fn on(self, x: f32, y: f32) -> Self {
+        Self {
+            x: self.x + x,
+            y: self.y + y,
+            toward: if x == 0. { self.toward } else { x },
+        }
+    }
+
+    fn across(self) -> Option<Step> {
+        let step = match self.x < 0. {
+            true => Step::Next,
+            false => Step::Previous,
+        };
+        (self.x.abs() > self.y.abs()).then_some(step)
+    }
+
+    fn turns(self) -> Option<Step> {
+        self.across().filter(|_| self.x * self.toward > 0.)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -117,12 +171,15 @@ impl Area {
 
 impl Gallery {
     fn open(files: Vec<Attachment>, selected: usize) -> Self {
+        let grounds = vec![Ground::Unread; files.len()];
         Self {
             files,
             selected,
             room: None,
             detail: None,
             motion: Motion::Idle,
+            grounds,
+            reading: None,
         }
     }
 
@@ -145,9 +202,65 @@ impl Gallery {
         matches!(self.motion, Motion::Drag(_))
     }
 
+    pub(crate) fn near(&self) -> impl Iterator<Item = usize> + use<> {
+        let last = self.files.len();
+        let (here, before) = (self.selected, self.selected.checked_sub(1));
+        [Some(here), Some(here + 1), before]
+            .into_iter()
+            .flatten()
+            .filter(move |&at| at < last)
+    }
+
+    fn page(&self) -> Option<f32> {
+        self.room.map(|room| f32::from(room.size.width) + BETWEEN)
+    }
+
+    pub(crate) fn held(&self) -> Option<f32> {
+        let Motion::Swipe(swipe) = self.motion else {
+            return None;
+        };
+        let (step, page) = (swipe.across()?, self.page()?);
+        self.can_step(step).then(|| swipe.x.clamp(-page, page))
+    }
+
+    pub(crate) fn left(&self, at: usize) -> Option<f32> {
+        let pages_on = at as f32 - self.selected as f32;
+        Some(pages_on * self.page()? + self.held().unwrap_or_default())
+    }
+
+    pub(crate) fn covers(&self, at: usize) -> f32 {
+        let turned = match (self.held(), self.page()) {
+            (Some(held), Some(page)) => -held / page,
+            _ => 0.,
+        };
+        (self.selected as f32 + turned - at as f32 + 1.).clamp(0., 1.)
+    }
+
+    pub(crate) fn ground(&self, at: usize) -> Ground {
+        self.grounds[at]
+    }
+
+    pub(crate) fn below(&self, size: Option<(u32, u32)>) -> Option<f32> {
+        let room = f32::from(self.room?.size.height);
+        let picture = size.and_then(|size| self.draw(size));
+        Some(picture.map_or(room, |draw| (draw.top + draw.height).min(room)))
+    }
+
+    pub(crate) fn wide(&self) -> f32 {
+        self.room.map_or(0., |room| f32::from(room.size.width))
+    }
+
     pub(crate) fn draw(&self, size: (u32, u32)) -> Option<Draw> {
+        self.drawn_at(self.detail, size)
+    }
+
+    pub(crate) fn draw_beside(&self, size: (u32, u32)) -> Option<Draw> {
+        self.drawn_at(None, size)
+    }
+
+    fn drawn_at(&self, detail: Option<Detail>, size: (u32, u32)) -> Option<Draw> {
         let area = Area::new(self.room?, size)?;
-        let detail = self.detail.unwrap_or_else(|| area.fitted());
+        let detail = detail.unwrap_or_else(|| area.fitted());
         let width = area.width * detail.scale;
         let height = area.height * detail.scale;
         Some(Draw {
@@ -186,20 +299,20 @@ impl Gallery {
             return;
         }
         if matches!(phase, TouchPhase::Started) {
-            self.motion = Motion::Swipe(x, y);
+            self.motion = Motion::Swipe(Swipe { x, y, toward: x });
             return;
         }
-        let Motion::Swipe(dx, dy) = self.motion else {
+        let Motion::Swipe(swipe) = self.motion else {
             return;
         };
-        let (x, y) = (dx + x, dy + y);
+        let swipe = swipe.on(x, y);
         if matches!(phase, TouchPhase::Moved) {
-            self.motion = Motion::Swipe(x, y);
+            self.motion = Motion::Swipe(swipe);
             return;
         }
         self.motion = Motion::Idle;
-        if x.abs() > y.abs() {
-            self.select(if x < 0. { Step::Next } else { Step::Previous });
+        if let Some(step) = swipe.turns() {
+            self.select(step);
         }
     }
 
@@ -288,7 +401,33 @@ impl Gallery {
 }
 
 impl Conversation {
-    pub(crate) fn gallery_ready(&self, files: &[Attachment]) -> bool {
+    fn shows_whole(&self, files: &[Attachment], selected: usize, touch: bool) -> bool {
+        let drawn = |file: &Attachment| {
+            self.shown_files
+                .get(&(file.path.clone(), file.snapshot))
+                .is_some_and(|shown| shown.picture.is_some())
+        };
+        !touch || (self.host_shrinks_pictures && files.get(selected).is_some_and(drawn))
+    }
+
+    pub(crate) fn opens(&self, files: &[Attachment], selected: usize, touch: bool) -> bool {
+        self.shows_whole(files, selected, touch) || self.gallery_ready(files)
+    }
+
+    pub(crate) fn see(
+        &mut self,
+        files: Vec<Attachment>,
+        selected: usize,
+        touch: bool,
+        cx: &mut Context<Self>,
+    ) {
+        match self.shows_whole(&files, selected, touch) {
+            true => self.open_gallery(files, selected, cx),
+            false => self.preview_gallery(files, selected, cx),
+        }
+    }
+
+    fn gallery_ready(&self, files: &[Attachment]) -> bool {
         files.iter().all(|file| {
             let key = (file.path.clone(), file.snapshot);
             let ready = self
@@ -376,6 +515,63 @@ impl Conversation {
         if self.plays_video(&file) {
             self.watch_video(&file, Place::Gallery, cx);
         }
+        self.read_grounds(cx);
+        cx.notify();
+    }
+
+    fn picture_blobs(&self, file: &Attachment) -> Option<Option<Vec<[u8; 32]>>> {
+        let key = (file.path.clone(), file.snapshot);
+        let unread = self.unread_files.get(&key).map(|(_, unread)| *unread);
+        match (unread, self.shown_files.get(&key)) {
+            (Some(Unread::Reading), _) | (None, None) => None,
+            (Some(Unread::Absent | Unread::Failed), _) => Some(None),
+            (None, Some(shown)) => {
+                Some((shown.picture.as_ref()).and_then(|_| shown.chunks.clone()))
+            }
+        }
+    }
+
+    pub(crate) fn read_grounds(&mut self, cx: &mut Context<Self>) {
+        let Some(Enlarged::Gallery(gallery)) = self.enlarged.as_ref() else {
+            return;
+        };
+        let asks = self.host_shrinks_pictures && gallery.reading.is_none();
+        if !asks {
+            return;
+        }
+        let mut found = gallery
+            .near()
+            .filter(|&at| gallery.grounds[at] == Ground::Unread)
+            .filter_map(|at| Some((at, self.picture_blobs(&gallery.files[at])?)));
+        let Some((at, picture)) = found.next() else {
+            return;
+        };
+        let ask = picture.map(|blobs| {
+            cx.host().ask::<FileShrink>(ShrinkPicture {
+                blobs,
+                columns: 1,
+                rows: 2,
+            })
+        });
+        let reading = cx.spawn(async move |this, cx| {
+            let ground = match ask {
+                Some(ask) => ask.await.map_or(Ground::Plain, |cells| Ground::of(&cells)),
+                None => Ground::Plain,
+            };
+            let _ = this.update(cx, |chat, cx| chat.ground_read(at, ground, cx));
+        });
+        if let Some(Enlarged::Gallery(gallery)) = self.enlarged.as_mut() {
+            gallery.reading = Some(reading);
+        }
+    }
+
+    fn ground_read(&mut self, at: usize, ground: Ground, cx: &mut Context<Self>) {
+        let Some(Enlarged::Gallery(gallery)) = self.enlarged.as_mut() else {
+            return;
+        };
+        gallery.grounds[at] = ground;
+        gallery.reading = None;
+        self.read_grounds(cx);
         cx.notify();
     }
 
@@ -389,12 +585,13 @@ impl Conversation {
             .get(&(file.path.clone(), file.snapshot))
             .and_then(|s| s.picture.as_ref())
             .map(|p| p.size);
-        let state = |g: &Gallery| (g.room, g.selected, g.detail, g.dragging());
+        let state = |g: &Gallery| (g.room, g.selected, g.detail, g.dragging(), g.held());
         let before = state(gallery);
         gallery.apply(action, size, self.layout.pixels(design::POINTER.row));
         let after = state(gallery);
         if after.1 != before.1 {
             self.leave_gallery_video();
+            self.read_grounds(cx);
         }
         if after != before {
             cx.notify();

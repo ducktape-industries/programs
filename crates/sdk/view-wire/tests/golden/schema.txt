@@ -30,6 +30,7 @@ file.preview None PreviewFiles -> bool
 file.read None ReadFile -> Vec<u8>
 file.release None Vec<u64> -> ()
 file.save None SaveFile -> bool
+file.shrink None ShrinkPicture -> Vec<[u8; 4]>
 host.act_ran None ActRan -> ()
 host.act_runs None () -> ActRun
 host.acts None ActsOffered -> ()
@@ -505,6 +506,7 @@ SessionItem__Reset = Struct { fields: NamedFields([("tick", "u64"), ("state", "V
 SessionItem__Tick = Struct { fields: NamedFields([("tick", "u64"), ("inputs", "Vec<SessionInput>"), ("writes", "Vec<SessionWrite>"), ("at_micros", "u64")]) }
 SessionSend = Struct { fields: NamedFields([("room", "String"), ("body", "Vec<u8>")]) }
 SessionWrite = Struct { fields: NamedFields([("key", "Vec<u8>"), ("value", "Option<Vec<u8>>")]) }
+ShrinkPicture = Struct { fields: NamedFields([("blobs", "Vec<[u8; 32]>"), ("columns", "u32"), ("rows", "u32")]) }
 Signing = Struct { fields: NamedFields([("purpose", "String"), ("message", "Vec<u8>")]) }
 SlotDoorless = Struct { fields: NamedFields([("programs", "Vec<String>")]) }
 SlotFindable = Struct { fields: NamedFields([("rows", "Vec<Findable>")]) }
@@ -639,6 +641,7 @@ Vec<Vec<u8>> = Sequence { length_width: 4, length_range: 0..=4294967295, element
 Vec<ViewCost> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ViewCost" }
 Vec<WorkspaceEntry> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "WorkspaceEntry" }
 Vec<[u8; 32]> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "[u8; 32]" }
+Vec<[u8; 4]> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "[u8; 4]" }
 Vec<u64> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "u64" }
 Vec<u8> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "u8" }
 ViewCost = Struct { fields: NamedFields([("seat", "Seat"), ("memory", "Option<u64>"), ("fuel", "Samples"), ("tick_micros", "Samples"), ("frame_bytes", "Samples"), ("events_bytes", "Samples"), ("render_micros", "Samples"), ("host_calls", "Vec<HostCalls>")]) }
@@ -669,6 +672,7 @@ Watching__Announce = Struct { fields: UnnamedFields(["LiveAnnounce"]) }
 Watching__Waiting = Struct { fields: Empty }
 WorkspaceEntry = Struct { fields: NamedFields([("name", "String"), ("allocated_bytes", "Option<u64>")]) }
 [u8; 32] = Sequence { length_width: 0, length_range: 32..=32, elements: "u8" }
+[u8; 4] = Sequence { length_width: 0, length_range: 4..=4, elements: "u8" }
 bool = Primitive(1)
 f32 = Primitive(4)
 i64 = Primitive(8)
@@ -1121,6 +1125,8 @@ Frame struct
   unchanged: Bool
   busy: Bool
   animation_frame: Option(U64)
+FullBleed struct
+  dark: Bool
 GroupRefinement struct
   group: Str
   style: U32
@@ -1230,6 +1236,7 @@ Interactivity struct
   motion: Option(TypeName("Motion"))
   title_row: Option(TypeName("TitleRow"))
   detent: Bool
+  full_bleed: Option(TypeName("FullBleed"))
 Invalid enum
   0 true: Unit
   1 grammar: Unit
@@ -1264,6 +1271,10 @@ Leg struct
   pose: TypeName("Pose")
   timing: TypeName("Timing")
   alternate: Bool
+Light struct
+  rest: F32
+  reach: F32
+  timing: TypeName("Timing")
 ListAlignment enum
   0 Top: Unit
   1 Bottom: Unit
@@ -1367,6 +1378,7 @@ Motion struct
   repeat: Option(TypeName("Leg"))
   layout: Option(TypeName("Timing"))
   shared: Option(Str)
+  light: Option(TypeName("Light"))
 MouseButton enum
   0 Left: Unit
   1 Right: Unit

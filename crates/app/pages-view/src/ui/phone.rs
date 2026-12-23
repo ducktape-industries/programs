@@ -91,6 +91,25 @@ fn places(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         view.new_page(place, cx)
     });
     let reader = (view.me).map_or_else(Wearer::unknown, |me| view.faces.of(me, cx));
+    let list = div()
+        .id("pages-places-list")
+        .flex_1()
+        .min_h_0()
+        .overflow_y_scroll()
+        .child(design::section_head(
+            "pages-shared",
+            words::SHARED,
+            &k.ladder,
+            &theme,
+        ))
+        .children(shared)
+        .child(design::section_head(
+            "pages-mine",
+            words::MINE,
+            &k.ladder,
+            &theme,
+        ))
+        .children(mine);
     design::page(
         "pages-places",
         words::PAGES,
@@ -106,27 +125,7 @@ fn places(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         &theme,
         new,
     ))
-    .child(
-        div()
-            .id("pages-places-list")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .child(design::section_head(
-                "pages-shared",
-                words::SHARED,
-                &k.ladder,
-                &theme,
-            ))
-            .children(shared)
-            .child(design::section_head(
-                "pages-mine",
-                words::MINE,
-                &k.ladder,
-                &theme,
-            ))
-            .children(mine),
-    )
+    .child(design::carried_within(view, list, cx).flex_1())
     .into_any_element()
 }
 

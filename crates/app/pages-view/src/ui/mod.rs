@@ -177,6 +177,25 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         &theme,
     )
     .lead("search");
+    let tree = div()
+        .id("pages-tree")
+        .flex_1()
+        .min_h_0()
+        .overflow_y_scroll()
+        .child(place(
+            "pages-shared",
+            words::SHARED,
+            Some(pages_contract::Place::Shared),
+            &view.shared,
+            cx,
+        ))
+        .child(place(
+            "pages-mine",
+            words::MINE,
+            view.home(),
+            &view.mine,
+            cx,
+        ));
     div()
         .id("pages-nav")
         .flex_1()
@@ -185,27 +204,7 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         .flex()
         .flex_col()
         .child(div().p(space::MD).child(search))
-        .child(
-            div()
-                .id("pages-tree")
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
-                .child(place(
-                    "pages-shared",
-                    words::SHARED,
-                    Some(pages_contract::Place::Shared),
-                    &view.shared,
-                    cx,
-                ))
-                .child(place(
-                    "pages-mine",
-                    words::MINE,
-                    view.home(),
-                    &view.mine,
-                    cx,
-                )),
-        )
+        .child(design::carried_within(view, tree, cx).flex_1())
         .child(
             div()
                 .p(space::MD)

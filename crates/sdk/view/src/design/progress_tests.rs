@@ -120,11 +120,21 @@ fn toned_dots_light_in_the_tone_they_are_given() {
 }
 
 #[test]
-fn breathing_words_move_between_their_ink_and_muted_and_never_fade() {
+fn a_light_goes_over_words_under_way_and_an_older_host_has_them_breathe() {
     let theme = Theme::light();
     let (node, styles, _) = crate::testing::lower(|_: &mut Context<()>| {
-        breathing(div().id("thinking").child("thinking"), theme.agent, &theme)
+        gleams(div().id("thinking").child("thinking"), theme.agent, &theme)
     });
+    let motion = node.interactivity().and_then(|said| said.motion.as_ref());
+    let light = motion.and_then(|motion| motion.light.as_ref());
+    let light = light.expect("a light over the words");
+    assert!(
+        light.rest > 0. && light.rest < 1.,
+        "read between two lights"
+    );
+    let steps = light.timing.curve.steps.expect("a round in steps");
+    let a_second = steps * 1000 / light.timing.duration_ms;
+    assert_eq!(a_second, 30, "the window sleeps every other frame");
     let look = |id: wire::StyleId| &styles[id];
     assert_eq!(
         look(node.style().expect("styled words")).text.color,

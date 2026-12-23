@@ -225,6 +225,13 @@ field that holds the keyboard over what its tree draws in place (app
 under that field. A `deferred`, an `anchored`, a `modal_overlay`'s modal or a
 sheet anywhere in the tree keeps that field in its place, under them.
 
+A `modal_overlay`'s modal that fills it, such as a photo seen whole, says `.full_bleed(FullBleed {
+dark })` when its ground should be the whole of a phone's screen: the phone takes it on under the
+clock and the home bar and pads it by what it went over, so what it lays out stands where it did.
+`dark` says the clock is to be white over it. The phone's own controls are under it with the rest of
+the view, so it draws a Close of its own and the view's root hears `on_back`. In a pane, on the web
+and in an app before wire level 97 it fills the view as any modal does, so nothing else depends on it.
+
 `artifact(id, link)` delegates presentation and activation to the host. The
 host shows a document card with the filename and actual source program;
 pressing it opens the page in the fenced artifact viewer, a window of its
@@ -939,7 +946,9 @@ bytes differ. A program declares nothing for this, and moving a table changes no
   The slot is `#[serde(skip)]`: the test host fails a saved field that moves with no `cx.notify()`.
 - `cx.stand(self, |view| &mut view.slot, ask, |reply| shown, then)` is the slot of one question. It
   may be called from a render or from its own `then`: the question the slot holds is not asked again,
-  another one takes its place, and what is shown stays until the new answer lands. A question the
+  another one takes its place, and what is shown stays until the new answer lands. After
+  `slot.ask_anew()` it asks the same question again, and `then` runs though the answer did not move:
+  so a view knows it has read what an op of its own wrote. A question the
   program refused is asked again by itself, as below; a person's Retry asks at once, and blanks the
   slot first (`self.slot = Reread::default()`).
 - `cx.keep(|view, reading| work, |view, read, cx| ..)` runs `work` the same way and hands each
@@ -1164,7 +1173,7 @@ The host plays every motion with its toolkit's own animation (`view-wire`'s READ
 the view hands it over with the frame and waits on nothing. `design` holds the house motions, so a
 view names what happened and no duration of its own. Only a box moves, so `motion` is a `div`'s
 (`Movable`): a picture, a drawing or a list moves in one around it. What answers a person plays once and rests; the
-only motions that repeat are the marks of work under way (`pulses`, `turns`, `breathing`, `dots`,
+only motions that repeat are the marks of work under way (`pulses`, `turns`, `gleams`, `dots`,
 `rimmed` and the blink of `stirring` while an agent is at it, `goes_round`, `reads_over`, and the
 band over a check that goes on in forge-view's bar).
 
@@ -1172,8 +1181,10 @@ band over a check that goes on in forge-view's bar).
 |---|---|
 | A press | `design::button`: the plate its words stand on gives, and the button's own bounds and words stay, so a finger at the edge still presses it. |
 | A mark changes to another | `design::swapped_icon(resting, swapped, is_swapped, side)` crosses them; `design::struck_icon(glyph, struck, side)` draws the stroke of `<glyph>-off` over `<glyph>`; `design::tick(on, side, mark, &theme)` fills a box and draws its check. Both marks stay in the tree, so none plays when a screen first shows one. |
+| Words say that work goes on | `design::gleams(words, tone, &theme)`, over a node that holds the words itself: they rest at half their tone while a light crosses them. The light stands still thirty times a second rather than moving with the display, and the window sleeps in between, because an agent may work for an hour: a mark that moves on every frame keeps a computer from ever resting. A host before level 97 fades the words to muted and back instead. |
 | A row changes its place | `.motion(design::reorders())`, or `design::slides()` for a row whose ground follows the pointer and must not lag it. Everything the rows push down slides too: the heads, the lines and the rows, and never a box as well as the rows in it, which would move them twice. |
 | A row comes in | `design::appears_in_turn(turn, rests)`, with `turn` from the list's `design::Arrivals`: `self.arrivals.turns(ids, cx)`, asked in every render that draws the list. A list first shown or shown again stands still, and later rows come one after another. A list that draws only its first rows asks `turns_of_first(drawn, ids, cx)` with every row it knows, so a row reached by scrolling stands still. |
+| A person carries a row to another place | `design::CarriedRows`, over a view that implements `design::Carries`: which rows are carried, where one lands on the row it is over, which landings are a new place for it (`is_a_new_place`) and what a landing does. The view hears no pointer, draws no line of its own and says no haptic: `CarriedRows` ticks at each new place. The row follows the pointer on a ground of its own, its place stays faint, a line (an edge round a row it would go inside) shows where it lands, and no other row moves until it is let go; then it settles and the rest slide. `design::carried_within(view, scroller, cx)` wraps what scrolls the list. With the pointer off the list, or over a part of it scrolled out of sight, the row lands nowhere: no line shows, the row waits at the nearest edge that is seen, and let go there it goes back, which is how a person calls it off. A press lifts a row once the pointer has moved, and a finger by a long press. A view that folds rows or swaps the list calls `carrying.rest()`, so those change at once. Where the chain decides the place, the view keeps the row where it was let go until its op is answered and the places it left and went into are read again (`slot.ask_anew()`); from then on the chain alone says where it is. |
 | A link's card comes in with its message | `design::link_card` of a `LinkCard` whose `arriving` is true: a line draws along its top, the folded card opens under it and its words follow in turn. It waits for the row's own entrance (`ARRIVE`) and opens to a height in pixels, because a size with no bound has no in-between. |
 | A list draws itself as it opens | `design::Opening`: `self.opening.turn(&list, row, cx)`, asked for each row in every render that draws it, answers the row's turn while it has been on screen since the list opened, and none for a row scrolled to. The view times the turns. |
 | A number changes while it is watched | `design::rolling(id, value, ladder.title)`, or `.rolls()` on a `design::figure`: each digit turns to the next, the last place first. The view keeps nothing; a figure it reads again is drawn again. |
@@ -1207,7 +1218,8 @@ short. A row that keeps itself with `cx.memo` holds its turn in its `deps`. Only
 is followed from frame to frame, and it is followed within its row of a `list`: the rows themselves
 do not slide. A page's to-dos do by being set back within their rows first (`crates/app/pages/README.md`,
 "What a tick does"). A sensor stands around a sliding row and not in it: it is told the row's new
-place once instead of every frame on the way.
+place once instead of every frame on the way. A row scrolled out of view is told nothing more, so of
+two rows last told one place, `CarriedRows` takes the one told later to be there.
 
 ## What is felt
 

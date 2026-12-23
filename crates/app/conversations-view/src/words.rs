@@ -468,6 +468,9 @@ pub(crate) const ZOOM_IN: &str = "Zoom in (+)";
 pub(crate) const ZOOM_OUT: &str = "Zoom out (-)";
 pub(crate) const FIT: &str = "Fit";
 pub(crate) const CLOSE_GALLERY: &str = "Close gallery";
+pub(crate) fn of_files(at: usize, files: usize) -> String {
+    format!("{at} of {files}")
+}
 
 pub(crate) const SEALED_NO_FILES: &str = "Files can't be sent in a sealed conversation yet";
 

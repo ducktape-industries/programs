@@ -7,6 +7,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use notifications_contract::{Kind, Notice, Strength};
 use serde::{Deserialize, Serialize};
 
+use view::design::Lands;
 use view::methods::{
     ItemOf, ListRow, SlotItem, SlotShowing, SlotUnread, SlotUnreadItem, SlotWindows,
 };
@@ -556,6 +557,18 @@ impl Rows {
             return false;
         };
         (key != other) & (held.favourite == under.favourite)
+    }
+
+    pub(crate) fn lands(&self, key: &str, over: &str) -> Option<Lands> {
+        if !self.shares_a_section(key, over) {
+            return None;
+        }
+        let order: Vec<&String> = self.shown().into_iter().map(|(key, _)| key).collect();
+        let at = |wanted: &str| order.iter().position(|key| key.as_str() == wanted);
+        Some(match at(key)? < at(over)? {
+            true => Lands::Below,
+            false => Lands::Above,
+        })
     }
 
     pub(crate) fn placed(&self, key: &str, onto: &str) -> Writes {

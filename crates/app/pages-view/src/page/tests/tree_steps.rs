@@ -68,7 +68,7 @@ fn a_held_page_clicks_once_for_each_place_it_would_land_and_not_where_it_stands(
     cx.simulate_click("pages-tree-fold-1");
     cx.run_until_parked();
     for (row, (page, _)) in NAMES.iter().enumerate() {
-        let sensor = format!("pages-tree-bounds-{page}");
+        let sensor = format!("bounds-pages-tree-{page}");
         cx.simulate_bounds(&sensor, (0., 40. * row as f32), (200., 40.));
     }
     let at = |y: f32| view::Point {
@@ -82,14 +82,20 @@ fn a_held_page_clicks_once_for_each_place_it_would_land_and_not_where_it_stands(
         click_count: 1,
         first_mouse: false,
     };
+    let moved = |y: f32| MouseMoveEvent {
+        position: at(y),
+        pressed_button: Some(MouseButton::Left),
+        modifiers: Default::default(),
+    };
     cx.simulate_mouse_down("pages-tree-2", press);
+    cx.simulate_mouse_move("pages-tree-2", moved(65.));
+    cx.run_until_parked();
+    for sensor in ["carried-over", "pages-tree-seen"] {
+        cx.simulate_bounds(sensor, (0., 0.), (200., 160.));
+    }
+    cx.run_until_parked();
     let mut felt_at = |y: f32| {
-        let moved = MouseMoveEvent {
-            position: at(y),
-            pressed_button: Some(MouseButton::Left),
-            modifiers: Default::default(),
-        };
-        cx.simulate_mouse_move("pages-tree-2", moved);
+        cx.simulate_mouse_move("pages-tree-2", moved(y));
         cx.run_until_parked();
         cx.host().requests::<HostHaptic>().len()
     };

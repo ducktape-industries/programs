@@ -1,14 +1,32 @@
-//! Shared message thumbnails and the gallery overlay: pictures fitted and zoomed, videos played.
+//! Shared message thumbnails and the gallery overlay: pictures fitted and zoomed on a ground of
+//! their own colours, following a finger from one to the next, and videos played.
+use super::ground;
 use crate::attach::gallery::{Action, Direction, Draw, Gallery, Step};
 use crate::attach::{Place, Tile};
 use crate::copy_picture::Holder;
 use crate::{Conversation, words};
 use conversations_contract::message::Attachment;
 use view::design::Ladder;
+use view::motion::{Curve, Leg, Motion, Pose, Timing};
 use view::prelude::*;
+use view::wire::FullBleed;
+use view::wire::gpui::StyleRefinement;
 use view::wire::interactivity::TouchPhase;
+use view::{Div, FontWeight};
 
 const THUMBNAIL_HEIGHT: Pixels = px(180.);
+const TURNS: Timing = Timing {
+    duration_ms: 460,
+    delay_ms: 0,
+    curve: Curve {
+        bezier: Some([0.35, 0., 0.2, 1.]),
+        spring_damping: None,
+        steps: None,
+    },
+};
+const DOT: f32 = 6.;
+const DOTS_APART: f32 = 14.;
+const DOTS_BELOW: f32 = 22.;
 
 pub(crate) fn thumbnail() -> (f32, f32) {
     (f32::from(super::FILE_W) / 2., f32::from(THUMBNAIL_HEIGHT))
@@ -26,7 +44,6 @@ pub(crate) fn view(
     let theme = *theme;
     let all: Vec<_> = files.iter().map(|file| (*file).clone()).collect();
     let touch = ladder.touch;
-    let ready = chat.gallery_ready(&all);
     let rows = files
         .chunks(2)
         .enumerate()
@@ -36,6 +53,7 @@ pub(crate) fn view(
                 .enumerate()
                 .map(|(column, file)| {
                     let selected = row * 2 + column;
+                    let opens = chat.opens(&all, selected, touch);
                     let key = format!("{id}/{selected}");
                     let named = |status: String| {
                         div()
@@ -88,9 +106,8 @@ pub(crate) fn view(
                         Tile::NoPicture => named(words::size(file.size)),
                     };
                     let files = all.clone();
-                    let open = cx.listener(move |chat, _: &ClickEvent, _, cx| match touch {
-                        true => chat.preview_gallery(files.clone(), selected, cx),
-                        false => chat.open_gallery(files.clone(), selected, cx),
+                    let open = cx.listener(move |chat, _: &ClickEvent, _, cx| {
+                        chat.see(files.clone(), selected, touch, cx)
                     });
                     let picture_key = (file.path.clone(), file.snapshot);
                     let tile = div()
@@ -107,8 +124,8 @@ pub(crate) fn view(
                         .aria_label(words::open(&file.name))
                         .focusable()
                         .focus_visible(|style| style.border_2().border_color(theme.accent))
-                        .when(touch && !ready, |tile| tile.aria_busy(true))
-                        .when(!touch || ready, |tile| tile.consumes_click().on_click(open))
+                        .when(!opens, |tile| tile.aria_busy(true))
+                        .when(opens, |tile| tile.consumes_click().on_click(open))
                         .child(content);
                     match holder {
                         Some(holder) => crate::copy_picture::opens_its_menu(
@@ -175,10 +192,12 @@ fn video(
     };
     let press = {
         let file = file.clone();
+        let touch = ladder.touch;
         cx.listener(move |chat, _: &ClickEvent, _, cx| {
-            match chat.watching_at(&key, Place::Gallery).is_some() {
-                true => chat.pause_or_resume_video(cx),
-                false => chat.watch_video(&file, Place::Gallery, cx),
+            match (touch, chat.watching_at(&key, Place::Gallery).is_some()) {
+                (true, _) => chat.preview_gallery(vec![file.clone()], 0, cx),
+                (false, true) => chat.pause_or_resume_video(cx),
+                (false, false) => chat.watch_video(&file, Place::Gallery, cx),
             }
         })
     };
@@ -252,6 +271,7 @@ fn image(
     draw: &Draw,
     picture: &crate::attach::Picture,
     name: String,
+    front: bool,
     theme: Theme,
 ) -> impl IntoElement + use<> {
     let dx = draw.left;
@@ -274,14 +294,141 @@ fn image(
                 .into_any_element()
         })
         .id("chat-gallery/image")
-        .role(Role::Image)
-        .aria_label(name)
+        .when(front, |image| image.role(Role::Image).aria_label(name))
+}
+
+fn grounds(gallery: &Gallery) -> impl Iterator<Item = AnyElement> + use<> {
+    let mut near: Vec<_> = gallery
+        .near()
+        .map(|at| (at, gallery.ground(at), gallery.covers(at)))
+        .collect();
+    near.sort_unstable_by_key(|(at, ..)| *at);
+    let change = gallery.held().is_none().then_some(TURNS);
+    near.into_iter().filter_map(move |(at, ground, covers)| {
+        let soaks = Motion {
+            enter: Some(Leg {
+                pose: Pose {
+                    style: Some(StyleRefinement::default().opacity(0.)),
+                    ..Default::default()
+                },
+                timing: TURNS,
+                alternate: false,
+            }),
+            change: change.clone(),
+            ..Default::default()
+        };
+        let drawn = div()
+            .id(format!("chat-gallery/ground/{at}"))
+            .absolute()
+            .inset_0()
+            .bg(ground::soaked(ground)?)
+            .opacity(covers)
+            .motion(soaks);
+        Some(drawn.into_any_element())
+    })
+}
+
+fn dots(gallery: &Gallery, size: Option<(u32, u32)>, theme: &Theme) -> Option<AnyElement> {
+    let files = gallery.files.len();
+    let fits = files as f32 * DOTS_APART <= gallery.wide();
+    let told = files > 1 && fits;
+    if !told {
+        return None;
+    }
+    let top = gallery.below(size)? + DOTS_BELOW - DOT / 2.;
+    let dot = |at: usize| {
+        let colour = match at == gallery.selected {
+            true => theme.foreground,
+            false => theme.faint,
+        };
+        div().size(px(DOT)).rounded_full().bg(colour)
+    };
+    let row = div()
+        .id("chat-gallery/dots")
+        .absolute()
+        .left_0()
+        .top(px(top))
+        .w_full()
+        .flex()
+        .justify_center()
+        .gap(px(DOTS_APART - DOT))
+        .motion(design::eases(TURNS))
+        .children((0..files).map(dot));
+    Some(row.into_any_element())
+}
+
+fn pages(
+    chat: &Conversation,
+    gallery: &Gallery,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Vec<AnyElement> {
+    let settles = gallery.held().is_none();
+    let mut drawn = Vec::new();
+    for at in gallery.near() {
+        let front = at == gallery.selected;
+        let left = match (gallery.left(at), front) {
+            (Some(left), _) => left,
+            (None, true) => 0.,
+            (None, false) => continue,
+        };
+        let page = div()
+            .id(format!("chat-gallery/page/{at}"))
+            .absolute()
+            .top_0()
+            .left(px(left))
+            .size_full()
+            .when(settles, |page| page.motion(design::eases(TURNS)))
+            .children(shown(chat, gallery, at, cx, theme, ladder));
+        drawn.push(page.into_any_element());
+    }
+    drawn
+}
+
+fn shown(
+    chat: &Conversation,
+    gallery: &Gallery,
+    at: usize,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let file = &gallery.files[at];
+    let front = at == gallery.selected;
+    let picture = chat
+        .shown_files
+        .get(&(file.path.clone(), file.snapshot))
+        .and_then(|shown| shown.picture.as_ref());
+    if let Some(picture) = picture {
+        let draw = match front {
+            true => gallery.draw(picture.size),
+            false => gallery.draw_beside(picture.size),
+        };
+        let image = image(&draw?, picture, file.name.clone(), front, *theme);
+        return Some(image.into_any_element());
+    }
+    if chat.plays_video(file) {
+        return Some(video(chat, file, cx, theme, ladder));
+    }
+    let id = "chat-gallery/file".into();
+    Some(super::view(
+        chat,
+        id,
+        file,
+        None,
+        Place::Gallery,
+        cx,
+        theme,
+        ladder,
+    ))
 }
 
 fn stage(
     chat: &Conversation,
     gallery: &Gallery,
-    content: Option<AnyElement>,
+    pages: Vec<AnyElement>,
+    touch: bool,
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> impl IntoElement + use<> {
@@ -335,10 +482,12 @@ fn stage(
         .relative()
         .size_full()
         .overflow_hidden()
-        .bg(theme.surface_raised)
+        .when(!chat.host_shrinks_pictures, |stage| {
+            stage.bg(theme.surface_raised)
+        })
         .on_scroll_wheel(wheel)
         .on_pinch(pinch)
-        .on_hover(hover)
+        .when(!touch, |stage| stage.on_hover(hover))
         .when(gallery.zoomed(), |stage| {
             let cursor = if gallery.dragging() {
                 view::CursorStyle::ClosedHand
@@ -352,7 +501,7 @@ fn stage(
                 .on_mouse_up(MouseButton::Left, cx.listener(release))
                 .on_mouse_up_out(MouseButton::Left, cx.listener(release))
         })
-        .children(content);
+        .children(pages);
     sensor("chat-gallery/room", stage)
         .flex_1()
         .min_h_0()
@@ -382,6 +531,82 @@ fn keys(event: &KeyDownEvent) -> Option<Action> {
     }
 }
 
+fn touch_head(
+    chat: &Conversation,
+    gallery: &Gallery,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Div {
+    let file = gallery.file();
+    let files = gallery.files.len();
+    let held = chat
+        .shown_files
+        .get(&(file.path.clone(), file.snapshot))
+        .is_some_and(|shown| shown.chunks.is_some());
+    let name = div()
+        .truncate()
+        .text_type(ladder.body)
+        .font_weight(FontWeight::MEDIUM)
+        .child(file.name.clone());
+    let place = (files > 1).then(|| {
+        div()
+            .text_type(ladder.caption)
+            .text_color(theme.muted)
+            .child(words::of_files(gallery.selected + 1, files))
+    });
+    let button = |id, glyph, name, press| {
+        design::icon_button(
+            id,
+            design::icon(glyph, ladder.icon),
+            name,
+            ladder,
+            theme,
+            press,
+        )
+    };
+    let save = saves(file, cx);
+    let close = closes(cx);
+    div()
+        .w_full()
+        .h(ladder.header)
+        .flex_none()
+        .flex()
+        .items_center()
+        .pl(design::space::BLOCK)
+        .pr(design::space::XS)
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .child(name)
+                .children(place),
+        )
+        .child(button("chat-gallery/save", "download", words::SAVE, save).enabled(held))
+        .child(button(
+            "chat-gallery/close",
+            "x",
+            words::CLOSE_GALLERY,
+            close,
+        ))
+}
+
+type Press = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+fn saves(file: &Attachment, cx: &mut Context<Conversation>) -> Press {
+    let file = file.clone();
+    Box::new(cx.listener(move |chat, _: &ClickEvent, _, cx| chat.save_file(&file, cx)))
+}
+
+fn closes(cx: &mut Context<Conversation>) -> Press {
+    Box::new(cx.listener(|chat, _: &ClickEvent, _, cx| {
+        chat.enlarge(None);
+        cx.notify();
+    }))
+}
+
 pub(crate) fn whole(
     chat: &Conversation,
     gallery: &Gallery,
@@ -389,145 +614,30 @@ pub(crate) fn whole(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    let soaks = chat.host_shrinks_pictures;
+    let theme = &match soaks {
+        true => ground::over_it(),
+        false => *theme,
+    };
     let file = gallery.file();
-    let shown = chat.shown_files.get(&(file.path.clone(), file.snapshot));
-    let picture = shown.and_then(|s| s.picture.as_ref());
-    let draw = picture.and_then(|p| gallery.draw(p.size));
-    let content = match (picture, chat.plays_video(file)) {
-        (Some(picture), _) => draw
-            .as_ref()
-            .map(|d| image(d, picture, file.name.clone(), *theme).into_any_element()),
-        (None, true) => Some(video(chat, file, cx, theme, ladder)),
-        (None, false) => Some(super::view(
-            chat,
-            "chat-gallery/file".into(),
-            file,
-            None,
-            Place::Gallery,
-            cx,
-            theme,
-            ladder,
-        )),
-    };
-    let single = gallery.files.len() == 1;
-    let press =
-        |action| cx.listener(move |chat, _: &ClickEvent, _, cx| chat.picture_action(action, cx));
-    let close = cx.listener(|chat, _: &ClickEvent, _, cx| {
-        chat.enlarge(None);
-        cx.notify();
-    });
-    let bar = || {
-        div()
-            .w_full()
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(design::space::SM)
-            .px(design::space::LG)
-            .py(design::space::SM)
-    };
-    let header = bar()
-        .child(div().flex_1().min_w_0().truncate().child(file.name.clone()))
-        .when(!single, |head| {
-            head.child(tool(
-                "chat-gallery/previous",
-                "chevron-left",
-                words::PREVIOUS_FILE,
-                gallery.can_step(Step::Previous),
-                theme,
-                press(Action::Select(Step::Previous)),
-            ))
-            .child(div().child(format!(
-                "{} / {}",
-                gallery.selected + 1,
-                gallery.files.len()
-            )))
-            .child(tool(
-                "chat-gallery/next",
-                "chevron-right",
-                words::NEXT_FILE,
-                gallery.can_step(Step::Next),
-                theme,
-                press(Action::Select(Step::Next)),
-            ))
-            .child(div().flex_1())
-        })
-        .child(tool(
-            "chat-gallery/close",
-            "x",
-            words::CLOSE_GALLERY,
-            true,
-            theme,
-            close,
-        ));
-    let scale = draw.as_ref().map(|draw| {
-        let factor = format!("{:.2}", draw.factor);
-        format!("{}×", factor.trim_end_matches('0').trim_end_matches('.'))
-    });
-    let zoom = div()
-        .flex()
-        .items_center()
-        .gap(design::space::SM)
-        .child(tool(
-            "chat-gallery/shrink",
-            "minus",
-            words::ZOOM_OUT,
-            gallery.zoomed(),
-            theme,
-            press(Action::Shrink),
-        ))
-        .child(div().children(scale))
-        .child(tool(
-            "chat-gallery/grow",
-            "plus",
-            words::ZOOM_IN,
-            draw.is_some(),
-            theme,
-            press(Action::Grow),
-        ))
-        .child(
-            super::button(
-                "chat-gallery/fit",
-                words::FIT,
-                ladder,
-                theme,
-                press(Action::Fit),
-            )
-            .enabled(gallery.zoomed()),
-        );
-    let save = {
-        let file = file.clone();
-        cx.listener(move |chat, _: &ClickEvent, _, cx| chat.save_file(&file, cx))
-    };
-    let footer = bar()
-        .flex_wrap()
-        .when(picture.is_some(), |footer| footer.child(zoom))
-        .child(div().flex_1())
-        .child(
-            super::button("chat-gallery/save", words::SAVE, ladder, theme, save)
-                .enabled(shown.is_some_and(|s| s.chunks.is_some())),
-        )
-        .when(single, |footer| {
-            let path = file.path.clone();
-            let open =
-                cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_in_files(&path, cx));
-            footer.child(super::button(
-                "chat-picture/open",
-                words::OPEN_IN_FILES,
-                ladder,
-                theme,
-                open,
-            ))
-        });
+    let touch = ladder.touch;
+    let size = chat
+        .shown_files
+        .get(&(file.path.clone(), file.snapshot))
+        .and_then(|shown| shown.picture.as_ref())
+        .map(|picture| picture.size);
+    let pages = pages(chat, gallery, cx, theme, ladder);
+    let stage = stage(chat, gallery, pages, touch, cx, theme);
     let key = cx.listener(|chat, event: &KeyDownEvent, _, cx| {
         if let Some(action) = keys(event) {
             chat.picture_action(action, cx);
         }
     });
-    div()
+    let whole = div()
         .id("chat-gallery")
         .role(Role::Group)
         .aria_label(file.name.clone())
+        .relative()
         .size_full()
         .flex()
         .flex_col()
@@ -536,8 +646,168 @@ pub(crate) fn whole(
         .consumes_keys([
             "left", "right", "up", "down", "+", "shift-+", "shift-=", "-", "0",
         ])
-        .child(header)
-        .child(stage(chat, gallery, content, cx, theme))
-        .child(footer)
-        .into_any_element()
+        .when(soaks, |whole| {
+            whole
+                .full_bleed(FullBleed { dark: true })
+                .bg(ground::plain())
+                .text_color(theme.foreground)
+                .children(grounds(gallery))
+        });
+    let whole = match touch {
+        true => whole
+            .child(touch_head(chat, gallery, cx, theme, ladder))
+            .child(
+                div()
+                    .relative()
+                    .w_full()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(stage)
+                    .child(div().flex_none().h(ladder.header))
+                    .children(dots(gallery, size, theme)),
+            ),
+        false => whole
+            .child(head(gallery, cx, theme))
+            .child(stage)
+            .child(foot(chat, gallery, size, cx, theme, ladder)),
+    };
+    whole.into_any_element()
+}
+
+fn bar() -> Div {
+    div()
+        .w_full()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .px(design::space::LG)
+        .py(design::space::SM)
+}
+
+fn acts(action: Action, cx: &mut Context<Conversation>) -> Press {
+    Box::new(cx.listener(move |chat, _: &ClickEvent, _, cx| chat.picture_action(action, cx)))
+}
+
+fn head(gallery: &Gallery, cx: &mut Context<Conversation>, theme: &Theme) -> Div {
+    let files = gallery.files.len();
+    let steps = (files > 1).then(|| {
+        [
+            tool(
+                "chat-gallery/previous",
+                "chevron-left",
+                words::PREVIOUS_FILE,
+                gallery.can_step(Step::Previous),
+                theme,
+                acts(Action::Select(Step::Previous), cx),
+            )
+            .into_any_element(),
+            div()
+                .child(format!("{} / {}", gallery.selected + 1, files))
+                .into_any_element(),
+            tool(
+                "chat-gallery/next",
+                "chevron-right",
+                words::NEXT_FILE,
+                gallery.can_step(Step::Next),
+                theme,
+                acts(Action::Select(Step::Next), cx),
+            )
+            .into_any_element(),
+            div().flex_1().into_any_element(),
+        ]
+    });
+    let name = gallery.file().name.clone();
+    bar()
+        .child(div().flex_1().min_w_0().truncate().child(name))
+        .children(steps.into_iter().flatten())
+        .child(tool(
+            "chat-gallery/close",
+            "x",
+            words::CLOSE_GALLERY,
+            true,
+            theme,
+            closes(cx),
+        ))
+}
+
+fn foot(
+    chat: &Conversation,
+    gallery: &Gallery,
+    size: Option<(u32, u32)>,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Div {
+    let file = gallery.file();
+    let draw = size.and_then(|size| gallery.draw(size));
+    let held = chat
+        .shown_files
+        .get(&(file.path.clone(), file.snapshot))
+        .is_some_and(|shown| shown.chunks.is_some());
+    let scale = draw.as_ref().map(|draw| {
+        let factor = format!("{:.2}", draw.factor);
+        format!("{}×", factor.trim_end_matches('0').trim_end_matches('.'))
+    });
+    let zoom = size.is_some().then(|| {
+        div()
+            .flex()
+            .items_center()
+            .gap(design::space::SM)
+            .child(tool(
+                "chat-gallery/shrink",
+                "minus",
+                words::ZOOM_OUT,
+                gallery.zoomed(),
+                theme,
+                acts(Action::Shrink, cx),
+            ))
+            .child(div().children(scale))
+            .child(tool(
+                "chat-gallery/grow",
+                "plus",
+                words::ZOOM_IN,
+                draw.is_some(),
+                theme,
+                acts(Action::Grow, cx),
+            ))
+            .child(
+                super::button(
+                    "chat-gallery/fit",
+                    words::FIT,
+                    ladder,
+                    theme,
+                    acts(Action::Fit, cx),
+                )
+                .enabled(gallery.zoomed()),
+            )
+    });
+    let open = (gallery.files.len() == 1).then(|| {
+        let path = file.path.clone();
+        let open = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_in_files(&path, cx));
+        super::button(
+            "chat-picture/open",
+            words::OPEN_IN_FILES,
+            ladder,
+            theme,
+            open,
+        )
+    });
+    bar()
+        .flex_wrap()
+        .children(zoom)
+        .child(div().flex_1())
+        .child(
+            super::button(
+                "chat-gallery/save",
+                words::SAVE,
+                ladder,
+                theme,
+                saves(file, cx),
+            )
+            .enabled(held),
+        )
+        .children(open)
 }

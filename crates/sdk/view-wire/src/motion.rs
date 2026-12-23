@@ -21,6 +21,19 @@ pub struct Motion {
     pub layout: Option<Timing>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shared: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub light: Option<Light>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, remote = "Self")]
+pub struct Light {
+    #[serde(skip_serializing_if = "crate::is_default")]
+    pub rest: f32,
+    #[serde(skip_serializing_if = "crate::is_default")]
+    pub reach: f32,
+    #[serde(skip_serializing_if = "crate::is_default")]
+    pub timing: Timing,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -70,6 +83,7 @@ pub struct Curve {
 }
 
 crate::codec::sparse!(Motion);
+crate::codec::sparse!(Light);
 crate::codec::sparse!(Leg);
 crate::codec::sparse!(Pose);
 crate::codec::sparse!(Timing);
@@ -96,6 +110,11 @@ impl Motion {
             .flatten()
         {
             timing.curve.sanitize();
+        }
+        if let Some(light) = &mut self.light {
+            light.rest = crate::finite(light.rest).clamp(0., 1.);
+            light.reach = crate::finite(light.reach).max(0.);
+            light.timing.curve.sanitize();
         }
     }
 }
@@ -152,9 +171,15 @@ mod tests {
         };
         let mut motion = Motion {
             enter: Some(leg),
+            light: Some(Light {
+                rest: f32::NAN,
+                reach: f32::INFINITY,
+                ..Default::default()
+            }),
             ..Default::default()
         };
         motion.sanitize();
+        let light = motion.light.unwrap();
         let leg = motion.enter.unwrap();
         let floats = [
             leg.pose.scale.unwrap(),
@@ -162,6 +187,8 @@ mod tests {
             leg.pose.translate.unwrap()[0],
             leg.timing.curve.bezier.unwrap()[0],
             leg.timing.curve.spring_damping.unwrap(),
+            light.rest,
+            light.reach,
         ];
         assert!(floats.iter().all(|value| value.is_finite()), "{floats:?}");
     }

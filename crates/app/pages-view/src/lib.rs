@@ -161,11 +161,11 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) unfolding: Option<pages_contract::PageId>,
     #[serde(skip)]
-    pub(crate) drag: Option<tree::Drag>,
+    pub(crate) carrying: view::design::Carrying<pages_contract::PageId>,
+    #[serde(skip)]
+    pub(crate) moved: Vec<filed::Moved>,
     #[serde(skip)]
     pub(crate) sizing: Option<columns::Sizing>,
-    #[serde(skip)]
-    pub(crate) drawn_rows: BTreeMap<pages_contract::PageId, Bounds<Pixels>>,
     #[serde(skip)]
     pub(crate) menu: Option<Menu>,
     #[serde(skip)]
@@ -270,9 +270,9 @@ impl Default for Pages {
             removing: false,
             unfolded: BTreeSet::new(),
             unfolding: None,
-            drag: None,
+            carrying: view::design::Carrying::default(),
+            moved: Vec::new(),
             sizing: None,
-            drawn_rows: BTreeMap::new(),
             menu: None,
             page_menu: None,
             copied: false,

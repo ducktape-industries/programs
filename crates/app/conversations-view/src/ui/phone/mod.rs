@@ -30,7 +30,8 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> AnyElement
         .or_else(|| crate::peek::sheet(chat, cx, &theme, ladder))
         .or_else(|| crate::policies::sheet(chat, cx, ladder, &theme));
     let confirm = actions::confirm(chat, cx, &theme, ladder);
-    let open = sheet.is_some() || confirm.is_some() || chat.trust.is_open();
+    let open =
+        sheet.is_some() || confirm.is_some() || chat.trust.is_open() || chat.enlarged.is_some();
     let back = open.then(|| {
         cx.listener(|chat, _: &BackEvent, _window, cx| {
             match chat.trust.is_open() {

@@ -202,6 +202,7 @@ fn full_interactivity() -> Interactivity {
         motion: Some(Box::new(every_motion())),
         title_row: Some(view_wire::TitleRow { back: true }),
         detent: true,
+        full_bleed: Some(view_wire::FullBleed { dark: true }),
     }
 }
 
@@ -251,6 +252,14 @@ fn every_motion() -> view_wire::Motion {
         }),
         layout: Some(timing(Default::default())),
         shared: Some("face-21".into()),
+        light: Some(view_wire::Light {
+            rest: 0.5,
+            reach: 54.0,
+            timing: timing(view_wire::Curve {
+                steps: Some(57),
+                ..Default::default()
+            }),
+        }),
     }
 }
 

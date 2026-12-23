@@ -19,15 +19,24 @@ pub(crate) fn assert_frame_repeats_paint(
 }
 
 pub fn assert_repeats_paint(tree: &Node, styles: &Styles) {
-    let repeat = tree
+    let motion = tree
         .interactivity()
-        .and_then(|interactivity| interactivity.motion.as_ref())
-        .and_then(|motion| motion.repeat.as_ref());
-    if let Some(repeat) = repeat {
-        let key = tree.key().unwrap_or_default();
-        if let Err(why) = paints(tree.style(), repeat, styles) {
-            panic!("the host rests the repeating motion of \"{key}\": {why}");
-        }
+        .and_then(|interactivity| interactivity.motion.as_ref());
+    let key = tree.key().unwrap_or_default();
+    if motion.is_some_and(|motion| motion.light.is_some()) {
+        let words = tree
+            .children()
+            .iter()
+            .any(|child| matches!(child, Node::Text(_)));
+        assert!(
+            words,
+            "the light of \"{key}\" has no words of its own to go over"
+        );
+    }
+    let repeat = motion.and_then(|motion| motion.repeat.as_ref());
+    let plays = repeat.map_or(Ok(()), |repeat| paints(tree.style(), repeat, styles));
+    if let Err(why) = plays {
+        panic!("the host rests the repeating motion of \"{key}\": {why}");
     }
     for child in tree.children() {
         assert_repeats_paint(child, styles);
@@ -146,9 +155,21 @@ mod tests {
         held(|| crate::design::dots_toned("dots", "Loading", theme.foreground).into_any_element());
         held(|| crate::design::top_bar("bar", "Loading", &theme).into_any_element());
         held(|| {
-            crate::design::breathing(div().id("working"), theme.foreground, &theme)
-                .into_any_element()
+            crate::design::gleams(
+                div().id("working").child("At work"),
+                theme.foreground,
+                &theme,
+            )
+            .into_any_element()
         });
+    }
+
+    #[test]
+    #[should_panic(expected = "no words of its own")]
+    fn a_light_with_no_words_to_go_over_is_refused() {
+        let theme = crate::Theme::light();
+        let inside = || div().child(div().child("At work")).id("working");
+        held(|| crate::design::gleams(inside(), theme.foreground, &theme).into_any_element());
     }
 
     #[test]

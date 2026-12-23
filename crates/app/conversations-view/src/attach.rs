@@ -130,7 +130,6 @@ pub(crate) fn plays_video(file: &Attachment, shows: Shows, host_plays_videos: bo
     host_plays_videos && of_type(&file.content_type, &file.name, shows) == Preview::Video
 }
 
-#[derive(Clone)]
 pub(crate) enum Enlarged {
     Gallery(gallery::Gallery),
     Face { account: u64, name: String },
@@ -855,6 +854,7 @@ impl Conversation {
                 Ok(shown) => {
                     chat.unread_files.remove(&at);
                     chat.shown_files.insert(at, shown);
+                    chat.read_grounds(cx);
                 }
                 Err(_) => {
                     if let Some((_, unread)) = chat.unread_files.get_mut(&at) {

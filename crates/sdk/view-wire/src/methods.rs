@@ -1124,6 +1124,14 @@ pub struct Pasted {
     pub files: Vec<Picked>,
     pub text: String,
 }
+/// The request of `file.shrink`: the picture `blobs` hold, in order, made as small as a grid of `columns` by `rows`. Answered with a cell's mean colour for each, row by row from the top: red, green, blue and how much of it shows.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct ShrinkPicture {
+    pub blobs: Vec<[u8; 32]>,
+    pub columns: u32,
+    pub rows: u32,
+}
 // What `file.read` asks: `len` bytes from `offset` of the file the view
 // holds as `file`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
@@ -2624,6 +2632,7 @@ methods! {
     WatchHostCards, "host.cards", (), Vec<Vec<String>>;
     HostHaptic, "host.haptic", Haptic, ();
     HostFelt, "host.felt", Haptic, bool;
+    FileShrink, "file.shrink", ShrinkPicture, Vec<[u8; 4]>;
 }
 
 /// One thing of the asking view's program as `host.card` shows it: its link path, decoded, and how

@@ -142,6 +142,16 @@ pub struct Interactivity {
     pub title_row: Option<TitleRow>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub detent: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub full_bleed: Option<FullBleed>,
+}
+
+/// An [`Overlay`](crate::Node::Overlay)'s modal that is the whole screen; `dark` where its top is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, remote = "Self")]
+pub struct FullBleed {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub dark: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -160,6 +170,7 @@ pub enum ScrollOverlay {
 
 crate::codec::sparse!(Interactivity);
 crate::codec::sparse!(TitleRow);
+crate::codec::sparse!(FullBleed);
 
 pub(crate) mod optional {
     use super::Interactivity;
