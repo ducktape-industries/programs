@@ -64,11 +64,11 @@ fn operating(
             });
             cx.host()
                 .handle::<Submit<Identity>>(|_| Ok(view::testing::applied(Vec::new())));
-            if touch {
-                cx.simulate_touch(true);
-                cx.simulate_resize(390., 844.);
-            }
         });
+    if touch {
+        cx.simulate_touch(true);
+        cx.simulate_resize(390., 844.);
+    }
     cx.host().stream::<HostRoute>().send(route.into());
     cx.run_until_parked();
     (cx, view, talk)

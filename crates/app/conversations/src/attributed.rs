@@ -139,12 +139,17 @@ pub(crate) fn report(
         relations,
         transfers: Vec::new(),
     };
+    let op = worded_here(report)?;
+    crate::refused::ask(ctx, &row.message_id, &seat, Vec::new(), &op)
+}
+
+/// A report whose notices this program words (`worded.rs`).
+pub(crate) fn worded_here(report: Report) -> Result<notifications_contract::Op, Error> {
     let ask = WordsAsk::of(
         |change| crate::Query::Drawn { change },
         &crate::Reply::Drawn(None),
     )?;
-    let op = notifications_contract::Op::ReportDrawn { report, ask };
-    crate::refused::ask(ctx, &row.message_id, &seat, Vec::new(), &op)
+    Ok(notifications_contract::Op::ReportDrawn { report, ask })
 }
 
 fn noted(told: Relation, actor: &Actor) -> Noted {

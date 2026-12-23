@@ -351,8 +351,8 @@ by someone they block lights nothing for them.
 `Report { resource, seq, note }`, any account's, reports a message its reporter can read, or with no
 `seq` the resource itself (an account as `identity`, `account`, its number), to whoever operates the
 network. Each operator is told through the notifications role for the reason `Report`, about the
-object of kind `report` and its number, which `Label` names and links and `Words` tells by who
-reported it. The report keeps the message's
+object of kind `report` and its number, which `Label` names and links for operators alone and the
+notice's words (`Drawn`) tell by who reported it. The report keeps the message's
 text as it stood, through a later edit or delete, so an operator reads what was said in a direct room
 when one of its two reports it; of a sealed conversation it keeps only the note. `Reports { page }`
 answers operators alone, newest first, and `SettleReport { number }`, an operator's, marks one dealt

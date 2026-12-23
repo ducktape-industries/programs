@@ -725,7 +725,7 @@ fn an_agent_is_suspended_resumed_or_revoked_and_its_manager_owns_it() {
     );
 
     let alice = refused(&store, &signed(&store, ALICE), Op::Suspend { account: 1 });
-    assert_eq!(alice.code, code::WRONG_STATE);
+    assert_eq!(alice.code, code::UNAUTHORIZED);
     let bob = refused(&store, &signed(&store, BOB), Op::Suspend { account: 1 });
     assert_eq!(bob.code, code::UNAUTHORIZED);
 }

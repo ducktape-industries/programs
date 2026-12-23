@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use ::program::{Cause, Env, MockHost, Program};
 use huddle::{Huddle as Calls, Op};
+use identity_contract::mock::{HostIdentity as _, Roster};
 use view::methods::{
     HostId, HostRoute, HostSession, HostUnfloat, LiveAnnounce, LiveMode, LiveTrack, LiveTracks,
     LowerHostCard, OpFarewell, Query as Ask, RaiseHostCard, Session, Submit, WatchHostCards,
@@ -161,6 +162,7 @@ fn seated(me: u64, chain: MockHost, now: Rc<Cell<u64>>, touch: bool) -> Line {
     let (mut cx, ticks) = hosted();
     let sent = Rc::new(RefCell::new(Vec::new()));
     chain.sibling::<Rooms>(chat::PROGRAM, &MockHost::default());
+    chain.identity(Roster::default());
     let posted = Rc::new(RefCell::new(Vec::new()));
     let wrote = posted.clone();
     cx.host()

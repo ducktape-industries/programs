@@ -39,6 +39,8 @@ fn someone_elses_message_is_reported_with_a_note_and_its_author_can_then_be_bloc
         .handle::<Submit<Identity>>(|_| Ok(view::testing::applied(Vec::new())));
     cx.simulate_click("trust-sent-block");
     cx.run_until_parked();
+    cx.simulate_click("trust-confirm");
+    cx.run_until_parked();
     let blocked = cx.host().requests::<Submit<Identity>>();
     assert!(
         matches!(
@@ -73,6 +75,10 @@ fn ones_own_message_and_a_deleted_one_offer_neither() {
     talk.rows.borrow_mut().push(MsgRow {
         deleted: true,
         ..row(4, 8, "")
+    });
+    talk.replies.borrow_mut().push(MsgRow {
+        thread: Some(4),
+        ..row(5, 7, "why was it deleted?")
     });
     let (mut cx, _view, _) = open_on(talk, |_| {});
     for message in ["m1", "m4"] {

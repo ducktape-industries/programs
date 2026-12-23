@@ -565,7 +565,8 @@ fn a_post_keeps_the_client_its_frame_names_and_one_naming_none_keeps_none() {
 #[test]
 fn a_message_writes_its_point_keys_and_postings_and_an_edit_only_their_delta() {
     use crate::state::{
-        HEADS, MESSAGE_IDS, MESSAGES, POSTED_IN, ROOM_WORDS, ROOTS, TAKING_PART, WORDS,
+        HEADS, MESSAGE_IDS, MESSAGES, POSTED_IN, ROOM_WORDS, ROOTS, SPOKEN, SPOKEN_BY_TIP,
+        TAKING_PART, WORDS,
     };
     let mut chat = Talk::with_room(Posting::Anyone);
     let body = "one two three #ship #launch";
@@ -592,6 +593,8 @@ fn a_message_writes_its_point_keys_and_postings_and_an_edit_only_their_delta() {
         HEADS.key(&room),
         ROOTS.key(&(room.clone(), u64::MAX - 1)),
         POSTED_IN.key(&(2u64, room.clone())),
+        SPOKEN.key(&(room.clone(), None::<u64>, Some(2u64))),
+        SPOKEN_BY_TIP.key(&(room.clone(), None::<u64>, u64::MAX - 1, Some(2u64))),
         TAKING_PART.key(&(room.clone(), Some(1u64), crate::Principal::Account(2))),
     ]);
     expected.extend(postings(&[

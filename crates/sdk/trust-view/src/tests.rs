@@ -13,7 +13,7 @@ struct Screen {
 
 impl View for Screen {
     const NAME: &'static str = "Screen";
-    const CAPABILITIES: &'static [Capability] = &[Capability::Op];
+    const CAPABILITIES: &'static [Capability] = &[Capability::Op, Capability::Host];
 }
 
 fn trust(screen: &mut Screen) -> &mut Trust {
@@ -74,7 +74,6 @@ impl Render for Screen {
 
 fn opened(touch: bool) -> TestAppContext {
     let mut cx = TestAppContext::new();
-    cx.simulate_touch(touch);
     cx.set_global(Theme::light());
     let applied = || Submitted::Applied {
         frame: [0; 32],
@@ -85,6 +84,7 @@ fn opened(touch: bool) -> TestAppContext {
         .handle::<Submit<Conversations>>(move |_| Ok(applied()));
     cx.host().handle::<Submit<Identity>>(move |_| Ok(applied()));
     cx.open::<Screen>();
+    cx.simulate_touch(touch);
     cx.run_until_parked();
     cx
 }

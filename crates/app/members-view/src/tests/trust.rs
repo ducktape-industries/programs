@@ -59,8 +59,8 @@ fn shown(touch: bool, stands: Stands) -> (TestAppContext, Rc<RefCell<Stands>>) {
     cx.host()
         .runs(&[chat::PROGRAM, conversations_contract::PROGRAM]);
     let stands = answers(&mut cx, stands);
-    cx.simulate_touch(touch);
     cx.open::<Members>();
+    cx.simulate_touch(touch);
     cx.host().stream::<HostSession>().send(Session {
         account: Some(7),
         chain_id: "testnet#0a1b2c3d".into(),

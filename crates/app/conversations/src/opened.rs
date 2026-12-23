@@ -534,6 +534,12 @@ pub(crate) fn shown<T>(
     resource: &Resource,
     told: Option<T>,
 ) -> Result<Option<T>, Error> {
+    if resource.program == ctx.env().program && resource.kind == crate::attributed::REPORT {
+        return Ok(match told {
+            Some(told) if reader.operates(ctx)? => Some(told),
+            _ => None,
+        });
+    }
     let (Some(told), Some(root_key)) = (told, told_of(ctx, resource)?) else {
         return Ok(None);
     };

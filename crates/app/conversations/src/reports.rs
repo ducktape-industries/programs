@@ -103,7 +103,7 @@ fn tell(ctx: &ExecCtx, actor: AccountNumber, row: &ReportRow) -> Result<(), Erro
         relations: relations.collect(),
         transfers: Vec::new(),
     };
-    let op = notifications_contract::Op::Report(report);
+    let op = crate::attributed::worded_here(report)?;
     ctx.emit(&seat, &op, Wanted::Wanted);
     Ok(())
 }

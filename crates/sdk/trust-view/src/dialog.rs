@@ -75,6 +75,7 @@ impl Dialog {
             div()
                 .id(id)
                 .role(Role::Alert)
+                .aria_live(view::accesskit::Live::Assertive)
                 .text_type(ladder.small)
                 .text_color(theme.danger)
                 .child(problem.clone()),

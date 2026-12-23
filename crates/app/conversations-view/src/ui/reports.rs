@@ -171,9 +171,11 @@ fn line(
         .h(tall)
         .role(Role::Button)
         .aria_label(format!("{title}, {word}"))
-        .aria_selected(picked)
         .focusable()
-        .when(picked, |line| line.bg(theme.surface_raised))
+        .when(picked, |line| {
+            line.aria_current(view::accesskit::AriaCurrent::True)
+                .bg(theme.surface_raised)
+        })
         .when(!ladder.touch, |line| {
             line.hover(move |style| style.bg(hover))
         })

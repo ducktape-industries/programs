@@ -23,7 +23,7 @@ fn told(talk: &Talk) -> Vec<Report> {
         .take_emissions()
         .into_iter()
         .filter_map(|message| match abi::decode(&message.payload) {
-            Ok(notifications_contract::Op::Report(report)) => Some(report),
+            Ok(notifications_contract::Op::ReportDrawn { report, .. }) => Some(report),
             _ => None,
         })
         .filter(|report| report.object.kind() == REPORT)
@@ -108,19 +108,21 @@ fn an_account_is_reported_as_itself_and_each_report_is_named_by_its_number() {
     assert_eq!(read, [(2, Some("again")), (1, Some("spam"))]);
     assert_eq!(held[0].resource, ada);
     let named = Resource::new(crate::PROGRAM, REPORT, "2");
-    let label = |resource: &Resource| {
+    let label = |who: &Principal, resource: &Resource| {
         let asked = Query::Label {
             resource: resource.clone(),
         };
-        match talk.ask(asked) {
+        let reads = talk.store.query(talk.env(signer(who), None));
+        match crate::Conversations::query(&reads, asked).unwrap() {
             Reply::Label(label) => label,
             other => panic!("Label answers a label: {other:?}"),
         }
     };
     let path = crate::link::path(&Address::of(named.clone()), None);
-    assert_eq!(label(&named).map(|label| label.path), Some(path));
+    assert_eq!(label(&CY, &named).map(|label| label.path), Some(path));
+    assert_eq!(label(&BO, &named), None, "whoever runs the network alone");
     let absent = Resource::new(crate::PROGRAM, REPORT, "3");
-    assert_eq!(label(&absent), None);
+    assert_eq!(label(&CY, &absent), None);
 }
 
 #[test]
