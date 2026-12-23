@@ -3,7 +3,9 @@ use super::phone_tests::change;
 use super::{answer, change_screen};
 use crate::api::Ask;
 use crate::state::ChangeTab;
-use forge::{ChangeState, CheckState, CommitStatus, MergeWaiting, PageResponse, Query, Reply};
+use forge::{
+    ChangeState, CheckState, CommitStatus, MergeWaiting, PageResponse, Query, Reply, StagedMerge,
+};
 use std::cell::RefCell;
 use std::rc::Rc;
 use view::testing::TestAppContext;
@@ -138,5 +140,54 @@ fn a_changes_checks_fill_one_bar_as_each_ends() {
 
         ends(&mut cx, CheckState::Failed);
         assert!(cx.has_text("0 of 2 passed · 2 failed"), "{:?}", cx.texts());
+    }
+}
+
+fn passes_but_for_one_that_gave_way(cx: &mut TestAppContext, context: &'static str) {
+    cx.host().handle::<Ask>(move |query| {
+        let mut answered = answer(&query, "default");
+        match &mut answered {
+            Reply::Statuses { page, .. } => {
+                let passes = |check: &mut CommitStatus| check.state = CheckState::Passed;
+                page.items.iter_mut().for_each(passes);
+                page.items.push(CommitStatus {
+                    reporter: forge::Principal::Account(9),
+                    context: context.to_owned(),
+                    state: CheckState::Superseded { by: None },
+                    url: None,
+                    height: 1,
+                });
+            }
+            Reply::MergeLine { staged, page, .. } => {
+                page.items = vec![waiting(MINE)];
+                *staged = Some(StagedMerge {
+                    n: MINE,
+                    source: format!("{MINE:040x}"),
+                    base: "b".repeat(40),
+                    commit: "c".repeat(40),
+                });
+            }
+            _ => {}
+        }
+        Ok(answered)
+    });
+    cx.host().stand::<forge::Forge>().moved();
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_check_that_gave_way_counts_only_while_no_other_run_says_its_context() {
+    let desktop = change_screen("default", ChangeTab::Conversation).0;
+    for mut cx in [desktop, change("default")] {
+        let ran_again = ("check.toml#check", "All checks passed", 2, 1.);
+        let ran_nowhere = ("docs.toml#links", "2 of 3 passed", 3, 2. / 3.);
+        for (context, said, segments, share) in [ran_again, ran_nowhere] {
+            passes_but_for_one_that_gave_way(&mut cx, context);
+            assert!(cx.has_text(said), "{context}: {:?}", cx.texts());
+            let is_drawn = |place: &usize| cx.find(&format!("forge-segment-{place}")).is_some();
+            assert_eq!((0..4).filter(is_drawn).count(), segments, "{context}");
+            let front = cx.style("so-far").size.width;
+            assert_eq!(front, Some(view::relative(share).into()), "{context}");
+        }
     }
 }

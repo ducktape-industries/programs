@@ -1,12 +1,13 @@
 //! The merge line the open change waits in, as its page shows it: the changes front first, and the
 //! one that merged last while the page stood open. A change gone from the line is asked for its own
 //! state, and until that answer the line stands as it was: only a merged one goes in.
-use forge_contract::{ChangeState, PageRequest, Query, Reply, StagedMerge};
+use forge_contract::{ChangeState, CheckState, PageRequest, Query, Reply, StagedMerge};
 use view::prelude::*;
 
 use crate::Forge;
 use crate::api::Ask;
 use crate::queries::PAGE;
+use crate::select::standing_checks;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Waiting {
@@ -108,10 +109,11 @@ impl Forge {
         let Some(Reply::Statuses { page, .. }) = checks else {
             return 0.;
         };
-        let passed = |status: &&forge_contract::CommitStatus| {
-            status.state == forge_contract::CheckState::Passed
-        };
-        page.items.iter().filter(passed).count() as f32 / page.items.len().max(1) as f32
+        let checks = standing_checks(&page.items);
+        let passed = checks
+            .iter()
+            .filter(|check| check.state == CheckState::Passed);
+        passed.count() as f32 / checks.len().max(1) as f32
     }
 
     pub(crate) fn settle_line(&mut self) {

@@ -282,14 +282,14 @@ pub(crate) fn turn(turn: Turn, into: &str) -> String {
     }
 }
 
-pub(crate) fn so_far(statuses: &[CommitStatus]) -> (String, design::Tone) {
+pub(crate) fn so_far(checks: &[&CommitStatus]) -> (String, design::Tone) {
     let of = |state: &[CheckState]| {
-        let counted = |status: &&CommitStatus| state.contains(&status.state);
-        statuses.iter().filter(counted).count()
+        let counted = |check: &&&CommitStatus| state.contains(&check.state);
+        checks.iter().filter(counted).count()
     };
     let passed = of(&[CheckState::Passed]);
     let failed = of(&[CheckState::Failed, CheckState::Errored]);
-    let all = statuses.len();
+    let all = checks.len();
     match failed {
         0 if passed == all => ("All checks passed".to_owned(), design::Tone::Good),
         0 => (format!("{passed} of {all} passed"), design::Tone::Quiet),

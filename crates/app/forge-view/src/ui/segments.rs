@@ -6,6 +6,7 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful, StyleRefinement};
 
 use crate::Forge;
+use crate::select::standing_checks;
 use crate::ui::components::{id, step_of};
 use crate::words;
 use view::design::Ladder;
@@ -44,7 +45,7 @@ pub(crate) fn render(
     cx: &App,
 ) -> Stateful<Div> {
     let goes_on = |status: &CommitStatus| status.state == CheckState::Pending;
-    let mut turns: Vec<&CommitStatus> = statuses.iter().collect();
+    let mut turns = standing_checks(statuses);
     turns.sort_by_key(|status| match goes_on(status) {
         true => (true, 0),
         false => (false, status.height),
@@ -72,7 +73,7 @@ pub(crate) fn render(
             .bg(theme.surface_raised)
             .children(within)
     });
-    let (said, tone) = words::so_far(statuses);
+    let (said, tone) = words::so_far(&turns);
     let tone = match tone {
         design::Tone::Good => theme.success,
         design::Tone::Danger => theme.danger,

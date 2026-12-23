@@ -8,8 +8,9 @@ use crate::state::{self, Anchor, ChangeTab, Forge, Menu, Nav, Progress, Talk};
 use crate::words::{self, ref_label};
 use forge_contract::Principal;
 use forge_contract::{
-    Bounds, Change, ChangeState, CommitInfo, Comparison, FileDiff, PageRequest, PageResponse,
-    Query, RefInfo, Reply, RepoInfo, Review, Revision, Side, Tally, Verdict,
+    Bounds, Change, ChangeState, CheckState, CommitInfo, CommitStatus, Comparison, FileDiff,
+    PageRequest, PageResponse, Query, RefInfo, Reply, RepoInfo, Review, Revision, Side, Tally,
+    Verdict,
 };
 use identity_contract::{Ownership, Party};
 use view::faces::Wearer;
@@ -17,6 +18,17 @@ use view::faces::Wearer;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct CheckGroup {
     pub(crate) commit: String,
+}
+
+pub(crate) fn standing_checks(said: &[CommitStatus]) -> Vec<&CommitStatus> {
+    let gave_way = |check: &CommitStatus| matches!(check.state, CheckState::Superseded { .. });
+    let ran_again = |check: &CommitStatus| {
+        said.iter()
+            .any(|other| other.context == check.context && !gave_way(other))
+    };
+    said.iter()
+        .filter(|check| !gave_way(check) || !ran_again(check))
+        .collect()
 }
 
 /// The open change, as its screens read it: the record, its two current

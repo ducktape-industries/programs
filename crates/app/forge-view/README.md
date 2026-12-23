@@ -54,6 +54,11 @@ A commit's checks lead with one bar, a segment each, those that ended first (`ui
 segment fills as its check ends on screen, green or red, and a band crosses the next two until they
 end. Under the bar are the words of it, and then each check's row.
 
+The bar, its words and the front card count one set of checks (`select.rs`, `standing_checks`). A
+superseded check gave its place to a newer run, so it is left out once another status of the commit
+says the same context, whoever reports it; one that no run says again still counts, as not passed.
+Its row stays in the list either way.
+
 ## Conversation documents
 Review bodies and discussion replies use the shared Markdown renderer on desktop
 and phone, just like the change description. Formatting, fenced code, tables and
