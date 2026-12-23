@@ -257,25 +257,36 @@ The node runs it off chain with no host imports, answering its requests (`abi::f
 core). The app and CLI collect only the network's name and the founder's name (`Named`) and give
 the node one `Name`; no provider or login is known before the network runs. Model accounts are
 the network's own: once genesis is done the procedure reads the pool from
-`ducktape-industries/model` `Status`, and with no account it signs one in itself through the
-founding's generic inputs: it asks the founder to `Choose` a provider and then, where it has more
-than one, one of its ways in model-wire, takes a key as a `Secret` or, for a plan, draws the sign-in's secrets (`Random`) and asks the client to `Open`
-the page and hand back the address it returns to or the pasted code, seals what was given to the
-model node with model's `sign_in::request`, has that node make the account over its
-`<model>/sign-in` lane (`Lane`) and adds it to the pool as the founder. The first choice, in sight
-however many providers follow it, is `later`: the procedure then opens the first rooms and ends, with no team and no greeting; the
-model stays placed, so an account can be added at any time, and Agents then sets up the same team
-in one press (`crates/sdk/starting-team`, which the procedure and that page both send). Every question the procedure asks a
-founder must have such a way on: the first of a provider's ways leads back to the providers, and a
-key or a page answered `back` does too. A way's `terms` are told where it is chosen and again on the
-question that takes its key or opens its page. With an account it waits until a
-pooled provider answers, lists its models through harness (`ListModels`, `ProviderModels`),
-orders them by model-wire's naming (each family's latest release first) and asks the founder to
-`Choose` the team's model, the first one chosen. A client holds no fact of any provider.
-It then asks, as one more `Choose`, whether the team gets a folder on the founder's node
-(`procedure/folder.rs`), unless workspace is not founded, already runs there or needs a grant that
-computer lacks, which it waits for the node to tell halo. A yes places workspace once the team has its accounts, rules its halo terms to
-those accounts and writes each member's tools over it.
+`ducktape-industries/model` `Status` and waits until a provider of it answers. While none does it
+asks the founder which to work with through the founding's generic inputs (`procedure/models.rs`),
+with why the held accounts do not answer first in its caption: a `Choose` with a row for each provider
+model's `Ways` lists, by the product a person knows it by (model-wire's `Offering::product`). The one
+chosen is a second `Choose` of its ways, which a provider with one way and no terms skips. The way
+chosen takes a key as a `Secret` or, for a plan, draws the sign-in's secrets (`Random`) and asks the
+client to `Open` the page and hand back the address it returns to or the pasted code, seals what was
+given to the model node with model's `sign_in::request`, has that node make the account over its
+`<model>/sign-in` lane (`Lane`) and adds it to the pool as the founder. What is refused is asked again with its reason first; a way's `terms` are told beside it
+before it is chosen, and again on the question that takes its key or opens its page.
+Every question the procedure asks a founder must have a way on, also in a founding taken up again:
+whether it asks is read from whether an account answers, never from whether the pool holds one. Both
+`Choose`s offer `later` (`abi::founding::LATER`), the providers as their first row so it is in sight
+however many follow: the procedure then opens the first rooms and ends, with no team and no greeting;
+the model stays placed, so an account can be added at any time, and Agents then sets up the same team
+in one press (`crates/sdk/starting-team`, which the procedure and that page both send). Beside it, while
+the pool holds an account, `again` reads the held accounts anew. And a page or a key answered with `Chosen` moves to the
+provider or the way it names, or with none back to the providers.
+The team starts on the newest model of the provider model-wire's naming puts first among those that
+answer (`starts_on`, `newest`, over harness's `ListModels` and `ProviderModels`). A client holds no
+fact of any provider.
+The team is given a folder on the founder's node without being asked (`procedure/folder.rs`), unless
+workspace is not founded, or needs a grant that computer lacks, which the procedure waits for the node to
+tell halo (one that already runs there is used as it is); the question says so before anyone signs in. The procedure places
+workspace once the team has its accounts, rules its halo terms to those accounts and writes each
+member's tools over it in the home files names for it.
+It shows two stages, each with the things it makes listed before any is made and only ticked off after
+(`procedure.rs`): the network and its founder by name, then each agent, each room and the lead's first
+message. A client shows each as it comes to be. A stage's caption says what is being done, and once the
+stage has stopped, what the founder has yet to get.
 The node checks the pack's level before it runs the procedure, which compares none itself, and
 the procedure asks for the founder key before `Create`. It never
 supplies an address. The validator publishes its own registration; the separate founder halo
@@ -285,8 +296,9 @@ requests. What the founder sends with no answer to wait for in between is one `$
 so it lands in one block, whole or not at all, and an op takes a number an earlier one answers by
 a fill; a step sent as its own frame costs the founder a block of waiting.
 `ducktape-industries/model` reports availability and `harness` reports the greeting turn.
-Only a failed model step (a sign-in the node refused, or no provider that answers) or a failed
-greeting requests `Recover` after genesis, so the person can try again or enter the desk. `Failed` is a stop with no bypass.
+A sign-in the node refuses and an account that does not answer are asked about again, and end nothing.
+Only a failure of the model step's own calls, of the team's folder or of the greeting requests
+`Recover` after genesis, so the person can try again or enter the desk. `Failed` is a stop with no bypass.
 `make wasm-founding PACKED=<dir>` adds the offers packed outside this repository (`packed`
 names the repository that builds one; the shipped catalog offers none) from their packed bodies in
 that dir, and refuses one it lacks; without `PACKED` they are left out of the bundle's catalog. The bundle is made by

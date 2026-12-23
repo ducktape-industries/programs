@@ -238,9 +238,20 @@ fn a_refusal_is_shown_and_retried() {
 }
 
 #[test]
-fn nothing_offered_and_nothing_queued_says_how_compute_appears() {
-    let cx = opened_with(false, false, false);
-    has(&cx, &["No compute offered"]);
+fn the_page_says_what_runs_builds_and_links_how_to_add_one_with_offers_or_none() {
+    for (offers, touch) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut cx = opened_with(false, offers, touch);
+        assert_eq!(cx.has_text("No compute offered"), !offers);
+        let said = cx.texts();
+        let told = |line: &&String| line.contains("run on a Linux computer or a Mac");
+        assert_eq!(said.iter().filter(told).count(), 1, "{said:?}");
+        cx.simulate_click("add-computer");
+        cx.run_until_parked();
+        assert_eq!(
+            cx.host().requests::<view::methods::LinkOpen>(),
+            ["https://ducktape.industries/start.html#compute"]
+        );
+    }
 }
 
 #[test]

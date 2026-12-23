@@ -1,8 +1,7 @@
-//! The folder the founder gives the team on the node's computer: the question, workspace's
-//! placement there that takes the team's calls alone, and the tools over it in each member's home,
-//! the folder files answers for the member's account.
+//! The folder the team works in on the node's computer: what the founder is told of it as the model
+//! account is asked for, workspace's placement there that takes the team's calls alone, and the
+//! tools over it in each member's home, the folder files answers for the member's account.
 
-use abi::founding::{Choice, Input, InputKind, Reply};
 use halo_contract as halo;
 
 use super::call::{self, Batch};
@@ -12,24 +11,16 @@ use super::{PROGRAMS, entry};
 use crate::port::{Port, Refused};
 
 pub const WORKSPACE: &str = halo_extension_workspace_contract::PROGRAM;
-pub const TITLE: &str = "A place for your agents to work";
-pub const GIVE: &str = "give";
-pub const LATER: &str = "later";
+pub const GIVEN: &str = "Commands run only inside an empty folder and can't see your own files.";
 
-pub async fn wanted(port: &impl Port, node: &[u8]) -> Result<bool, Refused> {
+pub async fn given(port: &impl Port, node: &[u8]) -> Result<bool, Refused> {
     if entry(port, WORKSPACE).await?.is_none() {
         return Ok(false);
     }
     if network::placed(port, node, WORKSPACE).await?.is_some() {
         return Ok(true);
     }
-    if !hostable(port, node).await? {
-        return Ok(false);
-    }
-    let Reply::Chosen(ids) = call::answered(port, question()).await? else {
-        return Err("Choose one of the two answers.".to_owned());
-    };
-    Ok(ids.first().is_some_and(|id| id == GIVE))
+    hostable(port, node).await
 }
 
 async fn hostable(port: &impl Port, node: &[u8]) -> Result<bool, Refused> {
@@ -52,34 +43,6 @@ async fn machine(port: &impl Port, node: &[u8]) -> Result<Vec<halo::Capability>,
             return Ok(able);
         }
         after = call::written(port, HALO, after).await?;
-    }
-}
-
-fn question() -> Input {
-    let choice = |id: &str, title: &str, caption: &str| Choice {
-        id: id.to_owned(),
-        title: title.to_owned(),
-        caption: caption.to_owned(),
-        chosen: id == GIVE,
-    };
-    Input {
-        title: TITLE.to_owned(),
-        caption: "To open the spreadsheets and archives you send them, run scripts and build things, your agents need a place to work on the computer that runs your network.".to_owned(),
-        kind: InputKind::Choose {
-            choices: vec![
-                choice(
-                    GIVE,
-                    "Make each agent a new, empty folder",
-                    "It sits inside the network's own data, apart from your folders. They run commands there and can use the internet, but can't read or change your own files.",
-                ),
-                choice(
-                    LATER,
-                    "Not now",
-                    "chief asks you when a task first needs one.",
-                ),
-            ],
-            many: false,
-        },
     }
 }
 

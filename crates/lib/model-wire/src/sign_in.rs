@@ -1,7 +1,7 @@
 //! How a person gives the pool an account of each provider: the ways each provider offers (a key it
 //! issues, or a plan's browser sign-in) with every fact a sign-in needs, read by the model program
-//! alone (its Ways and SignIn queries, its halo's exchange). Each provider's values live in its
-//! adapter's module.
+//! alone (its Ways and SignIn queries, its halo's exchange), and the product a person knows each
+//! provider by. Each provider's values live in its adapter's module.
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use sha2::{Digest as _, Sha256};
@@ -16,6 +16,7 @@ pub const GRANT_PREFIX: &str = "Bearer ";
 pub struct Offering {
     pub provider: Provider,
     pub name: &'static str,
+    pub product: &'static str,
     pub ways: &'static [Way],
     pub naming: Option<Naming>,
 }
@@ -70,18 +71,21 @@ pub const OFFERINGS: &[Offering] = &[
     Offering {
         provider: Provider::Anthropic,
         name: "Anthropic",
+        product: "Claude",
         ways: anthropic::WAYS,
         naming: Some(anthropic::NAMING),
     },
     Offering {
         provider: Provider::Codex,
         name: "OpenAI",
+        product: "ChatGPT",
         ways: codex::WAYS,
         naming: Some(codex::NAMING),
     },
     Offering {
         provider: Provider::Google,
         name: "Google",
+        product: "Gemini",
         ways: google::WAYS,
         naming: None,
     },

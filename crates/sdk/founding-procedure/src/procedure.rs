@@ -1,4 +1,4 @@
-//! The pack declares the three stages it shows: what each makes, and each operation it has started.
+//! The pack declares the two stages it shows, each with the things it makes listed before any is made.
 
 mod call;
 mod catalog;
@@ -13,9 +13,10 @@ mod team;
 mod tests;
 
 use std::future::Future;
+use std::ops::Range;
 
 use abi::BlobId;
-use abi::founding::{Created, Opened, Part, Progress, Step};
+use abi::founding::{Created, Named, Opened, Part, Progress, Step};
 use model_contract::PROGRAM as MODEL;
 use programs_contract::Entry;
 
@@ -29,39 +30,59 @@ const OWNERSHIP: &str = ownership_contract::PROGRAM;
 const PROGRAMS: &str = "programs";
 const SECRETS: &str = "ducktape-industries/secrets";
 
+const NETWORK: Range<usize> = 0..1;
+const FOUNDER: Range<usize> = 1..2;
+const MADE: Range<usize> = 2..2;
+
+struct Doing {
+    now: String,
+    unmade: String,
+}
+
+fn doing(now: impl Into<String>, unmade: impl Into<String>) -> Doing {
+    Doing {
+        now: now.into(),
+        unmade: unmade.into(),
+    }
+}
+
 struct Stages<'a, P> {
     port: &'a P,
     steps: Vec<Step>,
     current: usize,
 }
 
+fn stage(title: &str, about: String, makes: Vec<String>) -> Step {
+    let part = |title: String| Part {
+        title,
+        progress: Progress::Waiting,
+    };
+    Step {
+        title: title.to_owned(),
+        caption: String::new(),
+        progress: Progress::Waiting,
+        about,
+        parts: makes.into_iter().map(part).collect(),
+    }
+}
+
 impl<'a, P: Port> Stages<'a, P> {
-    fn new(port: &'a P) -> Self {
-        let first = format!(
-            "{} introduces your team in #{}. The network opens once that message is posted.",
-            team::lead(),
-            team::room()
-        );
-        let steps = [
-            (
-                "The network",
-                "Your node creates the network and makes your account its first validator, then starts what the network runs on, such as the model pool.".to_owned(),
+    fn new(port: &'a P, named: &Named) -> Self {
+        let lead = team::lead();
+        let agents = team::names().into_iter().map(str::to_owned);
+        let greeting = format!("{lead}'s first message");
+        let steps = vec![
+            stage(
+                "Making your network",
+                String::new(),
+                vec![named.network.clone(), named.name.clone()],
             ),
-            (
-                "Your team",
-                "Your agents get their accounts, the model they work with, their prompts and tools, and the rooms they work in.".to_owned(),
+            stage(
+                "Making your team",
+                format!("The network opens once {lead} writes the first message."),
+                agents.chain(team::rooms()).chain([greeting]).collect(),
             ),
-            ("First message", first),
-        ]
-        .into_iter()
-        .map(|(title, about)| Step {
-            title: title.to_owned(),
-            caption: String::new(),
-            progress: Progress::Waiting,
-            about,
-            parts: Vec::new(),
-        })
-        .collect();
+        ];
         Self {
             port,
             steps,
@@ -77,41 +98,47 @@ impl<'a, P: Port> Stages<'a, P> {
         let step = &mut self.steps[self.current];
         step.progress = Progress::Done;
         step.caption = String::new();
+        for part in &mut step.parts {
+            part.progress = Progress::Done;
+        }
         self.current += 1;
         self.show();
     }
 
     fn teamless(&mut self) {
-        self.steps.truncate(self.current + 1);
-        self.steps[self.current].about = models::without_agents();
-        self.show();
+        self.steps.truncate(self.current);
+        self.steps.push(stage(
+            "Opening your network",
+            models::WITHOUT.to_owned(),
+            team::rooms(),
+        ));
     }
 
     async fn run<T>(
         &mut self,
-        caption: impl Into<String>,
+        makes: Range<usize>,
+        doing: Doing,
         work: impl Future<Output = Result<T, Refused>>,
     ) -> Result<T, Refused> {
-        let caption = caption.into();
         let step = &mut self.steps[self.current];
-        step.caption = caption.clone();
+        step.caption = doing.now;
         step.progress = Progress::Running;
-        step.parts.push(Part {
-            title: caption,
-            progress: Progress::Running,
-        });
+        for (nth, shown) in step.parts.iter_mut().enumerate() {
+            shown.progress = match nth {
+                nth if nth < makes.start => Progress::Done,
+                nth if nth < makes.end => Progress::Running,
+                _ => Progress::Waiting,
+            };
+        }
         self.show();
         let result = work.await;
-        let step = &mut self.steps[self.current];
-        let ended = match result {
-            Ok(_) => Progress::Done,
-            Err(_) => Progress::Failed,
-        };
-        if let Some(part) = step.parts.last_mut() {
-            part.progress = ended;
-        }
-        if ended == Progress::Failed {
+        if result.is_err() {
+            let step = &mut self.steps[self.current];
+            step.caption = doing.unmade;
             step.progress = Progress::Failed;
+            for part in &mut step.parts[makes] {
+                part.progress = Progress::Failed;
+            }
             self.show();
         }
         result
@@ -155,7 +182,7 @@ async fn runs(port: &impl Port) -> Result<Runs, Refused> {
 
 pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Stop> {
     let Opened { named, created } = opened;
-    let mut stages = Stages::new(port);
+    let mut stages = Stages::new(port, &named);
     let Created {
         key,
         genesis,
@@ -163,50 +190,66 @@ pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Sto
     } = match created {
         Some(created) => *created,
         None => {
-            stages
-                .run("Creating the network", setup::create(port, &named))
-                .await?
+            let creation = setup::create(port, &named);
+            let making = doing("Creating the network", "The network isn't made yet");
+            stages.run(NETWORK, making, creation).await?
         }
     };
-    let number = stages
-        .run("Finding your account", network::account(port, &key.founder))
-        .await?;
+    let account = network::account(port, &key.founder);
+    let finding = doing("Finding your account", "Your account isn't there yet");
+    let number = stages.run(FOUNDER, finding, account).await?;
     let voter = network::voter(port, &key.founder, number, &genesis.node);
-    let voter = stages
-        .run("Giving your account the validator vote", voter)
-        .await?;
-    let runs = stages
-        .run("Checking what the network runs", runs(port))
-        .await?;
-    stages
-        .run(
-            "Starting what the network runs on",
-            network::start(port, &genesis.halo, number, voter, &runs),
-        )
-        .await?;
+    let giving = doing(
+        "Giving your account the validator vote",
+        "Your account can't vote yet",
+    );
+    let voter = stages.run(MADE, giving, voter).await?;
+    let checking = doing(
+        "Checking what the network runs",
+        "What the network runs isn't known yet",
+    );
+    let runs = stages.run(MADE, checking, runs(port)).await?;
+    let started = network::start(port, &genesis.halo, number, voter, &runs);
+    let starting = doing(
+        "Starting what the network runs on",
+        "The network isn't running yet",
+    );
+    stages.run(MADE, starting, started).await?;
     if !runs.team {
         stages.steps.truncate(1);
         stages.complete();
         return Ok(());
     }
-    stages.complete();
-    let selected = models::team_model(port, &genesis.halo, &action);
+    let given = folder::given(port, &genesis.halo);
+    let placing = doing(
+        "Finding your agents a place to work",
+        "Your agents have no place to work yet",
+    );
+    let folder = stages.run(MADE, placing, given).await?;
+    let selected = models::team_model(port, &genesis.halo, folder, &action);
+    let checking = doing(
+        "Checking the team's model account",
+        "Your team has no AI yet",
+    );
     let model = stages
-        .run("Checking the team's model account", selected)
+        .run(MADE, checking, selected)
         .await
         .map_err(Stop::Recover)?;
+    stages.complete();
+    let rooms = team::rooms();
     let Some(model) = model else {
         stages.teamless();
-        stages.run(team::rooms(), team::open_rooms(port)).await?;
+        let rooms = rooms.join(", ");
+        let opening = doing(
+            format!("Opening {rooms}"),
+            format!("{rooms} aren't open yet"),
+        );
+        let opened = team::open_rooms(port);
+        stages.run(0..team::rooms().len(), opening, opened).await?;
         stages.complete();
         return Ok(());
     };
-    let folder = stages
-        .run(
-            "Asking about a folder for your agents",
-            folder::wanted(port, &genesis.halo),
-        )
-        .await?;
+    let greeting = team::names().len() + rooms.len();
     let nodes = [starting_team::Node {
         key: genesis.halo.clone(),
         reads: Some(genesis.read.clone()),
@@ -226,14 +269,21 @@ pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Sto
         introduction: pack::INTRODUCTION
             .map(|(network, origin)| starting_team::Introduced { network, origin }),
     };
-    let caption = format!("Setting up {}", team::names().join(", "));
-    let team = stages.run(caption, team::set_up(port, &setting)).await?;
+    let names = team::names().join(", ");
+    let setting_up = doing(
+        format!("Setting up {names}"),
+        format!("{names} aren't set up yet"),
+    );
+    let set_up = team::set_up(port, &setting);
+    let team = stages.run(0..greeting, setting_up, set_up).await?;
     if folder {
+        let made = folder::give(port, &genesis.halo, &team);
+        let making = doing(
+            "Making each agent a folder on this node",
+            "Your agents have no folders on this node yet",
+        );
         stages
-            .run(
-                "Making each agent a folder on this node",
-                folder::give(port, &genesis.halo, &team),
-            )
+            .run(greeting..greeting, making, made)
             .await
             .map_err(Stop::Recover)?;
     }
@@ -242,13 +292,14 @@ pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Sto
             "The pack's onboarding names no team.".to_owned(),
         ));
     };
-    stages.complete();
+    let lead = team::lead();
+    let writing = doing(
+        format!("{lead} is writing in #{}", team::room()),
+        format!("{lead} hasn't greeted you yet"),
+    );
     let welcome = team::greet(port, number, chief, &action);
     stages
-        .run(
-            format!("{} is writing in #{}", team::lead(), team::room()),
-            welcome,
-        )
+        .run(greeting..greeting + 1, writing, welcome)
         .await
         .map_err(Stop::Recover)?;
     stages.complete();

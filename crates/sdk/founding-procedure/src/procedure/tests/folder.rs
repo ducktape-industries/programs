@@ -1,15 +1,12 @@
-//! The folder question: a yes places workspace for the team's calls alone, a no or a computer that
-//! cannot host one places nothing, and a resume asks no more. The fake node tells what its computer
-//! can do only with halo's next write, as a new node does.
+//! The team's folder: the founder is told of it where the model account is asked for, workspace takes
+//! the team's calls alone, and each member's tools stand in its own home. No agents, or a computer
+//! that cannot host one, leave it out. The fake node tells what its computer can do only with halo's
+//! next write, as a new node does.
 use super::*;
 use crate::procedure::{folder, team};
 
-fn questions(fake: &Fake) -> usize {
-    let asked = fake.asked.borrow();
-    asked
-        .iter()
-        .filter(|input| input.title == folder::TITLE)
-        .count()
+fn told(fake: &Fake) -> bool {
+    fake.asked.borrow()[0].caption.contains(folder::GIVEN)
 }
 
 fn placed(fake: &Fake) -> bool {
@@ -32,9 +29,12 @@ fn holds_every_tool(fake: &Fake, home: &str) -> bool {
 
 #[test]
 fn a_folder_given_is_placed_for_the_calls_of_the_founding_team_alone() {
-    let fake = Fake::default();
+    let fake = Fake {
+        unpooled: true,
+        ..Fake::default()
+    };
     run(&fake, new()).unwrap();
-    assert_eq!(questions(&fake), 1);
+    assert!(told(&fake), "the founder signs in without knowing of it");
     assert!(placed(&fake));
     let team: Vec<u64> = {
         let chain = fake.chain.borrow();
@@ -46,37 +46,36 @@ fn a_folder_given_is_placed_for_the_calls_of_the_founding_team_alone() {
 }
 
 #[test]
-fn a_folder_kept_for_later_places_nothing_and_the_founding_goes_on() {
+fn a_network_opened_without_agents_places_no_folder() {
     let fake = Fake {
-        folder: folder::LATER,
+        unpooled: true,
+        way: "later",
         ..Fake::default()
     };
     run(&fake, new()).unwrap();
-    assert_eq!(questions(&fake), 1);
     assert!(!placed(&fake));
     assert_eq!(callers(&fake), None);
-    assert_eq!(fake.chain.borrow().welcome, welcome::Welcome::Posted);
 }
 
 #[test]
-fn a_computer_that_cannot_run_the_agents_commands_is_never_asked_about() {
+fn a_computer_that_cannot_run_the_agents_commands_is_promised_no_folder() {
     let fake = Fake {
+        unpooled: true,
         unconfined: true,
         ..Fake::default()
     };
     run(&fake, new()).unwrap();
-    assert_eq!(questions(&fake), 0);
+    assert!(!told(&fake));
     assert!(!placed(&fake));
 }
 
 #[test]
-fn a_founding_stopped_between_the_folder_and_its_terms_rules_them_without_asking_again() {
+fn a_founding_stopped_between_the_folder_and_its_terms_rules_them() {
     let fake = Fake::default();
     run(&fake, new()).unwrap();
     let ruled = callers(&fake);
     fake.chain.borrow_mut().terms = None;
     run(&fake, resume(Action::Continue)).unwrap();
-    assert_eq!(questions(&fake), 1);
     assert_eq!(callers(&fake), ruled);
 }
 
@@ -89,7 +88,7 @@ fn each_member_gets_every_tool_in_the_home_files_names_only_when_the_folder_is_g
         assert!(holds_every_tool(&fake, &home), "{home}");
     }
     let later = Fake {
-        folder: folder::LATER,
+        unconfined: true,
         ..Fake::default()
     };
     run(&later, new()).unwrap();

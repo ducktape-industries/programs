@@ -97,6 +97,11 @@ impl Chain {
 }
 
 const TERMS: &str = "The provider may review what is sent.";
+const KEY: &str = "anthropic/anthropic-key";
+
+fn choose(way: &str) -> Reply {
+    Reply::Chosen(vec![way.to_owned()])
+}
 
 #[derive(Default)]
 struct Fake {
@@ -106,6 +111,7 @@ struct Fake {
     sent: RefCell<Vec<String>>,
     frames: RefCell<usize>,
     shown: RefCell<Vec<Step>>,
+    showings: RefCell<Vec<Vec<Step>>>,
     found: RefCell<Option<Creation>>,
     fails: Option<&'static str>,
     running: Option<Vec<&'static str>>,
@@ -113,12 +119,11 @@ struct Fake {
     unpooled: bool,
     packs_web: bool,
     way: &'static str,
-    said: RefCell<VecDeque<&'static str>>,
+    alone: Option<bool>,
+    said: RefCell<VecDeque<Reply>>,
     refuses: Option<&'static str>,
     vote_refused: Option<&'static str>,
     no_account: Option<&'static str>,
-    picked: usize,
-    folder: &'static str,
     unconfined: bool,
     asked: RefCell<Vec<Input>>,
 }
@@ -331,7 +336,7 @@ impl Fake {
                     abi::encode(&model::Reply::Status(page))
                 }
                 model::Query::Availability { provider, usage } => {
-                    assert_eq!(provider, "anthropic");
+                    assert!(["anthropic", "openai"].contains(&provider.as_str()));
                     let status = match self.unpooled && chain.added.is_empty() {
                         true => model::Availability::Missing,
                         false => chain
@@ -360,14 +365,18 @@ impl Fake {
                         plan,
                         terms: plan.then(|| TERMS.into()),
                     };
-                    let page = model::PageResponse {
-                        height: 1,
-                        items: vec![
+                    let items = match self.alone {
+                        Some(plan) => vec![way("Acme", "acme-way", plan)],
+                        None => vec![
                             way("Anthropic", "claude", true),
                             way("Anthropic", "anthropic-key", false),
                             way("OpenAI", "chatgpt", true),
                             way("OpenAI", "openai-key", false),
                         ],
+                    };
+                    let page = model::PageResponse {
+                        height: 1,
+                        items,
                         next: None,
                     };
                     abi::encode(&model::Reply::Ways(page))
@@ -706,57 +715,33 @@ impl Port for Fake {
     fn call(&self, request: Request) -> impl Future<Output = Answer> {
         let answer = match request {
             Request::Ask(input) => {
-                let titles = [
-                    "A model account",
-                    "Sign in to Anthropic",
-                    "Sign in to OpenAI",
-                ];
-                let accounts = titles.contains(&input.title.as_str());
                 let said = self.said.borrow_mut().pop_front();
-                let reply = match (&input.kind, said) {
-                    (InputKind::Choose { choices, .. }, Some(said)) => {
-                        assert!(choices.iter().any(|choice| choice.id == said));
-                        Reply::Chosen(vec![said.to_owned()])
-                    }
-                    (_, Some(said)) => Reply::Text(said.to_owned()),
-                    (InputKind::Choose { choices, many }, None) if accounts => {
+                let reply = said.unwrap_or_else(|| match &input.kind {
+                    InputKind::Choose { choices, many } => {
                         assert!(!many);
                         let way = match self.way {
-                            "" => "anthropic/anthropic-key",
+                            "" => KEY,
                             way => way,
                         };
-                        let (provider, way) = way.split_once('/').unwrap_or((way, way));
-                        let id = match input.title.as_str() {
-                            "A model account" => provider,
-                            _ => way,
-                        };
-                        assert!(choices.iter().any(|choice| choice.id == id));
-                        Reply::Chosen(vec![id.to_owned()])
+                        let product = way.split('/').next().unwrap_or(way);
+                        let offers = |id: &str| choices.iter().any(|choice| choice.id == id);
+                        match offers(way) {
+                            true => choose(way),
+                            false => {
+                                assert!(offers(product), "{product} is not offered");
+                                choose(product)
+                            }
+                        }
                     }
-                    (InputKind::Choose { choices, many }, None)
-                        if input.title == super::folder::TITLE =>
-                    {
-                        assert!(!many);
-                        let answer = match self.folder {
-                            "" => super::folder::GIVE,
-                            answer => answer,
-                        };
-                        assert!(choices.iter().any(|choice| choice.id == answer));
-                        Reply::Chosen(vec![answer.to_owned()])
-                    }
-                    (InputKind::Choose { choices, many }, None) => {
-                        assert!(!many);
-                        Reply::Chosen(vec![choices[self.picked].id.clone()])
-                    }
-                    (InputKind::Secret, None) => Reply::Text("sk-ant-example".into()),
-                    (InputKind::Open { url, back }, None) => {
+                    InputKind::Secret => Reply::Text("sk-ant-example".into()),
+                    InputKind::Open { url, back } => {
                         let state = url.split("state=").nth(1);
                         let state = state.and_then(|rest| rest.split('&').next());
                         let state = state.unwrap_or_default();
                         Reply::Text(format!("{back}?code=abc&state={state}"))
                     }
-                    (other, None) => panic!("the founding asks {other:?}"),
-                };
+                    other => panic!("the founding asks {other:?}"),
+                });
                 self.asked.borrow_mut().push(input);
                 Answer::Answered(reply)
             }
@@ -820,6 +805,7 @@ impl Port for Fake {
     }
 
     fn show(&self, steps: Vec<Step>) {
+        self.showings.borrow_mut().push(steps.clone());
         *self.shown.borrow_mut() = steps;
     }
 }
@@ -838,21 +824,48 @@ fn ops(fake: &Fake, program: &str) -> Vec<String> {
     of.cloned().collect()
 }
 
+fn titles(steps: &[Step]) -> Vec<String> {
+    let parts = steps.iter().flat_map(|step| &step.parts);
+    parts.map(|part| part.title.clone()).collect()
+}
+
+#[test]
+fn everything_made_is_listed_from_the_start_and_only_ticked_off_after() {
+    let fake = Fake::default();
+    run(&fake, new()).unwrap();
+    let showings = fake.showings.borrow();
+    let listed = titles(&showings[0]);
+    let at = |steps: &[Step], progress: Progress| {
+        let parts = steps.iter().flat_map(|step| &step.parts);
+        parts.filter(|part| part.progress == progress).count()
+    };
+    let mut done = 0;
+    for steps in showings.iter() {
+        assert_eq!(titles(steps), listed);
+        assert!(at(steps, Progress::Done) >= done);
+        done = at(steps, Progress::Done);
+        let mut ended = steps.iter().filter(|step| step.progress == Progress::Done);
+        assert!(ended.all(|step| step.caption.is_empty()));
+    }
+    assert_eq!(done, listed.len());
+}
+
 #[test]
 fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
     let fake = Fake::default();
     run(&fake, new()).unwrap();
     let shown = fake.shown.borrow();
     let stages: Vec<_> = shown.iter().map(|step| step.title.as_str()).collect();
-    assert_eq!(stages, ["The network", "Your team", "First message"]);
+    assert_eq!(stages, ["Making your network", "Making your team"]);
     assert!(shown.iter().all(|step| step.progress == Progress::Done));
-    assert!(shown.iter().all(|step| !step.about.is_empty()));
-    let parts =
-        |step: &Step| -> Vec<String> { step.parts.iter().map(|part| part.title.clone()).collect() };
-    assert_eq!(parts(&shown[0])[0], "Creating the network");
-    assert!(parts(&shown[1]).contains(&"Setting up chief, tech, reviewer".to_owned()));
-    let writing = format!("chief is writing in #{}", super::team::room());
-    assert_eq!(parts(&shown[2]), [writing]);
+    assert_eq!(titles(&shown[..1]), ["pond", "Ada"]);
+    let greeting = "chief's first message".to_owned();
+    let agents = super::team::names().into_iter().map(str::to_owned);
+    let made: Vec<String> = agents
+        .chain(super::team::rooms())
+        .chain([greeting])
+        .collect();
+    assert_eq!(titles(&shown[1..]), made);
     let mut every_part = shown.iter().flat_map(|step| &step.parts);
     assert!(every_part.all(|part| part.progress == Progress::Done));
     assert_eq!(
@@ -1030,18 +1043,6 @@ fn resume(action: Action) -> Opened {
     opened
 }
 
-fn chosen(fake: &Fake) -> Vec<(String, bool)> {
-    let asked = fake.asked.borrow();
-    let model = asked.iter().find(|input| input.title == "The team's model");
-    let Some(InputKind::Choose { choices, .. }) = model.map(|input| &input.kind) else {
-        panic!("the founding asks the team's model");
-    };
-    let titles = choices
-        .iter()
-        .map(|choice| (choice.title.clone(), choice.chosen));
-    titles.collect()
-}
-
 #[test]
 fn what_no_answer_separates_is_one_frame() {
     let fake = Fake::default();
@@ -1075,17 +1076,12 @@ fn a_founding_runs_whatever_level_its_names_carry() {
 }
 
 #[test]
-fn the_team_model_is_asked_from_the_pooled_providers_lists_each_familys_latest_first() {
+fn a_team_starts_on_the_newest_model_of_a_provider_that_answers_and_nothing_is_asked() {
     let fake = Fake::default();
     run(&fake, new()).unwrap();
-    assert_eq!(
-        chosen(&fake),
-        [
-            ("Opus 4.1".to_owned(), true),
-            ("Haiku 3.5".to_owned(), false),
-            ("Opus 4".to_owned(), false),
-        ]
-    );
+    assert!(fake.asked.borrow().is_empty());
+    let agents = fake.chain.borrow().agents.len();
+    assert_eq!(agents, 1 + super::team::names().len());
     let listed = format!("{} ListModels", harness::PROGRAM);
     assert_eq!(
         ops(&fake, harness::PROGRAM)
@@ -1093,6 +1089,12 @@ fn the_team_model_is_asked_from_the_pooled_providers_lists_each_familys_latest_f
             .filter(|sent| **sent == listed)
             .count(),
         1
+    );
+    let starts = super::models::team_model(&fake, &HALO, true, &Action::Continue);
+    let starts = futures::executor::block_on(starts).unwrap().unwrap();
+    assert_eq!(
+        (starts.provider.as_str(), starts.id.as_str()),
+        ("anthropic", "claude-opus-4-1")
     );
 }
 
@@ -1114,7 +1116,7 @@ fn a_network_with_no_model_account_signs_one_in_with_a_key_and_goes_on() {
             _ => "other",
         })
         .collect();
-    assert_eq!(kinds, ["choose", "choose", "secret", "choose", "choose"]);
+    assert_eq!(kinds, ["choose", "choose", "secret"]);
     assert_eq!(fake.chain.borrow().added, ["anthropic-key"]);
     assert_eq!(
         ops(&fake, model::PROGRAM),
@@ -1142,14 +1144,15 @@ fn a_founder_with_no_model_account_picks_later_and_the_network_opens_without_a_t
     assert_eq!(
         choices.first().map(|choice| choice.id.as_str()),
         Some("later"),
-        "the way on stands in sight however many providers follow it"
+        "the way on stands in sight however many ways follow it"
     );
     assert!(choices.iter().all(|choice| !choice.chosen));
     let shown = fake.shown.borrow();
     let stages: Vec<_> = shown.iter().map(|step| step.title.as_str()).collect();
-    assert_eq!(stages, ["The network", "Your team"]);
+    assert_eq!(stages, ["Making your network", "Opening your network"]);
+    assert_eq!(titles(&shown[1..]), super::team::rooms());
     assert!(shown.iter().all(|step| step.progress == Progress::Done));
-    assert!(shown[1].about.contains("without agents"));
+    assert_eq!(shown[1].about, super::models::WITHOUT);
     let rooms: Vec<&str> = starting_team::rooms().collect();
     assert_eq!(fake.chain.borrow().rooms, rooms);
     assert!(ops(&fake, model::PROGRAM).is_empty());
@@ -1161,67 +1164,76 @@ fn a_founder_with_no_model_account_picks_later_and_the_network_opens_without_a_t
     assert!(chain.placed.contains(&model::PROGRAM.to_owned()));
 }
 
+fn offered(input: &Input) -> Vec<(&str, &str, &str)> {
+    let InputKind::Choose { choices, .. } = &input.kind else {
+        panic!("{} is no choice", input.title);
+    };
+    let rows = choices.iter().map(|row| {
+        let (id, title) = (row.id.as_str(), row.title.as_str());
+        (id, title, row.caption.as_str())
+    });
+    rows.collect()
+}
+
 #[test]
-fn the_model_question_names_each_provider_once_and_then_only_its_ways() {
+fn the_products_are_asked_first_and_one_pressed_shows_its_ways_and_their_terms() {
     let fake = Fake {
         unpooled: true,
         ..Fake::default()
     };
     run(&fake, new()).unwrap();
     let asked = fake.asked.borrow();
-    let ids = |nth: usize| -> Vec<String> {
-        let InputKind::Choose { choices, .. } = &asked[nth].kind else {
-            panic!("the model question is a choice");
-        };
-        choices.iter().map(|choice| choice.id.clone()).collect()
-    };
-    let mut named = ids(0);
-    let offered = named.len();
-    named.sort();
-    named.dedup();
-    assert_eq!(named.len(), offered, "a provider with many ways is one row");
-    assert_eq!(asked[1].title, "Sign in to Anthropic");
-    let ways = ids(1);
-    assert!(ways.contains(&"anthropic-key".to_owned()));
-    assert!(!ways.iter().any(|way| way.starts_with("openai")));
+    let both = "Subscription or API key";
+    assert_eq!(
+        offered(&asked[0])[1..],
+        [("anthropic", "Claude", both), ("openai", "ChatGPT", both)]
+    );
+    assert_eq!(
+        offered(&asked[1]),
+        [
+            ("anthropic/claude", "claude", TERMS),
+            (KEY, "anthropic-key", ""),
+            ("later", "Choose later", super::models::WITHOUT),
+        ]
+    );
 }
 
 #[test]
-fn a_provider_with_one_way_is_not_asked_how_to_sign_in() {
-    let offered = |provider: &str, way: &str| model::sign_in::Offered {
-        provider: provider.into(),
-        provider_name: provider.into(),
-        way: way.into(),
-        name: way.into(),
-        plan: false,
-        terms: None,
-    };
-    let ways = [
-        offered("mistral", "mistral-key"),
-        offered("openai", "chatgpt"),
-        offered("openai", "openai-key"),
+fn a_product_with_one_way_opens_it_at_once_unless_it_has_terms_to_tell() {
+    let last = "Sign in: acme-way";
+    let alone = [
+        (false, "API key", vec!["acme-way"]),
+        (true, "Subscription", vec!["Sign in to Acme", last]),
     ];
-    let fake = Fake {
-        way: "mistral",
-        ..Fake::default()
-    };
-    let way = futures::executor::block_on(super::models::way(&fake, &ways)).unwrap();
-    assert_eq!(way.map(|way| way.way), Some("mistral-key".to_owned()));
-    assert_eq!(fake.asked.borrow().len(), 1);
+    for (plan, takes, then) in alone {
+        let presses = match plan {
+            true => vec!["acme", "acme/acme-way", "later"],
+            false => vec!["acme", "later"],
+        };
+        let fake = Fake {
+            unpooled: true,
+            alone: Some(plan),
+            said: RefCell::new(presses.into_iter().map(choose).collect()),
+            ..Fake::default()
+        };
+        run(&fake, new()).unwrap();
+        let asked = fake.asked.borrow();
+        assert_eq!(offered(&asked[0])[1..], [("acme", "Acme", takes)]);
+        let asked = asked[1..].iter().map(|input| input.title.as_str());
+        assert_eq!(asked.collect::<Vec<_>>(), then);
+    }
 }
 
 #[test]
-fn every_question_about_an_account_leads_back_to_the_providers_where_later_is() {
+fn another_way_is_chosen_while_one_is_asked_and_so_is_later() {
     let said = [
-        "anthropic",
-        "back",
-        "anthropic",
-        "claude",
-        "Back",
-        "openai",
-        "openai-key",
-        "back",
-        "later",
+        choose("anthropic"),
+        choose("anthropic/claude"),
+        choose("openai"),
+        choose("openai/openai-key"),
+        Reply::Chosen(Vec::new()),
+        choose(KEY),
+        choose("later"),
     ];
     let fake = Fake {
         unpooled: true,
@@ -1229,14 +1241,26 @@ fn every_question_about_an_account_leads_back_to_the_providers_where_later_is() 
         ..Fake::default()
     };
     run(&fake, new()).unwrap();
-    assert!(fake.said.borrow().is_empty());
-    assert_eq!(fake.asked.borrow().len(), said.len());
+    let asked = fake.asked.borrow();
+    let titles: Vec<&str> = asked.iter().map(|input| input.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        [
+            "Which AI will you work with?",
+            "Sign in to Claude",
+            "Sign in: claude",
+            "Sign in to ChatGPT",
+            "openai-key",
+            "Which AI will you work with?",
+            "anthropic-key",
+        ]
+    );
     assert!(fake.chain.borrow().added.is_empty());
-    assert!(fake.shown.borrow()[1].about.contains("without agents"));
+    assert_eq!(fake.shown.borrow()[1].about, super::models::WITHOUT);
 }
 
 #[test]
-fn a_ways_terms_are_told_where_it_is_chosen_and_before_its_page_opens() {
+fn a_ways_terms_are_told_before_its_page_opens() {
     let fake = Fake {
         unpooled: true,
         way: "openai/chatgpt",
@@ -1244,15 +1268,8 @@ fn a_ways_terms_are_told_where_it_is_chosen_and_before_its_page_opens() {
     };
     run(&fake, new()).unwrap();
     let asked = fake.asked.borrow();
-    let InputKind::Choose { choices, .. } = &asked[1].kind else {
-        panic!("the ways are a choice");
-    };
-    let told = |id: &str| {
-        let choice = choices.iter().find(|choice| choice.id == id);
-        choice.is_some_and(|choice| choice.caption.contains(TERMS))
-    };
-    assert!(told("chatgpt"));
-    assert!(!told("openai-key"));
+    let way = offered(&asked[1])[0];
+    assert_eq!(way, ("openai/chatgpt", "chatgpt", TERMS));
     assert!(matches!(asked[2].kind, InputKind::Open { .. }));
     assert!(asked[2].caption.contains(TERMS), "{}", asked[2].caption);
 }
@@ -1275,72 +1292,115 @@ fn a_plan_sign_in_opens_its_page_and_takes_back_the_address_it_returns_to() {
 }
 
 #[test]
-fn a_sign_in_the_node_refuses_stops_with_its_reason_and_adds_nothing() {
+fn a_sign_in_the_node_refuses_is_asked_again_with_its_reason_and_adds_nothing() {
+    let said = [choose(KEY), Reply::Text("sk-old".into()), choose("later")];
     let fake = Fake {
         unpooled: true,
+        said: RefCell::new(said.into()),
         refuses: Some("the provider refused the key"),
         ..Fake::default()
     };
-    let stopped = futures::executor::block_on(super::founding(&fake, new()));
-    let Err(super::Stop::Recover(why)) = stopped else {
-        panic!("expected model recovery")
-    };
-    assert_eq!(why, "the provider refused the key");
+    run(&fake, new()).unwrap();
+    let asked = fake.asked.borrow();
+    assert_eq!(asked.len(), 3);
+    assert_eq!(asked[2].title, asked[1].title);
+    assert!(asked[2].caption.starts_with("the provider refused the key"));
     assert!(ops(&fake, model::PROGRAM).is_empty());
 }
 
 #[test]
-fn the_founder_picks_the_team_model_from_the_list() {
+fn an_account_its_node_fails_is_asked_for_again_with_the_node_reason() {
+    let said = [choose(KEY), Reply::Text("sk-old".into()), choose("later")];
     let fake = Fake {
-        picked: 2,
-        ..Fake::default()
-    };
-    run(&fake, new()).unwrap();
-    let agents = fake.chain.borrow().agents.len();
-    assert_eq!(agents, 1 + super::team::names().len());
-    let selected =
-        futures::executor::block_on(super::models::team_model(&fake, &HALO, &Action::Continue))
-            .unwrap()
-            .unwrap();
-    assert_eq!(
-        (selected.provider.as_str(), selected.id.as_str()),
-        ("anthropic", "claude-opus-4")
-    );
-}
-
-#[test]
-fn a_model_account_its_node_fails_ends_the_founding_with_the_node_reason() {
-    let fake = Fake {
+        unpooled: true,
+        said: RefCell::new(said.into()),
         fails: Some("the provider refused the key"),
         ..Fake::default()
     };
-    let failed = run(&fake, new()).unwrap_err();
-    assert!(failed.contains("the provider refused the key"), "{failed}");
+    run(&fake, new()).unwrap();
+    let asked = fake.asked.borrow();
+    assert_eq!(asked.len(), 3);
+    assert!(asked[2].caption.starts_with("the provider refused the key"));
+}
+
+#[test]
+fn an_empty_key_or_a_code_that_reads_as_nothing_is_asked_again() {
+    for way in [KEY, "anthropic/claude"] {
+        let said = [choose(way), Reply::Text(" ".into()), choose("later")];
+        let fake = Fake {
+            unpooled: true,
+            said: RefCell::new(said.into()),
+            ..Fake::default()
+        };
+        run(&fake, new()).unwrap();
+        let asked = fake.asked.borrow();
+        assert_eq!(asked.len(), 3, "{way}");
+        assert_ne!(asked[2].caption, asked[1].caption, "{way} says why");
+        assert!(fake.chain.borrow().added.is_empty());
+    }
+}
+
+fn ids(input: &Input) -> Vec<&str> {
+    let InputKind::Choose { choices, .. } = &input.kind else {
+        panic!("the model question is a choice");
+    };
+    choices.iter().map(|choice| choice.id.as_str()).collect()
+}
+
+#[test]
+fn an_account_held_that_does_not_answer_is_asked_about_beside_every_way_on() {
+    let fake = Fake {
+        fails: Some("the provider refused the key"),
+        said: RefCell::new([choose("later")].into()),
+        ..Fake::default()
+    };
+    run(&fake, new()).unwrap();
+    let asked = fake.asked.borrow();
+    assert_eq!(asked.len(), 1);
+    assert!(asked[0].caption.starts_with("the provider refused the key"));
+    assert_eq!(ids(&asked[0]), ["later", "again", "anthropic", "openai"]);
     let listed = format!("{} ListModels", harness::PROGRAM);
     assert!(!ops(&fake, harness::PROGRAM).contains(&listed));
 }
 
 #[test]
-fn a_full_pool_stops_before_the_team_and_reports_the_reset() {
+fn a_founding_taken_up_again_asks_anew_while_no_account_answers() {
+    let said = [choose(KEY), Reply::Text("sk-old".into()), choose("later")];
     let fake = Fake {
-        full: Some(60_000),
+        unpooled: true,
+        said: RefCell::new(said.into()),
+        fails: Some("the provider refused the key"),
         ..Fake::default()
     };
-    let stopped = futures::executor::block_on(super::founding(&fake, new()));
-    let Err(super::Stop::Recover(failed)) = stopped else {
-        panic!("expected model recovery")
+    run(&fake, new()).unwrap();
+    assert_eq!(fake.chain.borrow().added, ["anthropic-key"]);
+    for action in [Action::Continue, Action::Retry] {
+        fake.asked.borrow_mut().clear();
+        fake.said.borrow_mut().push_back(choose("later"));
+        run(&fake, resume(action)).unwrap();
+        let asked = fake.asked.borrow();
+        assert_eq!(asked.len(), 1);
+        assert!(asked[0].caption.starts_with("the provider refused the key"));
+        assert!(ids(&asked[0]).contains(&"anthropic"));
+    }
+}
+
+#[test]
+fn a_full_pool_says_when_it_resets_and_is_tried_again_where_it_is_asked() {
+    let fake = Fake {
+        full: Some(60_000),
+        said: RefCell::new([choose("again"), choose("later")].into()),
+        ..Fake::default()
     };
-    assert!(failed.contains("1970-01-01 00:01:00 UTC"), "{failed}");
-    assert_eq!(fake.shown.borrow()[1].progress, Progress::Failed);
-    let failed_part = fake.shown.borrow()[1]
-        .parts
-        .last()
-        .map(|part| part.progress);
-    assert_eq!(failed_part, Some(Progress::Failed));
+    run(&fake, new()).unwrap();
+    let asked = fake.asked.borrow();
+    assert_eq!(asked.len(), 2);
+    let resets = |input: &Input| input.caption.contains("1970-01-01 00:01:00 UTC");
+    assert!(asked.iter().all(resets));
     assert!(ops(&fake, "ducktape-industries/conversations").is_empty());
     assert_eq!(
         ops(&fake, model::PROGRAM),
-        ["ducktape-industries/model AskUsage"]
+        ["ducktape-industries/model AskUsage"; 2]
     );
 }
 
@@ -1445,21 +1505,29 @@ fn a_restarted_founding_reads_what_was_done_and_does_it_no_more() {
 }
 
 #[test]
-fn continue_after_a_full_pool_stops_again_and_retry_reads_usage_again() {
-    let mut fake = Fake {
-        full: Some(60_000),
-        ..Fake::default()
-    };
-    run(&fake, new()).unwrap_err();
-    fake.full = None;
-    fake.sent.borrow_mut().clear();
-    run(&fake, resume(Action::Continue)).unwrap_err();
-    assert!(ops(&fake, model::PROGRAM).is_empty());
-    fake.sent.borrow_mut().clear();
-    run(&fake, resume(Action::Retry)).unwrap();
-    assert_eq!(
-        ops(&fake, model::PROGRAM),
-        ["ducktape-industries/model AskUsage"]
-    );
-    assert_eq!(fake.chain.borrow().welcome, welcome::Welcome::Posted);
+fn a_limit_that_has_reset_is_read_again_by_retry_and_by_trying_again() {
+    let again = [
+        (Action::Retry, Vec::new()),
+        (Action::Continue, vec![choose("again")]),
+    ];
+    for (action, said) in again {
+        let mut fake = Fake {
+            full: Some(60_000),
+            said: RefCell::new([choose("later")].into()),
+            ..Fake::default()
+        };
+        run(&fake, new()).unwrap();
+        fake.full = None;
+        fake.sent.borrow_mut().clear();
+        fake.asked.borrow_mut().clear();
+        let asks = said.len();
+        *fake.said.borrow_mut() = said.into();
+        run(&fake, resume(action)).unwrap();
+        assert_eq!(fake.asked.borrow().len(), asks);
+        assert_eq!(
+            ops(&fake, model::PROGRAM),
+            ["ducktape-industries/model AskUsage"]
+        );
+        assert_eq!(fake.chain.borrow().welcome, welcome::Welcome::Posted);
+    }
 }

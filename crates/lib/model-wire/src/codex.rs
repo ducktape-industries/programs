@@ -35,7 +35,7 @@ pub const WAYS: &[Way] = &[
     },
     Way {
         id: "openai-key",
-        name: "API key",
+        name: "OpenAI API key",
         base: "https://api.openai.com/v1",
         entry: Entry::Key(Keyed {
             header: GRANT_HEADER,

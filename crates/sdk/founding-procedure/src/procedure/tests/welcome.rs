@@ -162,6 +162,12 @@ fn reports_the_failed_model_request_to_the_founder() {
     let fake = Fake::default();
     fake.chain.borrow_mut().welcome = Welcome::Failed;
     assert_eq!(run(&fake, new()).unwrap_err(), "No model account available");
+    let shown = fake.shown.borrow();
+    assert_eq!(shown[1].progress, Progress::Failed);
+    assert_eq!(shown[1].caption, "chief hasn't greeted you yet");
+    let mut parts = shown[1].parts.iter();
+    let failed = parts.find(|part| part.progress == Progress::Failed);
+    assert_eq!(failed.unwrap().title, "chief's first message");
 }
 
 #[test]

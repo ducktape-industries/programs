@@ -145,7 +145,8 @@ impl View for Compute {
     const ICON: &'static str = "icons/cpu.svg";
     const TINT: Tint = Tint::Green;
     const GROUP: &'static str = "Monitor";
-    const CAPABILITIES: &'static [Capability] = &[Capability::Host, Capability::Program];
+    const CAPABILITIES: &'static [Capability] =
+        &[Capability::Host, Capability::Link, Capability::Program];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {

@@ -4,7 +4,9 @@ use model_wire::sign_in::{self, Entry, OFFERINGS};
 #[test]
 fn every_way_is_found_by_its_provider_and_id_and_ids_are_unique() {
     let mut ids = Vec::new();
+    let mut products = Vec::new();
     for offering in OFFERINGS {
+        products.push(offering.product);
         let word = offering.provider.word();
         assert_eq!(sign_in::offering(word), Some(offering));
         for way in offering.ways {
@@ -22,6 +24,7 @@ fn every_way_is_found_by_its_provider_and_id_and_ids_are_unique() {
     ids.sort_unstable();
     ids.dedup();
     assert_eq!(ids.len(), count, "a way id is used twice");
+    assert_eq!(products, ["Claude", "ChatGPT", "Gemini"]);
     assert_eq!(sign_in::way("anthropic", "gemini-key"), None);
 }
 

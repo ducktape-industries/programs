@@ -12,6 +12,19 @@ const WHO: Column = Column::Share(1.3);
 const WHAT: Column = Column::Share(2.);
 const SINCE: Column = Column::Share(0.8);
 
+const GUIDE: &str = "https://ducktape.industries/start.html#compute";
+const RUNS_ON: &str = "Builds and checks run on a Linux computer or a Mac.";
+
+fn add_computer(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+    design::link(
+        "add-computer",
+        "How to add a computer",
+        GUIDE,
+        ladder,
+        theme,
+    )
+}
+
 fn queued_title(board: &Board) -> String {
     let count = design::grouped(board.queued.len() as u64);
     match board.queued_more {
@@ -157,7 +170,16 @@ fn offers_pane(
                 .child(design::button("more", "Show more", ladder, theme, more).small()),
         );
     }
-    pane
+    pane.child(
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .px(design::space::BLOCK)
+            .py(design::space::SM)
+            .child(design::quiet(RUNS_ON, theme))
+            .child(add_computer(ladder, theme)),
+    )
 }
 
 fn picked<'a>(view: &Compute, board: &'a Board) -> Option<&'a Offer> {
@@ -602,14 +624,17 @@ impl Render for Compute {
             Some(board) if board.offers.is_empty() && board.queued.is_empty() => {
                 design::page("compute-page", "Compute", Nav::Child, ladder, &theme)
                     .caption(caption(board))
-                    .child(design::empty_state(
-                        "compute-empty",
-                        "server",
-                        "No compute offered",
-                        "A node shows here once its owner offers compute runs.",
-                        ladder,
-                        &theme,
-                    ))
+                    .child(
+                        design::empty_state(
+                            "compute-empty",
+                            "server",
+                            "No compute offered",
+                            format!("{RUNS_ON} One shows here once its owner offers it."),
+                            ladder,
+                            &theme,
+                        )
+                        .child(add_computer(ladder, &theme)),
+                    )
             }
             Some(board) if touch => phone(self, board, ladder, &theme, cx),
             Some(board) => design::page("compute-page", "Compute", Nav::Child, ladder, &theme)

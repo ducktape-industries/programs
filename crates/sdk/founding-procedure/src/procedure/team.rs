@@ -49,11 +49,9 @@ pub fn room() -> &'static str {
     ONBOARDING.room
 }
 
-pub fn rooms() -> String {
-    let rooms: Vec<String> = starting_team::rooms()
-        .map(|room| format!("#{room}"))
-        .collect();
-    rooms.join(", ")
+pub fn rooms() -> Vec<String> {
+    let rooms = starting_team::rooms();
+    rooms.map(|room| format!("#{room}")).collect()
 }
 
 pub fn lead() -> &'static str {

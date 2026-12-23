@@ -34,7 +34,7 @@ pub const WAYS: &[Way] = &[
     },
     Way {
         id: "anthropic-key",
-        name: "API key",
+        name: "Claude API key",
         base: BASE,
         entry: Entry::Key(Keyed {
             header: "x-api-key",
