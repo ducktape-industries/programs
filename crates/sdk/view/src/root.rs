@@ -255,6 +255,7 @@ impl<T> Reread<T> {
         self.hearing = None;
         self.asks = None;
         self.question = None;
+        self.again = false;
     }
 
     pub fn rests(&self) -> bool {
@@ -467,10 +468,16 @@ impl<V: 'static> Context<'_, V> {
                     slot.landed_over(failed, result)
                 });
                 asks.landed();
-                let again = std::mem::take(&mut land(view).again) || asks.has_moved();
+                let moved = asks.has_moved();
                 then(view, cx);
-                if again {
+                let slot = land(view);
+                let (asked_again, rests) = (std::mem::take(&mut slot.again), slot.rests());
+                let reads_again = asked_again || (moved && !rests);
+                if reads_again {
                     return read_again(view, cx);
+                }
+                if rests {
+                    return;
                 }
                 let hearing = cx.hear_moved(asks, land.clone(), Box::new(read_again));
                 land(view).hearing = Some(hearing);
@@ -1033,6 +1040,8 @@ mod follow_tests {
         value: Reread<u64>,
         #[serde(skip)]
         landed: u32,
+        #[serde(skip)]
+        rests_as_it_lands: bool,
     }
     impl View for Recount {
         const NAME: &'static str = "Recount";
@@ -1048,7 +1057,12 @@ mod follow_tests {
                 |view| &mut view.value,
                 |_, cx| cx.host().ask::<Query<Counter>>(()),
                 Self::read,
-                |view, _| view.landed += 1,
+                |view, _| {
+                    view.landed += 1;
+                    if view.rests_as_it_lands {
+                        view.value.rest();
+                    }
+                },
             );
         }
     }
@@ -1088,6 +1102,32 @@ mod follow_tests {
             1,
             "the answer stands: the read after it asks nothing"
         );
+    }
+
+    #[test]
+    fn a_slot_told_to_rest_before_its_read_is_done_follows_nothing_after_it() {
+        for as_it_lands in [false, true] {
+            let mut cx = TestAppContext::new();
+            cx.host().never::<Query<Counter>>();
+            let view = cx.open::<Recount>();
+            let first = stood(&cx);
+            cx.update(&view, |view, _, _| match as_it_lands {
+                true => view.rests_as_it_lands = true,
+                false => view.value.rest(),
+            });
+            cx.tick(vec![pushed(first, 5)]);
+            cx.run_until_parked();
+            assert!(cx.has_text("5"), "{:?}", cx.texts());
+            let renders = cx.renders();
+            cx.tick(vec![pushed(first, 6)]);
+            cx.run_until_parked();
+            view.read(|view| {
+                assert!(view.value.rests(), "as it lands: {as_it_lands}");
+                assert_eq!(view.landed, 1);
+            });
+            assert_eq!(cx.renders(), renders);
+            assert_eq!(cx.host().requests::<Query<Counter>>().len(), 1);
+        }
     }
 
     #[test]

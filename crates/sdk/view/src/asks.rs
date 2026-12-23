@@ -240,17 +240,19 @@ fn hear(asks: &Weak<RefCell<Held>>, asked: &Asked, latest: Latest) {
     if same {
         return;
     }
-    let mut wakers = Vec::new();
     match std::mem::replace(&mut question.latest, latest) {
-        Latest::Waiting(waiting) => wakers = waiting,
+        Latest::Waiting(waiting) => {
+            drop(held);
+            for waker in waiting {
+                waker.wake();
+            }
+        }
         Latest::Answered(_) | Latest::Unread => {
             held.moves += 1;
-            wakers.extend(held.waiting.take());
+            if let (Some(reader), Some(app)) = (held.waiting.take(), held.app.upgrade()) {
+                app.readers_of_moved_answers.borrow_mut().push(reader);
+            }
         }
-    }
-    drop(held);
-    for waker in wakers {
-        waker.wake();
     }
 }
 

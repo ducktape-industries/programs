@@ -106,7 +106,8 @@ impl<N: Notifier> NotifierDriver<N> {
             self.app.host().fulfill(id, result, done);
             busy |= self.app.settle();
         }
-        busy |= self.app.settle() || executor::ready(&self.app.inner.tasks.borrow());
+        busy |= self.app.settle_once_every_answer_is_heard()
+            || executor::ready(&self.app.inner.tasks.borrow());
         let host = self.app.host();
         Turn {
             requests: host.drain_outbox(),

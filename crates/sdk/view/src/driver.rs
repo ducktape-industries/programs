@@ -137,7 +137,7 @@ impl<V: View> Driver<V> {
                 self.settle();
             }
         }
-        self.settle();
+        self.busy |= self.app.settle_once_every_answer_is_heard();
         let host = self.app.host();
         if host.wants_hosted() {
             let asked = host.ask::<crate::methods::HostMethods>(());

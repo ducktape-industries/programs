@@ -35,6 +35,7 @@ pub(crate) struct AppState {
     /// carries: the view's half of the frame's style table.
     pub styles: RefCell<crate::wire::Interner>,
     pub tasks: RefCell<Vec<executor::Running>>,
+    pub readers_of_moved_answers: RefCell<Vec<std::task::Waker>>,
     pub generation: Cell<u64>,
     pub next_focus_id: Cell<u64>,
     pub next_entity_id: Cell<u64>,
@@ -94,6 +95,7 @@ impl App {
                 slots,
                 styles: RefCell::default(),
                 tasks: RefCell::default(),
+                readers_of_moved_answers: RefCell::default(),
                 generation: Cell::new(0),
                 next_focus_id: Cell::new(0),
                 next_entity_id: Cell::new(0),
@@ -154,6 +156,18 @@ impl App {
             *self.inner.tasks.borrow_mut() = tasks;
             if !spawned {
                 return still_woken;
+            }
+        }
+    }
+    pub(crate) fn settle_once_every_answer_is_heard(&mut self) -> bool {
+        loop {
+            let still_woken = self.settle();
+            let readers = std::mem::take(&mut *self.inner.readers_of_moved_answers.borrow_mut());
+            if readers.is_empty() {
+                return still_woken;
+            }
+            for reader in readers {
+                reader.wake();
             }
         }
     }

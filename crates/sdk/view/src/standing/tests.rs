@@ -258,6 +258,65 @@ fn an_answer_a_block_left_as_it_was_asks_nothing_and_draws_nothing() {
     assert_eq!(asked(&cx), (1, 0), "asked once, never read");
 }
 
+#[derive(Default, Serialize, Deserialize)]
+struct Shelf {
+    #[serde(skip)]
+    both: Reread<(u64, u64)>,
+    #[serde(skip)]
+    reads: u32,
+}
+
+impl View for Shelf {
+    const NAME: &'static str = "Shelf";
+    const CAPABILITIES: &'static [Capability] = &[Capability::Program];
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.read(cx);
+    }
+}
+
+impl Shelf {
+    fn read(&mut self, cx: &mut Context<Self>) {
+        self.reads += 1;
+        cx.reread(
+            self,
+            |view| &mut view.both,
+            |_, reading| {
+                let host = reading.host();
+                async move {
+                    let tea = host.query(ask::Count { of: "tea".into() });
+                    let milk = host.query(ask::Count { of: "milk".into() });
+                    futures::try_join!(tea, milk)
+                }
+            },
+            Self::read,
+        );
+    }
+}
+
+impl Render for Shelf {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let both = self.both.ready();
+        crate::div().child(both.map_or(String::new(), |(tea, milk)| format!("{tea} {milk}")))
+    }
+}
+
+#[test]
+fn answers_that_move_in_one_wake_are_read_once_together() {
+    let counts = counts(&[("tea", 5), ("milk", 7)]);
+    let mut cx = counted(&counts);
+    let node = cx.host().stand::<Tally>();
+    let view = cx.open::<Shelf>();
+    cx.run_until_parked();
+    assert!(cx.has_text("5 7"), "{:?}", cx.texts());
+    let reads = view.read(|view| view.reads);
+    counts.set("tea", 6);
+    counts.set("milk", 8);
+    assert_eq!(node.moved().len(), 2);
+    cx.run_until_parked();
+    assert!(cx.has_text("6 8"), "{:?}", cx.texts());
+    assert_eq!(view.read(|view| view.reads), reads + 1);
+}
+
 #[test]
 fn a_host_that_stands_no_question_is_asked_again_after_each_block() {
     let counts = counts(&[("tea", 5), ("milk", 7)]);

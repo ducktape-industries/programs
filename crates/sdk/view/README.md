@@ -845,9 +845,9 @@ bytes differ. A program declares nothing for this, and moving a table changes no
 
 - `cx.reread(self, |view| &mut view.slot, |view, reading| work, Self::read)` reads `work` into a
   `Reread<T>` slot. Each question `work` asks of `reading.host()` stands, `query`, `query_all`
-  and `NamedQuery` alike. When an answer moves, the work runs once more, `Self::read` that starts
-  it, with the answers that did not move served as they are, so a read of ten questions costs the
-  one that moved. While a read is out a second one waits for it to land: a read replaced at every
+  and `NamedQuery` alike. When answers move, the work runs once more, `Self::read` that starts it,
+  after every answer that came with them is heard and with those that did not move served as they
+  are: ten questions moved by one block cost one read. While a read is out a second one waits for it to land: a read replaced at every
   write would never land on a network that writes every block. A value on screen is never taken away
   by a refused read: it stays `Ready`, and `slot.refused()` holds the refusal until the next answer
   lands. `slot.failed()` is only a read that never landed a value. `cx.reread_then(.., then)` runs
@@ -868,7 +868,8 @@ bytes differ. A program declares nothing for this, and moving a table changes no
   kept, each new answer handed over, drawing nothing by itself. `standing.asks(ask)` says whether it
   is that question.
 - `slot.rest()` lets go of what stands and keeps what is shown, for what a view hides itself (a
-  closed pane); the next read of it asks again. A view wholly off screen needs none of this.
+  closed pane); the next read of it asks again. A read still out when the slot is told lands what it
+  read, and nothing is followed after it. A view wholly off screen needs none of this.
 - The clock moves no answer: a program that says what is due by now wrote nothing when it came due.
   Ask it for the times and compare them with the head's (`ChainHeads`), or, at the head where a time
   the view holds has passed, `slot.ask_anew()` and read again.
