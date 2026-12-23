@@ -179,8 +179,9 @@ state; one its program ended, or whose program no longer runs, reads `ended` and
 only a member node claims, one at a time; its leader alone releases it, and past two periods
 with no commit another may claim it, as nodes count on; a commit is its leader's, goes on from
 the tip's tick, state and presence, by the code the program runs, with ticks inside its range and
-inputs signed by keys their accounts hold, or is refused and moves nothing; it moves the tip,
-keeps the log as a blob and derives every root from it; a tick the kernel runs to the root its
+inputs signed by keys that acted for their accounts since the commit before (identity's `Acts`),
+or is refused and moves nothing; it moves the tip, keeps the log as a blob and derives every root
+from it; a tick the kernel runs to the root its
 node signed is not settled, and one it runs to another voids its commit and those after, unseats
 its node and puts the tip back; a voided range is committed again first, with its same inputs;
 `Sessions` and `Commits` go on after the last they answered. The suite answers for the

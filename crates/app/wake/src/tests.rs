@@ -449,6 +449,16 @@ impl World {
         Ok(abi::decode(&made).unwrap())
     }
 
+    fn wake_marked(&self, key: &[u8], event: WaitFor) -> Result<u64, Error> {
+        let op = Op::WakeMarked {
+            listener: None,
+            mark: Some(b"asked how it ended".to_vec()),
+            event,
+            seen: None,
+        };
+        Ok(abi::decode(&self.act(key, &op)?).unwrap())
+    }
+
     fn lose_entry(&self, id: u64) {
         let host = self.chain.host(PROGRAM);
         let read = host.query(MockHost::env(PROGRAM));
@@ -1567,12 +1577,12 @@ fn a_change_leaving_its_merge_line_ends_its_change_and_settled_wakes_saying_why(
         n: 1,
         until: Until::Either,
     };
-    let either = world.wake_on(ADA, settled).unwrap();
+    let either = world.wake_marked(ADA, settled).unwrap();
     let change = WaitFor::Change {
         repo: "notes".into(),
         n: 1,
     };
-    let moved = world.wake_on(BO, change).unwrap();
+    let moved = world.wake_marked(BO, change).unwrap();
     let left = forge::Watched::Left {
         repo: "notes".into(),
         n: 1,
@@ -1618,8 +1628,8 @@ fn a_change_closed_leaves_the_wait_for_its_merge_unmet_and_meets_the_wait_for_it
         n: 1,
         until,
     };
-    let merged = world.wake_on(ADA, until(Until::Merged)).unwrap();
-    let closed = world.wake_on(BO, until(Until::Closed)).unwrap();
+    let merged = world.wake_marked(ADA, until(Until::Merged)).unwrap();
+    let closed = world.wake_marked(BO, until(Until::Closed)).unwrap();
     let close = forge::Watched::Closed {
         repo: "notes".into(),
         n: 1,

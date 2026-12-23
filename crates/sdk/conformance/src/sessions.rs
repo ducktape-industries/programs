@@ -77,17 +77,20 @@ fn declaration() -> Declared {
 }
 
 fn founded<F: Fixture>(fixture: &F) -> MockHost {
-    use identity_contract::{Query, Reply};
+    use identity_contract::{Acting, Query, Reply};
     let host = fixture.host();
     seat_validators(&host, vec![node(LEADER), node(SECOND)]);
     host.borrow_mut().siblings.insert(
         MockHost::role(abi::role::IDENTITY),
         Box::new(|_, asked| match abi::decode(asked) {
-            Ok(Query::OfKey { key }) => {
-                let holder = (key == players_key()).then_some(PLAYER);
-                Ok(abi::encode(&Reply::Number(holder)))
+            Ok(Query::Acts { account, key }) => {
+                let acting = match account {
+                    PLAYER if key == players_key() => Acting::Now,
+                    _ => Acting::Never,
+                };
+                Ok(abi::encode(&Reply::Acts(acting)))
             }
-            other => panic!("sessions: identity is asked whose a key is, not {other:?}"),
+            other => panic!("sessions: identity is asked until when a key acts, not {other:?}"),
         }),
     );
     let code = abi::Blob {
