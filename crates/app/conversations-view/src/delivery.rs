@@ -3,7 +3,7 @@
 //! keeps the post's message id, so it is never there twice.
 use crate::Conversation;
 use crate::compose::Sent;
-use crate::composer::{Attaching, Draft, Send, Target, Upload, Waiting, pending_row};
+use crate::composer::{Attaching, Draft, Send, Target, Waiting, pending_row};
 use crate::seals::Seal;
 use conversations_contract::{MsgRow, Op};
 use serde::{Deserialize, Serialize};
@@ -94,6 +94,19 @@ impl Waiting {
             && self.owner.account == session.account
     }
 
+    fn name(&self) -> &str {
+        self.message_id.as_deref().unwrap_or(&self.row)
+    }
+
+    fn wants_a_name(&self) -> bool {
+        let is_going = matches!(self.stage, Stage::Uploading | Stage::Replacing);
+        self.here && is_going && self.message_id.is_none() && !self.naming
+    }
+
+    fn waits_unnamed(&self) -> bool {
+        self.stage == Stage::Uploading && self.number == 0 && self.message_id.is_none()
+    }
+
     pub fn waits_for_its_seal(&self) -> bool {
         self.stage == Stage::Minting && self.message_id.is_some()
     }
@@ -111,16 +124,18 @@ impl Waiting {
     }
 
     pub fn projection(&self) -> Option<MsgRow> {
+        if self.waits_unnamed() {
+            return None;
+        }
         let author = chat_contract::Principal::writer(self.owner.account)?;
-        let id = self.message_id.clone().unwrap_or_else(|| self.row.clone());
         let mut row = match self
-            .op(id)
+            .op(self.name().to_owned())
             .ok()
             .and_then(|op| pending_row(&op, author.clone()))
         {
             Some(row) => row,
             None => MsgRow {
-                message_id: self.row.clone(),
+                message_id: self.name().to_owned(),
                 thread: match self.target {
                     Target::Post { thread, .. } => thread,
                     _ => None,
@@ -267,6 +282,7 @@ impl Waiting {
             self.stage = Stage::Failed(crate::words::ATTACHED_SEND_AGAIN.into());
             return None;
         }
+        self.message_id.as_ref()?;
         self.stage = Stage::Minting;
         Some(self.attempt())
     }
@@ -275,12 +291,11 @@ impl Waiting {
 impl Draft {
     pub fn files_leave(&self) -> bool {
         let waiting = self.waiting.iter().filter(|post| post.here);
-        let files = self
+        let mut files = self
             .attachments
             .iter()
             .chain(waiting.flat_map(|post| &post.files));
-        let mut unsent = files.map(|file| &file.upload);
-        unsent.any(|upload| matches!(upload, Upload::Putting { .. } | Upload::Held(_)))
+        files.any(|file| file.is_unfinished())
     }
 
     pub fn is_sending(&self) -> bool {
@@ -335,6 +350,7 @@ impl Conversation {
             owner: self.session.clone(),
             call: None,
             checking: false,
+            naming: false,
             here: true,
             is_taken_up: false,
         };
@@ -351,37 +367,52 @@ impl Conversation {
         self.drafts.get_mut(&attempt.key)?.delivery(attempt)
     }
 
-    pub(crate) fn dispatch_post(&mut self, attempt: Attempt, cx: &mut Context<Self>) {
-        let Some(post) = self.delivery_mut(&attempt) else {
+    pub(crate) fn name_posts(&mut self, target: &Target, cx: &mut Context<Self>) {
+        let Some(draft) = self.drafts.get_mut(&target.key()) else {
             return;
         };
-        if let Some(id) = post.message_id.clone() {
-            return self.post_id(attempt, Ok(id), cx);
+        for post in draft.waiting.iter_mut().filter(|post| post.wants_a_name()) {
+            post.naming = true;
+            let attempt = post.attempt();
+            let id = cx.host().ask::<HostId>("message".into());
+            cx.land(id, move |chat, id, cx| chat.take_name(&attempt, id, cx))
+                .detach();
         }
-        let id = cx.host().ask::<HostId>("message".into());
-        cx.land(id, move |chat, id, cx| chat.post_id(attempt, id, cx))
-            .detach();
     }
 
-    fn post_id(&mut self, attempt: Attempt, id: Result<String, Error>, cx: &mut Context<Self>) {
-        let Some(post) = self
-            .delivery_mut(&attempt)
-            .filter(|post| post.stage == Stage::Minting)
-        else {
+    fn take_name(&mut self, attempt: &Attempt, id: Result<String, Error>, cx: &mut Context<Self>) {
+        let waiting = self.drafts.get_mut(&attempt.key);
+        let waiting = waiting.map(|draft| &mut draft.waiting);
+        let post = waiting.and_then(|posts| posts.iter_mut().find(|post| post.row == attempt.row));
+        let Some(post) = post else {
             return;
         };
-        if !post.here {
-            post.stage = Stage::Failed(crate::words::ACCOUNT_CHANGED.into());
-            return self.project(cx);
-        }
+        post.naming = false;
+        let is_first_drawn = post.here && post.waits_unnamed();
+        let is_going = matches!(post.stage, Stage::Uploading | Stage::Replacing);
         match id {
             Ok(id) => post.message_id = Some(id),
-            Err(error) => {
-                post.stage = Stage::Failed(design::sentence(&error));
-                return self.project(cx);
+            Err(refused) if is_going => {
+                let why = design::sentence(&refused);
+                let files = post.files.iter_mut();
+                crate::attach::stop(files, &attempt.key, &why, &mut self.uploads, cx);
+                let missing = post.files.iter().find(|file| file.failed().is_some());
+                let why = missing
+                    .map(|file| crate::words::not_up(&file.name, &why))
+                    .unwrap_or(why);
+                post.stage = Stage::Failed(why);
             }
+            Err(_) => (),
         }
-        self.post_minted(attempt, cx);
+        if is_going && !post.here {
+            post.stage = Stage::Failed(crate::words::ACCOUNT_CHANGED.into());
+        }
+        let target = post.target.clone();
+        let row = is_first_drawn.then(|| post.projection()).flatten();
+        if let Some(row) = row {
+            self.hold(&target, row, cx);
+        }
+        self.advance(&target, cx);
     }
 
     pub(crate) fn post_minted(&mut self, attempt: Attempt, cx: &mut Context<Self>) {
@@ -573,7 +604,7 @@ impl Conversation {
         draft
             .waiting
             .iter()
-            .find(|post| post.here && post.message_id.as_ref().unwrap_or(&post.row) == id)
+            .find(|post| post.here && post.name() == id)
     }
 
     pub(crate) fn control_send(

@@ -136,6 +136,20 @@ pub(crate) fn release(file: Option<u64>, cx: &mut Context<Conversation>) {
     }
 }
 
+pub(crate) fn stop<'a>(
+    files: impl Iterator<Item = &'a mut Attaching>,
+    draft: &str,
+    why: &str,
+    uploads: &mut BTreeMap<(String, u64), view::Task<()>>,
+    cx: &mut Context<Conversation>,
+) {
+    for file in files.filter(|file| file.is_unfinished()) {
+        file.fail(why.to_owned());
+        release(file.file.take(), cx);
+        uploads.remove(&(draft.to_owned(), file.id));
+    }
+}
+
 fn release_all(files: &[Picked], cx: &mut Context<Conversation>) {
     if !files.is_empty() {
         cx.host()
@@ -350,6 +364,7 @@ impl Conversation {
     }
 
     pub(crate) fn advance(&mut self, target: &Target, cx: &mut Context<Self>) {
+        self.name_posts(target, cx);
         let uploader = self.my_account();
         let key = target.key();
         let files_leave = (self.drafts.get(&key)).is_some_and(crate::composer::Draft::files_leave);
@@ -363,21 +378,9 @@ impl Conversation {
         let Some(draft) = self.drafts.get_mut(&key) else {
             return;
         };
-        let unnamed = draft
-            .waiting
-            .iter()
-            .filter(|post| post.here && post.message_id.is_none())
-            .flat_map(|post| &post.files);
-        let next = unnamed
-            .chain(
-                draft
-                    .attachments
-                    .iter()
-                    .filter(|_| draft.message_id.is_none()),
-            )
-            .find(|file| matches!(file.upload, Upload::Putting { .. } | Upload::Held(_)))
-            .map(|file| file.id)
-            .filter(|_| !draft.minting);
+        let is_unnamed = draft.message_id.is_none() && !draft.minting;
+        let mut files = draft.attachments.iter().filter(|_| is_unnamed);
+        let next = files.find(|file| file.is_unfinished()).map(|file| file.id);
         if let Some(request) = next {
             draft.minting = true;
             let ask = cx.host().ask::<HostId>("message".into());
@@ -412,7 +415,7 @@ impl Conversation {
         }
         self.project(cx);
         for attempt in posts {
-            self.dispatch_post(attempt, cx);
+            self.post_minted(attempt, cx);
         }
     }
 
@@ -428,28 +431,17 @@ impl Conversation {
             return;
         };
         draft.minting = false;
-        let owns = |files: &[Attaching]| files.iter().any(|file| file.id == request);
-        let recipient = match draft.waiting.iter_mut().find(|post| owns(&post.files)) {
-            Some(post) => Some((&mut post.message_id, &mut post.files)),
-            None if owns(&draft.attachments) => {
-                draft.filed.clear();
-                Some((&mut draft.message_id, &mut draft.attachments))
-            }
-            None => None,
-        };
-        if let Some((message, files)) = recipient.filter(|(message, _)| message.is_none()) {
+        let is_still_here = draft.attachments.iter().any(|file| file.id == request);
+        if is_still_here {
+            draft.filed.clear();
+        }
+        if is_still_here && draft.message_id.is_none() {
             match minted {
-                Ok(id) => *message = Some(id),
+                Ok(id) => draft.message_id = Some(id),
                 Err(refusal) => {
                     let why = design::sentence(&refusal);
-                    for file in files
-                        .iter_mut()
-                        .filter(|f| matches!(f.upload, Upload::Putting { .. } | Upload::Held(_)))
-                    {
-                        file.fail(why.clone());
-                        release(file.file.take(), cx);
-                        self.uploads.remove(&(key.clone(), file.id));
-                    }
+                    let files = draft.attachments.iter_mut();
+                    stop(files, &key, &why, &mut self.uploads, cx);
                 }
             }
         }

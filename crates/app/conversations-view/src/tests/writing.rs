@@ -30,7 +30,7 @@ fn post(cx: &mut TestAppContext, view: &Entity<Conversation>, thread: Option<u64
     post_at(cx, view, &place(), thread, body);
 }
 
-fn post_at(
+pub(super) fn post_at(
     cx: &mut TestAppContext,
     view: &Entity<Conversation>,
     channel: &str,

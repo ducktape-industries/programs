@@ -46,6 +46,8 @@ pub struct Waiting {
     pub checking: bool,
     #[serde(skip)]
     pub is_taken_up: bool,
+    #[serde(skip)]
+    pub naming: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,6 +72,10 @@ pub struct Attaching {
 }
 
 impl Attaching {
+    pub fn is_unfinished(&self) -> bool {
+        matches!(self.upload, Upload::Putting { .. } | Upload::Held(_))
+    }
+
     pub fn is_picture(&self, shows: view::file_preview::Shows) -> bool {
         let preview = view::file_preview::of_type(&self.content_type, &self.name, shows);
         preview == view::file_preview::Preview::Picture

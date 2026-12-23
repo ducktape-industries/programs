@@ -64,6 +64,12 @@ delivered. Of several that come in one read the newest rises. Only the row that 
 never sideways; the rows above it are placed at once, as before, and one that left the screen has
 arrived.
 
+A post has one name for as long as it is drawn. Send asks the host for its id before its files or
+its place's seal are waited on (`delivery.rs`, `name_posts`), and nothing of it is drawn until the
+answer, so it is drawn under that id from the start. One the host refused an id, or that was cut off
+before it came, stands as not sent under a name of the view's own (`Waiting::row`); sent again, it
+takes its id where it stands, without rising.
+
 In a frame that fits what it holds (`FrameLayout::Fit`, from a host at wire level 74), the
 view's root stands at its content's height up to the body its host tells it
 (the size `fitted` hands a style, the frame's most): a frame that stands at what it holds has no height

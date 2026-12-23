@@ -4096,15 +4096,22 @@ mod tests {
                 panic!("Cancel, then the verb's column: {row:?}")
             };
             assert_eq!(look(rest, &styles).flex_grow, Some(1.));
-            let verb = &rest.children()[0];
+            let plate = |button: &wire::Node| {
+                let gives = |part: &&wire::Node| {
+                    part.interactivity()
+                        .is_some_and(|part| part.motion.is_some())
+                };
+                let plate = button.children().iter().find(gives);
+                plate.map(|plate| look(plate, &styles))
+            };
             (
-                look(cancel, &styles).border_color,
-                look(verb, &styles).background,
+                plate(cancel).and_then(|plate| plate.border_color),
+                plate(&rest.children()[0]).and_then(|plate| plate.background),
             )
         };
         assert_eq!(
             verbs(Kind::Quiet, Kind::Primary),
-            (Some(Hsla::transparent_black()), Some(theme.primary.into()))
+            (None, Some(theme.primary.into()))
         );
         assert_eq!(
             verbs(Kind::Outline, Kind::Outline),

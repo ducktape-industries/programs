@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use view::prelude::*;
 
 use crate::Conversation;
-use crate::composer::{Target, Upload};
+use crate::composer::Target;
 use crate::delivery::{Attempt, Stage};
 use crate::words;
 
@@ -200,14 +200,8 @@ impl Conversation {
             .attachments
             .iter_mut()
             .chain(waiting.flat_map(|post| &mut post.files));
-        for file in files {
-            let still_here = matches!(file.upload, Upload::Putting { .. } | Upload::Held(_));
-            if still_here {
-                file.fail(words::SEALED_NO_FILES.to_owned());
-                crate::attach::release(file.file.take(), cx);
-                self.uploads.remove(&(key.clone(), file.id));
-            }
-        }
+        let why = words::SEALED_NO_FILES;
+        crate::attach::stop(files, &key, why, &mut self.uploads, cx);
         if composing {
             draft.note = words::SEALED_NO_FILES.to_owned();
         }
