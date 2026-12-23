@@ -2612,14 +2612,15 @@ methods! {
     /// takes it off, or `host.card_lower`. Honoured at a press or key, else `needs_gesture`; answered
     /// once it is up; refused `consent_refused` where the person lets the app show none, and
     /// `host_fault` with why where it could not be put up or kept moving. Up already, it stays.
-    /// A device with no such cards, and a host older than this, answer `unknown_request`.
+    /// A device with no such cards, and a host older than this, do not list it in `host.methods`,
+    /// where a view looks before it offers one, and answer `unknown_request`.
     RaiseHostCard, "host.card", CardAsk, ();
     /// `host.card_lower`: takes this view's card of that link path off; one that is not up is off
     /// already. `unknown_request` as `host.card`.
     LowerHostCard, "host.card_lower", Vec<String>, ();
     /// `host.cards`: a subscription to the link paths of this view's cards that are up on this
-    /// device, all of them an item, the first at subscribe. `unknown_request` as `host.card`, which
-    /// is how a view knows to offer none.
+    /// device, all of them an item, the first at subscribe. Listed and `unknown_request` as
+    /// `host.card`.
     WatchHostCards, "host.cards", (), Vec<Vec<String>>;
 }
 

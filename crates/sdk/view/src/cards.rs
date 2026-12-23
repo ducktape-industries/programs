@@ -3,7 +3,9 @@
 pub use ::store::progress::ProgressAsk;
 use futures::FutureExt as _;
 
-use crate::methods::{CardAsk, LowerHostCard, RaiseHostCard, WatchHostCards, refusal};
+use crate::methods::{
+    CardAsk, HostMethods, LowerHostCard, Method as _, RaiseHostCard, WatchHostCards,
+};
 use crate::{Context, View};
 
 /// The link paths of the view's things that have a card up, once the device has said it keeps cards.
@@ -14,12 +16,20 @@ pub struct Cards {
 
 impl Cards {
     pub fn follow<V: View>(cx: &mut Context<V>, of: fn(&mut V) -> &mut Cards) {
+        cx.land(cx.host().ask::<HostMethods>(()), move |_, host, cx| {
+            if host.is_ok_and(|host| host.has(WatchHostCards::KIND)) {
+                Self::watch(cx, of);
+            }
+        })
+        .detach();
+    }
+
+    fn watch<V: View>(cx: &mut Context<V>, of: fn(&mut V) -> &mut Cards) {
         cx.follow::<WatchHostCards>((), move |view, up, cx| match up {
             Ok(up) => {
                 of(view).up = Some(up);
                 cx.notify();
             }
-            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
             Err(refused) => cx.log_refused("the cards on the lock screen", &refused),
         })
         .detach();

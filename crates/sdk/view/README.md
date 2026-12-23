@@ -1319,7 +1319,8 @@ path and announces at its address what changes that answer; the view's part is `
 field of its state:
 
 - `Cards::follow(cx, |view| &mut view.cards)` in `attach` keeps which of the view's things have a
-  card up on this device.
+  card up on this device. It asks nothing of a device whose `host.methods` lists no `host.cards`, so
+  no one is told to update an app for a card it would not have offered.
 - `cards.up(path)` is whether that thing's is, or none where the device keeps no cards: a desktop,
   Android, or an app from before level 97. Offer nothing then.
 - `cards.press(path, ask, cx, landed)` in the press of a control puts the card up, or takes it off

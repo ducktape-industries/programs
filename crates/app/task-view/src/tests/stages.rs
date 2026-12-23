@@ -1,7 +1,10 @@
 //! How far along a task reads under its title, and the press that keeps it on the lock screen: the
 //! names in order over the bar, and the control only where the device keeps cards.
 use ::task::{StageMark, Stages};
-use view::methods::{CardAsk, LowerHostCard, RaiseHostCard, WatchHostCards, refusal};
+use view::methods::{
+    ALL, CardAsk, HostMethods, Hosted, LowerHostCard, Method as _, RaiseHostCard, WatchHostCards,
+    refusal,
+};
 
 use super::*;
 
@@ -53,13 +56,26 @@ fn a_task_shows_the_stage_it_is_at_and_all_of_them_behind_it_once_done() {
 }
 
 #[test]
-fn a_device_that_keeps_no_cards_is_offered_none() {
+fn an_app_from_before_the_cards_is_asked_for_none_and_not_said_to_be_old() {
     let mut cx = staged(Status::Active, 0);
+    let of_cards = [
+        RaiseHostCard::KIND,
+        LowerHostCard::KIND,
+        WatchHostCards::KIND,
+    ];
+    let kinds = ALL.iter().filter(|kind| !of_cards.contains(kind));
+    let before = Hosted {
+        level: view::wire::WIRE_LEVEL - 1,
+        kinds: kinds.map(|kind| (*kind).to_owned()).collect(),
+    };
+    cx.host().handle::<HostMethods>(move |_| Ok(before.clone()));
     cx.host()
         .refuse::<WatchHostCards>(refusal::UNKNOWN_REQUEST, "no such request");
     open_task(&mut cx);
     assert!(cx.find("task-stages").is_some());
     assert!(cx.find("task-card").is_none());
+    assert!(cx.host().requests::<WatchHostCards>().is_empty());
+    assert!(cx.find("older-host").is_none(), "{:?}", cx.texts());
 }
 
 #[test]

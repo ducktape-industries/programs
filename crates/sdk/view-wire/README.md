@@ -423,8 +423,8 @@ which tells the view which of its things are up. The view names nothing the card
 program its `link_progress` as anyone may, draws that, and has the network's push program move it
 while the app is closed, so a card is the same whatever program it is of and a view's update changes
 none that is up. The person puts one up, by a press, and nothing else does. A device without such cards
-and a host before level 97 answer `unknown_request` to all three; a view that hears that of
-`host.cards` offers none.
+and a host before level 97 list none of the three in `host.methods` and answer them `unknown_request`;
+a view looks there first, and where they are missing asks for none and offers no card.
 
 ## Scenarios
 
