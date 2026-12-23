@@ -122,7 +122,8 @@ every vote starts level.
 
 An app or a node too old to say what a pack holds, and a valset too old to know this vote, list no
 web app, and the rest updates as it did. On such a network the first update brings the new valset, and
-the web app is the next one waiting.
+the web app is the next one waiting. The page asks the app what it answers (`host.methods`) before it
+asks for the pack, so nobody is told to update an app that has no newer one to get.
 
 ## What an app may do on a node
 

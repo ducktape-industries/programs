@@ -4,7 +4,7 @@ use abi::BlobId;
 use valset_contract::Motion;
 use valset_contract::web::KIND;
 use view::methods::catalog::{CatalogAsk, Offered, Packed};
-use view::methods::{ChainPack, refusal};
+use view::methods::{ChainPack, Method, refusal};
 use view::prelude::*;
 
 use crate::pack::Runs;
@@ -20,6 +20,10 @@ pub fn vote(archive: BlobId) -> valset_contract::Op {
 }
 
 pub async fn offered(host: &Host) -> Result<Option<Offered>, Error> {
+    let hosted = host.hosted().await;
+    if !hosted.is_some_and(|hosted| hosted.has(ChainPack::KIND)) {
+        return Ok(None);
+    }
     let mut after = None;
     loop {
         let asked = CatalogAsk {

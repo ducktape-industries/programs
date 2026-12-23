@@ -13,8 +13,8 @@ use valset::protocol::{Founding, Start};
 use valset::{Motion, Valset};
 use view::methods::catalog::{CatalogPage, Offered, PackPage, Packed};
 use view::methods::{
-    BlobSection, ChainCatalog, ChainHeads, ChainPack, Head, HostSession, OpCatalogPut, Sectioned,
-    Session, Submit, refusal,
+    BlobSection, ChainCatalog, ChainHeads, ChainPack, Head, HostMethods, HostSession, Hosted,
+    Method, OpCatalogPut, Sectioned, Session, Submit, refusal,
 };
 use view::prelude::Query as Asked;
 use view::prelude::*;
@@ -34,6 +34,7 @@ const NEEDS_RANK: u8 = 15;
 const RANK: &str = "ducktape-industries/rank";
 const CHAT: &str = "ducktape-industries/chat";
 const MESSAGING: &str = "crosspond/messaging";
+const OLDER_APP: &str = "This app is older than this view. Update the app to see everything.";
 
 mod old {
     #[allow(dead_code)]
@@ -179,12 +180,21 @@ struct Network {
     runs: Vec<(&'static str, u8)>,
     accounts_offered: u8,
     crosspond_offered: u8,
-    packs_web: bool,
+    lists: Lists,
     serves: Serves,
     touch: bool,
     takes_connections: Vec<u8>,
     rows: Rows,
     node_refuses: bool,
+}
+
+/// Who can say what the node's pack holds.
+#[derive(Clone, Copy, Default)]
+enum Lists {
+    TheWebApp,
+    #[default]
+    NothingAsTheNodeIsOlder,
+    NothingAsTheAppIsOlder,
 }
 
 /// What the network's valset says of its web app.
@@ -209,7 +219,7 @@ impl Default for Network {
             runs: vec![("identity", 5), (CROSSPOND, 6), ("files", 7)],
             accounts_offered: IDENTITY,
             crosspond_offered: NEW_CROSSPOND,
-            packs_web: false,
+            lists: Lists::default(),
             serves: Serves::default(),
             touch: false,
             takes_connections: Vec::new(),
@@ -368,8 +378,18 @@ fn catalog(cx: &TestAppContext, accounts_offered: u8, crosspond_offered: u8) {
     });
 }
 
-fn pack(cx: &TestAppContext, holds_web: bool) {
-    if !holds_web {
+fn pack(cx: &TestAppContext, lists: Lists) {
+    if matches!(lists, Lists::NothingAsTheAppIsOlder) {
+        let kinds = view::methods::ALL.iter().map(|kind| (*kind).to_owned());
+        let kinds: Vec<String> = kinds.filter(|kind| kind != ChainPack::KIND).collect();
+        cx.host().handle::<HostMethods>(move |()| {
+            Ok(Hosted {
+                level: view::wire::WIRE_LEVEL - 1,
+                kinds: kinds.clone(),
+            })
+        });
+    }
+    if !matches!(lists, Lists::TheWebApp) {
         cx.host()
             .refuse::<ChainPack>(refusal::UNKNOWN_REQUEST, "no such method");
         return;
@@ -526,7 +546,7 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
     let chain = Chain::running(&network.runs, network.waiting);
     chain.borrow_mut().serves = network.serves;
     catalog(&cx, network.accounts_offered, network.crosspond_offered);
-    pack(&cx, network.packs_web);
+    pack(&cx, network.lists);
     programs_answer(&cx, network.height, chain.clone());
     valset_answers(
         &cx,
@@ -839,7 +859,7 @@ fn voted_web() -> valset::Op {
 #[test]
 fn the_packs_web_app_is_one_of_the_updates_and_goes_up_by_the_same_press() {
     let mut cx = network(Network {
-        packs_web: true,
+        lists: Lists::TheWebApp,
         serves: Serves::Archive(blob(LIVE)),
         ..Network::default()
     });
@@ -877,7 +897,7 @@ fn the_packs_web_app_is_one_of_the_updates_and_goes_up_by_the_same_press() {
 #[test]
 fn a_network_that_voted_for_no_web_app_writes_its_first_record_by_that_press() {
     let mut cx = network(Network {
-        packs_web: true,
+        lists: Lists::TheWebApp,
         serves: Serves::NoneVoted,
         ..Network::default()
     });
@@ -898,7 +918,7 @@ fn a_network_that_voted_for_no_web_app_writes_its_first_record_by_that_press() {
 fn a_holders_own_updates_do_not_wait_for_the_vote_the_web_app_takes() {
     let mut cx = network(Network {
         runs: vec![(CROSSPOND, 6), ("files", 7)],
-        packs_web: true,
+        lists: Lists::TheWebApp,
         serves: Serves::NoneVoted,
         needed: 3,
         ..Network::default()
@@ -913,7 +933,7 @@ fn a_holders_own_updates_do_not_wait_for_the_vote_the_web_app_takes() {
 fn a_holder_with_no_voice_updates_their_own_and_is_told_only_the_web_app_is_not_theirs() {
     let mut cx = network(Network {
         runs: vec![(CROSSPOND, 6), ("files", 7)],
-        packs_web: true,
+        lists: Lists::TheWebApp,
         serves: Serves::NoneVoted,
         voice: false,
         ..Network::default()
@@ -934,7 +954,7 @@ fn a_holder_with_no_voice_updates_their_own_and_is_told_only_the_web_app_is_not_
 fn without_bulks_the_web_app_waits_for_a_press_of_its_own() {
     let mut cx = network(Network {
         runs: vec![(CROSSPOND, 6), ("files", 7)],
-        packs_web: true,
+        lists: Lists::TheWebApp,
         serves: Serves::NoneVoted,
         protocol: 2,
         ..Network::default()
@@ -951,13 +971,19 @@ fn without_bulks_the_web_app_waits_for_a_press_of_its_own() {
 
 #[test]
 fn an_older_app_node_or_valset_lists_no_web_app_and_updates_the_rest() {
-    for (packs_web, serves) in [(false, Serves::NoneVoted), (true, Serves::NothingKnown)] {
+    let older = [
+        (Lists::NothingAsTheAppIsOlder, Serves::NoneVoted),
+        (Lists::NothingAsTheNodeIsOlder, Serves::NoneVoted),
+        (Lists::TheWebApp, Serves::NothingKnown),
+    ];
+    for (lists, serves) in older {
         let cx = network(Network {
-            packs_web,
+            lists,
             serves,
             ..Network::default()
         });
         assert!(cx.find("update-web").is_none(), "{:?}", cx.texts());
+        assert!(!cx.has_text(OLDER_APP), "{:?}", cx.texts());
         reads(&cx, &["Check all · 2"]);
     }
 }
@@ -1377,7 +1403,7 @@ fn a_vote_to_allow_shows_how_it_stands_to_who_voted_who_has_not_and_who_cannot()
 #[test]
 fn the_votes_to_allow_go_beside_the_web_apps_in_one_frame() {
     let mut cx = network(Network {
-        packs_web: true,
+        lists: Lists::TheWebApp,
         serves: Serves::Archive(blob(LIVE)),
         ..new_accounts_takes_connections()
     });
