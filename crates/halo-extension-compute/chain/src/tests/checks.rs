@@ -13,7 +13,7 @@ const TOLD: Item<Vec<Said>> = Item::new("told");
 const LET_GO: Item<Answers> = Item::new("let-go");
 
 /// `Hand` offers a check, one no computer here can take where its number is past 100, and `Rerun`
-/// withdraws one by the address compute claimed it at.
+/// withdraws one by what ci heard of it: the address compute claimed it at, or none.
 struct Checker;
 
 impl Program for Checker {
@@ -240,6 +240,112 @@ fn a_check_is_one_run_claimed_as_it_is_taken_and_reported_as_it_ends() {
 }
 
 #[test]
+fn a_check_an_earlier_build_claimed_as_it_was_queued_is_not_claimed_again() {
+    let chain = with_checker();
+    at_once(&chain, OWNER_KEY, NODE, Some(1)).unwrap();
+    for check in 7..=9 {
+        checker(&chain, Said::Hand { check });
+    }
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    for (of, run) in RUN_OF.all(&ctx).unwrap() {
+        RUN_OF.remove(&ctx, &of);
+        UNCLAIMED.remove(&ctx, &run);
+    }
+    checker(&chain, claim(8, 2));
+    checker(&chain, claim(9, 3));
+    let claimed = [claim(7, 1), claim(8, 2), claim(9, 3)];
+
+    checker(&chain, Said::Rerun { check: 7 });
+    assert_eq!(handed(&chain, 2), Some(NODE));
+    assert_eq!(told(&chain).0, claimed);
+    checker(&chain, Said::Rerun { check: 9 });
+    assert_eq!(state(&chain, 3), None, "its address finds its run");
+}
+
+fn reports(chain: &MockChain) -> Vec<(u64, Ended, String)> {
+    let reported = told(chain).0.into_iter().filter_map(|said| match said {
+        Said::Report {
+            check,
+            ended,
+            summary,
+            ..
+        } => Some((check, ended, summary)),
+        _ => None,
+    });
+    reported.collect()
+}
+
+#[test]
+fn a_check_is_claimed_once_as_a_node_is_first_handed_it() {
+    let chain = with_checker();
+    at_once(&chain, OWNER_KEY, NODE, Some(1)).unwrap();
+    checker(&chain, Said::Hand { check: 7 });
+    checker(&chain, Said::Hand { check: 8 });
+    assert_eq!(told(&chain).0, [claim(7, 1)], "run 2 waits for a place");
+
+    chain.at(2, 0);
+    let given_back = Op::Requeue {
+        id: 1,
+        why: "the halo restarted".into(),
+    };
+    from_the_node(&chain, &given_back).unwrap();
+    assert_eq!(handed(&chain, 1), Some(NODE));
+    assert_eq!(told(&chain).0, [claim(7, 1)], "the check goes on");
+
+    checker(&chain, Said::Rerun { check: 7 });
+    assert_eq!(told(&chain).0, [claim(7, 1), claim(8, 2)]);
+}
+
+#[test]
+fn a_run_that_ends_unwithdrawn_is_reported_with_the_reason_whatever_ended_it() {
+    let chain = with_checker();
+    for check in 7..=10 {
+        checker(&chain, Said::Hand { check });
+    }
+    chain.at(2, 0);
+    let why = serde_json::json!({ "run": 1, "error": "no such toolchain" }).to_string();
+    let refused = Event {
+        id: 1,
+        seq: 0,
+        data: stream::event("refused", &why),
+    };
+    from_the_node(&chain, &Op::Events(vec![refused])).unwrap();
+    let end = |id, events, end| Op::End { id, events, end };
+    let complete = || End::Complete(stream::end());
+    from_the_node(&chain, &end(1, 1, complete())).unwrap();
+    let killed = End::Cut("the halo was killed".into());
+    from_the_node(&chain, &end(2, 0, killed)).unwrap();
+    from_the_node(&chain, &end(3, 0, complete())).unwrap();
+    let stopped = Op::KeptFiles {
+        id: 4,
+        events: 0,
+        kept: KeptFiles {
+            outcome: Outcome::Cancelled,
+            exit_code: None,
+            line: "its computer stopped it".into(),
+            tail: String::new(),
+            files: Vec::new(),
+            outputs: Vec::new(),
+        },
+    };
+    from_the_node(&chain, &stopped).unwrap();
+
+    let whys = [
+        "no such toolchain",
+        "the halo was killed",
+        "its node said nothing of how it ended",
+        "its computer stopped it",
+    ];
+    let reports = reports(&chain);
+    assert_eq!(reports.len(), whys.len(), "{reports:?}");
+    for ((check, ended, summary), (of, why)) in reports.iter().zip((7..).zip(whys)) {
+        assert_eq!((*check, *ended), (of, Ended::Errored));
+        assert!(summary.contains(why), "{summary}");
+    }
+    assert_eq!(told(&chain).1.len(), whys.len(), "each call ends as well");
+}
+
+#[test]
 fn a_check_no_offer_can_run_is_refused_unclaimed_with_the_reason() {
     let chain = with_checker();
     checker(&chain, Said::Hand { check: 101 });
@@ -251,16 +357,19 @@ fn a_check_no_offer_can_run_is_refused_unclaimed_with_the_reason() {
 }
 
 #[test]
-fn a_withdrawn_check_cancels_its_run_and_reports_nothing() {
+fn a_withdrawn_check_cancels_its_run_claimed_or_not_and_reports_nothing() {
     let chain = with_checker();
+    at_once(&chain, OWNER_KEY, NODE, Some(1)).unwrap();
     checker(&chain, Said::Hand { check: 7 });
+    checker(&chain, Said::Hand { check: 8 });
+    checker(&chain, Said::Rerun { check: 8 });
     checker(&chain, Said::Rerun { check: 7 });
-    assert!(state(&chain, 1).is_none());
+    assert_eq!([state(&chain, 1), state(&chain, 2)], [None, None]);
 
     let (said, let_go) = told(&chain);
     assert_eq!(said, [claim(7, 1)]);
     let (withdrawn, handed): (Answers, Answers) = let_go.into_iter().partition(Result::is_ok);
-    assert_eq!((withdrawn.len(), handed.len()), (1, 1));
+    assert_eq!((withdrawn.len(), handed.len()), (2, 2));
 
     checker(&chain, Said::Rerun { check: 8 });
     let (_, let_go) = told(&chain);

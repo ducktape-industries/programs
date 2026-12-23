@@ -278,6 +278,39 @@ fn a_check_a_newer_run_ends_is_withdrawn_from_its_runner_whose_late_word_is_refu
 }
 
 #[test]
+fn a_check_no_machine_has_yet_gives_way_to_the_next_push() {
+    let mut world = World::new();
+    let busy = NIGHTLY_ON_MACHINE.replace("runs-on = []", "runs-on = [\"busy\"]");
+    let first = world.main_with(&busy);
+    let old = world.check(&first.to_hex(), "build");
+    assert_eq!(old.state, State::Queued);
+
+    let second = world.next_main(first, &busy);
+
+    assert_eq!(world.check_by_id(old.id).state, State::Superseded);
+    let withdrawn = Asked::Withdrawn {
+        check: old.id,
+        at: None,
+    };
+    assert!(world.asked().contains(&withdrawn));
+    assert_eq!(world.check(&second.to_hex(), "build").state, State::Queued);
+}
+
+#[test]
+fn a_check_its_runner_has_goes_on_where_cis_code_changes() {
+    let mut world = World::new();
+    let commit = world.main_with(NIGHTLY_ON_MACHINE).to_hex();
+    let build = world.check(&commit, "build").id;
+
+    world.chain.cancel_parked(ci::PROGRAM);
+    world.settle();
+    assert_eq!(world.check_by_id(build).state, State::Running);
+
+    world.machine(&ToldMachine::Say(passed(build)));
+    assert_eq!(world.check_by_id(build).state, State::Passed);
+}
+
+#[test]
 fn only_the_runner_a_check_went_to_says_how_it_ended() {
     let mut world = World::new();
     let commit = world.main_with(NIGHTLY_ON_MACHINE).to_hex();

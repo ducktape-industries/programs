@@ -15,7 +15,7 @@ pub struct Runner {
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Asked {
     Offered(Open<CheckOffer>),
-    /// Stop the check: whatever it reports now is refused. `at` is what its claim said.
+    /// Stop the check: whatever it reports now is refused. `at` is what its claim said, if any.
     Withdrawn {
         check: u64,
         at: Option<String>,

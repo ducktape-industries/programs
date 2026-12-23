@@ -1,20 +1,23 @@
 //! compute as the runner of a CI program's checks, by that program's own contract
-//! (`ci_contract::runner`): a check offered is one run, claimed as compute takes it and reported as
-//! it ends; a check withdrawn cancels its run.
+//! (`ci_contract::runner`): a check offered is one run, claimed as a node is first handed it and
+//! reported however it ends; a check withdrawn cancels its run.
 use std::num::NonZeroU32;
 
-use ::program::{Ctx, Error, ExecCtx, ProgramId, Reply, invalid, not_found};
+use ::program::{Ctx, Error, ExecCtx, ProgramId, Reply, invalid, not_found, wrong_state};
 use ci_contract::Op as Said;
 use ci_contract::runner::{self, Asked, CheckOffer, From};
 use halo_queue::Delivery;
-use store::Map;
+use identity_contract::AccountNumber;
+use store::{Map, Set};
 
 use crate::{
-    Body, Cache, Ended, File, Forge, Id, Input, Keep, KeptFiles, Outcome, Outputs, PROGRAM, Run,
-    Source, Target, Want, asker,
+    Body, Cache, Call, Ended, Event, File, Forge, Id, Input, Keep, Outcome, Output, Outputs,
+    PROGRAM, Run, Source, Target, Told, Want, asked_by, asker, unanswered,
 };
 
 pub const CHECK_OF: Map<u64, u64> = Map::new("check_of/");
+pub const RUN_OF: Map<(AccountNumber, u64), u64> = Map::new("run_of/");
+pub const UNCLAIMED: Set<u64> = Set::new("unclaimed/");
 
 pub(crate) async fn asked(ctx: &Ctx, asked: Asked) -> Result<(), Error> {
     match asked {
@@ -24,19 +27,25 @@ pub(crate) async fn asked(ctx: &Ctx, asked: Asked) -> Result<(), Error> {
             offered(ctx, offer).await
         }
         Asked::Withdrawn { check, at } => {
-            let run = at.as_deref().and_then(run_at).ok_or_else(|| {
-                not_found(format!("check {check} was claimed by no run of compute's"))
-            })?;
+            let run = run_of(ctx, check, at.as_deref())?
+                .ok_or_else(|| not_found(format!("no open run is check {check}")))?;
             crate::cancel(ctx, run).await
         }
     }
 }
 
+pub(crate) fn run_of(ctx: &ExecCtx, check: u64, at: Option<&str>) -> Result<Option<u64>, Error> {
+    match at {
+        Some(claimed_at) => Ok(run_at(claimed_at)),
+        None => RUN_OF.get(ctx, &(asker(ctx)?, check)),
+    }
+}
+
 async fn offered(ctx: &Ctx, offer: CheckOffer) -> Result<(), Error> {
-    let program = ctx.env().sending_program()?;
     let check = offer.check;
+    let account = asker(ctx)?;
     let of_the_check = Run {
-        account: asker(ctx)?,
+        account,
         body: body(&offer).written(),
         want: Want {
             labels: offer.runs_on,
@@ -49,14 +58,25 @@ async fn offered(ctx: &Ctx, offer: CheckOffer) -> Result<(), Error> {
     };
     crate::run_it(ctx, of_the_check, untold, None, None, |id| {
         CHECK_OF.put(ctx, &id, &check);
-        let claim = Said::Claim {
-            check,
-            at: Some(address(id)),
-        };
-        ctx.emit(program, &claim, Reply::Wanted);
+        RUN_OF.put(ctx, &(account, check), &id);
+        UNCLAIMED.insert(ctx, &id);
         Ok(())
     })
     .await
+}
+
+pub(crate) fn taken(ctx: &ExecCtx, call: &Call) -> Result<(), Error> {
+    let check = CHECK_OF.get(ctx, &call.id)?;
+    let Some(check) = check.filter(|_| UNCLAIMED.has(ctx, &call.id)) else {
+        return Ok(());
+    };
+    let claim = Said::Claim {
+        check,
+        at: Some(address(call.id)),
+    };
+    ctx.emit(call.requester.clone(), &claim, Reply::Wanted);
+    UNCLAIMED.remove(ctx, &call.id);
+    Ok(())
 }
 
 fn address(run: u64) -> String {
@@ -69,18 +89,32 @@ fn run_at(address: &str) -> Option<u64> {
     run.parse().ok()
 }
 
-pub(crate) fn kept(
-    ctx: &ExecCtx,
-    id: u64,
-    program: &ProgramId,
-    run: &Run,
-    kept: &KeptFiles,
-    ended: &Ended,
-) -> Result<(), Error> {
-    let Some(check) = CHECK_OF.get(ctx, &id)? else {
+pub(crate) fn refused(ctx: &ExecCtx, event: &Event) -> Result<(), Error> {
+    if !CHECK_OF.has(ctx, &event.id) {
+        return Ok(());
+    }
+    let Ok(Some(Told::Refused(refused))) = Told::read(&event.data) else {
         return Ok(());
     };
-    let outputs = kept.outputs.iter().map(|output| runner::CheckOutput {
+    let Some((program, run)) = asked_by(ctx, event.id) else {
+        return Ok(());
+    };
+    let why = wrong_state(refused.error);
+    let ended = unanswered(event.id, Outcome::Errored, &why);
+    report(ctx, &program, &run, &ended, &[])
+}
+
+pub(crate) fn report(
+    ctx: &ExecCtx,
+    program: &ProgramId,
+    run: &Run,
+    ended: &Ended,
+    outputs: &[Output],
+) -> Result<(), Error> {
+    let Some(check) = let_go(ctx, ended.run, run.account)? else {
+        return Ok(());
+    };
+    let outputs = outputs.iter().map(|output| runner::CheckOutput {
         path: output.path.clone(),
         blob: output.blob,
         size: output.size,
@@ -98,6 +132,20 @@ pub(crate) fn kept(
     };
     ctx.emit(program.clone(), &report, Reply::Wanted);
     Ok(())
+}
+
+pub(crate) fn let_go(
+    ctx: &ExecCtx,
+    run: u64,
+    account: AccountNumber,
+) -> Result<Option<u64>, Error> {
+    let check = CHECK_OF.get(ctx, &run)?;
+    if let Some(check) = check {
+        CHECK_OF.remove(ctx, &run);
+        RUN_OF.remove(ctx, &(account, check));
+        UNCLAIMED.remove(ctx, &run);
+    }
+    Ok(check)
 }
 
 fn body(offer: &CheckOffer) -> Body {

@@ -160,7 +160,7 @@ abi::words! {
 pub enum State {
     /// Offered to its runner.
     Queued,
-    /// Its runner has it.
+    /// Its runner claimed it.
     Running,
     Passed,
     Failed,

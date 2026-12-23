@@ -37,8 +37,13 @@ pub(crate) fn handed(ctx: &ExecCtx, message: &MessageId, outcome: &Outcome) -> R
     CHECK_HANDED_BY_MESSAGE.remove(ctx, &message.seq);
     match outcome {
         Outcome::Applied { .. } => Ok(()),
+        Outcome::Rejected(_) if its_runner_has_it(ctx, id)? => Ok(()),
         Outcome::Rejected(refused) => end_if_going(ctx, id, refused.message.clone()),
     }
+}
+
+fn its_runner_has_it(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
+    Ok(load_check(ctx, id)?.handed.is_some())
 }
 
 fn end_if_going(ctx: &ExecCtx, id: u64, why: String) -> Result<(), Error> {

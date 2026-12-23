@@ -17,7 +17,8 @@ use ::program::{
 };
 use abi::role::halo::{Capability, MAX_PAGE};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use checks::CHECK_OF;
+pub use checks::{CHECK_OF, RUN_OF, UNCLAIMED};
+use ci_contract::runner::Asked;
 pub use contract::*;
 use halo_queue::claimed_owner;
 use identity_contract::{self as identity, AccountNumber};
@@ -57,6 +58,8 @@ const OWN: &[Table] = &[
     ROOM_OF.table(),
     AHEAD.table(),
     CHECK_OF.table(),
+    RUN_OF.table(),
+    UNCLAIMED.table(),
     migrate::STOPPING.table(),
     STOPS.table(),
 ];
@@ -132,7 +135,7 @@ impl Program for Compute {
 
 impl Awaiting for Compute {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
-        let named = runs_named(&op);
+        let named = runs_named(&ctx, &op)?;
         let mut held = Vec::new();
         for id in &named {
             halo_queue::untimed(&ctx, *id).await?;
@@ -180,6 +183,9 @@ impl Awaiting for Compute {
             Op::Check(asked) => checks::asked(&ctx, asked).await,
             Op::Cancel { id } => cancel(&ctx, id).await,
             Op::Events(events) => {
+                for event in &events {
+                    checks::refused(&ctx, event)?;
+                }
                 halo_queue::events_saying(&ctx, events, expiring, last_word).await
             }
             Op::Kept { .. } => Err(invalid(
@@ -276,8 +282,12 @@ async fn freed(ctx: &Ctx, held: Vec<(u64, Vec<u8>)>) -> Result<(), Error> {
     Ok(())
 }
 
-fn runs_named(op: &Op) -> Vec<u64> {
-    match op {
+fn runs_named(ctx: &ExecCtx, op: &Op) -> Result<Vec<u64>, Error> {
+    Ok(match op {
+        Op::Check(Asked::Withdrawn { check, at }) => {
+            let run = checks::run_of(ctx, *check, at.as_deref())?;
+            run.into_iter().collect()
+        }
         Op::Cancel { id }
         | Op::KeptFiles { id, .. }
         | Op::End { id, .. }
@@ -285,7 +295,7 @@ fn runs_named(op: &Op) -> Vec<u64> {
         | Op::Requeue { id, .. } => vec![*id],
         Op::Events(events) => events.iter().map(|event| event.id).collect(),
         _ => Vec::new(),
-    }
+    })
 }
 
 fn expired(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
@@ -500,7 +510,7 @@ async fn hand(ctx: &Ctx, id: u64, run: &Run) -> Result<(), Error> {
 async fn handed_to(ctx: &Ctx, id: u64, run: &Run, node: Option<Vec<u8>>) -> Result<(), Error> {
     match node {
         Some(node) => {
-            halo_queue::assign_untimed(ctx, id, node.clone()).await?;
+            assign(ctx, id, node.clone()).await?;
             seat(ctx, &node)
         }
         None => {
@@ -508,6 +518,11 @@ async fn handed_to(ctx: &Ctx, id: u64, run: &Run, node: Option<Vec<u8>>) -> Resu
             Ok(())
         }
     }
+}
+
+async fn assign(ctx: &Ctx, id: u64, node: Vec<u8>) -> Result<(), Error> {
+    let call = halo_queue::assign_untimed(ctx, id, node).await?;
+    checks::taken(ctx, &call)
 }
 
 async fn hand_again(ctx: &Ctx, id: u64) -> Result<(), Error> {
@@ -528,7 +543,7 @@ async fn fill(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
                 break;
             };
             waiting_line(next.ahead).remove(ctx, &(next.kind, next.id));
-            halo_queue::assign_untimed(ctx, next.id, node.to_vec()).await?;
+            assign(ctx, next.id, node.to_vec()).await?;
             room.held += 1;
             *holders.entry(next.account).or_default() += 1;
         }
@@ -895,7 +910,7 @@ async fn keep(
     let run = run_of(&row.ask)?;
     let committed = committed(ctx, id, &run, &kept).await;
     let ended = ended(id, &run.keep, &kept, committed);
-    checks::kept(ctx, id, &row.requester, &run, &kept, &ended)?;
+    checks::report(ctx, &row.requester, &run, &ended, &kept.outputs)?;
     let (outcome, line) = (ended.outcome, ended.line.clone());
     let data = Told::Ended(ended).event();
     announce_end(ctx, id, Some(run.account), outcome, line);
@@ -907,34 +922,39 @@ async fn keep(
 }
 
 fn last_word(ctx: &ExecCtx, id: u64, answer: &Result<Vec<u8>, Error>) -> Option<Vec<u8>> {
-    said_last(ctx, id, Outcome::Errored, answer)
+    let untold = wrong_state("its node said nothing of how it ended");
+    let why = answer.as_ref().err().unwrap_or(&untold);
+    let ended = unanswered(id, Outcome::Errored, why);
+    let asked = asked_by(ctx, id);
+    if let Some((program, run)) = &asked {
+        checks::report(ctx, program, run, &ended, &[]).ok()?;
+    }
+    answer.as_ref().err()?;
+    Some(told_ended(ctx, asked, ended))
 }
 
 fn cancelled_word(ctx: &ExecCtx, id: u64, answer: &Result<Vec<u8>, Error>) -> Option<Vec<u8>> {
-    said_last(ctx, id, Outcome::Cancelled, answer)
+    let asked = asked_by(ctx, id);
+    if let Some((_, run)) = &asked {
+        checks::let_go(ctx, id, run.account).ok()?;
+    }
+    let ended = unanswered(id, Outcome::Cancelled, answer.as_ref().err()?);
+    Some(told_ended(ctx, asked, ended))
 }
 
-fn said_last(
-    ctx: &ExecCtx,
-    id: u64,
-    outcome: Outcome,
-    answer: &Result<Vec<u8>, Error>,
-) -> Option<Vec<u8>> {
-    CHECK_OF.remove(ctx, &id);
-    let why = answer.as_ref().err()?;
-    let data = Told::Ended(unanswered(id, outcome, why)).event();
-    let line = format!("run {id} ended: {}", why.message);
-    announce_end(ctx, id, asker_of(ctx, id), outcome, line);
-    Some(data)
+fn told_ended(ctx: &ExecCtx, asked: Option<(ProgramId, Run)>, ended: Ended) -> Vec<u8> {
+    let account = asked.map(|(_, run)| run.account);
+    announce_end(ctx, ended.run, account, ended.outcome, ended.line.clone());
+    Told::Ended(ended).event()
 }
 
-fn asker_of(ctx: &ExecCtx, id: u64) -> Option<AccountNumber> {
-    let ask = match state(ctx, id).ok()?? {
-        State::Queued(queued) => queued.ask,
-        State::Assigned { row, .. } => row.ask,
-        State::Handed { call, .. } => call.ask,
+fn asked_by(ctx: &ExecCtx, id: u64) -> Option<(ProgramId, Run)> {
+    let (program, ask) = match state(ctx, id).ok()?? {
+        State::Queued(queued) => (queued.requester, queued.ask),
+        State::Assigned { row, .. } => (row.requester, row.ask),
+        State::Handed { call, .. } => (call.requester, call.ask),
     };
-    run_of(&ask).ok().map(|run| run.account)
+    run_of(&ask).ok().map(|run| (program, run))
 }
 
 fn announce_end(
@@ -998,7 +1018,7 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![field("body", Value::count(body.len() as u64))],
         ),
         Op::Check(asked) => match asked {
-            ci_contract::runner::Asked::Offered(offer) => match offer.read() {
+            Asked::Offered(offer) => match offer.read() {
                 Some(offer) => (
                     format!(
                         "Run check {}, {}'s {} at {}",
@@ -1008,7 +1028,7 @@ pub fn describe(op: &Op) -> describe::Description {
                 ),
                 None => ("Run a check that does not read".to_owned(), Vec::new()),
             },
-            ci_contract::runner::Asked::Withdrawn { check, .. } => (
+            Asked::Withdrawn { check, .. } => (
                 format!("Stop check {check}"),
                 vec![field("check", Value::count(*check))],
             ),

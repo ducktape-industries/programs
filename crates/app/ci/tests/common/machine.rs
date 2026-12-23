@@ -1,5 +1,6 @@
 //! The program ci's params name, as any runner that keeps `ci_contract::runner` might be: it claims
-//! what it is offered, keeps the call open while it has it, and ends it when the test says so.
+//! what it is offered, but where a job asks for a busy machine, keeps the call open while it has it,
+//! and ends it when the test says so.
 use awaits_contract::Resolve as _;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{Awaiting, Ctx, Program, QueryCtx, Reply, Ticket, invalid, schema, section};
@@ -10,6 +11,7 @@ pub const MACHINE: &str = "machine";
 pub const MACHINE_ACCOUNT: u64 = 904;
 
 const UNKNOWN_LABEL: &str = "moon";
+const BUSY_LABEL: &str = "busy";
 
 pub fn runner() -> Runner {
     Runner {
@@ -91,10 +93,14 @@ impl Awaiting for Machine {
 }
 
 fn take(ctx: &Ctx, offer: CheckOffer) -> Result<(), Error> {
-    if offer.runs_on.iter().any(|label| label == UNKNOWN_LABEL) {
+    let asks_for = |wanted: &str| offer.runs_on.iter().any(|label| label == wanted);
+    if asks_for(UNKNOWN_LABEL) {
         return Err(invalid(format!("no machine carries {UNKNOWN_LABEL}")));
     }
     HELD.put(ctx, &offer.check, &ctx.defer()?);
+    if asks_for(BUSY_LABEL) {
+        return Ok(());
+    }
     let claim = Said::Claim {
         check: offer.check,
         at: Some(format!("{MACHINE}/run/{}", offer.check)),

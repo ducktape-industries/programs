@@ -120,9 +120,9 @@ A run stands on a line: a branch, a dispatch's event type, a change, or a change
 something newer happens on that line, one rule says what an older run does (`src/lines.rs`):
 
 - It gives way at once, and what it still runs ends `Superseded`.
-- The one exception is a run of a push or a dispatch that has started: it goes on, until a newer run
-  of its file passes whole. `supersede = "latest"` takes the exception away, for the file's older runs
-  too.
+- The one exception is a run of a push or a dispatch that has started, which is once a runner claimed
+  one of its checks: it goes on, until a newer run of its file passes whole. `supersede = "latest"`
+  takes the exception away, for the file's older runs too.
 - A run already doing what the event asks (the same commit, file, jobs, payload and input commits,
   still going or passed) stands for the newer one, and no other starts. A dispatch still gets a run of
   its own, which starts nothing and says which one answers it.
@@ -139,11 +139,12 @@ at the squash a merge line is checking: its own checks decide it.
 
 ## A check
 
-`Waiting` until every job it needs passed (`Skipped` once one ended otherwise), then `Queued`,
-`Running`, and `Passed`, `Failed`, `Errored` (its runner broke, not the code) or `Superseded`. forge
-is told `Pending` as it is queued and how it ended, with its log. A check that gives way says nothing
-where a newer one at its commit has the same context, since that one owns the status. Running a check
-again is a new attempt, and one that passes brings back the jobs its failure skipped.
+`Waiting` until every job it needs passed (`Skipped` once one ended otherwise), then `Queued` until a
+runner claims it, `Running`, and `Passed`, `Failed`, `Errored` (its runner broke, not the code) or
+`Superseded`. forge is told `Pending` as it is queued and how it ended, with its log. A check that
+gives way says nothing where a newer one at its commit has the same context, since that one owns the
+status. Running a check again is a new attempt, and one that passes brings back the jobs its failure
+skipped.
 
 ## Runners
 
@@ -172,11 +173,18 @@ its check `Errored`, saying why, so what a runner finds in `Offered` can always 
 
 **A program** is named by ci's params with the bytes put before each call (`deliver`). ci calls it
 with `deliver ++ borsh(Asked::Offered(offer))` and waits. The runner keeps that call open while it
-has the check, sends `Claim { check, at }`, `at` where it runs as a `duck://` path
-(`@ducktape-industries/compute/run/1`), then `Report`, and lets the call end. A runner that refuses
-the call, or lets it end without a report, ends the check `Errored` with its words; one whose code
-declares no op at `deliver` is older than this contract, and the check says to update it.
-`Asked::Withdrawn { check, at }` asks it to stop, and whatever it reports afterwards is refused.
+has the check. It sends `Claim { check, at }` once, as a machine first has the check, `at` where it
+runs as a `duck://` path (`@ducktape-industries/compute/run/1`), and `Report` whatever ends it, no
+machine or a broken one too, then lets the call end. A runner that refuses the call, or lets it end
+without a report, ends the check `Errored` with its words; one whose code declares no op at `deliver`
+is older than this contract, and the check says to update it. `Asked::Withdrawn { check, at }` asks
+it to stop, `at` as the claim said and none where ci has heard no claim, and whatever it reports
+afterwards is refused.
+
+A Set of ci's code ends every call ci holds open, and no check with it: one its runner has goes on,
+and the runner's report ends it. That is why a report is owed for each check taken, not only for one
+that ran.
+
 Another runner takes compute's place by a Set of ci's params: nothing in ci names compute.
 
 **An account** a job names in `runners` reads its work with `Offered { account }`, each an offer whole,
