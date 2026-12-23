@@ -106,6 +106,10 @@ A waiting task says what it waits on, from its wait (`w/`), wherever the view sh
 
 The tasks waiting on the reader's own answer (`AwaitedBy` for the session's account) lead the list as `Waiting on you`, over the time axis, each opening the place its answer is awaited in. With none, or no account, the section is not drawn. It folds, and the fold is the reader's.
 
+## What moves in its view's list
+
+A task that comes into a section while the list is on screen, opened or moved there by its status, comes in, and the rows, the heads and the lines under it slide to their new places; one that leaves is gone at once and the rest close the gap. The section is what a row belongs to, so a task moved from one to another comes into the new one. A section first read or unfolded, or drawn again after a task was open in its place, stands still.
+
 ## What its view reads again
 
 The task view reads each list once when it opens and then only what a block of task writes, from the keys `tables` names (`TASKS`, `COUNTS`, `BRIEFS`, `LINKS`, `LINK_KINDS`, `STEPS`, `PARTICIPANTS`, `WAITS`): each task whose row or wait is written is read by `Numbered`, its wait by `Waits` while it waits, and put in place in each open section and among the tasks waiting on the reader; the counts only when `COUNTS` is written; the open task's head, brief and steps only when their row names that task; each of its links a block wrote (`LINKS`, `LINK_KINDS`) read alone by `KindedLinksOf` and put in place; and its participants from the `PARTICIPANTS` keys alone, since a participant is never taken out. A reopened node link reads everything again.

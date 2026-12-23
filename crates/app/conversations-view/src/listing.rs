@@ -5,14 +5,19 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
+use view::motion::Motion;
 use view::prelude::*;
 
 use crate::message::{ChatMessage, unread_seq};
 use crate::threads_open::ListFit;
-use crate::{Aim, Conversation, Drawn, Pane, Shape};
+use crate::{Aim, Arriving, Conversation, Drawn, Pane, Shape};
 use view::design::Ladder;
 
 pub(crate) const OVERDRAW: f32 = 600.;
+
+const OWN_POST_RISES: f32 = 22.;
+
+const POST_RISES: f32 = 8.;
 
 impl Shape {
     fn of(chat: &Conversation, pane: Pane) -> Self {
@@ -57,6 +62,16 @@ impl Conversation {
                 .room
                 .as_ref()
                 .is_some_and(|room| room.filter.is_none() && room.messages.ready().is_some())
+    }
+
+    pub(crate) fn rises(&self, pane: Pane, id: &str) -> Option<Motion> {
+        let drawn = self.drawn(pane).borrow();
+        let arriving = drawn.arriving.as_ref().filter(|post| post.id == id)?;
+        let below = match arriving.own {
+            true => OWN_POST_RISES,
+            false => POST_RISES,
+        };
+        Some(design::arrives_from(below))
     }
 }
 
@@ -117,6 +132,7 @@ pub(crate) fn listing(
     };
     let whole = thread.is_some_and(|thread| !thread.has_more && thread.replies.ready().is_some());
     let state = list_state(chat, pane, (shape, whole), &keys, landing);
+    settle_arriving(chat, pane, (shape, whole), messages, &state, cx);
     state.set_scroll_handler(cx.listener(move |chat, event, _window, cx| {
         chat.list_scrolled(pane, event, cx);
     }));
@@ -200,6 +216,40 @@ fn list_state(
     drawn.list = Some((shape, state.clone()));
     drawn.keys = keys.to_vec();
     state
+}
+
+fn settle_arriving(
+    chat: &Conversation,
+    pane: Pane,
+    (shape, whole): (Shape, bool),
+    messages: &[ChatMessage],
+    state: &ListState,
+    cx: &App,
+) {
+    let newest = messages.last();
+    let id = newest.map(|post| &post.id);
+    let mut drawn = chat.drawn(pane).borrow_mut();
+    let stood = drawn.stood.until(cx);
+    if !stood {
+        drawn.arriving = None;
+    }
+    if drawn.newest.as_ref() == id {
+        return;
+    }
+    let was = std::mem::replace(&mut drawn.newest, id.cloned());
+    let stands = |was: String| messages.iter().rev().any(|post| post.id == was);
+    let came_after = was.is_some_and(stands);
+    let ends_at_newest = matches!(shape.follow(whole), FollowMode::Tail);
+    let me = chat.me();
+    let own = newest.is_some_and(|post| me.as_ref() == Some(&post.from));
+    let in_page = matches!(chat.list_fit(pane), ListFit::Whole);
+    let in_sight = own || in_page || state.is_following_tail();
+    let rises = stood && came_after && ends_at_newest && in_sight;
+    let post = newest.filter(|_| rises);
+    drawn.arriving = post.map(|post| Arriving {
+        id: post.id.clone(),
+        own,
+    });
 }
 
 fn aim(drawn: &mut Drawn, state: &ListState, keys: &[String], in_page: bool) {

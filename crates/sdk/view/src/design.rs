@@ -23,17 +23,22 @@
 //! - a choice: [`strip`] of [`tab`]s, [`segmented`], [`switch`]
 //! - a state: [`empty_state`], [`refused`], [`quiet`], and work under way: [`spinner`], [`dots`],
 //!   [`breathing`], [`bar`], [`top_bar`]; how it ends: [`Button::result`], [`done_icon`]
+//! - what moves: a row [`reorders`] or [`slides`], or comes in with [`appears_in_turn`] and
+//!   [`Arrivals`]; a mark that turns, [`swapped_icon`], [`struck_icon`], [`tick`]
 //! - a press: [`pressed`], [`hit`] for a control smaller than a finger,
 //!   [`dense`] for a dense list's row
 //! - words: [`sentence`], [`failure`], [`fingerprint`], [`short_hex`]
 pub use ::design::*;
 
+mod arrivals;
 mod blocks;
 mod chart;
 mod format;
 #[cfg(test)]
 mod gallery_tests;
 mod motion;
+#[cfg(test)]
+mod motion_tests;
 mod pages;
 mod parts;
 mod picker;
@@ -42,10 +47,12 @@ mod progress;
 #[cfg(test)]
 mod progress_tests;
 mod side_pane;
+mod swaps;
 mod timeline;
 #[cfg(test)]
 mod web_tests;
 mod words;
+pub use arrivals::{Arrivals, Stood};
 pub use blocks::{
     Column, Section, cell, fact, figures, legend, section, section_bar, share_part, share_row,
     share_track, status_line, table_head, table_row, widths,
@@ -56,8 +63,8 @@ pub use chart::{
 pub(crate) use format::set_utc_offset;
 pub use format::{ago, byte_size, clock, date, day, grouped, initial, local, plural};
 pub use motion::{
-    ARRIVE, CHANGE, LEAVE, PULSE, STAGGER_MS, TURN, appears, appears_in_turn, arrives, changes,
-    pulses, reorders, turns,
+    ARRIVE, CHANGE, LEAVE, PULSE, STAGGER_MS, STROKE, TAP, TURN, appears, appears_in_turn, arrives,
+    arrives_from, changes, eases, gives, pulses, reorders, slides, turns,
 };
 pub(crate) use pages::FLOATED_CONTROLS;
 pub use pages::{
@@ -72,6 +79,7 @@ pub use progress::{
     spinner, spinner_after, spinner_sized, spinner_toned, top_bar, unconfirmed, waiting,
 };
 pub use side_pane::SidePane;
+pub use swaps::{struck_icon, swapped_icon, tick};
 pub use timeline::{UNDER_NAME, reply_box, timeline_body, timeline_event, timeline_head};
 pub use words::{failure, sentence};
 
@@ -1571,7 +1579,7 @@ where
                 .whitespace_nowrap()
                 .when(!shown, |words| words.h_0().overflow_hidden().invisible())
         };
-        let check = done_icon(DONE, true, rem(::design::height::ICON), &self.theme);
+        let check = icon(DONE, rem(::design::height::ICON)).text_color(self.theme.success);
         div()
             .flex()
             .flex_col()
@@ -1593,11 +1601,64 @@ impl<F> RenderOnce for Button<F>
 where
     F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
+        let root = window.rem_size();
         match self.ladder.touch {
-            true => self.touched(),
-            false => self.pointed().into_any_element(),
+            true => self.touched(root),
+            false => self.pointed(root).into_any_element(),
         }
+    }
+}
+
+const GIVES: Pixels = px(2.5);
+
+const GIVES_TO_A_FINGER: Pixels = px(4.);
+
+const RING: Pixels = px(::design::focus_mark::CONTROL_RING as f32);
+
+/// The box a [`Button`] is drawn on, which gives under a press while the button's bounds stay.
+#[derive(Clone, Copy, Default)]
+struct Plate {
+    ground: Option<Hsla>,
+    edge: Option<Hsla>,
+    hovered: Option<Hsla>,
+    held: Option<Hsla>,
+}
+
+impl Plate {
+    fn drawn(self, bordered: bool, live: bool, ladder: &Ladder) -> Option<Stateful<Div>> {
+        let bare = self.ground.is_none() && self.edge.is_none();
+        if bare {
+            return None;
+        }
+        let over = match bordered {
+            true => -HAIRLINE,
+            false => px(0.),
+        };
+        let by = match ladder.touch {
+            true => GIVES_TO_A_FINGER,
+            false => GIVES,
+        };
+        let plate = div()
+            .id("plate")
+            .absolute()
+            .inset(over)
+            .motion(gives())
+            .when_some(self.ground, |plate, ground| plate.bg(ground))
+            .when_some(self.edge, |plate, edge| plate.border_1().border_color(edge));
+        if !live {
+            return Some(plate);
+        }
+        let plate = plate.when_some(self.hovered, |plate, hovered| {
+            plate.hover(move |style| style.bg(hovered))
+        });
+        Some(plate.active(move |style| {
+            let style = style.inset(over + by);
+            match self.held {
+                Some(held) => style.bg(held),
+                None => style,
+            }
+        }))
     }
 }
 
@@ -1605,62 +1666,85 @@ impl<F> Button<F>
 where
     F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 {
-    fn pointed(self) -> Stateful<Div> {
+    fn pointed(self, root: Pixels) -> Stateful<Div> {
         let theme = self.theme;
         let selected = self.selected == Some(true);
         let enabled = self.enabled && !self.busy;
         let done = self.done();
         let (words, named) = (self.words(), self.named());
+        let clear = Hsla::transparent_black();
+        let bordered = done || self.kind != Kind::Primary;
+        let (plate, tone) = match (self.kind, selected) {
+            _ if done => (
+                Plate {
+                    ground: Some(theme.success_soft),
+                    ..Default::default()
+                },
+                theme.success,
+            ),
+            (Kind::Primary, _) if !enabled => (
+                Plate {
+                    ground: Some(theme.faint),
+                    ..Default::default()
+                },
+                theme.primary_foreground,
+            ),
+            (Kind::Primary, _) => (
+                Plate {
+                    ground: Some(theme.primary),
+                    ..Default::default()
+                },
+                theme.primary_foreground,
+            ),
+            (_, true) => (
+                Plate {
+                    ground: Some(theme.background),
+                    edge: Some(theme.foreground),
+                    ..Default::default()
+                },
+                theme.foreground,
+            ),
+            (Kind::Quiet, false) => (Plate::default(), theme.muted),
+            (Kind::Plain, false) => (
+                Plate {
+                    ground: Some(theme.surface),
+                    hovered: Some(theme.surface_raised),
+                    held: Some(theme.accent_soft),
+                    ..Default::default()
+                },
+                theme.foreground,
+            ),
+            (Kind::Outline, false) => (
+                Plate {
+                    ground: Some(theme.background),
+                    edge: Some(theme.border_strong),
+                    hovered: Some(theme.surface),
+                    ..Default::default()
+                },
+                theme.foreground,
+            ),
+        };
+        let ringed = (plate.ground.is_some()).then(|| match (self.kind, bordered) {
+            (_, false) => (theme.primary_foreground, RING),
+            (_, true) => (theme.accent, RING - HAIRLINE),
+        });
+        let (across, over) = (gpui::rems(0.5), gpui::rems(0.25));
         let mut element = div()
             .id(self.id)
             .when(self.result.is_some(), |element| element.aria_label(named))
-            .px_2()
-            .py_1()
+            .relative()
+            .px(across)
+            .py(over)
             .min_h(self.ladder.hit)
             .flex()
             .items_center()
             .gap(space::SM)
             .text_type(self.ladder.label)
+            .text_color(tone)
+            .when(bordered, |element| element.border_1().border_color(clear))
             .role(Role::Button)
+            .children(plate.drawn(bordered, enabled, &self.ladder))
             .child(words);
-        element = match (self.kind, selected) {
-            _ if done => element
-                .bg(theme.success_soft)
-                .text_color(theme.success)
-                .border_1()
-                .border_color(theme.success_soft),
-            (Kind::Primary, _) if !enabled => {
-                element.bg(theme.faint).text_color(theme.primary_foreground)
-            }
-            (Kind::Primary, _) => focus_shown_on_ink(
-                element
-                    .bg(theme.primary)
-                    .text_color(theme.primary_foreground),
-                &theme,
-            ),
-            (_, true) => element
-                .bg(theme.background)
-                .text_color(theme.foreground)
-                .border_1()
-                .border_color(theme.foreground)
-                .focus_visible(move |style| {
-                    style.shadow(vec![ring_shadow(theme.accent, 3., true)])
-                }),
-            (Kind::Quiet, false) => element
-                .text_color(theme.muted)
-                .border_1()
-                .border_color(Hsla::transparent_black()),
-            (Kind::Plain, false) => element
-                .bg(theme.surface)
-                .text_color(theme.foreground)
-                .border_1()
-                .border_color(theme.surface),
-            (Kind::Outline, false) => element
-                .bg(theme.background)
-                .text_color(theme.foreground)
-                .border_1()
-                .border_color(theme.border_strong),
-        };
         if let Some(on) = self.selected {
             element = element.aria_toggled(on.into());
         }
@@ -1678,24 +1762,30 @@ where
                     .child(spinner_toned("busy", self.label, words))
             });
         }
-        element = match (self.kind, selected) {
-            _ if done => element,
-            (Kind::Quiet, false) => element.hover(move |style| style.text_color(theme.foreground)),
-            (Kind::Plain, false) => element
-                .hover(move |style| style.bg(theme.surface_raised))
-                .active(move |style| style.bg(theme.accent_soft)),
-            (Kind::Outline, false) => element.hover(move |style| style.bg(theme.surface)),
-            _ => element,
-        };
+        if let Some((color, more)) = ringed {
+            element = element.focus_visible(move |style| {
+                ring_edge(style, color)
+                    .px(across.to_pixels(root) - more)
+                    .py(over.to_pixels(root) - more)
+            });
+        }
+        let quiet = self.kind == Kind::Quiet && !selected && !done;
+        let element = element.when(quiet, |element| {
+            element.hover(move |style| style.text_color(theme.foreground))
+        });
         takes_press(element, self.item, self.click)
     }
+}
+
+fn ring_edge(style: StyleRefinement, color: Hsla) -> StyleRefinement {
+    style.border(RING).border_color(color)
 }
 
 impl<F> Button<F>
 where
     F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 {
-    fn touched(self) -> AnyElement {
+    fn touched(self, root: Pixels) -> AnyElement {
         let done = self.done();
         let (says, named) = (self.words(), self.named());
         let Self {
@@ -1715,21 +1805,20 @@ where
         let chosen = selected == Some(true);
         let clear = Hsla::transparent_black();
         let (ground, edge, tone) = match (kind, enabled, chosen) {
-            _ if done => (Some(theme.success_soft), theme.success_soft, theme.success),
-            (Kind::Primary, false, _) => (
-                Some(theme.surface_raised),
-                theme.surface_raised,
-                theme.faint,
-            ),
-            (_, false, _) => (None, theme.border, theme.faint),
-            (Kind::Primary, true, _) => {
-                (Some(theme.primary), theme.primary, theme.primary_foreground)
-            }
-            (_, true, true) => (None, theme.foreground, theme.foreground),
-            (Kind::Quiet, true, false) => (None, clear, theme.muted),
+            _ if done => (Some(theme.success_soft), None, theme.success),
+            (Kind::Primary, false, _) => (Some(theme.surface_raised), None, theme.faint),
+            (_, false, _) => (None, Some(theme.border), theme.faint),
+            (Kind::Primary, true, _) => (Some(theme.primary), None, theme.primary_foreground),
+            (_, true, true) => (None, Some(theme.foreground), theme.foreground),
+            (Kind::Quiet, true, false) => (None, None, theme.muted),
             (Kind::Plain | Kind::Outline, true, false) => {
-                (None, theme.border_strong, theme.foreground)
+                (None, Some(theme.border_strong), theme.foreground)
             }
+        };
+        let plate = Plate {
+            ground,
+            edge,
+            ..Default::default()
         };
         let (height, inset, words) = match (small, kind) {
             (true, _) => (
@@ -1744,7 +1833,9 @@ where
             ),
             (false, _) => (ladder.control, space::BLOCK, ladder.label),
         };
+        let live = enabled && !busy;
         let face = div()
+            .relative()
             .h(height)
             .px(inset)
             .flex()
@@ -1752,13 +1843,13 @@ where
             .justify_center()
             .gap(space::SM)
             .border_1()
-            .border_color(edge)
+            .border_color(clear)
             .text_color(tone)
             .text_type(words)
             .when(kind != Kind::Quiet || chosen, |button| {
                 button.font_weight(FontWeight::MEDIUM)
             })
-            .when_some(ground, |button, ground| button.bg(ground))
+            .children(plate.drawn(true, live, &ladder))
             .child(says)
             .when(busy, |button| {
                 button.child(spinner_toned("busy", label.clone(), tone))
@@ -1770,12 +1861,18 @@ where
             item,
             named: result.is_some().then_some(named),
         };
-        let live = enabled && !busy;
         if !small {
+            let ring = match kind {
+                Kind::Primary => theme.primary_foreground,
+                _ => theme.accent,
+            };
             let face = face.id(id);
-            let face = match (live, kind) {
-                (true, Kind::Primary) => focus_shown_on_ink(pressed(face, &ladder), &theme),
-                (true, _) => pressed(face, &ladder),
+            let plated = ground.is_some() || edge.is_some();
+            let face = match (live, plated) {
+                (true, true) => pressed(face, &ladder).focus_visible(move |style| {
+                    ring_edge(style, ring).px(inset.to_pixels(root) - (RING - HAIRLINE))
+                }),
+                (true, false) => pressed(face, &ladder),
                 (false, _) => face,
             };
             return press.takes(face, click).into_any_element();
@@ -1922,7 +2019,8 @@ where
     /// Says it is on or off and draws nothing for it: a toggle to a
     /// screen reader (`aria_toggled`, as chat's reaction chip says
     /// `accessibilityState.selected`, `MessageRow.tsx:173`). The look of
-    /// on is the caller's: a chosen reaction's accent edge and ground.
+    /// on is the caller's: a chosen reaction's accent edge and ground,
+    /// which ease in as the toggle turns.
     pub fn toggled(mut self, on: bool) -> Self {
         self.toggled = Some(on);
         self
@@ -1958,7 +2056,7 @@ where
                 .text_color(theme.primary_foreground);
         }
         if let Some(on) = self.toggled {
-            element = element.aria_toggled(on.into());
+            element = element.aria_toggled(on.into()).motion(eases(CHANGE));
         }
         if !self.enabled {
             return element.text_color(theme.faint).aria_disabled(true);
@@ -2865,21 +2963,6 @@ fn check_target(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let tick = div()
-        .size(rem(16.))
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded_sm()
-        .border_1()
-        .map(|tick| match on {
-            true => tick
-                .bg(theme.primary)
-                .border_color(theme.primary)
-                .child(icon("check", rem(12.)).text_color(theme.primary_foreground)),
-            false => tick.bg(theme.background).border_color(theme.border_strong),
-        });
     div()
         .id(id)
         .min_h(ladder.hit)
@@ -2888,7 +2971,7 @@ fn check_target(
         .role(Role::CheckBox)
         .aria_label(label)
         .aria_toggled(on.into())
-        .child(tick)
+        .child(tick(on, rem(16.), rem(12.), theme).rounded_sm())
 }
 
 fn pressed_check(
@@ -3762,18 +3845,18 @@ mod tests {
     #[test]
     fn under_touch_a_button_is_the_kits_button() {
         let theme = Theme::light();
-        let style = |kind: Kind| {
+        let looks = |kind: Kind| {
             let (node, styles) =
                 lower_styled(button("save", "Save", &TOUCH, &theme, |_, _, _| {}).kind(kind));
-            styles[node.style().expect("a styled container")].clone()
+            (look(&node, &styles), look(&node.children()[0], &styles))
         };
-        let plain = style(Kind::Plain);
+        let (plain, plate) = looks(Kind::Plain);
         assert_eq!(plain.size.height, Some(rem(44.).into()));
-        assert_eq!(plain.border_color, Some(theme.border_strong));
-        assert_eq!(plain.background, None);
-        let primary = style(Kind::Primary);
+        assert_eq!(plate.border_color, Some(theme.border_strong));
+        assert_eq!(plate.background, None);
+        let (primary, plate) = looks(Kind::Primary);
         assert_eq!(primary.size.height, Some(rem(48.).into()));
-        assert_eq!(primary.background, Some(theme.primary.into()));
+        assert_eq!(plate.background, Some(theme.primary.into()));
     }
 
     fn look(node: &wire::Node, styles: &wire::Styles) -> StyleRefinement {
@@ -3836,7 +3919,8 @@ mod tests {
             look(circle, &styles).text.color,
             Some(theme.primary_foreground)
         );
-        assert_eq!(look(&node, &styles).background, Some(theme.primary.into()));
+        let ground = |node: &wire::Node, styles| look(&node.children()[0], styles).background;
+        assert_eq!(ground(&node, &styles), Some(theme.primary.into()));
         let (node, styles) = busy(&POINTER);
         let control = interactivity(&node);
         assert!(control.on_click.is_none() && control.aria.busy);
@@ -3845,7 +3929,7 @@ mod tests {
             look(circle, &styles).text.color,
             Some(theme.primary_foreground)
         );
-        assert_eq!(look(&node, &styles).background, Some(theme.faint.into()));
+        assert_eq!(ground(&node, &styles), Some(theme.faint.into()));
     }
 
     #[test]
@@ -4240,15 +4324,26 @@ mod tests {
                 .and_then(|interactivity| interactivity.focus_visible)
                 .map(|style| styles[style].clone())
         };
+        let quiet = button("undo", "Undo", &POINTER, &theme, |_, _, _| {}).kind(Kind::Quiet);
+        assert_eq!(
+            shown(quiet.into_any_element()),
+            Some(focus_ring(theme.accent))
+        );
+        let edged = |color: Hsla, across: f32, over: f32| {
+            let style = StyleRefinement::default()
+                .border(px(2.))
+                .border_color(color);
+            Some(style.px(px(across)).py(px(over)))
+        };
         let plain = button("save", "Save", &POINTER, &theme, |_, _, _| {});
         assert_eq!(
             shown(plain.into_any_element()),
-            Some(focus_ring(theme.accent))
+            edged(theme.accent, 5.5, 2.25)
         );
         let ink = button("send", "Send", &POINTER, &theme, |_, _, _| {}).kind(Kind::Primary);
         assert_eq!(
             shown(ink.into_any_element()),
-            Some(focus_ring(theme.primary_foreground))
+            edged(theme.primary_foreground, 4.5, 1.25)
         );
         let own = div()
             .id("menu")

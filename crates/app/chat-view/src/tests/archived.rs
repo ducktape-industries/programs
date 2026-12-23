@@ -8,7 +8,7 @@ fn archived(mut info: ChannelInfo) -> ChannelInfo {
     info
 }
 
-fn answer(cx: &TestAppContext, rooms: Vec<ChannelInfo>) {
+pub(super) fn answer(cx: &TestAppContext, rooms: Vec<ChannelInfo>) {
     answer_both(&cx.host(), move |query| {
         Ok(match query {
             Asked::Chat(Query::Rooms { .. }) => Answer::Rooms(page(rooms.clone())),
@@ -17,7 +17,7 @@ fn answer(cx: &TestAppContext, rooms: Vec<ChannelInfo>) {
     });
 }
 
-fn desk(rooms: Vec<ChannelInfo>) -> (TestAppContext, Entity<Chat>) {
+pub(super) fn desk(rooms: Vec<ChannelInfo>) -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     answer(&cx, rooms);

@@ -790,6 +790,44 @@ fn release(position: view::Point<view::Pixels>) -> view::MouseUpEvent {
     }
 }
 
+fn holds(node: &view::wire::Node, key: &str) -> bool {
+    node.key() == Some(key) || node.children().iter().any(|child| holds(child, key))
+}
+
+fn comes_in(cx: &TestAppContext, row: &str) -> bool {
+    let motion = cx.interactivity(row).motion.as_ref();
+    let motion = motion.unwrap_or_else(|| panic!("{row} moves where it stands"));
+    assert!(motion.layout.is_some(), "{row} slides to a new place");
+    assert!(motion.repeat.is_none(), "{row} comes to rest");
+    motion.enter.is_some()
+}
+
+#[test]
+fn a_row_that_comes_to_desk_comes_in_and_the_rest_slide_inside_what_tells_their_place() {
+    let mut cx = TestAppContext::new();
+    cx.host().never::<Asked<Programs>>();
+    shared(&cx, &Rc::new(Tree::default()));
+    let openings = openings(&cx);
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    let [first, second] = ["a", "b"].map(|item| open_key("chat", item));
+    let row = |key: &str| format!("row-{key}");
+    openings.send(opened(0, "chat", "a", "#a"));
+    cx.run_until_parked();
+    assert!(!comes_in(&cx, &row(&first)), "Desk is first drawn with it");
+    openings.send(opened(0, "chat", "b", "#b"));
+    cx.run_until_parked();
+    assert!(comes_in(&cx, &row(&second)));
+    assert!(!comes_in(&cx, &row(&first)));
+    cx.simulate_click(&format!("star-{second}"));
+    cx.run_until_parked();
+    assert!(drawn_after(&cx, "#b", "#a"), "starred first");
+    for key in [first, second] {
+        let told = cx.find(&format!("bounds-{key}")).expect("told its place");
+        assert!(holds(told, &row(&key)), "a slide moves inside its sensor");
+    }
+}
+
 #[test]
 fn an_open_row_dragged_onto_another_of_its_section_takes_its_place() {
     let mut cx = TestAppContext::new();
@@ -4982,6 +5020,13 @@ fn desk_draws_its_next_rows_as_it_is_scrolled_to_until_it_ends() {
     assert!(!cx.has_text("Show more"), "nothing is there to press");
     scrolled_to(&mut cx, &format!("more-desk-{fits}"));
     assert_eq!(drawn(&cx), 2 * fits);
+    for at in fits..2 * fits {
+        let row = format!("row-{}", open_key("programs", &format!("item-{at}")));
+        assert!(
+            !comes_in(&cx, &row),
+            "it was there before it was scrolled to"
+        );
+    }
     scrolled_to(&mut cx, &format!("more-desk-{}", 2 * fits));
     assert_eq!(drawn(&cx), of);
     assert!(

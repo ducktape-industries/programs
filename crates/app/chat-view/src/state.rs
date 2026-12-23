@@ -51,6 +51,8 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) folds: crate::folds::Folds,
     #[serde(skip)]
+    pub(crate) listed_rooms: design::Arrivals<String>,
+    #[serde(skip)]
     pub(crate) fences: fence_view::Fences,
     #[serde(skip)]
     pub(crate) settings: crate::settings::Settings,

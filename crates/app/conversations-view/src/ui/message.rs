@@ -354,6 +354,7 @@ pub fn row(
     let focused = chat.message_focused(pane, seq);
     let mut row = div()
         .id(format!("chat-message-{id}-row"))
+        .when_some(chat.rises(pane, id), |row, motion| row.motion(motion))
         .group(format!("chat-message-{id}-row"))
         .relative()
         .w_full()
@@ -684,9 +685,10 @@ fn action_strip(
     let react = reacts && cells.push(Control::React);
     let saves = chat.may_save(pane, seq);
     let save = saves && cells.push(Control::Save);
-    let (glyph, says) = match chat.is_saved(seq) {
-        true => ("bookmark-check", words::REMOVE_FROM_SAVED),
-        false => ("bookmark", words::SAVE_MESSAGE),
+    let is_saved = chat.is_saved(seq);
+    let says = match is_saved {
+        true => words::REMOVE_FROM_SAVED,
+        false => words::SAVE_MESSAGE,
     };
     let more = cells.push(Control::More);
     actions
@@ -723,7 +725,12 @@ fn action_strip(
             actions.child(cell(
                 action_button(
                     format!("chat-message-{id}-save"),
-                    design::icon(glyph, design::POINTER.icon_row),
+                    design::swapped_icon(
+                        design::icon("bookmark", design::POINTER.icon_row),
+                        design::icon("bookmark-check", design::POINTER.icon_row),
+                        is_saved,
+                        design::POINTER.icon_row,
+                    ),
                     says,
                     theme,
                     true,

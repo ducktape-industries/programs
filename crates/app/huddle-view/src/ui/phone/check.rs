@@ -18,7 +18,7 @@ use view::{AnyElement, Div, Stateful};
 
 use super::SOUND;
 use super::parts::{self, FLIP};
-use crate::look::{self, MIC, MIC_OFF, PLAY, SPEAKER, STOP, VIDEO, VIDEO_OFF, black, glass, white};
+use crate::look::{self, MIC, PLAY, SPEAKER, STOP, VIDEO, black, glass, white};
 use crate::words::{self, Device};
 use crate::{Huddle, Kind, RECORD_SECONDS};
 
@@ -152,7 +152,7 @@ fn mic_toggle(
     theme: &Theme,
 ) -> impl IntoElement {
     let muted = view.muted;
-    let glyph = design::icon(if muted { MIC_OFF } else { MIC }, GLASS_GLYPH);
+    let glyph = design::struck_icon(MIC, muted, GLASS_GLYPH);
     let toggle = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_mute(cx));
     let name = words::mute_microphone(muted);
     let button = design::icon_button("huddle-mic", glyph, name, ladder, theme, toggle);
@@ -166,7 +166,7 @@ fn camera_toggle(
     theme: &Theme,
 ) -> impl IntoElement {
     let off = view.camera_off;
-    let glyph = design::icon(if off { VIDEO_OFF } else { VIDEO }, GLASS_GLYPH);
+    let glyph = design::struck_icon(VIDEO, off, GLASS_GLYPH);
     let toggle = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_camera(cx));
     let name = words::camera_toggle(off);
     let button = design::icon_button("huddle-camera", glyph, name, ladder, theme, toggle);

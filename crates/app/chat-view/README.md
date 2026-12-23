@@ -50,7 +50,9 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   from their own rows. Hierarchy changes refresh the positions even when no parent changed, and
   refresh the other reads when they no longer stand. Only the top level is spaced
   (`design::sidebar_gaps`): a gap opens above each folder and above the first room after a folder's
-  rooms. A closed folder
+  rooms. A room that comes while the list is on screen comes in and what stands below slides to its
+  new place (`Chat::rooms_came`), on the desktop's list and the phone's; folders only slide, since
+  Workspace answers them after the rooms are listed. A closed folder
   counts the unread rooms inside. Which are closed (`closed/<folder>`) follows the reader across
   the account's approved devices in chat's personal Files folder, through files-sealed's
   `settings`; what this device kept under `folded` before is offered once as first values. Where

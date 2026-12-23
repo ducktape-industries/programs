@@ -15,7 +15,6 @@ use crate::{Huddle, Which};
 const INVITE: &str = "user-plus";
 const START: &str = "phone";
 const LINK: &str = "link";
-const COPIED: &str = "check";
 
 /// The grid `n` tiles take on a stage `w` by `h`: columns and rows.
 pub(super) fn grid(n: usize, w: f32, h: f32) -> (usize, usize) {
@@ -156,7 +155,7 @@ pub(super) fn link_control(view: &Huddle) -> (&'static str, &'static str, &'stat
     match (view.call.is_some(), view.just_copied()) {
         (false, _) => ("huddle-start", START, words::START_CALL),
         (true, false) => ("huddle-copy-link", LINK, words::COPY_LINK),
-        (true, true) => ("huddle-copy-link", COPIED, words::LINK_COPIED),
+        (true, true) => ("huddle-copy-link", LINK, words::LINK_COPIED),
     }
 }
 
@@ -194,7 +193,7 @@ pub(super) fn link_or_start(
         ))
         .child(design::done_icon(
             icon,
-            icon == COPIED,
+            view.call.is_some() && view.just_copied(),
             design::rem(14.),
             &theme,
         ))

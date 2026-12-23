@@ -294,7 +294,10 @@ Desk from the height it is drawn at, never below its head and one row nor past t
 line and the mode picker, and keeps the height set in the store; a column
 grown shorter than that height shrinks Desk to fit, and over Desk's rows the wheel scrolls them.
 Desk draws as many rows as the column fits, and that many more each time it is scrolled near where
-they end (Scrolling on, below). With no rows it is not drawn. Each row has a star and a ×. Below the
+they end (Scrolling on, below). A row raised to Desk while it is on screen comes in, and a row that
+moves or closes a gap slides to its new place, with the group names; rows scrolled to stand still.
+The sensor that tells a row's place stands around the row, so a drag lands by where the rows come to
+rest and a slide tells the view nothing. With no rows it is not drawn. Each row has a star and a ×. Below the
 picker the view shows one of two ways, picked there and kept in the store (a view state saved with
 the Linear way this view once had reads as Workspace). An item line of either opens its menu by a right press or the
 Menu key: Put on Desk while Desk holds no row of it, Add to Workspace while the hierarchy holds it

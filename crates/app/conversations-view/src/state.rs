@@ -284,6 +284,24 @@ pub struct Drawn {
     pub(crate) shown: std::ops::Range<usize>,
     pub(crate) folded: Option<Folded>,
     pub(crate) projected: Option<crate::bursts::Projected>,
+    pub(crate) stood: design::Stood,
+    pub(crate) newest: Option<String>,
+    pub(crate) arriving: Option<Arriving>,
+}
+
+impl Drawn {
+    pub(crate) fn rested(&mut self, event: &view::ListScrollEvent) {
+        let of_these_rows = event.count == self.keys.len();
+        let shown = (self.keys.get(event.visible_range.clone())).unwrap_or_default();
+        let post = self.arriving.take();
+        self.arriving = post.filter(|post| !of_these_rows || shown.contains(&post.id));
+    }
+}
+
+/// The post that just came to a list's foot and rises into its place there.
+pub(crate) struct Arriving {
+    pub(crate) id: String,
+    pub(crate) own: bool,
 }
 
 /// Where a pane's list is to go, held until the row it names is in the list.

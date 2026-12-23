@@ -211,6 +211,8 @@ impl Sidebar {
             None => desk.max_h(relative(crate::DESK_SHARE)),
         };
         let shows = self.desk_shows() as usize;
+        let known = rows.iter().map(|(key, _)| (*key).clone());
+        let came = self.on_desk.turns_of_first(shows, known, cx);
         let more = rows.len() > shows;
         let rows: Vec<(&String, &OpenItem)> = rows.into_iter().take(shows).collect();
         let front = self.rows.front(&self.windows);
@@ -230,8 +232,14 @@ impl Sidebar {
             }
             group = shown;
             let active = Some(index) == at;
-            let row = self.item_row(key, item, front.as_deref(), 0, active, index, &items, cx);
-            children.push(row.into_any_element());
+            let row = self.item_row(key, item, front.as_deref(), 0, active, cx);
+            let row = row.motion(design::appears_in_turn(
+                came.get(*key).copied(),
+                design::slides(),
+            ));
+            let row = items.item(index, row, view::Role::ListBoxOption);
+            let row = sensor(format!("bounds-{key}"), row).flex_none();
+            children.push(row.on_bounds(self.row_heard(key, cx)).into_any_element());
         }
         if more {
             let asked = self.desk_shows();
@@ -468,7 +476,6 @@ impl Sidebar {
         design::item(row, view::Role::ListBoxOption, true).into_any_element()
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn item_row(
         &self,
         key: &str,
@@ -476,8 +483,6 @@ impl Sidebar {
         front: Option<&str>,
         depth: usize,
         active: bool,
-        index: usize,
-        items: &design::Items,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let theme = *cx.global::<Theme>();
@@ -485,19 +490,11 @@ impl Sidebar {
         let wears = self.wears(front, &item.program, &item.item);
         let starred = (item.program.clone(), item.item.clone(), item.title.clone());
         let remove_key = key.to_owned();
-        let (star, star_name) = match item.favourite {
-            true => ("star-off", "Unstar"),
-            false => ("star", "Star"),
+        let star_name = match item.favourite {
+            true => "Unstar",
+            false => "Star",
         };
         let title = item.shown_title();
-        let placed_key = key.to_owned();
-        let heard = cx.listener(move |view, bounds: &Bounds<Pixels>, _, _| {
-            view.drawn_rows.insert(placed_key.clone(), *bounds);
-        });
-        let placed = sensor(format!("bounds-{key}"), div().size_full())
-            .absolute()
-            .inset_0()
-            .on_bounds(heard);
         let hovered = key.to_owned();
         let hover = cx.listener(move |view, over: &bool, _, cx| {
             if *over {
@@ -508,8 +505,6 @@ impl Sidebar {
         let row_id = SharedString::from(format!("row-{key}"));
         let mut row = resources::item_row(row_id, wears, active, depth, ladder, &theme)
             .aria_selected(wears.front)
-            .relative()
-            .child(placed)
             .on_hover(hover);
         let opens = div()
             .id(SharedString::from(format!("open-{key}")))
@@ -542,7 +537,7 @@ impl Sidebar {
         let stars = div()
             .id(SharedString::from(format!("star-{key}")))
             .cursor_pointer()
-            .child(design::icon(star, ladder.icon_row))
+            .child(design::struck_icon("star", item.favourite, ladder.icon_row))
             .consumes_click()
             .on_click(cx.listener(move |view, _, _, cx| {
                 let (program, item, title) = &starred;
@@ -556,10 +551,19 @@ impl Sidebar {
             .on_click(cx.listener(move |view, _, _, cx| {
                 view.remove(&remove_key, cx);
             }));
-        let row = row
-            .child(pressable(stars, star_name))
-            .child(pressable(removes, "Remove"));
-        items.item(index, row, view::Role::ListBoxOption)
+        row.child(pressable(stars, star_name))
+            .child(pressable(removes, "Remove"))
+    }
+
+    fn row_heard(
+        &self,
+        key: &str,
+        cx: &mut Context<Self>,
+    ) -> impl Fn(&Bounds<Pixels>, &mut Window, &mut App) + 'static + use<> {
+        let key = key.to_owned();
+        cx.listener(move |view, bounds: &Bounds<Pixels>, _, _| {
+            view.drawn_rows.insert(key.clone(), *bounds);
+        })
     }
 
     fn wears(&self, front: Option<&str>, program: &str, item: &str) -> Wears {
@@ -827,6 +831,7 @@ fn said(body: &PreviewBody) -> Option<String> {
 fn desk_group(name: &str, theme: &Theme) -> Stateful<Div> {
     div()
         .id(SharedString::from(format!("desk-group-{name}")))
+        .motion(design::slides())
         .flex_none()
         .px(design::space::SM)
         .pt(design::space::SM)

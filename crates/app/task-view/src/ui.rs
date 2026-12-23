@@ -55,8 +55,10 @@ pub(crate) fn more_button(
     ladder: &Ladder,
     theme: &Theme,
     pressed: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Div {
+) -> Stateful<Div> {
     div()
+        .id(format!("{id}-line"))
+        .motion(design::slides())
         .p(design::space::BLOCK)
         .child(design::button(id, "Show more", ladder, theme, pressed).small())
 }
@@ -309,6 +311,7 @@ pub(crate) fn fold_head(
         .children(count)
         .child(design::icon(chevron, ladder.icon_row));
     let head = design::section_head(format!("section-{id}"), named, ladder, theme)
+        .motion(design::slides())
         .flex_none()
         .border_b_1()
         .border_color(theme.border)
@@ -342,6 +345,8 @@ fn list(
     let now = view.now.unwrap_or(newest);
     let axis = axis(shown.iter().map(|row| row.opened), now, view.period);
     let head = div()
+        .id("tasks-axis")
+        .motion(design::slides())
         .flex_none()
         .p(design::space::BLOCK)
         .border_b_1()
@@ -369,8 +374,12 @@ fn list(
             .flex_none())
         .role(Role::ListBox)
         .aria_label(named);
+        let listed = rows.rows.iter().map(|row| row.id);
+        let came = view.listed.entry(word).or_default().turns(listed, cx);
         for row in &rows.rows {
-            options = options.child(task_row(view, row, &axis, now, ladder, theme, cx));
+            let turn = came.get(&row.id).copied();
+            let row = task_row(view, row, &axis, now, ladder, theme, cx);
+            options = options.child(row.motion(design::appears_in_turn(turn, design::reorders())));
         }
         grid = grid.child(options);
         if rows.more {

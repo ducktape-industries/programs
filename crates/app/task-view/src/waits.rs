@@ -116,9 +116,13 @@ pub(crate) fn yours(
         return Some(section);
     }
     let mut section = section.children(listing_state(&held, "yours", theme));
+    let listed = held.rows.iter().map(|row| row.id);
+    let came = view.listed_yours.turns(listed, cx);
     for row in &held.rows {
         if let Some(wait) = &row.wait {
-            section = section.child(yours_row(view, row, wait, now, ladder, theme, cx));
+            let turn = came.get(&row.id).copied();
+            let row = yours_row(view, row, wait, now, ladder, theme, cx);
+            section = section.child(row.motion(design::appears_in_turn(turn, design::reorders())));
         }
     }
     if held.more {

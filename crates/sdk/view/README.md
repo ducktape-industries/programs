@@ -94,7 +94,7 @@ with these; the rest of this page is reference.
 | `TextField` and `Input::new(id, &self.field, label)` | 5/6 | A text field bound to the view's state ("What is gpui and what is ours"). |
 | `.focusable()`, `.role(..)`, `.aria_disabled(..)` | 5/6 | What a pressable `div` owes the keyboard and a screen reader; the test host fails a frame that lacks one. |
 | `cx.processor(\|view, item, window, cx\| ..)` | 5/6 | `cx.listener` for a callback that returns a value: a list's row builder. gpui's. |
-| `design::button(id, label, &ladder, &theme, click).enabled(..)` | 3/6 | A button with its role, Tab stop and disabled state done, whose press is its own: a pressable row around it does not hear it. `.busy(..)` while its write is in flight, `.small()` for the Expo kit's small one. |
+| `design::button(id, label, &ladder, &theme, click).enabled(..)` | 3/6 | A button with its role, Tab stop and disabled state done, whose press is its own: a pressable row around it does not hear it. Its ground gives under the press ("What moves, and when it rests"). `.busy(..)` while its write is in flight, `.small()` for the Expo kit's small one. |
 | `cx.new(..)`, child entities | 1/6 | State and a render of its own inside a view ("Child entities"). |
 | `design::menu(id, label, at, &theme)` of `design::menu_item(..)`s, the modal of a `modal_overlay(..).on_dismiss(..)` | 1/6 | A menu at the pointer: a right press's (`on_mouse_down(MouseButton::Right, ..)`, its `position`), or the Menu key's or Shift+F10's on a focused row (`design::asks_for_menu`). |
 
@@ -1039,6 +1039,26 @@ what a release build does, and a test that counts `TickReport::lowered`
 turns it off). A kept subtree is neither copied nor diffed: the frame holds its node's
 shell, and the last tree's node takes its place. `src/tests/memo.rs` is
 the whole of it.
+
+## What moves, and when it rests
+
+The host plays every motion with its toolkit's own animation (`view-wire`'s README, level 88), and
+the view hands it over with the frame and waits on nothing. `design` holds the house motions, so a
+view names what happened and no duration of its own. What answers a person plays once and rests; the
+only motions that repeat are the marks of work under way (`pulses`, `turns`, `breathing`, `dots`).
+
+| What happened | A view writes |
+|---|---|
+| A press | `design::button`: the plate its words stand on gives, and the button's own bounds and words stay, so a finger at the edge still presses it. |
+| A mark changes to another | `design::swapped_icon(resting, swapped, is_swapped, side)` crosses them; `design::struck_icon(glyph, struck, side)` draws the stroke of `<glyph>-off` over `<glyph>`; `design::tick(on, side, mark, &theme)` fills a box and draws its check. Both marks stay in the tree, so none plays when a screen first shows one. |
+| A row changes its place | `.motion(design::reorders())`, or `design::slides()` for a row whose ground follows the pointer and must not lag it. Everything the rows push down slides too: the heads, the lines and the rows, and never a box as well as the rows in it, which would move them twice. |
+| A row comes in | `design::appears_in_turn(turn, rests)`, with `turn` from the list's `design::Arrivals`: `self.arrivals.turns(ids, cx)`, asked in every render that draws the list. A list first shown or shown again stands still, and later rows come one after another. A list that draws only its first rows asks `turns_of_first(drawn, ids, cx)` with every row it knows, so a row reached by scrolling stands still. |
+| A part has to know whether it stood on screen | `design::Stood`: `stood.until(cx)` says whether the last render drew it too. |
+
+A turn stays with its row until more rows come, because a frame without it would cut the entrance
+short. A row that keeps itself with `cx.memo` holds its turn in its `deps`. Only a node with an `id`
+is followed from frame to frame, and the rows of a `list` do not slide. A sensor stands around a
+sliding row and not in it: it is told the row's new place once instead of every frame on the way.
 
 ## Exporting
 

@@ -80,6 +80,9 @@ pub(super) fn row(
     let gutter = gutter.map(|gutter| div().flex().justify_center().child(gutter));
     let row = div()
         .id(format!("chat-message-{}-row", message.id))
+        .when_some(chat.rises(pane, &message.id), |row, motion| {
+            row.motion(motion)
+        })
         .relative()
         .w_full()
         .flex()

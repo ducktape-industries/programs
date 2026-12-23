@@ -912,6 +912,39 @@ fn the_room_mutes_by_key_and_shows_who_speaks() {
     assert!(mic_piece(&cx).is_some());
 }
 
+fn struck(cx: &TestAppContext, button: &str) -> Vec<bool> {
+    let mut clips = Vec::new();
+    walk(cx.find(button).expect("the button"), &mut |node| {
+        if node.key() == Some("struck") {
+            let motion = node.interactivity().and_then(|own| own.motion.as_ref());
+            assert!(
+                motion.is_some_and(|motion| motion.change.is_some() && motion.repeat.is_none())
+            );
+            let width = node.style().and_then(|style| cx.styles()[style].size.width);
+            clips.push(width == Some(view::relative(1.).into()));
+        }
+    });
+    clips
+}
+
+#[test]
+fn a_press_strikes_the_microphones_mark_where_it_stands() {
+    for joined in [false, true] {
+        let (mut cx, ..) = opened();
+        if joined {
+            cx.simulate_click("huddle-join");
+            cx.run_until_parked();
+        }
+        assert_eq!(struck(&cx, "huddle-mic"), [false], "joined {joined}");
+        cx.simulate_click("huddle-mic");
+        cx.run_until_parked();
+        assert_eq!(struck(&cx, "huddle-mic"), [true], "joined {joined}");
+        cx.simulate_click("huddle-mic");
+        cx.run_until_parked();
+        assert_eq!(struck(&cx, "huddle-mic"), [false]);
+    }
+}
+
 /// A microphone in trouble in the room is not silent. In the room the
 /// bar's microphone is danger-filled and slashed, its trouble said to
 /// assistive technology, with Try again after it; in the float the trouble

@@ -809,6 +809,7 @@ impl Conversation {
         if moved {
             cx.notify();
         }
+        self.drawn(pane).borrow_mut().rested(event);
         match pane {
             Pane::Timeline => {
                 let Some(room) = &mut self.room else { return };

@@ -1,6 +1,8 @@
 //! Chat's home, the body of a window that holds no room: the message search over the
 //! channels and direct rooms, or over the search's results.
+use std::collections::HashMap;
 
+use view::motion::Motion;
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -163,6 +165,7 @@ struct DrawnRoom {
     waits: bool,
     selected: bool,
     huddle: bool,
+    came: Option<usize>,
 }
 
 #[derive(PartialEq)]
@@ -191,7 +194,12 @@ struct DrawnDm {
     active: bool,
 }
 
-fn drawn_room(chat: &Chat, info: &ChannelInfo, open: Option<&str>) -> DrawnRoom {
+fn drawn_room(
+    chat: &Chat,
+    info: &ChannelInfo,
+    open: Option<&str>,
+    came: &HashMap<String, usize>,
+) -> DrawnRoom {
     let id = &info.channel.id;
     DrawnRoom {
         id: id.clone(),
@@ -202,6 +210,7 @@ fn drawn_room(chat: &Chat, info: &ChannelInfo, open: Option<&str>) -> DrawnRoom 
         waits: super::room_menu::waits(chat, id),
         selected: open == Some(id.as_str()),
         huddle: chat.huddles.live.contains(id),
+        came: came.get(id).copied(),
     }
 }
 
@@ -209,6 +218,7 @@ fn drawn(chat: &Chat, cx: &mut Context<Chat>) -> Drawn {
     let open = chat.room.as_ref().map(|room| room.id.as_str());
     let room_list = chat.room_list();
     let plain = chat.lines(&room_list.channels);
+    let came = chat.rooms_came(&plain, &room_list.dms, cx);
     let dms = room_list.dms.iter();
     let dms = dms.map(|dm| Spot::Room(dm.info.channel.id.clone()));
     let spots: Vec<Spot> = plain.iter().map(Line::spot).chain(dms).collect();
@@ -217,7 +227,7 @@ fn drawn(chat: &Chat, cx: &mut Context<Chat>) -> Drawn {
         let active = index == at;
         match line {
             Line::Room { info, depth } => DrawnLine::Room {
-                room: drawn_room(chat, info, open),
+                room: drawn_room(chat, info, open, &came),
                 depth: *depth,
                 active,
             },
@@ -237,7 +247,7 @@ fn drawn(chat: &Chat, cx: &mut Context<Chat>) -> Drawn {
         let peer = dm.peer.clone();
         let face = (peer.account()).map_or((None, false), |account| chat.faces.dep(account, cx));
         dms.push(DrawnDm {
-            room: drawn_room(chat, dm.info, open),
+            room: drawn_room(chat, dm.info, open, &came),
             name: names.map_or_else(|| crate::names::unnamed(&peer), |n| n.member(&peer)),
             agent: names.is_some_and(|n| crate::names::agent(n, &peer)),
             peer,
@@ -257,6 +267,7 @@ fn rooms_list(
     let open = chat.room.as_ref().map(|room| room.id.as_str());
     let room_list = chat.room_list();
     let plain = chat.lines(&room_list.channels);
+    let came = chat.rooms_came(&plain, &room_list.dms, cx);
     // one Tab stop under the header: ↑ ↓ walk the channels, their folders
     // and the direct messages, Enter opens the active room or folder, → and
     // ← open and close the active folder
@@ -308,18 +319,12 @@ fn rooms_list(
     }));
     let mut index = 0;
     for (line, gap) in plain.iter().zip(gaps) {
-        let active = index == at;
-        let row = line_row(
-            chat,
-            line,
-            open,
-            (index, active),
-            &items,
-            gap,
-            cx,
-            theme,
-            ladder,
-        );
+        let at = At {
+            index,
+            active: index == at,
+            came: line.spot().room().and_then(|room| came.get(room).copied()),
+        };
+        let row = line_row(chat, line, open, at, &items, gap, cx, theme, ladder);
         box_ = box_.child(row);
         index += 1;
     }
@@ -332,8 +337,12 @@ fn rooms_list(
     let names = std::rc::Rc::new(chat.names.ready().cloned());
     for crate::room_list::DmEntry { info, peer } in room_list.dms {
         let selected = open == Some(info.channel.id.as_str());
-        let active = index == at;
         let room = &info.channel.id;
+        let at = At {
+            index,
+            active: index == at,
+            came: came.get(room).copied(),
+        };
         let read = (
             chat.unread(info),
             chat.unread_count(info),
@@ -345,21 +354,19 @@ fn rooms_list(
             info.clone(),
             peer.clone(),
             selected,
-            active,
+            at,
             read,
             names.clone(),
             face,
         );
         let (info, theme, ladder) = (info.clone(), *theme, *ladder);
-        let (spot, made) = ((index, active), items.clone());
+        let made = items.clone();
         let row = cx.memo(
             format!("chat-sidebar-dm-{key}"),
             deps,
             move |chat, _, cx| {
-                dm_button(
-                    chat, &info, &peer, selected, spot, &made, cx, &theme, &ladder,
-                )
-                .into_any_element()
+                dm_button(chat, &info, &peer, selected, at, &made, cx, &theme, &ladder)
+                    .into_any_element()
             },
         );
         box_ = box_.child(row);
@@ -377,10 +384,13 @@ fn new_channel(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme) -> impl IntoE
         };
         cx.notify();
     });
-    let (glyph, name) = match chat.create {
-        Some(_) => ("x", "Close"),
-        None => ("plus", words::NEW_CHANNEL),
+    let open = chat.create.is_some();
+    let name = match open {
+        true => "Close",
+        false => words::NEW_CHANNEL,
     };
+    let (plus, close) = (header_icon("plus"), header_icon("x"));
+    let glyph = design::swapped_icon(plus, close, open, HEADER_ICON);
     header_button("chat-sidebar-new-channel", glyph, name, toggle, theme)
 }
 
@@ -392,7 +402,7 @@ fn browse_channels(cx: &mut Context<Chat>, theme: &Theme) -> impl IntoElement {
     });
     header_button(
         "chat-sidebar-browse",
-        "compass",
+        header_icon("compass"),
         words::BROWSE_CHANNELS,
         open,
         theme,
@@ -407,16 +417,22 @@ fn new_dm(cx: &mut Context<Chat>, theme: &Theme) -> impl IntoElement {
     });
     header_button(
         "chat-sidebar-new-dm",
-        "plus",
+        header_icon("plus"),
         words::NEW_MESSAGE,
         open,
         theme,
     )
 }
 
+const HEADER_ICON: view::Rems = design::POINTER.icon_row;
+
+fn header_icon(glyph: &str) -> view::Svg {
+    design::icon(glyph, HEADER_ICON)
+}
+
 fn header_button(
     id: &'static str,
-    glyph: &'static str,
+    glyph: impl IntoElement,
     name: &'static str,
     press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     theme: &Theme,
@@ -439,7 +455,7 @@ fn header_button(
         .aria_label(name)
         .focusable()
         .on_click(press)
-        .child(design::icon(glyph, design::POINTER.icon_row))
+        .child(glyph)
 }
 
 fn section_header(
@@ -454,6 +470,7 @@ fn section_header(
 fn section_title(id: impl Into<ElementId>, label: &str, theme: &Theme) -> Stateful<Div> {
     div()
         .id(id)
+        .motion(design::slides())
         .flex()
         .items_center()
         .gap_1()
@@ -476,13 +493,27 @@ fn quiet(id: impl Into<ElementId>, text: impl Into<String>, theme: &Theme) -> im
         .child(text.into())
 }
 
+/// Where a row stands in the list the arrows walk, and its place among the rows that just came.
+#[derive(Clone, Copy, PartialEq)]
+struct At {
+    index: usize,
+    active: bool,
+    came: Option<usize>,
+}
+
+impl At {
+    fn motion(self) -> Motion {
+        design::appears_in_turn(self.came, design::slides())
+    }
+}
+
 // A line of the channel list: a channel's row, or a folder's.
 #[allow(clippy::too_many_arguments)]
 fn line_row(
     chat: &Chat,
     line: &Line,
     open: Option<&str>,
-    at: (usize, bool),
+    at: At,
     items: &design::Items,
     gap: bool,
     cx: &mut Context<Chat>,
@@ -502,7 +533,7 @@ fn line_row(
 
 fn folder_row(
     folder: &FolderLine,
-    (index, active): (usize, bool),
+    at: At,
     items: &design::Items,
     gap: bool,
     theme: &Theme,
@@ -510,8 +541,9 @@ fn folder_row(
 ) -> AnyElement {
     let id = format!("chat-sidebar-folder-{}", folder.id);
     let glyph = design::sidebar_fold(format!("{id}-fold"), folder.open, ladder, theme);
-    let row = design::sidebar_folder(id.clone(), active, 0, ladder, theme);
+    let row = design::sidebar_folder(id.clone(), at.active, 0, ladder, theme);
     let row = design::sidebar_gap(row, gap)
+        .motion(at.motion())
         .cursor_pointer()
         .aria_selected(false)
         .aria_label(words::folder(&folder.name))
@@ -532,7 +564,7 @@ fn folder_row(
     }
     let row = row.child(glyph);
     items
-        .item(index, row, Role::ListBoxOption)
+        .item(at.index, row, Role::ListBoxOption)
         .into_any_element()
 }
 
@@ -543,7 +575,7 @@ fn channel_row(
     info: &ChannelInfo,
     depth: usize,
     selected: bool,
-    at: (usize, bool),
+    at: At,
     items: &design::Items,
     gap: bool,
     cx: &mut Context<Chat>,
@@ -601,7 +633,7 @@ fn channel_button(
     info: &ChannelInfo,
     depth: usize,
     selected: bool,
-    (index, active): (usize, bool),
+    at: At,
     items: &design::Items,
     gap: bool,
     cx: &mut Context<Chat>,
@@ -619,10 +651,11 @@ fn channel_button(
         .when(!about.is_empty(), |named| {
             named.child(design::sidebar_caption(about.to_owned(), theme))
         });
-    let raised = selected || active;
+    let raised = selected || at.active;
     let row_id = format!("chat-sidebar-channel-{}", info.channel.id);
     let row = design::sidebar_row(row_id, raised, ladder, theme);
     let mut row = design::sidebar_gap(row, gap)
+        .motion(at.motion())
         .cursor_pointer()
         .aria_selected(selected)
         .consumes_click()
@@ -656,7 +689,7 @@ fn channel_button(
     }
     let row = super::room_menu::row(row, &info.channel.id, chat, cx);
     items
-        .item(index, row, Role::ListBoxOption)
+        .item(at.index, row, Role::ListBoxOption)
         .into_any_element()
 }
 
@@ -667,7 +700,7 @@ fn dm_button(
     info: &ChannelInfo,
     peer: &Principal,
     selected: bool,
-    (index, active): (usize, bool),
+    at: At,
     items: &design::Items,
     cx: &mut Context<Chat>,
     theme: &Theme,
@@ -680,9 +713,10 @@ fn dm_button(
     let unread = chat.unread(info) && !selected;
     let room = info.channel.id.clone();
     let picture = (peer.account()).and_then(|account| chat.faces.of(account, cx));
-    let raised = selected || active;
+    let raised = selected || at.active;
     let row_id = format!("chat-sidebar-dm-{key}");
     let mut row = design::sidebar_row(row_id, raised, ladder, theme)
+        .motion(at.motion())
         .cursor_pointer()
         // the peer's name, not the avatar's initial drawn before it
         .aria_label(name.clone())
@@ -711,7 +745,7 @@ fn dm_button(
         row = row.child(design::sidebar_mark(mark, chat.unread_count(info), theme));
     }
     let row = super::room_menu::row(row, &room, chat, cx);
-    items.item(index, row, Role::ListBoxOption)
+    items.item(at.index, row, Role::ListBoxOption)
 }
 
 pub fn avatar(

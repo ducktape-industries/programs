@@ -12,7 +12,6 @@ pub(crate) struct Driver<V: View> {
     pub(crate) entity: Entity<V>,
     pub(crate) last_root: Option<wire::Node>,
     pub(crate) busy: bool,
-    pub(crate) renders: u64,
     pub(crate) looks: u64,
     pub(crate) spent: Spent,
     older_host: OlderHost,
@@ -83,7 +82,6 @@ impl<V: View> Driver<V> {
             entity,
             last_root: None,
             busy: false,
-            renders: 0,
             looks: 0,
             spent: Spent::default(),
             older_host: OlderHost::new(keeps_closed),
@@ -537,7 +535,8 @@ impl<V: View> Driver<V> {
     }
 
     fn render_root(&mut self) -> wire::Node {
-        self.renders += 1;
+        let renders = &self.app.inner.renders;
+        renders.set(renders.get() + 1);
         slots::begin_frame(&self.app.inner.slots);
         self.app.inner.memos.borrow_mut().begin_frame();
         self.app.inner.uniform_lists.begin_frame();

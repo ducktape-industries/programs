@@ -315,7 +315,7 @@ fn a_reply_count_arrives_when_it_changes_and_stands_still_when_first_read() {
     assert_eq!(kept, 0, "a snapshot keeps no mark");
 }
 
-fn list_shows(cx: &mut TestAppContext, visible: std::ops::Range<usize>) {
+pub(super) fn list_shows(cx: &mut TestAppContext, visible: std::ops::Range<usize>) {
     use view::wire::{Event, ListOffset, ListRequest, ListScroll, Node};
     let Node::List {
         request_handler,

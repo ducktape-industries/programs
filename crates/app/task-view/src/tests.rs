@@ -504,11 +504,7 @@ fn a_task_created_while_the_list_is_open_is_listed_once() {
     let _ = cx.style("bar-1113");
 }
 
-#[test]
-fn a_task_whose_status_moves_changes_section_and_nothing_is_asked_again() {
-    let mut cx = opened_with(false, false);
-    let asked = |cx: &TestAppContext| cx.host().requests::<Asked<::task::Task>>().len();
-    let before = asked(&cx);
+fn turns_active(cx: &mut TestAppContext) {
     cx.host()
         .handle::<Asked<::task::Task>>(|query| match query {
             Query::NewestInStatus { status, .. } => {
@@ -520,6 +516,37 @@ fn a_task_whose_status_moves_changes_section_and_nothing_is_asked_again() {
         });
     cx.host().stand::<::task::Task>().moved();
     cx.run_until_parked();
+}
+
+fn comes_in(cx: &TestAppContext, row: &str) -> bool {
+    let motion = cx.interactivity(row).motion.as_ref();
+    let motion = motion.unwrap_or_else(|| panic!("{row} moves where it stands"));
+    assert!(motion.layout.is_some(), "{row} slides to a new place");
+    assert!(motion.repeat.is_none(), "{row} comes to rest");
+    motion.enter.is_some()
+}
+
+#[test]
+fn a_task_whose_status_moves_comes_into_its_new_section_and_the_rest_slide() {
+    for touch in [false, true] {
+        let mut cx = opened_with(false, touch);
+        for line in ["task-1111", "task-1112", "section-Todo"] {
+            assert!(!comes_in(&cx, line), "{line} is read with the list");
+        }
+        turns_active(&mut cx);
+        assert!(comes_in(&cx, "task-1112"));
+        for line in ["task-1111", "section-Todo"] {
+            assert!(!comes_in(&cx, line), "{line} stands or slides");
+        }
+    }
+}
+
+#[test]
+fn a_task_whose_status_moves_changes_section_and_nothing_is_asked_again() {
+    let mut cx = opened_with(false, false);
+    let asked = |cx: &TestAppContext| cx.host().requests::<Asked<::task::Task>>().len();
+    let before = asked(&cx);
+    turns_active(&mut cx);
     assert_eq!(asked(&cx), before);
     assert_eq!(
         listed_rows(&cx),

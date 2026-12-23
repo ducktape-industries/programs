@@ -89,6 +89,10 @@ pub struct Tasks {
     #[serde(skip)]
     pub(crate) yours: Option<Listed<Row>>,
     #[serde(skip)]
+    pub(crate) listed: HashMap<Word, view::design::Arrivals<u32>>,
+    #[serde(skip)]
+    pub(crate) listed_yours: view::design::Arrivals<u32>,
+    #[serde(skip)]
     chain: Option<String>,
     #[serde(skip)]
     pub(crate) names: HashMap<u64, Option<identity_contract::Profile>>,
@@ -134,7 +138,7 @@ pub struct Wait {
 }
 
 /// A status as the view names and tints it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Word {
     Active,
     Waiting,

@@ -1,20 +1,16 @@
 //! Sharing a screen in a call: your own screen's piece, sent while you share it and drawn over
 //! the stage while no one else's is, and the screen someone else shares, drawn whole over it.
 use view::prelude::*;
-use view::{Div, Stateful};
+use view::{Div, Rems, Stateful};
 
 use crate::Huddle;
 use crate::look::{black, glass, white};
 use crate::words;
 
-pub(crate) const SHARE: &str = "screen-share";
-pub(crate) const SHARE_OFF: &str = "screen-share-off";
+const SHARE: &str = "screen-share";
 
-pub(crate) fn glyph(view: &Huddle) -> &'static str {
-    match view.sharing {
-        true => SHARE_OFF,
-        false => SHARE,
-    }
+pub(crate) fn mark(view: &Huddle, side: Rems) -> Stateful<Div> {
+    design::struck_icon(SHARE, view.sharing, side)
 }
 
 pub(crate) fn yours_shown(view: &Huddle) -> bool {

@@ -1,6 +1,6 @@
 //! The house motion every view shares: one timing for what arrives, one for what leaves, one
-//! for a look that changes in place, one for what pulses while a read runs, and the motions
-//! built from them.
+//! for a look that changes in place, one for what gives under a press, one for what pulses while
+//! a read runs, and the motions built from them.
 use crate::motion::{Leg, Motion, Pose};
 use crate::wire::{Curve, Timing};
 use gpui::StyleRefinement;
@@ -35,7 +35,29 @@ pub const CHANGE: Timing = Timing {
     },
 };
 
+pub const TAP: Timing = Timing {
+    duration_ms: 420,
+    delay_ms: 0,
+    curve: Curve {
+        bezier: None,
+        spring_damping: Some(0.42),
+        steps: None,
+    },
+};
+
+pub const STROKE: Timing = Timing {
+    duration_ms: 250,
+    delay_ms: 0,
+    curve: Curve {
+        bezier: Some([0.3, 0.0, 0.3, 1.0]),
+        spring_damping: None,
+        steps: None,
+    },
+};
+
 pub const STAGGER_MS: u32 = 30;
+
+const LAST_TO_WAIT: usize = 10;
 
 // gpui-kit's skeleton (`skeleton.rs`): opacity 1 to 0.5 and back over two seconds, eased in
 // and out each way.
@@ -88,25 +110,56 @@ pub fn appears() -> Motion {
 }
 
 pub fn arrives() -> Motion {
+    arrives_from(4.)
+}
+
+pub fn arrives_from(below: f32) -> Motion {
     Motion {
-        exit: None,
-        change: None,
-        ..appears()
+        enter: Some(Leg {
+            pose: faded(below),
+            timing: ARRIVE,
+            alternate: false,
+        }),
+        ..Default::default()
     }
 }
 
-pub fn appears_in_turn(place: usize) -> Motion {
-    let mut motion = appears();
-    if let Some(enter) = motion.enter.as_mut() {
-        enter.timing.delay_ms = STAGGER_MS.saturating_mul(place.min(10) as u32);
+pub fn slides() -> Motion {
+    Motion {
+        layout: Some(CHANGE),
+        ..Default::default()
     }
-    motion
 }
 
 pub fn reorders() -> Motion {
     Motion {
         layout: Some(CHANGE),
-        ..appears()
+        ..changes()
+    }
+}
+
+pub fn appears_in_turn(turn: Option<usize>, rests: Motion) -> Motion {
+    let Some(turn) = turn else {
+        return rests;
+    };
+    let mut enter = arrives().enter;
+    if let Some(enter) = enter.as_mut() {
+        enter.timing.delay_ms = STAGGER_MS * turn.min(LAST_TO_WAIT) as u32;
+    }
+    Motion { enter, ..rests }
+}
+
+pub fn gives() -> Motion {
+    Motion {
+        press: Some(TAP),
+        ..Default::default()
+    }
+}
+
+pub fn eases(timing: Timing) -> Motion {
+    Motion {
+        change: Some(timing),
+        ..Default::default()
     }
 }
 

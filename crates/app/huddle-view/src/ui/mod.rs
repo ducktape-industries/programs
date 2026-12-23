@@ -394,7 +394,7 @@ fn mic_piece(view: &Huddle, cx: &mut Context<Huddle>) -> view::Microphone {
 /// A 32 px glass toggle over the picture: danger-filled while off.
 fn glass_toggle(
     id: &'static str,
-    icon: &'static str,
+    glyph: &'static str,
     name: &'static str,
     off: bool,
     danger: Hsla,
@@ -415,13 +415,14 @@ fn glass_toggle(
         .aria_toggled(off.into())
         .focusable()
         .on_click(click)
-        .child(design::icon(icon, design::rem(16.)))
+        .motion(design::eases(design::CHANGE))
+        .child(design::struck_icon(glyph, off, design::rem(16.)))
 }
 
 fn mic_toggle(muted: bool, danger: Hsla, cx: &mut Context<Huddle>) -> Stateful<Div> {
     glass_toggle(
         "huddle-mic",
-        if muted { MIC_OFF } else { MIC },
+        MIC,
         words::mute_microphone(muted),
         muted,
         danger,
@@ -432,7 +433,7 @@ fn mic_toggle(muted: bool, danger: Hsla, cx: &mut Context<Huddle>) -> Stateful<D
 fn camera_toggle(off: bool, danger: Hsla, cx: &mut Context<Huddle>) -> Stateful<Div> {
     glass_toggle(
         "huddle-camera",
-        if off { VIDEO_OFF } else { VIDEO },
+        VIDEO,
         words::camera_toggle(off),
         off,
         danger,
@@ -1497,7 +1498,7 @@ fn leave_button(worded: bool, cx: &mut Context<Huddle>, theme: &Theme) -> Statef
 }
 
 fn share_toggle(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> impl IntoElement {
-    let glyph = design::icon(sharing::glyph(view), design::rem(16.));
+    let glyph = sharing::mark(view, design::rem(16.));
     let toggle = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_sharing(cx));
     let name = words::share(view.sharing);
     design::icon_button("huddle-share", glyph, name, &design::POINTER, theme, toggle)
@@ -1519,7 +1520,7 @@ fn pin_back(
     let (pin_shown, back_shown) = pin_and_back_shown(view);
     let pin = pin_shown.then(|| {
         small(
-            ("huddle-pin", if on_top { PIN } else { PIN_OFF }),
+            ("huddle-pin", design::struck_icon(PIN, !on_top, SMALL_GLYPH)),
             if floating {
                 "Keep on top"
             } else {
@@ -1534,7 +1535,7 @@ fn pin_back(
     });
     let back = back_shown.then(|| {
         small(
-            ("huddle-back", BACK),
+            ("huddle-back", design::icon(BACK, SMALL_GLYPH)),
             "Back to the full window",
             glassy,
             false,
@@ -1551,10 +1552,12 @@ fn pin_and_back_shown(view: &Huddle) -> (bool, bool) {
     (pin, floating)
 }
 
+const SMALL_GLYPH: view::Rems = design::rem(14.);
+
 /// A 28 px control: glass over the picture (`glassy`), else the bar's
 /// hairline box; danger-filled while `off`.
 fn small(
-    (id, icon): (&'static str, &'static str),
+    (id, glyph): (&'static str, impl IntoElement),
     name: &'static str,
     glassy: bool,
     off: bool,
@@ -1583,7 +1586,8 @@ fn small(
         .aria_label(name)
         .focusable()
         .on_click(click)
-        .child(design::icon(icon, design::rem(14.)))
+        .motion(design::eases(design::CHANGE))
+        .child(glyph)
 }
 
 // ---------- the compact room ----------
@@ -1629,7 +1633,10 @@ fn float_strip(
         .gap(design::space::XS)
         .child(
             small(
-                ("huddle-mic", if mic_off(view) { MIC_OFF } else { MIC }),
+                (
+                    "huddle-mic",
+                    design::struck_icon(MIC, mic_off(view), SMALL_GLYPH),
+                ),
                 words::mute(view.muted),
                 true,
                 mic_off(view),
@@ -1642,7 +1649,7 @@ fn float_strip(
             small(
                 (
                     "huddle-camera",
-                    if view.camera_off { VIDEO_OFF } else { VIDEO },
+                    design::struck_icon(VIDEO, view.camera_off, SMALL_GLYPH),
                 ),
                 words::camera_toggle(view.camera_off),
                 true,
@@ -1654,7 +1661,7 @@ fn float_strip(
         )
         .children(view.screen_hosted.then(|| {
             small(
-                ("huddle-share", sharing::glyph(view)),
+                ("huddle-share", sharing::mark(view, SMALL_GLYPH)),
                 words::share(view.sharing),
                 true,
                 view.sharing,
@@ -1664,7 +1671,7 @@ fn float_strip(
             .aria_toggled(view.sharing.into())
         }))
         .child(small(
-            ("huddle-leave", LEAVE),
+            ("huddle-leave", design::icon(LEAVE, SMALL_GLYPH)),
             words::LEAVE,
             true,
             true,
@@ -1815,11 +1822,9 @@ fn split(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Theme)
             "Choose camera",
         ),
     };
-    let icon = match (device, alarm) {
-        (Device::Microphone, true) => MIC_OFF,
-        (Device::Microphone, false) => MIC,
-        (Device::Camera, true) => VIDEO_OFF,
-        (Device::Camera, false) => VIDEO,
+    let glyph = match device {
+        Device::Microphone => MIC,
+        Device::Camera => VIDEO,
     };
     let trouble = (device == Device::Microphone && view.troubled(device))
         .then(|| words::trouble(device, &view.mic_state).0);
@@ -1879,7 +1884,8 @@ fn split(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Theme)
                         Device::Camera => view.toggle_camera(cx),
                     },
                 ))
-                .child(design::icon(icon, design::rem(16.))),
+                .motion(design::eases(design::CHANGE))
+                .child(design::struck_icon(glyph, alarm, design::rem(16.))),
         )
         .child(caret);
     anchor(which, caret_id, split, cx)

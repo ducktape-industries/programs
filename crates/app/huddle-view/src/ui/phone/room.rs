@@ -23,7 +23,7 @@ use view::{Div, FontWeight, Stateful};
 
 use super::SOUND;
 use super::parts::{self, FLIP};
-use crate::look::{self, LEAVE, MIC, MIC_OFF, SPEAKER, VIDEO, VIDEO_OFF, black, glass, white};
+use crate::look::{self, LEAVE, MIC, SPEAKER, VIDEO, black, glass, white};
 use crate::people;
 use crate::sharing;
 use crate::words::{self, Device};
@@ -33,7 +33,6 @@ use crate::{Huddle, Kind, Which};
 const INVITE: &str = "user-plus";
 const START: &str = "phone";
 const LINK: &str = "link";
-const COPIED: &str = "check";
 
 /// Your face while the camera is off (SPEC §2.1), and in your thumbnail.
 const FACE: Pixels = px(72.);
@@ -96,10 +95,12 @@ fn link_or_start(
     ladder: &Ladder,
     theme: &Theme,
 ) -> impl IntoElement {
-    let (id, glyph, name) = match (view.call.is_some(), view.just_copied()) {
+    let in_call = view.call.is_some();
+    let copied = in_call && view.just_copied();
+    let (id, glyph, name) = match (in_call, copied) {
         (false, _) => ("huddle-start", START, words::START_CALL),
         (true, false) => ("huddle-copy-link", LINK, words::COPY_LINK),
-        (true, true) => ("huddle-copy-link", COPIED, words::LINK_COPIED),
+        (true, true) => ("huddle-copy-link", LINK, words::LINK_COPIED),
     };
     let press = cx.listener(
         |view: &mut Huddle, _: &ClickEvent, _, cx| match view.call.is_some() {
@@ -109,7 +110,7 @@ fn link_or_start(
     );
     design::icon_button(
         id,
-        design::done_icon(glyph, glyph == COPIED, ladder.icon, theme),
+        design::done_icon(glyph, copied, ladder.icon, theme),
         name,
         ladder,
         theme,
@@ -420,7 +421,7 @@ fn share_toggle(
     ladder: &Ladder,
     theme: &Theme,
 ) -> impl IntoElement {
-    let glyph = design::icon(sharing::glyph(view), ladder.icon);
+    let glyph = sharing::mark(view, ladder.icon);
     let toggle = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_sharing(cx));
     let name = words::share(view.sharing);
     let button = design::icon_button("huddle-share", glyph, name, ladder, theme, toggle);
@@ -450,7 +451,7 @@ fn mic_toggle(
     theme: &Theme,
 ) -> impl IntoElement {
     let off = view.muted || view.troubled(Device::Microphone);
-    let glyph = design::icon(if off { MIC_OFF } else { MIC }, ladder.icon);
+    let glyph = design::struck_icon(MIC, off, ladder.icon);
     let toggle = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_mute(cx));
     let name = words::mute(view.muted);
     let button = design::icon_button("huddle-mic", glyph, name, ladder, theme, toggle);
@@ -464,7 +465,7 @@ fn camera_toggle(
     theme: &Theme,
 ) -> impl IntoElement {
     let off = view.camera_off;
-    let glyph = design::icon(if off { VIDEO_OFF } else { VIDEO }, ladder.icon);
+    let glyph = design::struck_icon(VIDEO, off, ladder.icon);
     let toggle = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_camera(cx));
     let name = words::camera_toggle(off);
     let button = design::icon_button("huddle-camera", glyph, name, ladder, theme, toggle);

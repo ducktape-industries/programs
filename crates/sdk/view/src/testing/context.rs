@@ -40,7 +40,7 @@ impl<V: View> TestDriver for Driver<V> {
         self.snapshot()
     }
     fn renders(&self) -> u64 {
-        self.renders
+        self.app.renders()
     }
     fn looks(&self) -> u64 {
         self.looks

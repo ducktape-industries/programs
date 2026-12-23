@@ -50,6 +50,15 @@ takes the page to its own end, under the composer, and keeps it there as rows ar
 reader scrolls off it. The end a pane opens at and the row it holds as older ones load ask nothing of it. A pane frame, and any
 frame under an earlier host, fills the box its embedder lays out and scrolls inside it.
 
+A post that comes while its list is on screen rises into its place once (`listing.rs`,
+`settle_arriving`): the reader's own from the composer's side, another's a little. It does so only
+where the list ends at the newest post and that post is in sight, after the post that was newest.
+So nothing rises in a list first drawn or drawn again after a while away, among older posts paged
+in, or below what the reader scrolled up to, and a post of the reader's keeps its row as it is
+delivered. Of several that come in one read the newest rises. Only the row that came moves, up and
+never sideways; the rows above it are placed at once, as before, and one that left the screen has
+arrived.
+
 In a frame that fits what it holds (`FrameLayout::Fit`, from a host at wire level 74), the
 view's root stands at its content's height up to the body its host tells it
 (the size `fitted` hands a style, the frame's most): a frame that stands at what it holds has no height

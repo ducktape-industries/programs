@@ -109,6 +109,8 @@ pub struct Sidebar {
     #[serde(skip)]
     drawn_rows: BTreeMap<String, Bounds<Pixels>>,
     #[serde(skip)]
+    on_desk: design::Arrivals<String>,
+    #[serde(skip)]
     creatables: Creatables,
     #[serde(skip)]
     acts: view::acts::Acts,

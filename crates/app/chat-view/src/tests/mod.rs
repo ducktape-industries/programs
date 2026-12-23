@@ -17,6 +17,7 @@ use view::methods::{HostId, HostSession, HostVisible, Session, Submit};
 
 mod agents;
 mod archived;
+mod arrivals;
 mod back;
 mod channel_meta;
 mod deeplink;

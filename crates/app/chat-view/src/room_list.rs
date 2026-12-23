@@ -1,6 +1,6 @@
 //! Both room lists project the visible channels onto Workspace's mixed top level. A folder
 //! groups its direct rooms by name. Other channels keep chat's order and DMs come last.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::ChannelInfo;
 use chat_contract::Principal;
@@ -68,6 +68,21 @@ impl DmChoice {
 }
 
 impl Chat {
+    pub(crate) fn rooms_came(
+        &self,
+        lines: &[Line],
+        dms: &[DmEntry],
+        cx: &App,
+    ) -> HashMap<String, usize> {
+        let rooms = lines.iter().filter_map(|line| match line {
+            Line::Room { info, .. } => Some(*info),
+            Line::Folder(_) => None,
+        });
+        let rooms = rooms.chain(dms.iter().map(|dm| dm.info));
+        self.listed_rooms
+            .turns(rooms.map(|info| info.channel.id.clone()), cx)
+    }
+
     pub(crate) fn room_list(&self) -> RoomList<'_> {
         let mut list = self.held_rooms();
         list.newest_first(self.spoken.ready());

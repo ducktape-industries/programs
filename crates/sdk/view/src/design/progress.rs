@@ -151,11 +151,9 @@ pub fn top_bar(
         )
 }
 
-pub fn done_icon(glyph: &str, done: bool, side: Rems, theme: &Theme) -> crate::Svg {
-    match done {
-        true => icon(DONE, side).text_color(theme.success),
-        false => icon(glyph, side),
-    }
+pub fn done_icon(glyph: &str, done: bool, side: Rems, theme: &Theme) -> Stateful<Div> {
+    let check = icon(DONE, side).text_color(theme.success);
+    swapped_icon(icon(glyph, side), check, done, side)
 }
 
 fn runs_across() -> Motion {

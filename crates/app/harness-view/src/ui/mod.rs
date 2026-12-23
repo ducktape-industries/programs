@@ -597,7 +597,7 @@ pub(crate) fn copy_chip(
         .gap(space::XS)
         .child(words)
         .when(done, |chip| {
-            chip.child(design::done_icon("", true, text::CAPTION, &theme))
+            chip.child(design::icon(design::DONE, text::CAPTION).text_color(theme.success))
         })
 }
 

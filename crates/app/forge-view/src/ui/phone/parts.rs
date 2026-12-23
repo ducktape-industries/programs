@@ -697,7 +697,7 @@ pub(crate) fn share(share: f32, button: impl IntoElement) -> Div {
 }
 
 /// A checkbox (`Toggle.tsx` `Checkbox`): a 20 box, a `border_strong`
-/// edge, ink with a check once ticked; its press reaches a finger's box
+/// edge, ink with its check drawn once ticked; its press reaches a finger's box
 /// and stops there, so a row around it does not open too.
 // SDK gap: the kit's `Checkbox`; the SDK builds it later
 pub(crate) fn checkbox(
@@ -707,12 +707,7 @@ pub(crate) fn checkbox(
     ladder: &Ladder,
     theme: &Theme,
     toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Div {
-    let edge = if on {
-        theme.primary
-    } else {
-        theme.border_strong
-    };
+) -> Stateful<Div> {
     let press = design::hit(id, TICK_BOX, TICK_BOX, TICK_EDGE, ladder)
         .role(Role::CheckBox)
         .aria_label(label.into())
@@ -720,19 +715,9 @@ pub(crate) fn checkbox(
         .focusable()
         .consumes_click()
         .on_click(toggle);
-    div()
+    design::tick(on, TICK_BOX, TICK_ICON, theme)
         .relative()
-        .size(TICK_BOX)
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
         .border(TICK_EDGE)
-        .border_color(edge)
-        .when(on, |tick| {
-            tick.bg(theme.primary)
-                .child(design::icon("check", TICK_ICON).text_color(theme.primary_foreground))
-        })
         .child(press)
 }
 

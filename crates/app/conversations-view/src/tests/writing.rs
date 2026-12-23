@@ -66,7 +66,7 @@ fn places_on_each_device() -> Vec<(Address, bool)> {
         .collect()
 }
 
-fn opened_at(at: &Address) -> (TestAppContext, Entity<Conversation>, Talk) {
+pub(super) fn opened_at(at: &Address) -> (TestAppContext, Entity<Conversation>, Talk) {
     let talk = Talk::new();
     for row in talk.rows.borrow_mut().iter_mut() {
         row.root_key = at.root_key();

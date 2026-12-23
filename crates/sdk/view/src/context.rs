@@ -37,6 +37,7 @@ pub(crate) struct AppState {
     pub tasks: RefCell<Vec<executor::Running>>,
     pub readers_of_moved_answers: RefCell<Vec<std::task::Waker>>,
     pub generation: Cell<u64>,
+    pub renders: Cell<u64>,
     pub next_focus_id: Cell<u64>,
     pub next_entity_id: Cell<u64>,
     pub events: events::Events,
@@ -97,6 +98,7 @@ impl App {
                 tasks: RefCell::default(),
                 readers_of_moved_answers: RefCell::default(),
                 generation: Cell::new(0),
+                renders: Cell::new(0),
                 next_focus_id: Cell::new(0),
                 next_entity_id: Cell::new(0),
                 events: Default::default(),
@@ -176,6 +178,9 @@ impl App {
         self.inner
             .generation
             .set(self.inner.generation.get().wrapping_add(1));
+    }
+    pub(crate) fn renders(&self) -> u64 {
+        self.inner.renders.get()
     }
     pub(crate) fn from_state(inner: Rc<AppState>) -> Self {
         let globals = inner.globals.borrow().clone();

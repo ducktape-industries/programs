@@ -13,6 +13,7 @@ use view::methods::Query as Ask;
 use view::methods::{HostRoute, HostSession, HostVisible, Session, Submit};
 
 mod accessories;
+mod arriving;
 mod attachments;
 mod back;
 mod cards;
