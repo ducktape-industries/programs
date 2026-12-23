@@ -143,6 +143,7 @@ that:
 (`Waiting`), alike ones as one row, and the answers the reader gave (`History`), and approves or
 declines several at once. It draws
 a request wherever its link opens: in a pane, unfolded in a page's embed, or embedded in a chat
-message and chat's link preview. It reads `Approval`, `LinkPreview`, `LinkStatus` and
+message and chat's link preview. Where it fills a phone's screen it is under a title row with
+Back; drawn in another view it is the card alone. It reads `Approval`, `LinkPreview`, `LinkStatus` and
 `LinkActions` with the reader's own account, and sends each verb's ops through the host, so the
 reader's own app signs them.

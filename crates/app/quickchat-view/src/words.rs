@@ -1,6 +1,7 @@
 //! How a quickchat is named on screen, the route that opens one, and the view's other words.
 
 pub const LIST: &str = "Quickchats";
+pub const ONE: &str = "Quickchat";
 pub const NEW: &str = "New quickchat";
 pub const NONE_YET: &str = "No quickchats yet";
 pub const NONE_YET_HINT: &str = "Write below to start one.";
@@ -9,7 +10,6 @@ pub const GONE_HINT: &str = "This network holds no quickchat by that number.";
 pub const READING: &str = "Reading";
 pub const RENAME: &str = "Rename this quickchat";
 pub const CANCEL: &str = "Cancel";
-pub const BACK: &str = "Back to quickchats";
 pub const SEND: &str = "Send";
 pub const DRAFT: &str = "Ask…";
 pub const CHOOSE: &str = "Choose an agent";

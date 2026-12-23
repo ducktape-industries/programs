@@ -370,7 +370,20 @@ fn pixels(units: i64) -> f32 {
 }
 impl Render for Town {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.render_phaser(window, cx)
+        let scene = self.render_phaser(window, cx);
+        if !window.touch() {
+            return scene;
+        }
+        let theme = *cx.global::<Theme>();
+        design::page(
+            "town",
+            Self::NAME,
+            design::Nav::Child,
+            &design::TOUCH,
+            &theme,
+        )
+        .child(scene)
+        .into_any_element()
     }
 }
 

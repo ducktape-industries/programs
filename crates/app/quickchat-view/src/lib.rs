@@ -235,6 +235,16 @@ impl Quickchats {
         cx.notify();
     }
 
+    fn leave(&mut self, cx: &mut Context<Self>) {
+        match self.visits.pops(1) {
+            true => {
+                self.visits.replaces();
+                self.open(None, cx);
+            }
+            false => self.visits.back(cx),
+        }
+    }
+
     fn shown(&self) -> Option<&Shown> {
         match &*self.quickchat {
             Loadable::Ready(Some(shown)) | Loadable::Reloading(Some(shown), _) => Some(shown),

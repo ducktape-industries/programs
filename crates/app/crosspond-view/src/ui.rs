@@ -1,6 +1,6 @@
 //! How Crosspond reads on screen: its links, with an opened packet beside them on a desktop and as
 //! a page of its own over them on a phone.
-use view::design::{self, Ladder};
+use view::design::{self, Ladder, Nav};
 use view::prelude::*;
 use view::{AnyElement, Div};
 
@@ -16,18 +16,30 @@ pub(crate) fn render(
     let root = div().id("crosspond").size_full().flex();
     let packet = crossing::packet(links, &ladder, &theme, cx);
     match (packet, ladder.touch) {
-        (Some(packet), true) => {
-            let back =
+        (Some((title, packet)), true) => {
+            let step =
                 cx.listener(|links: &mut Links, _: &ClickEvent, _, cx| links.close_packet(cx));
+            let back =
+                cx.listener(|links: &mut Links, _: &BackEvent, _, cx| links.close_packet(cx));
+            let nav = Nav::back(1, step);
             root.flex_col()
-                .on_back(
-                    cx.listener(|links: &mut Links, _: &BackEvent, _, cx| links.close_packet(cx)),
+                .on_back(back)
+                .child(
+                    design::page("crosspond-over", title, nav, &ladder, &theme)
+                        .child(packet.flex_1().min_h(px(0.))),
                 )
-                .child(backbar(back, &ladder, &theme))
-                .child(packet.flex_1().min_h(px(0.)))
                 .into_any_element()
         }
-        (Some(packet), false) => root
+        (None, true) => {
+            let links = crossing::page(links, links.tip_time, &ladder, &theme, cx);
+            root.flex_col()
+                .child(
+                    design::page("crosspond-links", Links::NAME, Nav::Child, &ladder, &theme)
+                        .child(links),
+                )
+                .into_any_element()
+        }
+        (Some((_, packet)), false) => root
             .child(crossing::page(links, links.tip_time, &ladder, &theme, cx))
             .child(
                 packet
@@ -37,42 +49,11 @@ pub(crate) fn render(
                     .border_color(theme.border),
             )
             .into_any_element(),
-        (None, _) => root
+        (None, false) => root
             .flex_col()
             .child(crossing::page(links, links.tip_time, &ladder, &theme, cx))
             .into_any_element(),
     }
-}
-
-fn backbar(
-    back: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Div {
-    div()
-        .flex_none()
-        .flex()
-        .items_center()
-        .px(design::space::SM)
-        .border_b_1()
-        .border_color(theme.border)
-        .child(design::pressed(
-            div()
-                .id("crosspond-back")
-                .h(ladder.hit)
-                .flex()
-                .items_center()
-                .gap(design::space::XS)
-                .text_type(ladder.body)
-                .text_color(theme.foreground)
-                .role(Role::Button)
-                .aria_label("Back")
-                .focusable()
-                .on_click(back)
-                .child(design::icon("chevron-left", ladder.icon_row).text_color(theme.muted))
-                .child("Crosspond"),
-            ladder,
-        ))
 }
 
 pub(crate) fn figures(cells: Vec<design::Figure>, ladder: &Ladder, theme: &Theme) -> Div {

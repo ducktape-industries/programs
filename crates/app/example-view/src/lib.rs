@@ -189,7 +189,7 @@ impl Render for Agents {
             let retry = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.reread(cx));
             design::refused("agents", design::sentence(refusal), ladder, &theme, retry)
         });
-        div()
+        let body = div()
             .size_full()
             .flex()
             .flex_col()
@@ -211,7 +211,8 @@ impl Render for Agents {
                     .map(|why| div().text_color(theme.danger).child(why)),
             )
             .children(again)
-            .child(agents)
+            .child(agents);
+        design::page("example", Self::NAME, design::Nav::Child, ladder, &theme).child(body)
     }
 }
 

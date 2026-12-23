@@ -4,7 +4,8 @@
 use super::*;
 use arena_contract::game::{GOAL, SALVOS, VALUE};
 use arena_contract::relays::Power;
-use design::{space, text};
+use design::{Ladder, space, text};
+use view::{Div, Stateful};
 
 impl Pulse {
     fn prompt(&self) -> Prompt {
@@ -112,6 +113,44 @@ impl Render for Pulse {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = *cx.global::<Theme>();
         let ladder = design::ladder(w.touch());
+        let arena = self.arena(&ladder, &t, w, cx);
+        if !ladder.touch {
+            return arena.into_any_element();
+        }
+        let page = design::page("arena-page", Self::NAME, design::Nav::Child, &ladder, &t);
+        page.when(self.joined(), |page| {
+            page.trailing(self.leave_button(&ladder, &t, cx))
+        })
+        .child(arena)
+        .into_any_element()
+    }
+}
+
+impl Pulse {
+    fn joined(&self) -> bool {
+        !matches!(self.ui.stage, Stage::Lobby)
+    }
+
+    fn leave_button(
+        &self,
+        ladder: &Ladder,
+        t: &Theme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let leave = cx.listener(|v: &mut Pulse, _: &ClickEvent, w, cx| {
+            v.leave(cx);
+            w.focus("arena");
+        });
+        design::button("leave", "Leave", ladder, t, leave)
+    }
+
+    fn arena(
+        &mut self,
+        ladder: &Ladder,
+        t: &Theme,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         self.animate(w, cx);
         let mut body = div()
             .id("arena")
@@ -134,23 +173,21 @@ impl Render for Pulse {
             .on_key_up(cx.listener(|v, e: &KeyUpEvent, w, cx| {
                 v.key(e.keystroke.key.as_str(), false, w, cx);
             }));
-        let mut bar = div().flex().items_center().gap(space::SM).child(
+        let named = (!ladder.touch).then(|| {
             div()
                 .text_size(text::SECTION)
                 .font_weight(t.strong)
-                .child("Pulse Arena"),
-        );
-        let joined = !matches!(self.ui.stage, Stage::Lobby);
+                .child(Self::NAME)
+        });
+        let mut bar = div().flex().items_center().gap(space::SM).children(named);
+        let joined = self.joined();
         if joined {
             let score = self
                 .ui
                 .stage
                 .standing()
                 .and_then(|(round, me)| race(round, me));
-            let leave = cx.listener(|v: &mut Pulse, _: &ClickEvent, w, cx| {
-                v.leave(cx);
-                w.focus("arena");
-            });
+            let leave = (!ladder.touch).then(|| self.leave_button(ladder, t, cx));
             let standing = div()
                 .id("arena-standing")
                 .flex_1()
@@ -158,13 +195,14 @@ impl Render for Pulse {
                 .text_color(t.success);
             let standing = match score {
                 Some(score) => standing.child(score),
-                None => design::spinner_after(standing.child("Joining"), "Joining", &t),
+                None => design::spinner_after(standing.child("Joining"), "Joining", t),
             };
-            bar = bar
-                .child(standing)
-                .child(design::button("leave", "Leave", &ladder, &t, leave));
+            bar = bar.child(standing).children(leave);
         }
-        body = body.child(bar);
+        let says_nothing = ladder.touch && !joined;
+        if !says_nothing {
+            body = body.child(bar);
+        }
         if let Some(message) = &self.ui.warning {
             body = body.child(div().text_color(t.warning).child(message.clone()));
         }
@@ -186,7 +224,7 @@ impl Render for Pulse {
                 let cores = round.rush.captures.get(&me).copied().unwrap_or_default();
                 stage = stage.child(format!("You: {cores} cores × {VALUE} + {kos} KOs"));
             }
-            stage = stage.child(design::button("rematch", "Play again", &ladder, &t, solo));
+            stage = stage.child(design::button("rematch", "Play again", ladder, t, solo));
         } else if joined {
             if let Some(cue) = self.ui.stage.cue() {
                 body = body.child(div().text_color(t.warning).child(cue));
@@ -200,14 +238,14 @@ impl Render for Pulse {
                 .standing()
                 .and_then(|(round, me)| round.rush.champion.map(|win| outcome(win, me)));
             if let Some(last) = last {
-                body = body.child(design::quiet(format!("Last round: {last}"), &t));
+                body = body.child(design::quiet(format!("Last round: {last}"), t));
             }
-            stage = stage.child(self.surface(&t, cx));
+            stage = stage.child(self.surface(t, cx));
         } else {
             let (title, action) = match self.prompt() {
                 Prompt::Says(title, action) => (div().id("prompt").child(title), action),
                 Prompt::Waits(title) => (
-                    design::spinner_after(div().id("prompt").child(title), title, &t),
+                    design::spinner_after(div().id("prompt").child(title), title, t),
                     None,
                 ),
             };
@@ -217,7 +255,7 @@ impl Render for Pulse {
                 .items_center()
                 .flex_shrink_0()
                 .gap(space::LG)
-                .child(paint::crest(&t))
+                .child(paint::crest(t))
                 .child(
                     div()
                         .font_weight(t.strong)
@@ -230,18 +268,18 @@ impl Render for Pulse {
                         .flex_col()
                         .gap(space::XS)
                         .child("Stand alone in a ring to steal it")
-                        .child(design::quiet("Rail   Fast shots through walls", &t))
-                        .child(design::quiet("Twin   Two parallel shots", &t))
-                        .child(design::quiet("Warp   Double dash, clear nearby shots", &t))
+                        .child(design::quiet("Rail   Fast shots through walls", t))
+                        .child(design::quiet("Twin   Two parallel shots", t))
+                        .child(design::quiet("Warp   Double dash, clear nearby shots", t))
                         .child("Lose powers on death or a core pickup"),
                 )
                 .child(title);
             let mut choices = div().flex().gap(space::SM);
             if let Some(label) = action {
                 let go = cx.listener(|v: &mut Pulse, _: &ClickEvent, w, cx| v.participate(w, cx));
-                choices = choices.child(design::button("play", label, &ladder, &t, go));
+                choices = choices.child(design::button("play", label, ladder, t, go));
             }
-            let practice = design::button("practice", "Play solo", &ladder, &t, solo);
+            let practice = design::button("practice", "Play solo", ladder, t, solo);
             stage = stage.bg(t.surface).child(
                 div()
                     .id("lobby")
@@ -259,7 +297,7 @@ impl Render for Pulse {
             return body;
         }
         if w.touch() {
-            body = body.child(design::quiet("Drag to aim · Lift after 5 to dash", &t));
+            body = body.child(design::quiet("Drag to aim · Lift after 5 to dash", t));
             if joined {
                 body = body.child(self.pad(cx));
             }
@@ -269,7 +307,7 @@ impl Render for Pulse {
             } else {
                 "P solo · Enter public · Hold to fire · Release after 5 to dash"
             };
-            body = body.child(design::quiet(help, &t));
+            body = body.child(design::quiet(help, t));
         }
         body
     }

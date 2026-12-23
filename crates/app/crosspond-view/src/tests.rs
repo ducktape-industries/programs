@@ -121,6 +121,7 @@ fn on_a_phone_a_packet_that_leaves_the_queue_leaves_back_to_the_links() {
     let changes = cx.host().stream::<Changes<crosspond::Crosspond>>();
     cx.simulate_touch(true);
     assert_eq!(cx.back_handler(), None);
+    assert!(cx.find("crosspond-links-title").is_some());
     assert!(
         cx.find("crosspond-packet-7").is_none(),
         "a phone lists the first owed"
@@ -129,6 +130,10 @@ fn on_a_phone_a_packet_that_leaves_the_queue_leaves_back_to_the_links() {
     cx.simulate_click("crosspond-packet-7");
     assert!(has(&cx, "Packet 7"));
     assert!(cx.back_handler().is_some());
+    cx.simulate_click("crosspond-over-back");
+    assert!(!has(&cx, "Packet 7"));
+    cx.simulate_click("crosspond-packet-7");
+    assert!(cx.find("crosspond-over-title").is_some());
 
     newest_owed.set(6);
     changes.send(None);

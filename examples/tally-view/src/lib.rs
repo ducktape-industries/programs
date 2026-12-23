@@ -70,7 +70,7 @@ impl Render for Counter {
                 .into_any_element(),
         };
         let add = cx.listener(|view: &mut Counter, _: &ClickEvent, _, cx| view.add(cx));
-        div()
+        let body = div()
             .size_full()
             .flex()
             .flex_col()
@@ -87,7 +87,8 @@ impl Render for Counter {
                 self.failed
                     .clone()
                     .map(|why| div().text_color(theme.danger).child(why)),
-            )
+            );
+        design::page("tally", Self::NAME, design::Nav::Child, ladder, &theme).child(body)
     }
 }
 

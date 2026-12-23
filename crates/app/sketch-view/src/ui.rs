@@ -1,7 +1,7 @@
 //! The board fills the view and its controls float over it where tldraw keeps them. The same paper
 //! is framed in Pages and in a window; only the explicit inline editor takes input.
 use crate::{drawing::ink, gesture::TOOLS, *};
-use design::{WidthClass, space, spacing, widths};
+use design::{Nav, WidthClass, space, spacing, widths};
 use sketch_contract::Color;
 use view::Div;
 
@@ -131,6 +131,8 @@ impl Kit {
         strip
     }
 }
+const MY_BOARDS: &str = "My boards";
+
 fn row() -> Div {
     div().flex().items_center()
 }
@@ -149,6 +151,35 @@ fn island(t: &Theme) -> Div {
 impl Render for Sketches {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.showing(cx);
+        let fills_a_phone = w.touch() && !self.session.inline;
+        if !fills_a_phone {
+            return self.pane(w, cx).into_any_element();
+        }
+        let theme = *cx.global::<Theme>();
+        let ladder = design::ladder(true);
+        let pane = self.pane(w, cx);
+        if self.session.route.board.is_none() {
+            return design::page("sketch-page", MY_BOARDS, Nav::Child, &ladder, &theme)
+                .child(pane)
+                .into_any_element();
+        }
+        let board = self.editor.head.as_ref().map(|head| title(&head.board));
+        let name = board.unwrap_or_else(|| Self::NAME.to_owned());
+        let back = cx.listener(|v: &mut Sketches, _: &ClickEvent, _, cx| v.leave_board(cx));
+        let rename = self.editable().then(|| {
+            let start =
+                cx.listener(|v: &mut Sketches, _: &ClickEvent, _, cx| v.label(Label::Title, cx));
+            let glyph = design::icon("pencil", ladder.icon);
+            design::icon_button("title", glyph, "Rename board", &ladder, &theme, start)
+        });
+        design::page("sketch-page", name, Nav::back(1, back), &ladder, &theme)
+            .when_some(rename, |page, rename| page.trailing(rename))
+            .child(pane)
+            .into_any_element()
+    }
+}
+impl Sketches {
+    fn pane(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
         let t = *cx.global::<Theme>();
         let rem = w.rem_size();
         let compact =
@@ -316,12 +347,12 @@ impl Sketches {
             .flex()
             .flex_col()
             .gap(space::SM)
-            .child(
+            .children((!k.l.touch).then(|| {
                 div()
                     .text_size(design::text::TITLE)
                     .font_weight(k.t.strong)
-                    .child("My boards"),
-            )
+                    .child(MY_BOARDS)
+            }))
             .child(
                 div()
                     .text_color(k.t.muted)
@@ -418,19 +449,20 @@ impl Sketches {
                 e.fit = true;
                 e.panel = Panel::None;
             }));
-        } else {
-            bar = bar.child(k.icon("chevron-left", "My boards", true, cx, |v, cx| {
+        } else if !k.l.touch {
+            bar = bar.child(k.icon("chevron-left", MY_BOARDS, true, cx, |v, cx| {
                 v.leave_board(cx)
             }));
         }
         let renaming = matches!(e.editing, Some((Label::Title, _))) && e.panel == Panel::Text;
+        let shows_a_bar = renaming || self.session.inline || !k.l.touch;
         if renaming {
             bar = bar.child(div().w(widths::SIDE).child(design::field(
                 Textarea::new("label", &e.text, "Board name"),
                 &k.l,
                 &k.t,
             )));
-        } else {
+        } else if self.session.inline || !k.l.touch {
             let name = e.head.as_ref().map(|h| title(&h.board)).unwrap_or_default();
             bar = bar.child(div().max_w(widths::SIDE).overflow_hidden().child(k.button(
                 "title",
@@ -448,7 +480,7 @@ impl Sketches {
             .flex_col()
             .items_start()
             .gap(space::XXS)
-            .child(bar);
+            .children(shows_a_bar.then_some(bar));
         if !k.compact {
             top = top.child(island(&k.t).child(self.actions(k, cx)));
         }

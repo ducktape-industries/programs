@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use files::{BlobId, EntryRow, NodeRow, PageRows, Reply, Span, Spans};
 use serde_json::{Value, json};
-use view::methods::{BlobGet, Framing};
+use view::methods::{BlobGet, Framing, HostNavigate, Navigation};
 use view::testing::{StreamSender, TestAppContext};
 use view::wire::{self, Event, WebCommand};
 
@@ -523,7 +523,7 @@ fn a_page_of_the_room_routed_to_never_speaks_for_the_room_before() {
 
 #[test]
 fn a_canvas_is_a_place_of_the_windows_history_and_the_shelf_is_returned_to() {
-    use view::methods::{HostNavigate, HostReturn, Navigation};
+    use view::methods::HostReturn;
     let mut cx = TestAppContext::new();
     holds(&mut cx, ROOM, None);
     let routes = cx.host().stream::<HostRoute>();
@@ -662,6 +662,16 @@ fn under_a_finger_the_viewer_page_draws_the_frames_itself() {
         viewer::page(PLAN_ROOM, "plan.grida", true, &Theme::light())
     );
     assert!(cx.find("canvas/edit").is_none(), "a finger only views");
+    assert!(cx.find("canvas/list").is_none(), "Back shows the canvases");
+    assert!(cx.has_text("plan.grida"), "{:?}", cx.texts());
+    assert!(cx.find("canvas/page-title").is_some());
+    cx.simulate_click("canvas/page-back");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<HostNavigate>().last(),
+        Some(&Navigation::Back),
+        "the canvas a link landed on is the phone's to leave"
+    );
 }
 
 #[test]

@@ -19,7 +19,7 @@ use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 use view::Given;
-use view::methods::{ChainHeads, HostRoute};
+use view::methods::{ChainHeads, Framing, HostRoute};
 use view::prelude::*;
 
 pub(crate) use batch::Batch;
@@ -115,6 +115,8 @@ pub struct Requests {
     #[serde(skip)]
     titled: bool,
     #[serde(skip)]
+    framed: bool,
+    #[serde(skip)]
     held: Rc<RefCell<Held>>,
     #[serde(skip)]
     request: Reread<Option<Shown>>,
@@ -178,6 +180,7 @@ impl View for Requests {
         cx.follow_framing(|view, framing, cx| match framing {
             Ok(framing) => {
                 view.titled = Given::of(&framing.given).titled;
+                view.framed = framing != Framing::default();
                 cx.notify();
             }
             Err(refused) => cx.log_refused("what the embedder hands", &refused),
@@ -445,16 +448,19 @@ impl Render for Requests {
         let linked = matches!(self.screen, Screen::Linked(_));
         let pops = !linked && self.visits.pops(1) && self.screen != Screen::Lists;
         let back = cx.listener(|view: &mut Requests, _: &BackEvent, _, cx| view.back(cx));
-        let body = match linked {
-            true => ui::showing(self, ladder, &theme, cx),
-            false => ui::screen(self, ladder, &theme, cx),
+        let fills_a_phone = ladder.touch && !self.framed;
+        let card_alone = linked && !fills_a_phone;
+        let body = match (linked, fills_a_phone) {
+            (true, false) => ui::showing(self, ladder, &theme, cx),
+            (true, true) => ui::linked(self, ladder, &theme, cx),
+            (false, _) => ui::screen(self, ladder, &theme, cx),
         };
         div()
             .id("approvals")
             .size_full()
             .flex()
             .flex_col()
-            .when(!linked, |root| root.bg(theme.background))
+            .when(!card_alone, |root| root.bg(theme.background))
             .text_color(theme.foreground)
             .text_size(design::text::BODY)
             .when(pops, |root| root.on_back(back))

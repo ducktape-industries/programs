@@ -155,6 +155,16 @@ fn the_picker_is_not_the_picture_and_only_a_held_image_is_submitted() {
 }
 
 #[test]
+fn on_a_phone_the_logo_has_a_title_row_and_the_name_once() {
+    let mut cx = opened(true, true);
+    cx.simulate_touch(true);
+    cx.run_until_parked();
+    assert!(cx.find("profile-page-title").is_some());
+    assert!(cx.find("profile-title").is_none(), "{:?}", cx.texts());
+    assert!(cx.has_text("lab"), "{:?}", cx.texts());
+}
+
+#[test]
 fn removing_does_not_upload_and_neither_guests_nor_unknown_names_get_controls() {
     for (member, supported) in [(false, true), (true, false)] {
         let cx = opened(member, supported);

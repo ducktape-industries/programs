@@ -153,6 +153,12 @@ impl Secrets {
         cx.notify();
     }
 
+    fn unselect(&mut self, cx: &mut Context<Self>) {
+        self.selected = None;
+        self.failed = None;
+        cx.notify();
+    }
+
     fn mine(&self) -> Option<&Mine> {
         match &*self.mine {
             Loadable::Ready(Some(mine)) | Loadable::Reloading(Some(mine), _) => Some(mine),
@@ -276,47 +282,90 @@ impl Render for Secrets {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let ladder = &design::ladder(window.touch());
-        let touch = window.touch();
+        let over_the_list = match (ladder.touch, self.route) {
+            (true, Route::List) => self.selected.clone(),
+            (true, Route::Ask(_)) | (false, _) => None,
+        };
         let body = match (self.route, self.mine().cloned()) {
             (_, None) => {
                 design::waiting("secrets-reading", words::READING, &theme).into_any_element()
             }
             (Route::Ask(id), Some(mine)) => self.ask_pane(id, &mine, ladder, &theme, cx),
-            (Route::List, Some(mine)) => {
-                let detail = self.detail_pane(&mine, ladder, &theme, cx);
-                let showing_detail = self.selected.is_some();
-                match (touch, showing_detail) {
-                    (true, true) => detail,
-                    (true, false) => self.list_pane(&mine, ladder, &theme, cx),
-                    (false, _) => div()
+            (Route::List, Some(mine)) => match (ladder.touch, over_the_list.is_some()) {
+                (true, true) => self.detail_pane(&mine, ladder, &theme, cx),
+                (true, false) => self.list_pane(&mine, ladder, &theme, cx),
+                (false, _) => {
+                    let detail = self.detail_pane(&mine, ladder, &theme, cx);
+                    div()
                         .size_full()
                         .flex()
                         .child(self.list_pane(&mine, ladder, &theme, cx))
                         .child(div().flex_1().min_w_0().child(detail))
-                        .into_any_element(),
+                        .into_any_element()
                 }
-            }
+            },
         };
-        let failed = self.failed.clone().map(|said| {
+        let mut failed = self.failed.clone().map(|said| {
             div()
                 .px(design::space::BLOCK)
                 .py(design::space::XS)
                 .text_color(theme.danger)
                 .child(said)
         });
+        let body = match ladder.touch {
+            true => self
+                .phone_page(over_the_list.clone(), ladder, &theme, cx)
+                .children(failed.take())
+                .child(
+                    div()
+                        .id("secrets-page-body")
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .child(body),
+                )
+                .into_any_element(),
+            false => body,
+        };
+        let back = cx.listener(|view: &mut Secrets, _: &BackEvent, _, cx| view.unselect(cx));
         div()
+            .id("secrets")
             .size_full()
             .flex()
             .flex_col()
             .bg(theme.background)
             .text_color(theme.foreground)
             .text_size(design::text::BODY)
+            .when(over_the_list.is_some(), |root| root.on_back(back))
             .children(failed)
             .child(body)
     }
 }
 
 impl Secrets {
+    fn phone_page(
+        &self,
+        over_the_list: Option<String>,
+        ladder: &design::Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> design::Page {
+        let page = |title: String, nav| design::page("secrets-page", title, nav, ladder, theme);
+        match (over_the_list, self.route) {
+            (Some(name), _) => {
+                let back =
+                    cx.listener(|view: &mut Secrets, _: &ClickEvent, _, cx| view.unselect(cx));
+                page(name, design::Nav::back(1, back))
+            }
+            (None, Route::Ask(_)) => {
+                let back =
+                    cx.listener(|view: &mut Secrets, _: &ClickEvent, _, cx| view.visits.back(cx));
+                page(words::NAME.to_owned(), design::Nav::back(1, back))
+            }
+            (None, Route::List) => page(words::NAME.to_owned(), design::Nav::Child),
+        }
+    }
+
     fn list_pane(
         &mut self,
         mine: &Mine,
@@ -328,9 +377,10 @@ impl Secrets {
             .id("secrets-list")
             .flex()
             .flex_col()
-            .w(design::widths::SIDE)
-            .h_full()
-            .bg(theme.sidebar)
+            .map(|list| match ladder.touch {
+                true => list.w_full().min_h_full(),
+                false => list.w(design::widths::SIDE).h_full().bg(theme.sidebar),
+            })
             .child(design::section_head(
                 "secrets-yours",
                 words::YOURS,
@@ -423,18 +473,15 @@ impl Secrets {
             true => (words::KEPT, theme.success, theme.success_soft),
             false => (words::NO_VALUE, theme.warning, theme.warning_soft),
         };
+        let heading =
+            (!ladder.touch).then(|| design::heading("secret-name", detail.name.clone(), 1, theme));
         let mut pane = div()
             .id("secret-detail")
             .flex()
             .flex_col()
             .gap(design::space::SM)
             .p(design::space::BLOCK)
-            .child(design::heading(
-                "secret-name",
-                detail.name.clone(),
-                1,
-                theme,
-            ))
+            .children(heading)
             .child(design::quiet(detail.label.clone(), theme))
             .child(design::badge("secret-kept", kept, ladder, tone, soft));
         pane = pane.child(self.value_box(&detail.name, false, busy, ladder, theme, cx));

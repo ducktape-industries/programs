@@ -68,10 +68,7 @@ fn pane(
                 (true, false) => Nav::Child,
                 _ => back(cx),
             };
-            let request = body("approval-picked")
-                .p(space::BLOCK)
-                .child(showing(view, ladder, theme, cx));
-            design::page("approval-page", words::REQUEST, nav, ladder, theme).child(request)
+            request_page("approval-picked", view, nav, ladder, theme, cx)
         }
         Screen::Answered(n) => {
             let nav = match docked {
@@ -92,6 +89,29 @@ fn pane(
             }
         }
     }
+}
+
+pub(crate) fn linked(
+    view: &Requests,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Requests>,
+) -> AnyElement {
+    request_page("approval-linked", view, back(cx), ladder, theme, cx).into_any_element()
+}
+
+fn request_page(
+    id: &'static str,
+    view: &Requests,
+    nav: Nav,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Requests>,
+) -> Page {
+    let request = body(id)
+        .p(space::BLOCK)
+        .child(showing(view, ladder, theme, cx));
+    design::page("approval-page", words::REQUEST, nav, ladder, theme).child(request)
 }
 
 fn back(cx: &Context<Requests>) -> Nav {

@@ -164,7 +164,10 @@ fn keyboard_and_touch_can_take_warp_without_starting_a_public_watch() {
         cx.run_until_parked();
         cx.simulate_touch(phone);
         if phone {
+            assert!(cx.find("arena-page-title").is_some());
+            assert!(cx.find("leave").is_none(), "nothing to leave in the lobby");
             cx.simulate_click("Play solo");
+            assert!(cx.find("leave").is_some());
             cx.simulate_click("Down");
         } else {
             cx.simulate_focus("arena");

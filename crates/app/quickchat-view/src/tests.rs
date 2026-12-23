@@ -430,7 +430,16 @@ fn under_a_finger_the_list_holds_the_composer_and_an_open_quickchat_goes_back_to
     cx.simulate_click("quickchat-row-7");
     cx.run_until_parked();
     assert!(cx.has_text("with tech"), "{:?}", cx.texts());
-    cx.simulate_click("quickchat-back");
+    let title_row = "quickchat-open-title";
+    assert!(
+        cx.find(title_row).is_some(),
+        "the phone's own controls sit beside a title row"
+    );
+    assert!(
+        cx.find("quickchat-title").is_some(),
+        "it is renamed from there"
+    );
+    cx.simulate_click("quickchat-open-back");
     cx.run_until_parked();
     assert_eq!(
         cx.host()

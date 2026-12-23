@@ -521,8 +521,10 @@ pub(crate) mod tests {
     #[test]
     fn touch_uses_the_same_session_clock_and_resident_boundary() {
         let (mut cx, town) = joined(26);
+        assert!(cx.find("town-title").is_none());
         cx.simulate_touch(true);
         cx.run_until_parked();
+        assert!(cx.find("town-title").is_some());
         crate::tests::residents_at(&mut cx, &town, &[(17, 960, 700)]);
         cx.update(&town, |town, _, _| {
             let scene = town.phaser_scene();

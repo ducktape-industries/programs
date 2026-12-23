@@ -1,8 +1,11 @@
 //! The secrets view against a fake host: a value sealed to the vault's node opens there as
 //! (secrets, value), an ask routed from its notice sends its owner to approvals, and the routes it
 //! opens.
-use secrets::{AskEntry, AskRow, AskState, For, PageResponse, Query, Reply, To};
-use view::methods::{HostRoute, Session};
+use secrets::{
+    Access, AskEntry, AskRow, AskState, For, PageResponse, Query, RefRow, Reply, SecretKind,
+    SecretRow, To,
+};
+use view::methods::{HostNavigate, HostRoute, Navigation, Session};
 use view::prelude::{Query as Asked, Submit};
 use view::testing::TestAppContext;
 
@@ -72,9 +75,24 @@ fn page<T>(items: Vec<T>) -> PageResponse<T> {
     }
 }
 
+fn github() -> RefRow {
+    RefRow {
+        owner: ORTHORY,
+        name: "github".into(),
+        secret: SecretRow {
+            kind: SecretKind::Value,
+            label: "The release token".into(),
+            access: Access::default(),
+            created: 1,
+        },
+    }
+}
+
 fn answer(query: Query) -> Result<Reply, view::prelude::Error> {
     Ok(match query {
-        Query::Refs { .. } => Reply::Refs(page(Vec::new())),
+        Query::Refs { .. } => Reply::Refs(page(vec![github()])),
+        Query::Ref { .. } => Reply::Ref(Some(github().secret)),
+        Query::Holder { .. } => Reply::Holder(None),
         Query::Asks { .. } => Reply::Asks(page(vec![device_ask()])),
         other => panic!("unexpected secrets query: {other:?}"),
     })
@@ -109,6 +127,41 @@ fn an_ask_opened_from_its_notice_offers_no_verb_and_points_to_approvals() {
     assert!(cx.has_text(words::ANSWER_IN_APPROVALS), "{:?}", cx.texts());
     assert!(!cx.has_text("Allow once"), "{:?}", cx.texts());
     assert!(cx.host().requests::<Submit<secrets::Secrets>>().is_empty());
+}
+
+#[test]
+fn on_a_phone_every_page_has_a_title_row_and_a_secrets_back_shows_the_list() {
+    let mut cx = routed("");
+    assert!(cx.find("secrets-page").is_none());
+    cx.simulate_touch(true);
+    cx.run_until_parked();
+    assert!(cx.find("secrets-page-title").is_some());
+    assert!(cx.find("secrets-page-back").is_none(), "the first page");
+    assert_eq!(cx.back_handler(), None);
+    cx.simulate_click("secret-github");
+    cx.run_until_parked();
+    assert!(cx.find("secrets-list").is_none(), "{:?}", cx.texts());
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert!(cx.find("secrets-list").is_some(), "{:?}", cx.texts());
+    cx.simulate_click("secret-github");
+    cx.run_until_parked();
+    cx.simulate_click("secrets-page-back");
+    cx.run_until_parked();
+    assert!(cx.find("secrets-list").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn on_a_phone_back_from_a_notices_ask_is_the_phones() {
+    let mut cx = routed("ask/7");
+    cx.simulate_touch(true);
+    cx.run_until_parked();
+    cx.simulate_click("secrets-page-back");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<HostNavigate>().last(),
+        Some(&Navigation::Back)
+    );
 }
 
 #[test]

@@ -1,15 +1,17 @@
 //! The reader's lists: what waits and what they answered, a row opening its request and Back
 //! returning, a link's card alone, and the lists read again as approvals moves.
 use approvals::{Answered, Approval, Query};
+use view::Given;
 use view::methods::{
-    ChainHeads, Changes, Head, HostNavigate, HostReturn, HostRoute, Navigation, OpBulk,
+    ChainHeads, Changes, FrameLayout, Framing, FramingGiven, Head, HostNavigate, HostReturn,
+    HostRoute, Navigation, OpBulk,
 };
 use view::prelude::Query as Asks;
 use view::testing::TestAppContext;
 
 use super::{
-    Book, EDDY, NOON, ORTHORY, answered, archive, asked, hosting, one, press, rename, shows,
-    sign_in,
+    Book, EDDY, NOON, ORTHORY, answered, archive, asked, hosting, one, opened, press, rename,
+    shows, sign_in,
 };
 use crate::Requests;
 
@@ -164,6 +166,42 @@ fn a_requests_link_shows_its_card_alone_and_reads_no_list() {
     let asked = cx.host().requests::<Asks<approvals::Approvals>>();
     let listed = |query: &Query| matches!(query, Query::Waiting { .. } | Query::History { .. });
     assert!(!asked.iter().any(listed));
+}
+
+#[test]
+fn a_requests_link_filling_a_phone_has_a_title_row_whose_back_leaves_it() {
+    let mut cx = opened(&book(), 3);
+    assert!(!shows(&cx, "approval-page"), "a window has its own title");
+    cx.simulate_touch(true);
+    cx.run_until_parked();
+    assert!(shows(&cx, "approval-page-title"), "{:?}", cx.texts());
+    assert!(cx.has_text(crate::words::REQUEST), "{:?}", cx.texts());
+    assert!(shows(&cx, "approval-verb-0"), "{:?}", cx.texts());
+    assert!(!shows(&cx, "approval-tabs"));
+    press(&mut cx, "approval-page-back");
+    assert_eq!(
+        cx.host().requests::<HostNavigate>().last(),
+        Some(&Navigation::Back),
+        "the page a link landed on is the phone's to leave"
+    );
+}
+
+#[test]
+fn a_requests_card_drawn_in_another_view_has_no_title_row_on_a_phone() {
+    let mut cx = opened(&book(), 3);
+    cx.host().stream::<FramingGiven>().send(Framing {
+        given: Given {
+            inline: true,
+            ..Given::default()
+        }
+        .to_bytes(),
+        hears: false,
+        layout: FrameLayout::Flow,
+    });
+    cx.simulate_touch(true);
+    cx.run_until_parked();
+    assert!(shows(&cx, "approval-verb-0"), "{:?}", cx.texts());
+    assert!(!shows(&cx, "approval-page"));
 }
 
 #[test]

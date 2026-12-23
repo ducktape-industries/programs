@@ -105,6 +105,7 @@ pointer. Pick the ladder once per render, then hand it to every piece.
 | A phone page writes | What it is |
 |---|---|
 | `let ladder = design::ladder(window.touch());` | The sizes for this device: the Expo app's under a finger, the desktop's under a pointer. Every `design` piece takes `&ladder`. |
+| `design::page(id, title, nav, &ladder, &theme)` | A screen that fills a phone: its title row over its body. Every such screen draws one (the paragraph below). `nav` is `Nav::back(taps, step)` for a page with a Back, `Nav::Child` for a view's first page and `Nav::Root(name, picture)` for one the reader's avatar leads; `.caption(..)` and `.trailing(..)` add a line under the title and a button beside it. |
 | `design::row(id, &ladder, &theme)` with `design::row_words(design::row_title(..)).child(design::row_caption(..))`, `design::lead(..)`, `design::chevron(..)` | A list row and its words; a row with a caption is `.min_h(ladder.row_tall)`. |
 | `design::field(Input::new(..), &ladder, &theme).label(..).caption(..)` | A text field in its box; `.problem(..)` marks it invalid and says why, `.lead(glyph)` puts a glyph before the text. |
 | `design::section(&theme)` and `design::section_bar(title, aside)` | A ruled column and a wrapping bar inside one. For a bar that is the whole section, use `design::Section::REGULAR.title_bar(title, action, &ladder, &theme)` or `COMPACT` for tighter spacing. The view supplies a full-size action or `None` when the enclosing surface handles it. A touch action sets the row height without extra vertical padding; pointer and title-only bars keep their insets. |
@@ -112,6 +113,15 @@ pointer. Pick the ladder once per render, then hand it to every piece.
 | `design::strip(composite, &ladder, &theme)` of `design::tab(..)`s | A bar of tabs under a page head. |
 | `design::dense(row)` | A dense list's row (a chat message, a diff line) keeps its own height; the sweep lets it through. |
 | `design::sentence(&refusal)`, `design::failure(&answer)` | What a refusal and a write that did not land say, in the same words on every page. |
+
+A phone draws its own controls at the right of a screen's title row, and
+`design::page` leaves that place free under a finger. A screen without the
+row has them over its own words and buttons, so every screen a view can fill
+a phone with has one: the list, what a row of it opens, what a link lands on,
+what stands while either is read or could not be, and a game or a web page
+(the row sits over it). What is drawn inside another view, which
+`cx.follow_framing` tells, is part of that view's page and has no row of its
+own.
 
 Three patterns the views share:
 

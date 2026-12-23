@@ -150,7 +150,7 @@ impl Render for Canvas {
         }
         let viewing = self.viewing || window.touch();
         if viewing {
-            return self.viewing(viewer, window, cx).into_any_element();
+            return self.viewing(viewer, window, cx);
         }
         let editor = web(
             format!("grida-{}", self.room),
@@ -292,6 +292,13 @@ impl Canvas {
         self.name_place(cx);
     }
 
+    fn leave(&mut self, cx: &mut Context<Self>) {
+        match self.visits.pops(1) {
+            true => self.shelve(cx),
+            false => self.visits.back(cx),
+        }
+    }
+
     fn shelve(&mut self, cx: &mut Context<Self>) {
         self.forget_pieces(cx);
         self.room.clear();
@@ -343,13 +350,6 @@ impl Canvas {
     fn shelf(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.global::<Theme>();
         let ladder = design::ladder(window.touch());
-        let head = div()
-            .flex_none()
-            .px(design::space::BLOCK)
-            .py(design::space::MD)
-            .border_b_1()
-            .border_color(theme.border)
-            .child(design::heading("canvas/heading", "Canvases", 1, &theme));
         let failed = self.shelf.as_ref().and_then(Paged::failed);
         let shelf = self.shelf.as_ref().filter(|shelf| !shelf.is_loading());
         let body = match (failed, shelf) {
@@ -408,6 +408,19 @@ impl Canvas {
             .min_h_0()
             .overflow_y_scroll()
             .child(body);
+        if ladder.touch {
+            let nav = design::Nav::Child;
+            return design::page("canvas/page", "Canvases", nav, &ladder, &theme)
+                .child(rows)
+                .into_any_element();
+        }
+        let head = div()
+            .flex_none()
+            .px(design::space::BLOCK)
+            .py(design::space::MD)
+            .border_b_1()
+            .border_color(theme.border)
+            .child(design::heading("canvas/heading", "Canvases", 1, &theme));
         div()
             .id("canvas/canvases")
             .size_full()
@@ -459,7 +472,7 @@ impl Canvas {
         }
     }
 
-    fn viewing(&self, viewer: Web, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    fn viewing(&self, viewer: Web, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.global::<Theme>();
         let ladder = design::ladder(window.touch());
         let page_says_it = (self.rooms.get(&self.room)).is_some_and(Room::never_read);
@@ -486,7 +499,17 @@ impl Canvas {
                 press,
             )
         };
-        let shelve = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| view.shelve(cx));
+        let list = (!ladder.touch).then(|| {
+            let shelve = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| view.shelve(cx));
+            design::icon_button(
+                "canvas/list",
+                design::icon("layout-list", ladder.icon),
+                "Canvases",
+                &ladder,
+                &theme,
+                shelve,
+            )
+        });
         let whole = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| {
             view.frame = None;
             view.focus(cx);
@@ -509,14 +532,7 @@ impl Canvas {
             .py(design::space::SM)
             .border_t_1()
             .border_color(theme.border)
-            .child(design::icon_button(
-                "canvas/list",
-                design::icon("layout-list", ladder.icon),
-                "Canvases",
-                &ladder,
-                &theme,
-                shelve,
-            ))
+            .children(list)
             .child(step(
                 "canvas/previous",
                 "chevron-left",
@@ -540,13 +556,25 @@ impl Canvas {
             ))
             .child(step("canvas/next", "chevron-right", "Next frame", 1))
             .children(edit);
+        let viewer = div().flex_1().min_h_0().child(viewer);
+        if ladder.touch {
+            let back = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| view.leave(cx));
+            let nav = design::Nav::back(1, back);
+            let file = file_of(&self.room);
+            return design::page("canvas/page", file, nav, &ladder, &theme)
+                .child(viewer)
+                .children(kept)
+                .child(bar)
+                .into_any_element();
+        }
         div()
             .size_full()
             .flex()
             .flex_col()
-            .child(div().flex_1().min_h_0().child(viewer))
+            .child(viewer)
             .children(kept)
             .child(bar)
+            .into_any_element()
     }
 
     fn kept(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Stateful<Div>> {

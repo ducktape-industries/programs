@@ -254,6 +254,32 @@ fn touch_lifting_at_start_and_cancelling_at_start_are_different() {
     }
 }
 #[test]
+fn a_board_filling_a_phone_has_its_name_and_back_in_a_title_row_and_a_framed_one_has_none() {
+    let (mut cx, _) = open(false, true);
+    assert!(
+        cx.find("sketch-page").is_none(),
+        "a window has its own title"
+    );
+    cx.simulate_touch(true);
+    cx.run_until_parked();
+    assert!(cx.find("sketch-page-title").is_some());
+    assert!(cx.has_text("Delivery"), "{:?}", cx.texts());
+    cx.simulate_click("Rename board");
+    cx.run_until_parked();
+    assert!(cx.find("label").is_some(), "the name is typed on the board");
+    cx.simulate_click("sketch-page-back");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<HostNavigate>().last(),
+        Some(&Navigation::Back),
+        "the board a link landed on is the phone's to leave"
+    );
+    let (mut framed, _) = open(true, true);
+    framed.simulate_touch(true);
+    framed.run_until_parked();
+    assert!(framed.find("sketch-page").is_none());
+}
+#[test]
 fn a_frame_is_passive_until_chosen_and_an_older_phone_can_tap() {
     let (mut cx, editor) = open(true, false);
     cx.simulate_touch(true);

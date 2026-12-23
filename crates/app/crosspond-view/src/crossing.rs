@@ -583,7 +583,7 @@ pub(crate) fn packet(
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Links>,
-) -> Option<Stateful<Div>> {
+) -> Option<(String, Stateful<Div>)> {
     let open = view.packet.as_ref()?;
     let crossing = view.crossing.ready()?;
     let packet = crossing.owed.iter().find(|packet| packet.seq == open.seq)?;
@@ -607,31 +607,27 @@ pub(crate) fn packet(
                 .child(design::row_title(value, ladder, theme)),
         )
     };
-    Some(
+    let title = format!("Packet {}", packet.seq);
+    let head = (!ladder.touch).then(|| {
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .px(design::space::BLOCK)
+            .py(design::space::SM)
+            .border_b_1()
+            .border_color(theme.border)
+            .child(design::row_title(title.clone(), ladder, theme))
+            .child(design::button("crosspond-packet-close", "Close", ladder, theme, close).small())
+    });
+    Some((
+        title,
         div()
             .id("crosspond-packet")
             .flex()
             .flex_col()
             .overflow_y_scroll()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .px(design::space::BLOCK)
-                    .py(design::space::SM)
-                    .border_b_1()
-                    .border_color(theme.border)
-                    .child(design::row_title(
-                        format!("Packet {}", packet.seq),
-                        ladder,
-                        theme,
-                    ))
-                    .child(
-                        design::button("crosspond-packet-close", "Close", ladder, theme, close)
-                            .small(),
-                    ),
-            )
+            .children(head)
             .child(fact(
                 "crosspond-packet-sender",
                 "Sender",
@@ -665,5 +661,5 @@ pub(crate) fn packet(
                 "Op",
                 format!("{} bytes for {}", packet.op.len(), packet.port),
             )),
-    )
+    ))
 }
