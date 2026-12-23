@@ -1,6 +1,6 @@
 //! What a snapshot is made of, each a kernel blob: chunks of bytes, files that list their chunks,
 //! trees of named nodes with each node's creator and write list, and snapshots naming a root tree.
-//! Each tree and file is held on its path's line, so a newer put there lets the old one go.
+//! Each tree and file is held on its path's lines (`lines.rs`).
 
 use std::collections::BTreeMap;
 
@@ -70,17 +70,11 @@ pub(crate) fn hold_chunks(ctx: &ExecCtx, chunks: &[BlobId], prefix: &[u8]) -> Re
     Ok(())
 }
 
-pub(crate) fn chunk_lines(path: &[String]) -> Vec<u8> {
-    let mut prefix = under(path);
-    prefix.extend_from_slice(&[0; 4]);
-    prefix
-}
-
-pub(crate) fn put_file(ctx: &ExecCtx, body: Vec<u8>, path: &[String]) -> Result<BlobId, Error> {
+pub(crate) fn put_file(ctx: &ExecCtx, body: Vec<u8>, lines: &[u8]) -> Result<BlobId, Error> {
     let file: FileObj =
         abi::decode(&body).map_err(|refusal| corrupt(FILE, &[], refusal.sentence))?;
-    hold_chunks(ctx, &file.chunks, &chunk_lines(path))?;
-    put_on(ctx, FILE, body, line(path))
+    hold_chunks(ctx, &file.chunks, &crate::lines::chunks(lines))?;
+    put_on(ctx, FILE, body, crate::lines::own(lines))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,21 +88,6 @@ pub(crate) fn digest(id: &BlobId) -> Result<[u8; 32], Error> {
         BlobId::Sha256(digest) => Ok(*digest),
         BlobId::Sha1(_) => Err(invalid("files names its objects by sha256")),
     }
-}
-
-pub(crate) fn under(segments: &[String]) -> Vec<u8> {
-    let mut prefix = vec![b'n'];
-    for segment in segments {
-        prefix.extend_from_slice(&(segment.len() as u32).to_be_bytes());
-        prefix.extend_from_slice(segment.as_bytes());
-    }
-    prefix
-}
-
-pub(crate) fn line(segments: &[String]) -> Vec<u8> {
-    let mut line = under(segments);
-    line.push(0);
-    line
 }
 
 pub(crate) fn put_on(

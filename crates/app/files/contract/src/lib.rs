@@ -150,6 +150,8 @@ pub enum Op {
     SetFileLimit { bytes: Option<u64> },
     #[tool_op(description = "Anyone opens the halo lane a company folder's node answers a search on (`<files>/search`), unless halo lists it already. files opens it as a network founds or adds it, and a node that places files sends this as it loads where halo lists none.", example = examples::open_lanes)]
     OpenLanes,
+    #[tool_op(description = "Let go of what commits took out of the tree. A file or folder a commit removes, replaces or moves away leaves its path at once; the blobs it held there are let go 64 of its lines a commit, and the rest 64 a call of this, which files books for itself a block later until none is left. So what a removal costs a block does not grow with what the folder held, and its bytes leave the network over the blocks after. Anyone may, though nobody needs to: it goes on by itself, and a call by hand does one more page and starts it again where a booked call was refused. Returns whether any is left.", returns = bool, example = examples::sweep_removed)]
+    SweepRemoved,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -674,7 +676,8 @@ fn op_variants_only_append() {
             "PublishPersonal",
             "SealProgramPersonal",
             "SetFileLimit",
-            "OpenLanes"
+            "OpenLanes",
+            "SweepRemoved"
         ]
     );
 }

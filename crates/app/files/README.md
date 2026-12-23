@@ -45,19 +45,19 @@ only controls writing: every member holds every file. `Change::SetOwnership` is 
 refused. A file's bytes are `chunk` blobs of at most `CHUNK_SIZE` (1 MiB), put through
 the node's blob upload (a view's `op.put`) and held by the network before one commit
 names them: no transaction carries a file's bytes; trees, files and snapshots are blobs
-too, each held on its path's line (a node's line is `n` and its path's segments, each a
-u32 BE length then its bytes, then `0x00`; the snapshot's is `s`), so a newer put there
-lets the old version go and a remove or a move lets go of every line beneath it in one
-prefix release (a move puts its subtree again on the lines where it lands). Each file
+too, each held on its path's lines (they begin with `n` and the path's segments, each a
+u32 BE length then its bytes; a node's own line ends there with `0x00`, and the snapshot's
+is `s`), so a folder written again lets its old version go, and a move puts its subtree
+again on the lines where it lands. Each file
 also attaches its content chunks by id beneath its path: `n` and the length-prefixed
 segments, four zero bytes (an empty segment, which paths forbid), then the encoded
 blob id. Repeated chunks share a line. Planned puts stage temporary `c`-prefixed chunk
-holds before any path is released; moves also keep their chunks there. Once the commit
+holds before any path is released. Once the commit
 has installed its final path holds, it releases temporary custody in
 the same atomic execution. No content payload is copied or rehashed. `HoldHead` also
-attaches each file's chunks. Remove releases the path's content holds, not another
-path, program or upload bundle's custody; existing upload bundles are not retired by
-Files. files keeps the newest contents of each path and, for good, the record of every commit: nothing
+attaches each file's chunks. What leaves a path lets go of that path's holds (Letting go,
+below), not another path, program or upload bundle's custody; existing upload bundles are
+not retired by Files. files keeps the newest contents of each path and, for good, the record of every commit: nothing
 holds an earlier version, so whoever wants one puts it at a path of its own before writing over
 it. Its state
 keeps the head, the history, a snapshot's place in it, and for each
@@ -83,14 +83,15 @@ such root in its params, that last call is refused and nothing marks the end. A 
 a chunk the network no longer holds is held as far as it reads and kept as a `lost/` row
 (its path, its file object and the ids the network lacks), so the chain goes on past it;
 `Lost { page }` answers those rows in path order, leaving out paths in a sealed folder the
-reader may not read, and a commit that puts, links, moves or removes a path takes the rows
-at and beneath it off. Every commit also keeps an index of the head's files by extension
+reader may not read, and a row goes as a commit writes a file at its path, or with the lines of
+the file that left it. Every commit also keeps an index of the head's files by extension
 (the text after a name's last dot, never its first character) and the commit that created
 each: a put at a new path writes the file's row dated to its commit, a put over the file
 keeps the date (one the walk below has not reached yet is left for the walk to date), a
 move that gives a file an extension indexes it, dated to the move once the walk is done
-and left for the walk to date before then, a remove, a symlink or a put over a folder takes the rows at and beneath it
-off, and a move carries them, dates kept, to the new path. `FindByExtension { extension,
+and left for the walk to date before then, what a remove, a symlink or a put takes from a path
+is answered no more and its rows go with its lines, and a move carries them, dates kept, to the
+new path. `FindByExtension { extension,
 page }` answers a page of that index, the files of one extension newest created first (files
 created before files recorded its commits last, in path order), leaving out paths in a
 sealed folder the reader may not read; it reads the head only. `IndexExtensions { limit }`
@@ -158,6 +159,38 @@ stored at). A larger file already here is left alone: it reads, moves, and may b
 path with the same chunks, as a changed `exec` or a sealed folder's rewrap does; new bytes there, or
 the same ones at another path, are a new file. A program that keeps files through files meets the
 same refusal: a compute run whose log or out holds a larger file ends saying they were not kept.
+
+## Letting go
+
+A commit that removes, replaces or moves away a file or a folder takes it out of the tree at once,
+and the lines it lets go of do not grow with what the folder holds: at most 64 of what its changes
+took out, a file's chunks before the file, and what is in a folder before the folder. Where more
+is left it keeps a `leaving/` row under the lines still held: the path, the node that was there,
+which its own line holds to the end, and where the walk of it goes on. It books `SweepRemoved` a
+block later, and each such call lets go of 64 lines more and books the next while a row is left.
+`sweeping` holds the height booked, so one chain runs whatever commits land meanwhile. 64 comes
+from the slowest removal seen on a live network, a folder whose rows the node had to read from
+disk: about 12 ms a line, so a page of them fits in a block of a second. A call takes the row last
+in order, so a folder removed above one still being let go waits for it. Anyone may send
+`SweepRemoved`: it goes on by itself, and one sent by hand starts it again where a booked call was
+refused.
+
+What is let go is never what the head reads, because no two nodes share lines. A node put at a
+path while a `leaving/` row still names that path's lines is held on lines of its own, the path's
+with a `0xff` after them for each such row, and `lined-again/` keeps how many for as long as the
+node stands there. Only a files build from before these rows, set back for a while, could write on
+lines a row names. `sweeping` holds the newest commit seen while a row is left, so a commit or a
+call that finds a newer one drops each row whose path was changed since, letting go of nothing on
+it, and the next call is booked again if the one booked never ran. What such a row still named
+stays: blobs held for nothing, until that path is next removed or moved and its own line lets go of
+them all at once, and index rows that no query answers.
+
+A file's extension row and `lost/` row go with its lines, so a row alone does not say its file is
+there. `FindByExtension`, `WithExtension` and `Lost` ask the head, and leave out a row with no
+file at its path. Two costs still
+grow with what a change names, in its own commit: a remove drops every guard at or beneath its
+path, since each one's policy must admit it, and a move holds all it moves on new lines and
+carries its extension rows.
 
 ## The workspace
 

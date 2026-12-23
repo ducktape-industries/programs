@@ -1,6 +1,6 @@
 //! The extension index: each head file whose name has an extension, by extension and then newest
 //! created first, kept by every commit and filled for the files before it by `IndexExtensions`;
-//! `FindByExtension` answers a page of it.
+//! `FindByExtension` answers a page of it, of the rows whose path has a file in the head.
 use ::program::{BlobId, Error, ExecCtx, QueryCtx, Range, Reply, invalid};
 
 use crate::objects::{At, tree};
@@ -11,6 +11,7 @@ use crate::state::{
     BY_EXTENSION, COUNT, DIFFS, EXTENSION_OF, EXTENSION_WALK, ExtensionWalk, HEAD, Indexed,
     RECORDED_FROM, newest_first,
 };
+use crate::tree::{InTheTree, TreeEdit};
 use crate::{DiffKind, EntryInfo, Node, Op, PageRequest, PageResponse};
 
 const UNDATED: u64 = 0;
@@ -25,18 +26,32 @@ fn extension_of_path(path: &str) -> Option<&str> {
     path.rsplit_once('/').and_then(|(_, name)| extension(name))
 }
 
-fn index(ctx: &ExecCtx, path: String, extension: String, created: u64, node: Node) {
+fn index(
+    ctx: &ExecCtx,
+    path: String,
+    extension: String,
+    created: u64,
+    node: Node,
+) -> Result<(), Error> {
+    if let Some(row) = EXTENSION_OF.get(ctx, &path)? {
+        unindex(ctx, &path, &row)?;
+    }
     let key = (extension.clone(), newest_first(created), path.clone());
     BY_EXTENSION.put(ctx, &key, &node);
     EXTENSION_OF.put(ctx, &path, &Indexed { extension, created });
+    Ok(())
 }
 
-fn unindex(ctx: &ExecCtx, path: &str, row: &Indexed) -> Result<Option<Node>, Error> {
-    let key = (
+fn key(path: &str, row: &Indexed) -> (String, u64, String) {
+    (
         row.extension.clone(),
         newest_first(row.created),
         path.to_owned(),
-    );
+    )
+}
+
+fn unindex(ctx: &ExecCtx, path: &str, row: &Indexed) -> Result<Option<Node>, Error> {
+    let key = key(path, row);
     let node = BY_EXTENSION.get(ctx, &key)?;
     BY_EXTENSION.remove(ctx, &key);
     EXTENSION_OF.remove(ctx, &path.to_owned());
@@ -56,32 +71,28 @@ fn at_or_beneath(ctx: &QueryCtx, path: &str) -> Result<Vec<(String, Indexed)>, E
     Ok(rows)
 }
 
-pub(crate) fn clear(ctx: &ExecCtx, at: &[String]) -> Result<(), Error> {
-    for (path, row) in at_or_beneath(ctx, &join(at))? {
+pub(crate) fn forget(ctx: &ExecCtx, at: &[String]) -> Result<(), Error> {
+    let path = join(at);
+    if let Some(row) = EXTENSION_OF.get(ctx, &path)? {
         unindex(ctx, &path, &row)?;
     }
     Ok(())
 }
 
-pub(crate) fn put(
-    ctx: &ExecCtx,
-    at: &[String],
-    node: Node,
-    over_a_file: bool,
-) -> Result<(), Error> {
+pub(crate) fn created(ctx: &QueryCtx, at: &[String], over_a_file: bool) -> Result<u64, Error> {
+    if !over_a_file {
+        return this_commit(ctx);
+    }
+    let row = EXTENSION_OF.get(ctx, &join(at))?;
+    Ok(row.map_or(UNDATED, |row| row.created))
+}
+
+pub(crate) fn put(ctx: &ExecCtx, at: &[String], node: Node, created: u64) -> Result<(), Error> {
     let path = join(at);
-    let rewritten = EXTENSION_OF.get(ctx, &path)?;
-    clear(ctx, at)?;
-    let Some(extension) = extension_of_path(&path).map(str::to_owned) else {
-        return Ok(());
-    };
-    let created = match (rewritten, over_a_file) {
-        (Some(row), _) => row.created,
-        (None, true) => UNDATED,
-        (None, false) => this_commit(ctx)?,
-    };
-    index(ctx, path, extension, created, node);
-    Ok(())
+    match extension_of_path(&path).map(str::to_owned) {
+        Some(extension) => index(ctx, path, extension, created, node),
+        None => Ok(()),
+    }
 }
 
 fn this_commit(ctx: &QueryCtx) -> Result<u64, Error> {
@@ -92,19 +103,21 @@ pub(crate) fn rename(
     ctx: &ExecCtx,
     from: &[String],
     to: &[String],
-    moved_file: Option<Node>,
+    moved_to: &TreeEdit,
 ) -> Result<(), Error> {
     let (old, new) = (join(from), join(to));
     let unindexed = !EXTENSION_OF.has(ctx, &old);
+    let mut tree = InTheTree::of(ctx, moved_to);
     for (path, row) in at_or_beneath(ctx, &old)? {
-        let node = unindex(ctx, &path, &row)?;
         let landed = format!("{new}{}", &path[old.len()..]);
+        let moved = tree.has_a_file_at(&segments(&landed)?)?;
+        let node = unindex(ctx, &path, &row)?.filter(|_| moved);
         let extension = extension_of_path(&landed).map(str::to_owned);
         if let (Some(node), Some(extension)) = (node, extension) {
-            index(ctx, landed, extension, row.created, node);
+            index(ctx, landed, extension, row.created, node)?;
         }
     }
-    if let (true, Some(node)) = (unindexed, moved_file) {
+    if let (true, Some(node)) = (unindexed, moved_to.file(ctx, to)?) {
         gained_an_extension(ctx, new, node)?;
     }
     rewind(ctx, to)
@@ -118,8 +131,7 @@ fn gained_an_extension(ctx: &ExecCtx, path: String, node: Node) -> Result<(), Er
         Some(ExtensionWalk::Done) => this_commit(ctx)?,
         _ => UNDATED,
     };
-    index(ctx, path, extension, created, node);
-    Ok(())
+    index(ctx, path, extension, created, node)
 }
 
 fn rewind(ctx: &ExecCtx, to: &[String]) -> Result<(), Error> {
@@ -183,7 +195,7 @@ fn walk_tree(
         let mut path = folder.clone();
         for (name, node) in tree(ctx, &id)?.entries {
             path.push(name);
-            found_in_tree(ctx, join(&path), node);
+            found_in_tree(ctx, join(&path), node)?;
             path.pop();
         }
         match crate::hold::next_folder(ctx, &head.root, &folder)? {
@@ -194,15 +206,20 @@ fn walk_tree(
     Ok(ExtensionWalk::Tree { next, until })
 }
 
-fn found_in_tree(ctx: &ExecCtx, path: String, node: Node) {
+fn found_in_tree(ctx: &ExecCtx, path: String, node: Node) -> Result<(), Error> {
     let Node::File { .. } = node else {
-        return;
+        return Ok(());
     };
     let Some(extension) = extension_of_path(&path).map(str::to_owned) else {
-        return;
+        return Ok(());
     };
-    if !EXTENSION_OF.has(ctx, &path) {
-        index(ctx, path, extension, UNDATED, node);
+    let indexed = match EXTENSION_OF.get(ctx, &path)? {
+        Some(row) => BY_EXTENSION.get(ctx, &key(&path, &row))?,
+        None => None,
+    };
+    match indexed.as_ref() == Some(&node) {
+        true => Ok(()),
+        false => index(ctx, path, extension, UNDATED, node),
     }
 }
 
@@ -254,7 +271,7 @@ fn created_at(ctx: &ExecCtx, added: &str, seq: u64) -> Result<(), Error> {
             continue;
         }
         if let Some(node) = unindex(ctx, &path, &row)? {
-            index(ctx, path, row.extension, seq, node);
+            index(ctx, path, row.extension, seq, node)?;
         }
     }
     Ok(())
@@ -282,9 +299,13 @@ pub(crate) fn find(
         .map(|(key, node)| (BY_EXTENSION.key(&key), (key.2, node)));
     let mut found = listing.reply(rows);
     let sight = Sight::of(ctx);
+    let root = TreeEdit::over(Some(head.root));
+    let mut tree = InTheTree::of(ctx, &root);
     let mut seen = Vec::with_capacity(found.items.len());
     for (path, node) in std::mem::take(&mut found.items) {
-        if !sight.hides(&segments(&path)?)? {
+        let at = segments(&path)?;
+        let shown = tree.has_a_file_at(&at)? && !sight.hides(&at)?;
+        if shown {
             seen.push(info(ctx, path, node, At::Head)?);
         }
     }

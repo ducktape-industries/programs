@@ -1,5 +1,5 @@
 //! One commit: each change checked against the `changed/` and `touched/` rows written since its
-//! base, the head's tree edited change by change with every object on its path's line, then a new
+//! base, the head's tree edited change by change with every object on its path's lines, then a new
 //! snapshot that records its diff. A change rewrites its nearest guard; a move carries its guards.
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -8,9 +8,10 @@ use ::program::{
     stale,
 };
 
+use crate::lines::LetGo;
 use crate::objects::{
     At, COMMIT_CHUNKS, FileObj, SnapshotObj, check_chunks, digest, hold_chunks, put_file,
-    put_snapshot, under,
+    put_snapshot,
 };
 use crate::paths::{Roots, change_path, join};
 use crate::state::{
@@ -78,6 +79,7 @@ pub(crate) fn commit(
     if changes.is_empty() {
         return Err(invalid("a commit carries at least one change"));
     }
+    crate::lines::keep_what_another_build_wrote(ctx)?;
     let base = base
         .as_ref()
         .map(|id| minted(ctx, id))
@@ -111,6 +113,7 @@ pub(crate) fn commit(
         .collect();
     let mut named = BTreeSet::new();
     let mut entries = Vec::new();
+    let mut let_go = LetGo::a_page();
     for step in steps {
         if by.is_some() {
             for segments in step.paths() {
@@ -119,7 +122,8 @@ pub(crate) fn commit(
         }
         unchanged_since_base(ctx, base, head.as_ref(), &step.paths())?;
         named.extend(step.paths().into_iter().map(<[String]>::to_vec));
-        apply(ctx, by, alone, &roots, &mut edit, &mut entries, step)?;
+        guard(ctx, by, alone, &roots, &step)?;
+        apply(ctx, by, &roots, &mut edit, &mut let_go, &mut entries, step)?;
     }
     crate::homes::record_those_made_before(ctx, &roots)?;
     for segments in &named {
@@ -137,6 +141,7 @@ pub(crate) fn commit(
     };
     let id = put_snapshot(ctx, &snapshot)?;
     let row = record(ctx, id, snapshot, &named, entries, personal)?;
+    let_go.end(ctx)?;
     crate::watchers::announce(ctx, &row, &named, personal)?;
     crate::workspace::tell(ctx, &told);
     ctx.set_return_data(abi::encode(&id));
@@ -300,16 +305,14 @@ fn entry(segments: &[String], kind: DiffKind) -> DiffEntry {
     }
 }
 
-fn apply(
+fn guard(
     ctx: &ExecCtx,
     by: Option<AccountNumber>,
     alone: bool,
     roots: &Roots,
-    edit: &mut TreeEdit,
-    entries: &mut Vec<DiffEntry>,
-    step: Step,
+    step: &Step,
 ) -> Result<(), Error> {
-    match &step {
+    match step {
         Step::Put { segments, .. } | Step::Symlink { segments, .. } => {
             crate::guards::replace(ctx, segments)?;
             if by.is_some() {
@@ -325,6 +328,18 @@ fn apply(
         Step::Remove(segments) => crate::guards::remove(ctx, segments)?,
         Step::Rename { from, to } => crate::guards::rename(ctx, from, to, alone)?,
     }
+    Ok(())
+}
+
+fn apply(
+    ctx: &ExecCtx,
+    by: Option<AccountNumber>,
+    roots: &Roots,
+    edit: &mut TreeEdit,
+    let_go: &mut LetGo,
+    entries: &mut Vec<DiffEntry>,
+    step: Step,
+) -> Result<(), Error> {
     match step {
         Step::Put {
             segments,
@@ -335,14 +350,14 @@ fn apply(
         } => {
             let kind = written(ctx, edit, &segments)?;
             let over_a_file = edit.file(ctx, &segments)?.is_some();
+            let created = crate::extensions::created(ctx, &segments, over_a_file)?;
+            replaced(ctx, edit, let_go, &segments)?;
+            crate::lost::forget(ctx, &segments);
+            let lines = edit.place(ctx, &segments, by, roots)?;
             let object = FileObj { size, chunks, meta };
-            ctx.blob_release_lines(under(&segments));
-            crate::lost::forget(ctx, &segments)?;
-            let body = abi::encode(&object);
-            let file = put_file(ctx, body.clone(), &segments)?;
-            edit.keep(file, body);
+            let file = put_file(ctx, abi::encode(&object), &lines)?;
             let node = Node::File { file, size, exec };
-            crate::extensions::put(ctx, &segments, node.clone(), over_a_file)?;
+            crate::extensions::put(ctx, &segments, node.clone(), created)?;
             edit.put(ctx, &segments, node, by, roots)?;
             made(edit, entries);
             entries.push(entry(&segments, kind));
@@ -353,18 +368,14 @@ fn apply(
             entries.push(entry(&segments, DiffKind::Added));
         }
         Step::Remove(segments) => {
-            edit.remove(ctx, &segments)?;
-            crate::extensions::clear(ctx, &segments)?;
-            ctx.blob_release_lines(under(&segments));
-            crate::lost::forget(ctx, &segments)?;
+            let left = edit.remove(ctx, &segments)?;
+            let_go.leave(ctx, edit, &segments, left)?;
             entries.push(entry(&segments, DiffKind::Removed));
         }
         Step::Rename { from, to } => {
-            edit.rename(ctx, &from, &to)?;
-            let moved_file = edit.file(ctx, &to)?;
-            crate::extensions::rename(ctx, &from, &to, moved_file)?;
-            ctx.blob_release_lines(under(&from));
-            crate::lost::forget(ctx, &from)?;
+            let left = edit.rename(ctx, &from, &to)?;
+            crate::extensions::rename(ctx, &from, &to, edit)?;
+            let_go.leave(ctx, edit, &from, left)?;
             entries.push(entry(&from, DiffKind::Removed));
             entries.push(entry(&to, DiffKind::Added));
             if let Some(checker) = ::program::access_checker(&ctx.env().roles).cloned() {
@@ -378,15 +389,28 @@ fn apply(
         }
         Step::Symlink { segments, target } => {
             let kind = written(ctx, edit, &segments)?;
-            ctx.blob_release_lines(under(&segments));
-            crate::lost::forget(ctx, &segments)?;
-            crate::extensions::clear(ctx, &segments)?;
+            replaced(ctx, edit, let_go, &segments)?;
             edit.put(ctx, &segments, Node::Symlink { target }, by, roots)?;
             made(edit, entries);
             entries.push(entry(&segments, kind));
         }
     }
     Ok(())
+}
+
+fn replaced(
+    ctx: &ExecCtx,
+    edit: &mut TreeEdit,
+    let_go: &mut LetGo,
+    segments: &[String],
+) -> Result<(), Error> {
+    if !edit.holds(ctx, segments)? {
+        return Ok(());
+    }
+    match edit.take(ctx, segments)? {
+        Some(left) => let_go.leave(ctx, edit, segments, left),
+        None => Ok(()),
+    }
 }
 
 fn written(ctx: &QueryCtx, edit: &TreeEdit, segments: &[String]) -> Result<DiffKind, Error> {

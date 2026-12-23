@@ -18,6 +18,9 @@ pub const RECORDED_FROM: Item<u64> = Item::new("recorded_from");
 pub const HOMES: Map<String, u64> = Map::new("home/");
 pub const HOME_OF: Map<u64, String> = Map::new("home-of/");
 pub const HOMES_RECORDED: Item<u64> = Item::new("homes-recorded");
+pub const LEAVING: Map<Vec<u8>, Leaving> = Map::new("leaving/");
+pub const LINED_AGAIN: Map<Vec<u8>, u32> = Map::new("lined-again/");
+pub const SWEEPING: Item<Sweeping> = Item::new("sweeping");
 // each program told of every commit, and the prefix it hears them under
 pub const WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("watchers/");
 // each sealed folder (sealed.rs), and the key of each epoch before sealed under the next one's
@@ -54,6 +57,28 @@ pub enum ExtensionWalk {
     Tree { next: Vec<String>, until: u64 },
     History { next: u64, until: u64 },
     Done,
+}
+
+/// The block `SweepRemoved` is booked at, and the newest commit a build that books it has seen.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Sweeping {
+    pub at: u64,
+    pub seen: u64,
+}
+
+/// What a commit took from a path, still on lines there, and where letting them go is at.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Leaving {
+    pub path: String,
+    pub node: Node,
+    pub next: Place,
+}
+
+/// A chunk of the file at the names beneath a node, by its place in the file.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Place {
+    pub beneath: Vec<String>,
+    pub chunk: u64,
 }
 
 impl Kind for PathGuard {

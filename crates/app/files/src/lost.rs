@@ -1,10 +1,12 @@
 //! Head files whose object or chunk the network no longer holds, a `lost/` row a path, kept as
-//! `HoldHead` finds them and taken off by the commit that next writes, moves or removes the path.
-use ::program::{BlobId, Error, ExecCtx, QueryCtx, Range};
+//! `HoldHead` finds them, answered while a file is at the path and taken off as a commit writes
+//! there or as what left the path is let go (`lines.rs`).
+use ::program::{BlobId, Error, ExecCtx, QueryCtx};
 
 use crate::paths::{join, segments};
 use crate::sight::Sight;
-use crate::state::LOST;
+use crate::state::{HEAD, LOST};
+use crate::tree::{InTheTree, TreeEdit};
 use crate::{LostFile, PageRequest, PageResponse};
 
 pub(crate) fn record(ctx: &ExecCtx, path: &[String], file: BlobId, missing: Vec<BlobId>) {
@@ -17,25 +19,23 @@ pub(crate) fn record(ctx: &ExecCtx, path: &[String], file: BlobId, missing: Vec<
     LOST.put(ctx, &path, &row);
 }
 
-pub(crate) fn forget(ctx: &ExecCtx, at: &[String]) -> Result<(), Error> {
+pub(crate) fn forget(ctx: &ExecCtx, at: &[String]) {
     let path = join(at);
-    LOST.remove(ctx, &path);
-    let mut beneath = LOST.key(&());
-    beneath.extend_from_slice(path.as_bytes());
-    beneath.push(b'/');
-    for (below, _) in LOST.scan(ctx, Range::prefix(beneath))? {
-        LOST.remove(ctx, &below);
+    if LOST.has(ctx, &path) {
+        LOST.remove(ctx, &path);
     }
-    Ok(())
 }
 
 pub(crate) fn page(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<LostFile>, Error> {
     let sight = Sight::of(ctx);
+    let head = TreeEdit::over(HEAD.get(ctx)?.map(|row| row.root));
+    let mut tree = InTheTree::of(ctx, &head);
     let mut rows = LOST.range(ctx, page)?.map(|(_, row)| row);
     let mut seen = Vec::with_capacity(rows.items.len());
     for row in std::mem::take(&mut rows.items) {
-        let hidden = sight.hides(&segments(&row.path)?)?;
-        if !hidden {
+        let path = segments(&row.path)?;
+        let shown = tree.has_a_file_at(&path)? && !sight.hides(&path)?;
+        if shown {
             seen.push(row);
         }
     }

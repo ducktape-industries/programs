@@ -240,6 +240,10 @@ pub fn commit_folder() -> Op {
     }
 }
 
+pub fn sweep_removed() -> Op {
+    Op::SweepRemoved
+}
+
 pub fn sweep() -> Op {
     Op::Sweep { limit: 20 }
 }

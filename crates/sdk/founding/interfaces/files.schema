@@ -833,6 +833,29 @@
       }
     ],
     [
+      "Leaving",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "node",
+                "Node"
+              ],
+              [
+                "next",
+                "Place"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "LinkPreviews",
       {
         "struct": {
@@ -1173,6 +1196,11 @@
               25,
               "OpenLanes",
               "Op__OpenLanes"
+            ],
+            [
+              26,
+              "SweepRemoved",
+              "Op__SweepRemoved"
             ]
           ]
         }
@@ -1588,6 +1616,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__SweepRemoved",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -2380,6 +2416,25 @@
               [
                 "entry",
                 "Option<EntryInfo>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Place",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "beneath",
+                "Vec<String>"
+              ],
+              [
+                "chunk",
+                "u64"
               ]
             ]
           }
@@ -4281,6 +4336,10 @@
               [
                 "SealProgramPersonal",
                 "BlobId"
+              ],
+              [
+                "SweepRemoved",
+                "bool"
               ]
             ]
           }
@@ -4533,6 +4592,25 @@
       }
     ],
     [
+      "Sweeping",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "seen",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Tables<ducktape-industries/files>",
       {
         "struct": {
@@ -4649,6 +4727,18 @@
               [
                 "homes-recorded",
                 "u64"
+              ],
+              [
+                "leaving/",
+                "Leaving"
+              ],
+              [
+                "lined-again/",
+                "u32"
+              ],
+              [
+                "sweeping",
+                "Sweeping"
               ],
               [
                 "mls-group/",

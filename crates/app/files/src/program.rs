@@ -56,6 +56,9 @@ impl Program for Files {
         if let Op::OpenLanes = op {
             return open_lanes(ctx);
         }
+        if let Op::SweepRemoved = op {
+            return crate::lines::sweep_removed(ctx);
+        }
         let writer = ctx.sender()?;
         match op {
             Op::Commit {
@@ -81,6 +84,7 @@ impl Program for Files {
             Op::IndexExtensions { .. } => Ok(()),
             Op::Migrate { .. } => Ok(()),
             Op::OpenLanes => Ok(()),
+            Op::SweepRemoved => Ok(()),
             Op::PublishPersonal {
                 path,
                 epoch,

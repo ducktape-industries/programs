@@ -4,7 +4,7 @@
 use ::program::ProgramId;
 
 use super::*;
-use crate::objects::{line, under};
+use crate::lines::{ROOT, first_named, own};
 use crate::paths::segments;
 
 fn lines(host: &MockHost) -> BTreeMap<Vec<u8>, BlobId> {
@@ -18,11 +18,15 @@ fn lines(host: &MockHost) -> BTreeMap<Vec<u8>, BlobId> {
 }
 
 fn on(path: &str) -> Vec<u8> {
-    line(&segments(path).unwrap())
+    own(&beneath(path))
 }
 
 fn beneath(path: &str) -> Vec<u8> {
-    under(&segments(path).unwrap())
+    let names = segments(path).unwrap();
+    let root = ROOT.to_vec();
+    names
+        .iter()
+        .fold(root, |folder, name| first_named(&folder, name))
 }
 
 fn held(host: &MockHost, id: &BlobId) -> bool {

@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use ::program::{BlobId, Error, ExecCtx, Principal, Reply, not_found, unauthorized};
 
 use crate::objects::{
-    At, CHUNK, COMMIT_CHUNKS, FILE, FileObj, SNAPSHOT, SNAPSHOT_LINE, TREE, Tree, body,
-    chunk_lines, decoded, hold_chunks, line, put_file, put_on, tree,
+    At, CHUNK, COMMIT_CHUNKS, FILE, FileObj, SNAPSHOT, SNAPSHOT_LINE, TREE, Tree, body, decoded,
+    hold_chunks, put_file, put_on, tree,
 };
 use crate::paths::{Roots, join, segments};
 use crate::state::HEAD;
@@ -106,20 +106,22 @@ fn hold_next(ctx: &ExecCtx, after: Option<String>) -> Result<Option<String>, Err
     };
     let bytes = body(ctx, TREE, &id, At::Head)?;
     let dir: Tree = decoded(TREE, &id, &bytes)?;
-    put_on(ctx, TREE, bytes, line(&folder))?;
+    let lines = crate::lines::of(ctx, &folder)?;
+    put_on(ctx, TREE, bytes, crate::lines::own(&lines))?;
     let mut path = folder.clone();
     for (name, node) in &dir.entries {
         let Node::File { file, .. } = node else {
             continue;
         };
+        let its_lines = crate::lines::child(ctx, &lines, name)?;
         path.push(name.clone());
-        hold_file(ctx, file, &path)?;
+        hold_file(ctx, file, &path, &its_lines)?;
         path.pop();
     }
     Ok(Some(join(&folder)))
 }
 
-fn hold_file(ctx: &ExecCtx, file: &BlobId, path: &[String]) -> Result<(), Error> {
+fn hold_file(ctx: &ExecCtx, file: &BlobId, path: &[String], lines: &[u8]) -> Result<(), Error> {
     let object_is_gone = ctx.blob_stat(*file).is_none();
     if object_is_gone {
         crate::lost::record(ctx, path, *file, vec![*file]);
@@ -133,14 +135,14 @@ fn hold_file(ctx: &ExecCtx, file: &BlobId, path: &[String]) -> Result<(), Error>
         .copied()
         .partition(|chunk| ctx.blob_stat(*chunk).is_some());
     if missing.is_empty() {
-        crate::lost::forget(ctx, path)?;
-        put_file(ctx, body, path)?;
+        crate::lost::forget(ctx, path);
+        put_file(ctx, body, lines)?;
         return Ok(());
     }
     missing.sort();
     missing.dedup();
-    hold_chunks(ctx, &readable, &chunk_lines(path))?;
-    put_on(ctx, FILE, body, line(path))?;
+    hold_chunks(ctx, &readable, &crate::lines::chunks(lines))?;
+    put_on(ctx, FILE, body, crate::lines::own(lines))?;
     crate::lost::record(ctx, path, *file, missing);
     Ok(())
 }

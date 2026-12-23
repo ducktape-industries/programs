@@ -33,6 +33,7 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::Rejoin { .. }
         | Op::SetFileLimit { .. }
         | Op::OpenLanes
+        | Op::SweepRemoved
         | Op::IndexExtensions { .. } => Vec::new(),
     }
 }
