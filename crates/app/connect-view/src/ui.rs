@@ -1,5 +1,5 @@
 //! How Outside agents reads, alike on a desktop and a phone: a row a product with what it needs opened
-//! right under it, the products that cannot connect from here with why, then what is connected now.
+//! right under it, the ones that cannot connect from here with why, then what is connected now.
 use abi::open::Open;
 use connect_contract::Connection;
 use ducklink::ChainId;
@@ -8,7 +8,7 @@ use view::prelude::*;
 use view::{Div, FontWeight, Hsla, Stateful};
 
 use crate::Outside;
-use crate::ways::{self, Bar, Here, Product, Way, Why};
+use crate::ways::{self, Here, Leads, Part, Product, Typed, Way, Why};
 use crate::words::Words;
 
 struct Page<'a> {
@@ -91,8 +91,8 @@ impl Page<'_> {
     fn products(&self, cx: &mut Context<Outside>) -> Div {
         let page = div().flex().flex_col();
         match self.view.here() {
-            Here::Ways(ways) => page.children(self.offered(&ways, cx)),
-            Here::Nowhere(Why::Elsewhere) if self.touch => page.children(self.offered(&[], cx)),
+            Here::Ways(ways) => page.children(self.offered(&ways, None, cx)),
+            Here::Unled(why) => page.children(self.offered(&[], Some(why), cx)),
             Here::Nowhere(why) => page.child(self.nowhere(why, cx)),
             Here::Reading => page.child(self.reading()),
             Here::Unread => page.child(self.unread("connect-again", Outside::read_here_again, cx)),
@@ -123,15 +123,30 @@ impl Page<'_> {
         div().flex().child(button.kind(Kind::Primary).busy(busy))
     }
 
-    fn offered(&self, ways: &[Way], cx: &mut Context<Outside>) -> Vec<Div> {
-        let offer = ways::offer(ways, self.touch);
-        let able = (offer.able.iter()).map(|(product, way)| self.product(*product, way, cx));
-        let mut rows: Vec<Div> = able.collect();
-        rows.extend((offer.barred.iter()).map(|(products, bar)| self.barred(products, *bar)));
+    fn offered(&self, ways: &[Way], why: Option<Why>, cx: &mut Context<Outside>) -> Vec<Div> {
+        let stands = self.view.part.ready().is_some_and(Part::stands);
+        let offer = ways::offer(ways, stands, self.touch);
+        let mut rows = Vec::new();
+        for (product, way) in offer.able {
+            rows.push(self.product(product, cx, |cx| self.needs(product, way, cx)));
+        }
+        for product in offer.asks {
+            rows.push(self.product(product, cx, |cx| self.asks(product, offer.leads, cx)));
+        }
+        let terminal = match self.touch {
+            true => Some(self.words.phone.to_owned()),
+            false => why.map(|why| self.words.nowhere(&why)),
+        };
+        rows.extend(terminal.map(|says| self.barred(&ways::TERMINAL, says)));
         rows
     }
 
-    fn product(&self, product: Product, way: &Way, cx: &mut Context<Outside>) -> Div {
+    fn product(
+        &self,
+        product: Product,
+        cx: &mut Context<Outside>,
+        under: impl FnOnce(&mut Context<Outside>) -> Div,
+    ) -> Div {
         let open = self.view.opened == Some(product);
         let name = self.words.product(product);
         let mark = match open {
@@ -155,32 +170,83 @@ impl Page<'_> {
         let row = design::pressed(row, self.ladder);
         match open {
             false => div().child(row),
-            true => div()
-                .child(row.border_b_0())
-                .child(self.needs(product, way, cx)),
+            true => div().child(row.border_b_0()).child(under(cx)),
         }
     }
 
+    fn under(&self) -> Div {
+        self.block().pt(space::XXS)
+    }
+
     fn needs(&self, product: Product, way: &Way, cx: &mut Context<Outside>) -> Div {
-        let under = self.block().pt(space::XXS);
-        if way.node.slot.is_none() {
-            let node = way.node.clone();
-            let allow = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
-                view.allow(node.clone(), cx);
-            });
-            let opens = (!way.node.refuses.is_empty()).then(|| self.quiet(self.words.opens));
-            return under
-                .child(self.quiet(self.words.first))
-                .children(opens)
-                .child(self.allow(allow))
-                .children(self.wrong(self.words.not_allowed));
+        match way.node.slot {
+            None => self.first(way, cx),
+            Some(_) => self.gives(self.under(), product, &way.address, way.while_open, cx),
         }
+    }
+
+    fn first(&self, way: &Way, cx: &mut Context<Outside>) -> Div {
+        let node = way.node.clone();
+        let allow = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
+            view.allow(node.clone(), cx);
+        });
+        let opens = (!way.node.refuses.is_empty()).then(|| self.quiet(self.words.opens));
+        self.under()
+            .child(self.quiet(self.words.first))
+            .children(opens)
+            .child(self.allow(allow))
+            .children(self.wrong(self.words.not_allowed))
+    }
+
+    fn asks(&self, product: Product, leads: Leads<'_>, cx: &mut Context<Outside>) -> Div {
+        let here = match leads {
+            Leads::First(way) => return self.first(way, cx),
+            Leads::Here(way) => Some(way),
+            Leads::Home => None,
+        };
+        let typed = ways::typed(product, &self.view.address.text());
+        let input = Input::new("connect-address", &self.view.address, self.words.address)
+            .placeholder("https://")
+            .autocorrect(false)
+            .autocapitalize(Autocapitalize::None)
+            .suggestions(false)
+            .virtual_keyboard(VirtualKeyboard::Url);
+        let field = design::field(input, self.ladder, self.theme).mono();
+        let field = match &typed {
+            Typed::Unfinished => field,
+            Typed::Wrong(fault) => field.problem(self.words.fault(*fault)),
+            Typed::At(_) => field.caption(self.words.unchecked),
+        };
+        let under = self
+            .under()
+            .child(self.quiet(self.words.leads(here.map(|way| way.reach))))
+            .child(field);
+        match (typed, here) {
+            (Typed::At(address), here) => {
+                let while_open = here.is_some_and(|way| way.while_open);
+                self.gives(under, product, &address, while_open, cx)
+            }
+            (_, Some(way)) => under
+                .child(self.quiet(self.words.tunnel(&way.address)))
+                .child(self.line(connect_contract::issuer(""), cx)),
+            (_, None) => under.child(self.quiet(self.words.tunnel_home)),
+        }
+    }
+
+    fn gives(
+        &self,
+        under: Div,
+        product: Product,
+        address: &str,
+        while_open: bool,
+        cx: &mut Context<Outside>,
+    ) -> Div {
         let Ok(network) = self.view.session.chain_id.parse::<ChainId>() else {
             return under.child(self.quiet(self.words.unread));
         };
-        let given = ways::given(product, &network, way);
+        let given = ways::given(product, &network, address);
         let step = self.words.step(product);
-        let while_open = way.while_open.then(|| self.quiet(self.words.while_open));
+        let while_open = while_open.then(|| self.quiet(self.words.while_open));
         under
             .child(self.line(given, cx))
             .children(step.as_ref().map(|step| self.quiet(step.says)))
@@ -199,6 +265,7 @@ impl Page<'_> {
     }
 
     fn line(&self, given: String, cx: &mut Context<Outside>) -> Div {
+        let held = self.view.copied.as_ref() == Some(&given);
         let copied = given.clone();
         let copy = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
             view.copy(copied.clone(), cx);
@@ -224,10 +291,10 @@ impl Page<'_> {
             .pl(space::MD)
             .bg(self.theme.surface_raised)
             .child(shown)
-            .child(copy.result(self.words.copied, self.view.copied))
+            .child(copy.result(self.words.copied, held))
     }
 
-    fn barred(&self, products: &[Product], bar: Bar) -> Div {
+    fn barred(&self, products: &[Product], says: String) -> Div {
         let names: Vec<&str> = (products.iter())
             .map(|product| self.words.product(*product))
             .collect();
@@ -238,7 +305,7 @@ impl Page<'_> {
         self.block()
             .gap(space::XXS)
             .child(named)
-            .child(self.quiet(self.words.barred(bar, self.touch)))
+            .child(self.quiet(says))
     }
 
     fn reading(&self) -> Stateful<Div> {

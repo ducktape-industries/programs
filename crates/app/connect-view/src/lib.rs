@@ -32,7 +32,9 @@ pub struct Outside {
     #[serde(skip)]
     opened: Option<Product>,
     #[serde(skip)]
-    copied: bool,
+    address: TextField,
+    #[serde(skip)]
+    copied: Option<String>,
     #[serde(skip)]
     leaving: Option<AccountNumber>,
     #[serde(skip)]
@@ -171,7 +173,7 @@ impl Outside {
     fn open(&mut self, product: Product, cx: &mut Context<Self>) {
         let shut = self.opened == Some(product);
         self.opened = (!shut).then_some(product);
-        self.copied = false;
+        self.copied = None;
         self.failed = false;
         self.leaving = None;
         self.read_computer(cx);
@@ -179,8 +181,8 @@ impl Outside {
     }
 
     fn copy(&mut self, given: String, cx: &mut Context<Self>) {
-        cx.host().notify::<ClipboardWrite>(given);
-        self.copied = true;
+        cx.host().notify::<ClipboardWrite>(given.clone());
+        self.copied = Some(given);
         cx.notify();
     }
 

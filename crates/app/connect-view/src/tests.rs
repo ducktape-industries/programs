@@ -18,6 +18,7 @@ const HERE: [u8; 32] = [0xa1; 32];
 const THEIRS: [u8; 32] = [0xb2; 32];
 const NEAR: &str = "http://127.0.0.1:8844";
 const FAR: &str = "https://mina.example.org";
+const DOOR: &str = "/v1/lane/ducktape-industries/connect/mcp/http";
 const MCP: &str = "/v1/lane/ducktape-industries/connect/mcp/http/mcp";
 const NEEDS: [Grant; 4] = [Grant::Http, Grant::Lane, Grant::Secrets, Grant::Submit];
 
@@ -305,6 +306,15 @@ fn opened_beside(scene: Scene, touch: bool, locale: &str) -> (TestAppContext, Ne
     (cx, networks)
 }
 
+fn copy_says(cx: &TestAppContext) -> String {
+    let named = &cx.interactivity("connect-copy").aria.label;
+    named.as_deref().unwrap_or_default().to_owned()
+}
+
+fn gives_a_line(cx: &TestAppContext) -> bool {
+    cx.texts().iter().any(|text| text.contains(MCP))
+}
+
 fn ordered(cx: &TestAppContext, names: &[&str]) -> bool {
     let texts = cx.texts();
     let places: Vec<Option<usize>> = names
@@ -319,9 +329,8 @@ fn on_ones_own_computer_claude_code_is_given_the_line_that_adds_it_and_signs_it_
     let mut cx = opened(Scene::at(NEAR), false, "ko-KR");
     assert!(ordered(
         &cx,
-        &["Claude Code", "Codex", "다른 제품", "Claude, ChatGPT"]
+        &["Claude Code", "Codex", "다른 제품", "Claude", "ChatGPT"]
     ));
-    assert!(cx.has_text("이 컴퓨터는 인터넷에서 바로 닿을 수 없어 연결할 수 없습니다."));
     assert!(!cx.has_text("연결됨"), "{:?}", cx.texts());
     cx.simulate_click("connect-claude-code");
     cx.simulate_click("connect-copy");
@@ -329,7 +338,7 @@ fn on_ones_own_computer_claude_code_is_given_the_line_that_adds_it_and_signs_it_
         "claude mcp add --transport http --scope user mina-1f0c2ab4 {NEAR}{MCP}; claude mcp login mina-1f0c2ab4"
     );
     assert_eq!(cx.host().requests::<ClipboardWrite>(), [line]);
-    assert!(cx.has_text("복사됨"));
+    assert_eq!(copy_says(&cx), "복사됨");
 }
 
 #[test]
@@ -361,15 +370,146 @@ fn at_a_public_address_claude_is_given_the_address_and_its_makers_page() {
 }
 
 #[test]
-fn a_phone_beside_ones_own_computer_says_where_to_go_for_each_kind() {
+fn on_ones_own_computer_claude_is_given_its_line_from_the_https_address_a_person_types() {
+    let mut cx = opened(Scene::at(NEAR), false, "ko-KR");
+    cx.simulate_click("connect-claude");
+    let tunnel = format!(
+        "주소가 없으면 터널을 만들어 {NEAR}에 연결하고, 아래 경로만 여세요. 전부 열면 주소를 아는 사람은 누구나 이 네트워크의 암호화되지 않은 글을 읽을 수 있습니다."
+    );
+    assert!(ordered(
+        &cx,
+        &["이 컴퓨터로 이어지는 https 주소를 넣으세요.", &tunnel, DOOR]
+    ));
+    cx.simulate_click("connect-copy");
+    assert_eq!(cx.host().requests::<ClipboardWrite>(), [DOOR]);
+    cx.simulate_input("connect-address", "https://duet");
+    assert!(cx.has_text(&tunnel), "{:?}", cx.texts());
+    cx.simulate_input("connect-address", "https://duet.example.org/");
+    assert!(!cx.has_text(&tunnel), "{:?}", cx.texts());
+    assert_eq!(copy_says(&cx), "복사");
+    let unchecked =
+        "이 주소가 어디로 이어지는지는 확인하지 않았습니다. 연결되면 아래에 나타납니다.";
+    let line = format!("https://duet.example.org{MCP}");
+    assert!(ordered(&cx, &[unchecked, &line]), "{:?}", cx.texts());
+    cx.simulate_click("connect-copy");
+    assert_eq!(
+        cx.host().requests::<ClipboardWrite>(),
+        [DOOR.to_owned(), line.clone()]
+    );
+    assert_eq!(copy_says(&cx), "복사됨");
+    cx.simulate_click("connect-chatgpt");
+    assert!(cx.has_text(&line), "{:?}", cx.texts());
+    assert_eq!(copy_says(&cx), "복사");
+    cx.simulate_click("connect-copy");
+    cx.simulate_input("connect-address", "https://other.example.org");
+    assert_eq!(copy_says(&cx), "복사");
+}
+
+#[test]
+fn an_address_that_cannot_work_says_what_is_wrong_and_gives_no_line() {
+    let mut cx = opened(Scene::at(NEAR), false, "ko-KR");
+    cx.simulate_click("connect-claude");
+    let wrong = [
+        (
+            "http://duet.example.org",
+            "https://로 시작하는 주소만 쓸 수 있습니다.",
+        ),
+        (
+            "https://duet.example.org/sign-in",
+            "https://와 이름만 넣으세요. 그 뒤에는 아무것도 붙이지 않습니다.",
+        ),
+        (
+            "https://192.168.0.4:8844",
+            "인터넷에서는 닿지 않는 주소입니다.",
+        ),
+        (
+            "https://duet.example.org:8443",
+            "포트 번호가 붙지 않은 https 주소에만 연결됩니다.",
+        ),
+    ];
+    for (address, says) in wrong {
+        cx.simulate_input("connect-address", address);
+        assert!(cx.has_text(says), "{address}: {:?}", cx.texts());
+        assert!(!gives_a_line(&cx), "{address}: {:?}", cx.texts());
+    }
+    cx.simulate_click("connect-chatgpt");
+    let line = format!("https://duet.example.org:8443{MCP}");
+    assert!(cx.has_text(&line), "{:?}", cx.texts());
+}
+
+#[test]
+fn at_an_address_with_a_port_claude_alone_asks_for_another() {
+    let mut cx = opened(Scene::at("https://mina.example.org:8443"), false, "ko-KR");
+    assert!(ordered(&cx, &["ChatGPT", "Claude Code", "Claude"]));
+    cx.simulate_click("connect-claude");
+    assert!(
+        cx.has_text("내 컴퓨터로 이어지는, 포트 번호 없는 https 주소를 넣으세요."),
+        "{:?}",
+        cx.texts()
+    );
+    cx.simulate_input("connect-address", FAR);
+    assert!(cx.has_text(&format!("{FAR}{MCP}")), "{:?}", cx.texts());
+}
+
+#[test]
+fn away_from_the_computer_connect_stands_on_a_typed_address_still_connects() {
+    for touch in [false, true] {
+        let scene = Scene {
+            halo: Some(THEIRS),
+            ..Scene::at(FAR)
+        };
+        let mut cx = opened(scene, touch, "ko-KR");
+        assert!(ordered(
+            &cx,
+            &["Claude", "ChatGPT", "다른 제품", "Claude Code, Codex"]
+        ));
+        let terminal = match touch {
+            true => "터미널에서 쓰는 제품이라, 컴퓨터에서 이 화면을 열어 연결하세요.",
+            false => "이 네트워크에 들어와 있는 내 컴퓨터에서 이 화면을 열어 연결하세요.",
+        };
+        assert!(cx.has_text(terminal), "{:?}", cx.texts());
+        cx.simulate_click("connect-claude");
+        assert!(ordered(
+            &cx,
+            &[
+                "내 컴퓨터로 이어지는 https 주소를 넣으세요.",
+                "주소가 없으면 그 컴퓨터에서 이 화면을 열어 만드는 법을 보세요.",
+            ]
+        ));
+        cx.simulate_input("connect-address", "duet.example.org");
+        let line = format!("https://duet.example.org{MCP}");
+        assert!(cx.has_text(&line), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn an_address_is_asked_for_only_after_allow_put_connect_on_the_readers_halo() {
+    let scene = Scene {
+        placed: false,
+        ..Scene::at(NEAR)
+    };
+    let (mut cx, networks) = opened_beside(scene, false, "en-US");
+    cx.simulate_click("connect-claude");
+    assert!(
+        cx.has_text("Once, before the first one: let outside products in through this computer.")
+    );
+    assert_eq!(cx.field_text("connect-address"), None);
+    cx.simulate_click("connect-allow");
+    networks.halo.moved();
+    cx.run_until_parked();
+    assert_eq!(cx.field_text("connect-address").as_deref(), Some(""));
+}
+
+#[test]
+fn where_connect_stands_on_no_computer_a_phone_is_sent_to_one() {
     let scene = Scene {
         halo: Some(THEIRS),
+        placed: false,
         ..Scene::at(FAR)
     };
     let cx = opened(scene, true, "ko-KR");
-    assert!(cx.has_text("Claude Code, Codex"));
-    assert!(cx.has_text("터미널에서 쓰는 제품이라, 컴퓨터에서 이 화면을 열어 연결하세요."));
-    assert!(cx.has_text("내 컴퓨터는 인터넷에서 바로 닿을 수 없어 연결할 수 없습니다."));
+    assert!(cx.has_text("이 네트워크에 들어와 있는 내 컴퓨터에서 이 화면을 열어 연결하세요."));
+    assert!(cx.find("connect-claude").is_none(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -565,6 +705,7 @@ fn where_nothing_connects_one_line_says_why() {
     );
     let elsewhere = Scene {
         halo: Some(THEIRS),
+        placed: false,
         ..Scene::at(FAR)
     };
     says(

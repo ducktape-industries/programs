@@ -1,5 +1,7 @@
 //! What can connect from here, and at which address: decided once for the whole page from the doors
 //! this app is told of and the reader's own halos.
+use std::net::Ipv4Addr;
+
 use ducklink::ChainId;
 use halo_contract::{Capability, Op};
 use hosting_view::{Door, Hosted, Mine, Row};
@@ -14,11 +16,17 @@ pub(crate) enum Product {
     Other,
 }
 
-const CLOUD: [Product; 2] = [Product::Claude, Product::ChatGpt];
-const TERMINAL: [Product; 2] = [Product::ClaudeCode, Product::Codex];
+const EVERY: [Product; 5] = [
+    Product::Claude,
+    Product::ChatGpt,
+    Product::ClaudeCode,
+    Product::Codex,
+    Product::Other,
+];
+pub(crate) const TERMINAL: [Product; 2] = [Product::ClaudeCode, Product::Codex];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Reach {
+pub(crate) enum Reach {
     /// This computer's own address.
     Loopback,
     /// An https address, `bare` with no port of its own named.
@@ -33,7 +41,7 @@ pub(crate) struct Way {
     pub address: String,
     pub node: Mine,
     pub while_open: bool,
-    reach: Reach,
+    pub reach: Reach,
 }
 
 /// What this network lets connect do on a computer of the reader's.
@@ -51,6 +59,10 @@ impl Part {
             Part::Allowed(hosted) => &hosted.mine,
             Part::Absent | Part::Unallowed(_) => &[],
         }
+    }
+
+    pub fn stands(&self) -> bool {
+        self.mine().iter().any(|node| node.slot.is_some())
     }
 }
 
@@ -71,11 +83,22 @@ pub(crate) enum Why {
     OldNode,
 }
 
+/// What is wrong with an address the person typed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Bar {
-    Phone,
+pub(crate) enum Fault {
+    Scheme,
+    /// Something no name holds, or a path of another place.
+    More,
+    /// A name only this computer or its own network answers to.
     Near,
     Port,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Typed {
+    Unfinished,
+    Wrong(Fault),
+    At(String),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -83,14 +106,28 @@ pub(crate) enum Here {
     Reading,
     Unread,
     Nowhere(Why),
+    /// connect stands on a computer of the reader's, and this page knows no address that leads to one.
+    Unled(Why),
     Ways(Vec<Way>),
 }
 
-/// The products in the order the page shows them: the ones that connect from here, then the rest by reason.
-#[derive(Debug, Default, PartialEq, Eq)]
+/// Where the address a person types has to lead.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Leads<'a> {
+    /// connect stands on none of the reader's computers: Allow puts it here before any address helps.
+    First(&'a Way),
+    Here(&'a Way),
+    /// To a computer this page knows no address of.
+    Home,
+}
+
+/// The products in the order the page shows them: the ones a known address serves, then the ones the
+/// person names an address for.
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Offer<'a> {
     pub able: Vec<(Product, &'a Way)>,
-    pub barred: Vec<(&'static [Product], Bar)>,
+    pub asks: Vec<Product>,
+    pub leads: Leads<'a>,
 }
 
 fn reach(address: &str) -> Reach {
@@ -153,14 +190,16 @@ pub(crate) fn here(part: &Part, node: Option<&Door>, computer: Option<&Door>) ->
     if !open.is_empty() {
         return Here::Ways(open);
     }
-    if let Some(way) = shut.first() {
-        return Here::Nowhere(Why::Barred(way.node.computer_lacks.clone()));
-    }
-    match (node, computer) {
-        (_, Door::Untold) => Here::Nowhere(Why::OldApp),
-        (None, _) => Here::Reading,
-        (Some(Door::At(HaloDoor { halo: None, .. })), _) => Here::Nowhere(Why::OldNode),
-        (Some(_), _) => Here::Nowhere(Why::Elsewhere),
+    let why = match (shut.first(), node, computer) {
+        (Some(way), _, _) => Why::Barred(way.node.computer_lacks.clone()),
+        (None, _, Door::Untold) => Why::OldApp,
+        (None, None, _) => return Here::Reading,
+        (None, Some(Door::At(HaloDoor { halo: None, .. })), _) => Why::OldNode,
+        (None, Some(_), _) => Why::Elsewhere,
+    };
+    match part.stands() {
+        true => Here::Unled(why),
+        false => Here::Nowhere(why),
     }
 }
 
@@ -176,35 +215,87 @@ fn best(ways: &[Way], reaches: impl Fn(Reach) -> bool) -> Option<&Way> {
         })
 }
 
-pub(crate) fn offer(ways: &[Way], touch: bool) -> Offer<'_> {
+pub(crate) fn offer(ways: &[Way], stands: bool, touch: bool) -> Offer<'_> {
     let terminal = best(ways, |_| !touch);
     let cloud = best(ways, |reach| matches!(reach, Reach::Public { .. }));
     let claude = best(ways, |reach| reach == Reach::Public { bare: true });
-    let way_of = |product: Product| match product {
+    let way_of = |product: &Product| match product {
         Product::Claude => claude,
         Product::ChatGpt => cloud,
         Product::ClaudeCode | Product::Codex => terminal,
         Product::Other => cloud.or(terminal),
     };
-    let able = (CLOUD.into_iter())
-        .chain(TERMINAL)
-        .chain([Product::Other])
-        .filter_map(|product| Some((product, way_of(product)?)))
+    let able = (EVERY.iter())
+        .filter_map(|product| Some((*product, way_of(product)?)))
         .collect();
-    let bars = [
-        (touch, &TERMINAL[..], Bar::Phone),
-        (cloud.is_none(), &CLOUD[..], Bar::Near),
-        (cloud.is_some() && claude.is_none(), &CLOUD[..1], Bar::Port),
-    ];
-    let barred = (bars.into_iter())
-        .filter_map(|(bars, products, why)| bars.then_some((products, why)))
+    let asks = (EVERY.into_iter())
+        .filter(|product| !TERMINAL.contains(product))
+        .filter(|product| way_of(product).is_none())
         .collect();
-    Offer { able, barred }
+    let leads = match best(ways, |_| true) {
+        Some(way) if way.node.slot.is_some() => Leads::Here(way),
+        Some(way) if !stands => Leads::First(way),
+        _ => Leads::Home,
+    };
+    Offer { able, asks, leads }
 }
 
-pub(crate) fn given(product: Product, network: &ChainId, way: &Way) -> String {
+/// Whether the internet can reach a host by this name; none while the name is not whole.
+fn is_reached(host: &str) -> Option<bool> {
+    let last = host.rsplit('.').next()?;
+    if last.bytes().all(|byte| byte.is_ascii_digit()) {
+        let ip: Ipv4Addr = host.parse().ok()?;
+        let near = [
+            ip.is_loopback(),
+            ip.is_private(),
+            ip.is_link_local(),
+            ip.is_unspecified(),
+        ];
+        return Some(!near.contains(&true));
+    }
+    let near = last == "localhost" || host.ends_with(".local");
+    let whole = host.contains('.') && !host.split('.').any(str::is_empty);
+    match (near, whole) {
+        (true, _) => Some(false),
+        (false, true) => Some(true),
+        (false, false) => None,
+    }
+}
+
+/// An address as this product takes it. The name alone is enough, and a door's whole address, which
+/// is this one with the path the page adds, is read as its beginning.
+pub(crate) fn typed(product: Product, text: &str) -> Typed {
+    let text = text.trim().to_ascii_lowercase();
+    let rest = match text.split_once("://") {
+        Some(("https", rest)) => rest,
+        Some(_) => return Typed::Wrong(Fault::Scheme),
+        None => text.as_str(),
+    };
+    let (authority, path) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+    let (host, port) = authority.split_once(':').unwrap_or((authority, "443"));
+    let number = port.parse::<u16>().ok();
+    let named = |byte: u8| byte.is_ascii_alphanumeric() || b"-.".contains(&byte);
+    let door = connect_contract::resource(&connect_contract::issuer(""));
+    let clean = [
+        host.bytes().all(named),
+        port.is_empty() || number.is_some(),
+        door.starts_with(path.trim_end_matches('/')),
+    ];
+    if clean.contains(&false) {
+        return Typed::Wrong(Fault::More);
+    }
+    match (is_reached(host), product, number) {
+        (Some(false), _, _) => Typed::Wrong(Fault::Near),
+        (None, _, _) | (_, _, None) => Typed::Unfinished,
+        (Some(true), _, Some(443)) => Typed::At(format!("https://{host}")),
+        (Some(true), Product::Claude, Some(_)) => Typed::Wrong(Fault::Port),
+        (Some(true), _, Some(port)) => Typed::At(format!("https://{host}:{port}")),
+    }
+}
+
+pub(crate) fn given(product: Product, network: &ChainId, address: &str) -> String {
     let network = network.authority();
-    let address = connect_contract::resource(&connect_contract::issuer(&way.address));
+    let address = connect_contract::resource(&connect_contract::issuer(address));
     match product {
         Product::ClaudeCode => format!(
             "claude mcp add --transport http --scope user {network} {address}; claude mcp login {network}"
@@ -284,57 +375,128 @@ mod tests {
     }
 
     #[test]
-    fn on_ones_own_computer_the_terminal_products_connect_and_the_cloud_ones_are_barred() {
+    fn on_ones_own_computer_the_terminal_products_connect_and_the_cloud_ones_ask_for_an_address() {
         let ways = ways(at("http://127.0.0.1:8844", Some(OWN)), Door::Nowhere);
-        let offer = offer(&ways, false);
+        let offer = offer(&ways, false, false);
         assert_eq!(
             products(&offer),
             [Product::ClaudeCode, Product::Codex, Product::Other]
         );
-        assert_eq!(offer.barred, [(&CLOUD[..], Bar::Near)]);
+        assert_eq!(offer.asks, [Product::Claude, Product::ChatGpt]);
+        assert_eq!(offer.leads, Leads::First(&ways[0]));
+    }
+
+    #[test]
+    fn a_typed_address_leads_where_connect_stands_and_allow_comes_first_where_it_stands_nowhere() {
+        let near = || at("http://127.0.0.1:8844", Some(OWN));
+        let on_both = |own: bool, apps: bool| on(vec![mine(OWN, own), mine(APPS, apps)]);
+        let cases = [
+            (on_both(true, false), "here"),
+            (on_both(false, true), "home"),
+            (on_both(false, false), "first"),
+        ];
+        for (part, expected) in cases {
+            let Here::Ways(ways) = here(&part, Some(&near()), Some(&Door::Nowhere)) else {
+                panic!("the reader's own node answers here");
+            };
+            let leads = match offer(&ways, part.stands(), false).leads {
+                Leads::First(_) => "first",
+                Leads::Here(_) => "here",
+                Leads::Home => "home",
+            };
+            assert_eq!(leads, expected);
+        }
+    }
+
+    #[test]
+    fn a_typed_address_is_taken_once_it_is_one_the_internet_reaches() {
+        let whole = "https://duet.example.org";
+        for text in [
+            whole,
+            "duet.example.org",
+            " Https://Duet.example.org/ ",
+            "https://duet.example.org:443",
+            "https://duet.example.org/v1/lane/ducktape-industries/connect/mcp/http",
+            "https://duet.example.org/v1/lane/ducktape-industries/connect/mcp/http/mcp",
+        ] {
+            assert_eq!(
+                typed(Product::Claude, text),
+                Typed::At(whole.into()),
+                "{text}"
+            );
+        }
+        let ip = "https://203.0.113.9";
+        assert_eq!(typed(Product::ChatGpt, ip), Typed::At(ip.into()));
+        let ported = "https://duet.example.org:8443";
+        for product in [Product::ChatGpt, Product::Other] {
+            assert_eq!(typed(product, ported), Typed::At(ported.into()));
+        }
+    }
+
+    #[test]
+    fn what_is_wrong_with_a_typed_address_is_told_and_what_is_not_whole_yet_is_not() {
+        let says = |text: &str| typed(Product::Claude, text);
+        for text in [
+            "",
+            "https:/",
+            "https://",
+            "https://duet",
+            "https://duet.",
+            "https://192.168",
+            "https://duet.example.org:",
+        ] {
+            assert_eq!(says(text), Typed::Unfinished, "{text}");
+        }
+        let wrong = [
+            ("http://duet.example.org", Fault::Scheme),
+            ("ducktape://duet.example.org", Fault::Scheme),
+            ("https://duet example.org", Fault::More),
+            ("https://me@duet.example.org", Fault::More),
+            ("https://duet.example.org:door", Fault::More),
+            ("https://duet.example.org:99999", Fault::More),
+            ("https://duet.example.org/sign-in", Fault::More),
+            ("https://duet.example.org/?from=mail", Fault::More),
+            ("localhost:8844", Fault::Near),
+            ("https://127.0.0.1:8844", Fault::Near),
+            ("https://192.168.0.4", Fault::Near),
+            ("https://mac-mini.local", Fault::Near),
+            ("https://duet.example.org:8443", Fault::Port),
+        ];
+        for (text, fault) in wrong {
+            assert_eq!(says(text), Typed::Wrong(fault), "{text}");
+        }
     }
 
     #[test]
     fn at_a_public_address_all_of_them_connect_and_the_cloud_ones_come_first() {
         let ways = ways(at("https://pond.example.org", Some(OWN)), Door::Nowhere);
-        let offer = offer(&ways, false);
-        let every = [
-            Product::Claude,
-            Product::ChatGpt,
-            Product::ClaudeCode,
-            Product::Codex,
-            Product::Other,
-        ];
-        assert_eq!(products(&offer), every);
-        assert!(offer.barred.is_empty());
+        let offer = offer(&ways, true, false);
+        assert_eq!(products(&offer), EVERY);
+        assert!(offer.asks.is_empty());
     }
 
     #[test]
-    fn a_phone_bars_what_runs_in_a_terminal() {
-        let near = ways(at("http://127.0.0.1:8844", Some(OWN)), Door::Nowhere);
-        let offered = offer(&near, true);
-        assert!(offered.able.is_empty());
-        let both = [(&TERMINAL[..], Bar::Phone), (&CLOUD[..], Bar::Near)];
-        assert_eq!(offered.barred, both);
-        assert_eq!(offer(&[], true).barred, both);
+    fn a_phone_offers_nothing_that_runs_in_a_terminal() {
+        let cloud = [Product::Claude, Product::ChatGpt, Product::Other];
+        let unled = offer(&[], true, true);
+        assert!(unled.able.is_empty());
+        assert_eq!(unled.asks, cloud);
+        assert_eq!(unled.leads, Leads::Home);
         let public = ways(at("https://pond.example.org", Some(OWN)), Door::Nowhere);
-        let offered = offer(&public, true);
-        assert_eq!(
-            products(&offered),
-            [Product::Claude, Product::ChatGpt, Product::Other]
-        );
+        let offered = offer(&public, true, true);
+        assert_eq!(products(&offered), cloud);
+        assert!(offered.asks.is_empty());
     }
 
     #[test]
-    fn claude_is_barred_at_an_address_with_a_port() {
+    fn claude_asks_for_an_address_of_its_own_where_the_known_one_has_a_port() {
         let ways = ways(
             at("https://pond.example.org:8443", Some(OWN)),
             Door::Nowhere,
         );
-        let offer = offer(&ways, false);
-        assert!(!products(&offer).contains(&Product::Claude));
-        assert!(products(&offer).contains(&Product::ChatGpt));
-        assert_eq!(offer.barred, [(&CLOUD[..1], Bar::Port)]);
+        let offer = offer(&ways, false, false);
+        assert_eq!(products(&offer), EVERY[1..]);
+        assert_eq!(offer.asks, [Product::Claude]);
     }
 
     #[test]
@@ -360,13 +522,13 @@ mod tests {
         };
         let (node, computer) = doors();
         let ways = ways(node, computer);
-        assert!(!offer(&ways, false).able[0].1.while_open);
+        assert!(!offer(&ways, false, false).able[0].1.while_open);
         let (node, computer) = doors();
         let placed = on(vec![mine(OWN, false), mine(APPS, true)]);
         let Here::Ways(ways) = here(&placed, Some(&node), Some(&computer)) else {
             panic!("no way from here");
         };
-        assert!(offer(&ways, false).able[0].1.while_open);
+        assert!(offer(&ways, true, false).able[0].1.while_open);
     }
 
     #[test]
@@ -405,6 +567,9 @@ mod tests {
         let old = Some(at("http://127.0.0.1:8844", None));
         assert_eq!(nowhere(&own, old, Door::Nowhere), Some(Why::OldNode));
         assert_eq!(nowhere(&own, None, Door::Nowhere), None);
+        let standing = on(vec![mine(OWN, true)]);
+        let unled = here(&standing, friend().as_ref(), Some(&Door::Nowhere));
+        assert_eq!(unled, Here::Unled(Why::Elsewhere));
         let absent = here(&Part::Absent, None, None);
         assert_eq!(absent, Here::Nowhere(Why::NoComputer));
         assert_eq!(here(&own, None, None), Here::Reading);

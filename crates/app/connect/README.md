@@ -68,7 +68,17 @@ The node code (`crates/halo-extension-connect/halo`) answers plain HTTP on halo'
 
 ## Serving it
 
-A person runs connect on a node of their own, the one they connect at: Apps has the button (its On a node section). The Outside agents view (`crates/app/connect-view`) places it there too, on Allow, shows the address each product takes, and disconnects what is connected. Its code states the grants it needs there (`Program::REQUIRES`): `Submit` (its ops land as the node), `Lane` (the door), `Secrets` (fresh randomness, and the keys its door reads with) and `Http` (client metadata documents). A product on the same computer reaches the door at the node's own loopback address. Cloud agent products need it at a public HTTPS address, such as a tunnel to the node. The door names itself by `X-Forwarded-Host`, or else `Host`, and by `X-Forwarded-Proto`, or else `http`, which is what a node speaks: a proxy that ends TLS must send `X-Forwarded-Proto`, or the door names an `http` address its clients refuse. Cloudflare tunnels, Caddy and Tailscale send it; nginx sends it only when told to (`proxy_set_header X-Forwarded-Proto $scheme`). A connection belongs to the node that took it and to that address, so moving connect to another node, or to a new address, makes clients connect again. A client that looks for OAuth metadata by RFC 8414's path insertion (`https://<host>/.well-known/oauth-authorization-server/v1/lane/...`) asks outside the door, so mapping that path to the door is the tunnel's job.
+A person runs connect on a node of their own, the one they connect at: Apps has the button (its On a node section). The Outside agents view (`crates/app/connect-view`) places it there too, on Allow, shows the address each product takes, and disconnects what is connected. Its code states the grants it needs there (`Program::REQUIRES`): `Submit` (its ops land as the node), `Lane` (the door), `Secrets` (fresh randomness, and the keys its door reads with) and `Http` (client metadata documents). A product on the same computer reaches the door at the node's own loopback address. Cloud agent products need it at a public HTTPS address, such as a tunnel to the node (below). The door names itself by `X-Forwarded-Host`, or else `Host`, and by `X-Forwarded-Proto`, or else `http`, which is what a node speaks: a proxy that ends TLS must send `X-Forwarded-Proto`, or the door names an `http` address its clients refuse. Cloudflare tunnels, Caddy and Tailscale send it; nginx sends it only when told to (`proxy_set_header X-Forwarded-Proto $scheme`). A connection belongs to the node that took it and to that address, so moving connect to another node, or to a new address, makes clients connect again. A client that looks for OAuth metadata by RFC 8414's path insertion (`https://<host>/.well-known/oauth-authorization-server/v1/lane/...`) asks outside the door, so mapping that path to the door is the tunnel's job.
+
+Everything the door serves is under `/v1/lane/ducktape-industries/connect/mcp/http`, and a tunnel opens that path alone. The same port answers the rest of the node's API, and on a network that names no readers the node answers any key: a tunnel to the whole port lets whoever knows its address read all that is not encrypted there. A Cloudflare tunnel limits it by `path` in its `ingress` (its `service` takes none):
+
+```yaml
+ingress:
+  - hostname: agents.example.org
+    path: ^/v1/lane/ducktape-industries/connect/mcp/http(/.*)?$
+    service: http://127.0.0.1:8844
+  - service: http_status:404
+```
 
 ## Not handled
 

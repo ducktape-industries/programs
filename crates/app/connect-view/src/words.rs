@@ -1,7 +1,7 @@
 //! What the page says, in the two languages it is written in; the reader's own picks one.
 use view::prelude::Window;
 
-use crate::ways::{Bar, Product, Why};
+use crate::ways::{Fault, Product, Reach, Why};
 
 pub(crate) struct Words {
     pub title: &'static str,
@@ -22,9 +22,17 @@ pub(crate) struct Words {
     help: &'static str,
     claude_page: &'static str,
     chatgpt_page: &'static str,
-    phone: &'static str,
+    pub phone: &'static str,
+    leads_here: &'static str,
+    leads_home: &'static str,
+    leads_bare: &'static str,
+    pub address: &'static str,
+    pub unchecked: &'static str,
+    tunnel: &'static str,
+    pub tunnel_home: &'static str,
+    scheme: &'static str,
+    more: &'static str,
     near: &'static str,
-    near_phone: &'static str,
     port: &'static str,
     pub stays: &'static str,
     ask_first: &'static str,
@@ -61,8 +69,16 @@ const EN: Words = Words {
     claude_page: "Claude connectors ↗",
     chatgpt_page: "ChatGPT plugins ↗",
     phone: "These run in a terminal. Open this page on your computer to connect them.",
-    near: "The internet can’t reach this computer directly, so these can’t connect.",
-    near_phone: "The internet can’t reach your computer directly, so these can’t connect.",
+    leads_here: "Enter an https address that leads to this computer.",
+    leads_home: "Enter an https address that leads to your computer.",
+    leads_bare: "Enter an https address with no port number that leads to your computer.",
+    address: "https address",
+    unchecked: "Where this address leads has not been checked. Once connected, it shows below.",
+    tunnel: "If you have none, make a tunnel to {} and open only the path below. Open all of it, and anyone who knows the address can read what is not encrypted on this network.",
+    tunnel_home: "If you have none, open this page on that computer to see how to make one.",
+    scheme: "Only an address that starts with https:// works.",
+    more: "Enter https:// and the name alone, with nothing after it.",
+    near: "The internet can’t reach this address.",
     port: "It connects only to an https address with no port number.",
     stays: "The account and what it wrote stay.",
     ask_first: "Whoever runs this network has to allow this first. Ask them to open this page and press Allow.",
@@ -99,8 +115,16 @@ const KO: Words = Words {
     claude_page: "Claude 커넥터 페이지 ↗",
     chatgpt_page: "ChatGPT 플러그인 페이지 ↗",
     phone: "터미널에서 쓰는 제품이라, 컴퓨터에서 이 화면을 열어 연결하세요.",
-    near: "이 컴퓨터는 인터넷에서 바로 닿을 수 없어 연결할 수 없습니다.",
-    near_phone: "내 컴퓨터는 인터넷에서 바로 닿을 수 없어 연결할 수 없습니다.",
+    leads_here: "이 컴퓨터로 이어지는 https 주소를 넣으세요.",
+    leads_home: "내 컴퓨터로 이어지는 https 주소를 넣으세요.",
+    leads_bare: "내 컴퓨터로 이어지는, 포트 번호 없는 https 주소를 넣으세요.",
+    address: "https 주소",
+    unchecked: "이 주소가 어디로 이어지는지는 확인하지 않았습니다. 연결되면 아래에 나타납니다.",
+    tunnel: "주소가 없으면 터널을 만들어 {}에 연결하고, 아래 경로만 여세요. 전부 열면 주소를 아는 사람은 누구나 이 네트워크의 암호화되지 않은 글을 읽을 수 있습니다.",
+    tunnel_home: "주소가 없으면 그 컴퓨터에서 이 화면을 열어 만드는 법을 보세요.",
+    scheme: "https://로 시작하는 주소만 쓸 수 있습니다.",
+    more: "https://와 이름만 넣으세요. 그 뒤에는 아무것도 붙이지 않습니다.",
+    near: "인터넷에서는 닿지 않는 주소입니다.",
     port: "포트 번호가 붙지 않은 https 주소에만 연결됩니다.",
     stays: "계정과 지금까지 쓴 글은 그대로 남습니다.",
     ask_first: "이 네트워크를 운영하는 사람이 먼저 허용해야 합니다. 이 화면에서 허용을 눌러 달라고 하세요.",
@@ -169,13 +193,25 @@ impl Words {
         Some(Step { says, page, href })
     }
 
-    pub(crate) fn barred(&self, bar: Bar, touch: bool) -> &'static str {
-        match (bar, touch) {
-            (Bar::Phone, _) => self.phone,
-            (Bar::Near, false) => self.near,
-            (Bar::Near, true) => self.near_phone,
-            (Bar::Port, _) => self.port,
+    pub(crate) fn fault(&self, fault: Fault) -> &'static str {
+        match fault {
+            Fault::Scheme => self.scheme,
+            Fault::More => self.more,
+            Fault::Near => self.near,
+            Fault::Port => self.port,
         }
+    }
+
+    pub(crate) fn leads(&self, here: Option<Reach>) -> &'static str {
+        match here {
+            Some(Reach::Loopback) => self.leads_here,
+            Some(Reach::Public { .. } | Reach::Plain) => self.leads_bare,
+            None => self.leads_home,
+        }
+    }
+
+    pub(crate) fn tunnel(&self, address: &str) -> String {
+        self.tunnel.replace("{}", address)
     }
 
     pub(crate) fn nowhere(&self, why: &Why) -> String {
