@@ -67,4 +67,6 @@ pub(crate) const TABLES: &[Table] = &[
     TELLING_CI.table(),
     CHECKED.table(),
     FILE_LIMIT.table(),
+    moves::TABLES[0],
+    moves::TABLES[1],
 ];

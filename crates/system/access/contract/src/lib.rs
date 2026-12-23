@@ -91,6 +91,10 @@ pub enum Op {
         program: ProgramId,
         policy: Option<PolicyId>,
     },
+    #[tool_op(
+        description = "The next page of what access' rows from earlier builds need. An upgrade starts it and access books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+    )]
+    CarryOn,
 }
 
 #[derive(
@@ -190,6 +194,14 @@ mod tests {
 fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
-        ["-", "Set", "Move", "Migrate", "Index", "SetReaders"]
+        [
+            "-",
+            "Set",
+            "Move",
+            "Migrate",
+            "Index",
+            "SetReaders",
+            "CarryOn",
+        ]
     );
 }

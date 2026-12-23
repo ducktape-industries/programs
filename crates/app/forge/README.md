@@ -232,7 +232,8 @@ date.
 A repository made before this index has no row until its next write or the walk `IndexRepos { limit }`
 gives it one. `RepoCards` counts such a repository's refs and changes as it answers; `RepoCount` and
 `OwnedRepos` are refused `wrong_state` until the walk is done, since a part of them would read as
-the whole. forge's `init` does the walk on a new network.
+the whole. forge's `init` does the walk on a new network, and an upgrade does it on one that ran an
+earlier build.
 
 An owner forge keeps is current only if it was read while ownership was telling forge of hand-overs,
 and `IndexRepos` is what has it begin. So the call that has it begin starts the walk over from the
@@ -750,8 +751,8 @@ role that moved to another program, is told again by it. A repository in an acco
 a `/` in its name, which no object's id may hold, so forge reports no review asked there: the
 notice in the change's conversation tells it. On a network that seats no program at the
 role forge reports nothing. A change opened before forge reported is told by `TellReviews`, which
-walks every open change with reviewers a page a block and is sent once after forge's code that
-reports lands.
+walks every open change with reviewers a page a block, and an upgrade walks it by itself
+(`src/upgrade.rs`).
 
 ### Announced
 
@@ -783,7 +784,8 @@ applied, and for every check announced (a task refuses to wait on what is closed
 | `checked` | `Status`, once it passed, failed, errored or was superseded | yes | when it failed or errored |
 
 `Watch { deliver }` (a program only: `sending_program`) with a non-empty `deliver` is refused:
-forge tells no watcher. An empty one drops the watch a program kept from before. `Unwatch {
+forge tells no watcher. An empty one drops the watch a program kept from before, and an upgrade
+drops every one left. `Unwatch {
 program }` (anyone's) drops the watch of a program the programs role says no longer runs, and is
 refused while it runs. `Migrate { height, first, last }` (anyone's, over the watchers
 `first..=last`) moves a kept watch to its program's new id; a watch under the new id already is

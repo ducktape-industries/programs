@@ -262,6 +262,10 @@ pub enum Op {
         ends: u64,
         renews_at: u64,
     },
+    #[tool_op(
+        description = "The next page of what model's rows from earlier builds need. An upgrade starts it and model books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+    )]
+    CarryOn,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

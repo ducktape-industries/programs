@@ -324,6 +324,46 @@
       }
     ],
     [
+      "MoveReached",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Cursor",
+              "MoveReached__Cursor"
+            ],
+            [
+              1,
+              "End",
+              "MoveReached__End"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "MoveReached__Cursor",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MoveReached__End",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "NoticeActor",
       {
         "enum": {
@@ -1042,6 +1082,11 @@
               8,
               "Decided",
               "Op__Decided"
+            ],
+            [
+              9,
+              "CarryOn",
+              "Op__CarryOn"
             ]
           ]
         }
@@ -1082,6 +1127,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__CarryOn",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -2288,6 +2341,14 @@
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "moves/",
+                "MoveReached"
+              ],
+              [
+                "moves_booked",
+                "u64"
+              ],
               [
                 "approval/",
                 "Approval"

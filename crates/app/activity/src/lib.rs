@@ -6,6 +6,7 @@ mod program;
 mod rules;
 #[cfg(test)]
 mod tests;
+mod upgrade;
 
 use ::program::{AccountNumber, ProgramId};
 pub use activity_contract::*;
@@ -32,6 +33,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 ],
             }
         }
+        Op::CarryOn => describe::Description {
+            title: "Move activity's older rows on by a page".into(),
+            fields: Vec::new(),
+        },
         Op::Index { limit } => describe::Description {
             title: "Index".into(),
             fields: vec![field("limit", Value::Text(limit.to_string()))],

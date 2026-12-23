@@ -235,3 +235,12 @@ fn a_reader_key_reads_what_its_account_reads_and_a_fault_is_no_answer() {
     let refused = chain.query::<_, Reply>(PROGRAM, &faulted);
     assert_eq!(refused.unwrap_err().code, code::CORRUPT);
 }
+
+#[test]
+fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
+    let chain = reading_chain();
+    moves::walked(
+        || chain.host(PROGRAM).exec(chain.env(PROGRAM)),
+        crate::upgrade::MOVES,
+    );
+}

@@ -20,6 +20,7 @@ mod recovery;
 mod rules;
 #[cfg(test)]
 mod tests;
+mod upgrade;
 
 pub use identity_contract::*;
 pub use program::Identity;
@@ -174,6 +175,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("key", Value::Key(key.clone())),
                 field("label", optional(label)),
             ],
+        ),
+        Op::CarryOn => (
+            "Move identity's older rows on by a page".to_owned(),
+            Vec::new(),
         ),
         Op::Index { limit } => (
             "Index".into(),

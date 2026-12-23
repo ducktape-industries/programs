@@ -1,6 +1,7 @@
 //! The program (its name and types, which a view names it by) and its
 //! dispatch: every op and every query, each handed to its function in
 //! `rules.rs` or `queries.rs`.
+use ::program::requires::Requires;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::queries;
@@ -18,6 +19,10 @@ impl Program for Huddle {
     type Query = Query;
     type Reply = Reply;
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
+    const REQUIRES: Requires = Requires {
+        programs: &[conversations_contract::PROGRAM],
+        halo: None,
+    };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
     fn calls() -> Option<::program::schema::Calls> {
@@ -29,6 +34,11 @@ impl Program for Huddle {
     }
 
     fn init(ctx: &ExecCtx, _: &[u8]) -> Result<(), Error> {
+        crate::told::discuss(ctx);
+        Ok(())
+    }
+
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
         crate::told::discuss(ctx);
         Ok(())
     }

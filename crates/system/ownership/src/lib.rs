@@ -6,6 +6,7 @@ mod program;
 mod rules;
 #[cfg(test)]
 mod tests;
+mod upgrade;
 
 use ::program::{AccountNumber, ProgramId};
 pub use ownership_contract::*;
@@ -163,6 +164,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 ],
             )
         }
+        Op::CarryOn => (
+            "Move ownership's older rows on by a page".to_owned(),
+            Vec::new(),
+        ),
         Op::Index { limit } => (
             "Index".into(),
             vec![field("limit", Value::text(limit.to_string()))],

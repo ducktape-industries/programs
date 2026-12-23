@@ -1179,3 +1179,13 @@ fn an_object_named_with_a_slash_or_not_at_all_is_made_by_no_one_and_refused_off_
         assert_eq!(refused.code, code::INVALID_INPUT, "{kind:?} {id:?}");
     }
 }
+
+#[test]
+fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
+    let chain = chain();
+    report(&chain, update("t", 1, Vec::new(), Vec::new())).unwrap();
+    moves::walked(
+        || chain.host(PROGRAM).exec(chain.env(PROGRAM)),
+        crate::upgrade::MOVES,
+    );
+}

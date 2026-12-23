@@ -249,8 +249,12 @@ pub enum Op {
         description = "From the subscriptions role only: an activity at an address wake subscribed to: forge's root and files' root while a forge or file wake is open (a ref moved, a change was reviewed, closed, merged or left its merge line, a check ended; a files commit, read once however many paths it names), and the place each clear wake waits on (conversations' cleared, its PlaceEvent; any other kind there is passed over)."
     )]
     Announced(subscriptions_contract::Announcement),
-    #[tool_op(description = "Anyone: moves wake off the watches it kept before the subscriptions role, limit open clear wakes a call. The first call drops forge's, files' and conversations' watches, each call subscribes the places of the next limit clear wakes, and the last subscribes forge's and files' roots while a wake there is open, drops the rest and drops conversations' root. Call again until it returns true. A limit of 0 is refused.", returns = bool, example = crate::examples::subscribe)]
+    #[tool_op(description = "Anyone: moves wake off the watches it kept before the subscriptions role, limit open clear wakes a call. Each call subscribes the places of the next limit clear wakes, and the last subscribes forge's and files' roots while a wake there is open, drops the rest and drops conversations' root. Call again until it returns true. A limit of 0 is refused.", returns = bool, example = crate::examples::subscribe)]
     Subscribe { limit: u32 },
+    #[tool_op(
+        description = "The next page of what wake's rows from earlier builds need. An upgrade starts it and wake books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+    )]
+    CarryOn,
 }
 
 #[derive(
@@ -320,7 +324,8 @@ fn op_variants_only_append() {
             "WakeSince",
             "WakeMarked",
             "Announced",
-            "Subscribe"
+            "Subscribe",
+            "CarryOn"
         ]
     );
 }

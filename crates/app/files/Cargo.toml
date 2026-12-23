@@ -21,6 +21,8 @@ subscriptions-contract = { path = "../subscriptions/contract" }
 hierarchy-contract = { path = "../hierarchy/contract" }
 mls-groups = { path = "../../lib/mls-groups" }
 ownership-contract = { path = "../../system/ownership/contract" }
+# an upgrade brings the rows earlier builds kept to what this one reads
+moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 text-reads = { path = "../../lib/text-reads" }

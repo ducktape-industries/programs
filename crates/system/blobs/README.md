@@ -46,3 +46,5 @@ of them a frame after the last one the walk reached, and returns whether it reac
 bundle. Until it has, `Release` does not see an older bundle it has not reached yet; that
 bundle's claims are found by a `Release` sent after the walk passes it. Anyone sends it, and
 sending it again after the end only re-indexes the bundles put since, which changes nothing.
+An upgrade walks it by itself (`crates/sdk/moves`): core owns the ops blobs takes, so the run blobs
+books for itself is `Index`, and an `Index` blobs sends itself is the next page of that walk.

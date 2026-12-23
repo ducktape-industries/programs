@@ -598,7 +598,7 @@ pub(crate) async fn fill_not_over(ctx: &Ctx, limit: u64) -> Result<(), Error> {
     Ok(())
 }
 
-fn fill_not_over_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
+pub(crate) fn fill_not_over_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     if limit == 0 {
         return Err(invalid(
             "filling the waits not over needs a nonzero page limit",
@@ -644,21 +644,47 @@ pub(crate) fn retire_unreadable(ctx: &ExecCtx, ids: Vec<u64>) -> Result<(), Erro
         let Some(row) = ctx.get(WAITS.key(&id)) else {
             continue;
         };
-        let still_reads = abi::decode::<WaitRow>(&row).is_ok();
-        if still_reads {
-            continue;
+        if retired_unreadable(ctx, id, &row) {
+            retired.push(id);
         }
-        WAITS.remove(ctx, &id);
-        if let Some((agent, thread)) = owners(&row) {
-            WAITING.remove(ctx, &(agent, id));
-            ARMED.remove(ctx, &(thread, id));
-            NOT_OVER.remove(ctx, &(agent, id));
-        }
-        WAIT_WAKES.remove(ctx, &id);
-        retired.push(id);
     }
     ctx.set_return_data(abi::encode(&retired));
     Ok(())
+}
+
+pub(crate) fn retire_unreadable_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let mut range = ::program::Range::prefix(WAITS.prefix()).limit(limit);
+    if let Some(after) = after {
+        range = range.after(after);
+    }
+    let rows = ctx.scan(range);
+    let last = rows.last().map(|entry| entry.key.clone());
+    let left = rows.len() as u64 == limit;
+    for entry in &rows {
+        let mut id = &entry.key[WAITS.prefix().len()..];
+        if let Some(id) = <u64 as store::KeyCodec>::decode_key(&mut id) {
+            retired_unreadable(ctx, id, &entry.value);
+        }
+    }
+    Ok(last.filter(|_| left))
+}
+
+fn retired_unreadable(ctx: &ExecCtx, id: u64, row: &[u8]) -> bool {
+    if abi::decode::<WaitRow>(row).is_ok() {
+        return false;
+    }
+    WAITS.remove(ctx, &id);
+    if let Some((agent, thread)) = owners(row) {
+        WAITING.remove(ctx, &(agent, id));
+        ARMED.remove(ctx, &(thread, id));
+        NOT_OVER.remove(ctx, &(agent, id));
+    }
+    WAIT_WAKES.remove(ctx, &id);
+    true
 }
 
 fn owners(row: &[u8]) -> Option<(AccountNumber, u64)> {

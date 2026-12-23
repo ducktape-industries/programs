@@ -964,3 +964,15 @@ fn register_opens_the_vault_lane_and_names_the_label_hook_an_asks_notice_reads()
         "chief asks for github on a device"
     );
 }
+
+#[test]
+fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
+    let host = world();
+    github(&host);
+    let waited = asked_before_choices(&host, "github", AskState::WaitingOwner);
+    told(&host);
+    moves::walked(|| host.exec(env()), crate::upgrade::MOVES);
+    let (choices, reports) = told(&host);
+    assert_eq!(choices, [asked_of(waited)]);
+    assert_eq!(cleared(&reports), [(waited.to_string(), 2)]);
+}

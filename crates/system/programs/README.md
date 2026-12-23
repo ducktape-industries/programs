@@ -1393,9 +1393,10 @@ A program takes roles by `Change::Publish` with its roles, which only the
 validators' vote may do; once it fills them, its holder `Set`s its code like
 any program's.
 
-A `Set` over a program that runs swaps its code and runs no `init`, so params
-a program needs at every run are read at the run, never kept from `init`: it
-asks the programs role `Program(<its own id>)` and decodes the entry's params,
+A `Set` over a program that runs swaps its code and runs no `init`: the kernel calls the
+new code's `Program::upgraded` in its place ([roles.md](../../../docs/roles.md), "Updating a
+program"). Params a program needs at every run are read at the run, never kept from
+`init`: it asks the programs role `Program(<its own id>)` and decodes the entry's params,
 as files reads its namespace roots (`files_contract::paths::Roots::read`). A `Set` that
 names other params changes them from the next run on.
 

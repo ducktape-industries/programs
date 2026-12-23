@@ -100,21 +100,23 @@ fn let_go(ctx: &ExecCtx, program: &ProgramId, account: AccountNumber) -> Result<
 }
 
 pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
+    match index_page(ctx, limit)? {
+        true => crate::retired::next_block(ctx, &crate::Op::IndexSeats { limit }),
+        false => Ok(()),
+    }
+}
+
+pub(crate) fn index_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     if limit == 0 {
         return Err(invalid("indexing the seats needs a nonzero page limit"));
     }
     let next = match INDEXING.get(ctx)?.unwrap_or(Indexing::Groups(None)) {
         Indexing::Groups(after) => index_groups(ctx, after, limit)?,
         Indexing::Keys(after) => let_go_unneeded(ctx, after, limit)?,
-        Indexing::Done => return Ok(()),
+        Indexing::Done => return Ok(false),
     };
     INDEXING.put(ctx, &next);
-    match next {
-        Indexing::Done => Ok(()),
-        Indexing::Groups(_) | Indexing::Keys(_) => {
-            crate::retired::next_block(ctx, &crate::Op::IndexSeats { limit })
-        }
-    }
+    Ok(next != Indexing::Done)
 }
 
 fn index_groups(ctx: &ExecCtx, after: Option<RootKey>, limit: u64) -> Result<Indexing, Error> {

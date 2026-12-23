@@ -323,6 +323,24 @@ const TASK: &str = "ducktape-industries/task";
 const FILES: &str = "ducktape-industries/files";
 
 #[test]
+fn a_registration_said_again_as_it_stands_moves_and_files_nothing() {
+    let host = host();
+    register(&host, CHAT, DM, &[15, 18]).unwrap();
+    register(&host, CHAT, OTHER_DM, &[15, 21]).unwrap();
+    register(&host, CHAT, DM, &[18, 15, 15]).unwrap();
+    assert_eq!(personal(&host, 15), [OTHER_DM, DM]);
+    let task = "@ducktape-industries/task/1";
+    register(&host, PAGES, PAGE, &[]).unwrap();
+    file(&host, PAGE, Parent::Top).unwrap();
+    register_under(&host, TASK, task, Parent::Entry(PAGE.into())).unwrap();
+    assert_eq!(filed(&host, task), Some(Parent::Entry(PAGE.into())));
+    let addresses = vec![task.into()];
+    by_account(&host, Op::Unfile { addresses }).unwrap();
+    register_under(&host, TASK, task, Parent::Entry(PAGE.into())).unwrap();
+    assert_eq!(filed(&host, task), None);
+}
+
+#[test]
 fn a_resource_registered_under_a_parent_is_filed_last_there_only_where_the_shared_tree_holds_it() {
     let host = host();
     let task = "@ducktape-industries/task/1";

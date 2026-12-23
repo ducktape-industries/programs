@@ -6,6 +6,7 @@ mod program;
 mod rules;
 #[cfg(test)]
 mod tests;
+mod upgrade;
 
 pub use egress_contract::*;
 pub use program::Egress;
@@ -163,6 +164,10 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::Hear => (
             "Hear from halo each node that stops running egress".to_owned(),
+            Vec::new(),
+        ),
+        Op::CarryOn => (
+            "Move egress's older rows on by a page".to_owned(),
             Vec::new(),
         ),
         Op::Unregister { service } => (format!("Unregister service {service}"), Vec::new()),

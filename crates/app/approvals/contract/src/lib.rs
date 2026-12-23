@@ -178,6 +178,10 @@ pub enum Op {
         op: Vec<u8>,
         refused: Option<String>,
     },
+    #[tool_op(
+        description = "The next page of what approvals' rows from earlier builds need. An upgrade starts it and approvals books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+    )]
+    CarryOn,
 }
 
 #[derive(

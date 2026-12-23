@@ -197,3 +197,12 @@ fn note(height: u64, key: &str) -> Plan {
         op: Mark::Note(key.into()),
     }
 }
+
+#[test]
+fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
+    let chain = chain(true);
+    moves::walked(
+        || chain.host(PROGRAM).exec(chain.env(PROGRAM)),
+        crate::upgrade::MOVES,
+    );
+}

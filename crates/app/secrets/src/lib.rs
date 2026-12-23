@@ -10,6 +10,7 @@ mod rules;
 mod state;
 #[cfg(test)]
 mod tests;
+mod upgrade;
 mod vault;
 #[cfg(test)]
 mod vault_tests;
@@ -108,6 +109,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Unplaced { secrets, .. } => (
             "Lose the values of an unplaced node".to_owned(),
             vec![field("secrets", Value::count(secrets.len() as u64))],
+        ),
+        Op::CarryOn => (
+            "Move secrets' older rows on by a page".to_owned(),
+            Vec::new(),
         ),
         Op::IndexChoices { .. } => (
             "Ask the owners of asks that waited before choices".to_owned(),

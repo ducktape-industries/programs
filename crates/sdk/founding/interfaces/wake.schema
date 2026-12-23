@@ -851,6 +851,46 @@
       }
     ],
     [
+      "MoveReached",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Cursor",
+              "MoveReached__Cursor"
+            ],
+            [
+              1,
+              "End",
+              "MoveReached__End"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "MoveReached__Cursor",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MoveReached__End",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Node",
       {
         "enum": {
@@ -1007,6 +1047,11 @@
               13,
               "Subscribe",
               "Op__Subscribe"
+            ],
+            [
+              14,
+              "CarryOn",
+              "Op__CarryOn"
             ]
           ]
         }
@@ -1036,6 +1081,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__CarryOn",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -2388,6 +2441,14 @@
               [
                 "subscribing",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "moves/",
+                "MoveReached"
+              ],
+              [
+                "moves_booked",
+                "u64"
               ]
             ]
           }

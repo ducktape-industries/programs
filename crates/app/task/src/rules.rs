@@ -628,17 +628,22 @@ pub(crate) fn file_by_status(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
         after: FILING.get(ctx)?.flatten(),
         limit: Some(u64::from(limit)),
     };
-    let walked = TASKS.range(ctx, &page)?;
+    let next = file_a_page(ctx, &page)?;
+    let ended = next.is_none();
+    FILING.put(ctx, &next);
+    ctx.set_return_data(abi::encode(&ended));
+    Ok(ended)
+}
+
+pub(crate) fn file_a_page(ctx: &ExecCtx, page: &PageRequest) -> Result<Option<Vec<u8>>, Error> {
+    let walked = TASKS.range(ctx, page)?;
     for (id, task) in walked.items {
         file(ctx, task.status, id)?;
         if let Some(at) = task.finished {
             list_finished(ctx, &task, at);
         }
     }
-    let ended = walked.next.is_none();
-    FILING.put(ctx, &walked.next);
-    ctx.set_return_data(abi::encode(&ended));
-    Ok(ended)
+    Ok(walked.next)
 }
 
 pub(crate) fn links(

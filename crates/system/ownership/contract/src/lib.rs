@@ -196,6 +196,10 @@ pub enum Op {
     Watch { deliver: Vec<u8> },
     #[tool_op(description = "Name the group whose members own this network, in place of the one named before. The programs its owners manage go by this group: harness, model and profile always, and speech where its params name no account. Refused for a group that does not exist. The validators' vote alone.", example = crate::examples::name_owners)]
     NameOwners { group: GroupId },
+    #[tool_op(
+        description = "The next page of what ownership's rows from earlier builds need. An upgrade starts it and ownership books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+    )]
+    CarryOn,
 }
 
 // What ownership tells a program that watches its own keys, after the bytes its `Watch` named.
@@ -428,7 +432,8 @@ fn op_variants_only_append() {
             "Withdraw",
             "Take",
             "Watch",
-            "NameOwners"
+            "NameOwners",
+            "CarryOn",
         ]
     );
 }

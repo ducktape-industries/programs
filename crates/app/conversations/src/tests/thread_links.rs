@@ -86,3 +86,16 @@ fn index_thread_links_notes_the_messages_kept_before_a_page_a_block() {
     let ctx = chain.host(crate::PROGRAM).exec(chain.env(crate::PROGRAM));
     assert_eq!(INDEXING.get(&ctx).unwrap(), Some(LinksIndexing::Done));
 }
+
+#[test]
+fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
+    let chain = chain();
+    send(&chain, ADA_KEY, &post(GENERAL, "m1", TASK, None));
+    let run = || chain.host(crate::PROGRAM).exec(chain.env(crate::PROGRAM));
+    let whole = THREAD_LINKS.all(&run()).unwrap();
+    for row in &whole {
+        THREAD_LINKS.remove(&run(), row);
+    }
+    moves::walked(run, crate::upgrade::MOVES);
+    assert_eq!(THREAD_LINKS.all(&run()).unwrap(), whole);
+}

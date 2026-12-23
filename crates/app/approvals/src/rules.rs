@@ -213,7 +213,10 @@ pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> 
     Ok(())
 }
 
-pub(crate) fn index_history(ctx: &ExecCtx, page: &PageRequest) -> Result<(), Error> {
+pub(crate) fn index_history_page(
+    ctx: &ExecCtx,
+    page: &PageRequest,
+) -> Result<Option<Vec<u8>>, Error> {
     let walked = APPROVALS.range(ctx, page)?;
     for (n, approval) in &walked.items {
         if approval.state == State::Open {
@@ -223,7 +226,12 @@ pub(crate) fn index_history(ctx: &ExecCtx, page: &PageRequest) -> Result<(), Err
             ANSWERED.insert(ctx, &newest_answer_first(answer.by, answer.height, *n));
         }
     }
-    ctx.set_return_data(abi::encode(&walked.next));
+    Ok(walked.next)
+}
+
+pub(crate) fn index_history(ctx: &ExecCtx, page: &PageRequest) -> Result<(), Error> {
+    let answered = index_history_page(ctx, page)?;
+    ctx.set_return_data(abi::encode(&answered));
     Ok(())
 }
 

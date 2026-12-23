@@ -35,4 +35,6 @@ pub(crate) const TABLES: &[Table] = &[
     MARKS.table(),
     HEARD_PLACES.table(),
     SUBSCRIBING.table(),
+    moves::TABLES[0],
+    moves::TABLES[1],
 ];

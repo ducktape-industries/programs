@@ -175,6 +175,10 @@ pub enum Op {
     Stopped { id: u64, assigned: u64 } = 20,
     #[tool_op(description = "A CI program asks compute to run one of its checks, by its own contract for a runner: compute runs the check it is offered as one run of that program's, claims it naming the run's duck:// address, says how it ended with its log and outputs, and answers the call when the run ends; it cancels the run of a check withdrawn. Any other caller asks Run.", example = crate::examples::check)]
     Check(ci_contract::runner::Asked) = 21,
+    #[tool_op(
+        description = "The next page of what compute's rows from earlier builds need. An upgrade starts it and compute books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+    )]
+    CarryOn = 22,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

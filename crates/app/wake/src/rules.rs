@@ -1515,45 +1515,36 @@ pub(crate) fn subscribe(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
             "a Subscribe walk reads at least one clear wake a call",
         ));
     }
-    let after = SUBSCRIBING.get(ctx)?.flatten();
-    if after.is_none() {
-        unwatch(ctx);
-    }
     let page = PageRequest {
-        after,
+        after: SUBSCRIBING.get(ctx)?.flatten(),
         limit: Some(u64::from(limit)),
     };
-    let listed = CLEAR_WAKES.range(ctx, &page)?;
+    let next = subscribe_a_page(ctx, &page)?;
+    let over = next.is_none();
+    SUBSCRIBING.put(ctx, &next);
+    ctx.set_return_data(abi::encode(&over));
+    Ok(over)
+}
+
+pub(crate) fn subscribe_a_page(
+    ctx: &ExecCtx,
+    page: &PageRequest,
+) -> Result<Option<Vec<u8>>, Error> {
+    if page.after.is_none() {
+        CLEAR_COUNT.remove(ctx);
+    }
+    let listed = CLEAR_WAKES.range(ctx, page)?;
     for (place, _) in &listed.items {
         hear_place(ctx, place)?;
     }
-    let over = listed.next.is_none();
-    if over {
+    if listed.next.is_none() {
         let forge_open = FORGE_COUNT.get(ctx)?.unwrap_or(0) > 0;
         let files_open = FILE_COUNT.get(ctx)?.unwrap_or(0) > 0;
         subscription(ctx, root(forge_contract::PROGRAM), forge_open);
         subscription(ctx, root(files_contract::PROGRAM), files_open);
         subscription(ctx, root(conversations_contract::PROGRAM), false);
     }
-    SUBSCRIBING.put(ctx, &listed.next);
-    ctx.set_return_data(abi::encode(&over));
-    Ok(over)
-}
-
-fn unwatch(ctx: &ExecCtx) {
-    CLEAR_COUNT.remove(ctx);
-    let forge_watch = forge_contract::Op::Watch {
-        deliver: Vec::new(),
-    };
-    ctx.emit(forge_contract::PROGRAM, &forge_watch, Wanted::None);
-    let files_watch = files_contract::Op::Watch {
-        deliver: Vec::new(),
-    };
-    ctx.emit(files_contract::PROGRAM, &files_watch, Wanted::None);
-    let places = conversations_contract::Op::WatchPlaces {
-        deliver: Vec::new(),
-    };
-    ctx.emit(conversations_contract::PROGRAM, &places, Wanted::None);
+    Ok(listed.next)
 }
 
 fn pods_left(ctx: &ExecCtx) -> Result<(), Error> {

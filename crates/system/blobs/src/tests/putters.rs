@@ -115,3 +115,22 @@ fn a_bundle_left_naming_nothing_leaves_its_putters_index() {
         .unwrap();
     assert!(unindexed);
 }
+
+#[test]
+fn an_upgrade_indexes_the_bundles_recorded_before_the_index() {
+    let host = host(&[1]);
+    let first = put_as(&host, 1, vec![entry("output", b"FIRST")]);
+    let second = put_as(&host, 2, vec![entry("output", b"SECOND")]);
+    recorded_before_the_index(&host, 1, first);
+    recorded_before_the_index(&host, 2, second);
+    let index = blobs_own_run(&host);
+    assert!(index.is_ok(), "{index:?}");
+    let ctx = host.exec(at(30));
+    assert!(ctx.get(putter_key(1, first)).is_some());
+    assert!(ctx.get(putter_key(2, second)).is_some());
+}
+
+fn blobs_own_run(host: &MockHost) -> Result<(), Error> {
+    let own = at(20).from_program(PROGRAM, None);
+    host.attempt(|| Blobs::execute(&host.exec(own), Op::Index { limit: 1 }))
+}

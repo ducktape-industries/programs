@@ -445,6 +445,10 @@ pub enum Op {
     PrepareLive { page: PageId } = 22,
     #[tool_op(description = "Say whether the others on a page may see which block of it you are on, on every page and from each of your devices; they may until you say otherwise. It hides you from them and nothing from you. Any account, for itself.", example = crate::examples::show_place)]
     ShowPlace { shown: bool } = 23,
+    #[tool_op(
+        description = "The next page of what pages' rows from earlier builds need. An upgrade starts it and pages books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+    )]
+    CarryOn = 24,
 }
 
 #[derive(
@@ -676,7 +680,8 @@ fn op_variants_only_append() {
             "IndexWriters",
             "RetellKept",
             "PrepareLive",
-            "ShowPlace"
+            "ShowPlace",
+            "CarryOn",
         ]
     );
 }

@@ -16,6 +16,8 @@ halo-queue = { path = "../../lib/halo-queue" }
 # the lanes model opens under its own name on halo
 halo-contract = { path = "../../system/halo/contract" }
 model-wire = { path = "../../lib/model-wire" }
+# an upgrade brings the rows earlier builds kept to what this one reads
+moves = { path = "../../sdk/moves" }
 ownership-contract = { path = "../../system/ownership/contract" }
 program = { path = "../../sdk/program" }
 programs-contract = { path = "../../system/programs/contract" }

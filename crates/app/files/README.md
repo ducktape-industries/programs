@@ -24,7 +24,8 @@ lists at and below the old path to the new one (`access_contract::Op::Move`). Ea
 is announced at the subscriptions role once, at the own duck:// path of every path it names
 (kind `changed`, settling, by its author, event `borsh(SnapshotRow)`), outside a
 sealed personal folder; a subscriber's refusal never fails the commit. `Watch` with a
-non-empty `deliver` is refused, and an empty one only drops a watch kept from before. A
+non-empty `deliver` is refused, and an empty one only drops a watch kept from before; an upgrade
+drops every one left. A
 write is allowed by the ownership policy of the nearest guard at or above the path (a
 `files.path` row, which the path's owner makes with `Guard` and which starts on their default
 policy, "Only me" where they set none), and with none by anyone. A file beneath a chat message
@@ -79,7 +80,9 @@ root files' params give the program (`Owner::Program`, depth 1 or more, so the c
 writes it; the program a root names is read as the id it runs under now, by the programs
 role's Renames, so a renamed files keeps the root it was founded with), with the height it
 ended at: the end is a commit anyone can wait on. With no
-such root in its params, that last call is refused and nothing marks the end. A file whose object or
+such root in its params, that last call is refused and nothing marks the end. An upgrade walks the head once by
+itself (`src/upgrade.rs`) where `/<root>/hold-head` does not stand yet, and commits nothing: the place it reached is kept in
+`moves/`. `CarryOn` (anyone) is the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it. A file whose object or
 a chunk the network no longer holds is held as far as it reads and kept as a `lost/` row
 (its path, its file object and the ids the network lacks), so the chain goes on past it;
 `Lost { page }` answers those rows in path order, leaving out paths in a sealed folder the
@@ -96,7 +99,8 @@ page }` answers a page of that index, the files of one extension newest created 
 created before files recorded its commits last, in path order), leaving out paths in a
 sealed folder the reader may not read; it reads the head only. `IndexExtensions { limit }`
 (anyone) fills the index with the files that predate it, limit steps a call, booking the
-next call a block later until it is done: first one folder of the head a step in path order
+next call a block later until it is done; an upgrade walks it by itself, and a network founded with it has nothing to
+fill: first one folder of the head a step in path order
 (a move into a folder the walk has passed takes the walk back to that folder), then one
 recorded commit a step, oldest first up to the walk's start, dating every indexed file at
 or beneath a path the commit added to that commit, the newest such commit winning; a file

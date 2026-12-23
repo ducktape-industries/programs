@@ -603,3 +603,16 @@ fn holds_follow_the_model_in_every_place_and_change_nothing_any_other_op_writes(
     });
     checked.unwrap();
 }
+
+#[test]
+fn an_upgrade_drops_every_watch_kept_from_before() {
+    let mut chat = Talk::rooted();
+    let watchers = [&PLACE_WATCHERS, &crate::state::POST_WATCHERS];
+    for kept in watchers {
+        kept.put(&chat.next(&ADA), &"forge".into(), &vec![DELIVER]);
+    }
+    moves::walked(|| chat.next(&ADA), crate::upgrade::MOVES);
+    for kept in watchers {
+        assert!(kept.all(&chat.next(&ADA)).unwrap().is_empty());
+    }
+}

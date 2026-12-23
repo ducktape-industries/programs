@@ -12,5 +12,7 @@ ownership-contract = { path = "../ownership/contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
+# an upgrade brings the rows earlier builds kept to what this one reads
+moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }

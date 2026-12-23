@@ -50,9 +50,14 @@ impl Program for Pages {
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         crate::state::KEEPERS.founded(ctx);
+        moves::founded(ctx, crate::upgrade::MOVES);
         crate::kept::keep(ctx);
         crate::workspace::registers_all(ctx);
         crate::discussed::register(ctx)
+    }
+
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+        crate::upgrade::upgraded(ctx)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -134,6 +139,7 @@ impl Program for Pages {
 
 fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
     match op {
+        Op::CarryOn => crate::upgrade::carry_on(ctx),
         Op::CreatePage {
             page,
             place,

@@ -115,11 +115,11 @@ impl<V: BorshSerialize + BorshDeserialize> Payloads<V> {
     }
 }
 
-pub(crate) fn store_transcripts(
+pub(crate) fn store_transcripts_page(
     ctx: &ExecCtx,
     after: Option<Vec<u8>>,
     limit: u64,
-) -> Result<(), Error> {
+) -> Result<Option<Vec<u8>>, Error> {
     if limit == 0 {
         return Err(::program::invalid(
             "transcript storage needs a nonzero page limit",
@@ -157,6 +157,15 @@ pub(crate) fn store_transcripts(
         }
     }
     let next = if remaining == 0 { last } else { None };
-    ctx.set_return_data(abi::encode(&next));
+    Ok(next)
+}
+
+pub(crate) fn store_transcripts(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<(), Error> {
+    let answered = store_transcripts_page(ctx, after, limit)?;
+    ctx.set_return_data(abi::encode(&answered));
     Ok(())
 }

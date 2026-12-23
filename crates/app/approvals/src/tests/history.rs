@@ -178,3 +178,13 @@ fn each_listed_row_reads_the_answer_given_at_its_own_block() {
         ]
     );
 }
+
+#[test]
+fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
+    let chain = chain();
+    ask(&chain, probe(), vec![ORTHORY]);
+    moves::walked(
+        || chain.host(PROGRAM).exec(chain.env(PROGRAM)),
+        crate::upgrade::MOVES,
+    );
+}

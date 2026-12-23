@@ -37,6 +37,15 @@ impl Program for Wake {
         halo: None,
     };
 
+    fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        moves::founded(ctx, crate::upgrade::MOVES);
+        Ok(())
+    }
+
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+        crate::upgrade::carry_on(ctx)
+    }
+
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
     }
@@ -90,6 +99,7 @@ impl Awaiting for Wake {
             } => wake_on(&ctx, event, armed_for(listener, mark), seen).await,
             Op::Announced(activity) => announced(&ctx, activity),
             Op::Subscribe { limit } => subscribe(&ctx, limit).map(|_| ()),
+            Op::CarryOn => crate::upgrade::carry_on(&ctx),
         }
     }
 }

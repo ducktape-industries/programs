@@ -245,3 +245,12 @@ fn only_a_placement_the_vote_made_and_still_rules_chooses_the_node() {
         "no program fills the validators role"
     );
 }
+
+#[test]
+fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
+    let host = host();
+    crate::state::WATCHERS.put(&at(&host, 2), &"wake".to_owned(), &vec![5]);
+    moves::walked(|| at(&host, 2), crate::upgrade::MOVES);
+    let watches = crate::state::WATCHERS.all(&at(&host, 2)).unwrap();
+    assert!(watches.is_empty(), "{watches:?}");
+}

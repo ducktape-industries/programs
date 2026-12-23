@@ -24,6 +24,7 @@ mod state;
 #[cfg(test)]
 mod tests;
 mod tree;
+mod upgrade;
 mod watchers;
 mod workspace;
 
@@ -131,6 +132,7 @@ pub fn describe(op: &Op) -> describe::Description {
             Vec::new(),
         ),
         Op::OpenLanes => ("Open files' search lane".to_owned(), Vec::new()),
+        Op::CarryOn => ("Move files' older rows on by a page".to_owned(), Vec::new()),
         Op::Rejoin { path } => (format!("Rejoin {path}"), Vec::new()),
         Op::IndexExtensions { .. } => ("Index the head's file extensions".to_owned(), Vec::new()),
         Op::SealedCommit {

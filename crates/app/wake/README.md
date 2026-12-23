@@ -24,7 +24,7 @@ A program wake is booked at the earliest change scheduled when it is armed (or w
 
 wake subscribes at the subscriptions role to forge's root (`@ducktape-industries/forge`) only while a forge wake is open, to files' root only while a file wake is open, and to each place a clear wake waits on while one does: the first such wake subscribes (`deliver: [12]`, `Announced`'s tag), the last one over unsubscribes. An activity at forge's address is decoded as forge's `Watched`, at files' as its `SnapshotRow`, and one of kind `cleared` at conversations' as its `PlaceEvent`; any other activity changes nothing.
 
-A network that ran wake before the subscriptions role sends `Subscribe { limit }` until it returns true: its first call drops the forge, files and conversations watches wake kept, each call subscribes the places of the next `limit` open clear wakes, and the last subscribes forge's and files' roots while a wake there is open, unsubscribes the rest and unsubscribes conversations' root, which the role's founding params seed for wake so no clear is missed before the walk.
+An upgrade moves a network that ran wake before the subscriptions role, a page a block; `Subscribe { limit }`, sent until it returns true, does the same walk by hand: each call subscribes the places of the next `limit` open clear wakes, and the last subscribes forge's and files' roots while a wake there is open, unsubscribes the rest and unsubscribes conversations' root, which the role's founding params seed for wake so no clear is missed before the walk.
 
 ## Who may call each op
 | Op | Who |
@@ -41,6 +41,7 @@ A network that ran wake before the subscriptions role sends `Subscribe { limit }
 | `Forged(Watched)`, `Filed(SnapshotRow)`, `Placed(PlaceEvent)` | refused `unauthorized`: wake hears them at the subscriptions role |
 | `Announced(Announcement)` | the program at the subscriptions role alone |
 | `Subscribe { limit }` | anyone; a limit of 0 is refused. Returns true once the walk is over |
+| `CarryOn` | anyone: the next page of what an upgrade began (`crates/sdk/moves`) |
 
 The deliver prefixes are borsh's tags of these ops: `PodEvent` is `[4] ++ id u64 LE`, `Announced` `[12]` (`announced_as`).
 
@@ -77,6 +78,7 @@ Answered for anyone. `Alarm { id }` is one wake (`null` for one that is gone or 
 | `clear/`, `clear-by/` | (place, id), (place, account, id) | clear wakes by place, and by place and account |
 | `heard-place/` | place | the duck:// path wake subscribed to for it, while a clear wake waits there |
 | `subscribing` | | the `Subscribe` walk's cursor |
+| `moves/`, `moves_booked` | a walk's name | how far each upgrade's walk has come, and the block its next page is booked for |
 | `clear-count` | | what wake counted before; the walk's first call removes it |
 | `telling/` | message seq | an end told and not answered yet |
 

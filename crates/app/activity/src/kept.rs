@@ -11,4 +11,6 @@ pub(crate) const TABLES: &[Table] = &[
     COUNTED.table(),
     NAMING.rows_table(),
     NAMING.walk_table(),
+    moves::TABLES[0],
+    moves::TABLES[1],
 ];

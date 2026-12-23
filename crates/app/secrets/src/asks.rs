@@ -180,7 +180,10 @@ pub(crate) fn forget_secret(ctx: &ExecCtx, name: &Name) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn index_choices(ctx: &ExecCtx, page: &PageRequest) -> Result<(), Error> {
+pub(crate) fn index_choices_page(
+    ctx: &ExecCtx,
+    page: &PageRequest,
+) -> Result<Option<Vec<u8>>, Error> {
     let walked = ASK_KEY.range(ctx, page)?;
     for (id, key) in &walked.items {
         let Some(row) = ASKS.get(ctx, &(key.clone(), *id))? else {
@@ -198,7 +201,12 @@ pub(crate) fn index_choices(ctx: &ExecCtx, page: &PageRequest) -> Result<(), Err
             false => forget(ctx, *id, &row)?,
         }
     }
-    ctx.set_return_data(abi::encode(&walked.next));
+    Ok(walked.next)
+}
+
+pub(crate) fn index_choices(ctx: &ExecCtx, page: &PageRequest) -> Result<(), Error> {
+    let answered = index_choices_page(ctx, page)?;
+    ctx.set_return_data(abi::encode(&answered));
     Ok(())
 }
 

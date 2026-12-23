@@ -69,11 +69,18 @@ pub(crate) fn in_thread(
 }
 
 pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
+    match index_page(ctx, limit)? {
+        true => crate::retired::next_block(ctx, &crate::Op::IndexThreadLinks { limit }),
+        false => Ok(()),
+    }
+}
+
+pub(crate) fn index_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     if limit == 0 {
         return Err(invalid("noting threads' links needs a nonzero page limit"));
     }
     let through = match INDEXING.get(ctx)? {
-        Some(LinksIndexing::Done) => return Ok(()),
+        Some(LinksIndexing::Done) => return Ok(false),
         Some(LinksIndexing::Through(key)) => Some(key),
         None => None,
     };
@@ -84,11 +91,11 @@ pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
     match batch.next {
         Some(key) => {
             INDEXING.put(ctx, &LinksIndexing::Through(key));
-            crate::retired::next_block(ctx, &crate::Op::IndexThreadLinks { limit })
+            Ok(true)
         }
         None => {
             INDEXING.put(ctx, &LinksIndexing::Done);
-            Ok(())
+            Ok(false)
         }
     }
 }

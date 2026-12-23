@@ -182,7 +182,7 @@ pub mod op {
             call: String,
             made: u64,
         },
-        #[tool_op(description = "Remove each named wait whose stored row this code can no longer read (written with a wait event since dropped), with its agent's, thread's and wake's index entries; a row that still reads stays as it is. Anyone may. Returns the ids removed.", returns = Vec<u64>, example = examples::retire_waits)]
+        #[tool_op(description = "Remove each named wait whose stored row this code can no longer read (written with a wait event since dropped), with its agent's, thread's and wake's index entries; a row that still reads stays as it is. An upgrade walks every wait by itself. Anyone may. Returns the ids removed.", returns = Vec<u64>, example = examples::retire_waits)]
         RetireWaits { ids: Vec<u64> },
         #[tool_op(description = "Bind an open conversation bound to a place to one more place (a chat channel or a thread) beside those it has: what's heard there goes to it and it answers there, its manual names every place, Close lets every place go and Renew moves every place to the heir. Who may is as for Close. Refused while the agent has another conversation open there. A conversation that hears the place already, an agent's canonical conversation bound to no place or the one conversation of an agent whose configuration says single_conversation, is left as it is. It takes over the waits of the closed conversation last bound there.", example = examples::bind)]
         Bind { thread: u64, place: Place },
@@ -356,7 +356,7 @@ pub mod op {
         )]
         TakeOverTurns { limit: u64 } = 87,
         #[tool_op(
-            description = "Make harness's registrations again, as init did, since a Set runs no init: attribution hands harness each change that concerns an agent it runs, and the subscriptions role hands it every post announced at conversations' own address (the WatchPosts kept from before is dropped). Each registration replaces the one before. Open to anyone: it reads nothing from its sender."
+            description = "Make harness's registrations again, as init and every upgrade do: attribution hands harness each change that concerns an agent it runs, and the subscriptions role hands it every post announced at conversations' own address (the WatchPosts kept from before is dropped). Each registration replaces the one before. Open to anyone: it reads nothing from its sender."
         )]
         Register = 88,
         #[tool_op(description = "From the program a resource names only, as itself (task, as it tells a task's owner of a step): give agent a conversation of its own at that resource. harness opens one for agent bound to the resource's conversation, as OpenThread would, and starts its turn there with the handoff itself (heard from by, as a notice at the resource), since a program's untagged notice there passes no turn. Nothing changes when agent is no active agent harness runs, keeps a single conversation, already has a conversation that hears the place (bound there, or bound to a resource that covers it), or does not answer by (identity's Hears), the account whose act gave it; an agent always answers its own act, as when it opens a task for itself. Sent by anyone else it is refused.", example = examples::give)]
@@ -366,7 +366,7 @@ pub mod op {
             by: AccountNumber,
         } = 89,
         #[tool_op(
-            description = "Delete the lines harness once wrote in the place a conversation is bound to each time it picked a cut turn up again (message ids harness-resume-<conversation>-<block>, found through conversations' TextSearch for the words they said, turn resumed after block), at most limit search hits a block, continuing in later blocks until the search ends. Anyone may: it deletes only harness's own such lines, in the places harness may read."
+            description = "Delete the lines harness once wrote in the place a conversation is bound to each time it picked a cut turn up again (message ids harness-resume-<conversation>-<block>, found through conversations' TextSearch for the words they said, turn resumed after block), at most limit search hits a block, continuing in later blocks until the search ends. An upgrade walks it by itself. Anyone may: it deletes only harness's own such lines, in the places harness may read."
         )]
         WithdrawResumeNotices { limit: u64 } = 90,
         #[tool_op(
@@ -426,6 +426,10 @@ pub mod op {
             description = "End the custody blobs still keeps for harness of the reads it was answered, in harness's own bundles numbered from up to to: a page of them a block, booking itself for the next block until the last. The kernel now ends each answered read's custody itself, so this is for the bundles put before it did; name as to a bundle no later than that, since a read still being answered loses the bytes it waits for. The validators' vote, or an account holding the name harness runs under in programs (programs Owner)."
         )]
         EndReadCustody { from: u64, to: u64 },
+        #[tool_op(
+            description = "The next page of what harness' rows from earlier builds need. An upgrade starts it and harness books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+        )]
+        CarryOn,
     }
 }
 
@@ -2243,6 +2247,7 @@ fn op_variants_only_append() {
             "TakeBack",
             "Unran",
             "EndReadCustody",
+            "CarryOn",
         ]
     );
 }

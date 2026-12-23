@@ -329,6 +329,12 @@ pub fn describe(op: &Op) -> Description {
                 fields: vec![field("repository", Value::text(repo))],
             };
         }
+        Op::CarryOn => {
+            return Description {
+                title: "Move forge's older rows on by a page".into(),
+                fields: Vec::new(),
+            };
+        }
         Op::TellReviews { .. } => {
             return Description {
                 title: "Tell the notifications role who each open change asks to review it".into(),

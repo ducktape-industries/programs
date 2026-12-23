@@ -79,7 +79,11 @@ impl Watches {
     }
 }
 
-pub(crate) fn recode(ctx: &ExecCtx, after: Option<u64>, limit: u64) -> Result<(), Error> {
+pub(crate) fn recode_page(
+    ctx: &ExecCtx,
+    after: Option<u64>,
+    limit: u64,
+) -> Result<Option<u64>, Error> {
     let watches = &crate::state::WATCHES.0;
     let size = limit.max(1);
     let mut range = Range::prefix(watches.prefix());
@@ -98,7 +102,12 @@ pub(crate) fn recode(ctx: &ExecCtx, after: Option<u64>, limit: u64) -> Result<()
         true => None,
         false => last,
     };
-    ctx.set_return_data(abi::encode(&next));
+    Ok(next)
+}
+
+pub(crate) fn recode(ctx: &ExecCtx, after: Option<u64>, limit: u64) -> Result<(), Error> {
+    let answered = recode_page(ctx, after, limit)?;
+    ctx.set_return_data(abi::encode(&answered));
     Ok(())
 }
 

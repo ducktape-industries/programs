@@ -23,6 +23,15 @@ impl Program for Blobs {
         Tools::of::<crate::tools::Ops, crate::tools::Queries>()
     }
 
+    fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        moves::founded(ctx, crate::upgrade::MOVES);
+        Ok(())
+    }
+
+    fn upgraded(ctx: &ExecCtx, _from: abi::BlobId) -> Result<(), Error> {
+        crate::upgrade::carry_on(ctx)
+    }
+
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         match op {
             Op::Put { blobs } => put(ctx, blobs),

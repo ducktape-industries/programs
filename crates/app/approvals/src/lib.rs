@@ -6,6 +6,7 @@ mod rules;
 mod state;
 #[cfg(test)]
 mod tests;
+mod upgrade;
 
 pub use approvals_contract::*;
 pub use program::Approvals;
@@ -39,6 +40,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Decline { n } => (format!("Decline request {n}"), Vec::new()),
         Op::Withdraw { n } => (format!("Withdraw request {n}"), Vec::new()),
         Op::Ran { n } => (format!("Record that you ran request {n}"), Vec::new()),
+        Op::CarryOn => (
+            "Move approvals' older rows on by a page".to_owned(),
+            Vec::new(),
+        ),
         Op::IndexHistory { .. } => ("Index each account's answers".to_owned(), Vec::new()),
         Op::Settle { key, by, approved } => {
             let answer = match approved {

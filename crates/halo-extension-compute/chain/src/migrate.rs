@@ -3,13 +3,13 @@
 //! again once it reported, indexes by kind, in the line each waits in, the runs queued before, and
 //! ends the runs `stopping/` kept while a cancelled run waited for its node.
 use ::program::kernel::error_from;
-use ::program::{Ctx, Error, ExecCtx, Range};
+use ::program::{Ctx, Error, ExecCtx, Range, Reply};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
 use store::{Map, PageRequest, Set};
 
 use crate::{
-    Kind, Migrating, OFFERS, Offer, OwnersOffer, Run, Want, run_of, runs_ahead, waiting_line,
+    Kind, Migrating, OFFERS, Offer, Op, OwnersOffer, Run, Want, run_of, runs_ahead, waiting_line,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -53,6 +53,13 @@ pub(crate) async fn migrate(
     limit: u32,
 ) -> Result<Option<Migrating>, Error> {
     match rows {
+        Migrating::Cancelled => stopping(ctx, limit).await,
+        kept => page(ctx, kept, limit),
+    }
+}
+
+pub(crate) fn page(ctx: &ExecCtx, rows: Migrating, limit: u32) -> Result<Option<Migrating>, Error> {
+    match rows {
         Migrating::Offers { after } => offers(ctx, after, limit),
         Migrating::Runs { after } => {
             let next = halo_queue::recode_asks(ctx, after, limit, recoded)?;
@@ -61,8 +68,18 @@ pub(crate) async fn migrate(
         }
         Migrating::Unreported => unreported(ctx, limit),
         Migrating::Waiting { after } => waiting(ctx, after, limit),
-        Migrating::Cancelled => stopping(ctx, limit).await,
+        Migrating::Cancelled => Ok(Some(Migrating::Cancelled)),
     }
+}
+
+pub(crate) fn cancelled_page(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
+    let left = STOPPING.range(ctx, &PageRequest::first(u64::from(limit)))?;
+    if !left.items.is_empty() {
+        let rows = Migrating::Cancelled;
+        let own = ctx.env().program.clone();
+        ctx.emit(own, &Op::Migrate { rows, limit }, Reply::None);
+    }
+    Ok(left.next.is_some())
 }
 
 async fn stopping(ctx: &Ctx, limit: u32) -> Result<Option<Migrating>, Error> {

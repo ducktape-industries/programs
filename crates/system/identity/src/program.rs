@@ -34,7 +34,12 @@ impl Program for Identity {
     }
 
     fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
+        moves::founded(ctx, crate::upgrade::MOVES);
         crate::rules::init(ctx, params)
+    }
+
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+        crate::upgrade::carry_on(ctx)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -72,6 +77,7 @@ impl Program for Identity {
                 key,
                 label,
             } => add_reader_key(ctx, account, scheme, key, label),
+            Op::CarryOn => crate::upgrade::carry_on(ctx),
             Op::Index { limit } => index(ctx, limit),
             Op::Foreign {
                 link,

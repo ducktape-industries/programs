@@ -177,6 +177,8 @@ pub enum Op {
     Lacks {
         grants: Vec<(Capability, String)>,
     } = 21,
+    /// The next page of the moves an upgrade starts; halo books each itself. Anyone.
+    CarryOn = 22,
 }
 
 /// One slot's terms: the labels a want names it by, whether it takes only wants naming one of
@@ -473,7 +475,8 @@ fn op_variants_only_append() {
             "Unlist",
             "Coordinators",
             "Hears",
-            "Lacks"
+            "Lacks",
+            "CarryOn",
         ]
     );
 }

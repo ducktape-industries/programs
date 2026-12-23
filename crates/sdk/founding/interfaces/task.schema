@@ -805,6 +805,46 @@
       }
     ],
     [
+      "MoveReached",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Cursor",
+              "MoveReached__Cursor"
+            ],
+            [
+              1,
+              "End",
+              "MoveReached__End"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "MoveReached__Cursor",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MoveReached__End",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "On",
       {
         "enum": {
@@ -1000,6 +1040,11 @@
               25,
               "ReachStage",
               "Op__ReachStage"
+            ],
+            [
+              26,
+              "CarryOn",
+              "Op__CarryOn"
             ]
           ]
         }
@@ -1056,6 +1101,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__CarryOn",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -4358,6 +4411,14 @@
               [
                 "keepers-learned",
                 "Learned"
+              ],
+              [
+                "moves/",
+                "MoveReached"
+              ],
+              [
+                "moves_booked",
+                "u64"
               ]
             ]
           }

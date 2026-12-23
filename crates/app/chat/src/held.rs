@@ -289,7 +289,7 @@ pub(crate) fn handed(ctx: &ExecCtx, through: Vec<u8>) -> Result<(), Error> {
     Ok(())
 }
 
-fn all_handed(ctx: &ExecCtx) -> Result<(), Error> {
+pub(crate) fn all_handed(ctx: &ExecCtx) -> Result<(), Error> {
     if holds_history(ctx)? {
         return Err(::program::wrong_state(
             "chat still holds history conversations has not taken",

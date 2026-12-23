@@ -40,6 +40,7 @@ impl Program for Halo {
                 ::program::invalid(format!("halo's Genesis does not decode: {error}"))
             })?;
         init(ctx, genesis)?;
+        moves::founded(ctx, crate::upgrade::MOVES);
         match rest.is_empty() {
             true => Ok(()),
             false => found(ctx, decoded::<Coordinators>(PROGRAM, "Coordinators", rest)?),
@@ -52,6 +53,10 @@ impl Program for Halo {
 
     fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
         answered(ctx, id.seq, outcome)
+    }
+
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+        crate::upgrade::carry_on(ctx)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -79,6 +84,7 @@ impl Program for Halo {
             } => place_on(ctx, node, program, folder),
             Op::Placers { .. } => retired_placers(),
             Op::Terms { id, terms } => set_terms(ctx, id, terms),
+            Op::CarryOn => crate::upgrade::carry_on(ctx),
             Op::Migrate { limit } => migrate(ctx, limit),
             Op::Optional { program, grants } => set_optional(ctx, program, grants),
             Op::Grants { program, grants } => set_grants(ctx, program, grants),

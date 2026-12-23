@@ -215,17 +215,6 @@ pub(crate) fn subscribe(ctx: &ExecCtx) {
     }
 }
 
-fn unwatch(ctx: &ExecCtx) {
-    let changes = forge_contract::Op::Watch {
-        deliver: Vec::new(),
-    };
-    ctx.emit(forge_contract::PROGRAM, &changes, Wanted::None);
-    let posts = conversations_contract::Op::WatchPosts {
-        deliver: Vec::new(),
-    };
-    ctx.emit(conversations_contract::PROGRAM, &posts, Wanted::None);
-}
-
 fn unbridge(ctx: &ExecCtx) -> Result<(), Error> {
     for program in BRIDGED {
         let Some(root) = ducklink::path(program, &[]) else {
@@ -425,7 +414,7 @@ pub(crate) fn announce_status(ctx: &ExecCtx, task: &TaskRow, at: Stamp) -> Resul
     Ok(())
 }
 
-fn forget_old(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
+pub(crate) fn forget_old(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     let mut forgot = false;
     for (key, _) in CHANGES_LINKED.batch(ctx, None, limit)?.rows {
         CHANGES_LINKED.remove(ctx, &key);
@@ -449,17 +438,29 @@ fn forget_old(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
 fn hear_a_page_of_links(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
     let after = HEARD.get(ctx)?.flatten();
     if after.is_none() {
-        crate::discussed::register_hooks(ctx);
-        crate::discussed::register_hearing(ctx);
-        unwatch(ctx);
-        subscribe(ctx);
-        crate::kept::keep(ctx);
+        register_again(ctx);
     }
     let page = PageRequest {
         after,
         limit: Some(limit),
     };
-    let listed = LINKS.range(ctx, &page)?;
+    let next = hear_a_page(ctx, &page)?;
+    if next.is_none() {
+        LEAVING.put(ctx, &None);
+    }
+    HEARD.put(ctx, &next);
+    Ok(())
+}
+
+pub(crate) fn register_again(ctx: &ExecCtx) {
+    crate::discussed::register_hooks(ctx);
+    crate::discussed::register_hearing(ctx);
+    subscribe(ctx);
+    crate::kept::keep(ctx);
+}
+
+pub(crate) fn hear_a_page(ctx: &ExecCtx, page: &PageRequest) -> Result<Option<Vec<u8>>, Error> {
+    let listed = LINKS.range(ctx, page)?;
     for (id, address) in listed.items {
         let open = TASKS
             .get(ctx, &id)?
@@ -470,34 +471,22 @@ fn hear_a_page_of_links(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
     }
     if listed.next.is_none() {
         unbridge(ctx)?;
-        LEAVING.put(ctx, &None);
     }
-    HEARD.put(ctx, &listed.next);
-    Ok(())
+    Ok(listed.next)
 }
 
-fn leave_a_page_no_link_names(
+pub(crate) fn leave_a_page_no_link_names(
     ctx: &ExecCtx,
-    after: Option<Vec<u8>>,
-    limit: u64,
-) -> Result<bool, Error> {
-    let page = PageRequest {
-        after,
-        limit: Some(limit),
-    };
-    let listed = LISTENED.range(ctx, &page)?;
+    page: &PageRequest,
+) -> Result<Option<Vec<u8>>, Error> {
+    let listed = LISTENED.range(ctx, page)?;
     for (path, id, link) in listed.items {
         let named = heard_as(ctx, &link)?.paths.contains(&path);
         if !named {
             leave(ctx, path, id, &link)?;
         }
     }
-    let ended = listed.next.is_none();
-    match ended {
-        true => LEAVING.remove(ctx),
-        false => LEAVING.put(ctx, &listed.next),
-    }
-    Ok(ended)
+    Ok(listed.next)
 }
 
 pub(crate) fn hear(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
@@ -507,7 +496,18 @@ pub(crate) fn hear(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
         return Ok(false);
     }
     let ended = match LEAVING.get(ctx)? {
-        Some(after) => leave_a_page_no_link_names(ctx, after, limit)?,
+        Some(after) => {
+            let page = PageRequest {
+                after,
+                limit: Some(limit),
+            };
+            let next = leave_a_page_no_link_names(ctx, &page)?;
+            match next.is_none() {
+                true => LEAVING.remove(ctx),
+                false => LEAVING.put(ctx, &next),
+            }
+            next.is_none()
+        }
         None => {
             hear_a_page_of_links(ctx, limit)?;
             false

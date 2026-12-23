@@ -23,6 +23,7 @@ mod state;
 #[cfg(test)]
 mod tests;
 mod unjoined;
+mod upgrade;
 mod workspace;
 
 pub use chat_contract::*;

@@ -325,7 +325,8 @@ Who asks it:
    (tag 0) is retired: its bytes are refused as an op that does not decode.
 3. At that height the kernel's `At(height)` sees the new code. Under an id
    already running, the code is swapped: the state, the account and the id
-   stay, and `init` does not run again. Under a new id, the program is
+   stay, `init` does not run again, and the kernel calls the new code's
+   `Program::upgraded` before any frame of the block. Under a new id, the program is
    admitted (its `init` gets `params`) and registered with identity.
 4. `Landed` lists the change once it runs. A change the kernel refused (its code does not
    load, its `init` or its role's trial failed) is in `Unlanded` with the reason, and the old
@@ -338,6 +339,20 @@ the next block, where a scheduled change lands, and asks `At(height)` again
 for that block, after it starts, or once a block writes anything its last
 read read; a client (the app's rail, Explorer) asks `Roster`, the programs and views at
 the query's own height, with that height.
+
+What new code needs of the rows the old code kept lands with it. In the block a
+running program's code is swapped, before any frame and before the kernel asks the
+new code a role's questions, the kernel calls `Program::upgraded` as itself, on a
+chain at protocol version `Version::Upgraded` or later and only where the code
+exports it. A chain that takes such code before that version is told as the
+version begins: every program that runs is called once then, so the order of the
+vote and the `Set`s does not matter. There a
+program makes the registrations its `init` makes and moves the first page of its
+older rows; it books each next page through the scheduler role itself
+(`crates/sdk/moves`), so nobody sends an op after a `Set`. A refusal undoes the
+swap whole: the old code goes on over the rows it kept, and the refusal is kept
+with the change that was refused. A refusal as the version begins undoes only what
+that program's call wrote, and its code goes on.
 
 What each running program was built from is `Sources`: per program its code
 and the `Provenance` that code carries, `Commit(Source { repo, commit })` from
@@ -428,8 +443,9 @@ kept under `from` by prefix, and a row that names `from` in its value
 through an index of the programs each row names (`store::Mentions`), noted
 with every write. access, identity, activity, ownership and the scheduler
 keep one; `init` indexes what genesis holds, and on a network that ran
-before the index each walks its older rows in with `Index { limit }` (anyone,
-limit rows a call, returning whether the walk is done). Until it is done,
+before the index each walks its older rows in as it is upgraded, a page a block
+(`Index { limit }`, anyone's, walks limit more and returns whether the walk is
+done). Until it is done,
 the program refuses to follow a rename, so a rename never rewrites part of a
 table. ownership's records and attribution's objects
 stay under the old id and are read through the rename: the guard, `Record`,

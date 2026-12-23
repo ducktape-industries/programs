@@ -166,7 +166,6 @@ and posts no notice: sidebar's notifier raises each on a desktop, and push wakes
 Conversations' `Label` asks huddle `Label { kind, id }`: for an ask that stands, what is asked (a ring as
 `Huddle with <n> people`, a knock as `Asking to join your Huddle`, a let in
 as `You were let into the Huddle`) and the call's link path; null once the
-ask ended. huddle registers that hook with conversations in its init, and
-`Discuss`, which anyone may send, registers it on a network where huddle ran
-before the hook. `Discussable` always answers null: nothing of huddle's is a
+ask ended. huddle registers that hook with conversations in its init and again
+as its code is upgraded; `Discuss`, which anyone may send, does the same. `Discussable` always answers null: nothing of huddle's is a
 place people post at.

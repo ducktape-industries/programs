@@ -178,3 +178,14 @@ fn a_rename_rewrites_only_the_accounts_naming_it_once_every_account_is_indexed()
         "a rename of the new id finds it"
     );
 }
+
+#[test]
+fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
+    let store = memory();
+    create(&store, ALICE, "Alice");
+    register(&store, "harness");
+    let step = || Identity::renamed(&store.exec(root()), "harness", "o/harness");
+    assert_eq!(store.refused(step).code, code::WRONG_STATE);
+    moves::walked(|| store.exec(root()), crate::upgrade::MOVES);
+    step().unwrap();
+}

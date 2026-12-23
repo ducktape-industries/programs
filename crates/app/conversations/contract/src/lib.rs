@@ -233,7 +233,7 @@ pub enum Op {
         first: Option<::program::ProgramId>,
         last: Option<::program::ProgramId>,
     } = 28,
-    #[tool_op(description = "Take over up to limit rows of the older history a program still holds for its resources, as its hand hook gives them, with the ownership records of their message ids and emoji (ownership Take, from what the program offered), and have it let them go. Returns whether the stream ended: send it again until it answers true. Its resources take posts and reads once it says they moved. Anyone may.", returns = bool, example = examples::move_history)]
+    #[tool_op(description = "Take over up to limit rows of the older history a program still holds for its resources, as its hand hook gives them, with the ownership records of their message ids and emoji (ownership Take, from what the program offered), and have it let them go. Returns whether the stream ended: send it again until it answers true. chat and pages send it themselves as their code is upgraded. Its resources take posts and reads once it says they moved. Anyone may.", returns = bool, example = examples::move_history)]
     Move { program: String, limit: u32 } = 29,
     #[tool_op(description = "From a program, as itself: name the tags of the query its resources' hearing is asked by and of the reply it answers (Hearing: an owner and a default level). The owner of one of its resources then hears it at that level unless it chose otherwise there. A program that registers none states no default: its resources are heard by choice and mentions alone.", example = examples::register_hearing)]
     RegisterHearing { hearing: Tags } = 30,
@@ -322,6 +322,10 @@ pub enum Op {
     } = 57,
     #[tool_op(description = "From a program, as itself: name the tags of the query that says which conversation place a link of its own names and of the reply it answers (an optional Address of one of the program's own resources, the part included), asked with the link's tail. For a program whose links name parts of its resources, which the link hook of Register has no field for; that hook is asked where this one answers null. LinkedAt and Linked read it.", example = examples::register_link_place)]
     RegisterLinkPlace { link_place: Tags } = 58,
+    #[tool_op(
+        description = "The next page of what conversations' rows from earlier builds need. An upgrade starts it and conversations books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+    )]
+    CarryOn = 59,
 }
 
 #[derive(
@@ -1285,6 +1289,7 @@ fn op_variants_only_append() {
             "RestartGroup",
             "ArchiveAt",
             "RegisterLinkPlace",
+            "CarryOn",
         ]
     );
 }

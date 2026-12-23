@@ -199,6 +199,12 @@ pub fn describe(op: &Op) -> Description {
                 fields: vec![field("link", Value::text(link.to_string()))],
             };
         }
+        Op::CarryOn => {
+            return Description {
+                title: "Move chat's older rows on by a page".into(),
+                fields: Vec::new(),
+            };
+        }
         Op::RegisterExisting { .. } => {
             return Description {
                 title: "Register the rooms made before with the workspace".into(),

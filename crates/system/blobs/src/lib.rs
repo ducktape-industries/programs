@@ -6,6 +6,7 @@ mod rules;
 #[cfg(test)]
 mod tests;
 mod tools;
+mod upgrade;
 
 pub use blobs_contract::*;
 pub use program::Blobs;

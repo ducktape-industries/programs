@@ -2,7 +2,7 @@
 // validator's key receipts it once, a quorum's receipt marks it held, and its putter's Taken (a blob a
 // program holds) or Release (a kind over a range of its own bundles) unindexes a blob and unnames it.
 
-use ::program::schema::{Table, table_at};
+use ::program::schema::{Table, joined, table_at};
 use ::program::{
     Error, ExecCtx, QueryCtx, Range, already_exists, invalid, not_found, unauthorized,
     unexpected_reply, wrong_state,
@@ -21,7 +21,10 @@ pub(crate) const RELEASE_PAGE: u64 = 1024;
 const PUTTERS: &[u8] = b"p/";
 const INDEXED: &[u8] = b"indexed";
 
-pub(crate) const TABLES: &[Table] = &[
+pub(crate) const TABLES: &[Table] =
+    &joined::<{ OWN.len() + moves::TABLES.len() }>(&[OWN, moves::TABLES]);
+
+const OWN: &[Table] = &[
     table_at::<Bundle>(BUNDLES),
     table_at::<u64>(NEXT),
     table_at::<()>(INDEX),
@@ -210,6 +213,16 @@ pub(crate) fn release(ctx: &ExecCtx, from: u64, to: u64, kind: String) -> Result
 }
 
 pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
+    let from_its_own_booking = ctx.sent_by_program(ctx.env().program.as_str())?;
+    if from_its_own_booking {
+        return crate::upgrade::carry_on(ctx);
+    }
+    let over = index_page(ctx, limit)?;
+    ctx.set_return_data(abi::encode(&over));
+    Ok(())
+}
+
+pub(crate) fn index_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     let mut page = Range::prefix(BUNDLES).limit(limit);
     let reached: Option<u64> = ctx.record(INDEXED)?;
     if let Some(last) = reached {
@@ -228,8 +241,7 @@ pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
     if let Some(last) = reached_now {
         ctx.put(INDEXED, &last);
     }
-    ctx.set_return_data(abi::encode(&walked_to_the_last_bundle));
-    Ok(())
+    Ok(walked_to_the_last_bundle)
 }
 
 fn unname(ctx: &ExecCtx, n: u64, mut put: Bundle, ended: impl Fn(&Entry) -> bool) {

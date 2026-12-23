@@ -51,6 +51,7 @@ mod standings;
 mod state;
 mod told;
 pub mod tool;
+mod upgrade;
 mod watchers;
 
 pub use conflicts::merge_conflict_message;

@@ -181,6 +181,7 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::RegisterLinkPlace { .. }
         | Op::RetireTurns { .. }
         | Op::IndexSeats { .. }
+        | Op::CarryOn
         | Op::IndexThreadLinks { .. } => Ok(()),
     }
 }

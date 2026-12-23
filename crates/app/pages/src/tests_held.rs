@@ -363,3 +363,38 @@ fn a_home_page_takes_posts_from_its_owner_alone() {
     assert!(may(ADA));
     assert!(!may(BO));
 }
+
+#[test]
+fn an_upgrade_has_conversations_take_the_notes_until_none_is_left_and_then_says_so() {
+    let host = seeded();
+    let sent = |after: Option<Vec<u8>>| {
+        host.take_emissions();
+        let ctx = host.exec(MockHost::env(PROGRAM));
+        let left = crate::discussed::hand_over(&ctx, after).unwrap();
+        let told = host.take_emissions().into_iter();
+        let told = told.filter(|sent| sent.target == conversations_contract::PROGRAM);
+        let ops: Vec<conversations_contract::Op> = told
+            .map(|sent| abi::decode(&sent.payload).unwrap())
+            .collect();
+        (left, ops)
+    };
+    let (left, ops) = sent(None);
+    assert!(left);
+    assert!(
+        matches!(ops.as_slice(), [conversations_contract::Op::Move { program, .. }] if program == PROGRAM),
+        "{ops:?}"
+    );
+    loop {
+        let page = held(&host, 50);
+        if page.through.is_empty() {
+            break;
+        }
+        handed(&host, page.through);
+    }
+    let (left, ops) = sent(Some(Vec::new()));
+    assert!(!left);
+    let let_go = ops.iter().any(
+        |op| matches!(op, conversations_contract::Op::Register { hooks } if hooks.hand.is_none()),
+    );
+    assert!(let_go, "{ops:?}");
+}

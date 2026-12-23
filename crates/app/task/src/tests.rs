@@ -2018,6 +2018,25 @@ fn hear_leaves_what_a_links_place_no_longer_names_and_a_standing_wait_goes_on() 
 }
 
 #[test]
+fn an_upgrade_leaves_what_a_links_place_no_longer_names() {
+    let host = host_numbered_from(1104);
+    let answers = Box::new(attribution_answers);
+    let seat = attribution::PROGRAM.into();
+    host.borrow_mut().siblings.insert(seat, answers);
+    let id = open_linking(&host, BLOCK_TALK);
+    let by_the_link = |path: String| (path, id, BLOCK_TALK.to_owned());
+    let whole_page = by_the_link(spoken(the_page(), None));
+    let block = by_the_link(spoken_in(&at_block("5"), None));
+    let ctx = host.exec(env());
+    crate::state::LISTENED.remove(&ctx, &block);
+    crate::state::LISTENED.insert(&ctx, &whole_page);
+    moves::walked(|| host.exec(env()), crate::upgrade::MOVES);
+    let listened = crate::state::LISTENED.all(&host.exec(env())).unwrap();
+    assert!(listened.contains(&block), "the block is listened at");
+    assert!(!listened.contains(&whole_page), "the whole page is let go");
+}
+
+#[test]
 fn a_place_two_links_of_a_task_name_stays_covered_until_the_last_of_them_goes() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, BLOCK_TALK);
@@ -2220,10 +2239,7 @@ fn hear_drops_the_old_watches_subscribes_links_kept_before_and_lets_the_bridges_
     assert_eq!(task(&host, id).steps, before);
     send(&host, 17, Op::Hear { limit: 1 }).unwrap();
     assert!(!abi::decode::<bool>(&host.take_output()).unwrap());
-    let unwatch = forge::Op::Watch {
-        deliver: Vec::new(),
-    };
-    assert_eq!(sent_to(&host, forge::PROGRAM), [abi::encode(&unwatch)]);
+    assert!(sent_to(&host, forge::PROGRAM).is_empty());
     send(&host, 17, Op::Hear { limit: 1 }).unwrap();
     assert!(!abi::decode::<bool>(&host.take_output()).unwrap());
     let bridged = |root: &str| (false, ducklink::path(root, &[]).unwrap());
@@ -2264,15 +2280,9 @@ fn hear_first_deletes_the_link_indexes_kept_before_a_page_at_a_time() {
     let read = host.query(env());
     assert!(crate::state::CHANGES_LINKED.all(&read).unwrap().is_empty());
     assert!(crate::state::PLACES_LINKED.all(&read).unwrap().is_empty());
-    assert!(
-        sent_to(&host, forge::PROGRAM).is_empty(),
-        "the walk starts next"
-    );
+    assert!(subscriptions_sent(&host).is_empty(), "the walk starts next");
     send(&host, 17, Op::Hear { limit: 1 }).unwrap();
-    let unwatch = forge::Op::Watch {
-        deliver: Vec::new(),
-    };
-    assert_eq!(sent_to(&host, forge::PROGRAM), [abi::encode(&unwatch)]);
+    assert!(!subscriptions_sent(&host).is_empty());
 }
 
 #[test]
@@ -2934,6 +2944,40 @@ fn a_waiting_tasks_link_stands_as_its_recorded_wait_until_that_ends() {
     assert_eq!(stands(), Some(Stage::UnderWay), "nothing holds it any more");
 }
 
+#[test]
+fn an_upgrade_files_the_tasks_an_earlier_build_kept_and_books_its_own_next_run() {
+    let host = host_numbered_from(1104);
+    for title in ["first", "second", "third"] {
+        open(&host, title).unwrap();
+    }
+    let ctx = host.exec(env());
+    for id in 1104..1107 {
+        state::NEWEST_BY_STATUS.remove(&ctx, &(Status::Todo.tag(), TaskId::MAX - id));
+    }
+    state::COUNTS.remove(&ctx, &Status::Todo.tag());
+    for each in crate::upgrade::MOVES {
+        let row = [
+            b"moves/".as_slice(),
+            &store::KeyCodec::key_bytes(&each.name.to_owned()),
+        ];
+        ctx.delete(row.concat());
+    }
+    host.take_emissions();
+    assert!(ids(ask(&host, newest_in(Status::Todo))).is_empty());
+    <Task as Program>::upgraded(
+        &ctx,
+        ::program::blob_id(abi::HashKind::Sha256, "program", b"old").unwrap(),
+    )
+    .unwrap();
+    assert_eq!(ids(ask(&host, newest_in(Status::Todo))), [1106, 1105, 1104]);
+    let scheduler = MockHost::role(abi::role::SCHEDULER);
+    let booked = host
+        .take_emissions()
+        .into_iter()
+        .filter(|sent| sent.target == scheduler);
+    assert_eq!(booked.count(), 1);
+}
+
 fn send_in(host: &MockHost, height: u64, account: u64, op: Op) {
     let key = format!("key-{account}").into_bytes();
     let env = Env {
@@ -2961,9 +3005,19 @@ fn moved(host: &MockHost, height: u64, task: TaskId, status: Status) {
 
 type Line = (Option<u64>, String, notifications_contract::PanelMark);
 
+pub(crate) fn asked_by_the_seat(env: Env) -> Env {
+    let seat = attribution::PROGRAM;
+    Env {
+        roles: MockHost::roles_and(env.roles, notifications_contract::ROLE, seat),
+        origin: ::program::Origin::Program(seat.into()),
+        ..env
+    }
+}
+
 fn panel(host: &MockHost, account: u64, name: &str) -> (Option<String>, Vec<Line>) {
     let of = notifications_contract::PanelsFor { account, rows: 3 };
-    let Reply::Panels(made) = ask(host, Query::Panels(of)) else {
+    let env = asked_by_the_seat(env());
+    let Reply::Panels(made) = Task::query(&host.query(env), Query::Panels(of)).unwrap() else {
         panic!("Panels answers panels");
     };
     let made = made.iter().map(|panel| panel.read().unwrap());

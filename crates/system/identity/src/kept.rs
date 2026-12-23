@@ -16,8 +16,9 @@ use identity_contract::tables::{
     DEVICE_GROUP_GENERATIONS, DEVICE_OFFERS, DEVICES, INVITES, OF_KEY,
 };
 
-pub(crate) const TABLES: &[Table] =
-    &joined::<{ OWN.len() + mls_groups::TABLES.len() }>(&[OWN, mls_groups::TABLES]);
+pub(crate) const TABLES: &[Table] = &joined::<
+    { OWN.len() + mls_groups::TABLES.len() + moves::TABLES.len() },
+>(&[OWN, mls_groups::TABLES, moves::TABLES]);
 
 const OWN: &[Table] = &[
     ACCOUNTS.table(),

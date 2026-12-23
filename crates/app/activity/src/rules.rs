@@ -75,11 +75,16 @@ fn add(ctx: &ExecCtx, account: AccountNumber, day: u64, hours: &[u32; 24]) -> Re
 }
 
 pub(crate) fn count_days(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
+    let done = count_days_page(ctx, limit)?;
+    ctx.set_return_data(::program::abi::encode(&done));
+    Ok(())
+}
+
+pub(crate) fn count_days_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     let reached = COUNTED.get(ctx)?;
     let done = matches!(reached, Some(None));
     if done {
-        ctx.set_return_data(::program::abi::encode(&true));
-        return Ok(());
+        return Ok(true);
     }
     let counted_from = match COUNTED_FROM.get(ctx)? {
         Some(height) => height,
@@ -100,8 +105,7 @@ pub(crate) fn count_days(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
         add(ctx, account, day, &hours)?;
     }
     COUNTED.put(ctx, &batch.next);
-    ctx.set_return_data(::program::abi::encode(&batch.next.is_none()));
-    Ok(())
+    Ok(batch.next.is_none())
 }
 
 pub(crate) fn init(ctx: &ExecCtx) -> Result<(), Error> {
@@ -111,11 +115,15 @@ pub(crate) fn init(ctx: &ExecCtx) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
-    let done = NAMING.walk(ctx, &USED, limit, |(_, program), _| {
+pub(crate) fn index_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
+    NAMING.walk(ctx, &USED, limit, |(_, program), _| {
         Ok(vec![program.clone()])
-    })?;
-    ctx.set_return_data(::program::abi::encode(&done));
+    })
+}
+
+pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
+    let answered = index_page(ctx, limit)?;
+    ctx.set_return_data(::program::abi::encode(&answered));
     Ok(())
 }
 

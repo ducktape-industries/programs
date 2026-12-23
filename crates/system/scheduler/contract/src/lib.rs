@@ -62,6 +62,8 @@ pub enum Op {
         payload: Vec<u8>,
         told: Vec<u8>,
     },
+    /// The next page of the moves an upgrade starts; the scheduler books each itself. Anyone.
+    CarryOn,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -230,7 +232,8 @@ fn op_variants_only_append() {
             "Migrate",
             "Index",
             "ScheduleAt",
-            "ScheduleTold"
+            "ScheduleTold",
+            "CarryOn"
         ]
     );
 }

@@ -100,6 +100,7 @@ pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
         | Op::Kept { .. }
         | Op::IndexWriters { .. }
         | Op::RetellKept { .. }
+        | Op::CarryOn
         | Op::ShowPlace { .. } => return Ok(()),
     };
     for page in pages {
@@ -127,7 +128,7 @@ pub(crate) fn kept(ctx: &ExecCtx, rest: &str) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn retell_kept(ctx: &ExecCtx, list: PageRequest) -> Result<(), Error> {
+pub(crate) fn retell_kept_page(ctx: &ExecCtx, list: PageRequest) -> Result<Option<Vec<u8>>, Error> {
     let walked = PAGES.range(ctx, &list)?;
     let pages: Vec<PageId> = walked.items.iter().map(|(page, _)| *page).collect();
     let keepers = KEEPERS.of_each(ctx, &pages)?;
@@ -136,7 +137,12 @@ pub(crate) fn retell_kept(ctx: &ExecCtx, list: PageRequest) -> Result<(), Error>
             crate::discussed::retell(ctx, page);
         }
     }
-    ctx.set_return_data(abi::encode(&walked.next));
+    Ok(walked.next)
+}
+
+pub(crate) fn retell_kept(ctx: &ExecCtx, list: PageRequest) -> Result<(), Error> {
+    let answered = retell_kept_page(ctx, list)?;
+    ctx.set_return_data(abi::encode(&answered));
     Ok(())
 }
 
@@ -181,7 +187,7 @@ pub(crate) fn wrote(ctx: &ExecCtx, page: PageId) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn index_writers(ctx: &ExecCtx, limit: u32) -> Result<(), Error> {
+pub(crate) fn index_writers_page(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
     if limit == 0 {
         return Err(invalid("a writers walk reads at least one row"));
     }
@@ -196,8 +202,7 @@ pub(crate) fn index_writers(ctx: &ExecCtx, limit: u32) -> Result<(), Error> {
                 every_page_was_whole: true,
             },
             None => {
-                ctx.set_return_data(abi::encode(&true));
-                return Ok(());
+                return Ok(true);
             }
         },
     };
@@ -206,8 +211,7 @@ pub(crate) fn index_writers(ctx: &ExecCtx, limit: u32) -> Result<(), Error> {
         if page_is_walked {
             let Some((page, seq)) = page_after(ctx, Some(pass.page))? else {
                 WRITERS_PASS.remove(ctx);
-                ctx.set_return_data(abi::encode(&pass.every_page_was_whole));
-                return Ok(());
+                return Ok(pass.every_page_was_whole);
             };
             pass = WritersPass {
                 page,
@@ -218,7 +222,12 @@ pub(crate) fn index_writers(ctx: &ExecCtx, limit: u32) -> Result<(), Error> {
         }
     }
     WRITERS_PASS.put(ctx, &pass);
-    ctx.set_return_data(abi::encode(&false));
+    Ok(false)
+}
+
+pub(crate) fn index_writers(ctx: &ExecCtx, limit: u32) -> Result<(), Error> {
+    let answered = index_writers_page(ctx, limit)?;
+    ctx.set_return_data(abi::encode(&answered));
     Ok(())
 }
 

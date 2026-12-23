@@ -89,6 +89,7 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         | Op::CommitDevices { .. }
         | Op::RetireTurns { .. }
         | Op::IndexSeats { .. }
+        | Op::CarryOn
         | Op::IndexThreadLinks { .. } => return None,
     };
     Some((resource, takes))

@@ -31,8 +31,8 @@ invite.
 identity holds the avatar each account shows, on that account's own picture line, and lets it go
 when `SetProfile` names another or none. So the upload that brought it ends there: whoever put the
 blob sends the blobs program `Taken` and nothing else keeps it. An avatar no one holds is refused;
-one the account already shows never stops a change of its bio. `Migrate` holds the pictures set
-before identity did this.
+one the account already shows never stops a change of its bio. An upgrade holds the
+pictures set before identity did this, by itself (`src/upgrade.rs`), as `Migrate` does.
 
 ## A device that asks to join
 

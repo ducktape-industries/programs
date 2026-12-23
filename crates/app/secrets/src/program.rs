@@ -57,11 +57,16 @@ impl Program for Secrets {
     }
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        moves::founded(ctx, crate::upgrade::MOVES);
         register(ctx)
     }
 
     fn reply(_ctx: &ExecCtx, _id: &MessageId, _outcome: &Outcome) -> Result<(), Error> {
         Ok(())
+    }
+
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+        crate::upgrade::upgraded(ctx)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -98,6 +103,7 @@ impl Program for Secrets {
             Op::Close { id } => close(ctx, id),
             Op::Register => register(ctx),
             Op::Unplaced { node, secrets } => unplaced(ctx, node, secrets),
+            Op::CarryOn => crate::upgrade::carry_on(ctx),
             Op::IndexChoices { page } => index_choices(ctx, &page),
             Op::HeldValues { values, from } => held(ctx, values, from),
             Op::LostValues { values } => dropped(ctx, values),

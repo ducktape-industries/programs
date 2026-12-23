@@ -120,8 +120,8 @@ say of the change, as conversations does of a deleted message, and a reader then
 reader composes words of its own, and none lists the programs it knows: how a notice is told is its
 strength's to say, and the rest its words'.
 
-`IndexNotices` fills the notices for changes recorded before attribution kept them, `limit`
-changes a call, answering whether the walk is done: an addition another than its recipient
+`IndexNotices` fills the notices for changes recorded before attribution kept them, which an
+upgrade walks by itself (`src/upgrade.rs`), `limit` changes a call, answering whether the walk is done: an addition another than its recipient
 made joins as `quiet` and stands among `LiveNotices` while its relation stands, and every
 withdrawal joins as `quiet`.
 
@@ -149,6 +149,7 @@ gives two: the work the account asked agents for, and what waits on the account 
   An op a key signs is refused.
 - `Register`, `RegisterPanels`: a program, for itself.
 - `Received` (the op) and `Read`: an account, for itself.
+- `CarryOn`: anyone: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it.
 - `Migrate`, `Index`, `IndexNotices`: anyone; each changes nothing once its work is done.
 - What one account was told is that account's alone, on every query that can say it. Its reader is
   a key identity says acts as the recipient or reads as it, the program whose own account the

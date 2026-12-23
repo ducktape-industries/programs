@@ -30,7 +30,12 @@ impl Program for Ownership {
     }
 
     fn init(ctx: &ExecCtx, _: &[u8]) -> Result<(), Error> {
+        moves::founded(ctx, crate::upgrade::MOVES);
         rules::init(ctx)
+    }
+
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+        crate::upgrade::carry_on(ctx)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -55,6 +60,7 @@ impl Program for Ownership {
             Op::Adopt { items } => rules::adopt(ctx, adopted_now(ctx, items)?),
             Op::Moved { from_key, to_key } => rules::moved(ctx, from_key, to_key),
             Op::Migrate { height, rows } => rules::migrate(ctx, height, rows),
+            Op::CarryOn => crate::upgrade::carry_on(ctx),
             Op::Index { limit } => rules::index(ctx, limit),
             Op::CreateGroup {
                 name,

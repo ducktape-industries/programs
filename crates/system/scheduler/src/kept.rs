@@ -14,4 +14,6 @@ pub(crate) const TABLES: &[Table] = &[
     TOLD.table(),
     LAST_RUN.table(),
     START.table(),
+    moves::TABLES[0],
+    moves::TABLES[1],
 ];

@@ -73,6 +73,15 @@ impl Program for Conversations {
         "Relay",
     ];
 
+    fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        moves::founded(ctx, crate::upgrade::MOVES);
+        Ok(())
+    }
+
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+        crate::upgrade::carry_on(ctx)
+    }
+
     fn execute(ctx: &ExecCtx, mut op: Op) -> Result<(), Error> {
         let sender = ctx.sender()?;
         if let ::program::Principal::Account(number) = &sender
@@ -320,6 +329,7 @@ impl Program for Conversations {
             Op::FillDiscussions { .. } => crate::discussion::walked(),
             Op::RetireTurns { limit } => crate::retired::retire_turns(ctx, limit),
             Op::IndexSeats { limit } => crate::seats::index(ctx, limit),
+            Op::CarryOn => crate::upgrade::carry_on(ctx),
             Op::IndexThreadLinks { limit } => crate::thread_links::index(ctx, limit),
         }
     }

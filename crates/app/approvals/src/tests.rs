@@ -452,7 +452,8 @@ fn op_variants_only_append() {
             "IndexHistory",
             "Settle",
             "WithdrawChoice",
-            "Decided"
+            "Decided",
+            "CarryOn",
         ]
     );
 }

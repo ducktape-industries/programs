@@ -56,7 +56,10 @@ pub(crate) fn registers_all(ctx: &ExecCtx) {
     hierarchy_contract::tell_the_workspace(ctx, &Op::RegistersAll);
 }
 
-pub(crate) fn register_existing(ctx: &ExecCtx, list: PageRequest) -> Result<(), Error> {
+pub(crate) fn register_existing_page(
+    ctx: &ExecCtx,
+    list: PageRequest,
+) -> Result<Option<Vec<u8>>, Error> {
     let walked = PAGES.range(ctx, &list)?;
     let mut live = Vec::new();
     for (page, row) in &walked.items {
@@ -68,6 +71,11 @@ pub(crate) fn register_existing(ctx: &ExecCtx, list: PageRequest) -> Result<(), 
     if walked.next.is_none() {
         registers_all(ctx);
     }
-    ctx.set_return_data(abi::encode(&walked.next));
+    Ok(walked.next)
+}
+
+pub(crate) fn register_existing(ctx: &ExecCtx, list: PageRequest) -> Result<(), Error> {
+    let answered = register_existing_page(ctx, list)?;
+    ctx.set_return_data(abi::encode(&answered));
     Ok(())
 }

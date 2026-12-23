@@ -96,9 +96,13 @@ fn sweep(ctx: &ExecCtx) -> Result<(), Error> {
     Ok(())
 }
 
+pub(crate) fn index_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
+    NAMING.walk(ctx, &ENTRIES, limit, |_, entry| Ok(names(entry)))
+}
+
 pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
-    let done = NAMING.walk(ctx, &ENTRIES, limit, |_, entry| Ok(names(entry)))?;
-    ctx.set_return_data(abi::encode(&done));
+    let answered = index_page(ctx, limit)?;
+    ctx.set_return_data(abi::encode(&answered));
     Ok(())
 }
 

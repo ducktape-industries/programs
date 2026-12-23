@@ -213,6 +213,7 @@ pub enum Op {
         limit: u64,
     },
     Hear,
+    CarryOn,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -319,7 +320,8 @@ fn op_variants_follow_the_roles_order() {
             "Rejoin",
             "Withdraw",
             "Lost",
-            "Hear"
+            "Hear",
+            "CarryOn"
         ]
     );
 }

@@ -162,8 +162,9 @@ this one.
   page's seq is refused.
 - `RemovePage { page }` — a `Shared` page's maker; a `Home(a)` page, only `a`. It writes one
   `removed` row and its `alone/` row (a removal that takes the page alone) and nothing else. A
-  removal from before removals took their page alone also hid each page under it, and still does by the
-  `parent` those pages' rows were left with, which no answer names. The page alone leaves `Placed` and `Behind` (the pages the
+  removal from before removals took their page alone also hid each page under it, by the `parent`
+  those pages' rows were left with, which no answer names. An upgrade gives each page hidden so a
+  `removed` row of its own and lets the parents go, and until that walk ends both hide it. The page alone leaves `Placed` and `Behind` (the pages the
   workspace files under it stay), `Page` answers null for it, `Edit` and `Freeze` on it are
   refused, conversations is told to read the page's access again,
   which closes its conversation to posts, and the program filling the hierarchy role is told it
@@ -181,6 +182,7 @@ this one.
   and writes each block's words into `title-word/` or `word/` as its text stands now, so an edit
   between calls or a second walk leaves the index as the edits would have. It indexes the pages
   made before the index. Answers the cursor for `list.after`, null once the walk is done.
+- `CarryOn` — anyone: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it.
 - `RegisterExisting { list }` — anyone. Walks `page/` in id order, `list.limit` a call, and
   registers each live page for everyone with the program filling the hierarchy role; the call that
   reaches the end also sends `RegistersAll`, so the workspace may sweep the entries of pages
@@ -193,13 +195,12 @@ this one.
   landing between (an edit between calls starts its read again). pages keeps where the pass stands in `writers-pass`,
   so no caller marks a page whole early. Answers true once a whole pass found every page whole
   already, so the pass that writes is followed by one more; a call after that starts a new pass.
-  Send it until true once a network runs this build after one that kept no writers.
+  An upgrade walks it by itself.
 - `RetellKept { list }` — anyone. Walks `page/` in id order, `list.limit` a call, asks the program
   filling the hierarchy role which of them it keeps, and has conversations read each kept page's
   access again (`Retell`). conversations keeps the access it read when a discussion opened, so a
   kept page's discussion first opened while the network ran a pages build that knew no Personal
-  Workspace stays open to anyone until it is retold: send it until null once a network runs this
-  build after such a build. Answers the cursor for `list.after`, null once the walk is done.
+  Workspace stays open to anyone until it is retold: an upgrade walks it by itself. Answers the cursor for `list.after`, null once the walk is done.
 - `Kept { rest }` — the program filling the hierarchy role alone. The page that `rest` names went
   into or came out of a Personal Workspace: pages retells conversations, which reads the page's
   access again.
@@ -216,8 +217,7 @@ this one.
 - `Discuss` — anyone. Registers pages with conversations as a program whose pages are discussed
   there (its hooks: `Discussable`, `MayPost`, `Label`, `Link`, its part label hook `PartLabel`, its place hook `PlaceOf`,
   its link place hook `LinkPlace`, and the hand stream while pages holds notes from before; and to the program filling the hierarchy role its keep hooks, `Alone` and `Kept`; its switches: `NotifyParent` on, so a
-  block's comment leaves its bare link as an activity row in the page's conversation, and `Threads` off, so its conversations take no thread reply), as `init` does when pages is founded (a Set runs no `init`, so one is sent after
-  it); no page op registers. While pages still holds notes from before, it offers conversations its history so the stream can move it. A page's
+  block's comment leaves its bare link as an activity row in the page's conversation, and `Threads` off, so its conversations take no thread reply), as `init` does when pages is founded and `upgraded` as its code is; no page op registers. While pages still holds notes from before, it offers conversations its history so the stream can move it. A page's
   access there: anyone reads and anyone posts on a `Shared` page, a `Home(a)` page asks `MayPost`
   (only `a`), a page in a Personal Workspace is read by its owner alone and asks `MayPost` (its
   owner alone), and a removed page is closed. `CreatePage` makes its maker a follower of the page's
@@ -262,6 +262,11 @@ one boundary, `crates/app/pages/src/kept.rs`, which every op and query passes:
   conversations as it goes in or comes out;
 - `Presence` answers its owner null, `PrepareLive` is refused, and `Kept` ends the page's live room
   as the page goes in and opens it as it comes out, so who is on a kept page is told to nobody.
+
+A page made under a private page before the workspace filed pages as they are made is read by
+everyone until its maker files it, and so is a page left under a private page that was deleted before
+`Kept` went on answering for what had ended. Nothing in the state tells either from a page meant to
+be shared, so no upgrade files them.
 
 `Alone { rest, account }` is the workspace's question before a page goes in: the account made the
 page and is its one writer, as its `Home` page or by `writer/` for a shared page (false while its

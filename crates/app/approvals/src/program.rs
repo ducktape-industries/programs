@@ -25,6 +25,8 @@ impl Program for Approvals {
     };
 
     const TABLES: &'static [::program::schema::Table] = &[
+        moves::TABLES[0],
+        moves::TABLES[1],
         APPROVALS.table(),
         NEXT.table(),
         WAITING.table(),
@@ -43,6 +45,15 @@ impl Program for Approvals {
         Tools::of::<Op, Query>()
     }
 
+    fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        moves::founded(ctx, crate::upgrade::MOVES);
+        Ok(())
+    }
+
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+        crate::upgrade::carry_on(ctx)
+    }
+
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         match op {
             Op::Ask {
@@ -54,6 +65,7 @@ impl Program for Approvals {
             Op::Decline { n } => decline(ctx, n),
             Op::Withdraw { n } => withdraw(ctx, n),
             Op::Ran { n } => ran(ctx, n),
+            Op::CarryOn => crate::upgrade::carry_on(ctx),
             Op::IndexHistory { page } => index_history(ctx, &page),
             Op::Settle { key, by, approved } => settle(ctx, key, by, approved),
             Op::WithdrawChoice { key } => withdraw_choice(ctx, key),

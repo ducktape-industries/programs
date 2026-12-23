@@ -253,9 +253,9 @@ pub enum Op {
         description = "Refused: task hears posts at a linked place or in a task's own conversation from the subscriptions role (Announced)."
     )]
     Posted(conversations_contract::Posted),
-    #[tool_op(description = "Register task's hearing with conversations, tell the program filling the hierarchy role its keep hooks (alone, kept), drop the forge Watch and conversations WatchPosts task once kept, subscribe at the subscriptions role to every task's own conversation, and subscribe up to limit more links of open tasks at the addresses each names (its own duck:// path and its conversation's), from where the last call stopped; it writes only what the links already hold. The call that passes the last link lets go of the program roots (forge, conversations, compute, task) a network's params subscribed task to while it moved onto subscriptions, unless a task links one; the calls after it leave, up to limit a call, the addresses kept for a link that names them no longer, with what harness was told the task covers there. Returns whether all of it is walked: send it again until it answers true. Anyone.", returns = bool, example = crate::examples::hear)]
+    #[tool_op(description = "Register task's hearing with conversations, tell the program filling the hierarchy role its keep hooks (alone, kept), subscribe at the subscriptions role to every task's own conversation, and subscribe up to limit more links of open tasks at the addresses each names (its own duck:// path and its conversation's), from where the last call stopped; it writes only what the links already hold. The call that passes the last link lets go of the program roots (forge, conversations, compute, task) a network's params subscribed task to while it moved onto subscriptions, unless a task links one; the calls after it leave, up to limit a call, the addresses kept for a link that names them no longer, with what harness was told the task covers there. Returns whether all of it is walked; an upgrade walks it by itself. Anyone.", returns = bool, example = crate::examples::hear)]
     Hear { limit: u32 },
-    #[tool_op(description = "Report to attribution, as the task program and from where the last call stopped, up to limit open tasks (todo, then active, then waiting) with an owner or requester that attribution holds nothing for yet; it writes no step and wakes no one. Returns whether the walk has passed every open task: send it again until it answers true, and the call after that starts a new walk. Anyone.", returns = bool, example = crate::examples::index)]
+    #[tool_op(description = "Report to attribution, as the task program and from where the last call stopped, up to limit open tasks (todo, then active, then waiting) with an owner or requester that attribution holds nothing for yet; it writes no step and wakes no one. Returns whether the walk has passed every open task; an upgrade walks it by itself, and the call after that starts a new walk. Anyone.", returns = bool, example = crate::examples::index)]
     Index { limit: u32 },
     #[tool_op(description = "Mark a link of a task with a kind, any short name such as Specification or Related chat: it links the address first when it is not linked yet, and a blank kind clears the mark. Each change is a step; unchanged writes nothing. Unlinking drops the kind. A link that is not a duck:// address is refused. Anyone.", example = crate::examples::set_link_kind)]
     SetLinkKind {
@@ -263,7 +263,7 @@ pub enum Op {
         link: String,
         kind: String,
     },
-    #[tool_op(description = "File up to limit more tasks, from where the last call stopped, in each status's newest-first listing and its count, and a finished one in what Finished lists, skipping a task filed already; it writes no step and wakes no one. Returns whether the walk has passed every task: send it again until it answers true, and the call after that starts a new walk. Anyone.", returns = bool, example = crate::examples::file_by_status)]
+    #[tool_op(description = "File up to limit more tasks, from where the last call stopped, in each status's newest-first listing and its count, and a finished one in what Finished lists, skipping a task filed already; it writes no step and wakes no one. Returns whether the walk has passed every task; an upgrade walks it by itself, and the call after that starts a new walk. Anyone.", returns = bool, example = crate::examples::file_by_status)]
     FileByStatus { limit: u32 },
     #[tool_op(description = "Turn thread replies in every task's conversation on or off, a setting of task's own: task tells conversations (Switch threads), which then refuses a reply in a thread at task/<n> and the app offers none; threads already there stay readable. task turns threads off when it is installed, so they stay off until this turns them on. Only the validators' vote or an account holding task's name (programs Owner).", example = crate::examples::set_threads)]
     SetThreads { on: bool },
@@ -273,7 +273,7 @@ pub enum Op {
         owner: AccountNumber,
         conversation: u64,
     },
-    #[tool_op(description = "Delete, as task and from where the last call stopped, the notices task once sent for posts: of up to limit more steps, each one that records a post has its notice at task/<n> deleted in conversations, where one still stands; no other notice is touched and no step is written. Returns whether the walk has passed every step: send it again until it answers true, and the call after that starts a new walk. Anyone.", returns = bool, example = crate::examples::withdraw_post_notices)]
+    #[tool_op(description = "Delete, as task and from where the last call stopped, the notices task once sent for posts: of up to limit more steps, each one that records a post has its notice at task/<n> deleted in conversations, where one still stands; no other notice is touched and no step is written. Returns whether the walk has passed every step; an upgrade walks it by itself, and the call after that starts a new walk. Anyone.", returns = bool, example = crate::examples::withdraw_post_notices)]
     WithdrawPostNotices { limit: u32 },
     #[tool_op(description = "Open a task as Open does and file it in the workspace under the resource it was made in. parent is that resource's address as the workspace files it: its duck:// path on this network without duck:// and the network, such as chat/<room id>, @ducktape-industries/pages/<id> or @ducktape-industries/task/<n>. task registers the new task with the program filling the hierarchy role, as itself, with parent as what it goes under: the workspace files it last under parent where it holds a filing there and leaves it Ungrouped where it does not (a direct room, a removed resource). Everyone on the network reads a task opened under a private page or in any Personal Workspace, title and NOW included, as it is left Ungrouped there: to keep one to yourself, open it yourself as its requester and owner and move it into your own Personal Workspace, which takes it only while no other account has changed it, so never one opened for you by another account. Otherwise the task sits wherever its parent sits and moves with it, and a parent filed nowhere yet holds it in Ungrouped. A parent not in its one spelling refuses the whole open; on a network that fills no hierarchy role the task opens and nothing is told. Returns its number. Anyone.", returns = u32, example = crate::examples::open_under)]
     OpenUnder {
@@ -307,6 +307,10 @@ pub enum Op {
     },
     #[tool_op(description = "Say which of a task's stages is under way now, counted from 0; as many as there are says all are behind it. Done says so by itself. One past that, or on a task with no stages, is refused. No step: writes nothing when it is unchanged. Anyone.", example = crate::examples::reach_stage)]
     ReachStage { task: TaskId, at: u32 },
+    #[tool_op(
+        description = "The next page of what task's rows from earlier builds need. An upgrade starts it and task books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+    )]
+    CarryOn,
 }
 
 #[derive(
@@ -508,7 +512,8 @@ fn op_variants_only_append() {
             "Await",
             "Announced",
             "SetStages",
-            "ReachStage"
+            "ReachStage",
+            "CarryOn",
         ]
     );
 }

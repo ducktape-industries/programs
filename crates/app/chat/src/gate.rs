@@ -34,6 +34,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::SeatsDelivered { .. }
         | Op::Pond { .. }
         | Op::OpenPond { .. }
+        | Op::CarryOn
         | Op::RegisterExisting { .. }
         | Op::NoteOpened { .. }
         | Op::Told(_)

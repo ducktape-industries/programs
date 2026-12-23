@@ -425,3 +425,18 @@ fn frames_from_reads_a_span_from_a_seq_on_and_a_call_reads_alone() {
         "the turn's frame alone keeps the input"
     );
 }
+
+#[test]
+fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    let said = json!([{ "type": "text", "text": "Hi." }]);
+    model_says(chain, said, "end_turn");
+    let run = || chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let kept = tally(chain, thread);
+    TALLIES.remove(&run(), &thread);
+    moves::walked(run, crate::upgrade::MOVES);
+    assert_eq!(tally(chain, thread), kept);
+}

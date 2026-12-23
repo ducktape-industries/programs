@@ -7,4 +7,5 @@ counts the account's frames by program (`Used`) and by the hour of each UTC day 
 reader adds a day up by its own midnights. Every frame, and every frame by signing key, is the
 node's to list (`/v1/blocks`, `/v1/activity`), and `Frames` says so. Its ops move counts along with a
 rename (`Migrate`, `Index`) and count the days of the frames kept before `Days` was
-(`CountDays`). explorer-view's lists of what an account did and its grid of days are its rows
+(`CountDays`); an upgrade walks both by itself (`src/upgrade.rs`). explorer-view's lists of what
+an account did and its grid of days are its rows

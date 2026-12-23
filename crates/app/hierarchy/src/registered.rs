@@ -45,13 +45,18 @@ pub(crate) fn register(ctx: &ExecCtx, resources: &[Registration]) -> Result<(), 
     for registration in resources {
         let address = &registration.address;
         let key = of_its_program(ctx, address)?.key();
-        forget(ctx, &key, address)?;
         begins_again(ctx, &key, address)?;
-        let number = LAST_REGISTERED.get(ctx)?.unwrap_or(0) + 1;
-        LAST_REGISTERED.put(ctx, &number);
         let mut members = registration.members.clone();
         members.sort_unstable();
         members.dedup();
+        let kept = REGISTERED.get(ctx, &key)?;
+        let stands = kept.is_some_and(|kept| kept.members == members);
+        if stands {
+            continue;
+        }
+        forget(ctx, &key, address)?;
+        let number = LAST_REGISTERED.get(ctx)?.unwrap_or(0) + 1;
+        LAST_REGISTERED.put(ctx, &number);
         for member in &members {
             PERSONAL.insert(ctx, &personal_row(*member, number, address));
         }

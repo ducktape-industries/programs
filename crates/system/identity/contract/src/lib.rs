@@ -777,6 +777,10 @@ pub enum Op {
         hello: Vec<u8>,
         sealed: Vec<u8>,
     },
+    #[tool_op(
+        description = "The next page of what identity's rows from earlier builds need. An upgrade starts it and identity books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+    )]
+    CarryOn,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1350,6 +1354,7 @@ fn op_variants_only_append() {
             "AskToJoin",
             "StopAsking",
             "AnswerAsking",
+            "CarryOn",
         ]
     );
 }

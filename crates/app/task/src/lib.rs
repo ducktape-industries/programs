@@ -15,6 +15,7 @@ mod state;
 mod tests;
 #[cfg(test)]
 mod tests_kept;
+mod upgrade;
 mod waits;
 
 pub use attributed::{REQUESTER, relations};
@@ -148,6 +149,7 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Move task {task} to another stage"),
             vec![field("stage", Value::count(u64::from(*at)))],
         ),
+        Op::CarryOn => ("Move task's older rows on by a page".to_owned(), Vec::new()),
     };
     describe::Description { title, fields }
 }

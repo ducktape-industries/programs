@@ -29,10 +29,20 @@ impl Program for Attribution {
         Tools::of::<Op, Query>()
     }
 
+    fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        moves::founded(ctx, crate::upgrade::MOVES);
+        Ok(())
+    }
+
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+        crate::upgrade::carry_on(ctx)
+    }
+
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         match op {
             Op::Register { deliver } => register(ctx, deliver),
             Op::Migrate { height, rows } => migrate(ctx, height, rows),
+            Op::CarryOn => crate::upgrade::carry_on(ctx),
             Op::Index { limit } => index(ctx, limit),
             Op::Report(reported) => report(ctx, vec![reported]),
             Op::ReportBatch { reports } => report(ctx, reports),

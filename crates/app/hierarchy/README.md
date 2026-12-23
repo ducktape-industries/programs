@@ -62,8 +62,9 @@ Every op but `keep` is for any account of this network, and within a kept folder
   the folder made first. With no names it files at the top. A view's create dialog and an agent use
   it to place a new resource whose name a person wrote with `/`.
 - `register {resources}`: each `{address, members, under}`, sent by the program the address names
-  and no one else, as it makes the resource. Registering again replaces the members. With `under`,
-  a resource for everyone that is filed nowhere is filed last under that parent where `file` would
+  and no one else, as it makes the resource. Registering again replaces the members, and
+  changes nothing where the same members stand already: neither its place in their lists nor where
+  it is filed. With `under`, a resource for everyone that is filed nowhere is filed last under that parent where `file` would
   take it; where `file` would refuse (a deleted folder, a parent for its members alone, a parent no
   registration covers, an account of a linked network) it stays Ungrouped and the registration
   still stands, so the program's own op never fails on where the workspace places it. An `under`

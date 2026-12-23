@@ -117,7 +117,7 @@ block it opened at, its last activity's time, the model it keeps and the first w
 It reads `open-at/`, which a binding adds to beside `by-channel/` and a close takes out of (by
 `open-room/`, the places each open conversation is listed at), so its first page holds open
 conversations however many closed before. `FillOpenPlaces { limit }` (anyone) adds the open
-conversations bound before it was kept, at most `limit` a block, booking itself until done. A reader lists every session working or resting
+conversations bound before it was kept, at most `limit` a block, booking itself until done; an upgrade walks it by itself (`src/upgrade.rs`). A reader lists every session working or resting
 at a place from it, and asks `Working` for the live line of the ones at work.
 `SessionRows { of, page }` answers the same conversations as a list draws them, each `Sessions` row with
 whether the conversation is bound to a place and its `FinalError`, if any: `Listed { agent, status }` pages
@@ -283,8 +283,8 @@ is retired: `RetireUnanswered { limit }` lets at most limit of its rows go a cal
 it is refused as not_found, and `MoveQueued` is refused. `DrainOwed` is refused: harness records
 each answer an agent owes itself. `TakeOverTurns` is refused: it took the turn over from
 conversations once, and harness alone keeps it; `init` subscribes at the subscriptions role to conversations' own
-address for every post (`Announced`), dropping the `WatchPosts` it once kept, and `Register` asks again where a Set put this code over a harness that never
-asked. The marker it left when it finished (`taken-over`, declared in `retired.rs`) stays
+address for every post (`Announced`), and an upgrade asks again, as `Register` does.
+The marker it left when it finished (`taken-over`, declared in `retired.rs`) stays
 as it was written, read by nothing.
 Each model call goes to program `ducktape-industries/model` as a `Request` for the conversation's provider, naming
 no account (`prefer` is `None`). model gives the call to the
@@ -398,7 +398,7 @@ cut asked again, tool calls' answers lost to an update failed back to the model)
 conversation and in its manager's report, never to the place. `WithdrawResumeNotices { limit }`
 (anyone) deletes the resumed-turn lines (`harness-resume-<conversation>-<block>`) harness once
 wrote in bound places, finding them through conversations' `TextSearch` as harness reads it, at
-most `limit` hits a block, booking itself until the search ends; it deletes nothing else.
+most `limit` hits a block, booking itself until the search ends; it deletes nothing else, and an upgrade walks it by itself.
 A call a harness update or a node restart cut off stays where it was.
 A model call has no deadline: it waits until model answers it, which ends it with the
 provider's answer, as failed, cut, withdrawn, or as lost with its node once halo no longer places
@@ -423,8 +423,8 @@ its init, so what conversations relates an agent to reaches harness. conversatio
 every post at the subscriptions role, which hands it to harness in the post's own block as `Announced`
 (conversations' `Posted` in its event, never its words; `Posted` itself is refused now), and harness alone decides whom a post
 passes its turn to (`turn.rs`), reading the post as its author wrote it. Both
-registrations are made at init, and a Set runs no init: a harness Set over code that made neither
-hears no post until `Register`, which anyone may send, makes them again. A tag hands it to the
+registrations are made at init and again as harness's code is upgraded; `Register`, which anyone may
+send, makes them too. A tag hands it to the
 first agent tagged, whoever wrote it. A person's top-level `@agents` hands it to every agent of the
 place that hears it at all and that the place's program counts as taking part in it (conversations
 `Query::Members`; chat counts the seated members). An agent's post that tags no agent hands it back to the agent whose tag gave its author that
@@ -1081,6 +1081,7 @@ per-agent summary directives are unchanged.
 `RetireWaits { ids }` (anyone) removes each named wait whose stored row this code can no longer
 read, as one written with a wait event since dropped, with its agent's (`waits`, `not-over`), thread's (`armed`)
 and wake's index entries, and answers the ids it removed. A row that still reads stays as it is.
+An upgrade walks every wait by itself.
 An agent's waits not over are kept by agent in `not-over/`, beside each conversation's (`armed`),
 written and removed with them: `WaitsNotOver { agent }` answers how many and the newest of them,
 which the Agents list draws, while `Waits` keeps answering every wait, open and ended.

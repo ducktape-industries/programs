@@ -161,7 +161,7 @@ pub enum Op {
         blob: BlobId,
         state: crosspond_contract::Carrying,
     } = 80,
-    #[tool_op(description = "Note which of the rooms opened before chat kept them are not archived, for Rooms to answer from: limit rooms a run, walking on by itself, a run a block, until the last, which marks it done: a run after that does nothing. Until then Rooms reads every room. Anyone may. Returns whether the walk goes on.", returns = bool, example = examples::note_opened)]
+    #[tool_op(description = "Note which of the rooms opened before chat kept them are not archived, for Rooms to answer from: limit rooms a run, walking on by itself, a run a block, until the last, which marks it done: a run after that does nothing. Until then Rooms reads every room. An upgrade walks it by itself. Anyone may. Returns whether the walk goes on.", returns = bool, example = examples::note_opened)]
     NoteOpened { limit: u64 } = 81,
     #[tool_op(description = "What became of an edit, a delete, a reaction or a change of seats sent to a linked channel's peer: delivery is crosspond's Delivery of its packet. Untaken keeps one the peer refused, and Deliveries shows it on its message, until the peer takes a later one of the same kind. Only crosspond sends it, once the packet's ack lands.", example = examples::write_delivered)]
     WriteDelivered {
@@ -176,6 +176,10 @@ pub enum Op {
         channel_id: String,
         after: Option<String>,
     } = 84,
+    #[tool_op(
+        description = "The next page of what chat's rows from earlier builds need. An upgrade starts it and chat books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+    )]
+    CarryOn = 85,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -683,6 +687,7 @@ fn op_variants_only_append() {
             "WriteDelivered",
             "Written",
             "WithdrawOffers",
+            "CarryOn",
         ]
     );
 }

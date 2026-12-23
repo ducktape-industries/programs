@@ -27,19 +27,10 @@ pub(crate) fn kept(ctx: &ExecCtx, thread: u64) -> Result<(), Error> {
 }
 
 pub(crate) async fn adopt(ctx: &Ctx, after: Option<Vec<u8>>, limit: u64) -> Result<(), Error> {
-    let batch = THREADS.batch(ctx, after.as_deref(), limit)?;
-    let mut threads = batch.rows.into_iter().map(|(thread, _)| thread);
-    let untallied = threads.find(|thread| !TALLIES.has(ctx, thread));
-    let next = match untallied {
-        Some(thread) => {
-            kept(ctx, thread)?;
-            Some(THREADS.key(&thread))
-        }
-        None => batch.next,
-    };
-    if let Some(after) = &next {
+    let next = adopt_page(ctx, after, limit)?;
+    if let Some(after) = next.clone() {
         let again = Op::AdoptTallies {
-            after: Some(after.clone()),
+            after: Some(after),
             limit,
         };
         let env = ctx.env();
@@ -47,6 +38,23 @@ pub(crate) async fn adopt(ctx: &Ctx, after: Option<Vec<u8>>, limit: u64) -> Resu
     }
     ctx.set_return_data(abi::encode(&next));
     Ok(())
+}
+
+pub(crate) fn adopt_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let batch = THREADS.batch(ctx, after.as_deref(), limit)?;
+    let mut threads = batch.rows.into_iter().map(|(thread, _)| thread);
+    let untallied = threads.find(|thread| !TALLIES.has(ctx, thread));
+    match untallied {
+        Some(thread) => {
+            kept(ctx, thread)?;
+            Ok(Some(THREADS.key(&thread)))
+        }
+        None => Ok(batch.next),
+    }
 }
 
 pub(crate) fn turned(ctx: &ExecCtx, thread: u64, usage: &Usage) -> Result<(), Error> {

@@ -1,7 +1,7 @@
 //! The extension index: each head file whose name has an extension, by extension and then newest
 //! created first, kept by every commit and filled for the files before it by `IndexExtensions`;
 //! `FindByExtension` answers a page of it, of the rows whose path has a file in the head.
-use ::program::{BlobId, Error, ExecCtx, QueryCtx, Range, Reply, invalid};
+use ::program::{BlobId, Error, ExecCtx, QueryCtx, Range, invalid};
 
 use crate::objects::{At, tree};
 use crate::paths::{join, segments};
@@ -148,7 +148,20 @@ fn rewind(ctx: &ExecCtx, to: &[String]) -> Result<(), Error> {
     Ok(())
 }
 
+pub(crate) fn dated_from_the_start(ctx: &ExecCtx) {
+    EXTENSION_WALK.put(ctx, &ExtensionWalk::Done);
+}
+
 pub(crate) fn index_extensions(ctx: &ExecCtx, limit: u32) -> Result<(), Error> {
+    let goes_on = index_page(ctx, limit)?;
+    ctx.set_return_data(abi::encode(&goes_on));
+    match goes_on {
+        true => scheduler_contract::again_next_block(ctx, &Op::IndexExtensions { limit }),
+        false => Ok(()),
+    }
+}
+
+pub(crate) fn index_page(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
     if limit == 0 {
         return Err(invalid("IndexExtensions takes a limit of at least 1"));
     }
@@ -166,17 +179,7 @@ pub(crate) fn index_extensions(ctx: &ExecCtx, limit: u32) -> Result<(), Error> {
     };
     let goes_on = walk != ExtensionWalk::Done;
     EXTENSION_WALK.put(ctx, &walk);
-    if goes_on {
-        let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
-        let again = scheduler_contract::Op::Schedule {
-            height: ctx.env().height.saturating_add(1),
-            target: ctx.env().program.clone(),
-            payload: abi::encode(&Op::IndexExtensions { limit }),
-        };
-        ctx.emit(scheduler, &again, Reply::None);
-    }
-    ctx.set_return_data(abi::encode(&goes_on));
-    Ok(())
+    Ok(goes_on)
 }
 
 fn walk_tree(

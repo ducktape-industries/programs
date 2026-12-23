@@ -33,7 +33,13 @@ impl Program for Files {
     };
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        moves::founded(ctx, crate::upgrade::MOVES);
+        crate::extensions::dated_from_the_start(ctx);
         open_lanes(ctx)
+    }
+
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+        crate::upgrade::carry_on(ctx)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -59,6 +65,9 @@ impl Program for Files {
         }
         if let Op::SweepRemoved = op {
             return crate::lines::sweep_removed(ctx);
+        }
+        if let Op::CarryOn = op {
+            return crate::upgrade::carry_on(ctx);
         }
         let writer = ctx.sender()?;
         match op {
@@ -86,6 +95,7 @@ impl Program for Files {
             Op::Migrate { .. } => Ok(()),
             Op::OpenLanes => Ok(()),
             Op::SweepRemoved => Ok(()),
+            Op::CarryOn => Ok(()),
             Op::PublishPersonal {
                 path,
                 epoch,

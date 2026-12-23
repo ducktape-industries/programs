@@ -17,6 +17,8 @@ ci-contract = { path = "../../app/ci/contract" }
 describe = { path = "../../sdk/describe" }
 files-contract = { path = "../../app/files/contract" }
 halo-queue = { path = "../../lib/halo-queue" }
+# an upgrade brings the rows earlier builds kept to what this one reads
+moves = { path = "../../sdk/moves" }
 ownership-contract = { path = "../../system/ownership/contract" }
 program = { path = "../../sdk/program" }
 serde_json = { workspace = true }

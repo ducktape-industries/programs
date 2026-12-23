@@ -1,0 +1,34 @@
+//! What an upgrade does before anyone meets the new code: the rows earlier builds kept are brought to
+//! what this one reads, a page a run.
+use ::program::{Error, ExecCtx};
+use moves::Move;
+
+use crate::Op;
+use crate::state::{PLACE_WATCHERS, POST_WATCHERS};
+
+pub(crate) const MOVES: &[Move] = &[
+    Move {
+        name: "turns retired",
+        page: |ctx, _| Ok(moves::more(crate::retired::retire_page(ctx, 20)?)),
+    },
+    Move {
+        name: "account seats",
+        page: |ctx, _| Ok(moves::more(crate::seats::index_page(ctx, 20)?)),
+    },
+    Move {
+        name: "links by thread",
+        page: |ctx, _| Ok(moves::more(crate::thread_links::index_page(ctx, 100)?)),
+    },
+    Move {
+        name: "place watches let go",
+        page: |ctx, _| Ok(moves::clear(ctx, PLACE_WATCHERS.prefix(), 200)),
+    },
+    Move {
+        name: "post watches let go",
+        page: |ctx, _| Ok(moves::clear(ctx, POST_WATCHERS.prefix(), 200)),
+    },
+];
+
+pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
+    moves::carry_on(ctx, MOVES, &Op::CarryOn)
+}

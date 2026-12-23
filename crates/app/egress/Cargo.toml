@@ -13,6 +13,8 @@ abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 identity-contract = { path = "../../system/identity/contract" }
+# an upgrade brings the rows earlier builds kept to what this one reads
+moves = { path = "../../sdk/moves" }
 ownership-contract = { path = "../../system/ownership/contract" }
 program = { path = "../../sdk/program" }
 # who may serve: a key's egress placement on halo, as the queue's placed_on reads it

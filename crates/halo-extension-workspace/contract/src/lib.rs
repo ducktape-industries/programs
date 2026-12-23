@@ -311,6 +311,10 @@ pub enum Op {
     } = 19,
     #[tool_op(description = "Anyone: up to limit of the reaches kept before workspace kept who set them become the nodes' present owners', and one of a node no account owns goes. Answers whether more are left.", returns = bool, example = crate::examples::migrate)]
     Migrate { limit: u64 } = 20,
+    #[tool_op(
+        description = "The next page of what workspace's rows from earlier builds need. An upgrade starts it and workspace books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+    )]
+    CarryOn = 21,
 }
 
 #[derive(

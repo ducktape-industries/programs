@@ -173,6 +173,11 @@ impl Described for Ops {
                 Op::Hear,
             ),
             op(
+                "CarryOn",
+                "The next page of what egress's rows from earlier builds need. An upgrade starts it and egress books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone.",
+                Op::CarryOn,
+            ),
+            op(
                 "Unregister",
                 "Take a registered service off egress by name: its owner, or whom the service's policy admits. Its Assign list goes with it. The name stays reserved to its last owner. Open requests do not block it and remain answerable by their elected node; new requests are refused.",
                 Op::Unregister {

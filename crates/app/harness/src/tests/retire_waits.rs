@@ -71,3 +71,30 @@ fn a_wait_row_that_no_longer_reads_goes_with_its_index_and_its_agents_waits_read
     };
     assert_eq!(row.ended, None);
 }
+
+#[test]
+fn an_upgrade_removes_a_wait_that_no_longer_reads_and_keeps_the_others() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "wait for it", Some(WINDOW));
+    turn(
+        &world,
+        3,
+        &[("wait", "wait_for", json!({ "event": { "height": 50 } }))],
+    );
+    let kept = answered(chain, thread, "wait")["wait"].as_u64().unwrap();
+    seed_a_wait_written_with_a_dropped_event(chain, 900, world.agent, thread);
+    let mut after = None;
+    loop {
+        let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+        after = crate::waits::retire_unreadable_page(&ctx, after, 1).unwrap();
+        if after.is_none() {
+            break;
+        }
+    }
+    let host = chain.host(PROGRAM);
+    let held = |key: Vec<u8>| host.borrow().state.contains_key(&key);
+    assert!(!held(WAITS.key(&900u64)));
+    assert!(!held(WAITING.key(&(world.agent, 900u64))));
+    assert!(held(WAITS.key(&kept)));
+}

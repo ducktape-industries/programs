@@ -320,7 +320,15 @@ pub(crate) fn withdraw_post_notices(ctx: &ExecCtx, limit: u32) -> Result<bool, E
         after: WITHDRAWING.get(ctx)?.flatten(),
         limit: Some(u64::from(limit)),
     };
-    let walked = STEPS.range(ctx, &page)?;
+    let next = withdraw_a_page(ctx, &page)?;
+    let ended = next.is_none();
+    WITHDRAWING.put(ctx, &next);
+    ctx.set_return_data(abi::encode(&ended));
+    Ok(ended)
+}
+
+pub(crate) fn withdraw_a_page(ctx: &ExecCtx, page: &PageRequest) -> Result<Option<Vec<u8>>, Error> {
+    let walked = STEPS.range(ctx, page)?;
     for ((task, step), row) in walked.items {
         let sends_a_notice = told(&row.what).is_some();
         if sends_a_notice {
@@ -334,10 +342,7 @@ pub(crate) fn withdraw_post_notices(ctx: &ExecCtx, limit: u32) -> Result<bool, E
             send(ctx, CONVERSATIONS, &delete);
         }
     }
-    let ended = walked.next.is_none();
-    WITHDRAWING.put(ctx, &walked.next);
-    ctx.set_return_data(abi::encode(&ended));
-    Ok(ended)
+    Ok(walked.next)
 }
 
 pub(crate) fn cover(ctx: &ExecCtx, task: TaskId, at: Address, covered: bool) {

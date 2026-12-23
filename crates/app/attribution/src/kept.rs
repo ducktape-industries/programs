@@ -28,4 +28,6 @@ pub(crate) const TABLES: &[Table] = &[
     READS.table(),
     READ_AT.table(),
     READ_LAST.table(),
+    moves::TABLES[0],
+    moves::TABLES[1],
 ];

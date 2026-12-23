@@ -220,6 +220,7 @@ pub fn describe(op: &Op) -> Description {
             "Note which key each account leaf stands on",
             vec![field("limit", Value::text(limit.to_string()))],
         ),
+        Op::CarryOn => ("Move conversations' older rows on by a page", Vec::new()),
         Op::IndexThreadLinks { limit } => (
             "Note the links each thread's older messages write",
             vec![field("limit", Value::text(limit.to_string()))],

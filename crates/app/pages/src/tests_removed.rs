@@ -1,8 +1,9 @@
 //! Removed pages natively over `program::MockHost`: a removal takes its page alone, one from before
-//! that still hides the pages its rows put under it, and no answer names those parents.
+//! that still hides the pages its rows put under it, no answer names those parents, and the upgrade
+//! that lets them go gives each hidden page a removal of its own.
 use ::program::{Env, Error, MockHost, Program, QueryCtx};
 
-use crate::state::{ALONE, PAGES};
+use crate::state::{ALONE, PAGES, REMOVED};
 use crate::*;
 
 const ADA: u64 = 1;
@@ -93,6 +94,27 @@ fn a_removal_from_before_hides_every_page_under_it_and_no_answer_names_a_parent(
         panic!()
     };
     assert!(unread.items.iter().all(|row| row.page.parent.is_none()));
+
+    let ctx = host.exec(env(BO));
+    ctx.set(b"tree/a place's order".to_vec(), b"40".to_vec());
+    ctx.set(b"spot/a page's place in it".to_vec(), b"40".to_vec());
+    moves::walked(|| host.exec(env(BO)), crate::upgrade::MOVES);
+    assert_eq!(
+        live(&host, &every),
+        [20, 30, 60],
+        "what was hidden stays so"
+    );
+    let ctx = host.exec(env(BO));
+    for (page, row) in PAGES.all(&ctx).unwrap() {
+        assert_eq!(row.parent, None, "page {page}");
+        assert_eq!(REMOVED.has(&ctx, &page), [10, 40, 50].contains(&page));
+    }
+    for gone in ["tree/", "spot/"] {
+        assert!(
+            ctx.scan(::program::Range::prefix(gone)).is_empty(),
+            "{gone}"
+        );
+    }
 }
 
 #[test]

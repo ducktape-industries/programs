@@ -279,6 +279,10 @@ pub enum Op {
     ReportDrawn { report: Report, ask: WordsAsk },
     #[tool_op(description = "From a program that has something to show at a glance: ask names the tag of its query that takes PanelsFor (the account and how many rows of each panel the reader draws) and the tag of its reply that answers a list of panels. Panels asks it each time they are read, so a panel says what stands then. Registering again replaces ask; the same ask changes nothing, so a program may send it along with its ordinary work.", example = crate::examples::register_panels)]
     RegisterPanels { ask: PanelsAsk },
+    #[tool_op(
+        description = "The next page of what attribution's rows from earlier builds need. An upgrade starts it and attribution books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+    )]
+    CarryOn,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -424,7 +428,8 @@ fn op_variants_only_append() {
             "ReportWorded",
             "Read",
             "ReportDrawn",
-            "RegisterPanels"
+            "RegisterPanels",
+            "CarryOn",
         ]
     );
 }

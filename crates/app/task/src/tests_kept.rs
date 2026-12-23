@@ -340,18 +340,21 @@ fn a_task_told_kept_stays_its_owners_once_the_hierarchy_role_is_empty() {
 #[test]
 fn a_panel_leaves_out_a_task_kept_for_another_account() {
     let host = host();
-    send(&host, ORTHORY, open(TECH, ORTHORY)).unwrap();
-    let own = |account: u64| {
+    for _ in ["kept", "shared"] {
+        send(&host, ORTHORY, open(TECH, ORTHORY)).unwrap();
+    }
+    let own = |account: u64| -> Vec<_> {
         let of = notifications_contract::PanelsFor { account, rows: 3 };
-        let env = with_workspace(MockHost::env(PROGRAM));
+        let env = crate::tests::asked_by_the_seat(with_workspace(MockHost::env(PROGRAM)));
         let Reply::Panels(made) = Task::query(&host.query(env), Query::Panels(of)).unwrap() else {
             panic!("Panels answers panels");
         };
-        made[1].read().unwrap().rows.len()
+        let own = made[1].read().unwrap().rows;
+        own.into_iter()
+            .map(|row| row.read().unwrap().link)
+            .collect()
     };
-    assert_eq!(own(TECH), 1);
-    told(&host, 1).unwrap();
-    assert_eq!(own(TECH), 0);
+    assert_eq!(own(TECH), [ducklink::path(PROGRAM, &["2"])]);
 }
 
 fn progress_told(host: &MockHost) -> usize {

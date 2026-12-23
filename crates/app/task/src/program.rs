@@ -4,6 +4,7 @@
 use ::program::requires::Requires;
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
+use abi::BlobId;
 use abi::open::Open;
 
 use crate::attributed::index;
@@ -54,7 +55,12 @@ impl Program for Task {
         crate::state::KEEPERS.founded(ctx);
         crate::kept::keep(ctx);
         crate::filed::registers_all(ctx);
+        moves::founded(ctx, crate::upgrade::MOVES);
         Ok(())
+    }
+
+    fn upgraded(ctx: &ExecCtx, _from: BlobId) -> Result<(), Error> {
+        crate::upgrade::upgraded(ctx)
     }
 
     fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
@@ -139,6 +145,7 @@ impl Program for Task {
 
 fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
     match op {
+        Op::CarryOn => crate::upgrade::carry_on(ctx),
         Op::Create {
             title,
             owner,

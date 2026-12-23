@@ -916,8 +916,21 @@ pub(crate) fn grants_of(
 
 pub(crate) fn migrate(ctx: &ExecCtx, limit: u32) -> Result<(), Error> {
     let size = u64::from(page_size(Some(limit)));
+    let (migrated, left) = unslotted_taken_away(ctx, size)?;
+    if !left {
+        owners_seeded(ctx, size)?;
+        codes_dropped(ctx, size)?;
+    }
+    ctx.set_return_data(abi::encode(&migrated));
+    Ok(())
+}
+
+pub(crate) fn unslotted_taken_away(
+    ctx: &ExecCtx,
+    size: u64,
+) -> Result<(Vec<Migrated>, bool), Error> {
     let rows = PLACED.scan(ctx, Range::prefix(PLACED.prefix()).limit(size))?;
-    let placed_all = (rows.len() as u64) < size;
+    let left = rows.len() as u64 == size;
     let mut migrated = Vec::with_capacity(rows.len());
     for (_, placed) in rows {
         remove(ctx, &placed.node, placed.id, &placed.program)?;
@@ -932,33 +945,29 @@ pub(crate) fn migrate(ctx: &ExecCtx, limit: u32) -> Result<(), Error> {
             },
         });
     }
-    if placed_all {
-        ACCEPTS_MIGRATED.remove(ctx);
-        owners_seeded(ctx, size)?;
-        codes_dropped(ctx, size)?;
-    }
-    ctx.set_return_data(abi::encode(&migrated));
-    Ok(())
+    Ok((migrated, left))
 }
 
-fn codes_dropped(ctx: &ExecCtx, size: u64) -> Result<(), Error> {
+pub(crate) fn codes_dropped(ctx: &ExecCtx, size: u64) -> Result<bool, Error> {
     let rows = CODES.scan(ctx, Range::prefix(CODES.prefix()).limit(size))?;
-    let dropped_all = (rows.len() as u64) < size;
+    let left = rows.len() as u64 == size;
     for (program, _) in rows {
         CODES.remove(ctx, &program);
     }
-    if dropped_all {
+    if !left {
         ctx.delete(GRANTS_COPIED_KEY);
+        ACCEPTS_MIGRATED.remove(ctx);
     }
-    Ok(())
+    Ok(left)
 }
 
-fn owners_seeded(ctx: &ExecCtx, size: u64) -> Result<(), Error> {
+pub(crate) fn owners_seeded(ctx: &ExecCtx, size: u64) -> Result<bool, Error> {
     let mut range = Range::prefix(NODES.prefix());
     if let Some(after) = NODES_SEEDED.get(ctx)? {
         range = range.after(NODES.key(&after));
     }
     let rows = NODES.scan(ctx, range.limit(size))?;
+    let left = rows.len() as u64 == size;
     let last = rows.last().map(|(key, _)| key.clone());
     for (key, _) in rows {
         let unseeded = OWNER_GRANTS.get(ctx, &key)?.is_none();
@@ -973,7 +982,7 @@ fn owners_seeded(ctx: &ExecCtx, size: u64) -> Result<(), Error> {
     if let Some(last) = last {
         NODES_SEEDED.put(ctx, &last);
     }
-    Ok(())
+    Ok(left)
 }
 
 fn remove(ctx: &ExecCtx, node: &[u8], id: PlacementId, program: &str) -> Result<(), Error> {

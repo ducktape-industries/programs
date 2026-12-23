@@ -2,7 +2,7 @@
 use scheduler_contract::Schedule as _;
 use std::collections::BTreeSet;
 
-use ::program::{Ctx, Error, Range, code, invalid};
+use ::program::{Ctx, Error, ExecCtx, Range, code, invalid};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Map, Set};
 
@@ -45,10 +45,7 @@ fn scan(prefix: &str, after: Option<u64>, limit: u64) -> Range {
     range
 }
 
-pub(crate) async fn retire(ctx: &Ctx, after: Option<u64>, limit: u64) -> Result<(), Error> {
-    if limit == 0 {
-        return Err(invalid("retirement needs a nonzero page limit"));
-    }
+fn next_ids(ctx: &ExecCtx, after: Option<u64>, limit: u64) -> Result<(Vec<u64>, bool), Error> {
     let rows = PROMISES.scan(ctx, scan(PROMISES.prefix(), after, limit))?;
     let entries = ENTRIES.scan(ctx, scan(ENTRIES.prefix(), after, limit))?;
     let ids: BTreeSet<u64> = rows
@@ -56,40 +53,59 @@ pub(crate) async fn retire(ctx: &Ctx, after: Option<u64>, limit: u64) -> Result<
         .map(|(id, _)| *id)
         .chain(entries.iter().map(|(id, _)| *id))
         .collect();
-    let mut last = None;
-    let mut more = false;
-    for (n, id) in ids.into_iter().enumerate() {
-        if n as u64 == limit {
-            more = true;
-            break;
-        }
-        if let Some(entry) = ENTRIES.get(ctx, &id)? {
+    let more = ids.len() as u64 > limit;
+    Ok((ids.into_iter().take(limit as usize).collect(), more))
+}
+
+fn forget(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
+    ENTRIES.remove(ctx, &id);
+    if let Some(row) = PROMISES.get(ctx, &id)? {
+        PROMISING.remove(ctx, &(row.owed_by, id));
+        ASKING.remove(ctx, &(row.asked_by, id));
+        PROMISES.remove(ctx, &id);
+    }
+    Ok(())
+}
+
+fn uncounted_when_empty(ctx: &ExecCtx) -> Result<(), Error> {
+    let promises = PROMISES.scan(ctx, scan(PROMISES.prefix(), None, 1))?;
+    let entries = ENTRIES.scan(ctx, scan(ENTRIES.prefix(), None, 1))?;
+    if promises.is_empty() && entries.is_empty() {
+        ctx.delete(COUNT.key());
+    }
+    Ok(())
+}
+
+pub(crate) async fn retire(ctx: &Ctx, after: Option<u64>, limit: u64) -> Result<(), Error> {
+    if limit == 0 {
+        return Err(invalid("retirement needs a nonzero page limit"));
+    }
+    let (ids, more) = next_ids(ctx, after, limit)?;
+    for id in &ids {
+        if let Some(entry) = ENTRIES.get(ctx, id)? {
             match ctx.cancel(entry).await {
                 Err(error)
                     if matches!(error.code.as_str(), code::WRONG_STATE | code::NOT_FOUND) => {}
                 cancelled => cancelled?,
             }
-            ENTRIES.remove(ctx, &id);
         }
-        if let Some(row) = PROMISES.get(ctx, &id)? {
-            PROMISING.remove(ctx, &(row.owed_by, id));
-            ASKING.remove(ctx, &(row.asked_by, id));
-            PROMISES.remove(ctx, &id);
-        }
-        last = Some(id);
+        forget(ctx, *id)?;
     }
-    let next = more.then_some(last).flatten();
+    let next = ids.last().copied().filter(|_| more);
     if next.is_none() {
-        let empty = PROMISES
-            .scan(ctx, scan(PROMISES.prefix(), None, 1))?
-            .is_empty()
-            && ENTRIES
-                .scan(ctx, scan(ENTRIES.prefix(), None, 1))?
-                .is_empty();
-        if empty {
-            ctx.delete(COUNT.key());
-        }
+        uncounted_when_empty(ctx)?;
     }
     ctx.set_return_data(abi::encode(&next));
     Ok(())
+}
+
+pub(crate) fn retire_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
+    let (ids, more) = next_ids(ctx, None, limit)?;
+    for id in ids {
+        forget(ctx, id)?;
+    }
+    if !more {
+        uncounted_when_empty(ctx)?;
+    }
+    Ok(more)
 }

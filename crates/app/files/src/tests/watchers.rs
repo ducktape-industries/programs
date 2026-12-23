@@ -140,3 +140,14 @@ fn migrate_moves_each_renamed_watch_kept_from_before() {
     migrate(&host, None, None);
     assert_eq!(host.borrow().state, before, "a second run writes nothing");
 }
+
+#[test]
+fn an_upgrade_drops_every_watch_kept_from_before() {
+    let host = host();
+    for program in ["harness", "wake"] {
+        crate::state::WATCHERS.put(&host.exec(ada()), &program.to_owned(), &vec![7]);
+    }
+    moves::walked(|| host.exec(ada()), crate::upgrade::MOVES);
+    let left = crate::state::WATCHERS.all(&host.exec(ada())).unwrap();
+    assert!(left.is_empty(), "{left:?}");
+}

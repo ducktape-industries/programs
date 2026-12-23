@@ -47,7 +47,13 @@ pub(crate) fn registers_all(ctx: &ExecCtx) {
 }
 
 pub(crate) fn register_existing(ctx: &ExecCtx, list: PageRequest) -> Result<(), Error> {
-    let walked = TASKS.range(ctx, &list)?;
+    let next = register_a_page(ctx, &list)?;
+    ctx.set_return_data(abi::encode(&next));
+    Ok(())
+}
+
+pub(crate) fn register_a_page(ctx: &ExecCtx, list: &PageRequest) -> Result<Option<Vec<u8>>, Error> {
+    let walked = TASKS.range(ctx, list)?;
     let resources = (walked.items.iter())
         .map(|(task, _)| registration(ctx, *task, None))
         .collect::<Result<Vec<_>, Error>>()?;
@@ -55,6 +61,5 @@ pub(crate) fn register_existing(ctx: &ExecCtx, list: PageRequest) -> Result<(), 
     if walked.next.is_none() {
         registers_all(ctx);
     }
-    ctx.set_return_data(abi::encode(&walked.next));
-    Ok(())
+    Ok(walked.next)
 }

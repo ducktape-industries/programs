@@ -8,8 +8,9 @@ use files_contract::tables::{
     PROGRAM_PERSONAL_OF, RECORDED_FROM, REQUESTS, SEALED, SNAPSHOTS, SWEEPING, TOUCHED, WATCHERS,
 };
 
-pub(crate) const TABLES: &[Table] =
-    &joined::<{ OWN.len() + mls_groups::TABLES.len() }>(&[OWN, mls_groups::TABLES]);
+pub(crate) const TABLES: &[Table] = &joined::<
+    { OWN.len() + mls_groups::TABLES.len() + moves::TABLES.len() },
+>(&[OWN, mls_groups::TABLES, moves::TABLES]);
 
 const OWN: &[Table] = &[
     HEAD.table(),

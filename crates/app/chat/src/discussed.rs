@@ -217,6 +217,25 @@ pub(crate) fn discuss(ctx: &ExecCtx) -> Result<(), Error> {
     Ok(())
 }
 
+pub(crate) fn hand_over(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<bool, Error> {
+    let left = crate::held::holds_history(ctx)?;
+    match (left, after) {
+        (true, _) => {
+            let take = conversations_contract::Op::Move {
+                program: ctx.env().program.to_string(),
+                limit: 50,
+            };
+            send(ctx, &take);
+        }
+        (false, Some(_)) => {
+            crate::held::all_handed(ctx)?;
+            register(ctx)?;
+        }
+        (false, None) => {}
+    }
+    Ok(left)
+}
+
 pub(crate) fn retell(ctx: &ExecCtx, room: &str) {
     send(
         ctx,

@@ -21,7 +21,6 @@ const POD: &str = "duckpond-7";
 
 const REPOS: Item<Vec<String>> = Item::new("repos");
 const CHANGES: Item<Vec<(String, u64, bool, forge::Revision)>> = Item::new("changes");
-const WATCHING: Item<Vec<u8>> = Item::new("watching");
 const LEFT: Item<forge::MergeLeft> = Item::new("left");
 type Reported = (String, String, forge::CommitStatus);
 const STATUSES: Item<Vec<Reported>> = Item::new("statuses");
@@ -60,7 +59,6 @@ impl Program for ForgeStand {
                 }
                 CHANGES.put(ctx, &changes);
             }
-            forge::Op::Watch { deliver } => WATCHING.put(ctx, &deliver),
             forge::Op::MergeLeave { .. } => {
                 let left = forge::MergeLeft {
                     into: b"refs/heads/main".to_vec(),
@@ -555,12 +553,6 @@ impl World {
         };
         let wake: ProgramId = PROGRAM.into();
         page.items.contains(&wake)
-    }
-
-    fn forge_watch(&self) -> Vec<u8> {
-        let host = self.chain.host(forge::PROGRAM);
-        let read = host.query(MockHost::env(forge::PROGRAM));
-        WATCHING.get(&read).unwrap().unwrap_or_default()
     }
 
     fn commit(&self, key: &[u8], path: &str, text: &str) -> BlobId {
@@ -1500,11 +1492,6 @@ fn the_subscribe_walk_moves_open_wakes_off_their_old_watches() {
     host.borrow_mut()
         .state
         .retain(|key, _| !key.starts_with(b"heard-place/"));
-    let watch = forge::Op::Watch { deliver: vec![5] };
-    world
-        .chain
-        .submit(by_wake(), forge::PROGRAM, &watch)
-        .unwrap();
     let none = world.act(ADA, &Op::Subscribe { limit: 0 }).unwrap_err();
     assert_eq!(none.code, code::INVALID_INPUT);
     let walk = |world: &World| {
@@ -1516,7 +1503,6 @@ fn the_subscribe_walk_moves_open_wakes_off_their_old_watches() {
     assert!(!world.hears(&conversations_root));
     assert!(world.hears(&forge_root()), "a forge wake is open");
     assert!(!world.hears(&files_root()), "no file wake is open");
-    assert!(world.forge_watch().is_empty(), "forge's watch is dropped");
     world.after(1_000);
     world.release_foot(BO);
     world.after(1_000);
@@ -1525,6 +1511,21 @@ fn the_subscribe_walk_moves_open_wakes_off_their_old_watches() {
         world.told(world.ada),
         [format!("Wake {held} is over: #general is clear.")]
     );
+}
+
+#[test]
+fn an_upgrade_subscribes_the_places_an_earlier_build_only_watched() {
+    let world = world();
+    world.take_foot(BO);
+    world.wake_on(ADA, clear_in(None)).unwrap();
+    let run = || world.chain.host(PROGRAM).exec(world.chain.env(PROGRAM));
+    let heard = || run().scan(::program::Range::prefix("heard-place/")).len();
+    assert_eq!(heard(), 1);
+    for row in run().scan(::program::Range::prefix("heard-place/")) {
+        run().delete(row.key);
+    }
+    moves::walked(run, crate::upgrade::MOVES);
+    assert_eq!(heard(), 1, "the open clear wake's place is heard again");
 }
 
 #[test]

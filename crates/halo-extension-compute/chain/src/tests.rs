@@ -1480,8 +1480,7 @@ fn a_told_loss_longer_than_its_limit_goes_on_in_the_next_block_until_none_is_lef
     assert_eq!(counted, [1, 2, 3]);
 }
 
-#[test]
-fn a_run_a_node_was_still_stopping_when_cancel_began_to_end_runs_is_ended_by_the_migration() {
+fn runs_a_node_was_still_stopping() -> MockChain {
     let World { chain, agent } = world();
     offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
     offered(&chain, OTHER_KEY, RESERVED, Some(offer(&[], false))).unwrap();
@@ -1492,6 +1491,12 @@ fn a_run_a_node_was_still_stopping_when_cancel_began_to_end_runs_is_ended_by_the
         let row = (migrate::STOPPING.key(&id), Vec::new());
         chain.host(PROGRAM).borrow_mut().state.extend([row]);
     }
+    chain
+}
+
+#[test]
+fn a_run_a_node_was_still_stopping_when_cancel_began_to_end_runs_is_ended_by_the_migration() {
+    let chain = runs_a_node_was_still_stopping();
     let step = |rows| {
         let op = Op::Migrate { rows, limit: 2 };
         let answer = chain.submit(Origin::Signed(OTHER_KEY.to_vec()), PROGRAM, &op);
@@ -1598,4 +1603,28 @@ fn a_run_is_a_programs_call_and_a_keys_own_frame_is_refused() {
         .submit(Origin::Signed(person.to_vec()), PROGRAM, &op)
         .unwrap_err();
     assert_eq!(refused.code, code::WRONG_STATE);
+}
+
+#[test]
+fn an_upgrade_ends_the_runs_a_node_was_still_stopping() {
+    let chain = runs_a_node_was_still_stopping();
+    (chain.host(PROGRAM).borrow_mut().state).retain(|key, _| !key.starts_with(b"moves/"));
+    let pages_until_the_end = 5;
+    for _ in 0..pages_until_the_end {
+        let anyone = Origin::Signed(OTHER_KEY.to_vec());
+        chain.submit(anyone, PROGRAM, &Op::CarryOn).unwrap();
+    }
+    let cancelled = String::from("cancelled");
+    assert_eq!(ends_heard(&chain), [(1, cancelled.clone()), (2, cancelled)]);
+    assert!(state(&chain, 3).is_some());
+}
+
+#[test]
+fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
+    let world = world();
+    let chain = &world.chain;
+    moves::walked(
+        || chain.host(PROGRAM).exec(chain.env(PROGRAM)),
+        crate::upgrade::MOVES,
+    );
 }

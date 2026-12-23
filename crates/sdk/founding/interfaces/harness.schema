@@ -4889,6 +4889,46 @@
       }
     ],
     [
+      "MoveReached",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Cursor",
+              "MoveReached__Cursor"
+            ],
+            [
+              1,
+              "End",
+              "MoveReached__End"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "MoveReached__Cursor",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MoveReached__End",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Named",
       {
         "struct": {
@@ -5338,6 +5378,11 @@
               102,
               "EndReadCustody",
               "Op__EndReadCustody"
+            ],
+            [
+              103,
+              "CarryOn",
+              "Op__CarryOn"
             ]
           ]
         }
@@ -5574,6 +5619,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__CarryOn",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -15095,6 +15148,14 @@
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "moves/",
+                "MoveReached"
+              ],
+              [
+                "moves_booked",
+                "u64"
+              ],
               [
                 "carried/",
                 "CarriedOp"

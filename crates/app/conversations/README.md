@@ -114,7 +114,8 @@ A program that kept its own messages before conversations hands them over in one
 stream: `Move { program, limit }` (anyone) asks the program's `held` query for a page of rows
 and the derived indexes to rebuild, writes them, and sends the program's `handed { through }`
 op so it deletes what it handed. `Move` answers whether the stream ended: once the program holds
-nothing it is sent an empty `through` and `Move` answers true. Message ids and custom emoji are
+nothing it is sent an empty `through` and `Move` answers true. chat and pages send `Move` for
+themselves as their code is upgraded, a page a block, and register again without a `hand` hook once they hold nothing. Message ids and custom emoji are
 written unclaimed, and their ownership records come with them: the handing program offers them
 as itself (ownership `Offer`), and conversations takes each from the program's key of the same
 bytes onto its own (ownership `Take`), owner and policy kept. A handed emoji is taken only where
@@ -262,7 +263,7 @@ which every write of a message keeps: a post adds its links, an edit swaps them,
 A link is a paragraph's link mark whose address parses as a duck:// link, so one in
 a quote or in a fold's summary is left out. `IndexThreadLinks { limit }`, from
 anyone, notes the messages kept before that, a page a block, booking its own next page, and does nothing once
-done. A sealed message's links are never seen here, so none is noted.
+done; an upgrade walks it by itself (`src/upgrade.rs`). A sealed message's links are never seen here, so none is noted.
 
 ## Reading a page again
 
@@ -405,7 +406,7 @@ took an account off it (`Follow`, `following` false) or retold its access (`Rete
 and settles nothing. A program that let someone in because a resource let them post (huddle, a call
 held in a room) subscribes to that resource and asks its program again when told, so nobody keeps a
 place they no longer have. `WatchPlaces` and `WatchPosts` with a non-empty deliver are refused: an empty one
-drops a watch kept from before under its program's stored name (below).
+drops a watch kept from before under its program's stored name (below), and an upgrade drops every one left.
 
 ## Program renames
 

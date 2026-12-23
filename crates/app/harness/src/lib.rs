@@ -79,6 +79,7 @@ mod tools;
 mod turn;
 mod turns;
 mod unbooked;
+mod upgrade;
 mod usage;
 mod waits;
 mod wakes;
@@ -532,6 +533,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::IndexChannels { limit } => (
             "Index conversations by the channels they are bound to".to_owned(),
             vec![field("limit", Value::count(*limit))],
+        ),
+        Op::CarryOn => (
+            "Move harness's older rows on by a page".to_owned(),
+            Vec::new(),
         ),
         Op::FillOpenPlaces { limit } => (
             "Fill the open conversations of each place".to_owned(),

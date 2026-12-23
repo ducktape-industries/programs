@@ -668,3 +668,13 @@ fn a_page_told_kept_stays_its_owners_once_the_hierarchy_role_is_empty_or_another
         }
     }
 }
+
+#[test]
+fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
+    let host = host();
+    send(&host, ORTHORY, make(7, Place::Shared)).unwrap();
+    send(&host, ORTHORY, write(7)).unwrap();
+    let run = || host.exec(with_workspace(MockHost::env(PROGRAM)));
+    moves::walked(run, crate::upgrade::MOVES);
+    assert!(index_writers(&host));
+}

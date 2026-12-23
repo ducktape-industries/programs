@@ -133,8 +133,9 @@ pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
         | Op::SetThreads { .. }
         | Op::WithdrawPostNotices { .. }
         | Op::RegisterExisting { .. }
+        | Op::Kept { .. }
         | Op::Announced(_)
-        | Op::Kept { .. } => return Ok(()),
+        | Op::CarryOn => return Ok(()),
     };
     KEEPERS.changes(ctx, task.into())
 }

@@ -34,6 +34,8 @@ pub const ASKS_OF_SECRET: Set<(AccountNumber, String, u64)> = Set::new("e/");
 pub const CHOSEN: Set<u64> = Set::new("c/");
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
+    moves::TABLES[0],
+    moves::TABLES[1],
     SECRETS.table(),
     OFFERS_OF_SECRET.table(),
     OFFERS_TO_ACCOUNT.table(),

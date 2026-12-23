@@ -102,6 +102,16 @@ fn first(left: u64) -> PageRequest {
 }
 
 pub(crate) fn retire(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
+    match retire_page(ctx, limit)? {
+        0 => Err(not_found(
+            "no provider route, pool switch, preferred or passed service, budget fact or pace \
+             is left",
+        )),
+        _ => Ok(()),
+    }
+}
+
+pub(crate) fn retire_page(ctx: &ExecCtx, limit: u64) -> Result<u64, Error> {
     let mut left = limit.max(1);
     let mut gone = 0;
     for (key, _) in PROVIDER_ROUTES.range(ctx, &first(left))?.items {
@@ -150,13 +160,7 @@ pub(crate) fn retire(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
             gone += 1;
         }
     }
-    match gone {
-        0 => Err(not_found(
-            "no provider route, pool switch, preferred or passed service, budget fact or pace \
-             is left",
-        )),
-        _ => Ok(()),
-    }
+    Ok(gone)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -189,6 +193,13 @@ pub const UNANSWERED_CLOSED: Map<(AccountNumber, u64), Closing> = Map::new("unan
 pub const QUEUED: Map<(AccountNumber, u64), Queued> = Map::new("queued/");
 
 pub(crate) fn retire_unanswered(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
+    match retire_unanswered_page(ctx, limit)? {
+        0 => Err(not_found("no row of the retired notice queue is left")),
+        _ => Ok(()),
+    }
+}
+
+pub(crate) fn retire_unanswered_page(ctx: &ExecCtx, limit: u64) -> Result<u64, Error> {
     let limit = limit.max(1);
     let mut gone = 0;
     for (key, _) in QUEUED.range(ctx, &first(limit))?.items {
@@ -223,8 +234,5 @@ pub(crate) fn retire_unanswered(ctx: &ExecCtx, limit: u64) -> Result<(), Error> 
             gone += 1;
         }
     }
-    match gone {
-        0 => Err(not_found("no row of the retired notice queue is left")),
-        _ => Ok(()),
-    }
+    Ok(gone)
 }

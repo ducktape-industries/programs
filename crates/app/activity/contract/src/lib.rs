@@ -27,6 +27,10 @@ pub enum Op {
     Index { limit: u64 },
     #[tool_op(description = "Count by day the frames kept before activity counted days (Days), limit of them after the last this walk reached. Returns whether the walk is done: until it is, an account's early days read short. Anyone; running it again after the end changes nothing.", returns = bool, example = examples::count_days)]
     CountDays { limit: u64 },
+    #[tool_op(
+        description = "The next page of what activity's rows from earlier builds need. An upgrade starts it and activity books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+    )]
+    CarryOn,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -99,7 +103,7 @@ pub enum Reply {
 fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
-        ["Migrate", "Index", "CountDays"]
+        ["Migrate", "Index", "CountDays", "CarryOn"]
     );
 }
 

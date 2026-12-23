@@ -771,3 +771,12 @@ fn a_founding_that_hands_over_coordinators_goes_on_from_their_sequence() {
     bare.init(PROGRAM, &genesis).unwrap();
     assert_eq!(coordinators(&bare), Coordinators::default());
 }
+
+#[test]
+fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
+    let chain = chain();
+    moves::walked(
+        || chain.host(PROGRAM).exec(chain.env(PROGRAM)),
+        crate::upgrade::MOVES,
+    );
+}

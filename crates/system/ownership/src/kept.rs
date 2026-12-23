@@ -35,4 +35,6 @@ pub(crate) const TABLES: &[Table] = &[
     POLICY_NAMING.walk_table(),
     DEFAULT_NAMING.rows_table(),
     DEFAULT_NAMING.walk_table(),
+    moves::TABLES[0],
+    moves::TABLES[1],
 ];

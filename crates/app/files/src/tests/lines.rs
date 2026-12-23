@@ -803,3 +803,22 @@ fn once_hold_head_holds_a_head_file_its_uploads_release_leaves_it_reading() {
     assert_eq!(text(&host, "/shared/old", None).unwrap(), "kept");
     assert!(lost(&host).is_empty());
 }
+
+#[test]
+fn an_upgrade_puts_the_head_on_its_lines_and_commits_nothing() {
+    let host = held_tree();
+    unheld(&host);
+    let before = root_of(&host);
+    moves::walked(|| host.exec(ada()), crate::upgrade::MOVES);
+    all_held(&host);
+    assert_eq!(root_of(&host), before);
+}
+
+#[test]
+fn an_upgrade_leaves_a_head_hold_head_already_walked() {
+    let host = held_tree();
+    chain(&host, None);
+    unheld(&host);
+    moves::walked(|| host.exec(ada()), crate::upgrade::MOVES);
+    assert!(lines(&host).is_empty());
+}

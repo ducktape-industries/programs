@@ -123,3 +123,15 @@ fn a_room_linked_to_another_network_is_registered_for_everyone_like_any_room() {
         ]
     );
 }
+
+#[test]
+fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
+    let mut chat = Chat::default();
+    chat.ok(&ADA, create("design", PostPolicy::Open));
+    chat.store.take_emitted();
+    moves::walked(|| chat.beside_a_workspace(&CY), crate::upgrade::MOVES);
+    assert_eq!(
+        chat.told_the_workspace(),
+        [registered(&[("design", &[])]), hierarchy::Op::RegistersAll]
+    );
+}

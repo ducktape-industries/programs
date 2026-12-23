@@ -56,7 +56,12 @@ impl Program for Chat {
         crate::discussed::register(ctx)?;
         crate::workspace::registers_all(ctx);
         crate::opened::noted_from_the_start(ctx);
+        moves::founded(ctx, crate::upgrade::MOVES);
         Ok(())
+    }
+
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+        crate::upgrade::upgraded(ctx)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -159,6 +164,7 @@ impl Program for Chat {
             Op::Handed { through } => crate::held::handed(ctx, through),
             Op::DeleteMessage { channel_id, seq } => crate::ops::moderate(ctx, &channel_id, seq),
             Op::OpenPond { link } => crate::linked::open_pond(ctx, link),
+            Op::CarryOn => crate::upgrade::carry_on(ctx),
             Op::RegisterExisting { list } => crate::workspace::register_existing(ctx, list),
             Op::NoteOpened { limit } => crate::opened::note_existing(ctx, limit),
             Op::Fetched {

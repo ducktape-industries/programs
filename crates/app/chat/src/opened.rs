@@ -26,14 +26,20 @@ pub(crate) fn noted_from_the_start(ctx: &ExecCtx) {
 }
 
 pub(crate) fn note_existing(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
+    let goes_on = note_page(ctx, limit)?;
+    ctx.set_return_data(abi::encode(&goes_on));
+    match goes_on {
+        true => scheduler_contract::again_next_block(ctx, &Op::NoteOpened { limit }),
+        false => Ok(()),
+    }
+}
+
+pub(crate) fn note_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     if limit == 0 {
         return Err(invalid("limit is how many rooms a run notes: at least 1"));
     }
     let after = match OPENED_NOTED.get(ctx)? {
-        Some(JoinWalk::Done) => {
-            ctx.set_return_data(abi::encode(&false));
-            return Ok(());
-        }
+        Some(JoinWalk::Done) => return Ok(false),
         Some(JoinWalk::After(key)) => Some(key),
         None => None,
     };
@@ -41,13 +47,10 @@ pub(crate) fn note_existing(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
     for (_, channel) in &page.rows {
         note(ctx, channel);
     }
-    ctx.set_return_data(abi::encode(&page.next.is_some()));
-    let Some(next) = page.next else {
-        OPENED_NOTED.put(ctx, &JoinWalk::Done);
-        return Ok(());
-    };
-    OPENED_NOTED.put(ctx, &JoinWalk::After(next));
-    scheduler_contract::again_next_block(ctx, &Op::NoteOpened { limit })
+    let goes_on = page.next.is_some();
+    let reached = page.next.map_or(JoinWalk::Done, JoinWalk::After);
+    OPENED_NOTED.put(ctx, &reached);
+    Ok(goes_on)
 }
 
 pub(crate) fn rooms(

@@ -188,6 +188,8 @@ Every run is asked of its halo as one `Steps` ask; a halo whose `process.takes` 
 - `at_once`: the node's owner.
 - `fill`: anyone; compute's placed code sends it whenever it reads its slot's terms.
 - `expire`: compute's own scheduled run for that run.
+- `carry_on`: anyone: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to
+  send it.
 - `lost`, `migrate`: anyone. `lost` acts only on a node that holds compute's
   placement no more.
 - `kept`: retired, refused for everyone.

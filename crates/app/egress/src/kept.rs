@@ -5,8 +5,9 @@ use egress_contract::state::{
     CODED, ELECTED, ENDPOINTS, RESERVED_NODES, RETIRED, SERVERS, SERVICES,
 };
 
-pub(crate) const TABLES: &[Table] =
-    &joined::<{ OWN.len() + halo_queue::TABLES.len() }>(&[OWN, halo_queue::TABLES]);
+pub(crate) const TABLES: &[Table] = &joined::<
+    { OWN.len() + halo_queue::TABLES.len() + moves::TABLES.len() },
+>(&[OWN, halo_queue::TABLES, moves::TABLES]);
 
 const OWN: &[Table] = &[
     SERVICES.table(),

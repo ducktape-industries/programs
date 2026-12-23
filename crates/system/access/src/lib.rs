@@ -7,6 +7,7 @@ mod reads;
 mod rules;
 #[cfg(test)]
 mod tests;
+mod upgrade;
 
 use ::program::ProgramId;
 pub use access_contract::*;
@@ -49,6 +50,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 ],
             )
         }
+        Op::CarryOn => (
+            "Move access's older rows on by a page".to_owned(),
+            Vec::new(),
+        ),
         Op::Index { limit } => (
             "Index".into(),
             vec![field("limit", Value::Text(limit.to_string()))],

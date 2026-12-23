@@ -72,7 +72,8 @@ node stops it.
 | `Lost { node, limit }` | halo's scheduled run, or anyone once the node holds the placement no more. Ends the calls that node had |
 | `Unroutable { after, limit }` | anyone, and as `Lost` goes on to. Refuses the queued calls no slot takes any more |
 | `Reach { node, agent, reach }` | the account that owns the node |
-| `Migrate { limit }` | anyone: gives the reaches kept before workspace kept who set them to the nodes' present owners |
+| `Migrate { limit }` | anyone: gives the reaches kept before workspace kept who set them to the nodes' present owners; an upgrade walks them by itself (`src/upgrade.rs`) |
+| `CarryOn` | anyone: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it |
 
 `Pending`, `Request`, `Reach` and `Reaches` are answered for anyone.
 

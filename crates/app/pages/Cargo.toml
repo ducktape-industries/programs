@@ -18,6 +18,8 @@ hierarchy-contract = { path = "../hierarchy/contract" }
 ducklink = { workspace = true }
 # the name a markdown mention shows: the mentioned account's card
 identity-contract = { path = "../../system/identity/contract" }
+# an upgrade brings the rows earlier builds kept to what this one reads
+moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 # how a page's text and a search's terms are cut into words, as chat's search cuts them

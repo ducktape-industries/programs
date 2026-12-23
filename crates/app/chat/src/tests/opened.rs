@@ -172,3 +172,16 @@ fn rooms_opened_before_they_were_noted_are_listed_as_they_are_noted_a_page_a_run
         ["general", "team", "zoo"]
     );
 }
+
+#[test]
+fn an_upgrade_notes_the_rooms_opened_before_they_were_noted() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    chat.ok(&ADA, create("team", PostPolicy::Open));
+    let ctx = chat.next(&ADA);
+    for id in crate::state::OPENED.all(&ctx).unwrap() {
+        crate::state::OPENED.remove(&ctx, &id);
+    }
+    while crate::opened::note_page(&chat.next(&ADA), 1).unwrap() {}
+    let noted = crate::state::OPENED.all(&chat.next(&ADA)).unwrap();
+    assert_eq!(noted, ["general", "team"]);
+}

@@ -276,6 +276,7 @@ pub mod exports {
             ProgramCall::Hooks(records) => hooks::<A>(&ExecCtx::new(env), records),
             ProgramCall::Session(call) => A::session(&ExecCtx::new(env), call),
             ProgramCall::Renamed { from, to } => A::renamed(&ExecCtx::new(env), &from, &to),
+            ProgramCall::Upgraded { from } => A::upgraded(&ExecCtx::new(env), from),
             ProgramCall::Carrier(act) => A::carrier(&ExecCtx::new(env), act),
             ProgramCall::Read(read) => carried::<A>(&QueryCtx::new(env), read),
             ProgramCall::CarrierAccess(act) => carried_access::<A>(&QueryCtx::new(env), &act),
@@ -322,6 +323,9 @@ macro_rules! export_awaiting {
 
             #[unsafe(no_mangle)]
             pub extern "C" fn renamed() {}
+
+            #[unsafe(no_mangle)]
+            pub extern "C" fn upgraded() {}
         };
     };
 }

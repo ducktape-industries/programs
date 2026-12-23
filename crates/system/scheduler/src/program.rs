@@ -28,7 +28,12 @@ impl Program for Scheduler {
     }
 
     fn init(ctx: &ExecCtx, _: &[u8]) -> Result<(), Error> {
+        moves::founded(ctx, crate::upgrade::MOVES);
         crate::rules::init(ctx)
+    }
+
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+        crate::upgrade::carry_on(ctx)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -44,6 +49,7 @@ impl Program for Scheduler {
                 first,
                 last,
             } => migrate(ctx, height, first, last),
+            Op::CarryOn => crate::upgrade::carry_on(ctx),
             Op::Index { limit } => index(ctx, limit),
             Op::ScheduleAt {
                 time,

@@ -38,4 +38,6 @@ pub(crate) const TABLES: &[Table] = &[
     NEXT.table(),
     CLAIMED.table(),
     NO_ACCOUNT.table(),
+    moves::TABLES[0],
+    moves::TABLES[1],
 ];

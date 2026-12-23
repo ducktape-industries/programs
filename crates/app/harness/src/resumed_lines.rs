@@ -1,7 +1,7 @@
 //! The lines harness once wrote in the place a conversation is bound to each time it picked a cut
 //! turn up again (`harness-resume-<conversation>-<block>`): no one acts on them, so harness deletes
 //! its own, found through conversations' text search, a page a block (`WithdrawResumeNotices`).
-use ::program::{Ctx, Error, invalid, unexpected_reply};
+use ::program::{Ctx, Error, ExecCtx, Reply, invalid, unexpected_reply};
 use scheduler_contract::Schedule as _;
 use store::Item;
 
@@ -12,13 +12,22 @@ pub(crate) const WITHDRAWN: Item<Vec<u8>> = Item::new("resume-lines-after");
 pub(crate) const WITHDRAW_DONE: Item<bool> = Item::new("resume-lines-done");
 
 pub(crate) async fn withdraw(ctx: &Ctx, limit: u64) -> Result<(), Error> {
+    if withdraw_page(ctx, limit)? {
+        let env = ctx.env();
+        let again = crate::Op::WithdrawResumeNotices { limit };
+        ctx.schedule(env.height + 1, &env.program, &again).await?;
+    }
+    Ok(())
+}
+
+pub(crate) fn withdraw_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     if limit == 0 {
         return Err(invalid(
             "withdrawing the resumed lines needs a nonzero page limit",
         ));
     }
     if WITHDRAW_DONE.get(ctx)?.unwrap_or(false) {
-        return Ok(());
+        return Ok(false);
     }
     let asked = conversations_contract::Query::TextSearch {
         text: SAID.into(),
@@ -44,21 +53,23 @@ pub(crate) async fn withdraw(ctx: &Ctx, limit: u64) -> Result<(), Error> {
         if row.deleted || !ours {
             continue;
         }
+        let Ok(at) = crate::rooms::address(&row) else {
+            continue;
+        };
         let delete = conversations_contract::Op::Delete {
-            resource: crate::rooms::address(&row)?.resource,
+            resource: at.resource,
             seq: row.seq,
         };
-        ctx.call_raw(conversations_contract::PROGRAM, abi::encode(&delete))
-            .await?;
+        ctx.emit(conversations_contract::PROGRAM, &delete, Reply::None);
     }
     match page.next {
         Some(next) => {
             WITHDRAWN.put(ctx, &next);
-            let env = ctx.env();
-            let again = crate::Op::WithdrawResumeNotices { limit };
-            ctx.schedule(env.height + 1, &env.program, &again).await?;
+            Ok(true)
         }
-        None => WITHDRAW_DONE.put(ctx, &true),
+        None => {
+            WITHDRAW_DONE.put(ctx, &true);
+            Ok(false)
+        }
     }
-    Ok(())
 }

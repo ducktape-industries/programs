@@ -456,8 +456,7 @@ fn an_account_holds_the_picture_it_shows_and_lets_the_last_one_go() {
     assert_eq!(picture_on_line(&store, 1), None);
 }
 
-#[test]
-fn migrate_holds_the_pictures_set_before_identity_held_them() {
+fn pictures_set_before_identity_held_them() -> (MockHost, BlobId, BlobId) {
     let store = memory();
     let renamer = MockHost::default();
     store.sibling::<Renamer>(MockHost::role(abi::role::PROGRAMS), &renamer);
@@ -474,6 +473,23 @@ fn migrate_holds_the_pictures_set_before_identity_held_them() {
     }
     shown(&store, Some(face), "a bio alone").unwrap();
     assert_eq!(picture_on_line(&store, 1), None);
+    (store, face, gone)
+}
+
+#[test]
+fn an_upgrade_holds_the_pictures_set_before_identity_held_them() {
+    let (store, face, _) = pictures_set_before_identity_held_them();
+    moves::walked(
+        || store.exec(MockHost::env(crate::PROGRAM)),
+        crate::upgrade::MOVES,
+    );
+    assert_eq!(picture_on_line(&store, 1), Some(face));
+    assert_eq!(picture_on_line(&store, 2), None);
+}
+
+#[test]
+fn migrate_holds_the_pictures_set_before_identity_held_them() {
+    let (store, face, gone) = pictures_set_before_identity_held_them();
     let walk = Op::Migrate {
         height: 7,
         first: None,

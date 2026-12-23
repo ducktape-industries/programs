@@ -9,6 +9,7 @@ mod rules;
 mod state;
 #[cfg(test)]
 mod tests;
+mod upgrade;
 mod words;
 
 pub use notifications_contract::*;
@@ -77,6 +78,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 ],
             )
         }
+        Op::CarryOn => (
+            "Move attribution's older rows on by a page".to_owned(),
+            Vec::new(),
+        ),
         Op::Index { limit } => (
             format!("Index the relations each account holds · {limit} objects"),
             Vec::new(),

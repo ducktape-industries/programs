@@ -114,6 +114,7 @@ fn op_variants_only_append() {
             "SetFileLimit",
             "Unstage",
             "LetChecksGo",
+            "CarryOn",
         ]
     );
 }

@@ -81,7 +81,8 @@ pub fn warning(op: &Op) -> Description {
         | Op::AddKeyInvited { .. }
         | Op::AskToJoin { .. }
         | Op::StopAsking { .. }
-        | Op::AnswerAsking { .. } => Description::default(),
+        | Op::AnswerAsking { .. }
+        | Op::CarryOn => Description::default(),
     }
 }
 

@@ -59,7 +59,12 @@ impl Program for Forge {
     fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
         init(ctx, params)?;
         crate::conversation::discuss(ctx);
+        moves::founded(ctx, crate::upgrade::MOVES);
         Ok(())
+    }
+
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+        crate::upgrade::upgraded(ctx)
     }
 
     fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
@@ -552,6 +557,7 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
         } => crate::watchers::dispatch(ctx, actor, &repo, event_type, payload, &at).map(|()| None),
         Op::Unreached { step } => crate::collect::unreached(ctx, step).map(|()| None),
         Op::SetFileLimit { bytes } => crate::file_limit::set(ctx, bytes).map(|()| None),
+        Op::CarryOn => crate::upgrade::carry_on(ctx).map(|()| None),
         Op::TellReviews { after, limit } => {
             crate::told::tell_reviews(ctx, after, limit).map(|next| {
                 ctx.set_return_data(abi::encode(&next));

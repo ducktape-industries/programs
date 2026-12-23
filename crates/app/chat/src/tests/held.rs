@@ -339,3 +339,27 @@ fn a_move_of_one_row_a_page_hands_every_room_whole_and_lets_its_mark_go() {
     let ctx = chain.host(crate::PROGRAM).query(chain.env(crate::PROGRAM));
     assert_eq!(crate::held::HANDED_THROUGH.get(&ctx).unwrap(), None);
 }
+
+#[test]
+fn an_upgrade_hands_the_history_over_and_ends_the_stream() {
+    let mut chain = chain();
+    chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
+    seeded(&chain);
+    chain
+        .submit(signed(b"ada"), crate::PROGRAM, &Op::Discuss)
+        .unwrap();
+    for _ in 0..12 {
+        chain
+            .submit(signed(b"bo"), crate::PROGRAM, &Op::CarryOn)
+            .unwrap();
+    }
+    assert_eq!(left(&chain), 0);
+    assert!(!discussable(&chain).moving);
+    let goose = conversations::Op::AddEmoji {
+        name: "goose".into(),
+        image: picture(&chain),
+    };
+    chain
+        .submit(signed(b"ada"), conversations::PROGRAM, &goose)
+        .expect("chat hands nothing any more, so an emoji is added");
+}

@@ -5,6 +5,7 @@ mod checks;
 mod migrate;
 #[cfg(test)]
 mod tests;
+mod upgrade;
 
 use ::program::kernel::error_from;
 use ::program::requires::{Halo, Requires};
@@ -76,8 +77,9 @@ impl Program for Compute {
         }),
     };
 
-    const TABLES: &'static [Table] =
-        &joined::<{ OWN.len() + halo_queue::TABLES.len() }>(&[OWN, halo_queue::TABLES]);
+    const TABLES: &'static [Table] = &joined::<
+        { OWN.len() + halo_queue::TABLES.len() + moves::TABLES.len() },
+    >(&[OWN, halo_queue::TABLES, moves::TABLES]);
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -116,6 +118,15 @@ impl Program for Compute {
             }
             Query::AtOnce { node } => Ok(Reply::AtOnce(at_once(ctx, &node)?)),
         }
+    }
+
+    fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        moves::founded(ctx, crate::upgrade::MOVES);
+        Ok(())
+    }
+
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+        crate::upgrade::carry_on(ctx)
     }
 }
 
@@ -193,6 +204,7 @@ impl Awaiting for Compute {
                 };
                 halo_queue::hear_lost(&ctx, &lost)
             }
+            Op::CarryOn => crate::upgrade::carry_on(&ctx),
             Op::Migrate { rows, limit } => {
                 let next = migrate::migrate(&ctx, rows, limit).await?;
                 ctx.set_return_data(abi::encode(&next));
@@ -1014,6 +1026,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::End { id, .. } => run(format!("End run {id}'s stream"), *id),
         Op::Expire { id } => run(format!("Expire run {id}"), *id),
         Op::Requeue { id, .. } => run(format!("Put lost run {id} back in the queue"), *id),
+        Op::CarryOn => (
+            "Move compute's older rows on by a page".to_owned(),
+            Vec::new(),
+        ),
         Op::Migrate { limit, .. } => (
             format!(
                 "Recode at most {limit} offers or runs kept in the old shape, drop start reports left or index queued runs"

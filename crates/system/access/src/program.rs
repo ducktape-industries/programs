@@ -34,7 +34,12 @@ impl Program for Access {
     }
 
     fn init(ctx: &ExecCtx, _: &[u8]) -> Result<(), Error> {
+        moves::founded(ctx, crate::upgrade::MOVES);
         crate::rules::init(ctx)
+    }
+
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+        crate::upgrade::carry_on(ctx)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -50,6 +55,7 @@ impl Program for Access {
                 first,
                 last,
             } => migrate(ctx, height, first, last),
+            Op::CarryOn => crate::upgrade::carry_on(ctx),
             Op::Index { limit } => index(ctx, limit),
             Op::SetReaders { program, policy } => set_readers(ctx, now(ctx)?.id(&program), policy),
         }

@@ -14,6 +14,8 @@ abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 ducklink = { workspace = true }
+# an upgrade brings the rows earlier builds kept to what this one reads
+moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 # where an end is told: the notifications role's interface

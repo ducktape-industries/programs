@@ -317,14 +317,13 @@ fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Report) -> Result<(), 
     Ok(())
 }
 
-pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
+pub(crate) fn index_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     if limit == 0 {
         return Err(invalid("an index walk reads at least one object"));
     }
     let after = match LIVE_WALK.get(ctx)? {
         Some(Walk::Done) => {
-            ctx.set_return_data(abi::encode(&true));
-            return Ok(());
+            return Ok(true);
         }
         Some(Walk::After(after)) => Some(after),
         None => None,
@@ -345,18 +344,22 @@ pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
     };
     let done = matches!(walk, Walk::Done);
     LIVE_WALK.put(ctx, &walk);
-    ctx.set_return_data(abi::encode(&done));
+    Ok(done)
+}
+
+pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
+    let answered = index_page(ctx, limit)?;
+    ctx.set_return_data(abi::encode(&answered));
     Ok(())
 }
 
-pub(crate) fn index_notices(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
+pub(crate) fn index_notices_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     if limit == 0 {
         return Err(invalid("a notices walk reads at least one change"));
     }
     let after = match NOTICE_WALK.get(ctx)? {
         Some(Walk::Done) => {
-            ctx.set_return_data(abi::encode(&true));
-            return Ok(());
+            return Ok(true);
         }
         Some(Walk::After(after)) => Some(after),
         None => None,
@@ -393,7 +396,12 @@ pub(crate) fn index_notices(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
     };
     let done = matches!(walk, Walk::Done);
     NOTICE_WALK.put(ctx, &walk);
-    ctx.set_return_data(abi::encode(&done));
+    Ok(done)
+}
+
+pub(crate) fn index_notices(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
+    let answered = index_notices_page(ctx, limit)?;
+    ctx.set_return_data(abi::encode(&answered));
     Ok(())
 }
 

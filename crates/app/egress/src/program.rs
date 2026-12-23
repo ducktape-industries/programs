@@ -36,7 +36,12 @@ impl Program for Egress {
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         open_web(ctx);
+        moves::founded(ctx, crate::upgrade::MOVES);
         Ok(())
+    }
+
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+        crate::upgrade::carry_on(ctx)
     }
 
     fn tools() -> Tools {
@@ -118,6 +123,7 @@ impl Awaiting for Egress {
                 .map(drop),
             Op::Lost { node, limit } => lost(&ctx, node, limit).await,
             Op::Hear => hear(&ctx),
+            Op::CarryOn => crate::upgrade::carry_on(&ctx),
         }
     }
 }

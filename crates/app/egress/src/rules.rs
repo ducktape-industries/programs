@@ -137,7 +137,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Rejoin { .. }
         | Op::Withdraw { .. }
         | Op::Lost { .. }
-        | Op::Hear => Vec::new(),
+        | Op::Hear
+        | Op::CarryOn => Vec::new(),
     })
 }
 

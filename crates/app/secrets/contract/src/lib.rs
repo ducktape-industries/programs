@@ -252,6 +252,10 @@ pub enum Op {
         node: Vec<u8>,
         values: Vec<ValueRef>,
     } = 22,
+    #[tool_op(
+        description = "The next page of what secrets' rows from earlier builds need. An upgrade starts it and secrets books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+    )]
+    CarryOn = 23,
 }
 
 #[derive(
@@ -387,7 +391,8 @@ fn op_variants_only_append() {
             "LostValues",
             "UntakenValues",
             "Unanswerable",
-            "Deleted"
+            "Deleted",
+            "CarryOn",
         ]
     );
 }

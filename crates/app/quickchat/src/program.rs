@@ -40,6 +40,11 @@ impl Program for Quickchat {
         Ok(())
     }
 
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+        register(ctx);
+        Ok(())
+    }
+
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         match op {
             Op::Open { agent } => open(ctx, agent).map(|_| ()),

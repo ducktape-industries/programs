@@ -28,14 +28,6 @@ type Stopped = (AccountNumber, Standing);
 pub(crate) type Handoff = (String, Option<u64>, AccountNumber);
 
 pub(crate) fn watch_posts(ctx: &ExecCtx) {
-    let unwatch = ::conversations_contract::Op::WatchPosts {
-        deliver: Vec::new(),
-    };
-    ctx.emit(
-        ::conversations_contract::PROGRAM,
-        &unwatch,
-        ::program::Reply::None,
-    );
     let Some(subscriptions) = subscriptions_contract::seated(ctx.env()) else {
         return;
     };

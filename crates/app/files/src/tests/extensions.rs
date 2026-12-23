@@ -286,3 +286,23 @@ fn a_file_moved_to_gain_an_extension_is_found() {
         ["/s/d.grida", "/s/b.grida", "/s/e.grida", "/s/a.grida"]
     );
 }
+
+#[test]
+fn an_upgrade_indexes_the_files_an_earlier_build_did_not() {
+    let host = host();
+    commit(&host, ada(), None, vec![put(&host, "/x/old.grida", "o")]).unwrap();
+    change(&host, vec![put(&host, "/y/new.grida", "n")]);
+    forget_the_index(&host);
+    moves::walked(|| host.exec(ada()), crate::upgrade::MOVES);
+    assert_eq!(found(&host, "grida"), ["/y/new.grida", "/x/old.grida"]);
+}
+
+#[test]
+fn a_network_founded_with_this_build_dates_a_file_a_rename_gives_an_extension() {
+    let host = host();
+    crate::extensions::dated_from_the_start(&host.exec(ada()));
+    let first = vec![put(&host, "/x/a.md", "a"), put(&host, "/x/plain", "p")];
+    commit(&host, ada(), None, first).unwrap();
+    change(&host, vec![moved("/x/plain", "/x/plain.md")]);
+    assert_eq!(found(&host, "md"), ["/x/plain.md", "/x/a.md"]);
+}

@@ -16,7 +16,7 @@ use crate::{
 
 pub struct Harness;
 
-fn registrations(ctx: &ExecCtx) {
+pub(crate) fn registrations(ctx: &ExecCtx) {
     if let Some(seat) = notifications_contract::seated(ctx.env()) {
         let register = notifications_contract::Op::Register {
             deliver: attributed_as(),
@@ -59,6 +59,7 @@ impl Program for Harness {
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         registrations(ctx);
+        moves::founded(ctx, crate::upgrade::MOVES);
         Ok(())
     }
 
@@ -393,6 +394,10 @@ impl Program for Harness {
             )),
         }
     }
+
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+        crate::upgrade::upgraded(ctx)
+    }
 }
 
 impl Awaiting for Harness {
@@ -426,6 +431,7 @@ impl Awaiting for Harness {
                 before,
                 limit,
             } => crate::quiet::close_quiet(&ctx, agent, before, limit).await,
+            Op::CarryOn => crate::upgrade::carry_on(&ctx),
             Op::FillOpenPlaces { limit } => crate::channels::fill_open(&ctx, limit).await,
             Op::EndReadCustody { from, to } => crate::read_custody::end(&ctx, from, to).await,
             Op::Give {

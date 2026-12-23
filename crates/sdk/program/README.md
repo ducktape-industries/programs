@@ -116,6 +116,17 @@ count calls, including same-value sets, not distinct committed state changes.
 scan limited to zero rows still answers the first entry its range admits. A program that wants
 no rows sends no scan.
 
+## When a program's code is upgraded
+
+`Program::upgraded(ctx, from)` runs once on the new code in the block a `Set` lands it, called by the
+kernel before any frame of that block, so nobody meets new code over rows it cannot read. Code
+that landed before its network voted the protocol version that calls it (`Version::Upgraded`) is
+called as that version begins. By default it
+does nothing. A program overrides it to make again the registrations its `init` makes (a `Set`
+runs no `init`) and to start what its older rows need, a page a run, with
+[`moves`](../moves/README.md). Refusing there keeps the old code and everything it kept: refuse
+only where the new code cannot run at all.
+
 ## Saying what answers a query
 
 Every variant of a `Query` that derives `Ask` says what answers it, and the SDK holds the program to it.

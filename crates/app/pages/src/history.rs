@@ -499,7 +499,10 @@ pub(crate) fn authors(
         }))
 }
 
-pub(crate) fn index_history(ctx: &ExecCtx, list: PageRequest) -> Result<(), Error> {
+pub(crate) fn index_history_page(
+    ctx: &ExecCtx,
+    list: PageRequest,
+) -> Result<Option<Vec<u8>>, Error> {
     let listing = list.listing(ctx, PageRequest::scope_of(&LATEST.prefix()))?;
     let mut walk = Range::prefix(LATEST.prefix()).reverse();
     if let Some(before) = listing.after() {
@@ -514,7 +517,12 @@ pub(crate) fn index_history(ctx: &ExecCtx, list: PageRequest) -> Result<(), Erro
     }
     let resume_before = runs.last().filter(|_| goes_on).map(|key| LATEST.key(key));
     let answered = listing.page(Vec::<()>::new(), resume_before);
-    ctx.set_return_data(abi::encode(&answered.next));
+    Ok(answered.next)
+}
+
+pub(crate) fn index_history(ctx: &ExecCtx, list: PageRequest) -> Result<(), Error> {
+    let answered = index_history_page(ctx, list)?;
+    ctx.set_return_data(abi::encode(&answered));
     Ok(())
 }
 

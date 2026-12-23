@@ -7,6 +7,7 @@ mod rules;
 mod state;
 #[cfg(test)]
 mod tests;
+mod upgrade;
 
 pub use program::Wake;
 pub use wake_contract::*;
@@ -39,6 +40,7 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Fan { firing } => (format!("End the next wake up to {}", firing.hi), Vec::new()),
         Op::Placed(_) => ("Hear a place's hold or draft end".to_owned(), Vec::new()),
         Op::Announced(activity) => (format!("Hear activity {}", activity.n), Vec::new()),
+        Op::CarryOn => ("Move wake's older rows on by a page".to_owned(), Vec::new()),
         Op::Subscribe { limit } => (
             format!("Subscribe the places of {limit} clear wakes"),
             Vec::new(),

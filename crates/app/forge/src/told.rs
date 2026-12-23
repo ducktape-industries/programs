@@ -64,13 +64,26 @@ pub(crate) fn tell_reviews(
     limit: u64,
 ) -> Result<Option<Vec<u8>>, Error> {
     let limit = crate::collect::bounded(ctx, limit)?;
+    let next = tell_reviews_page(ctx, after, Some(limit))?;
+    if let Some(after) = next.clone() {
+        let again = Op::TellReviews {
+            after: Some(after),
+            limit,
+        };
+        scheduler_contract::again_next_block(ctx, &again)?;
+    }
+    Ok(next)
+}
+
+pub(crate) fn tell_reviews_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: Option<u64>,
+) -> Result<Option<Vec<u8>>, Error> {
     let Some(seat) = notifications_contract::seated(ctx.env()) else {
         return Ok(None);
     };
-    let page = PageRequest {
-        after,
-        limit: Some(limit),
-    };
+    let page = PageRequest { after, limit };
     let listed = CHANGES.range(ctx, &page)?;
     for ((repo, _), change) in &listed.items {
         let asking = change.state == ChangeState::Open && !change.reviewers.is_empty();
@@ -78,13 +91,6 @@ pub(crate) fn tell_reviews(
             let actor = Actor::Program(ctx.env().program.clone());
             tell(ctx, &seat, repo, change, actor)?;
         }
-    }
-    if let Some(next) = &listed.next {
-        let again = Op::TellReviews {
-            after: Some(next.clone()),
-            limit,
-        };
-        scheduler_contract::again_next_block(ctx, &again)?;
     }
     Ok(listed.next)
 }

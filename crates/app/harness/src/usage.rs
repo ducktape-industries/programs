@@ -189,13 +189,22 @@ pub(crate) fn read(
 pub(crate) const CURSOR: Item<Vec<u8>> = Item::new("usage-cursor");
 
 pub(crate) async fn index(ctx: &program::Ctx, limit: u64) -> Result<(), Error> {
+    if index_page(ctx, limit)? {
+        let env = ctx.env();
+        let next = crate::Op::IndexUsage { limit };
+        ctx.schedule(env.height + 1, &env.program, &next).await?;
+    }
+    Ok(())
+}
+
+pub(crate) fn index_page(ctx: &program::ExecCtx, limit: u64) -> Result<bool, Error> {
     if limit == 0 {
         return Err(program::invalid(
             "usage indexing needs a nonzero page limit",
         ));
     }
     if COMPLETE.get(ctx)?.unwrap_or(false) {
-        return Ok(());
+        return Ok(false);
     }
     let page = PageRequest {
         after: CURSOR.get(ctx)?,
@@ -217,19 +226,13 @@ pub(crate) async fn index(ctx: &program::Ctx, limit: u64) -> Result<(), Error> {
     match batch.next {
         Some(next) => {
             CURSOR.put(ctx, &next);
-            let env = ctx.env();
-            ctx.schedule(
-                env.height + 1,
-                &env.program,
-                &crate::Op::IndexUsage { limit },
-            )
-            .await?;
+            Ok(true)
         }
         None => {
             COMPLETE.put(ctx, &true);
+            Ok(false)
         }
     }
-    Ok(())
 }
 
 pub(crate) fn ended(ctx: &ExecCtx, thread: u64, call: &str) {

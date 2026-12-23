@@ -74,8 +74,9 @@ pub const SAVED_AT: Map<(AccountNumber, RootKey, Seq), u64> = Map::new("saved-at
 pub const PART_HEADS: Map<(RootKey, String), (u64, Seq)> = Map::new("part-head/");
 pub const SEQ_PLACES: Map<(RootKey, Seq), String> = Map::new("seq-place/");
 
-pub(crate) const TABLES: &[Table] =
-    &joined::<{ OWN.len() + mls_groups::TABLES.len() }>(&[OWN, mls_groups::TABLES]);
+pub(crate) const TABLES: &[Table] = &joined::<
+    { OWN.len() + mls_groups::TABLES.len() + moves::TABLES.len() },
+>(&[OWN, mls_groups::TABLES, moves::TABLES]);
 
 const OWN: &[Table] = &[
     ACCESS.table(),

@@ -191,6 +191,7 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
         | Op::IndexRepos { .. }
         | Op::Transferred { .. }
         | Op::Unstage { .. }
+        | Op::CarryOn
         | Op::MergeStage { .. }
         | Op::LetChecksGo { .. }
         | Op::SetFileLimit { .. }
@@ -265,7 +266,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::TellReviews { .. }
         | Op::IndexRepos { .. }
         | Op::Transferred { .. }
-        | Op::Unstage { .. } => Vec::new(),
+        | Op::Unstage { .. }
+        | Op::CarryOn => Vec::new(),
     };
     Ok(needs)
 }

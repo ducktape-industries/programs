@@ -35,6 +35,7 @@ mod tests_search;
 #[cfg(test)]
 mod tests_workspace;
 pub mod text;
+mod upgrade;
 mod workspace;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -117,6 +118,7 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![field("page", Value::text(rest.clone()))],
         ),
         Op::IndexWriters { .. } => ("Index who has written each page".to_owned(), Vec::new()),
+        Op::CarryOn => ("Move pages' older rows on by a page".to_owned(), Vec::new()),
         Op::RetellKept { .. } => (
             "Tell conversations again who reads each kept page".to_owned(),
             Vec::new(),

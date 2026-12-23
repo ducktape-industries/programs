@@ -8,6 +8,7 @@ mod renewals;
 mod status;
 #[cfg(test)]
 mod tests;
+mod upgrade;
 mod ways;
 
 use ::program::kernel::{Range, error_from};
@@ -216,14 +217,16 @@ impl Program for Model {
         }),
     };
 
-    const TABLES: &'static [Table] =
-        &joined::<{ OWN.len() + halo_queue::TABLES.len() }>(&[OWN, halo_queue::TABLES]);
+    const TABLES: &'static [Table] = &joined::<
+        { OWN.len() + halo_queue::TABLES.len() + moves::TABLES.len() },
+    >(&[OWN, halo_queue::TABLES, moves::TABLES]);
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
     }
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        moves::founded(ctx, crate::upgrade::MOVES);
         open_lanes(ctx)
     }
 
@@ -236,6 +239,10 @@ impl Program for Model {
     }
 
     ::program::answers!(Query);
+
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+        crate::upgrade::carry_on(ctx)
+    }
 }
 
 ::program::respond! {
@@ -420,6 +427,7 @@ impl Awaiting for Model {
             Op::Serving => Err(invalid(
                 "Serving is retired: model passes no node over, so no node serves again",
             )),
+            Op::CarryOn => crate::upgrade::carry_on(&ctx),
             Op::Migrate { limit } => migrate(&ctx, limit),
             Op::AskUsage => readings::request_all(&ctx),
             Op::Usage(read) => usage_heard(&ctx, read).await,
@@ -814,6 +822,21 @@ fn became(
         readings::request(ctx, &key, &kept)?;
     }
     Ok(())
+}
+
+pub(crate) fn accounts_moved(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let batch = BEFORE.batch(ctx, after.as_deref(), limit)?;
+    for (old, kept) in batch.rows {
+        match moved_into_the_pool(ctx, old, kept) {
+            Err(error) if error.code == ::program::code::ALREADY_EXISTS => {}
+            moved => moved?,
+        }
+    }
+    Ok(batch.next)
 }
 
 fn migrate(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
@@ -1791,6 +1814,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Expire { id } => call(format!("Take call {id}'s expiry off"), *id),
         Op::Refused { id, .. } => call(format!("Say call {id}'s account was refused"), *id),
         Op::Serving => ("Retired: say this node serves again".to_owned(), Vec::new()),
+        Op::CarryOn => (
+            "Move model's older rows on by a page".to_owned(),
+            Vec::new(),
+        ),
         Op::Migrate { limit } => (
             format!("Move up to {limit} accounts into the one pool"),
             Vec::new(),

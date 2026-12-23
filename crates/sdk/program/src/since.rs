@@ -37,7 +37,8 @@ const fn met_at_run_time(kind: &str) -> bool {
             | b"reads::Op"
             | b"Capability"
     );
-    signed_with || sent_by_a_node
+    let read_as_a_word_this_build_lacks = matches!(kind.as_bytes(), b"Capability");
+    signed_with || sent_by_a_node || read_as_a_word_this_build_lacks
 }
 
 pub(crate) struct Ask(HostOp);

@@ -9,7 +9,7 @@ the room's resource (chat, room, id). Its contract is its row in the repository'
 ## Conversations
 
 Chat registers its hooks with conversations as it is founded (its init, so a founding founds
-conversations before chat), and `Discuss` (anyone, once after a Set) registers them again: `Discussable`
+conversations before chat), and again as its code is upgraded (`src/upgrade.rs`; `Discuss`, anyone's, does the same): `Discussable`
 answers a room's access (an open room's readers are everyone, a direct room's its two peers;
 a members-only room asks `MayPost` of each sender), `Written` seats a post's author and whom it
 mentions and sends the write over the room's link (a write whose blocks chat cannot read lands here and is refused only
@@ -96,7 +96,7 @@ which is how a view reads again what a block moved.
 `open/<room>` notes each room that is not archived, kept by the one function that writes a room's
 row (`opened.rs`), so the archive costs `Rooms` nothing. The rooms of a network from before it are
 noted by `NoteOpened { limit }` (anyone): it notes `limit` rooms a run, from where the last run
-stopped, a run a block, and then marks itself done (`open-noted`). Until it has, `Rooms` reads
+stopped, a run a block, and then marks itself done (`open-noted`). An upgrade walks it by itself. Until it has, `Rooms` reads
 every room's row and answers the same.
 
 ## Room names
@@ -160,7 +160,7 @@ tree. A room linked to another network, a pond room among them, is a room for ev
 other. No op removes a room, so chat ends nothing; archiving keeps a room registered.
 `RegisterExisting { list }` (anyone) walks the rooms made before in id order, `list.limit` a
 call, registers each the same way and, on the call that reaches the end, sends `RegistersAll`.
-On a network filling no hierarchy role nothing is sent.
+An upgrade walks it by itself. On a network filling no hierarchy role nothing is sent.
 
 ## Names
 

@@ -69,18 +69,25 @@ pub(crate) fn index(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
     if limit == 0 {
         return Err(invalid("an index walk reads at least one task"));
     }
+    let walk = report_a_page(ctx, REPORTING.get(ctx)?.flatten(), Some(u64::from(limit)))?;
+    let ended = walk.is_none();
+    REPORTING.put(ctx, &walk);
+    ctx.set_return_data(abi::encode(&ended));
+    Ok(ended)
+}
+
+pub(crate) type Reporting = (u8, Option<Vec<u8>>);
+
+pub(crate) fn report_a_page(
+    ctx: &ExecCtx,
+    from: Option<Reporting>,
+    limit: Option<u64>,
+) -> Result<Option<Reporting>, Error> {
     let Some(seat) = notifications_contract::seated(ctx.env()) else {
-        ctx.set_return_data(abi::encode(&true));
-        return Ok(true);
+        return Ok(None);
     };
-    let (tag, after) = REPORTING
-        .get(ctx)?
-        .flatten()
-        .unwrap_or((Status::Todo.tag(), None));
-    let page = PageRequest {
-        after,
-        limit: Some(u64::from(limit)),
-    };
+    let (tag, after) = from.unwrap_or((Status::Todo.tag(), None));
+    let page = PageRequest { after, limit };
     let listed = BY_STATUS.range_of(ctx, &tag, &page)?;
     let mut reports = Vec::new();
     for (_, id) in listed.items {
@@ -96,13 +103,9 @@ pub(crate) fn index(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
     }
     let mut open = OPEN.iter().map(|status| status.tag());
     let following = open.find(|open| *open == tag).and(open.next());
-    let walk = match (listed.next, following) {
+    Ok(match (listed.next, following) {
         (Some(next), _) => Some((tag, Some(next))),
         (None, Some(status)) => Some((status, None)),
         (None, None) => None,
-    };
-    let ended = walk.is_none();
-    REPORTING.put(ctx, &walk);
-    ctx.set_return_data(abi::encode(&ended));
-    Ok(ended)
+    })
 }

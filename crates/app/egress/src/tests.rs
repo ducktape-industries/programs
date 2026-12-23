@@ -20,6 +20,7 @@ mod order;
 mod owned;
 mod servers;
 mod unregister;
+mod upgrade;
 
 const ADA: [u8; 32] = [1; 32];
 const BO: [u8; 32] = [2; 32];

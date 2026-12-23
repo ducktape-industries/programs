@@ -7,6 +7,7 @@ mod rules;
 mod state;
 #[cfg(test)]
 mod tests;
+mod upgrade;
 
 pub use program::Scheduler;
 pub use scheduler_contract::*;
@@ -45,6 +46,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 ],
             )
         }
+        Op::CarryOn => (
+            "Move the scheduler's older rows on by a page".to_owned(),
+            Vec::new(),
+        ),
         Op::Index { limit } => ("Index".to_owned(), vec![field("limit", text(*limit))]),
         Op::ScheduleAt {
             time,

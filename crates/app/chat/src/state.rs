@@ -45,8 +45,9 @@ pub const DELIVERED_OVER: Map<(ChannelId, String), crate::LinkId> = Map::new("de
 pub const UNTAKEN: Map<(ChannelId, String, Vec<u8>), (crate::LinkId, abi::Refusal)> =
     Map::new("untaken/");
 
-pub(crate) const TABLES: &[Table] =
-    &joined::<{ OWN.len() + mls_groups::TABLES.len() }>(&[OWN, mls_groups::TABLES]);
+pub(crate) const TABLES: &[Table] = &joined::<
+    { OWN.len() + mls_groups::TABLES.len() + moves::TABLES.len() },
+>(&[OWN, mls_groups::TABLES, moves::TABLES]);
 
 const OWN: &[Table] = &[
     CHANNELS.table(),

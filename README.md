@@ -22,6 +22,7 @@ that link core alongside the SDK use that same revision so their ABI types agree
 - [crates/sdk/error](crates/sdk/error/README.md)
 - [crates/sdk/program](crates/sdk/program/README.md)
 - [crates/sdk/store](crates/sdk/store/README.md)
+- [crates/sdk/moves](crates/sdk/moves/README.md)
 - [crates/sdk/conformance](crates/sdk/conformance/README.md)
 - [crates/sdk/describe](crates/sdk/describe/README.md)
 - [crates/sdk/view-wire](crates/sdk/view-wire/README.md)

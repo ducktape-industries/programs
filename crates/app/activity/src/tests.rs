@@ -313,6 +313,30 @@ fn each_day_an_account_acted_on_counts_its_frames_by_hour_newest_first() {
     assert_eq!(days(&host, 8), [(403, vec![(0, 1)])]);
 }
 
+fn before_days_were_counted(host: &MockHost) {
+    let since = [crate::rules::DAYS.prefix(), "counted-from"];
+    (host.borrow_mut().state).retain(|key, _| {
+        let counted = |prefix: &&str| key.starts_with(prefix.as_bytes());
+        !since.iter().any(counted)
+    });
+}
+
+#[test]
+fn an_upgrade_counts_the_days_of_every_earlier_frame() {
+    let host = MockHost::default();
+    for (height, account) in [(3, 5), (4, 5), (5, 8)] {
+        tell_at(&host, height, height * DAY, account);
+    }
+    let whole = [days(&host, 5), days(&host, 8)];
+    before_days_were_counted(&host);
+    let upgraded_at = Env {
+        height: 6,
+        ..MockHost::env(PROGRAM)
+    };
+    moves::walked(|| host.exec(upgraded_at.clone()), crate::upgrade::MOVES);
+    assert_eq!([days(&host, 5), days(&host, 8)], whole);
+}
+
 #[test]
 fn the_walk_counts_every_earlier_frame_once_and_none_that_was_counted_as_it_came() {
     let host = MockHost::default();
@@ -320,11 +344,7 @@ fn the_walk_counts_every_earlier_frame_once_and_none_that_was_counted_as_it_came
         tell_at(&host, height, height * DAY, account);
     }
     let whole = [days(&host, 5), days(&host, 8)];
-    let before_days_were_counted = [crate::rules::DAYS.prefix(), "counted-from"];
-    (host.borrow_mut().state).retain(|key, _| {
-        let counted = |prefix: &&str| key.starts_with(prefix.as_bytes());
-        !before_days_were_counted.iter().any(counted)
-    });
+    before_days_were_counted(&host);
     assert!(days(&host, 5).is_empty());
     tell_at(&host, 6, 6 * DAY, 5);
     let mut walked = 0;
@@ -348,4 +368,14 @@ fn the_walk_counts_every_earlier_frame_once_and_none_that_was_counted_as_it_came
     let again = Op::CountDays { limit: 2 };
     Activity::execute(&host.exec(MockHost::env(PROGRAM)), again).unwrap();
     assert!(host.borrow().touched.is_empty(), "the walk ended");
+}
+
+#[test]
+fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
+    let (host, _) = told();
+    let run = || host.exec(MockHost::env(PROGRAM));
+    let step = || Activity::renamed(&run(), "chat", "o/chat");
+    assert_eq!(host.refused(step).code, code::WRONG_STATE);
+    moves::walked(run, crate::upgrade::MOVES);
+    step().unwrap();
 }

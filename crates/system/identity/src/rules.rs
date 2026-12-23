@@ -280,11 +280,15 @@ fn found(ctx: &ExecCtx, founder: Founder, name: String) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
-    let done = NAMING.walk(ctx, &ACCOUNTS, limit, |number, account| {
+pub(crate) fn index_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
+    NAMING.walk(ctx, &ACCOUNTS, limit, |number, account| {
         names(ctx, *number, account)
-    })?;
-    ctx.set_return_data(abi::encode(&done));
+    })
+}
+
+pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
+    let answered = index_page(ctx, limit)?;
+    ctx.set_return_data(abi::encode(&answered));
     Ok(())
 }
 
@@ -344,14 +348,31 @@ pub(crate) fn migrate(
 ) -> Result<(), Error> {
     follow(ctx, &ctx.renames(height)?, first, last)?;
     for (number, account) in ACCOUNTS.scan(ctx, between(first, last))? {
-        if let Some(picture) = account.card.avatar {
-            match ctx.blob_hold_on(picture, picture_line(number)) {
-                Err(refusal) if refusal.code != code::NOT_FOUND => return Err(refusal),
-                _ => {}
-            }
-        }
+        hold_the_picture(ctx, number, &account)?;
     }
     Ok(())
+}
+
+fn hold_the_picture(ctx: &ExecCtx, number: AccountNumber, account: &Account) -> Result<(), Error> {
+    let Some(picture) = account.card.avatar else {
+        return Ok(());
+    };
+    match ctx.blob_hold_on(picture, picture_line(number)) {
+        Err(refusal) if refusal.code != code::NOT_FOUND => Err(refusal),
+        _ => Ok(()),
+    }
+}
+
+pub(crate) fn pictures_held(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let batch = ACCOUNTS.batch(ctx, after.as_deref(), limit)?;
+    for (number, account) in batch.rows {
+        hold_the_picture(ctx, number, &account)?;
+    }
+    Ok(batch.next)
 }
 
 fn between(first: Option<AccountNumber>, last: Option<AccountNumber>) -> Range {
@@ -1191,6 +1212,7 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
             .map(|account| Need::write(account_key(*account)))
             .collect(),
         Op::Migrate { .. }
+        | Op::CarryOn
         | Op::Index { .. }
         | Op::SetManager { .. }
         | Op::Create { .. }

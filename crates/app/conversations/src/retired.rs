@@ -37,6 +37,13 @@ fn first(left: u64) -> PageRequest {
 }
 
 pub(crate) fn retire_turns(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
+    match retire_page(ctx, limit)? {
+        true => next_block(ctx, &crate::Op::RetireTurns { limit }),
+        false => Ok(()),
+    }
+}
+
+pub(crate) fn retire_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     if limit == 0 {
         return Err(invalid(
             "retiring the turn's rows needs a nonzero page limit",
@@ -73,9 +80,8 @@ pub(crate) fn retire_turns(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
     }
     if left > 0 {
         ctx.delete(OWED_NEXT.key());
-        return Ok(());
     }
-    next_block(ctx, &crate::Op::RetireTurns { limit })
+    Ok(left == 0)
 }
 
 pub(crate) fn next_block(ctx: &ExecCtx, op: &crate::Op) -> Result<(), Error> {

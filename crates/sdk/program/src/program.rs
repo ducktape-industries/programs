@@ -5,6 +5,7 @@
 
 use std::fmt::Debug;
 
+use abi::BlobId;
 use abi::hook::Record;
 use borsh::{BorshDeserialize, BorshSerialize};
 
@@ -93,6 +94,10 @@ pub trait Program {
     }
 
     fn renamed(_ctx: &ExecCtx, _from: &str, _to: &str) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn upgraded(_ctx: &ExecCtx, _from: BlobId) -> Result<(), Error> {
         Ok(())
     }
 
@@ -310,6 +315,7 @@ pub mod exports {
             ProgramCall::Hooks(records) => hooks::<M>(&ExecCtx::new(env), records),
             ProgramCall::Session(call) => M::session(&ExecCtx::new(env), call),
             ProgramCall::Renamed { from, to } => M::renamed(&ExecCtx::new(env), &from, &to),
+            ProgramCall::Upgraded { from } => M::upgraded(&ExecCtx::new(env), from),
             ProgramCall::Carrier(act) => M::carrier(&ExecCtx::new(env), act),
             ProgramCall::Read(read) => carried::<M>(&QueryCtx::new(env), read),
             ProgramCall::CarrierAccess(act) => carried_access::<M>(&QueryCtx::new(env), &act),
@@ -378,6 +384,9 @@ macro_rules! export {
 
             #[unsafe(no_mangle)]
             pub extern "C" fn renamed() {}
+
+            #[unsafe(no_mangle)]
+            pub extern "C" fn upgraded() {}
         };
     };
 }

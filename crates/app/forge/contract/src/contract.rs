@@ -249,6 +249,10 @@ pub enum Op {
     Unstage { repo: String },
     #[tool_op(description = "What a program in the role ci sends once, as it arrives. forge tells it each staged squash whose merge line waits for its word and has none, and lets go of what forge kept while it ran checks itself: every status forge reported that still says pending becomes superseded, so whoever waits on one is told, and each run's rows go, and with them its hold on the files it kept. limit rows a block from after (the cursor this op answers), sending itself the next page. Anyone may; once nothing is left it changes nothing. Returns where the next page starts, or null when that was the last.", returns = Option<Vec<u8>>, example = crate::examples::let_checks_go)]
     LetChecksGo { after: Option<Vec<u8>>, limit: u64 },
+    #[tool_op(
+        description = "The next page of what forge's rows from earlier builds need. An upgrade starts it and forge books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+    )]
+    CarryOn,
 }
 
 impl Op {
@@ -291,7 +295,8 @@ impl Op {
             | Op::IndexRepos { .. }
             | Op::Transferred { .. }
             | Op::Unstage { .. }
-            | Op::LetChecksGo { .. } => None,
+            | Op::LetChecksGo { .. }
+            | Op::CarryOn => None,
         }
     }
 }

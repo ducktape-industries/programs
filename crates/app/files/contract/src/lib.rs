@@ -72,7 +72,7 @@ pub enum Op {
     },
     #[tool_op(description = "From files itself only: drop the guards a move carried away from their old paths, once ownership moved their records.", example = examples::vacate)]
     Vacate { paths: Vec<String> },
-    #[tool_op(description = "Hold one folder of the head on its lines: the first folder after `after` in path order (the root and the snapshot when null), its tree and each file object and chunk in it, put again with the same bytes, then book the next call a block later. A one-time step for objects put before files held them on lines; open to anyone at the root, and past it only to files' own booked next call. The call that finds no folder left commits the walk's end, as the network, to /<root>/hold-head in the root files' params give the program (depth 1 or more, which the chain alone writes), naming the height it ended at; a second chain holds nothing new and commits its own end. A file whose object or a chunk the network no longer holds is held as far as it reads and listed by Lost, and the chain goes on past it. Returns the folder it held, or null once none is left.", returns = Option<String>, example = examples::hold_head)]
+    #[tool_op(description = "Hold one folder of the head on its lines: the first folder after `after` in path order (the root and the snapshot when null), its tree and each file object and chunk in it, put again with the same bytes, then book the next call a block later. A one-time step for objects put before files held them on lines, which an upgrade walks by itself where no such walk has ended yet; open to anyone at the root, and past it only to files' own booked next call. The call that finds no folder left commits the walk's end, as the network, to /<root>/hold-head in the root files' params give the program (depth 1 or more, which the chain alone writes), naming the height it ended at; a second chain holds nothing new and commits its own end. A file whose object or a chunk the network no longer holds is held as far as it reads and listed by Lost, and the chain goes on past it. Returns the folder it held, or null once none is left.", returns = Option<String>, example = examples::hold_head)]
     HoldHead { after: Option<String> },
     #[tool_op(description = "Rewrite the program ids files stores by the programs role's Renames at height: each renamed watcher hears of commits under its new id (a watch set there already is kept), over the watchers first..=last (each a program id; null: from the first, or to the last). Anyone: it reads the renames from the programs role, never from its sender, so running it again changes nothing.", example = examples::migrate)]
     Migrate {
@@ -112,7 +112,7 @@ pub enum Op {
         message: String,
         changes: Vec<Change>,
     },
-    #[tool_op(description = "Fill the extension index FindByExtension reads with the head files that predate it, limit steps a call, then book the next call a block later until the walk is done: first the head's folders in path order, each step indexing the files directly in one folder (a move into a folder the walk has passed takes it back there), then the commits files recorded before the walk began, oldest first, each step dating every indexed file at or beneath a path that commit added to that commit. Anyone may; every commit keeps the index itself. Returns whether the walk goes on.", returns = bool, example = examples::index_extensions)]
+    #[tool_op(description = "Fill the extension index FindByExtension reads with the head files that predate it, limit steps a call, then book the next call a block later until the walk is done: first the head's folders in path order, each step indexing the files directly in one folder (a move into a folder the walk has passed takes it back there), then the commits files recorded before the walk began, oldest first, each step dating every indexed file at or beneath a path that commit added to that commit. Anyone may; every commit keeps the index itself, and an upgrade walks it by itself. Returns whether the walk goes on.", returns = bool, example = examples::index_extensions)]
     IndexExtensions { limit: u32 },
     #[tool_op(description = "Create, guard and seal your account's own personal folder at a free writable path: the one PersonalOf finds, and ProgramPersonalOf names as program files. Returns its snapshot id. Its signing device establishes the first folder key's verification key and proves possession. Existing MLS folders are unchanged.", returns = BlobId, example = examples::seal_personal)]
     SealPersonal {
@@ -171,6 +171,10 @@ pub enum Op {
         to: String,
         first: delivery::FolderKey,
     },
+    #[tool_op(
+        description = "The next page of what files' rows from earlier builds need. An upgrade starts it and files books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+    )]
+    CarryOn,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -719,7 +723,8 @@ fn op_variants_only_append() {
             "SweepRemoved",
             "CloseSealed",
             "SealFolderBeside",
-            "SealPersonalBeside"
+            "SealPersonalBeside",
+            "CarryOn",
         ]
     );
 }

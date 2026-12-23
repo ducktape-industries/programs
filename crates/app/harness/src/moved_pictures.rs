@@ -38,6 +38,15 @@ fn first(left: u64) -> PageRequest {
 }
 
 pub(crate) fn moved(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
+    match moved_page(ctx, limit)? {
+        0 => Err(not_found(
+            "no picture kept before pictures named their source is left",
+        )),
+        _ => Ok(()),
+    }
+}
+
+pub(crate) fn moved_page(ctx: &ExecCtx, limit: u64) -> Result<u64, Error> {
     let most = limit.max(1);
     let mut gone = 0;
     for (key, kept) in FILE_PICTURES.range(ctx, &first(most))?.items {
@@ -59,10 +68,5 @@ pub(crate) fn moved(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
             gone += 1;
         }
     }
-    match gone {
-        0 => Err(not_found(
-            "no picture kept before pictures named their source is left",
-        )),
-        _ => Ok(()),
-    }
+    Ok(gone)
 }

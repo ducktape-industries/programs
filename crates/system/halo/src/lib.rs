@@ -8,6 +8,7 @@ mod rules;
 #[cfg(test)]
 mod tests;
 mod tools;
+mod upgrade;
 
 pub use halo_contract::*;
 pub use program::Halo;
@@ -148,6 +149,7 @@ pub fn describe(op: &Op) -> describe::Description {
                 .map(|(grant, why)| field(grant.as_str(), Value::text(why.clone())))
                 .collect(),
         ),
+        Op::CarryOn => ("Move halo's older rows on by a page".to_owned(), Vec::new()),
     };
     describe::Description { title, fields }
 }

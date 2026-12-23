@@ -44,6 +44,7 @@ mod state;
 #[cfg(test)]
 mod tests;
 mod thread_links;
+mod upgrade;
 mod watchers;
 mod worded;
 

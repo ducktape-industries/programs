@@ -4,6 +4,7 @@
 mod reach;
 #[cfg(test)]
 mod tests;
+mod upgrade;
 
 use ::program::kernel::error_from;
 use ::program::requires::{Halo, Requires};
@@ -52,8 +53,18 @@ impl Program for Workspace {
         }),
     };
 
-    const TABLES: &'static [Table] =
-        &joined::<{ OWN.len() + halo_queue::TABLES.len() }>(&[OWN, halo_queue::TABLES]);
+    const TABLES: &'static [Table] = &joined::<
+        { OWN.len() + halo_queue::TABLES.len() + moves::TABLES.len() },
+    >(&[OWN, halo_queue::TABLES, moves::TABLES]);
+
+    fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        moves::founded(ctx, upgrade::MOVES);
+        Ok(())
+    }
+
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+        upgrade::carry_on(ctx)
+    }
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -167,6 +178,7 @@ impl Awaiting for Workspace {
                 ctx.set_return_data(abi::encode(&left));
                 Ok(())
             }
+            Op::CarryOn => upgrade::carry_on(&ctx),
             Op::Rejoin { delivery } => halo_queue::rejoin(&ctx, &delivery).map(drop),
             Op::Withdraw { delivery } => {
                 let requester = ctx.env().sending_program()?;
@@ -543,6 +555,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Migrate { limit } => (
             "Name the owners the reaches kept before are of".to_owned(),
             vec![field("limit", Value::count(*limit))],
+        ),
+        Op::CarryOn => (
+            "Move workspace's older rows on by a page".to_owned(),
+            Vec::new(),
         ),
         Op::Act { id, program, .. } => (
             format!("Send an op to {program} as call {id}'s agent"),

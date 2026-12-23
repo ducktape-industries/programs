@@ -1066,3 +1066,12 @@ fn a_name_listed_again_after_its_rename_is_read_as_itself() {
     assert!(kept_under(&chain, "notes", "n/b") && !kept_under(&chain, "o/notes", "n/b"));
     assert_eq!(record(&chain, "n/b").unwrap().policy, mine);
 }
+
+#[test]
+fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
+    let chain = chain();
+    moves::walked(
+        || chain.host(PROGRAM).exec(chain.env(PROGRAM)),
+        crate::upgrade::MOVES,
+    );
+}

@@ -1785,6 +1785,7 @@ fn op_variants_only_append() {
             "Renew",
             "Lapsed",
             "Holds",
+            "CarryOn",
         ]
     );
 }
@@ -2252,4 +2253,19 @@ fn stuck_image_calls_do_not_block_plain_calls_in_sweep() {
     assert_eq!(image_page.items.len(), MAX_PAGE as usize);
     assert_eq!(image_page.items.first().unwrap().id, 1);
     assert_eq!(image_page.items.last().unwrap().id, u64::from(MAX_PAGE));
+}
+
+#[test]
+fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
+    let chain = chain();
+    kept_before(&chain, "anthropic", "fabric", BASE, None);
+    moves::walked(
+        || chain.host(PROGRAM).exec(chain.env(PROGRAM)),
+        crate::upgrade::MOVES,
+    );
+    let held = held(&chain);
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0].name, "fabric");
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    assert!(USED.all(&ctx).unwrap().is_empty());
 }
