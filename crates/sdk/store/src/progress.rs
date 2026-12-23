@@ -219,9 +219,10 @@ mod tests {
         assert_eq!(shorter.line, "자료를 읽…");
         assert_eq!(shorter.title, written().title);
         assert_eq!(shorter.stages, written().stages);
-        for room in 60..whole {
+        for room in 27..whole {
             assert!(abi::encode(&written().within(room)).len() <= room);
         }
-        assert!(written().within(60).stages.is_empty());
+        assert_eq!(written().within(57).stages, written().stages);
+        assert!(written().within(56).stages.is_empty());
     }
 }

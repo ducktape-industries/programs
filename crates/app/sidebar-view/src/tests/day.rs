@@ -1,7 +1,7 @@
 //! The day's close over a fake host that keeps tasks and requests: what its line says, what a
 //! press of it opens, how each section ends when it is answered, empty or refused, and that the
 //! card is read only while it is open.
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use approvals::{Approval, State, Target};
@@ -22,6 +22,7 @@ const BOTH: &[&str] = &[task::PROGRAM, approvals::PROGRAM];
 
 #[derive(Clone, Default)]
 struct Book {
+    now: Rc<Cell<u64>>,
     tasks: Rc<RefCell<Vec<TaskRow>>>,
     waits: Rc<RefCell<Vec<(u32, Wait)>>>,
     requests: Rc<RefCell<Vec<Approval>>>,
@@ -88,6 +89,7 @@ fn paged<T>(items: Vec<T>) -> task::PageResponse<T> {
 impl Book {
     fn with(tasks: Vec<TaskRow>, requests: Vec<Approval>) -> Self {
         Self {
+            now: Rc::new(Cell::new(NOON)),
             tasks: Rc::new(RefCell::new(tasks)),
             requests: Rc::new(RefCell::new(requests)),
             ..Self::default()
@@ -172,9 +174,10 @@ fn day_host(cx: &TestAppContext, book: &Book) {
     shared(cx, &Rc::new(Tree::default()));
     network_running(cx, BOTH);
     cx.host().never::<Asked<attribution::Attribution>>();
-    cx.host().handle::<ChainStatus>(|()| {
+    let now = book.now.clone();
+    cx.host().handle::<ChainStatus>(move |()| {
         Ok(NodeStatus {
-            time: NOON,
+            time: now.get(),
             ..NodeStatus::default()
         })
     });
@@ -467,6 +470,7 @@ fn yesterdays_work_never_stands_as_todays_once_the_read_is_refused() {
     desk_of(&mut cx, &book);
     press_the_line(&mut cx);
     assert!(cx.has_text("2 finished · 2 waiting for you"));
+    book.now.set(NOON + DAY);
     book.refuses.replace(Some("finished"));
     cx.host().stream::<HostVisible>().send(true);
     cx.run_until_parked();
@@ -474,13 +478,16 @@ fn yesterdays_work_never_stands_as_todays_once_the_read_is_refused() {
     assert!(!cx.has_text("Sync drops on sleep"), "{:?}", cx.texts());
     assert!(cx.has_text("The node is behind."));
     book.refuses.replace(None);
+    let morning = row(9, "Morning fix", Status::Done, NOON + DAY - 1_000);
+    book.tasks.borrow_mut().push(morning);
     cx.simulate_click("day-today-retry");
     cx.run_until_parked();
-    assert!(cx.has_text("Sync drops on sleep"), "{:?}", cx.texts());
-    assert!(cx.has_text("2 finished · 2 waiting for you"));
+    assert!(cx.has_text("Morning fix"), "{:?}", cx.texts());
+    assert!(!cx.has_text("Sync drops on sleep"), "{:?}", cx.texts());
+    assert!(cx.has_text("1 finished · 2 waiting for you"));
 
     book.refuses.replace(Some("carrying"));
-    cx.host().stream::<HostVisible>().send(true);
+    cx.host().stand::<task::Task>().moved();
     cx.run_until_parked();
     assert!(cx.has_text("Android pairing"), "{:?}", cx.texts());
     assert!(cx.has_text("The node is behind."));

@@ -1096,7 +1096,10 @@ mod tests {
         a.run_until_parked();
         b.run_until_parked();
         relay.reconnects(&a);
-        a.update(&one, |echo, _, _| echo.subscribers = None);
+        a.update(&one, |echo, _, cx| {
+            echo.subscribers = None;
+            cx.notify();
+        });
         for _ in 0..2 {
             b.run_until_parked();
             a.run_until_parked();

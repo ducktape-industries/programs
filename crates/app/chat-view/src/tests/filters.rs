@@ -68,8 +68,9 @@ fn a_chip_hands_its_tag_and_all_hands_none() {
 #[test]
 fn a_thread_opening_below_on_a_reply_lets_the_tag_go_and_one_opened_by_its_root_keeps_it() {
     let (mut cx, view) = desk();
-    cx.update(&view, |chat, _, _| {
+    cx.update(&view, |chat, _, cx| {
         chat.threads_open.open = crate::threads_open::ThreadsOpen::BelowTheirMessage;
+        cx.notify();
     });
     pick(&mut cx, "chat-filter-node");
     super::frame::thread_asked(&mut cx, 2, None);

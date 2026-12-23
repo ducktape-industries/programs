@@ -48,6 +48,7 @@ pub(crate) fn line(
         caption(refused.said.clone(), ladder, theme)
             .id("task-card-refused")
             .role(Role::Alert)
+            .aria_live(view::accesskit::Live::Assertive)
     });
     Some(
         div()

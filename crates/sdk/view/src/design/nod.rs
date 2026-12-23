@@ -90,7 +90,7 @@ fn nodding(nth: u32, side: Rems) -> Stateful<Div> {
         .child(drawn(&AWAKE))
         .child(shut);
     div()
-        .id(("nod", nth))
+        .id(format!("nod-{nth}"))
         .size_full()
         .motion(goes_down)
         .child(head)

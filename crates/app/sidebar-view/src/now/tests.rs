@@ -12,7 +12,8 @@ use program::preview::{Preview, PreviewBody};
 use programs::Programs;
 use subscriptions::Subscriptions;
 use view::methods::{
-    BlobSection, Call, HostSession, LinkOpen, NamedQuery, SectionAsk, Sectioned, Session,
+    BlobSection, Call, ChainStatus, HostSession, LinkOpen, NamedQuery, SectionAsk, Sectioned,
+    Session,
 };
 use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
@@ -180,10 +181,11 @@ fn serve(cx: &TestAppContext, kept: &Kept) {
             section: Some(borsh::to_vec(&interface).expect("a schema's bytes")),
         }))
     });
-    cx.host().handle::<NamedQuery>(|call: Call| {
-        let asked = abi::decode(&call.body).expect("a question of links");
-        Ok(abi::encode(&answered(asked)))
-    });
+    cx.host()
+        .handle::<NamedQuery>(|call: Call| match abi::decode(&call.body) {
+            Ok(asked) => Ok(abi::encode(&answered(asked))),
+            Err(_) => Err(view::host::Error::new("unknown_query", "no such query")),
+        });
     cx.host()
         .handle::<Asked<conversations::Conversations>>(|query| {
             Ok(match query {
@@ -224,6 +226,7 @@ fn serve(cx: &TestAppContext, kept: &Kept) {
         other => panic!("Now asked identity {other:?}"),
     });
     cx.host().never::<Asked<attribution::Attribution>>();
+    cx.host().never::<ChainStatus>();
     let kept = kept.clone();
     cx.host().handle::<Asked<Subscriptions>>(move |query| {
         let subscriptions::Query::Newest { page } = query else {

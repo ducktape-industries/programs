@@ -302,7 +302,7 @@ fn a_line_that_gives_way_rolls_out_as_the_next_rolls_in() {
         let quiet = motion.exit.is_none() & motion.repeat.is_none();
         assert!(quiet, "once, and nothing is left behind");
         let enter = motion.enter.clone().expect("as it comes in");
-        assert_eq!(enter.timing, ROLL);
+        assert_eq!(enter.timing, super::rolls::ROLL);
         styles[enter.pose.style.expect("a look it comes from")].clone()
     };
     let held = &place.children()[0];
