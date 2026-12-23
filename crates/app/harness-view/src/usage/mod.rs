@@ -2,7 +2,7 @@
 //! the calls behind what was pressed, and the controls both agent layouts share. What is over and
 //! what is still being spent are asked apart: a call sends the sums it adds to and no other.
 mod display;
-use crate::Agents;
+use crate::{Agents, Part, Screen};
 use chrono::NaiveDate;
 pub(crate) use display::{calls, metrics, tabs};
 use harness_contract::{UsageFacet, UsageFacets, UsageRecord, UsageStat, UsageStatRow, UsageSum};
@@ -181,6 +181,8 @@ pub(crate) struct State {
     #[serde(skip)]
     pub walked: Vec<Option<Vec<u8>>>,
     #[serde(skip)]
+    pub count: Reread<u64>,
+    #[serde(skip)]
     pub data: Reread<Dashboard>,
     #[serde(skip)]
     pub calls: Reread<Calls>,
@@ -354,6 +356,14 @@ pub(crate) async fn sum(
         })
         .await?;
     Ok(one(answer.rows.items))
+}
+
+async fn count(host: Host, agent: u64, interval: Interval, now: u64) -> Result<u64, Error> {
+    let (over, spent) = interval.parted(now / HOUR * HOUR);
+    let parts = over.into_iter().chain(spent);
+    let parts = parts.map(|part| sum(&host, agent, UsageFacet::Whole, part, false));
+    let parts = futures::future::try_join_all(parts).await?;
+    Ok(parts.iter().map(UsageStat::calls).sum())
 }
 
 async fn names(
@@ -564,21 +574,48 @@ impl Agents {
     }
 
     pub(crate) fn read_usage(&mut self, cx: &mut Context<Self>) {
-        self.read_dashboard(cx);
-        if self.usage.tab == Tab::Calls {
-            self.read_calls(cx);
+        self.read_count(cx);
+        match self.draws_metrics() {
+            true => self.read_dashboard(cx),
+            false => self.usage.data.rest(),
+        }
+        match self.usage.tab {
+            Tab::Calls => self.read_calls(cx),
+            Tab::Metrics | Tab::Conversations | Tab::Setup | Tab::Record => self.usage.calls.rest(),
         }
     }
 
-    fn read_dashboard(&mut self, cx: &mut Context<Self>) {
-        let Some(agent) = self.screen.agent() else {
-            return;
-        };
+    pub(crate) fn draws_metrics(&self) -> bool {
+        match self.screen {
+            Screen::Part(_, Part::Usage) => true,
+            Screen::Agent(_) | Screen::Part(..) => self.usage.tab == Tab::Metrics,
+            _ => false,
+        }
+    }
+
+    fn usage_asked(&mut self) -> Option<(u64, Interval)> {
+        let agent = self.screen.agent()?;
         self.usage.agent = Some(agent);
         if self.now == 0 {
-            return;
+            return None;
         }
-        let Some(interval) = self.usage_interval() else {
+        Some((agent, self.usage_interval()?))
+    }
+
+    fn read_count(&mut self, cx: &mut Context<Self>) {
+        let Some((agent, interval)) = self.usage_asked() else {
+            return;
+        };
+        cx.reread(
+            self,
+            |view| &mut view.usage.count,
+            move |view, reading| count(reading.host(), agent, interval, view.now),
+            Self::read_count,
+        );
+    }
+
+    fn read_dashboard(&mut self, cx: &mut Context<Self>) {
+        let Some((agent, interval)) = self.usage_asked() else {
             return;
         };
         let shown = self.usage.shown.clone();
@@ -617,9 +654,7 @@ impl Agents {
 
     pub(crate) fn usage_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
         self.usage.tab = self.look.tab(tab);
-        if tab == Tab::Calls {
-            self.read_calls(cx);
-        }
+        self.read_usage(cx);
         cx.notify();
     }
 

@@ -85,14 +85,14 @@ fn shelves(
     ladder: &Ladder,
 ) -> AnyElement {
     if let Some(shown) = waiting("work-roster", &view.roster, cx, theme, ladder)
-        .or_else(|| waiting("work", &view.work.seats, cx, theme, ladder))
+        .or_else(|| waiting("work", &view.work.opened, cx, theme, ladder))
     {
         return shown;
     }
     let Some(roster) = view.roster.ready() else {
         return div().into_any_element();
     };
-    let shelves = view.work.shelves(roster, agent, view.now);
+    let shelves = &view.work.shelves;
     let mut page = div().flex().flex_col().gap(space::BLOCK);
     let mut drawn_any = false;
     for shelf in [
@@ -416,7 +416,7 @@ fn record(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    if let Some(shown) = waiting("record", &view.work.seats, cx, theme, ladder) {
+    if let Some(shown) = waiting("record", &view.work.opened, cx, theme, ladder) {
         return shown;
     }
     if let Some(refused) = unanswered("record", view, conversations, cx, theme, ladder) {
@@ -699,8 +699,7 @@ impl Agents {
 
     pub(crate) fn subject_title(&self) -> String {
         let named = self.subject_named().and_then(|named| named.title.clone());
-        let seats = self.work.seats.ready().into_iter();
-        let mut seats = seats.flat_map(|seats| seats.values().rev());
+        let mut seats = self.work.seats().rev();
         let seat = seats.find(|seat| Some(seat.about().key()) == self.subject);
         let known = seat.and_then(|seat| Some(known_as(seat, self.roster.ready()?)));
         named.or(known).unwrap_or_else(|| "Work".to_owned())

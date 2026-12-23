@@ -322,6 +322,28 @@ fn how_the_days_conversations_stand_is_asked_by_the_block() {
 }
 
 #[test]
+fn a_block_of_conversations_that_is_refused_holds_back_no_other() {
+    const FAR: u64 = 900;
+    let mut net = working();
+    net.threads.push(thread(FAR, SCOUT, EDDY, ""));
+    net.usage.push(spent_in(SCOUT, FAR));
+    let (mut cx, shared) = seated_wearing(net, EDDY, by_work);
+    let node = cx.host().stand::<harness::Harness>();
+    assert!(cx.find("work-held").is_some(), "{:?}", cx.texts());
+    {
+        let mut net = shared.borrow_mut();
+        net.refuses = Some(|query| match query {
+            harness::Query::StandingOf { conversations, .. } => conversations.contains(&FAR),
+            _ => false,
+        });
+        net.armed.clear();
+    }
+    node.moved();
+    cx.run_until_parked();
+    assert!(cx.find("work-held").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_day_that_was_refused_is_read_when_asked_again() {
     let mut net = working();
     net.refuses = Some(|query| matches!(query, harness::Query::UsageThreadHours { .. }));

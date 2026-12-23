@@ -106,7 +106,7 @@ pub(crate) fn tabs(
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
     let picked = view.usage.tab;
-    let calls = view.usage.data.ready().map(|data| data.whole.calls());
+    let calls = view.usage.count.ready().copied();
     let shown = view.look.tabs();
     let at = shown.iter().position(|tab| *tab == picked);
     let bar = design::composite("agent-tabs", Role::TabList, "Agent")

@@ -68,13 +68,18 @@ the numbers in it and one question for each row drawn:
   answer holds every agent's calls and moves at each.
 - Usage of the hours that are over and of the hour being spent are two questions. A table is the
   first rows of the hours that are over and, for each name `UsageNames` says is used now, one
-  `UsageSums` (`usage::ranked`): a name in neither cannot rank above those rows.
+  `UsageSums` (`usage::ranked`): a name in neither cannot rank above those rows. Only the open tab is
+  followed: Metrics its sums, Calls its calls. Behind every tab stands the number of calls,
+  which the Calls tab is labelled with (`usage::count`).
 - The day's work asks, of each agent that moved in it, `UsageThreadHours` for the hours that are
   over and for the hour being spent. The conversations those name are asked in blocks of neighbouring
   numbers, `ThreadPlaces` and `StandingOf` for each block: hundreds move in a day, so one question
-  for each would be hundreds that stand, and one for them all would cross whole at every move. The
-  list says which agents, so the day is read again when it or the hour names others. A name asks
-  `Topic` and its place's label, and a refused one is asked again while the others stand.
+  for each would be hundreds that stand, and one for them all would cross whole at every move. Each
+  of these questions is a part of its own (`work::Part`): one that moves reads itself alone, one that
+  is refused leaves what it last said, and the shelves are put together once a wake, after all it
+  moved has landed. The list says which agents, so the day is read again when it or the hour names
+  others. A name asks `Topic` and its place's label, and a refused one is asked again while the
+  others stand.
 - Each conversation shown by what it was asked stands its `Thread` in a slot of its own while a
   screen draws it, and reads only the frames it gained, since one written never changes (`src/record.rs`).
 - The newest calls are read once; what stands is the calls since the newest one shown and each call

@@ -292,6 +292,30 @@ fn a_call_sends_the_sums_it_adds_to_and_the_page_shows_what_a_whole_read_does() 
 }
 
 #[test]
+fn behind_another_tab_a_call_sends_its_count_alone_and_metrics_opened_again_shows_it() {
+    let records = vec![interval_usage::sample()];
+    let (mut cx, shared) = page_of_scout(spent(records), "metrics");
+    cx.simulate_click("agent-tab-setup");
+    cx.run_until_parked();
+    assert!(cx.has_text("Calls · 1"), "{:?}", cx.texts());
+    let answer = record(3, LAST_TIME + 1_000, model("another-model", 5_000));
+    shared.borrow_mut().usage.push(answer);
+    let (sent, asked) = block(&mut cx);
+    let count = |one: &harness::Query| match one {
+        harness::Query::UsageSums { sums, .. } => sums
+            .iter()
+            .all(|sum| sum.facet == harness::UsageFacet::Whole),
+        _ => false,
+    };
+    assert!(!sent.is_empty() && sent.iter().all(count), "{sent:?}");
+    assert!(asked.is_empty(), "{asked:?}");
+    assert!(cx.has_text("Calls · 2"), "{:?}", cx.texts());
+    cx.simulate_click("agent-tab-metrics");
+    cx.run_until_parked();
+    shows_what_a_page_opened_now_shows(&cx, &shared, "metrics");
+}
+
+#[test]
 fn a_name_past_the_first_rows_takes_its_place_with_all_it_spent_once_it_is_used_now() {
     let past = |at: u64| {
         let kind = model(&format!("model-{at}"), 1_000 - 10 * at);

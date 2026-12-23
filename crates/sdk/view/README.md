@@ -886,6 +886,10 @@ bytes differ. A program declares nothing for this, and moving a table changes no
 - `reading.host().for_recipient(account)` stands a question in one recipient's name (a notifier run
   for many accounts).
 
+A read runs whole when one of its answers moves. A page made of many answers that move apart gives
+each a slot, or a `cx.keep`, of its own, and puts together what it draws once, after all a wake moved
+has landed.
+
 A question that stands costs the node a run at each block that writes what it was read from, and the
 view a tick when its answer moves, so ask what is drawn and no more: a listing that carries a field
 nobody draws moves whenever that field does, and a slot is best filled with what the screen says of a

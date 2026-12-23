@@ -3058,10 +3058,9 @@ fn a_head_that_moves_no_shown_age_draws_nothing() {
     );
 }
 
-#[test]
-fn a_head_redraws_the_usage_screen_when_a_last_use_reads_otherwise() {
+fn used_an_hour_ago_in_ten_seconds() -> Net {
     let used = NOW - 3_600_000 + 10_000;
-    let net = Net {
+    Net {
         usage: vec![harness::UsageRecord {
             time: used,
             started: Some(used - 40),
@@ -3069,8 +3068,29 @@ fn a_head_redraws_the_usage_screen_when_a_last_use_reads_otherwise() {
             ..interval_usage::sample()
         }],
         ..Net::default()
-    };
-    let (mut cx, _) = seated(net, EDDY);
+    }
+}
+
+#[test]
+fn a_head_that_moves_a_last_use_behind_another_tab_draws_nothing() {
+    let (mut cx, _) = seated(used_an_hour_ago_in_ten_seconds(), EDDY);
+    cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-setup");
+    cx.run_until_parked();
+    let renders = cx.renders();
+    cx.host().stream::<ChainHeads>().send(Head {
+        height: 9011,
+        time: NOW + 10_000,
+        ..Head::default()
+    });
+    cx.run_until_parked();
+    assert_eq!(cx.renders(), renders, "{:?}", cx.texts());
+}
+
+#[test]
+fn a_head_redraws_the_usage_screen_when_a_last_use_reads_otherwise() {
+    let (mut cx, _) = seated(used_an_hour_ago_in_ten_seconds(), EDDY);
     cx.simulate_resize(2400., 900.);
     cx.run_until_parked();
     cx.simulate_click("agent-12");

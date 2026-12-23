@@ -120,19 +120,18 @@ impl State {
 
 impl Agents {
     pub(crate) fn recorded(&self) -> Vec<u64> {
-        let Some(seats) = self.work.seats.ready() else {
+        if self.work.opened.ready().is_none() {
             return Vec::new();
-        };
+        }
+        let seats = self.work.seats();
         let mut wanted: Vec<&Seat> = match (self.active_screen(), self.look) {
             (Screen::Agent(agent), Look::Activity) => {
-                seats.values().filter(|seat| seat.agent == agent).collect()
+                seats.filter(|seat| seat.agent == agent).collect()
             }
             (Screen::Agent(agent), Look::Work) => seats
-                .values()
                 .filter(|seat| seat.agent == agent && seat.place.is_none())
                 .collect(),
             (Screen::Subject, _) => seats
-                .values()
                 .filter(|seat| Some(seat.about().key()) == self.subject)
                 .collect(),
             _ => return Vec::new(),

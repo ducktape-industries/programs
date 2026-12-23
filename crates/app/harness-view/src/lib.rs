@@ -447,6 +447,7 @@ impl Agents {
             .flat_map(|detail| &detail.threads)
             .map(|(thread, _)| thread.last_time);
         let usage_rows = (self.usage.data.ready().into_iter())
+            .filter(|_| self.draws_metrics())
             .flat_map(|data| &data.tables)
             .flat_map(|(_, ranked)| &ranked.rows)
             .map(|row| row.stat.last);
@@ -482,7 +483,11 @@ impl Agents {
                 let shown = view.shown_of(agent);
                 read::detail(reading.host(), agent, view.me, view.rooms.clone(), shown)
             },
-            Self::read_screen,
+            move |view, cx| {
+                if view.active_screen().agent() == Some(agent) {
+                    view.read_detail(agent, cx);
+                }
+            },
         );
     }
 
@@ -551,6 +556,7 @@ impl Agents {
             self.tokens.data.rest();
         }
         if screen.agent().is_none() {
+            self.usage.count.rest();
             self.usage.data.rest();
             self.usage.calls.rest();
         }
