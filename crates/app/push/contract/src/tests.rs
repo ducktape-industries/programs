@@ -1,0 +1,136 @@
+//! Each shape read back by the end it is for, and by nobody else.
+use super::*;
+
+#[test]
+fn the_signed_header_reads_back_from_its_http_header_and_nothing_else_does() {
+    let signed = Signed {
+        header: Header {
+            path: Path::Local {
+                network: b"net".to_vec(),
+            },
+            destination: [1; 32],
+            sequence: 4,
+            bytes: 9,
+            digest: [2; 32],
+        },
+        signature: vec![3; 64],
+    };
+    assert_eq!(read_header(&header_value(&signed)), Some(signed));
+    assert_eq!(read_header("not base64!"), None);
+    assert_eq!(read_header("AAAA"), None);
+}
+
+#[test]
+fn a_sealed_token_opens_only_at_the_relay_and_only_for_its_network() {
+    let seed = [8; 32];
+    let relay = ed25519_dalek::SigningKey::from_bytes(&seed)
+        .verifying_key()
+        .to_bytes();
+    let token = Token {
+        network: b"net".to_vec(),
+        address: Address::Android { token: "t1".into() },
+    };
+    let random = delivery::Seeds {
+        ephemeral: [1; delivery::KEY],
+        file_key: [2; delivery::FILE_KEY],
+        nonce: [3; delivery::PAYLOAD_NONCE],
+    };
+    let sealed = token.seal(&relay, &random).unwrap();
+    assert_eq!(
+        Token::open(&seed, b"net", &sealed.bytes),
+        Some(token.address.clone())
+    );
+    assert_eq!(Token::open(&seed, b"other", &sealed.bytes), None);
+    assert_eq!(Token::open(&[9; 32], b"net", &sealed.bytes), None);
+}
+
+fn seeds(byte: u8) -> delivery::Seeds {
+    delivery::Seeds {
+        ephemeral: [byte; delivery::KEY],
+        file_key: [byte; delivery::FILE_KEY],
+        nonce: [byte; delivery::PAYLOAD_NONCE],
+    }
+}
+
+fn holder() -> Holder {
+    Holder {
+        network: b"net".to_vec(),
+        account: 18,
+        key: vec![3; 32],
+        generation: 7,
+    }
+}
+
+fn sealed_to(phone: &delivery::Pending, plain: &[u8]) -> Vec<u8> {
+    delivery::seal(phone.recipient(), &seeds(9), plain).unwrap()
+}
+
+fn phone(seed: u8) -> delivery::Pending {
+    delivery::Pending::from_seed([seed; 32])
+}
+
+#[test]
+fn a_letter_reads_only_on_the_device_it_is_sealed_to_and_says_when_it_does_not_read_there() {
+    let rung = What::Ring {
+        by: Some("ada".into()),
+    };
+    for what in [What::Notice, rung, What::Over { added: 41 }] {
+        let letter = Letter::Told(Told {
+            holder: holder(),
+            change: 43,
+            what: what.clone(),
+        });
+        let sealed = sealed_to(&phone(19), &abi::encode(&letter));
+        assert_eq!(
+            Letter::open(phone(19), &sealed, &holder()),
+            Some(Opened::Told { change: 43, what })
+        );
+        assert_eq!(Letter::open(phone(29), &sealed, &holder()), None);
+        let before = Holder {
+            generation: 6,
+            ..holder()
+        };
+        assert_eq!(
+            Letter::open(phone(19), &sealed, &before),
+            Some(Opened::Unread)
+        );
+    }
+    let later = sealed_to(&phone(19), &[250, 1, 2]);
+    assert_eq!(
+        Letter::open(phone(19), &later, &holder()),
+        Some(Opened::Unread)
+    );
+}
+
+#[test]
+fn an_enrollment_is_its_own_devices_to_its_own_sender_alone() {
+    let seed = [8; 32];
+    let sender = ed25519_dalek::SigningKey::from_bytes(&seed)
+        .verifying_key()
+        .to_bytes();
+    let device = Enrolled {
+        holder: holder(),
+        sender,
+        letters: Reads::new([5; 32]),
+        token: Sealed::new(vec![7; 16]),
+    };
+    let enrollment = Enrollment::Device(device.clone());
+    let sealed = enrollment.seal("renamed", &seeds(22)).unwrap();
+    assert!(delivery::open_as_node(&[9; 32], &sealed.bytes).is_err());
+    let plain = delivery::open_as_node(&seed, &sealed.bytes).unwrap();
+    let (program, opened): (String, Vec<u8>) = abi::decode(&plain).unwrap();
+    assert_eq!(program, "renamed");
+    let another = Holder {
+        account: 15,
+        ..holder()
+    };
+    assert_eq!(Enrollment::of(&opened, &holder(), &sender), Some(device));
+    assert_eq!(Enrollment::of(&opened, &another, &sender), None);
+    assert_eq!(Enrollment::of(&opened, &holder(), &[2; 32]), None);
+}
+
+#[test]
+fn a_letter_comes_out_of_a_payload_as_it_went_in() {
+    assert_eq!(uncarried(&carried(&[0, 255, 7])), Some(vec![0, 255, 7]));
+    assert_eq!(uncarried("not a letter!"), None);
+}

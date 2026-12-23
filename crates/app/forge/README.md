@@ -744,8 +744,9 @@ the next revision, to the program seated at the `notifications` role, in the int
 of kind `change` and id `<repo>:<n>`, the change itself, each asked account for the reason
 `review`, by whoever made the event, at the strength of that actor (`Strength::of_act_by(actor, true)`: a review an account asks for alerts, forge's
 own is quiet). So a reviewer's notice stands while the review is owed, is withdrawn as they
-review the head or the change closes or merges, and is raised again by a new head. A reader names
-it and finds where it opens from `Label { kind, id }`, as it does the change's conversation. The
+review the head or the change closes or merges, and is raised again by a new head. `Words { change }`
+words it for the role: `<author> asks for your review`, with the change's repository, number and
+title, opening the change. The
 report is `Reply::Wanted`, so a refusal never fails
 forge's write; the next event compares again with what the role holds, so a refused report, or a
 role that moved to another program, is told again by it. A repository in an account's space has

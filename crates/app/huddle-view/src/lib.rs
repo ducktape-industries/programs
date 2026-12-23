@@ -11,16 +11,10 @@ use crate::words::Device;
 mod call;
 mod entry;
 mod look;
-mod notifier;
 mod people;
 mod sharing;
 mod ui;
-// the notifier says three of the view's words: the rest, and the kinds
-// they name, lie dead in its build
 mod words;
-
-pub use notifier::HuddleNotices;
-view::export_notifier!(HuddleNotices);
 
 /// The wire level whose hosts draw a screen piece: below it Share screen is not offered.
 pub const SCREEN_WIRE_LEVEL: u32 = 16;

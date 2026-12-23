@@ -49,6 +49,7 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::PlaceOf { .. }
         | Query::Link { .. }
         | Query::Held { .. }
+        | Query::Words { .. }
         | Query::Holds { .. }
         | Query::Alone { .. }
         | Query::Shapes { .. } => return Ok(()),

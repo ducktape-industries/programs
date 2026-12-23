@@ -21,8 +21,6 @@ conversations-contract = { path = "../conversations/contract", features = ["docu
 ducklink = { path = "../../sdk/ducklink" }
 forge-contract = { path = "../forge/contract" }
 identity-contract = { path = "../../system/identity/contract" }
-# a chat block's keys read back (`notifier.rs`): which thread a reply answered
-store = { path = "../../sdk/store" }
 ownership-contract = { path = "../../system/ownership/contract" }
 policy-view = { path = "../../sdk/policy-view" }
 # documents read, highlighted and drawn: the SDK's, with its parser

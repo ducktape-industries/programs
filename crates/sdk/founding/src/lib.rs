@@ -172,6 +172,11 @@ pub const HALO_GRANTS: &[GrantSpec] = &[
         &[],
     ),
     (
+        push::PROGRAM,
+        &[Capability::Secrets, Capability::Submit],
+        &["blobs"],
+    ),
+    (
         workspace::PROGRAM,
         &[Capability::Workdir, Capability::Submit, Capability::Shell],
         &["blobs"],

@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }
+notifications-contract = { path = "../../attribution/contract" }
 conversations-contract = { path = "../../conversations/contract" }
 ducklink = { path = "../../../sdk/ducklink" }
 program = { path = "../../../sdk/program" }

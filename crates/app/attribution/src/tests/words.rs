@@ -1,0 +1,173 @@
+//! A notice reads finished: in the words the program that reported it gives it now.
+use super::*;
+
+const WORDER: &str = "worder";
+const RENAMED: &str = "worder-now";
+const SAID: Item<String> = Item::new("said");
+
+#[derive(Debug, BorshSerialize, BorshDeserialize)]
+enum Act {
+    Tell(Box<::notifications_contract::Report>),
+    Say(String),
+}
+
+#[derive(Debug, BorshSerialize, BorshDeserialize)]
+enum Asked {
+    Nothing,
+    Words(Box<Change>),
+}
+
+#[derive(Debug, BorshSerialize, BorshDeserialize)]
+enum Answered {
+    Words(Option<Words>),
+}
+
+struct Worder;
+
+impl Program for Worder {
+    const NAME: &'static str = WORDER;
+    type Op = Act;
+    type Query = Asked;
+    type Reply = Answered;
+
+    fn execute(ctx: &ExecCtx, op: Act) -> Result<(), Error> {
+        match op {
+            Act::Tell(report) => {
+                let ask = WordsAsk { query: 1, reply: 0 };
+                let told = Op::ReportWorded {
+                    report: *report,
+                    ask,
+                };
+                ctx.emit(PROGRAM, &told, Wanted::None);
+            }
+            Act::Say(said) => SAID.put(ctx, &said),
+        }
+        Ok(())
+    }
+
+    fn query(ctx: &QueryCtx, query: Asked) -> Result<Answered, Error> {
+        let Asked::Words(change) = query else {
+            return Err(::program::invalid("only words"));
+        };
+        Ok(Answered::Words(SAID.get(ctx)?.map(|title| Words {
+            title,
+            body: change.reason.said(),
+            link: Some(format!("worder/{}", change.source.object.id())),
+            filed: Some(Filed {
+                program: WORDER.into(),
+                item: change.source.object.id().to_owned(),
+                title: "t".into(),
+                conversation: None,
+            }),
+            leave: None,
+            waits: false,
+        })))
+    }
+}
+
+fn worders() -> MockChain {
+    let mut chain = chain();
+    chain.seat::<Worder>(WORDER);
+    chain.register(WORDER, 905);
+    chain
+}
+
+fn act(chain: &MockChain, op: &Act) {
+    chain.submit(signed(ADA), WORDER, op).unwrap();
+}
+
+fn worded(chain: &MockChain, seq: u64) -> Option<Worded> {
+    let asked = asked_by(chain, signed(ADA), Query::Worded { seq });
+    let Reply::Worded(worded) = asked.unwrap() else {
+        panic!()
+    };
+    worded.map(|worded| *worded)
+}
+
+fn rung(revision: u64, relations: Vec<Noted>) -> Act {
+    Act::Tell(Box::new(telling("t", revision, Actor::System, relations)))
+}
+
+#[test]
+fn a_notice_reads_in_its_programs_words_as_they_are_when_it_is_read() {
+    let chain = worders();
+    act(&chain, &rung(1, vec![noted(1, Some(Strength::Alert))]));
+    let read = worded(&chain, 1).unwrap();
+    assert!(read.stands);
+    assert_eq!(read.words, None, "its program has nothing to say of it");
+    for title in ["first", "second"] {
+        act(&chain, &Act::Say(title.into()));
+        let words = worded(&chain, 1).unwrap().words.unwrap();
+        assert_eq!(words.title, title);
+        assert_eq!(words.link.as_deref(), Some("worder/t"));
+    }
+    let refused = asked_by(&chain, signed(b"nobody"), Query::Worded { seq: 1 });
+    assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
+}
+
+#[test]
+fn a_notice_its_program_words_nothing_of_still_reads_finished() {
+    let chain = worders();
+    let alert = vec![noted(1, Some(Strength::Alert))];
+    let told = telling("t", 1, Actor::System, alert);
+    let (kind, id) = (told.object.kind().to_owned(), told.object.id().to_owned());
+    tell(&chain, told);
+    let read = worded(&chain, 1).unwrap();
+    assert!(read.stands);
+    let source = read.notice.change.source.program.clone();
+    let words = read
+        .words
+        .expect("the role words what its program does not");
+    assert!(source.ends_with(&words.title), "{source}: {}", words.title);
+    assert!(!words.title.contains('/') && !words.title.is_empty());
+    assert!(
+        words.body.ends_with(&format!(": {kind} {id}")),
+        "{}",
+        words.body
+    );
+    assert_eq!((words.link, words.filed), (None, None));
+    assert_eq!(worded(&chain, 9), None);
+}
+
+#[test]
+fn a_notice_whose_program_does_not_answer_reads_finished_too() {
+    let chain = worders();
+    let ask = WordsAsk { query: 9, reply: 0 };
+    let report = telling("t", 1, Actor::System, vec![noted(1, Some(Strength::Alert))]);
+    chain
+        .submit(
+            ::program::Origin::Program(WORDER.into()),
+            PROGRAM,
+            &Op::ReportWorded { report, ask },
+        )
+        .unwrap();
+    let words = worded(&chain, 1).unwrap().words.unwrap();
+    assert_eq!(words.title, WORDER);
+}
+
+#[test]
+fn what_takes_a_notice_back_names_the_change_that_added_it() {
+    let chain = worders();
+    act(&chain, &Act::Say("Ada is calling".into()));
+    act(&chain, &rung(1, vec![noted(1, Some(Strength::Ring))]));
+    act(&chain, &rung(2, Vec::new()));
+    assert!(!worded(&chain, 1).unwrap().stands);
+    assert_eq!(worded(&chain, 1).unwrap().ends, None);
+    assert_eq!(worded(&chain, 2).unwrap().ends, Some(1));
+}
+
+#[test]
+fn a_renamed_programs_older_notices_are_asked_of_it_under_its_new_name() {
+    let mut chain = worders();
+    act(&chain, &Act::Say("before".into()));
+    act(&chain, &rung(1, vec![noted(1, Some(Strength::Alert))]));
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    crate::words::renamed(&ctx, WORDER, "again").unwrap();
+    crate::words::renamed(&ctx, "again", RENAMED).unwrap();
+    chain.seat::<Worder>(RENAMED);
+    chain.register(RENAMED, 906);
+    chain
+        .submit(signed(ADA), RENAMED, &Act::Say("after".into()))
+        .unwrap();
+    assert_eq!(worded(&chain, 1).unwrap().words.unwrap().title, "after");
+}

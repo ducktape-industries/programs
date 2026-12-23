@@ -110,8 +110,13 @@ already so: the op stands whatever the role answers, so nobody is kept in a
 call by who is told of it. On a network that seats no program at the role
 huddle reports nothing.
 
-A reader of a person's notices names one by asking conversations, which asks
-huddle `Label { kind, id }`: for an ask that stands, what is asked (a ring as
+Each notice's words are here too (`told::words`, answered to the role as `Words { change }`): a ring
+is `<caller> is calling`, with how many are asked in when more than two, and carries the call's link,
+which answers it, and the link that leaves the call; a knock is `<knocker> is asking to join`; a let
+in is `You were let into <caller>'s call`. huddle-view draws the same words from the same functions
+and posts no notice: sidebar's notifier raises each on a desktop, and push wakes a phone for it.
+
+Conversations' `Label` asks huddle `Label { kind, id }`: for an ask that stands, what is asked (a ring as
 `Huddle with <n> people`, a knock as `Asking to join your Huddle`, a let in
 as `You were let into the Huddle`) and the call's link path; null once the
 ask ended. huddle registers that hook with conversations in its init, and

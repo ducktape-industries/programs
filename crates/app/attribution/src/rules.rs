@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ::program::{Error, ExecCtx, QueryCtx, Range, Reply, invalid, stale, unexpected_reply};
 
 use identity_contract::{Kind as Account, Profile, Standing};
-use notifications_contract::tables::{NOTICES, RECEIVED};
+use notifications_contract::tables::{ENDS, NOTICES, RECEIVED};
 use programs_contract::renames::Renames;
 
 use crate::reader::Reader;
@@ -345,6 +345,7 @@ fn attribute_one(
                     if let Some(strength) = ended {
                         NOTICES.put(ctx, &(change.recipient, seq), &strength);
                         LIVE_NOTICES.remove(ctx, &(change.recipient, newest_first(since)));
+                        ENDS.put(ctx, &seq, &since);
                     }
                 }
             }
@@ -446,6 +447,7 @@ pub(crate) fn register(ctx: &ExecCtx, deliver: Vec<u8>) -> Result<(), Error> {
 
 pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
     FOLLOWS.put(ctx, &to.to_owned(), &from.to_owned());
+    crate::words::renamed(ctx, from, to)?;
     let only = Some(REGISTERED.key(&from.to_owned()));
     let range = within(REGISTERED.prefix_of(&()), only.clone(), only);
     registered_renamed(ctx, &Renames::of(from, to), range)

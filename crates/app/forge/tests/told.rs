@@ -142,3 +142,26 @@ fn a_network_that_seats_no_program_at_the_role_walks_nothing() {
     opened(&mut rig, &story.open("Feature"));
     assert_eq!(walked(&mut rig), None);
 }
+
+#[test]
+fn a_reviews_notice_says_who_asks_and_opens_the_change() {
+    let mut rig = rig();
+    let story = Story::pushed(&mut rig);
+    let n = opened(&mut rig, &story.open("Feature"));
+    let asked = notifications_contract::Query::Worded { seq: 1 };
+    let read = rig.sandbox.chain.query(SEAT, &asked).unwrap();
+    let notifications_contract::Reply::Worded(Some(worded)) = read else {
+        panic!("Worded answers the notice");
+    };
+    let words = worded.words.unwrap();
+    assert!(
+        words.title.ends_with(" asks for your review"),
+        "{}",
+        words.title
+    );
+    assert_eq!(words.body, format!("{REPO} #{n}: Feature"));
+    assert!(words.waits, "a review waits on its reviewer");
+    let path = forge::change_path(REPO, n);
+    let tail: Vec<&str> = path.iter().map(String::as_str).collect();
+    assert_eq!(words.link, ducklink::path(forge::PROGRAM, &tail));
+}

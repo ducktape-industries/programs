@@ -713,6 +713,11 @@ pub enum Query {
         before: Option<u64>,
         limit: u64,
     } = 84,
+    #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
+    #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the words of the notice change names, as this program reported it (a message: its conversation's name, who said it and its first line, and its link); null where it words none.", example = examples::words)]
+    Words {
+        change: Box<notifications_contract::Reported>,
+    } = 85,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -801,6 +806,7 @@ pub enum Reply {
         rows: PageResponse<RowNow>,
     } = 74,
     SpokenAt(Vec<(Resource, u64)>) = 75,
+    Words(Option<Box<notifications_contract::Words>>) = 76,
 }
 
 #[derive(

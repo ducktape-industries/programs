@@ -4,7 +4,7 @@ use ::program::{Error, ExecCtx, Program, QueryCtx};
 
 use crate::rules::{
     actions, approval, approve, ask, asked, decline, history, index_history, label, preview, ran,
-    settle, stands, status, waiting, withdraw, withdraw_choice,
+    settle, stands, status, waiting, withdraw, withdraw_choice, words,
 };
 use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, MOVED, NEXT, WAITING};
 use crate::{Op, PROGRAM, Query, Reply};
@@ -63,6 +63,7 @@ impl Program for Approvals {
             Query::LinkActions { path, reader } => {
                 Ok(Reply::LinkActions(actions(ctx, &path, reader)?))
             }
+            Query::Words { change } => Ok(Reply::Words(words(ctx, &change.0)?.map(Box::new))),
             Query::LinkStatus { path } => Ok(Reply::LinkStatus(status(ctx, &path)?)),
             Query::LinkStandings(ask) => Ok(Reply::LinkStandings(::store::standings::answer(
                 ctx,

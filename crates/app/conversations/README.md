@@ -16,7 +16,7 @@ reads, who posts, whether it is moving) as its conversation opens and whenever t
 program takes for each write that lands (a post, an edit, a delete, a reaction); `link` maps a
 link's tail to the resource it names and, for a message, its seq (a `Linked { kind, id, seq }`), which `Query::Linked { link }` brokers for a
 whole link of this network beside a link in conversations' own form; `label` answers a resource's title and link path,
-which `Query::Label { resource }` brokers for readers such as harness and the app's notifications.
+which `Query::Label { resource }` brokers for readers such as harness.
 For this program's own `message` kind (the object attribution's changes name, by message id) it
 answers the title of the message's conversation and `link::path` of its place and seq; `hand` names the query
 and op a program hands its old messages over through (below). A resource whose program
@@ -543,6 +543,13 @@ watch, `@agents`, a notice's concerns), for whatever the chain posted and for a 
 an explicit tag raises a banner or a push. It relates only an account that may
 read the place (`Readers::admit`): a mention of someone outside a direct or kept room relates no
 one. A network that seats no program there is told nothing.
+
+A message's notice reads in the words conversations gives it (`worded.rs`, `Words { change }`, answered
+to the role alone and only while its recipient may read the place): the conversation's name, then who
+said it and its first line, each account it mentions by its name, or what it was told for where it
+has no text. It opens the message by its
+link here, is filed under the resource's program and item, and names the place it was said in as this
+program's links spell it, so a reader that opens the place can take its notices down.
 
 conversations tells the role each reaction as an object of its own, kind `reaction`
 (`attributed::REACTION`), one for each message, emoji and reacting account (`reaction_id`, whose

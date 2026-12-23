@@ -6,7 +6,9 @@ use ::program::{
     not_found, unauthorized, unexpected_reply, wrong_state,
 };
 use crosspond_contract::{Carried, Carrying, Delivery, LinkId};
-use notifications_contract::{Actor, Noted, Object, Reason, Report, Strength};
+use notifications_contract::{
+    Actor, Change as Told, Noted, Object, Reason, Report, Strength, Words, WordsAsk, for_the_seat,
+};
 use programs_contract::{Change, Entry, NOTICE, View};
 use protocol::Peer;
 use release_protocol::{Answer, Arrival as Taken, Code, Params, Released, What};
@@ -1231,8 +1233,8 @@ fn strength(state: &State) -> Option<Strength> {
         | State::SetRefused { .. }
         | State::NotLanded { .. }
         | State::Failed { .. }
-        | State::Review { .. } => Some(Strength::Ring),
-        State::ReadyToSet => Some(Strength::Alert),
+        | State::Review { .. }
+        | State::ReadyToSet => Some(Strength::Alert),
         State::Scheduled { .. } | State::Landed => Some(Strength::Present),
         State::Requesting | State::Held | State::Withdrawn | State::Superseded => None,
     }
@@ -1265,13 +1267,52 @@ fn move_to(
         relations,
         transfers: Vec::new(),
     };
+    let ask = WordsAsk::of(
+        |change| crate::Query::Words { change },
+        &crate::Reply::Words(None),
+    )?;
     let notifications = ctx.env().role(notifications_contract::ROLE)?.clone();
-    ctx.emit(
-        notifications,
-        &notifications_contract::Op::Report(report),
-        Wanted::None,
-    );
+    let op = notifications_contract::Op::ReportWorded { report, ask };
+    ctx.emit(notifications, &op, Wanted::None);
     Ok(())
+}
+
+/// Release shows its arrivals nowhere itself, so its notices open nothing and are filed nowhere.
+pub(crate) fn words(ctx: &QueryCtx, change: &Told) -> Result<Option<Words>, Error> {
+    for_the_seat(ctx)?;
+    let object = &change.source.object;
+    let named = object.id().parse::<u64>().ok();
+    let Some(n) = named.filter(|_| object.kind() == OBJECT) else {
+        return Ok(None);
+    };
+    let Some(arrived) = ARRIVALS.get(ctx, &n)? else {
+        return Ok(None);
+    };
+    let what = match &arrived.released.what {
+        What::Program { name, .. } => name.clone(),
+        What::View { name, .. } => format!("{name}'s view"),
+        What::Core { .. } => "the network's core".to_owned(),
+        What::Web { .. } => "the web app".to_owned(),
+    };
+    let waits = match &arrived.state {
+        State::Announced => "It waits for your go in Updates".to_owned(),
+        State::Review { why, .. } => format!("It waits for your review in Updates: {why}"),
+        State::ReadyToSet => "It is fetched, and yours to apply".to_owned(),
+        State::Scheduled { at } => format!("It lands at block {at}"),
+        State::Landed => "It runs now".to_owned(),
+        State::SetRefused { why } => format!("It could not be applied: {why}"),
+        State::NotLanded { why } => format!("It was scheduled and did not land: {why}"),
+        State::Failed { why } => format!("It could not be fetched: {why}"),
+        State::Requesting | State::Held | State::Withdrawn | State::Superseded => return Ok(None),
+    };
+    Ok(Some(Words {
+        title: format!("A new release of {what}"),
+        body: waits,
+        link: None,
+        filed: None,
+        leave: None,
+        waits: false,
+    }))
 }
 
 pub(crate) fn published(

@@ -5,7 +5,9 @@ use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Reply, unexpected_reply};
 pub use conversations_contract::attributed::*;
 use std::collections::BTreeSet;
 
-use notifications_contract::{Actor, Noted, Object, Reason, Relation, Report, Source, Strength};
+use notifications_contract::{
+    Actor, Noted, Object, Reason, Relation, Report, Source, Strength, WordsAsk,
+};
 
 use store::{PageRequest, PageResponse};
 
@@ -137,7 +139,11 @@ pub(crate) fn report(
         relations,
         transfers: Vec::new(),
     };
-    let op = notifications_contract::Op::Report(report);
+    let ask = WordsAsk::of(
+        |change| crate::Query::Words { change },
+        &crate::Reply::Words(None),
+    )?;
+    let op = notifications_contract::Op::ReportWorded { report, ask };
     ctx.emit(&seat, &op, Reply::Wanted);
     Ok(())
 }

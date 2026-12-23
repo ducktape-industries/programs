@@ -778,3 +778,25 @@ pub(crate) fn set_file_limit() -> Op {
 pub(crate) fn file_limit() -> Query {
     Query::FileLimit
 }
+
+pub(crate) fn words() -> Query {
+    use notifications_contract::{Actor, Cause, Change, Kind, Object, Reason, Reported, Source};
+    Query::Words {
+        change: Box::new(Reported(Change {
+            seq: 12,
+            source: Source {
+                program: crate::PROGRAM.into(),
+                object: Object::new(crate::CHANGE_KIND, "programs:7")
+                    .expect("an object has a kind and an id"),
+            },
+            revision: 1,
+            recipient: 18,
+            reason: Reason::Defined("review".into()),
+            kind: Kind::Added,
+            detail: Vec::new(),
+            actor: Actor::Account(21),
+            cause: Cause::Direct,
+            height: 4_200_000,
+        })),
+    }
+}

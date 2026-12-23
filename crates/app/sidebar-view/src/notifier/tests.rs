@@ -1,11 +1,10 @@
-//! Sidebar's notifier against a fake host: attribution's changes and conversations' labels as
-//! scripted answers, and a device store that outlives its runs.
+//! Sidebar's notifier against a fake host: attribution's changes and their words as scripted
+//! answers, and a device store that outlives its runs.
 use super::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use attribution::{Actor, Attribution, Cause, Object, Source, Strength};
-use conversations::Conversations;
+use attribution::{Actor, Attribution, Cause, Filed, Object, Reason, Source, Worded};
 use view::methods::{HostSession, Query as Ask, Session, StoreGet, StoreSet};
 use view::testing::TestNotifier;
 
@@ -59,22 +58,6 @@ fn block_mention(seq: u64) -> Change {
 
 const PAGES: &str = "ducktape-industries/pages";
 
-fn place(object: &Resource) -> Option<conversations::Address> {
-    let (page, block) = object.id.split_once('.')?;
-    let paged = object.program == PAGES && object.kind == "block";
-    paged.then(|| conversations::Address {
-        resource: Resource {
-            program: PAGES.into(),
-            kind: "page".into(),
-            id: page.into(),
-        },
-        anchor: vec![conversations::Part {
-            kind: "block".into(),
-            id: block.into(),
-        }],
-    })
-}
-
 fn assigned(seq: u64) -> Change {
     Change {
         source: Source {
@@ -86,13 +69,28 @@ fn assigned(seq: u64) -> Change {
     }
 }
 
+const CODE: &str = "someones/code";
+const CALLS: &str = "someones/calls";
+const RELEASES: &str = "someones/releases";
+
 fn review_asked(seq: u64) -> Change {
     Change {
         source: Source {
-            program: forge::PROGRAM.into(),
+            program: CODE.into(),
             object: Object::new("change", "programs:1971").unwrap(),
         },
-        reason: Reason::Defined(forge::REVIEW.into()),
+        reason: Reason::Defined("review".into()),
+        ..mention(seq, Actor::Account(8), Kind::Added)
+    }
+}
+
+fn rung(seq: u64) -> Change {
+    Change {
+        source: Source {
+            program: CALLS.into(),
+            object: Object::new("ask", "c1:7").unwrap(),
+        },
+        reason: Reason::Defined("ring".into()),
         ..mention(seq, Actor::Account(8), Kind::Added)
     }
 }
@@ -103,7 +101,6 @@ struct World {
     changes: Rc<RefCell<BTreeMap<u64, Change>>>,
     strengths: Rc<RefCell<BTreeMap<u64, Strength>>>,
     kept: Rc<RefCell<BTreeMap<String, Vec<u8>>>>,
-    messages: Rc<RefCell<BTreeMap<String, conversations::MsgRow>>>,
     down: Rc<Cell<bool>>,
     live_down: Rc<Cell<bool>>,
     refused: Rc<RefCell<BTreeMap<String, &'static str>>>,
@@ -180,43 +177,23 @@ impl World {
                 let standing = seqs.into_iter().filter(stands);
                 Ok(attribution::Reply::Standing(standing.collect()))
             }
-            other => panic!("the notifier asked attribution {other:?}"),
-        });
-        let world = self.clone();
-        host.handle::<Ask<Conversations>>(move |query| match query {
-            conversations::Query::Label { resource } => {
-                match world.refused.borrow().get(&resource.id) {
-                    Some(code) => Err(view::host::Error::new(*code, "kept to its readers")),
-                    None => Ok(conversations::Reply::Label(label(&resource))),
+            attribution::Query::Worded { seq } => {
+                let changes = world.changes.borrow();
+                let live = world.live.borrow();
+                let live = || live.iter().find(|change| change.seq == seq);
+                let change = changes.get(&seq).or_else(live).cloned();
+                let change = change.expect("a change the notifier read");
+                if let Some(code) = world.refused.borrow().get(change.source.object.id()) {
+                    return Err(view::host::Error::new(*code, "kept to its readers"));
                 }
+                Ok(attribution::Reply::Worded(Some(Box::new(Worded {
+                    words: Some(words(&change)),
+                    stands: true,
+                    ends: None,
+                    notice: world.told(change),
+                }))))
             }
-            conversations::Query::MessageById { message_id } => Ok(conversations::Reply::Message(
-                world.messages.borrow().get(&message_id).cloned(),
-            )),
-            conversations::Query::PlaceOf { object } => {
-                Ok(conversations::Reply::Place(place(&object)))
-            }
-            other => panic!("the notifier asked conversations {other:?}"),
-        });
-        host.handle::<Ask<identity::Identity>>(move |query| match query {
-            identity::Query::Profile { number } => {
-                let known = match number {
-                    8 => Some(("ada", identity::Kind::User)),
-                    165 => Some((
-                        "ducktape-industries/task",
-                        identity::Kind::System("ducktape-industries/task".into()),
-                    )),
-                    _ => None,
-                };
-                Ok(identity::Reply::Profile(known.map(|(name, kind)| {
-                    identity::Profile {
-                        number,
-                        name: name.into(),
-                        kind,
-                    }
-                })))
-            }
-            other => panic!("the notifier asked identity {other:?}"),
+            other => panic!("the notifier asked attribution {other:?}"),
         });
         notifier
     }
@@ -239,28 +216,26 @@ impl World {
     }
 }
 
-fn label(resource: &Resource) -> Option<conversations::Label> {
-    let message = resource.kind == conversations::attributed::MESSAGE;
-    let label = match (message, resource.program.as_str()) {
-        (true, _) => conversations::Label {
-            title: "engineering".into(),
-            path: vec![
-                "chat".into(),
-                "room".into(),
-                "engineering".into(),
-                resource.id[1..].into(),
-            ],
-        },
-        (false, "chat") => conversations::Label {
-            title: "engineering".into(),
-            path: vec![resource.id.clone()],
-        },
-        (false, _) => conversations::Label {
-            title: "Notifications".into(),
-            path: vec![resource.id.clone()],
-        },
+fn words(change: &Change) -> Words {
+    let object = &change.source.object;
+    let (program, item, title) = match object.kind() {
+        conversations::attributed::MESSAGE => ("chat", "engineering", "engineering"),
+        "block" => (PAGES, "31", "Notifications"),
+        _ => (change.source.program.as_str(), object.id(), "Notifications"),
     };
-    Some(label)
+    Words {
+        title: title.into(),
+        body: change.reason.said(),
+        link: None,
+        filed: (program != RELEASES).then(|| Filed {
+            program: program.into(),
+            item: item.into(),
+            title: title.into(),
+            conversation: None,
+        }),
+        leave: (program == CALLS).then(|| format!("@{CALLS}/call/c1/leave")),
+        waits: program == CODE,
+    }
 }
 
 fn started(world: &World) -> TestNotifier<SidebarNotices> {
@@ -429,15 +404,68 @@ fn a_mention_is_worded_with_its_conversation_and_left_for_the_host_to_name() {
     assert_eq!(named, ("", ""));
 }
 
-#[test]
-fn what_a_programs_own_notifier_still_raises_is_not_raised_here_too() {
-    let world = World::default();
+fn raised_now(world: &World, change: Change) -> NoticeOfChange {
+    let seq = change.seq;
     world.live.borrow_mut().push(assigned(4));
-    let mut cx = started(&world);
-    world.makes(&mut cx, review_asked(5));
-    let posted = cx.host().requests::<NotifyChange>();
-    let seqs: Vec<u64> = posted.iter().map(|notice| notice.seq).collect();
-    assert_eq!(seqs, [4]);
+    let mut cx = started(world);
+    world.makes(&mut cx, change);
+    let last = cx.host().requests::<NotifyChange>().pop();
+    let last = last.expect("the change is handed on");
+    assert_eq!(last.seq, seq);
+    last
+}
+
+#[test]
+fn a_ring_is_raised_as_a_call_and_carries_the_link_that_leaves_it() {
+    let world = World::default();
+    world.strengths.borrow_mut().insert(5, Strength::Ring);
+    let ring = raised_now(&world, rung(5));
+    assert!(ring.fresh);
+    assert_eq!(ring.notice.kind, NoticeKind::Call);
+    let leave = "duck://testnet-0a1b2c3d/@someones/calls/call/c1/leave";
+    assert_eq!(ring.notice.end_link, leave);
+    assert!(!ring.notice.attention);
+}
+
+#[test]
+fn what_waits_on_the_reader_alone_is_raised_so() {
+    let review = raised_now(&World::default(), review_asked(5));
+    assert!(review.fresh & review.notice.attention);
+    assert_eq!(review.notice.kind, NoticeKind::Notice);
+    assert_eq!(review.notice.end_link, "");
+}
+
+#[test]
+fn a_notice_filed_nowhere_is_raised_under_no_item() {
+    let released = Change {
+        source: Source {
+            program: RELEASES.into(),
+            object: Object::new("arrival", "3").unwrap(),
+        },
+        ..mention(5, Actor::Account(8), Kind::Added)
+    };
+    let raised = raised_now(&World::default(), released);
+    assert!(raised.fresh);
+    assert_eq!((raised.item.as_str(), raised.title.as_str()), ("", ""));
+}
+
+#[test]
+fn a_ring_that_still_stands_rings_whatever_another_device_received() {
+    let first_run = World::default();
+    first_run.strengths.borrow_mut().insert(5, Strength::Ring);
+    first_run.live.borrow_mut().extend([assigned(4), rung(5)]);
+    assert_eq!(raised(&started(&first_run)), [(4, false), (5, true)]);
+
+    let back = World::default();
+    back.live.borrow_mut().push(assigned(4));
+    drop(started(&back));
+    back.strengths.borrow_mut().insert(5, Strength::Ring);
+    back.strengths.borrow_mut().insert(6, Strength::Ring);
+    back.heard(rung(5));
+    back.heard(rung(6));
+    back.taken_back.borrow_mut().insert(5);
+    back.received.set(Some(9));
+    assert_eq!(raised(&started(&back)), [(5, false), (6, true)]);
 }
 
 #[test]
@@ -652,7 +680,7 @@ fn a_change_the_node_did_not_answer_for_keeps_its_place_until_it_does() {
         Some(&borsh::to_vec(&4u64).unwrap())
     );
     world.refused.borrow_mut().clear();
-    cx.host().stand::<Conversations>().moved();
+    cx.host().stand::<Attribution>().moved();
     cx.run_until_parked();
     assert_eq!(handed_seqs(&cx), [4, 5], "with no notice made since");
     (world.refused.borrow_mut()).insert("m6".into(), refusal::NODE_FAILED);
@@ -675,77 +703,4 @@ fn a_second_run_posts_only_what_came_after_the_kept_change() {
         .map(|notice| (notice.seq, notice.fresh))
         .collect();
     assert_eq!(seqs, [(8, true)]);
-}
-
-#[test]
-fn a_message_says_who_sent_it_and_its_first_line_and_one_with_no_text_what_it_is() {
-    let world = World::default();
-    world.live.borrow_mut().push(assigned(4));
-    let mut cx = started(&world);
-    let said = |seq: u64, text: &str| conversations::MsgRow {
-        message_id: format!("m{seq}"),
-        text: text.into(),
-        ..conversations::MsgRow::by(conversations::Principal::Account(8))
-    };
-    world
-        .messages
-        .borrow_mut()
-        .insert("m5".into(), said(5, "the build is green\nmore below"));
-    world.messages.borrow_mut().insert("m6".into(), said(6, ""));
-    world.makes(&mut cx, mention(5, Actor::Account(8), Kind::Added));
-    world.makes(&mut cx, mention(6, Actor::Account(8), Kind::Added));
-    let posted = cx.host().requests::<NotifyChange>();
-    let bodies: Vec<(u64, &str)> = posted
-        .iter()
-        .map(|notice| (notice.seq, notice.notice.body.as_str()))
-        .collect();
-    assert_eq!(
-        bodies,
-        [
-            (4, "Assigned to you"),
-            (5, "ada: the build is green"),
-            (6, "ada: Mentioned you")
-        ]
-    );
-}
-
-#[test]
-fn a_programs_notice_says_its_update_and_a_persons_notice_says_who_sent_it() {
-    let world = World::default();
-    world.live.borrow_mut().push(assigned(4));
-    let mut cx = started(&world);
-    let notice = |detail: &str| conversations::message::Notice {
-        kind: "task".into(),
-        group: "task-1300".into(),
-        subject: "views read only what changed".into(),
-        link: None,
-        status: conversations::message::Status::Note,
-        detail: detail.into(),
-        concerns: vec![READER],
-    };
-    let posted_by = |seq: u64, author: u64, detail: &str| conversations::MsgRow {
-        message_id: format!("m{seq}"),
-        blocks: vec![conversations::message::Block::Notice(notice(detail))],
-        text: format!("views read only what changed note — {detail}"),
-        ..conversations::MsgRow::by(conversations::Principal::Account(author))
-    };
-    let mut messages = world.messages.borrow_mut();
-    messages.insert("m5".into(), posted_by(5, 165, "status: Active\nmore below"));
-    messages.insert("m6".into(), posted_by(6, 8, "status: Done"));
-    drop(messages);
-    world.makes(&mut cx, mention(5, Actor::Account(8), Kind::Added));
-    world.makes(&mut cx, mention(6, Actor::Account(8), Kind::Added));
-    let posted = cx.host().requests::<NotifyChange>();
-    let bodies: Vec<(u64, &str)> = posted
-        .iter()
-        .map(|notice| (notice.seq, notice.notice.body.as_str()))
-        .collect();
-    assert_eq!(
-        bodies,
-        [
-            (4, "Assigned to you"),
-            (5, "status: Active"),
-            (6, "ada: status: Done")
-        ]
-    );
 }

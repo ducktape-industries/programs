@@ -109,7 +109,7 @@ pub(crate) fn resolve_typed(
     Ok(resolve(blocks, &resolved))
 }
 
-fn marked_accounts(blocks: &[Block]) -> BTreeSet<AccountNumber> {
+pub(crate) fn marked_accounts(blocks: &[Block]) -> BTreeSet<AccountNumber> {
     crate::every_block(blocks)
         .flat_map(|block| block.spans())
         .flat_map(|span| &span.marks)

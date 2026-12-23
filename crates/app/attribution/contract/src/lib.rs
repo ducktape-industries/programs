@@ -1,13 +1,17 @@
 //! The notifications role's interface: how a program reports whom one of its objects concerns and
-//! how strongly, how a reader follows one account's notices and how far it has received them, and
-//! the rows node code follows. Whatever program a network seats at the role speaks it.
+//! how strongly, how a reader follows one account's notices, their words, and how far it has received
+//! them, and the rows node code follows. Whatever program a network seats at the role speaks it.
 mod examples;
+mod words;
 
 pub use abi::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::Error;
 pub use program::{Cause, Env, ProgramId};
 pub use store::{PageRequest, PageResponse};
+pub use words::{
+    NoticeFiled as Filed, NoticeWords as Words, Reported, Worded, WordsAsk, for_the_seat,
+};
 
 pub const ROLE: &str = "notifications";
 
@@ -120,6 +124,18 @@ impl Change {
     }
 }
 
+impl PartialOrd for Change {
+    fn partial_cmp(&self, other: &Change) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Change {
+    fn cmp(&self, other: &Change) -> std::cmp::Ordering {
+        abi::encode(self).cmp(&abi::encode(other))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Relation {
     pub recipient: AccountNumber,
@@ -137,7 +153,7 @@ pub struct Relations {
 /// How strongly a relation is told to the account it concerns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Strength {
-    /// Stands until its source withdraws it: a reader rings, and stops when the withdrawal comes.
+    /// Someone is waiting for the recipient now: a reader rings, and stops when the withdrawal comes.
     Ring,
     /// A reader may raise a banner or send a push.
     Alert,
@@ -200,6 +216,8 @@ pub mod tables {
     pub const CHANGES: Map<u64, Shrunk<Change>> = Map::new("change/");
     pub const NOTICES: Map<(AccountNumber, u64), Strength> = Map::new("notice/");
     pub const RECEIVED: Map<AccountNumber, u64> = Map::new("received/");
+    /// By the change that took a notice back, the change that added it.
+    pub const ENDS: Map<u64, u64> = Map::new("ends/");
 }
 
 #[test]
@@ -225,7 +243,7 @@ pub struct Update {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Notifications: how anyone on the network learns that something concerns them. Read an account's notices here, or see whom an object relates to; a program reports here so the people it concerns get told. The network's record of whom each program's objects concern, filling the notifications role: a program reports, for one of its objects, every account it relates to (a mention, an author, an owner, an assignee, a credit, a result, a report, or a reason of the program's own) and how strongly each is told (ring, alert, present or quiet). Every change to those relations is numbered; one that carries a strength joins its account's notices, which a reader follows from the number it read last (Notices) or starts from the ones standing now (LiveNotices); each account records how far it has received them (Received), a number that only moves forward; and each change is handed to the program a scripted recipient's script calls, once it has registered."
+    "Notifications: how anyone on the network learns that something concerns them. Read an account's notices here, or see whom an object relates to; a program reports here so the people it concerns get told. The network's record of whom each program's objects concern, filling the notifications role: a program reports, for one of its objects, every account it relates to (a mention, an author, an owner, an assignee, a credit, a result, a report, or a reason of the program's own) and how strongly each is told (ring, alert, present or quiet). A program that words its notices says where it answers them (ReportWorded), so one notice reads finished, title and body and link, from here (Worded), and its words change with that program alone. Every change to those relations is numbered; one that carries a strength joins its account's notices, which a reader follows from the number it read last (Notices) or starts from the ones standing now (LiveNotices); each account records how far it has received them (Received), a number that only moves forward; and each change is handed to the program a scripted recipient's script calls, once it has registered."
 )]
 pub enum Op {
     #[tool_op(description = "From a program, about one of its objects (a kind and an id, each named and with no /): replace the accounts it relates to, at a revision later than the last one reported, each account once per reason, with any transfers that match a withdrawal and an addition. Each account added or withdrawn is recorded as a change (a new detail alone records none), and each change is handed to the registered program a recipient's script calls when that recipient is an active program account. Its relations name no strength: an addition another than its recipient made joins the recipient's notices as quiet. Report names each relation's strength.", example = crate::examples::attribute)]
@@ -238,7 +256,7 @@ pub enum Op {
     Migrate { height: u64, rows: Rows },
     #[tool_op(description = "Index the relations reported before attribution kept them by the account that holds them, limit objects after the last this walk reached, so LiveTo lists them too. Returns whether the walk is done. Anyone; running it again after the end changes nothing.", returns = bool, example = crate::examples::index)]
     Index { limit: u64 },
-    #[tool_op(description = "From a program, about one of its objects (a kind and an id, each named and with no /): replace the accounts it relates to, at a revision later than the last one reported, each account once per reason and each with the strength it is told at (ring: stands until withdrawn; alert: a banner or a push; present: only for a reader following as it happens; quiet: listed only), or none for a relation that is no notice. Each account added or withdrawn is recorded as a change and handed on as Attribute does. An addition that names a strength, made by another than its recipient, joins that account's notices; the withdrawal of one that joined them joins them too, whoever withdraws it. A strength is fixed when its relation is added: a new strength alone records no change.", example = crate::examples::report)]
+    #[tool_op(description = "From a program, about one of its objects (a kind and an id, each named and with no /): replace the accounts it relates to, at a revision later than the last one reported, each account once per reason and each with the strength it is told at (ring: someone is waiting for the recipient now, and it rings until withdrawn; alert: a banner or a push; present: only for a reader following as it happens; quiet: listed only), or none for a relation that is no notice. Each account added or withdrawn is recorded as a change and handed on as Attribute does. An addition that names a strength, made by another than its recipient, joins that account's notices; the withdrawal of one that joined them joins them too, whoever withdraws it. A strength is fixed when its relation is added: a new strength alone records no change.", example = crate::examples::report)]
     Report(Report),
     #[tool_op(description = "Report several of the sending program's objects in one op, each as Report does, in order; one refused refuses them all.", example = crate::examples::report_batch)]
     ReportBatch { reports: Vec<Report> },
@@ -246,6 +264,8 @@ pub enum Op {
     IndexNotices { limit: u64 },
     #[tool_op(description = "From an account, as itself: it has received its notices through change number `through` (a device showed them). Moves the account's received number forward; one at or below it changes nothing, and one past the newest change is refused. A sender of notices follows it and sends none at or below it, so what one device received goes to no other.", example = crate::examples::received_through)]
     Received { through: u64 },
+    #[tool_op(description = "Report, from a program that words its own notices: ask names the tag of its query that takes one Change and the tag of its reply that answers the notice's words or none (title, body, the duck:// path it opens without the network, the program and item it is filed under, and for a ring the path that leaves it). Worded asks it when a notice is read, so every notice of this program reads in the words its code gives now.", example = crate::examples::report_worded)]
+    ReportWorded { report: Report, ask: WordsAsk },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -339,6 +359,9 @@ pub enum Query {
         recipient: AccountNumber,
         seqs: Vec<u64>,
     },
+    #[ask(Reply::Worded(Option<Box<Worded>>))]
+    #[tool_query(description = "One notice finished, by its change's number: the notice, whether it still stands, for one that took a notice back the number of the one it ends, and the words the program that reported it gives it now (title, body, the duck:// path it opens without the network, what it is filed under, and for a ring the path that leaves it), null where that program words none. What a phone shows for a push. Answered as Notice is.", example = crate::examples::worded)]
+    Worded { seq: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -352,6 +375,7 @@ pub enum Reply {
     Head(u64),
     Received(Option<u64>),
     Standing(Vec<u64>),
+    Worded(Option<Box<Worded>>),
 }
 
 #[test]
@@ -367,7 +391,8 @@ fn op_variants_only_append() {
             "Report",
             "ReportBatch",
             "IndexNotices",
-            "Received"
+            "Received",
+            "ReportWorded"
         ]
     );
 }

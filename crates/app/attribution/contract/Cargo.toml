@@ -9,6 +9,8 @@ store = { path = "../../../sdk/store" }
 program = { path = "../../../sdk/program" }
 abi = { workspace = true }
 borsh = { workspace = true }
+# how a notice's link spells its program and item
+ducklink = { path = "../../../sdk/ducklink" }
 
 [dev-dependencies]
 describe = { path = "../../../sdk/describe" }

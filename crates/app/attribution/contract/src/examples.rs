@@ -2,7 +2,7 @@
 //! them: what an agent edits rather than build one from the schema.
 use crate::{
     Actor, Noted, Object, Op, PageRequest, Query, Reason, Relation, Report, Rows, Source, Strength,
-    Update,
+    Update, WordsAsk,
 };
 
 fn object() -> Object {
@@ -174,4 +174,18 @@ pub(crate) fn standing() -> Query {
         recipient: 17,
         seqs: vec![41, 42],
     }
+}
+
+pub(crate) fn report_worded() -> Op {
+    let Op::Report(report) = report() else {
+        unreachable!("the example of Report is a report")
+    };
+    Op::ReportWorded {
+        report,
+        ask: WordsAsk { query: 7, reply: 5 },
+    }
+}
+
+pub(crate) fn worded() -> Query {
+    Query::Worded { seq: 1 }
 }

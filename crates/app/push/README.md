@@ -1,29 +1,119 @@
 # Push
 
-The push role on a network selects its sending key and the relay: the app publisher's HTTPS daemon, which alone holds the provider keys and forwards each wake it is handed. The network that keeps the relay's trusted sending keys accepts a sending key only from the verified push role on its crosspond link. The validators and peer link identifiers remain crosspond's. No push packet, credential or device token travels through crosspond.
+The program at a network's `push` role gets the network's notices to phones and browsers whose app is
+closed. It holds the network's route: the key of the node that sends, and the relay that hands each
+wake to a phone maker's push service. The relay is the app publisher's HTTPS daemon (`pushd`), because
+only the publisher of an app may push to it, and it takes batches from the sending keys one network
+keeps. No notice travels through crosspond, and neither the relay nor the chain reads one.
+
+What a device, a sender and a relay say to each other is the `push-contract` crate
+(`crates/app/push/contract`), and an installed phone reads it for as long as it is installed, so its
+shapes only grow. A shape that is sealed is still in the interface: `Sealed<T>` and `Reads<T>` carry
+their `T`, so a deploy that would change what an installed phone reads is refused as any break is.
+
+## Giving a network push
+
+`SetRoute { route }`, by the validators' vote or the holder of this program's name. A network that has
+no route shows its notices only while the app is open, and `Routed` answers null.
+
+- `key`: the node key of the node this program is placed on, whose placement signs every batch.
+- `relay`: where the relay is reached (`at`), the key a device seals its provider token to (`key`) and
+  the key a browser subscribes with (`web`, null where the relay reaches no browser). The keys are the
+  app publisher's, and a network that already sends through that relay answers them in its own `Routed`.
+  `at` is the relay's https URL, asked through egress's public `http` service, or the name of an egress
+  service registered on this network whose endpoint's base is that URL. With a named service a
+  network can keep `http` closed, which any program may ask for any public URL. A name means nothing on
+  another network: there, read the URL from the `base` that network's egress answers in `Endpoint`.
+- `link`: the crosspond link to the network that keeps the sending keys the relay trusts, or null on
+  that network itself. Over a link the role sends its peer `Delegated { key }` and returns the packet's
+  sequence, so the caller can follow crosspond's status; submission is not the peer's acceptance.
+
+Setting another route, or null, revokes the key at the former link first. `Update` returns the former
+link and the revocation's sequence, or `Disconnected` when none can travel on it, and the new grant's
+sequence if one was sent: a peer still holds a revoked key until the revocation or its own link's end.
 
 ## Operations
 
-- `SetSender`: the validators' vote or this program's name holder sets, rotates or clears the home network's route. A remote route names the crosspond link to the network whose push program keeps the sending keys the relay trusts: for an app publisher's relay, the publisher's own network. The relay accepts the sender only by crosspond's proof on that network. A local route needs no packet. For a remote route the role calls crosspond `SendFor` on port `push` and returns the packet sequence so the caller can follow crosspond's status. Submission is not peer acceptance. An update revokes the previous remote route when switching relays. `Update` returns the former link and revocation sequence, or `Disconnected` when no revocation can travel on that link, and the new grant sequence if sent. A disconnected sender cannot assume a peer has revoked its key: the peer needs the revocation or its own link closure.
-- `Delegated`: only a crosspond delivery proven to come from the peer's push role can replace or clear the key for that delivery's link. There is no caller-supplied source link. Direct calls and ordinary crosspond sends cannot change it.
-- `Register`: signed by an acting device key for its own account. Replaces this device's sealed enrollment for the selected sender. `Unregister`: the same authority, removes its own row even when the route is gone. Neither operation accepts an account, token or device recipient in the clear. Each registration takes the next enrollment order, counted in `order` and kept on the device's own row, so a device that registers again takes a new place. The sending node reads an account's devices with `Devices` and wakes the newest registration first.
-- `Send`: signed by the route's sending key. It carries a batch's signed header, a blob holding its body and, in the body's order, the registration each wake was built from: an account, a device key and the SHA-256 of the sealed enrollment. Push posts the body through egress to the route's relay at `/v1/batch`: where `relay.at` is a URL, through egress's public `http` service; where it is a name, through the egress service registered under that name, whose endpoint's base is the relay's URL. With a named service a network needs no node to answer `http`, which any program may ask for any public URL. The request carries the header base64url-encoded in the `push-batch` HTTP header, and push decodes the relay's `Receipt`. Each position it calls gone removes its registration only while the row still holds that ciphertext, so an enrollment replaced since stays. Any other signer, a missing route, an answer other than 200 or one that is no receipt is refused.
+- `SetRoute`: above.
+- `Delegated`: only a crosspond delivery proven to come from the peer's push role sets or clears the
+  key kept for that delivery's link.
+- `Enroll { sender, sealed }`: a device key, for its own account. It replaces the device's sealed
+  enrollment for the current sender and takes the next enrollment order. `Unregister` removes the
+  device's own row, route or none.
+- `Send`: signed by the route's sending key: a batch's signed header, a blob of its body and, in the
+  body's order, the registration each wake was built from. Push posts the body to the relay at
+  `/v1/batch` through egress, with the header in `push-batch`, and reads the relay's `Receipt`. Each
+  wake it calls gone removes its registration while the row still holds that ciphertext. A relay that
+  says the batch can never be taken (400, 421) ends it with no receipt; any other answer fails the op,
+  and the sender keeps the batch.
+- `SetSender` and `Register` are refused, and `Route` answers null: an app that knows only them reads
+  no letter of today's, so it finds no route and enrolls nowhere. A route `SetSender` set before is no
+  route any more: the network runs `SetRoute` once, which revokes the key at that route's link if it
+  names another, and until then no notice reaches a phone. A device registered then is passed over
+  until its app enrolls it. The sender's batches count on from the ones it built for that route,
+  because a relay sends no batch of a key whose number it took already.
 
+## Queries
 
-## State and queries
+`Routed` reads the route. `Sender { link }` answers the key and path in effect for a peer's link, or
+for this network where `link` is null: what a relay asks, in the bytes `sender_query` and
+`sender_reply` hold. `Outbound` is the key and path the home sender signs with. `Devices` pages an
+account's registrations still active for the home sender: its keys hold, at the generation enrolled,
+and the sender is the route's. `Registration` is one device's row as kept, by which a device sees that
+its enrollment no longer stands. All are public and answer ciphertext.
 
-`Route` reads `route`, this network's selection: its link, sending key and relay address and key. `Sender` with no link returns the local key only if this network uses its own relay. With a link it reads `peer/` for that link and crosspond for its current status. A missing, closed or unconfirmed link has no effective sender. `Outbound` derives the signing key and source-to-relay path for the current route. Both ends use crosspond's network identifiers and local link numbers in that order. Local delivery binds the local chain identifier instead. All queries are public.
+## What a device enrolls, and what it is told
 
-`Devices` pages `devices/` by account and device signing key, filtering for the active account, current signing keys and their identity generations, and the selected sender. A key removed and then added again needs a fresh enrollment. This is a public read of ciphertext, not an admission to decrypt it. The signing key, account and change remain public. The sender checks the enrollment's network, account, key, generation and destination against that row before using its private contact details. There is no account reader key or foreground flag in an enrollment.
+A device seals an `Enrollment` to the sender: who holds it (`Holder`: network, account, key and that
+key's generation), the key its letters are sealed to, and its provider token, itself sealed to the
+relay with the network's name, so the sender never reads the token and the relay refuses it from
+another network.
 
-## Off-chain batches
+Each wake carries one `Letter`, sealed to the device. `Told { holder, change, what }` says of which of
+the device's networks and accounts it is, the number of the notice's change at the notifications role,
+and what to do:
 
-The sending key signs a Borsh header under the push program's `push-batch/v1` purpose in the view-sign namespace. The header binds the path, receiving node, sequence, byte length and SHA-256 of the Borsh list of wakes: each an address, the class it wakes at (alert, ring or withdraw) and a sealed locator. The class travels in the clear because the relay cannot open the locator. The relay picks the provider request from it. A ring is a VoIP push to the device's PushKit token, delivered at once or not at all, and an alert where the device registered none. A withdrawal is a background push to an Apple device, a normal-priority message to Android and nothing to a browser. The relay verifies the destination, reads the effective authority from this program's `Sender` on the trusted network, in the bytes push-contract's `sender_query` and `sender_reply` write and read, and checks the signature before reading the body, and then reads no more than the header's length. It checks the exact length and digest, then compares the sequence against the last accepted position for that path and key. An accepted or duplicate batch receives one receipt, not a per-phone delivery guarantee: it lists the positions of the wakes whose provider called the address gone. A position belongs to that path and sender key. Neither account nor notification number is a deduplication key. A wake's address is the device's provider token sealed to the relay's key with the network's name, so neither the sending network nor the transport sees the token, and the relay refuses one sealed for another network. The relay sees the token but not the device's sealed locator.
+- `Notice`: show it. The device reads its words from its own network (the notifications role's
+  `Worded`), so the words are the programs' and change with them, never with the app.
+- `Ring { by }`: someone is waiting now. `by` names the caller, because a phone must name one before it
+  can ask anything.
+- `Over { added }`: the notice or ring that change `added` told is over. Take it down.
 
-The device seals its provider `Token` to the route's relay key with the sending network its route's `Outbound` path names, and seals `Enrollment` with fresh age randomness to the current sender's node recipient under the installed program name. The enrollment's contact holds the sealed token, the device's own recipient and the SHA-256 of the network and token, by which the sender finds an earlier device holding the same address. The sender opens the enrollment, takes the contact's recipient and seals `Locator` to that device. A phone supplies its own network, account, device key and key generation when opening a locator. The only result on a match is a notice number to read from that network's notifications role. No address in a wake chooses a network to query. A device reads its own row with `Registration { account, key }` to see whether its enrollment still stands: null once the sender retired it, and another sender or generation than the current ones once the route or the key's membership moved. It registers again only then, or when its address moved.
+`Letter::open` answers none where the letter is another key's, and `Unread` where it is this device's
+but in a shape it does not know, so a phone says that something came from that network rather than
+nothing.
 
-## Sending placement
+The relay learns the class alone, in the clear: `alert`, `ring`, `ring over` or `withdraw`. It picks the
+provider request from it.
 
-The sender reads the program the network seats at the `notifications` role through the keys `notifications-contract` names, and names no program. It takes its initial position from that record's counter before subscribing to it. The placement keeps that position separately from its private outbound batch number. Every wake of the follow takes HOLD, reads the current counter, and drains consecutive pages from the last saved position. A notification about an older head cannot move the cursor back. Each page of changes, at most a halo page, is one batch. Whether a change wakes a device is the record's to say, not the sender's. The sender reads each change's strength at `notice/<recipient>/<seq>` and sends a ring as a ring, an alert as an alert and the withdrawal of either as a withdrawal. A present or quiet notice, and a change that is no notice, wakes nothing. A page without a wake consumes no batch number. The sender records each signed position before handing it off: a transport failure is a failed attempt, not a receipt or a reason to repeat an uncertain delivery.
+## Sending
 
-The sender also reads `received/<account>`, how far the account has said one of its devices received its notices. A change at or below that number wakes nothing. For each recipient it wakes one device: the newest enrollment, since the network sees only sealed addresses and registration order is all it can tell apart. It keeps, per account, the device it woke and the newest change it handed that device. When the account's first device changes (it unregistered, the relay answered it gone, or a newer device enrolled) while the received number is still below what was handed, the unreceived changes go to the new first device as a new batch. It moves on only on those events, never on a clock.
+The placement on the sending node follows the record of the program at the `notifications` role through
+the keys `notifications-contract` names. A notice wakes devices by the strength its change carries
+there: a ring as a ring, an alert as an alert, the end of either as `Over`; anything else wakes nothing.
+What is over before it left wakes nobody, and an end goes only to a device that was handed the notice.
+
+A notice goes to one device of the account, the one enrolled last. Once any device has said it received
+through a number (`received/<account>`), no alert at or below it goes to another (orthory, engineering
+18421): a notice one device has received is not sent to the next. A ring is sent all the same, since
+someone waits for the person now and an open app on another device receives it at once. When the
+account's first device goes (it unregistered, the relay called it gone, a newer one enrolled) before
+the account received what it was handed, what is still unreceived and still stands goes to the next.
+
+The sender keeps, in one write, the record it follows, the change and the enrollment it has read
+through, its count of batches, the batch not yet answered, and through which change that batch hands
+each account its notices. So whatever fails or stops, an account counts as handed exactly what a kept
+batch holds. A batch is written there before it leaves and stays until the relay answers it: any
+failure hands the same batch over again, under its own number, at the sender's next event, before any
+later one. The relay answers a number it has already taken with that batch's first receipt and sends
+nothing, so a device is woken once unless the relay lost its own record. A placement that starts again
+is handed every enrollment, and takes those past the one it had read through as if just written.
+
+The sender follows the role's own row too (`tables::ROLES` of `programs-contract`), so when another
+program takes the `notifications` role it goes on with that one's record at once, from its newest
+change. What an account was handed is kept with the record its number is of, and a number is never read
+against another record.
+
+Each batch's header, signed under the program's `push-batch/v1` purpose, binds the path, the relay, the
+number, and the length and digest of the body. The relay reads the sender's authority from the network
+that keeps its trusted keys and checks the signature before it reads the body.

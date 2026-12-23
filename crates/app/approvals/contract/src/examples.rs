@@ -105,3 +105,24 @@ pub(crate) fn link_standings() -> Query {
         page: PageRequest::default(),
     })
 }
+
+pub(crate) fn words() -> Query {
+    use notifications_contract::{Actor, Cause, Change, Kind, Object, Reason, Reported, Source};
+    Query::Words {
+        change: Box::new(Reported(Change {
+            seq: 12,
+            source: Source {
+                program: crate::PROGRAM.into(),
+                object: Object::new(crate::OBJECT, "12").expect("an object has a kind and an id"),
+            },
+            revision: 1,
+            recipient: 18,
+            reason: Reason::Mention,
+            kind: Kind::Added,
+            detail: Vec::new(),
+            actor: Actor::Account(21),
+            cause: Cause::Direct,
+            height: 4_200_000,
+        })),
+    }
+}

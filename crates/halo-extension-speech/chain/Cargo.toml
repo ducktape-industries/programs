@@ -24,6 +24,7 @@ serde_json = { workspace = true }
 
 [dev-dependencies]
 conversations = { path = "../../app/conversations" }
+ducklink = { path = "../../sdk/ducklink" }
 access = { path = "../../system/access" }
 # seated at the notifications role in tests: a ring read back as the notice it is
 attribution = { path = "../../app/attribution" }

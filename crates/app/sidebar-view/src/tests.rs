@@ -15,9 +15,9 @@ use view::testing::TestAppContext;
 use view::wire::manifest::Manifest;
 
 use crate::model::{KeptRow, OpenItem, Rows, Writes, open_key, told_the_person};
-use crate::notifier::Filed;
 use crate::workspace::Holder;
 use crate::{Mode, Node, Sidebar};
+use attribution::Filed;
 use hierarchy::{Hierarchy, Parent, Placed};
 use std::rc::Rc;
 
@@ -121,7 +121,26 @@ fn notified(program: &str, item: &str) -> Filed {
         program: program.into(),
         item: item.into(),
         title: format!("#{item}"),
+        conversation: None,
     }
+}
+
+fn worded(notice: attribution::Notice) -> attribution::Reply {
+    let object = &notice.change.source.object;
+    let item = notified(&notice.change.source.program, object.id());
+    attribution::Reply::Worded(Some(Box::new(attribution::Worded {
+        words: Some(attribution::Words {
+            title: item.title.clone(),
+            body: notice.change.reason.said(),
+            link: None,
+            filed: Some(item),
+            leave: None,
+            waits: false,
+        }),
+        stands: true,
+        ends: None,
+        notice,
+    })))
 }
 
 fn notice(
@@ -1379,11 +1398,11 @@ fn clear_drops_every_unstarred_row_of_desk_and_keeps_the_starred() {
 #[test]
 fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_the_person() {
     use attribution::{Attribution, Kind, PageResponse, Strength};
-    use conversations::Conversations;
     use std::cell::RefCell;
     use view::methods::{
         HostSession, Session, StoreChanges, Submit, WatchSlotUnread, WatchSlotWindows,
     };
+    const FILED_NOWHERE: u64 = 7;
     let mut cx = TestAppContext::new();
     let tree = Rc::new(Tree::default());
     shared(&cx, &tree);
@@ -1406,24 +1425,23 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
                     .collect(),
                 next: None,
             }),
+            attribution::Query::Worded { seq } => {
+                let asked = answering.borrow();
+                let notice = asked.iter().find(|notice| notice.change.seq == seq);
+                match worded(notice.cloned().expect("a notice Desk read")) {
+                    attribution::Reply::Worded(Some(mut worded)) if seq == FILED_NOWHERE => {
+                        worded.words.as_mut().unwrap().filed = None;
+                        attribution::Reply::Worded(Some(worded))
+                    }
+                    worded => worded,
+                }
+            }
             other => panic!("Desk asked attribution {other:?}"),
         })
     });
     let notices = cx.host().stand::<Attribution>();
     cx.host()
         .handle::<Submit<Attribution>>(|_| Ok(view::testing::applied(Vec::new())));
-    cx.host().handle::<Asked<Conversations>>(|query| {
-        Ok(match query {
-            conversations::Query::PlaceOf { .. } => conversations::Reply::Place(None),
-            conversations::Query::Label { resource } => {
-                conversations::Reply::Label(Some(conversations::Label {
-                    title: format!("#{}", resource.id),
-                    path: vec![resource.id],
-                }))
-            }
-            other => panic!("Desk asked conversations {other:?}"),
-        })
-    });
     let session = cx.host().stream::<HostSession>();
     let slot_windows = cx.host().stream::<WatchSlotWindows>();
     let centre = cx.host().stream::<WatchSlotUnread>();
@@ -1461,6 +1479,7 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
         notice(4, Strength::Quiet, Kind::Added),
         notice(5, Strength::Alert, Kind::Added),
         notice(6, Strength::Present, Kind::Added),
+        notice(FILED_NOWHERE, Strength::Alert, Kind::Added),
     ]);
     notices.moved();
     cx.run_until_parked();
@@ -1470,7 +1489,11 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
         "a present notice heard as it happens raises its row"
     );
     assert!(!row(&cx, "pages", "p4"), "a quiet one raises none");
-    assert_eq!(cx.host().kept::<u64>("noticed"), Some(6));
+    assert!(
+        !row(&cx, "pages", "p7"),
+        "an alert its program files nowhere raises none"
+    );
+    assert_eq!(cx.host().kept::<u64>("noticed"), Some(FILED_NOWHERE));
     assert!(
         cx.host().requests::<Submit<Attribution>>().is_empty(),
         "a page Desk takes in tells attribution nothing"
@@ -1498,7 +1521,6 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
 #[test]
 fn desk_catching_up_raises_a_row_only_for_a_notice_that_still_stands() {
     use attribution::{Attribution, Kind, PageResponse, Strength};
-    use conversations::Conversations;
     use view::methods::{HostSession, Session, Submit, WatchSlotUnread, WatchSlotWindows};
     let mut cx = TestAppContext::new();
     shared(&cx, &Rc::new(Tree::default()));
@@ -1522,24 +1544,13 @@ fn desk_catching_up_raises_a_row_only_for_a_notice_that_still_stands() {
                 recipient: READER,
                 seqs,
             } => attribution::Reply::Standing(seqs.into_iter().filter(|seq| *seq == 4).collect()),
+            attribution::Query::Worded { seq } => worded(notice(seq, Strength::Alert, Kind::Added)),
             other => panic!("Desk asked attribution {other:?}"),
         })
     });
     let _notices = cx.host().stand::<Attribution>();
     cx.host()
         .handle::<Submit<Attribution>>(|_| Ok(view::testing::applied(Vec::new())));
-    cx.host().handle::<Asked<Conversations>>(|query| {
-        Ok(match query {
-            conversations::Query::PlaceOf { .. } => conversations::Reply::Place(None),
-            conversations::Query::Label { resource } => {
-                conversations::Reply::Label(Some(conversations::Label {
-                    title: format!("#{}", resource.id),
-                    path: vec![resource.id],
-                }))
-            }
-            other => panic!("Desk asked conversations {other:?}"),
-        })
-    });
     cx.host().keep("noticed", &3u64);
     let session = cx.host().stream::<HostSession>();
     let slot_windows = cx.host().stream::<WatchSlotWindows>();
@@ -4600,6 +4611,11 @@ fn pressing_tidy_opens_nothing_and_its_quickchat_raises_no_desk_row_while_tidy_h
                     .collect(),
                 next: None,
             }),
+            attribution::Query::Worded { seq } => {
+                let asked = answering.borrow();
+                let notice = asked.iter().find(|notice| notice.change.seq == seq);
+                worded(notice.cloned().expect("a notice Desk read"))
+            }
             other => panic!("Desk asked attribution {other:?}"),
         })
     });

@@ -15,8 +15,8 @@ use view::prelude::*;
 use view::{Running, Task};
 
 use crate::model::{self, OPEN, OpenItem, Rows, Writes};
-use crate::notifier::Filed;
 use crate::{Sidebar, Target};
+use notifications_contract::Filed;
 
 pub(crate) const TIDIER: &str = "desk/tidier";
 pub(crate) const TIDYING: &str = "desk/tidying";

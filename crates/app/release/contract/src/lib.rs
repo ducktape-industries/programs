@@ -1,6 +1,6 @@
 //! The `release` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
-mod examples;
+pub mod examples;
 
 pub use ::program::{AccountNumber, ProgramId};
 pub use abi::BlobId;
@@ -10,6 +10,8 @@ pub use release_protocol::{Code, Params, Platform, Released, What};
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/release";
+
+pub const OBJECT: &str = "arrival";
 
 /// A release this network published: by whom (null for the vote), what it replaced, and whether it was replaced.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -269,6 +271,11 @@ pub enum Query {
     #[ask(Reply::Answers(PageResponse<Answered>))]
     #[tool_query(description = "A page of what each network following channel last answered to a release of each program, view, core or web app: the release, and what it made of it (Announced, AlreadyHave, NotSource, NotRunning) or why it was refused or never delivered.", example = crate::examples::answers)]
     Answers { channel: String, page: PageRequest } = 9,
+    #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
+    #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the words of the notice change names, as this program reported it (an arrived release: what it is and what it waits for); null where it words none.", example = crate::examples::words)]
+    Words {
+        change: Box<notifications_contract::Reported>,
+    } = 10,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -283,6 +290,7 @@ pub enum Reply {
     Notes(Vec<Option<Note>>),
     Latest(PageResponse<Newest>),
     Answers(PageResponse<Answered>),
+    Words(Option<Box<notifications_contract::Words>>),
 }
 
 pub struct Contract;

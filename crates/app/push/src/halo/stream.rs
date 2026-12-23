@@ -1,73 +1,103 @@
-//! The sender's place among the notices, and the class each one wakes a device at.
-use std::collections::BTreeMap;
+//! What each change of the notices record owes the device of the account it is to, and at which class
+//! the relay asks for it.
+use std::collections::{BTreeMap, BTreeSet};
 
-use borsh::{BorshDeserialize, BorshSerialize};
-use notifications_contract::{Change, Kind, Strength};
+use notifications_contract::{Actor, Change, Kind, Strength};
 use program::{Error, wrong_state};
 use push_contract::Class;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
-pub struct Cursor {
-    pub through: u64,
-    pub batches: u64,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Due {
+    Notice,
+    Ring { by: Actor },
+    Over { added: u64, rang: bool },
 }
 
-impl Cursor {
-    pub fn start(through: u64) -> Self {
-        Self {
-            through,
-            batches: 0,
+impl Due {
+    pub fn class(&self) -> Class {
+        match self {
+            Due::Notice => Class::Alert,
+            Due::Ring { .. } => Class::Ring,
+            Due::Over { rang: true, .. } => Class::RingOver,
+            Due::Over { rang: false, .. } => Class::Withdraw,
         }
     }
+}
 
-    pub fn advanced(self, through: u64, sending: bool) -> Result<Self, Error> {
-        let batches = self
-            .batches
-            .checked_add(u64::from(sending))
-            .ok_or_else(|| wrong_state("push batch sequence exhausted"))?;
-        Ok(Self { through, batches })
+/// A change as the record keeps it: its strength where it is a notice, and where it takes one back
+/// the change that added it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Noted {
+    pub change: Change,
+    pub strength: Option<Strength>,
+    pub ends: Option<u64>,
+}
+
+impl Noted {
+    pub fn due(&self) -> Option<Due> {
+        let rang = match self.strength? {
+            Strength::Ring => true,
+            Strength::Alert => false,
+            Strength::Present | Strength::Quiet => return None,
+        };
+        match self.change.kind {
+            Kind::Added | Kind::TransferredIn { .. } if rang => Some(Due::Ring {
+                by: self.change.actor.clone(),
+            }),
+            Kind::Added | Kind::TransferredIn { .. } => Some(Due::Notice),
+            Kind::Withdrawn | Kind::TransferredOut { .. } => {
+                self.ends.map(|added| Due::Over { added, rang })
+            }
+        }
     }
 }
 
-pub fn class(kind: &Kind, strength: Option<Strength>) -> Option<Class> {
-    let received = matches!(kind, Kind::Added | Kind::TransferredIn { .. });
-    match (strength?, received) {
-        (Strength::Ring, true) => Some(Class::Ring),
-        (Strength::Alert, true) => Some(Class::Alert),
-        (Strength::Ring | Strength::Alert, false) => Some(Class::Withdraw),
-        (Strength::Present | Strength::Quiet, _) => None,
-    }
+/// Of what is `due` a device that was handed everything through `handed`: neither a notice that is
+/// over before it left, nor the end of one the device was never handed.
+pub fn owed(due: Vec<(u64, Due)>, handed: u64) -> Vec<(u64, Due)> {
+    let over: BTreeSet<u64> = (due.iter())
+        .filter_map(|(_, due)| match due {
+            Due::Over { added, .. } => Some(*added),
+            Due::Notice | Due::Ring { .. } => None,
+        })
+        .collect();
+    (due.into_iter())
+        .filter(|(seq, due)| match due {
+            Due::Over { added, .. } => *added <= handed,
+            Due::Notice | Due::Ring { .. } => !over.contains(seq),
+        })
+        .collect()
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Page {
     pub through: u64,
-    pub recipients: BTreeMap<u64, Vec<(u64, Class)>>,
+    pub recipients: BTreeMap<u64, Vec<(u64, Due)>>,
 }
 
 impl Page {
     pub fn after(
         after: u64,
-        noted: impl IntoIterator<Item = (Change, Option<Strength>, Option<u64>)>,
+        noted: impl IntoIterator<Item = (Noted, Option<u64>)>,
     ) -> Result<Self, Error> {
         let mut page = Self {
             through: after,
             recipients: BTreeMap::new(),
         };
-        for (change, strength, received) in noted {
+        for (noted, received) in noted {
+            let change = &noted.change;
             if change.seq != page.through + 1 {
                 return Err(wrong_state("the notices did not answer in sequence"));
             }
             page.through = change.seq;
-            if received.is_some_and(|through| change.seq <= through) {
+            let Some(due) = noted.due() else {
+                continue;
+            };
+            let shown_already = received.is_some_and(|through| change.seq <= through);
+            if due == Due::Notice && shown_already {
                 continue;
             }
-            if let Some(class) = class(&change.kind, strength) {
-                page.recipients
-                    .entry(change.recipient)
-                    .or_default()
-                    .push((change.seq, class));
-            }
+            (page.recipients.entry(change.recipient).or_default()).push((change.seq, due));
         }
         if page.through == after {
             return Err(wrong_state("the notices end before the followed position"));
@@ -75,3 +105,6 @@ impl Page {
         Ok(page)
     }
 }
+
+#[cfg(test)]
+mod tests;

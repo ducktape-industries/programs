@@ -1,15 +1,18 @@
 //! A sender's batch leaves through egress to the route's relay, and the relay's receipt names the
-//! wakes whose provider called the device gone, which retire their registrations.
+//! wakes whose provider called the device gone, which retire their registrations. A batch the relay
+//! will never take ends here with no receipt.
 use abi::BlobId;
 use egress_contract::{Delivery, HTTP, Op as Egress, Request, http};
 use program::{Ctx, Error, ExecCtx, unauthorized, wrong_state};
-use push_contract::{BATCH_HEADER, BATCH_TARGET, Receipt, Signed, header_value};
+use push_contract::{
+    BATCH_HEADER, BATCH_TARGET, Receipt, Routed, Signed, header_value, never_taken,
+};
 
+use crate::ROUTED;
 use crate::devices::{Retired, retire_gone};
-use crate::{ROUTE, Route};
 
-pub(crate) fn sending(ctx: &ExecCtx) -> Result<Route, Error> {
-    let route = ROUTE
+pub(crate) fn sending(ctx: &ExecCtx) -> Result<Routed, Error> {
+    let route = ROUTED
         .get(ctx)?
         .ok_or_else(|| unauthorized("this network has no push sender"))?;
     let signer = ctx.env().signer()?;
@@ -29,7 +32,7 @@ fn asked_of(at: &str) -> (String, String) {
     }
 }
 
-pub(crate) fn request(route: &Route, signed: &Signed, body: BlobId) -> Egress {
+pub(crate) fn request(route: &Routed, signed: &Signed, body: BlobId) -> Egress {
     let (service, target) = asked_of(&route.relay.at);
     Egress::Request {
         request: Request::Http {
@@ -63,6 +66,9 @@ pub(crate) async fn send(
             fault.sentence
         ))
     })?;
+    if never_taken(response.status) {
+        return Ok(());
+    }
     if response.status != 200 {
         return Err(wrong_state(format!(
             "the push relay answered {}",

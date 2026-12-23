@@ -28,8 +28,11 @@ impl Program for Attribution {
     type Reply = ();
 
     fn execute(ctx: &ExecCtx, op: notifications_contract::Op) -> Result<(), Error> {
-        let notifications_contract::Op::Report(report) = op else {
-            return Err(Error::new(code::UNSUPPORTED, "release reports alone"));
+        let notifications_contract::Op::ReportWorded { report, .. } = op else {
+            return Err(Error::new(
+                code::UNSUPPORTED,
+                "release reports its arrivals worded",
+            ));
         };
         let reported = LAST_REPORT
             .get(ctx)?

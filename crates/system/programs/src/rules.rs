@@ -17,6 +17,7 @@ use crate::{
     Asked, Built, Change, CodeSection, Entry, Genesis, Holder, Landed, NOTICE, Op, Provenance,
     Scheduled, SectionLayout, Sectioned, Source, View, held_code, holds, role_bound,
 };
+use programs_contract::tables::ROLES;
 
 const PROGRAMS: Map<ProgramId, Entry> = Map::new("p/");
 const VIEWS: Map<ProgramId, View> = Map::new("v/");
@@ -27,7 +28,6 @@ pub(crate) const OWNERS: Map<ProgramId, Holder> = Map::new("o/");
 // Who holds each namespace that has a record: written by genesis and by `own_namespace`. A new
 // name under a held namespace is made by its holder alone, and held by it.
 pub(crate) const NAMESPACES: Map<String, Holder> = Map::new("ns/");
-pub(crate) const ROLES: Map<String, ProgramId> = Map::new("r/");
 type At = (u64, ProgramId);
 pub(crate) const SCHEDULE: Map<At, Change> = Map::new("s/");
 const FOLDED: Item<u64> = Item::new("folded");

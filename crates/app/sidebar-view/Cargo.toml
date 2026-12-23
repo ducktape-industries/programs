@@ -21,12 +21,7 @@ sidebar-contract = { path = "../sidebar/contract" }
 hierarchy-contract = { path = "../hierarchy/contract" }
 notifications-contract = { path = "../attribution/contract" }
 conversations-contract = { path = "../conversations/contract" }
-forge-contract = { path = "../forge/contract" }
-huddle-contract = { path = "../huddle/contract" }
-speech-contract = { package = "halo-extension-speech-contract", path = "../../halo-extension-speech/contract" }
 identity-contract = { path = "../../system/identity/contract" }
-# the words a notice is shown in, the same on every reader
-notice-words = { path = "../../lib/notice-words" }
 # Desk's rows, sealed in the account's personal Files folder for the sidebar
 files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
 borsh.workspace = true
@@ -44,7 +39,6 @@ sidebar = { path = "../sidebar" }
 hierarchy = { path = "../hierarchy" }
 attribution = { path = "../attribution" }
 conversations = { path = "../conversations" }
-forge = { path = "../forge" }
 identity = { path = "../../system/identity" }
 quickchat = { path = "../quickchat" }
 harness = { path = "../harness" }

@@ -1,6 +1,7 @@
 //! The home network's sealed registrations. The frame owns the device identity, and identity owns its current membership.
 use identity_contract::{Query as Identity, Reply as Answer};
 pub use push_contract::devices::*;
+pub use push_contract::{Enrollment, Holder, Registration, Sealed};
 
 use program::{
     AccountNumber, Error, ExecCtx, QueryCtx, invalid, unauthorized, unexpected_reply, wrong_state,
@@ -8,11 +9,10 @@ use program::{
 
 use store::{Item, Map, PageRequest, PageResponse};
 
-use crate::{Key, ROUTE};
+use crate::{Key, ROUTED};
 
 pub(crate) const DEVICES: Map<(AccountNumber, Vec<u8>), Registration> = Map::new("devices/");
 pub const ORDER: Item<u64> = Item::new("order");
-pub use push_contract::{Address, Token};
 
 fn generation(ctx: &QueryCtx, key: &[u8]) -> Result<u64, Error> {
     let env = ctx.env();
@@ -37,9 +37,10 @@ fn signing(ctx: &ExecCtx) -> Result<(AccountNumber, Vec<u8>), Error> {
     }
 }
 
-pub(crate) fn register(ctx: &ExecCtx, sender: Key, sealed: Vec<u8>) -> Result<(), Error> {
+pub(crate) fn enroll(ctx: &ExecCtx, sender: Key, sealed: Sealed<Enrollment>) -> Result<(), Error> {
+    let sealed = sealed.bytes;
     let device = signing(ctx)?;
-    if ROUTE.get(ctx)?.map(|route| route.key) != Some(sender) {
+    if ROUTED.get(ctx)?.map(|route| route.key) != Some(sender) {
         return Err(wrong_state("seal to the home network's current sender"));
     }
     if sealed.is_empty() {
@@ -107,7 +108,7 @@ pub(crate) fn devices(
             }
         )
     });
-    let route = ROUTE.get(ctx)?;
+    let route = ROUTED.get(ctx)?;
     let mut page = DEVICES
         .range_of(ctx, &account, &page)?
         .map(|((_, key), registration)| Device { key, registration });

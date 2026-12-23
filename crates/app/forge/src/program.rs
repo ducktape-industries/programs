@@ -305,6 +305,9 @@ impl Program for Forge {
                 Reply::Discussable(crate::conversation::discussable(ctx, kind, id)?)
             }
             Query::Label { kind, id } => Reply::Label(crate::conversation::label(ctx, kind, id)?),
+            Query::Words { change } => {
+                Reply::Words(crate::told::words(ctx, &change.0)?.map(Box::new))
+            }
             Query::Conversation { repo, n } => {
                 Reply::Conversation(crate::conversation::conversation(ctx, repo, *n)?)
             }

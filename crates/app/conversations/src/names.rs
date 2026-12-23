@@ -265,6 +265,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::Linked { .. }
         | Query::Reached { .. }
         | Query::Renamed { .. }
+        | Query::Words { .. }
         | Query::KeptAs { .. } => Ok(()),
     }
 }
@@ -347,6 +348,7 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::Nameable(_)
         | Reply::Unread(_)
         | Reply::ThreadLinks(_)
-        | Reply::Reread { .. } => Ok(()),
+        | Reply::Reread { .. }
+        | Reply::Words(_) => Ok(()),
     }
 }

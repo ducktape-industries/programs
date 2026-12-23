@@ -117,9 +117,11 @@ stateDiagram-v2
 - `Go` of an arrival release already holds (`SetRefused`, `NotLanded`, `ReadyToSet`) judges and Sets
   the held bytes again; one it does not hold is fetched first. A `ReadyToSet` takes a `Go` only once
   the name's holder lists release.
-- release retries nothing. Each state the ring account must act on rings it through the
-  notifications role, as object `arrival/<n>`: `Announced`, `Failed`, `SetRefused`, `NotLanded` and `Review` ring,
-  `ReadyToSet` alerts, and `Scheduled` is present.
+- release retries nothing. Each state the ring account must act on is told to it through the
+  notifications role, as object `arrival/<n>`: `Announced`, `Failed`, `SetRefused`, `NotLanded`,
+  `Review` and `ReadyToSet` alert, and `Scheduled` and `Landed` are present. None rings: nobody is waiting on the other end.
+  `Words { change }` words each for the role by where the arrival stands now; it opens nothing, since
+  release shows its arrivals nowhere itself.
 - Each state is reported before release sends the message whose answer moves the arrival on (a
   `Request`, a `ScheduleOverIn`), since that answer runs before anything release emits after the
   message and attribution refuses a revision no later than the last it took.

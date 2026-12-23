@@ -520,3 +520,40 @@ fn its_program_takes_back_a_choice() {
     let unasked = Op::WithdrawChoice { key: "8".into() };
     from_probe(&chain, &unasked).unwrap();
 }
+
+fn worded(chain: &MockChain, recipient: AccountNumber) -> attribution::Words {
+    let asked = attribution::Query::LiveNotices {
+        recipient,
+        page: attribution::PageRequest::first(1),
+    };
+    let read = chain.query(attribution::PROGRAM, &asked).unwrap();
+    let attribution::Reply::Notices(notices) = read else {
+        panic!("LiveNotices answers Notices");
+    };
+    let seq = notices.items[0].change.seq;
+    let asked = attribution::Query::Worded { seq };
+    let read = chain.query(attribution::PROGRAM, &asked).unwrap();
+    let attribution::Reply::Worded(Some(worded)) = read else {
+        panic!("Worded answers the notice");
+    };
+    worded.words.unwrap()
+}
+
+#[test]
+fn a_signers_notice_says_who_asks_and_the_askers_says_who_answered() {
+    let chain = chain();
+    let n = ask(&chain, probe(), vec![EDDY]);
+    let asks = worded(&chain, EDDY);
+    assert_eq!(asks.title, format!("account {ASKER} asks you to approve"));
+    assert_eq!(asks.body, "let tech write a file");
+    assert!(asks.waits, "only the signer can answer it");
+    assert_eq!(asks.link, ducklink::path(PROGRAM, &[&n.to_string()]));
+    answer(&chain, EDDY, Op::Decline { n }).unwrap();
+    let told = worded(&chain, ASKER);
+    assert_eq!(
+        told.title,
+        format!("account {EDDY} declined what you asked")
+    );
+    assert_eq!(told.link, asks.link);
+    assert!(!told.waits);
+}

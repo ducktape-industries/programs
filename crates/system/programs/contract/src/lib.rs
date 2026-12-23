@@ -12,6 +12,14 @@ pub use program::source::Source;
 use program::{AccountNumber, Error, QueryCtx, invalid, not_found, unexpected_reply};
 pub use store::{PageRequest, PageResponse};
 
+/// Rows another program follows as they are written.
+pub mod tables {
+    use store::Map;
+
+    /// The program that fills each role now.
+    pub const ROLES: Map<String, abi::ProgramId> = Map::new("r/");
+}
+
 pub const PROGRAM: &str = "programs";
 
 pub const CODE_KIND: &str = "program";

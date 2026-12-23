@@ -7,6 +7,7 @@ mod rules;
 mod state;
 #[cfg(test)]
 mod tests;
+mod words;
 
 pub use notifications_contract::*;
 pub use program::Attribution;
@@ -98,7 +99,7 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Index the relations each account holds · {limit} objects"),
             Vec::new(),
         ),
-        Op::Report(report) => (
+        Op::Report(report) | Op::ReportWorded { report, .. } => (
             format!("Report revision {}", report.revision),
             vec![object_of(&report.object), reported(report)],
         ),

@@ -82,6 +82,8 @@ its answers, the asker with a `Result` whose detail names every answer in order,
 word and its signer (`ran by 15`; for a vote, `ran by 15, declined by 18`). Each change names as its actor the account whose op made it (the asker for `Ask`
 and `Withdraw`, the signer for `Ran` and `Decline`, the `by` a `Settle` names), so the signers hear an ask and the asker
 hears the outcome from the account that gave it; an agent harness runs is woken by both.
+`Words { change }` words each notice for the role: `<asker> asks you to approve` to a signer,
+`<signer> <answer> what you asked` to the asker, with the request's why, opening the request.
 
 ## Answering without the app
 

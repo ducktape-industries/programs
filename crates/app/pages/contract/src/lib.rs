@@ -589,6 +589,11 @@ pub enum Query {
     #[ask(Reply::Titles(PageRows<Titled>))]
     #[tool_query(description = "A page of the pages of a place in id order, as Placed lists them, each by its number and title alone: an answer an edit to a page's blocks leaves as it was, so what a reader keeping a place's pages follows. A removed page is left out, so a page of answers may hold fewer than its limit and still go on.", example = crate::examples::titles)]
     Titles { place: Place, list: PageRequest } = 34,
+    #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
+    #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the words of the notice change names, as this program reported it (a mention in a block or a version note: the page's title and the link to where it is); null where it words none.", example = crate::examples::words)]
+    Words {
+        change: Box<notifications_contract::Reported>,
+    } = 35,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -621,6 +626,7 @@ pub enum Reply {
     Place(Option<conversations_contract::Address>) = 26,
     Alone(bool) = 28,
     Titles(PageRows<Titled>) = 29,
+    Words(Option<Box<notifications_contract::Words>>) = 30,
 }
 
 #[test]
@@ -711,7 +717,8 @@ fn query_variants_only_append() {
             "EditingOf",
             "PagesOf",
             "Alone",
-            "Titles"
+            "Titles",
+            "Words"
         ]
     );
 }
@@ -750,7 +757,8 @@ fn reply_variants_only_append() {
             "Place",
             "-",
             "Alone",
-            "Titles"
+            "Titles",
+            "Words"
         ]
     );
 }

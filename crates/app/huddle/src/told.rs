@@ -1,13 +1,17 @@
 //! What huddle tells the notifications role: each ring, knock and letting in while it is asked,
 //! one object for each call and asked account, withdrawn as the ask ends. An ask no one can be
-//! told of is refused; whom it reaches later, and its end, stand whatever the role answers.
+//! told of is refused; whom it reaches later, and its end, stand whatever the role answers. The
+//! words of each are here too, for every reader of it.
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Reply, unexpected_reply};
 pub use huddle_contract::told::*;
 
 use borsh::BorshSerialize;
 use conversations_contract::{Hooks, Label, Tags};
 
-use notifications_contract::{Actor, Noted, Object, Reason, Report, Source, Strength};
+use identity_contract::CallsAccount as _;
+use notifications_contract::{
+    Actor, Change, Noted, Object, Reason, Report, Source, Strength, Words, WordsAsk, for_the_seat,
+};
 
 use crate::state::{ASKS, CALLS};
 
@@ -70,7 +74,11 @@ fn report(
         relations,
         transfers: Vec::new(),
     };
-    let op = notifications_contract::Op::Report(report);
+    let ask = WordsAsk::of(
+        |change| crate::Query::Words { change },
+        &crate::Reply::Words(None),
+    )?;
+    let op = notifications_contract::Op::ReportWorded { report, ask };
     ctx.emit(&seat, &op, refusal);
     Ok(())
 }
@@ -163,4 +171,40 @@ pub(crate) fn label(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Label
         title,
         path: vec!["call".to_owned(), call.to_owned()],
     }))
+}
+
+pub fn let_into(caller: &str) -> String {
+    format!("You were let into {caller}'s call")
+}
+
+pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Error> {
+    for_the_seat(ctx)?;
+    let object = &change.source.object;
+    let named = object.id().rsplit_once(ACCOUNT_AFTER);
+    let Some((id, asked)) = named.filter(|_| object.kind() == ASK) else {
+        return Ok(None);
+    };
+    let (Ok(asked), Some(call)) = (asked.parse::<u64>(), CALLS.get(ctx, &id.to_owned())?) else {
+        return Ok(None);
+    };
+    let Reason::Defined(reason) = &change.reason else {
+        return Ok(None);
+    };
+    let program = &ctx.env().program;
+    let opens = ["call".to_owned(), id.to_owned()];
+    let with = huddle_with(call.people().count());
+    let called = match with.is_empty() {
+        true => "Huddle".to_owned(),
+        false => with.clone(),
+    };
+    let words = |title, body| Words::of(program, &opens, called, title, body);
+    Ok(match reason.as_str() {
+        RING => Some(Words {
+            leave: ducklink::path(program, &["call", id, "leave"]),
+            ..words(calling(&ctx.called(call.caller)?), with)
+        }),
+        KNOCK => Some(words(asking_to_join(&ctx.called(asked)?), String::new())),
+        LET_IN => Some(words(let_into(&ctx.called(call.caller)?), String::new())),
+        _ => None,
+    })
 }

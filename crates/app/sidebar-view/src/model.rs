@@ -11,7 +11,7 @@ use view::methods::{
     ItemOf, ListRow, SlotItem, SlotShowing, SlotUnread, SlotUnreadItem, SlotWindows,
 };
 
-use crate::notifier::Filed;
+use notifications_contract::Filed;
 
 pub(crate) const OPEN: &str = "open/";
 pub(crate) const NOTICED: &str = "noticed";

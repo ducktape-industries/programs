@@ -21,12 +21,20 @@ pub(crate) async fn node(ctx: &Ctx) -> Result<Key, Error> {
         .map_err(|_| wrong_state("push needs a node key"))
 }
 
-pub(crate) async fn query(ctx: &Ctx, query: Query) -> Result<Reply, Error> {
+pub(crate) async fn asked<R: BorshDeserialize>(
+    ctx: &Ctx,
+    program: &str,
+    query: &impl BorshSerialize,
+) -> Result<R, Error> {
     let ask = QueryAsk {
-        program: ctx.env().program.clone(),
-        query: abi::encode(&query),
+        program: program.to_owned(),
+        query: abi::encode(query),
     };
     decode(&ctx.call_raw(QUERY, abi::encode(&ask)).await?)
+}
+
+pub(crate) async fn query(ctx: &Ctx, query: Query) -> Result<Reply, Error> {
+    asked(ctx, &ctx.env().program, &query).await
 }
 
 pub(crate) async fn secret<T: BorshDeserialize>(ctx: &Ctx, ask: SecretAsk) -> Result<T, Error> {

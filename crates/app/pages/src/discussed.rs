@@ -9,6 +9,8 @@ use conversations_contract::{
     Access, Carried, Hand, Held, Hooks, Notice, Posting, Readers, Switch, Tags,
 };
 
+use notifications_contract::{Change, Words, for_the_seat};
+
 use crate::state::{BLOCKS, PAGES};
 
 use crate::{Op, PageId, Place, Query, Reply, rules};
@@ -292,6 +294,28 @@ pub(crate) fn label(
         false => crate::kept::link_label(ctx, &path)?,
     };
     Ok(title.map(|title| conversations_contract::Label { title, path }))
+}
+
+/// Filed under the page, and opened at the block or version that mentions its reader.
+pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Error> {
+    for_the_seat(ctx)?;
+    let object = &change.source.object;
+    let Some(path) = link_path(object.kind(), object.id()) else {
+        return Ok(None);
+    };
+    let page = &path[..1];
+    let Some(title) = crate::kept::link_label(ctx, page)? else {
+        return Ok(None);
+    };
+    let program = &ctx.env().program;
+    let words = |path: &[String]| {
+        let (called, told) = (title.clone(), change.reason.said());
+        Words::of(program, path, called, title.clone(), told)
+    };
+    Ok(Some(Words {
+        link: words(&path).link,
+        ..words(page)
+    }))
 }
 
 fn link_path(kind: &str, id: &str) -> Option<Vec<String>> {

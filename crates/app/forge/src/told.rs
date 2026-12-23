@@ -1,17 +1,20 @@
 //! What forge tells the notifications role: the accounts a change still asks to review it, one
 //! object for each change, reported whenever they differ from what the role holds for it, by each
-//! event that touches the change and by a walk over every open change (`TellReviews`).
-use ::program::unexpected_reply;
-use ::program::{AccountNumber, Error, ExecCtx, Principal, ProgramId, QueryCtx, Reply};
-pub(crate) use forge_contract::REVIEW;
+//! event that touches the change and by a walk over every open change (`TellReviews`); and the
+//! words each is read in.
 use std::collections::BTreeSet;
 
-use notifications_contract::{Actor, Noted, Object, Reason, Report, Source, Strength};
-
-use crate::state::{CHANGES, load_change};
+use ::program::unexpected_reply;
+use ::program::{AccountNumber, Error, ExecCtx, Principal, ProgramId, QueryCtx, Reply};
+use identity_contract::CallsAccount as _;
+use notifications_contract::{
+    Actor, Change as Told, Noted, Object, Reason, Report, Source, Strength, Words, WordsAsk,
+    for_the_seat,
+};
 use store::PageRequest;
 
-use crate::{CHANGE_KIND, Change, ChangeState, Op, Watched};
+use crate::state::{CHANGES, load_change};
+use crate::{CHANGE_KIND, Change, ChangeState, Op, REVIEW, Watched};
 
 fn still_asked(ctx: &QueryCtx, repo: &str, change: &Change) -> Result<Vec<AccountNumber>, Error> {
     let mut accounts = BTreeSet::new();
@@ -131,7 +134,39 @@ fn tell(
         relations,
         transfers: Vec::new(),
     };
-    let op = notifications_contract::Op::Report(report);
+    let ask = WordsAsk::of(
+        |change| crate::Query::Words { change },
+        &crate::Reply::Words(None),
+    )?;
+    let op = notifications_contract::Op::ReportWorded { report, ask };
     ctx.emit(seat, &op, Reply::Wanted);
     Ok(())
+}
+
+fn asks_for_your_review(author: &str) -> String {
+    format!("{author} asks for your review")
+}
+
+pub(crate) fn words(ctx: &QueryCtx, told: &Told) -> Result<Option<Words>, Error> {
+    for_the_seat(ctx)?;
+    let object = &told.source.object;
+    let review = told.reason == Reason::Defined(REVIEW.into());
+    let named = crate::conversation::change_named(object.kind(), object.id());
+    let Some((repo, n)) = named.filter(|_| review) else {
+        return Ok(None);
+    };
+    let Some(change) = CHANGES.get(ctx, &(repo.clone(), n))? else {
+        return Ok(None);
+    };
+    let subject = crate::conversation::subject(&repo, &change);
+    let author = match change.author.account() {
+        Some(account) => ctx.called(account)?,
+        None => ctx.env().program.clone(),
+    };
+    let path = crate::change_path(&repo, n);
+    let title = asks_for_your_review(&author);
+    Ok(Some(Words {
+        waits: true,
+        ..Words::of(&ctx.env().program, &path, subject.clone(), title, subject)
+    }))
 }

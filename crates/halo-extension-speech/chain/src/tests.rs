@@ -867,3 +867,27 @@ fn a_ring_is_named_for_conversations_while_it_rings() {
     let ended: Reply = world.chain.query(PROGRAM, &asked).unwrap();
     assert_eq!(ended, Reply::Label(None));
 }
+
+#[test]
+fn a_rings_notice_reads_as_its_caller_and_why_and_answers_it() {
+    let world = world();
+    world.ring(CHIEF, "back", world.eddy).unwrap();
+    let asked = notifications_contract::Query::LiveNotices {
+        recipient: world.eddy,
+        page: notifications_contract::PageRequest::first(1),
+    };
+    let seat = notifications_contract::seated(&world.chain.env(PROGRAM)).unwrap();
+    let read = world.chain.query(&seat, &asked).unwrap();
+    let notifications_contract::Reply::Notices(notices) = read else {
+        panic!("LiveNotices answers Notices");
+    };
+    let seq = notices.items[0].change.seq;
+    let read = (world.chain).query(&seat, &notifications_contract::Query::Worded { seq });
+    let notifications_contract::Reply::Worded(Some(worded)) = read.unwrap() else {
+        panic!("Worded answers the notice");
+    };
+    let words = worded.words.unwrap();
+    assert!(words.title.ends_with(" is calling"), "{}", words.title);
+    assert_eq!(words.body, "done");
+    assert_eq!(words.link, ducklink::path(PROGRAM, &["dm-17-18", "back"]));
+}

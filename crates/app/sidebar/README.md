@@ -28,7 +28,11 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   notice is filed only where its strength tells the person (`model::tells`, the rule Desk's rows
   follow too): `ring` and `alert` always; `present` while it is followed as it happens, passed
   over when caught up on or read for another account; `quiet` never, so no notification row,
-  banner or push shows a quiet notice. Caught up on after the last change it
+  banner or push shows a quiet notice. It is the one notifier that raises what a program reports,
+  whatever program that is, in the words the role answers (`Worded`): a `ring` is handed on as a
+  call, with the link that leaves it, and what `waits` on the reader alone as one that needs their
+  attention. A ring that still stands is raised however late this device reads it and whatever
+  another device received, since someone waits now. Caught up on after the last change it
   read, a filed notice is new, a banner, only while it still stands
   (attribution's `Standing` over each page's numbers) and is past the change through which the
   account's devices received their notices (`Received`), so a notice taken back meanwhile, or
@@ -153,9 +157,9 @@ relation at `ring` or `alert`, or at `present` while Desk follows as it happens,
 it catches up on after it loads; a `quiet` one, a withdrawal or a transfer raises none. On a page
 it catches up on, only notices that still stand raise a row (attribution's `Standing`), so one
 taken back while Desk was away raises none. Its item
-is the one the sidebar's notifier files it under (`notifier::filed`: the program of the place its
-object sits at and the item that place's label names), read through the renames and folded by
-its program's items as any row is. A notice about an item already a row adds nothing, and after
+is the one its words file it under (`filed`, as the role answers them), as the sidebar's notifier
+files it too, read through the renames and folded by its program's items as any row is; one filed
+under nothing raises no row. A notice about an item already a row adds nothing, and after
 each page Desk moves its point to the page's last notice, so a row the person removed stays gone
 until a later notice. A notice the host or node did not answer keeps the point where it was for
 the next page, as the notifier keeps its place; one its program will not word is passed. With no

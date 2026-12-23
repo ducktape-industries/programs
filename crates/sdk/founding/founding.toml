@@ -113,6 +113,11 @@ code = "attribution.wasm"
 roles = ["notifications"]
 
 [[programs]]
+id = "ducktape-industries/push"
+code = "push.wasm"
+roles = ["push"]
+
+[[programs]]
 id = "ducktape-industries/approvals"
 code = "approvals.wasm"
 roles = ["approvals"]

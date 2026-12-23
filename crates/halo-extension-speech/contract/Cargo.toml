@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 conversations-contract = { path = "../../app/conversations/contract" }
+notifications-contract = { path = "../../app/attribution/contract" }
 borsh = { workspace = true }
 halo-queue = { path = "../../lib/halo-queue" }
 program = { path = "../../sdk/program" }

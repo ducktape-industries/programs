@@ -1,12 +1,15 @@
 //! What speech tells the notifications role: each ring while it rings, withdrawn as it is
-//! answered, declined or runs out, and the name speech answers conversations for one.
+//! answered, declined or runs out, the name speech answers conversations for one, and its words.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Reply};
 pub use speech_contract::told::*;
 
 use borsh::BorshSerialize;
 use conversations_contract::{Hooks, Label, Tags};
 
-use notifications_contract::{Actor, Noted, Object, Reason, Report, Strength};
+use identity_contract::CallsAccount as _;
+use notifications_contract::{
+    Actor, Change, Noted, Object, Reason, Report, Strength, Words, WordsAsk, for_the_seat,
+};
 
 use crate::Query;
 use crate::rules::RINGS;
@@ -32,7 +35,11 @@ fn report(
         relations,
         transfers: Vec::new(),
     };
-    let op = notifications_contract::Op::Report(report);
+    let ask = WordsAsk::of(
+        |change| crate::Query::Words { change },
+        &crate::Reply::Words(None),
+    )?;
+    let op = notifications_contract::Op::ReportWorded { report, ask };
     ctx.emit(&seat, &op, Reply::None);
     Ok(())
 }
@@ -105,4 +112,26 @@ pub(crate) fn label(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Label
         title: ring.reason,
         path: vec![ring.room, id.to_owned()],
     }))
+}
+
+pub fn calling(caller: &str) -> String {
+    format!("{caller} is calling")
+}
+
+pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Error> {
+    for_the_seat(ctx)?;
+    let object = &change.source.object;
+    if object.kind() != RING {
+        return Ok(None);
+    }
+    let Some(ring) = RINGS.get(ctx, &object.id().to_owned())? else {
+        return Ok(None);
+    };
+    Ok(Some(Words::of(
+        &ctx.env().program,
+        &[ring.room, object.id().to_owned()],
+        ring.reason.clone(),
+        calling(&ctx.called(ring.by)?),
+        ring.reason,
+    )))
 }

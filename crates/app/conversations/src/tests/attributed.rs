@@ -1323,3 +1323,66 @@ fn a_rooms_top_level_is_not_told_to_who_wrote_there() {
     post(&chain, CY, "general", "second", "another");
     assert!(!held(&chain, chat_source("second")).contains(&(2, in_thread())));
 }
+
+fn worded(chain: &MockChain, seq: u64) -> Option<attribution::Words> {
+    let asked = attribution::Query::Worded { seq };
+    let attribution::Reply::Worded(worded) = chain.query(attribution::PROGRAM, &asked).unwrap()
+    else {
+        panic!()
+    };
+    worded.unwrap().words
+}
+
+#[test]
+fn a_mentions_notice_reads_as_the_message_it_is_told_for() {
+    let chain = chain();
+    open_general(&chain);
+    post(
+        &chain,
+        ADA,
+        "general",
+        "m1",
+        "it is live, <@2>\n\nreadback below",
+    );
+    let words = worded(&chain, 1).unwrap();
+    assert_eq!(words.body, "Ada: it is live, @Bo readback below");
+    let filed = words.filed.unwrap();
+    assert_eq!(words.title, filed.title);
+    assert_eq!(filed.program, super::rooms::ROOMS);
+    let place = crate::link::path(&at("general", None), None).join("/");
+    assert_eq!(filed.conversation, Some(place));
+    let path = crate::link::path(&at("general", None), Some(1));
+    let segments: Vec<&str> = path.iter().map(String::as_str).collect();
+    assert_eq!(words.link, ducklink::path(crate::PROGRAM, &segments));
+    let delete = Op::Delete {
+        resource: room("general"),
+        seq: 1,
+    };
+    chain.submit(signed(ADA), crate::PROGRAM, &delete).unwrap();
+    assert_eq!(worded(&chain, 1), None);
+}
+
+#[test]
+fn a_messages_words_are_told_to_the_notifications_role_alone() {
+    let chain = chain();
+    open_on(
+        &chain,
+        "aside",
+        super::peers(&[1, 2]),
+        crate::Principal::Account(1),
+    );
+    seat_on(&chain, "aside", 2, true);
+    post(&chain, ADA, "aside", "m1", "<@2> between us");
+    let asked = attribution::Query::Notice { seq: 1 };
+    let attribution::Reply::Notice(Some(notice)) =
+        chain.query(attribution::PROGRAM, &asked).unwrap()
+    else {
+        panic!()
+    };
+    assert!(worded(&chain, 1).unwrap().body.contains("between us"));
+    let asked = Query::Words {
+        change: Box::new(notifications_contract::Reported(notice.change)),
+    };
+    let refused = chain.query_as::<_, crate::Reply>(signed(CY), crate::PROGRAM, &asked);
+    assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
+}

@@ -223,7 +223,9 @@ An `Edit` that changes the set of accounts a block's marks mention (each block i
 block under a removed one) tells the role that block's whole set as one `Report` (object
 `block` `<page>.<block>`, revision the edit's seq), the sender left out unless the block already
 mentioned them. Attribution records only who was added or withdrawn, so a mention that stays
-through later edits, moves or rebases is told once. Other edits wake no one: an agent reads
+through later edits, moves or rebases is told once. `Words { change }` words each for the role: the
+page's title and that it mentioned them, filed under the page and opened at the block or version.
+Other edits wake no one: an agent reads
 `Behind` and `Unseen` and then sends `Seen`.
 
 ## Pages kept in a Personal Workspace
@@ -290,8 +292,7 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
   `MayPost { kind, id, sender }`, `Label { kind, id }` (what a page, or an object pages tells
   attribution about, is called and where it opens: a `page` `<page>` reads as its title and
   `[page]`, a `block` `<page>.<block>` as its page's title and `[page, block]`, a `version`
-  `<page>.v<n>` as its page's title and `[page, v, n]`; null for a removed or missing page, so
-  the app's notifications file a mention in a block or a version note under its page), `Link { tail }` (the page a page link's tail `<page>` names, so a link to a page
+  `<page>.v<n>` as its page's title and `[page, v, n]`; null for a removed or missing page), `Link { tail }` (the page a page link's tail `<page>` names, so a link to a page
   names its conversation), `PartLabel { kind, id, anchor }` (a block `[block:<id>]` of a live
   page: its first line and its link path `[page, block, comments]`, which opens that block's
   comments; null for a removed page or block or any

@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 approvals-contract = { path = "contract" }
+identity-contract = { path = "../../system/identity/contract" }
 abi = { workspace = true }
 describe = { path = "../../sdk/describe" }
 # the notifications role's interface: whom each request is reported for
@@ -16,6 +17,6 @@ store = { path = "../../sdk/store" }
 valset-contract = { path = "../../system/valset/contract" }
 
 [dev-dependencies]
+ducklink = { path = "../../sdk/ducklink" }
 # the program the tests seat at the notifications role
 attribution = { path = "../attribution" }
-identity-contract = { path = "../../system/identity/contract" }

@@ -80,6 +80,9 @@ impl Program for Pages {
                 Reply::MayPost(may_post(ctx, &kind, &id, &sender)?)
             }
             Query::Label { kind, id } => Reply::Label(label(ctx, &kind, &id)?),
+            Query::Words { change } => {
+                Reply::Words(crate::discussed::words(ctx, &change.0)?.map(Box::new))
+            }
             Query::Held { limit } => Reply::Held(held(ctx, limit)?),
             Query::Holds { message_id } => Reply::Holds(holds(ctx, &message_id)?),
             Query::Hearing { kind, id } => Reply::Hearing(hearing(ctx, &kind, &id)?),

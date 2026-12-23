@@ -976,16 +976,34 @@ pub trait RequireAccount {
 
 impl RequireAccount for program::QueryCtx {
     fn holds_account(&self, number: AccountNumber) -> Result<bool, program::Error> {
-        let asked = Query::Profile { number };
-        let identity = self.env().role(abi::role::IDENTITY)?.clone();
-        let Reply::Profile(profile) = self.query::<Query, Reply>(&identity, &asked)? else {
-            return Err(program::unexpected_reply(
-                &identity,
-                "Profile",
-                &"another reply",
-            ));
-        };
-        Ok(profile.is_some())
+        Ok(profile_of(self, number)?.is_some())
+    }
+}
+
+fn profile_of(
+    ctx: &program::QueryCtx,
+    number: AccountNumber,
+) -> Result<Option<Profile>, program::Error> {
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    match ctx.query::<Query, Reply>(&identity, &Query::Profile { number })? {
+        Reply::Profile(profile) => Ok(profile),
+        _ => Err(program::unexpected_reply(
+            &identity,
+            "Profile",
+            &"another reply",
+        )),
+    }
+}
+
+/// What the identity role calls an account, as a person reads it.
+pub trait CallsAccount {
+    fn called(&self, number: AccountNumber) -> Result<String, program::Error>;
+}
+
+impl CallsAccount for program::QueryCtx {
+    fn called(&self, number: AccountNumber) -> Result<String, program::Error> {
+        let name = profile_of(self, number)?.map(|profile| profile.name);
+        Ok(name.unwrap_or_else(|| format!("account {number}")))
     }
 }
 

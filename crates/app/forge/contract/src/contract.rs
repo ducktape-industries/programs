@@ -730,6 +730,11 @@ pub enum Query {
     #[ask(Reply::FileLimit { height: u64, bytes: Option<u64> })]
     #[tool_query(description = "The most bytes a new file in git holds on this network, which SetFileLimit sets; null while none is set.", example = crate::examples::file_limit)]
     FileLimit,
+    #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
+    #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the words of the notice change names, as this program reported it (a review asked for: who asks, the change and its link); null where it words none.", example = crate::examples::words)]
+    Words {
+        change: Box<notifications_contract::Reported>,
+    },
 }
 
 impl Query {
@@ -801,6 +806,7 @@ impl Query {
             | Query::MergeLeft { .. }
             | Query::RepoCount
             | Query::FileLimit
+            | Query::Words { .. }
             | Query::Commits { .. } => None,
         }
     }
@@ -861,6 +867,7 @@ impl Query {
             | Query::MergeLeft { .. }
             | Query::RepoCount
             | Query::FileLimit
+            | Query::Words { .. }
             | Query::Commits { .. } => None,
         }
     }
@@ -1121,6 +1128,7 @@ pub enum Reply {
         height: u64,
         bytes: Option<u64>,
     },
+    Words(Option<Box<notifications_contract::Words>>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

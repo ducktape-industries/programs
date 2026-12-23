@@ -17,12 +17,12 @@
 //   `list`: a list as one Tab stop.
 // - `ui`: the desktop's screens; `ui::phone`: the phone's (the Expo app's).
 //
-// What becomes a notice is forge's NOTIFIER's (`notifier.rs`): the host runs it once per
-// network, open panes or none.
+// What becomes a notice is attribution's, in forge's words (`crates/app/forge/src/told.rs`);
+// `notifier.rs` tells the sidebar which change an address is, open panes or none.
 mod notifier;
 mod policies;
-pub use notifier::ForgeNotices;
-view::export_notifier!(ForgeNotices);
+pub use notifier::ForgeItems;
+view::export_notifier!(ForgeItems);
 
 mod api;
 mod blob;

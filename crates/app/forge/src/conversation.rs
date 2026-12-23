@@ -417,7 +417,7 @@ fn told(who: Vec<Principal>, actor: Option<&Principal>) -> Vec<AccountNumber> {
     told.into_iter().collect()
 }
 
-fn subject(repo: &str, change: &Change) -> String {
+pub(crate) fn subject(repo: &str, change: &Change) -> String {
     format!("{repo} #{}: {}", change.n, change.title)
 }
 

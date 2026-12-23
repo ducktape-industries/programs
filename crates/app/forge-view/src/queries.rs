@@ -118,6 +118,7 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         | Reply::Discussable(_)
         | Reply::Label(_)
         | Reply::Conversation(_)
+        | Reply::Words(_)
         | Reply::Run { .. } => None,
     }
 }

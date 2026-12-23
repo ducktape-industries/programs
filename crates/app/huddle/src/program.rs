@@ -89,6 +89,9 @@ impl Program for Huddle {
             }
             Query::Discussable { .. } => Reply::Discussable(None),
             Query::Label { kind, id } => Reply::Label(crate::told::label(ctx, &kind, &id)?),
+            Query::Words { change } => {
+                Reply::Words(crate::told::words(ctx, &change.0)?.map(Box::new))
+            }
         })
     }
 }

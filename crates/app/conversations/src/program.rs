@@ -600,6 +600,10 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             let label = crate::opened::shown(ctx, reader, &resource, label)?;
             (Reply::Label(label), vec![])
         }
+        Query::Words { change } => (
+            Reply::Words(crate::worded::words(ctx, &change.0)?.map(Box::new)),
+            vec![],
+        ),
         Query::Hearing { resource } => (
             Reply::Hearing(crate::hearing::stated(ctx, &key(&resource)?)?),
             vec![],

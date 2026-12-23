@@ -101,7 +101,9 @@ has since moved, as forge's merge gate then refuses it.
 The pane names a change it shows `<repo>/change/<n>` (`forge_contract::change_path`, the path forge's
 conversations label gives the change), and asked by the host (`host.items`) it names any route to
 a change that way (`navigate::item_of`), so a change's pane and its notices are one sidebar row.
-Its notifier answers the sidebar's `notify.items_of` with the same function, with no pane open.
+Its notifier answers the sidebar's `notify.items_of` with the same function, with no pane open, and
+posts no notice: forge reports each review it asks to the notifications role and words it
+(`crates/app/forge/src/told.rs`), and sidebar's notifier raises it.
 
 `HostRoute` hands the view a link's tail, `duck://<chain>/forge/<route>`:
 `<repo>`, `<repo>/<n>` or `<repo>/change/<n>` (change n, read by `forge_contract::change_link`,
@@ -133,7 +135,4 @@ Ada owns `project` and wrote change 1, 2 Rae reviews and holds no write, 9 Wren
 is access's granted writer. `change_tests.rs`, `screen_tests.rs`,
 `log_tests.rs` and `phone_tests.rs` (the phone at 390 wide) share its helpers;
 `policies_tests.rs` puts keys on record (`owned`). `notifier/` tests forge's
-notifier on its own host: it asks `ReviewRequests` again on a forge block that
-wrote what it reads, and never on a chat block: replies are chat's to tell.
-The notifier declares `recipient`: a host that carries many accounts' notices
-runs it once, one reader per account, each asking in its account's name.
+notifier on its own host.

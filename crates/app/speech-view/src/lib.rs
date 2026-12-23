@@ -18,14 +18,10 @@ use view::methods::{
 };
 use view::prelude::*;
 
-mod notifier;
 pub mod talk;
 #[cfg(test)]
 mod tests;
 mod ui;
-
-pub use notifier::VoiceNotices;
-view::export_notifier!(VoiceNotices);
 
 use talk::{Heard, Talk};
 

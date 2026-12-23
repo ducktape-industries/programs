@@ -248,3 +248,54 @@ fn discuss_registers_the_name_hook_with_conversations() {
     };
     assert!(hooks.label.is_some());
 }
+
+fn worded(chain: &MockChain, account: u64) -> notifications_contract::Words {
+    let seq = notices(chain, account)[0].change.seq;
+    let asked = notifications_contract::Query::Worded { seq };
+    let read = chain.query(SEAT, &asked).unwrap();
+    let notifications_contract::Reply::Worded(Some(worded)) = read else {
+        panic!("Worded answers the notice");
+    };
+    worded.words.expect("huddle words what it asks")
+}
+
+#[test]
+fn a_ring_reads_as_its_caller_and_carries_what_answers_and_what_leaves_the_call() {
+    let chain = attributing();
+    send(&chain, ADA, start(CALL, &[BO])).unwrap();
+    let ring = worded(&chain, BO);
+    assert_eq!(ring.title, format!("account {ADA} is calling"));
+    let filed = ring.filed.expect("a call is an item of huddle's");
+    assert_eq!((ring.body.as_str(), filed.title.as_str()), ("", "Huddle"));
+    assert_eq!(ring.link, ducklink::path(PROGRAM, &["call", CALL]));
+    assert_eq!(
+        ring.leave,
+        ducklink::path(PROGRAM, &["call", CALL, "leave"])
+    );
+    let invite = Op::Invite {
+        call: CALL.into(),
+        accounts: vec![DEE],
+    };
+    send(&chain, ADA, invite).unwrap();
+    assert_eq!(worded(&chain, BO).body, "Huddle with 3 people");
+}
+
+#[test]
+fn a_knock_reads_as_its_knocker_and_a_letting_in_as_the_call() {
+    let chain = attributing();
+    send(&chain, ADA, start(CALL, &[BO])).unwrap();
+    send(&chain, CY, knock()).unwrap();
+    let knocked = worded(&chain, ADA);
+    assert_eq!(knocked.title, format!("account {CY} is asking to join"));
+    assert_eq!(knocked.leave, None);
+    let admit = Op::Admit {
+        call: CALL.into(),
+        account: CY,
+    };
+    send(&chain, ADA, admit).unwrap();
+    let let_in = worded(&chain, CY);
+    assert_eq!(
+        let_in.title,
+        format!("You were let into account {ADA}'s call")
+    );
+}

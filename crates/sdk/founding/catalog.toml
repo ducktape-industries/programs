@@ -121,6 +121,12 @@ title = "Attribution"
 summary = "who each thing relates to"
 
 [[programs]]
+id = "ducktape-industries/push"
+title = "Phone notices"
+summary = "notices and calls on phones whose app is closed, once the network has a push route"
+needs = ["ducktape-industries/attribution", "ducktape-industries/egress"]
+
+[[programs]]
 id = "ducktape-industries/approvals"
 title = "Approvals"
 summary = "asks people to sign one op, sent as them when they approve"

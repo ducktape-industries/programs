@@ -8,6 +8,8 @@ use store::Item;
 
 use crate::*;
 
+mod words;
+
 const ADA: &[u8] = b"ada-key";
 const REPORTER: &str = "reporter";
 const LISTENER: &str = "listener";

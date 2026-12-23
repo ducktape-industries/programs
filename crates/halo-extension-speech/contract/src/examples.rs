@@ -186,3 +186,25 @@ pub(crate) fn label() -> Query {
         id: "callback-1".into(),
     }
 }
+
+pub(crate) fn words() -> Query {
+    use notifications_contract::{Actor, Cause, Change, Kind, Object, Reason, Reported, Source};
+    Query::Words {
+        change: Box::new(Reported(Change {
+            seq: 12,
+            source: Source {
+                program: crate::PROGRAM.into(),
+                object: Object::new(crate::told::RING, "callback-1")
+                    .expect("an object has a kind and an id"),
+            },
+            revision: 1,
+            recipient: 18,
+            reason: Reason::Defined(crate::told::RING.into()),
+            kind: Kind::Added,
+            detail: Vec::new(),
+            actor: Actor::Account(21),
+            cause: Cause::Direct,
+            height: 4_200_000,
+        })),
+    }
+}

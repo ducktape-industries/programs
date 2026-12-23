@@ -54,6 +54,20 @@ impl Awaiting for PushHalo {
                 writes,
                 ..
             } => sender::moved(&ctx, writes).await,
+            Event::Seeded {
+                id: sender::ENROLLED,
+                entries,
+                ..
+            } => sender::seeded(&ctx, entries).await,
+            Event::Seeded {
+                id: sender::SEATED, ..
+            }
+            | Event::Changed {
+                id: sender::SEATED, ..
+            }
+            | Event::Unanswered {
+                id: sender::SEATED, ..
+            } => sender::seated(&ctx).await,
             _ => Ok(()),
         }
     }

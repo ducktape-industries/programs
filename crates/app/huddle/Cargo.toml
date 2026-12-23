@@ -7,6 +7,8 @@ publish = false
 
 [dependencies]
 huddle-contract = { path = "contract" }
+ducklink = { path = "../../sdk/ducklink" }
+identity-contract = { path = "../../system/identity/contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
 chat-contract = { path = "../chat/contract" }
@@ -25,8 +27,6 @@ chat = { path = "../chat" }
 conversations = { path = "../conversations" }
 # seated at the notifications role in tests: an ask read back as the notice it is
 attribution = { path = "../attribution" }
-# `mock::answer_identity`: the profiles attribution asks for
-identity-contract = { path = "../../system/identity/contract" }
 scheduler = { path = "../../system/scheduler" }
 borsh-json = { path = "../../lib/borsh-json" }
 # `conformance::labels`: link_previews read as a view reads it

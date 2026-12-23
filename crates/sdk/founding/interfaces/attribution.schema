@@ -453,6 +453,68 @@
       }
     ],
     [
+      "NoticeFiled",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "item",
+                "String"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "conversation",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeWords",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "body",
+                "String"
+              ],
+              [
+                "link",
+                "Option<String>"
+              ],
+              [
+                "filed",
+                "Option<NoticeFiled>"
+              ],
+              [
+                "leave",
+                "Option<String>"
+              ],
+              [
+                "waits",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Object",
       {
         "struct": {
@@ -521,6 +583,11 @@
               8,
               "Received",
               "Op__Received"
+            ],
+            [
+              9,
+              "ReportWorded",
+              "Op__ReportWorded"
             ]
           ]
         }
@@ -660,6 +727,25 @@
       }
     ],
     [
+      "Op__ReportWorded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "report",
+                "Report"
+              ],
+              [
+                "ask",
+                "WordsAsk"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Option<(String, String, String)>",
       {
         "enum": {
@@ -740,6 +826,46 @@
       }
     ],
     [
+      "Option<NoticeFiled>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "NoticeFiled"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<NoticeWords>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "NoticeWords"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Relations>",
       {
         "enum": {
@@ -814,6 +940,26 @@
               1,
               "Some",
               "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Worded>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Worded"
             ]
           ]
         }
@@ -1026,6 +1172,11 @@
               13,
               "Standing",
               "Query__Standing"
+            ],
+            [
+              14,
+              "Worded",
+              "Query__Worded"
             ]
           ]
         }
@@ -1264,6 +1415,21 @@
       }
     ],
     [
+      "Query__Worded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reason",
       {
         "enum": {
@@ -1477,6 +1643,11 @@
               8,
               "Standing",
               "Reply__Standing"
+            ],
+            [
+              9,
+              "Worded",
+              "Reply__Worded"
             ]
           ]
         }
@@ -1585,6 +1756,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Worded",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Worded>"
             ]
           }
         }
@@ -1997,6 +2180,52 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Worded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "notice",
+                "Notice"
+              ],
+              [
+                "stands",
+                "bool"
+              ],
+              [
+                "ends",
+                "Option<u64>"
+              ],
+              [
+                "words",
+                "Option<NoticeWords>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WordsAsk",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "query",
+                "u8"
+              ],
+              [
+                "reply",
+                "u8"
+              ]
+            ]
+          }
         }
       }
     ],

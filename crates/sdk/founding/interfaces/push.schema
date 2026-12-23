@@ -8,6 +8,92 @@
       }
     ],
     [
+      "Address",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Apple",
+              "Address__Apple"
+            ],
+            [
+              1,
+              "Android",
+              "Address__Android"
+            ],
+            [
+              2,
+              "Web",
+              "Address__Web"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Address__Android",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "token",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Address__Apple",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "token",
+                "String"
+              ],
+              [
+                "sandbox",
+                "bool"
+              ],
+              [
+                "voip",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Address__Web",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "endpoint",
+                "String"
+              ],
+              [
+                "p256dh",
+                "Vec<u8>"
+              ],
+              [
+                "auth",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Authority",
       {
         "struct": {
@@ -109,6 +195,60 @@
       }
     ],
     [
+      "Enrolled",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "holder",
+                "Holder"
+              ],
+              [
+                "sender",
+                "[u8; 32]"
+              ],
+              [
+                "letters",
+                "Reads<Letter>"
+              ],
+              [
+                "token",
+                "Sealed<Token>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Enrollment",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Device",
+              "Enrollment__Device"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Enrollment__Device",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Enrolled"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Header",
       {
         "struct": {
@@ -134,6 +274,60 @@
                 "digest",
                 "[u8; 32]"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Holder",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "Vec<u8>"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "generation",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Letter",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Told",
+              "Letter__Told"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Letter__Told",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Told"
             ]
           }
         }
@@ -169,6 +363,16 @@
               4,
               "Send",
               "Op__Send"
+            ],
+            [
+              5,
+              "SetRoute",
+              "Op__SetRoute"
+            ],
+            [
+              6,
+              "Enroll",
+              "Op__Enroll"
             ]
           ]
         }
@@ -183,6 +387,25 @@
               [
                 "key",
                 "Option<[u8; 32]>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Enroll",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "sender",
+                "[u8; 32]"
+              ],
+              [
+                "sealed",
+                "Sealed<Enrollment>"
               ]
             ]
           }
@@ -225,6 +448,21 @@
               [
                 "wakes",
                 "Vec<Retired>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetRoute",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "route",
+                "Option<Routed>"
               ]
             ]
           }
@@ -329,6 +567,46 @@
               1,
               "Some",
               "Route"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Routed>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Routed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
             ]
           ]
         }
@@ -520,6 +798,11 @@
               4,
               "Registration",
               "Query__Registration"
+            ],
+            [
+              5,
+              "Routed",
+              "Query__Routed"
             ]
           ]
         }
@@ -580,6 +863,14 @@
       }
     ],
     [
+      "Query__Routed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Query__Sender",
       {
         "struct": {
@@ -588,6 +879,25 @@
               [
                 "link",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reads<Letter>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "[u8; 32]"
+              ],
+              [
+                "reads",
+                "[Letter; 0]"
               ]
             ]
           }
@@ -641,6 +951,29 @@
       }
     ],
     [
+      "RelayAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "String"
+              ],
+              [
+                "key",
+                "[u8; 32]"
+              ],
+              [
+                "web",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -665,6 +998,11 @@
               3,
               "Registration",
               "Reply__Registration"
+            ],
+            [
+              4,
+              "Routed",
+              "Reply__Routed"
             ]
           ]
         }
@@ -719,6 +1057,18 @@
       }
     ],
     [
+      "Reply__Routed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Routed>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Retired",
       {
         "struct": {
@@ -749,6 +1099,10 @@
             "named_fields": [
               [
                 "SetSender",
+                "Update"
+              ],
+              [
+                "SetRoute",
                 "Update"
               ]
             ]
@@ -827,6 +1181,67 @@
               [
                 "relay",
                 "Relay"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Routed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "Option<u64>"
+              ],
+              [
+                "key",
+                "[u8; 32]"
+              ],
+              [
+                "relay",
+                "RelayAt"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Sealed<Enrollment>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "bytes",
+                "Vec<u8>"
+              ],
+              [
+                "holds",
+                "[Enrollment; 0]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Sealed<Token>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "bytes",
+                "Vec<u8>"
+              ],
+              [
+                "holds",
+                "[Token; 0]"
               ]
             ]
           }
@@ -921,6 +1336,52 @@
               [
                 "order",
                 "u64"
+              ],
+              [
+                "routed",
+                "Routed"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Token",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "Vec<u8>"
+              ],
+              [
+                "address",
+                "Address"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Told",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "holder",
+                "Holder"
+              ],
+              [
+                "change",
+                "u64"
+              ],
+              [
+                "what",
+                "What"
               ]
             ]
           }
@@ -986,6 +1447,108 @@
       }
     ],
     [
+      "What",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Notice",
+              "What__Notice"
+            ],
+            [
+              1,
+              "Ring",
+              "What__Ring"
+            ],
+            [
+              2,
+              "Over",
+              "What__Over"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "What__Notice",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "What__Over",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "added",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "What__Ring",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "[Enrollment; 0]",
+      {
+        "sequence": {
+          "elements": "Enrollment",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[Letter; 0]",
+      {
+        "sequence": {
+          "elements": "Letter",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[Token; 0]",
+      {
+        "sequence": {
+          "elements": "Token",
+          "length_range": {
+            "end": 0,
+            "start": 0
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
       "[u8; 20]",
       {
         "sequence": {
@@ -1009,6 +1572,12 @@
           },
           "length_width": 0
         }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
       }
     ],
     [

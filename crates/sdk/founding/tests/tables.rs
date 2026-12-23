@@ -28,13 +28,14 @@ const NOT_YET_DECLARING_TABLES: [&str; 18] = [
     "wake",
 ];
 
-const READ_AS_STORED: [(&str, &str); 6] = [
+const READ_AS_STORED: [(&str, &str); 7] = [
     ("halo", "HEARS"),
     ("halo", "NODES"),
     ("halo", "PLACED_FOR"),
     ("halo", "TERMS"),
     ("identity", "DEVICES"),
     ("identity", "OF_KEY"),
+    ("programs", "ROLES"),
 ];
 
 fn programs() -> Vec<&'static str> {

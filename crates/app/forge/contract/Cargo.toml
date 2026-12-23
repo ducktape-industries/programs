@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+notifications-contract = { path = "../../attribution/contract" }
 programs-contract = { path = "../../../system/programs/contract" }
 identity-contract = { path = "../../../system/identity/contract" }
 ownership-contract = { path = "../../../system/ownership/contract" }

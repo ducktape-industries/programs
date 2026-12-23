@@ -8,6 +8,7 @@ use crate::rules::{
     index_notices, live_notices, live_to, migrate, notice, notices, received, received_by,
     register, registered, relations, report, standing,
 };
+use crate::words::{ask_at, worded};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Attribution;
@@ -33,6 +34,10 @@ impl Program for Attribution {
             Op::ReportBatch { reports } => report(ctx, reports),
             Op::IndexNotices { limit } => index_notices(ctx, limit),
             Op::Received { through } => received(ctx, through),
+            Op::ReportWorded { report: told, ask } => {
+                ask_at(ctx, ask)?;
+                report(ctx, vec![told])
+            }
         }
     }
 
@@ -80,6 +85,7 @@ impl Program for Attribution {
             Query::Standing { recipient, seqs } => {
                 Ok(Reply::Standing(standing(ctx, recipient, seqs)?))
             }
+            Query::Worded { seq } => Ok(Reply::Worded(worded(ctx, seq)?.map(Box::new))),
         }
     }
 }

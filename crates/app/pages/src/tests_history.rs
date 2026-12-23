@@ -530,7 +530,7 @@ fn told(host: &MockHost) -> Vec<(String, Vec<u64>)> {
         .filter(|message| message.target == attribution::PROGRAM)
         .map(|message| {
             let sent = abi::decode(&message.payload).unwrap();
-            let notifications_contract::Op::Report(update) = sent else {
+            let notifications_contract::Op::ReportWorded { report: update, .. } = sent else {
                 panic!()
             };
             let recipients = update.relations.iter().map(|r| r.recipient).collect();

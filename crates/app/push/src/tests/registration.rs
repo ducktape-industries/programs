@@ -1,6 +1,5 @@
 use super::*;
-use crate::devices::Device;
-use crate::devices::{Contact, Enrollment, register, unregister};
+use crate::devices::{Device, Sealed, enroll, unregister};
 use identity_contract as identity;
 use store::{PageRequest, PageResponse};
 
@@ -49,13 +48,17 @@ impl Program for Identity {
     }
 }
 
+fn register(ctx: &ExecCtx, sender: Key, sealed: Vec<u8>) -> Result<(), Error> {
+    enroll(ctx, sender, Sealed::new(sealed))
+}
+
 fn world() -> MockHost {
     MEMBERSHIP.set(Some(1));
     let host = setup();
     host.sibling::<Identity>(Identity::NAME, &MockHost::default());
-    ROUTE.put(
+    ROUTED.put(
         &host.exec(env()),
-        &Route {
+        &Routed {
             link: Some(LINK),
             key: KEY,
             relay: relay(),
@@ -91,16 +94,16 @@ fn only_the_signing_device_registers_or_withdraws_its_ciphertext() {
     register(&signer, KEY, vec![2]).unwrap();
     assert!(unregister(&swapped).is_err());
     assert_eq!(page(&host, None).items[0].registration.sealed, vec![2]);
-    ROUTE.put(
+    ROUTED.put(
         &signer,
-        &Route {
+        &Routed {
             link: None,
             key: [3; 32],
             relay: relay(),
         },
     );
     assert!(page(&host, None).items.is_empty());
-    signer.delete(ROUTE.key());
+    signer.delete(ROUTED.key());
     unregister(&signer).unwrap();
     assert!(!DEVICES.has(&signer, &(OWNER, vec![9; 32])));
 }
@@ -126,104 +129,19 @@ fn a_removed_and_reissued_key_does_not_revive_an_old_registration() {
 }
 
 #[test]
-fn the_opened_contact_is_bound_to_this_enrollment() {
+fn a_registered_devices_letters_are_sealed_for_the_row_it_holds() {
     let host = world();
     let signer = host.exec(env().signed(vec![9; 32], Some(OWNER)));
     register(&signer, KEY, vec![2]).unwrap();
-    let device = page(&host, None).items.remove(0);
-    let mut body = Enrollment {
-        network: b"test".to_vec(),
-        account: OWNER,
-        key: device.key.clone(),
-        generation: 1,
-        sender: KEY,
-        contact: Contact {
-            recipient: [5; 32],
-            token: vec![7; 16],
-            same_address: [6; 32],
-        },
-    };
-    let opened = abi::encode(&body);
+    let holder = page(&host, None).items.remove(0).holder(b"test", OWNER);
     assert_eq!(
-        device.contact(b"test", OWNER, &opened),
-        Some(body.contact.clone())
-    );
-    assert_eq!(device.contact(b"elsewhere", OWNER, &opened), None);
-    assert_eq!(device.contact(b"test", GUEST, &opened), None);
-    body.generation += 1;
-    assert_eq!(device.contact(b"test", OWNER, &abi::encode(&body)), None);
-    body.generation -= 1;
-    body.sender = [2; 32];
-    assert_eq!(device.contact(b"test", OWNER, &abi::encode(&body)), None);
-    body.sender = KEY;
-    body.key.clear();
-    assert_eq!(device.contact(b"test", OWNER, &abi::encode(&body)), None);
-}
-
-fn seeds(byte: u8) -> delivery::Seeds {
-    delivery::Seeds {
-        ephemeral: [byte; delivery::KEY],
-        file_key: [byte; delivery::FILE_KEY],
-        nonce: [byte; delivery::PAYLOAD_NONCE],
-    }
-}
-
-#[test]
-fn only_the_sender_opens_registration_and_only_the_registered_device_opens_the_locator() {
-    use crate::devices::Locator;
-    let node_seed = [8; 32];
-    let sender = ed25519_dalek::SigningKey::from_bytes(&node_seed)
-        .verifying_key()
-        .to_bytes();
-    let phone = || delivery::Pending::from_seed([19; 32]);
-    let enrollment = Enrollment {
-        network: b"network".to_vec(),
-        account: OWNER,
-        key: vec![3; 32],
-        generation: 7,
-        sender,
-        contact: Contact {
-            recipient: phone().recipient(),
-            token: vec![7; 16],
-            same_address: [6; 32],
-        },
-    };
-    let sealed = enrollment.seal("renamed", &seeds(22)).unwrap();
-    assert_ne!(sealed, enrollment.seal("renamed", &seeds(23)).unwrap());
-    assert!(delivery::open_as_node(&[9; 32], &sealed).is_err());
-    let plain = delivery::open_as_node(&node_seed, &sealed).unwrap();
-    let (program, opened): (String, Vec<u8>) = abi::decode(&plain).unwrap();
-    assert_eq!(program, "renamed");
-    let device = Device {
-        key: enrollment.key.clone(),
-        registration: devices::Registration {
-            generation: 7,
-            sender,
-            order: 1,
-            sealed,
-        },
-    };
-    let contact = device.contact(b"network", OWNER, &opened).unwrap();
-    let locator = device.locator(b"network", OWNER, 43);
-    let wake = delivery::seal(contact.recipient, &seeds(24), &locator).unwrap();
-    assert!(delivery::open_as_node(&node_seed, &wake).is_err());
-    let read = |recipient, network: &[u8], account, key: &[u8], generation| {
-        Locator::open(recipient, &wake, network, account, key, generation)
-    };
-    assert_eq!(read(phone(), b"network", OWNER, &device.key, 7), Some(43));
-    assert_eq!(read(phone(), b"other", OWNER, &device.key, 7), None);
-    assert_eq!(read(phone(), b"network", GUEST, &device.key, 7), None);
-    assert_eq!(read(phone(), b"network", OWNER, &[1], 7), None);
-    assert_eq!(read(phone(), b"network", OWNER, &device.key, 8), None);
-    assert_eq!(
-        read(
-            delivery::Pending::from_seed([29; 32]),
-            b"network",
-            OWNER,
-            &device.key,
-            7
-        ),
-        None
+        holder,
+        devices::Holder {
+            network: b"test".to_vec(),
+            account: OWNER,
+            key: vec![9; 32],
+            generation: 1,
+        }
     );
 }
 

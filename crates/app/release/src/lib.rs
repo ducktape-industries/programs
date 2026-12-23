@@ -10,8 +10,6 @@ mod tests;
 pub use program::Release;
 pub use release_contract::*;
 
-pub const OBJECT: &str = "arrival";
-
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let (title, fields) = match op {

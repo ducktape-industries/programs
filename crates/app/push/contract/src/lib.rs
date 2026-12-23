@@ -1,15 +1,20 @@
-//! The push wire between a network's sender and the app publisher's relay (pushd): the batch the
-//! sender signs, the token a device seals to the relay, and the receipt the relay answers: the
-//! shapes both ends and the device build from, so each reads what the other wrote.
+//! The push wire between a network's sender, the app publisher's relay (pushd) and a device: the
+//! batch the sender signs and the receipt the relay answers, what a device and the sender seal to
+//! each other (`device`), and what a device asks of the push role (`interface`).
+mod device;
 pub mod devices;
+mod interface;
+#[cfg(test)]
+mod tests;
 
 pub use abi::carrier::crosspond::LinkId;
 use abi::{BlobId, NetworkId};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as URL;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use devices::{Device, Registration, Retired};
-use sha2::{Digest as _, Sha256};
+pub use device::*;
+use devices::{Device, Retired};
+pub use interface::*;
 use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/push";
@@ -62,14 +67,18 @@ pub struct Authority {
     pub key: Key,
 }
 
+/// What the relay asks a provider to wake a device for, since it cannot open the letter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub enum Class {
     Alert,
     Ring,
+    /// A notice is over: it may arrive whenever the device is next awake.
     Withdraw,
+    /// A ring is over: a device ringing now has to hear it now.
+    RingOver,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Address {
     Apple {
         token: String,
@@ -86,7 +95,7 @@ pub enum Address {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Token {
     pub network: Vec<u8>,
     pub address: Address,
@@ -97,8 +106,9 @@ impl Token {
         &self,
         relay: &Key,
         random: &delivery::Seeds,
-    ) -> Result<Vec<u8>, delivery::Refused> {
-        delivery::seal(delivery::node_recipient(relay)?, random, &abi::encode(self))
+    ) -> Result<Sealed<Token>, delivery::Refused> {
+        let recipient = delivery::node_recipient(relay)?;
+        delivery::seal(recipient, random, &abi::encode(self)).map(Sealed::new)
     }
 
     pub fn open(seed: &[u8; 32], network: &[u8], sealed: &[u8]) -> Option<Address> {
@@ -106,17 +116,14 @@ impl Token {
         let token: Self = abi::decode(&plain).ok()?;
         (token.network == network).then_some(token.address)
     }
-
-    pub fn same_address(&self) -> [u8; 32] {
-        Sha256::digest(abi::encode(self)).into()
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct Wake {
     pub token: Vec<u8>,
     pub class: Class,
-    pub locator: Vec<u8>,
+    /// A `Letter`, sealed to the device.
+    pub letter: Vec<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -137,6 +144,12 @@ pub struct Signed {
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct Receipt {
     pub gone: Vec<u32>,
+}
+
+/// Whether the relay's answer is for good: a batch it calls malformed or another relay's stays so,
+/// while one it could not check or whose sender it does not know yet is taken when handed again.
+pub fn never_taken(status: u16) -> bool {
+    matches!(status, 400 | 421)
 }
 
 pub fn statement(program: &str, header: &Header) -> Vec<u8> {
@@ -164,61 +177,6 @@ pub fn read_header(value: &str) -> Option<Signed> {
     abi::decode(&bytes).ok()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_signed_header_reads_back_from_its_http_header_and_nothing_else_does() {
-        let signed = Signed {
-            header: Header {
-                path: Path::Local {
-                    network: b"net".to_vec(),
-                },
-                destination: [1; 32],
-                sequence: 4,
-                bytes: 9,
-                digest: [2; 32],
-            },
-            signature: vec![3; 64],
-        };
-        assert_eq!(read_header(&header_value(&signed)), Some(signed));
-        assert_eq!(read_header("not base64!"), None);
-        assert_eq!(read_header("AAAA"), None);
-    }
-
-    #[test]
-    fn a_sealed_token_opens_only_at_the_relay_and_only_for_its_network() {
-        let seed = [8; 32];
-        let relay = ed25519_dalek::SigningKey::from_bytes(&seed)
-            .verifying_key()
-            .to_bytes();
-        let token = Token {
-            network: b"net".to_vec(),
-            address: Address::Android { token: "t1".into() },
-        };
-        let random = delivery::Seeds {
-            ephemeral: [1; delivery::KEY],
-            file_key: [2; delivery::FILE_KEY],
-            nonce: [3; delivery::PAYLOAD_NONCE],
-        };
-        let sealed = token.seal(&relay, &random).unwrap();
-        assert_eq!(
-            Token::open(&seed, b"net", &sealed),
-            Some(token.address.clone())
-        );
-        assert_eq!(Token::open(&seed, b"other", &sealed), None);
-        assert_eq!(Token::open(&[9; 32], b"net", &sealed), None);
-        let moved = Token {
-            network: b"other".to_vec(),
-            ..token.clone()
-        };
-        assert_ne!(token.same_address(), moved.same_address());
-    }
-}
-
-pub const ROLE: &str = "push";
-
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Route {
     pub link: Option<LinkId>,
@@ -230,14 +188,14 @@ pub struct Route {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Described,
 )]
 #[tool_about(
-    "A network's sender of sealed push batches and the authority its push role delegates to a relay. Only delegation and revocation use crosspond, not notifications."
+    "How a network's notices and calls reach a phone or browser whose app is closed. Read Routed when someone asks why their phone stays quiet: null means this network has no push yet, and SetRoute gives it one, by the validators' vote or the holder of this program's name. It holds the network's route (the key of the node that sends, and the app publisher's relay, trusted over a crosspond link or here) and each device's sealed enrollment, and its placement on the sending node wakes one device of an account for each notice the notifications role rings or alerts, and again when that notice is over. Neither the relay nor the chain reads what a notice says."
 )]
 pub enum Op {
-    #[tool_op(description = "The vote or this program's name holder selects the route: the link to the network that keeps the relay's trusted sending keys (none where this network keeps them), the sending key, where the relay is reached (its URL, asked through egress's `http`, or the name of an egress service whose base is that URL) and the relay's key, which devices seal their provider tokens to. Null clears the route. Returns the status of any revocation and the crosspond sequence of a new grant, not delivery receipts.", returns = Update, example = set_example)]
+    #[tool_op(description = "Refused: SetRoute selects the sender, with the relay's web key beside its address, and only a phone that reads today's letters enrolls with it.", returns = Update, example = set_example)]
     SetSender { route: Option<Route> },
     #[tool_op(description = "Only a verified peer push role, delivered through crosspond, can set or revoke its sending key.", example = delegated_example)]
     Delegated { key: Option<Key> },
-    #[tool_op(description = "A device key signs its own fresh sealed enrollment to this network's sender. The seal replaces its previous one.", example = register_example)]
+    #[tool_op(description = "Refused: Enroll registers a device that reads today's letters.", example = register_example)]
     Register { sender: Key, sealed: Vec<u8> },
     #[tool_op(description = "The device signing this frame removes its own registration.", example = unregister_example)]
     Unregister,
@@ -246,6 +204,13 @@ pub enum Op {
         signed: Signed,
         body: BlobId,
         wakes: Vec<Retired>,
+    },
+    #[tool_op(description = "Give this network its push sender, so notices reach phones and browsers: the validators' vote or the holder of this program's name sets the route. key is the node key of the node this program is placed on, which signs every batch. relay is the app publisher's relay: at where it is reached (its https URL, asked through egress's http, or the name of an egress service on this network whose base is that URL), key the key devices seal their provider tokens to, web the key a browser subscribes with (null where it reaches no browser). link is the crosspond link to the network that keeps the sending keys this relay trusts, or null where this network keeps them itself; a network that already sends through a relay answers its relay in Routed, so read it from the network you link to; an at that is a name there is that network's own, and its URL is the base its egress answers in Endpoint. Null clears the route and stops push here. Returns the status of any revocation and the crosspond sequence of a new grant, not delivery receipts.", returns = Update, example = set_route_example)]
+    SetRoute { route: Option<Routed> },
+    #[tool_op(description = "A device key signs its own fresh enrollment, sealed to this network's sender: how to wake it, and the key its letters are sealed to. The seal replaces its previous one.", example = enroll_example)]
+    Enroll {
+        sender: Key,
+        sealed: Sealed<Enrollment>,
     },
 }
 
@@ -263,7 +228,7 @@ pub enum Op {
 #[ask(Contract)]
 pub enum Query {
     #[ask(Reply::Route(Option<Route>))]
-    #[tool_query(description = "The home network's selected relay and sending key, if set.", example = route_example)]
+    #[tool_query(description = "Null: Routed answers this network's route.", example = route_example)]
     Route,
     #[ask(Reply::Authority(Option<Authority>))]
     #[tool_query(description = "The effective sender and path here, for an open peer link or null for local delivery. Null answer means no permission.", example = sender_example)]
@@ -277,6 +242,9 @@ pub enum Query {
     #[ask(Reply::Registration(Option<Registration>))]
     #[tool_query(description = "One device key's sealed registration on an account as it is kept, or null. A device reads its own to see whether its enrollment still stands: null once the sender retired it, and another sender or generation than the current ones once the route or the key's membership moved.", example = registration_example)]
     Registration { account: u64, key: Vec<u8> },
+    #[ask(Reply::Routed(Option<Routed>))]
+    #[tool_query(description = "This network's push route: the link its sender is trusted over, its sending key, and the relay's address, seal key and web push key. Null while no notice can reach a phone here, until SetRoute.", example = routed_example)]
+    Routed,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -285,6 +253,7 @@ pub enum Reply {
     Authority(Option<Authority>),
     Devices(PageResponse<Device>),
     Registration(Option<Registration>),
+    Routed(Option<Routed>),
 }
 
 fn set_example() -> Op {
@@ -298,6 +267,31 @@ fn set_example() -> Op {
             key: [1; 32],
         }),
     }
+}
+
+fn set_route_example() -> Op {
+    Op::SetRoute {
+        route: Some(Routed {
+            link: Some(1),
+            key: [1; 32],
+            relay: RelayAt {
+                at: "https://push.example.org".into(),
+                key: [3; 32],
+                web: Some(vec![4; 65]),
+            },
+        }),
+    }
+}
+
+fn enroll_example() -> Op {
+    Op::Enroll {
+        sender: [1; 32],
+        sealed: Sealed::new(vec![]),
+    }
+}
+
+fn routed_example() -> Query {
+    Query::Routed
 }
 
 fn delegated_example() -> Op {

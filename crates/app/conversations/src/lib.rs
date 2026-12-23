@@ -45,6 +45,7 @@ mod state;
 mod tests;
 mod thread_links;
 mod watchers;
+mod worded;
 
 pub use conversations_contract::*;
 pub use description::describe;

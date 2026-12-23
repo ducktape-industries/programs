@@ -4,7 +4,7 @@ The `speech` program's view: a person talks to an agent by voice. The voice
 model (the program's setup) answers what it can
 itself and hands the rest to the agent, whose reply it speaks.
 Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
-`src/ui.rs`; notifier: `src/notifier.rs`.
+`src/ui.rs`.
 
 ## A call
 
@@ -120,9 +120,7 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
 
 ## Rings
 
-The notifier follows speech and posts each ring that rings the reader as a
-`NoticeKind::Call` notice. Its link opens this view in the ring's room
-answering that ring, and the notice is withdrawn once speech says the ring
-ended. A host that carries many accounts' notices runs it once for all of
-them (`recipient`): each account's reader reads only on a speech change that
-touches its own ringing.
+This view posts no notice. Speech reports each ring to the notifications role and words it
+(`crates/halo-extension-speech/chain/src/told.rs`); sidebar's notifier raises it as a
+`NoticeKind::Call` notice and takes it down once speech says the ring ended. Its link opens this view in
+the ring's room answering that ring.

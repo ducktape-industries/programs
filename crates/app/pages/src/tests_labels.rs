@@ -162,7 +162,7 @@ fn mentioned_objects(host: &MockHost) -> Vec<attribution::Object> {
         .into_iter()
         .filter(|message| message.target == attribution::PROGRAM)
         .filter_map(|message| match abi::decode(&message.payload) {
-            Ok(notifications_contract::Op::Report(update)) => Some(update.object),
+            Ok(notifications_contract::Op::ReportWorded { report, .. }) => Some(report.object),
             _ => None,
         })
         .collect()

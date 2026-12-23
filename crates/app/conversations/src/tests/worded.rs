@@ -1,5 +1,7 @@
 //! Each reason's words, and how a message's author and first line take their place.
-use super::*;
+use crate::attributed::{CHANNEL, DIRECT, HERE, THREAD, WATCH};
+use crate::worded::{Said, body};
+use notifications_contract::Reason;
 
 fn said(by: Option<&str>, text: &str) -> Said {
     Said {

@@ -6,7 +6,10 @@ use ::program::{
     Error, ExecCtx, Origin, QueryCtx, corrupt, invalid, not_found, unauthorized, wrong_state,
 };
 use ::store::standings::{On, Stage, Standing};
-use notifications_contract::{Actor, Object, Reason, Relation, Report, Strength};
+use identity_contract::CallsAccount as _;
+use notifications_contract::{
+    Actor, Change, Object, Reason, Relation, Report, Strength, Words, WordsAsk, for_the_seat,
+};
 
 use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, MOVED, NEXT, WAITING};
 use crate::{
@@ -180,7 +183,11 @@ pub(crate) fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, E
     let Some(approval) = linked(ctx, path)? else {
         return Ok(None);
     };
-    Ok(Some(format!("Approval {}: {}", approval.n, approval.why)))
+    Ok(Some(titled(&approval)))
+}
+
+fn titled(approval: &Approval) -> String {
+    format!("Approval {}: {}", approval.n, approval.why)
 }
 
 pub(crate) fn preview(ctx: &QueryCtx, path: &[String]) -> Result<Option<Preview>, Error> {
@@ -495,7 +502,11 @@ fn keep(ctx: &ExecCtx, approval: &Approval, actor: AccountNumber) -> Result<(), 
         relations: told.map(|related| related.noted(Some(made))).collect(),
         transfers: Vec::new(),
     };
-    let op = notifications_contract::Op::Report(report);
+    let ask = WordsAsk::of(
+        |change| crate::Query::Words { change },
+        &crate::Reply::Words(None),
+    )?;
+    let op = notifications_contract::Op::ReportWorded { report, ask };
     ctx.emit(&seat, &op, ::program::Reply::None);
     Ok(())
 }
@@ -524,6 +535,33 @@ fn relations(ctx: &QueryCtx, approval: &Approval) -> Vec<Relation> {
         .chain(still_to_answer)
         .chain(outcome)
         .collect()
+}
+
+pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Error> {
+    for_the_seat(ctx)?;
+    let object = &change.source.object;
+    let named = object.id().parse::<u64>().ok();
+    let Some(n) = named.filter(|_| object.kind() == OBJECT) else {
+        return Ok(None);
+    };
+    let Some(approval) = approval(ctx, n)? else {
+        return Ok(None);
+    };
+    let title = match (&change.reason, approval.answers.last()) {
+        (Reason::Mention, _) => format!("{} asks you to approve", ctx.called(approval.asker)?),
+        (Reason::Result, Some(last)) => {
+            let answered = outcome_word(&last.answered);
+            format!("{} {answered} what you asked", ctx.called(last.by)?)
+        }
+        _ => return Ok(None),
+    };
+    let program = &ctx.env().program;
+    let item = [n.to_string()];
+    let called = titled(&approval);
+    Ok(Some(Words {
+        waits: change.reason == Reason::Mention,
+        ..Words::of(program, &item, called, title, approval.why)
+    }))
 }
 
 fn outcome_of(answers: &[Answer]) -> String {

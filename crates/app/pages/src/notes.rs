@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use ::program::{AccountNumber, Error, ExecCtx, Reply};
-use notifications_contract::{Actor, Object, Reason, Relation, Report, Strength};
+use notifications_contract::{Actor, Object, Reason, Relation, Report, Strength, WordsAsk};
 
 use crate::{BlockId, Marked, PageId, Style};
 
@@ -73,7 +73,11 @@ fn attribute(
         relations: told.map(|related| related.noted(Some(made))).collect(),
         transfers: Vec::new(),
     };
-    let op = notifications_contract::Op::Report(report);
+    let ask = WordsAsk::of(
+        |change| crate::Query::Words { change },
+        &crate::Reply::Words(None),
+    )?;
+    let op = notifications_contract::Op::ReportWorded { report, ask };
     ctx.emit(&seat, &op, Reply::None);
     Ok(())
 }

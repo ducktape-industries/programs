@@ -9,7 +9,7 @@ use abi::Roles;
 use crosspond_contract::{Carried, Carrying, Delivery, Link};
 use identity_contract::mock::HostIdentity;
 use identity_contract::{Kind, Profile};
-use notifications_contract::Strength;
+use notifications_contract::{Object, Strength, Words};
 use protocol::{Peer, Protocol};
 use release_protocol::{Answer, Arrival as Taken, ReleasePeer};
 
@@ -433,11 +433,19 @@ fn told(payloads: &[(u64, Vec<u8>)]) -> Vec<(AccountNumber, Option<Strength>)> {
     payloads
         .iter()
         .flat_map(|(_, payload)| match decoded(payload).unwrap() {
-            notifications_contract::Op::Report(report) => report.relations,
+            notifications_contract::Op::ReportWorded { report, .. } => report.relations,
             other => panic!("{other:?}"),
         })
         .map(|noted| (noted.recipient, noted.strength))
         .collect()
+}
+
+fn worded(host: &MockHost, arrival: u64) -> Option<Words> {
+    let Query::Words { mut change } = crate::examples::words() else {
+        panic!("the example asks a change's words");
+    };
+    change.0.source.object = Object::new(crate::OBJECT, arrival.to_string()).unwrap();
+    crate::rules::words(&host.query(base().root()), &change.0).unwrap()
 }
 
 fn publish(host: &MockHost, by: AccountNumber, blob: BlobId) -> Result<(), Error> {
@@ -571,7 +579,7 @@ fn a_release_is_taken_only_through_the_other_networks_release() {
     assert_eq!(arrival(&host, 1).state, State::Announced);
     assert_eq!(
         told(&sent_to(&host.take_emitted(), ATTRIBUTION)),
-        [(RING, Some(Strength::Ring))]
+        [(RING, Some(Strength::Alert))]
     );
 }
 
@@ -770,7 +778,22 @@ fn a_release_whose_interface_breaks_the_live_codes_is_rung_for_review_and_not_se
     let emitted = host.take_emitted();
     assert!(sent_to(&emitted, "programs").is_empty());
     let rung = told(&sent_to(&emitted, ATTRIBUTION));
-    assert_eq!(rung.last(), Some(&(RING, Some(Strength::Ring))));
+    assert_eq!(rung.last(), Some(&(RING, Some(Strength::Alert))));
+    let words = worded(&host, 1).unwrap();
+    assert!(words.body.contains(&why), "{}", words.body);
+}
+
+#[test]
+fn a_releases_notice_says_what_waits_and_is_filed_nowhere_since_release_shows_no_page() {
+    let host = host();
+    follow(&host, STABLE, false);
+    let offered = released(STABLE, chat(NEW, Params::Kept));
+    arrive(&host, &peer(THEIRS), offered).unwrap();
+    let words = worded(&host, 1).unwrap();
+    assert_eq!(words.title, format!("A new release of {CHAT}"));
+    assert_eq!(words.body, "It waits for your go in Updates");
+    assert_eq!((words.link, words.filed, words.leave), (None, None, None));
+    assert_eq!(worded(&host, 2), None);
 }
 
 #[test]
@@ -930,7 +953,7 @@ fn a_release_calling_a_program_that_runs_another_interface_here_is_rung_for_revi
     assert!(why.contains(CHAT), "{why}");
     assert_eq!(over, LIVE);
     let rung = told(&sent_to(&host.take_emitted(), ATTRIBUTION));
-    assert_eq!(rung.last(), Some(&(RING, Some(Strength::Ring))));
+    assert_eq!(rung.last(), Some(&(RING, Some(Strength::Alert))));
 }
 
 #[test]

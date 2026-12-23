@@ -10,8 +10,6 @@ mod tests;
 pub use approvals_contract::*;
 pub use program::Approvals;
 
-pub const OBJECT: &str = "approval";
-
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let (title, fields) = match op {

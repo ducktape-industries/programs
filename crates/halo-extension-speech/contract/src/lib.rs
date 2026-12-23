@@ -202,6 +202,11 @@ pub enum Query {
     #[ask(Reply::Label(Option<conversations_contract::Label>))]
     #[tool_query(description = "For conversations: a ring that rings (kind ring, id the ring's) as a notice names it, its reason, and its link path, [<room>, <ring>]; null once it was answered, declined or ran out.", example = crate::examples::label)]
     Label { kind: String, id: String },
+    #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
+    #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the words of the notice change names, as this program reported it (a ring: who calls and why, and the link that answers it); null where it words none.", example = crate::examples::words)]
+    Words {
+        change: Box<notifications_contract::Reported>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -217,6 +222,7 @@ pub enum Reply {
     LinkPreviews(::store::labels::Labels),
     Discussable(Option<conversations_contract::Access>),
     Label(Option<conversations_contract::Label>),
+    Words(Option<Box<notifications_contract::Words>>),
 }
 
 #[test]

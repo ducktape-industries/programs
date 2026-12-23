@@ -155,6 +155,9 @@ impl Program for Release {
             Query::Answers { channel, page } => {
                 Ok(Reply::Answers(rules::answers(ctx, channel, &page)?))
             }
+            Query::Words { change } => {
+                Ok(Reply::Words(rules::words(ctx, &change.0)?.map(Box::new)))
+            }
             Query::Latest { page, asker } => Ok(Reply::Latest(rules::latest(ctx, &page, asker)?)),
         }
     }

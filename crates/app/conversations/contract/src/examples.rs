@@ -1009,3 +1009,25 @@ pub(crate) fn archived() -> Query {
         limit: 10,
     }
 }
+
+pub(crate) fn words() -> Query {
+    use notifications_contract::{Actor, Cause, Change, Kind, Reason, Reported, Source};
+    Query::Words {
+        change: Box::new(Reported(Change {
+            seq: 12,
+            source: Source {
+                program: crate::PROGRAM.into(),
+                object: notifications_contract::Object::new(crate::attributed::MESSAGE, "design-1")
+                    .expect("a message has a kind and an id"),
+            },
+            revision: 0,
+            recipient: 21,
+            reason: Reason::Mention,
+            kind: Kind::Added,
+            detail: Vec::new(),
+            actor: Actor::Account(17),
+            cause: Cause::Direct,
+            height: 4_200_000,
+        })),
+    }
+}

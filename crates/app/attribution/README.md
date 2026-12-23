@@ -35,8 +35,8 @@ and in a thread reply everyone who took part in the thread before it
 
 ## Notices
 
-An account's notices are the changes it is told of, each with its strength: `ring` stands
-until its source withdraws it, `alert` may raise a banner or a push, `present` is a notice
+An account's notices are the changes it is told of, each with its strength: `ring` says someone
+is waiting for the recipient now and stands until its source withdraws it, `alert` may raise a banner or a push, `present` is a notice
 only for a reader following as it happens, `quiet` stays in the record and is told nowhere (no
 notification row, banner or push). A change that adds a
 relation joins its recipient's notices when the report names a strength for it and another
@@ -68,10 +68,27 @@ change, the device sends `Received { through }` as the account (any key identity
 it; a reader key signs nothing). That moves `received/<account>` forward and never back, and a
 number past the newest change is refused. A sender of notices follows that row and sends none at
 or below it, so a notice received on one device goes to no other; `Received { account }` reads
-it. A notice carries no words: a reader
-composes them from the change's object with the queries it may ask of that object's program,
-and words them by the one rule every reader shares, `crates/lib/notice-words`: the reason's
-words, or who said the notice's message and its first line.
+it.
+
+A notice's words are its reporter's, asked for when the notice is read. A program that words its
+notices reports with `ReportWorded { report, ask }`: `ask` is the tag of its own query that takes one
+`Change` and the tag of its reply that answers `Option<Words>` (`WordsAsk::of`). `Worded { seq }`
+then answers the whole notice, asking that program, under the name it runs by now, each time: its
+title and body, the `duck://` path it opens without the network, for a ring the path that leaves what
+was answered, whether someone waits for what the recipient alone can do (`waits`), and the program and
+item it is filed under, what that item is called and, for a message, the conversation it was said in.
+`filed` is null for a notice about nothing a program shows, and a reader then keeps it under no item.
+It says too whether the notice still stands and, of a change that took one back, the number of the
+notice it ends (`ends/<seq>`), so a reader that showed a notice by its number knows which to take
+down. The words are answered to the role alone (`for_the_seat`), which answers whoever may read the
+notice, so a program's Set changes the words of every notice it ever reported, on every reader.
+
+Every notice reads finished. Where its program gives no words (it reports with a plain `Report`, or it
+does not answer), the role gives them: the program's name, the reason and the object
+(`Words::plain`). `words` is null only where the program itself answers that it has nothing left to
+say of the change, as conversations does of a deleted message, and a reader then shows nothing. So no
+reader composes words of its own, and none lists the programs it knows: how a notice is told is its
+strength's to say, and the rest its words'.
 
 `IndexNotices` fills the notices for changes recorded before attribution kept them, `limit`
 changes a call, answering whether the walk is done: an addition another than its recipient
@@ -80,7 +97,7 @@ withdrawal joins as `quiet`.
 
 ## Who may call and who is answered
 
-- `Report`, `ReportBatch`, `Attribute`, `AttributeBatch`: a program, about its own objects.
+- `Report`, `ReportWorded`, `ReportBatch`, `Attribute`, `AttributeBatch`: a program, about its own objects.
   An op a key signs is refused.
 - `Register`: a program, for itself.
 - `Received` (the op): an account, for itself.
@@ -91,8 +108,8 @@ withdrawal joins as `quiet`.
   asks for an agent), or the chain (`Reading`, `crates/system/identity/contract/src/lib.rs`):
   - by recipient, `Notices`, `LiveNotices`, `Standing`, `Received`, `ChangesTo`, `LiveTo` and
     `ChangesToAfter` refuse anyone else;
-  - `Notice` and `Change` answer the recipient and the program whose object it is about, and
-    refuse anyone else;
+  - `Notice`, `Worded` and `Change` answer the recipient and the program whose object it is about,
+    and refuse anyone else;
   - `Changes` and `ChangesOf` leave out every row the reader may not read;
   - `Relations` answers the object's program whole, and anyone else their own relations alone.
 - `Head` and `Registered` are answered to anyone: neither names a recipient.

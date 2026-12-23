@@ -1,12 +1,13 @@
 //! The one notification stream: for each reader, its notices in the notifications record whose
 //! strength tells the person, each handed to the host as `notify.change`, new only as it is made or
-//! where, caught up on, it still stands and no device received it; worded as its place's Label.
+//! where, caught up on, it still stands and no device received it; in the words the
+//! program that reported it gives.
 use std::collections::{BTreeMap, BTreeSet};
 
-use conversations_contract::Resource;
-use huddle_contract::told::{KNOCK, LET_IN, RING};
-use notifications_contract::{Change, Kind, Notice, PageRequest, PageResponse, Reason};
-use view::methods::{NoticeOfChange, Notification, NotifyChange, RecipientList, refusal};
+use notifications_contract::{Change, Kind, Notice, PageRequest, PageResponse, Strength, Words};
+use view::methods::{
+    NoticeKind, NoticeOfChange, Notification, NotifyChange, RecipientList, refusal,
+};
 use view::prelude::*;
 use view::{Notifier, store};
 
@@ -30,8 +31,8 @@ fn sweep_at_key(account: u64) -> String {
 /// Sidebar's notifier: one reader per account it tells (the session's, or each `recipient.list` names).
 #[derive(Default)]
 pub struct SidebarNotices {
-    session: Option<u64>,
-    recipients: Option<Vec<u64>>,
+    session: Option<Session>,
+    recipients: Option<Vec<Session>>,
     readers: BTreeMap<u64, Reader>,
 }
 
@@ -116,11 +117,12 @@ impl Notifier for SidebarNotices {
 
 impl SidebarNotices {
     fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
-        let dropped_link = (session.account == self.session) & !session.connected;
+        let held = self.session.as_ref().and_then(|held| held.account);
+        let dropped_link = (session.account == held) & !session.connected;
         if dropped_link {
             return;
         }
-        self.session = session.account.filter(|_| session.connected);
+        self.session = Some(session).filter(|session| session.connected);
         self.seat_readers(cx);
     }
 
@@ -128,16 +130,19 @@ impl SidebarNotices {
         if self.recipients.is_none() {
             self.readers.clear();
         }
-        let accounts = recipients.iter().filter_map(|recipient| recipient.account);
-        self.recipients = Some(accounts.collect());
+        self.recipients = Some(recipients);
         self.seat_readers(cx);
     }
 
+    fn told(&self) -> &[Session] {
+        match &self.recipients {
+            Some(recipients) => recipients.as_slice(),
+            None => self.session.as_slice(),
+        }
+    }
+
     fn seat_readers(&mut self, cx: &mut Context<Self>) {
-        let accounts: BTreeSet<u64> = match &self.recipients {
-            Some(recipients) => recipients.iter().copied().collect(),
-            None => self.session.into_iter().collect(),
-        };
+        let accounts: BTreeSet<u64> = self.told().iter().filter_map(|told| told.account).collect();
         self.readers.retain(|account, _| accounts.contains(account));
         for account in accounts {
             let placed = (self.readers.get(&account)).is_some_and(|reader| reader.since.is_some());
@@ -148,8 +153,13 @@ impl SidebarNotices {
     }
 
     fn addressed(&self, account: u64) -> Addressed {
+        let mut told = self.told().iter();
+        let session = told.find(|told| told.account == Some(account));
         Addressed {
             account,
+            chain: session
+                .map(|told| told.chain_id.clone())
+                .unwrap_or_default(),
             away: self.recipients.is_some(),
         }
     }
@@ -157,7 +167,7 @@ impl SidebarNotices {
     fn start(&mut self, account: u64, cx: &mut Context<Self>) {
         let to = self.addressed(account);
         let starting = cx.keep(
-            move |_, reading| started(to.host(reading.host()), account),
+            move |_, reading| started(to.host(reading.host()), to.clone()),
             move |notices, start, cx| notices.placed(account, start, cx),
         );
         let reader = Reader {
@@ -251,7 +261,7 @@ impl SidebarNotices {
                 let wording = cx.keep(
                     move |notices, reading| {
                         let waiting = notices.waiting(account);
-                        worded(to.host(reading.host()), to, waiting)
+                        worded(to.host(reading.host()), to.clone(), waiting)
                     },
                     move |notices, worded, cx| notices.passed(account, worded, cx),
                 );
@@ -260,7 +270,9 @@ impl SidebarNotices {
             (Sweep::At(after), false) => {
                 let after = after.clone();
                 let sweeping = cx.keep(
-                    move |_, reading| sweep_page(to.host(reading.host()), account, after.clone()),
+                    move |_, reading| {
+                        sweep_page(to.host(reading.host()), to.clone(), after.clone())
+                    },
                     move |notices, swept, cx| notices.swept(account, swept, cx),
                 );
                 Some((Out::Sweeping, sweeping))
@@ -348,15 +360,16 @@ impl Reader {
 }
 
 /// Whom a reader's requests are made for: the session's own account here, or, away, one of the
-/// recipients this device sends notices to.
-#[derive(Clone, Copy)]
+/// recipients this device sends notices to, and the network it is on.
+#[derive(Clone)]
 struct Addressed {
     account: u64,
+    chain: String,
     away: bool,
 }
 
 impl Addressed {
-    fn host(self, host: Host) -> Host {
+    fn host(&self, host: Host) -> Host {
         match self.away {
             true => host.for_recipient(self.account),
             false => host,
@@ -371,7 +384,10 @@ fn log_refused<T>(cx: &mut Context<T>, what: &str, refused: &Error) {
     ));
 }
 
-async fn started(host: Host, account: u64) -> Result<Start, Error> {
+/// Someone who rings waits now, whatever this or another device showed, so a ring is raised
+/// wherever it still stands: here on a first read, and in `untold` past what was received.
+async fn started(host: Host, to: Addressed) -> Result<Start, Error> {
+    let account = to.account;
     if let Some(since) = store::get::<u64>(&host, &since_key(account)).await? {
         let sweep = kept_sweep(&host, account).await?;
         return Ok(Start {
@@ -386,7 +402,9 @@ async fn started(host: Host, account: u64) -> Result<Start, Error> {
             followed: false,
         })
         .collect();
-    let first = wording(&host, false, &standing, &BTreeSet::new()).await?;
+    let ringing = standing.iter().filter(|one| rings(&one.told));
+    let ringing = ringing.map(|one| one.told.change.seq).collect();
+    let first = wording(&host, &to, &standing, &ringing).await?;
     let newest = standing.iter().map(|one| one.told.change.seq).max();
     Ok(Start {
         since: newest.unwrap_or(0),
@@ -397,7 +415,7 @@ async fn started(host: Host, account: u64) -> Result<Start, Error> {
 
 async fn worded(host: Host, to: Addressed, waiting: Vec<Waiting>) -> Result<Worded, Error> {
     let untold = untold(&host, to.account, &waiting).await?;
-    let notices = wording(&host, !to.away, &waiting, &untold).await?;
+    let notices = wording(&host, &to, &waiting, &untold).await?;
     let through = waiting.iter().map(|one| one.told.change.seq).max();
     Ok(Worded {
         through: through.unwrap_or(0),
@@ -405,9 +423,13 @@ async fn worded(host: Host, to: Addressed, waiting: Vec<Waiting>) -> Result<Word
     })
 }
 
+fn rings(told: &Notice) -> bool {
+    told.strength == Strength::Ring
+}
+
 async fn wording(
     host: &Host,
-    here: bool,
+    to: &Addressed,
     waiting: &[Waiting],
     untold: &BTreeSet<u64>,
 ) -> Result<Vec<NoticeOfChange>, Error> {
@@ -415,7 +437,8 @@ async fn wording(
     for Waiting { told, followed } in waiting {
         let seq = told.change.seq;
         let may_raise = *followed || untold.contains(&seq);
-        match notice_of(host, *followed && here, told, may_raise, false).await {
+        let following = *followed && !to.away;
+        match notice_of(host, to, following, told, may_raise, false).await {
             Ok(Some(notice)) => notices.push(notice),
             Ok(None) => {}
             Err(failed) if unanswered(&failed) => return Err(failed),
@@ -426,9 +449,9 @@ async fn wording(
 }
 
 async fn untold(host: &Host, account: u64, waiting: &[Waiting]) -> Result<BTreeSet<u64>, Error> {
-    let caught_up: Vec<u64> = (waiting.iter())
+    let caught_up: Vec<&Notice> = (waiting.iter())
         .filter(|one| !one.followed && matches!(one.told.change.kind, Kind::Added))
-        .map(|one| one.told.change.seq)
+        .map(|one| &one.told)
         .collect();
     if caught_up.is_empty() {
         return Ok(BTreeSet::new());
@@ -437,8 +460,10 @@ async fn untold(host: &Host, account: u64, waiting: &[Waiting]) -> Result<BTreeS
         .query(notifications_contract::ask::Received { account })
         .await?;
     let received = received.unwrap_or(0);
-    let unreceived = caught_up.into_iter().filter(|seq| *seq > received);
-    standing(host, account, unreceived.collect()).await
+    let unheard = (caught_up.into_iter())
+        .filter(|told| rings(told) || told.change.seq > received)
+        .map(|told| told.change.seq);
+    standing(host, account, unheard.collect()).await
 }
 
 fn log_passed(host: &Host, seq: u64, refused: &Error) {
@@ -459,18 +484,18 @@ async fn kept_sweep(host: &Host, account: u64) -> Result<Sweep, Error> {
 
 async fn sweep_page(
     host: Host,
-    account: u64,
+    to: Addressed,
     after: Option<Vec<u8>>,
 ) -> Result<(Vec<NoticeOfChange>, Sweep), Error> {
     let read = host
         .query(notifications_contract::ask::LiveNotices {
-            recipient: account,
+            recipient: to.account,
             page: PageRequest { after, limit: None },
         })
         .await?;
     let mut notices = Vec::new();
     for told in &read.items {
-        match notice_of(&host, false, told, false, true).await {
+        match notice_of(&host, &to, false, told, false, true).await {
             Ok(Some(notice)) => notices.push(notice),
             Ok(None) => {}
             Err(failed) if unanswered(&failed) => return Err(failed),
@@ -548,6 +573,7 @@ pub(crate) async fn standing(
 
 async fn notice_of(
     host: &Host,
+    to: &Addressed,
     following: bool,
     told: &Notice,
     may_raise: bool,
@@ -566,31 +592,33 @@ async fn notice_of(
     if told_nowhere {
         return Ok(None);
     }
-    if raised_by_its_programs_own_notifier(change) {
-        return Ok(None);
-    }
-    let source = source_of(change);
-    let a_message = is_a_message(&source);
+    let a_message = change.source.program == conversations_contract::PROGRAM
+        && change.source.object.kind() == conversations_contract::attributed::MESSAGE;
     let addressed = !a_message || conversations_contract::attributed::addressed(&change.reason);
     if addressed == sweeping {
         return Ok(None);
     }
-    let Some(at) = filed(host, change).await? else {
+    let Some(words) = words_of(host, change).await? else {
         return Ok(None);
     };
-    let (item, title) = (at.item, at.title);
-    let fresh = told_the_person(told, !following) & may_raise;
-    let said = match a_message {
-        true => said(host, &source.id).await?,
-        false => None,
-    };
-    let body = notice_words::body(&change.reason, said.as_ref());
+    let leave = words.leave.as_deref();
+    let (item, title) = (words.filed)
+        .map(|filed| (filed.item, filed.title))
+        .unwrap_or_default();
     Ok(Some(NoticeOfChange {
         seq: change.seq,
-        fresh,
+        fresh: told_the_person(told, !following) & may_raise,
         notice: Notification {
-            title: title.clone(),
-            body,
+            title: words.title,
+            body: words.body,
+            kind: match rings(told) {
+                true => NoticeKind::Call,
+                false => NoticeKind::Notice,
+            },
+            end_link: leave
+                .and_then(|path| ducklink::on_chain(&to.chain, path))
+                .unwrap_or_default(),
+            attention: words.waits,
             ..Notification::default()
         },
         item,
@@ -598,107 +626,9 @@ async fn notice_of(
     }))
 }
 
-fn raised_by_its_programs_own_notifier(change: &Change) -> bool {
-    let Reason::Defined(reason) = &change.reason else {
-        return false;
-    };
-    let own: &[&str] = match change.source.program.as_str() {
-        forge_contract::PROGRAM => &[forge_contract::REVIEW],
-        huddle_contract::PROGRAM => &[RING, KNOCK, LET_IN],
-        speech_contract::PROGRAM => &[speech_contract::told::RING],
-        _ => &[],
-    };
-    own.contains(&reason.as_str())
-}
-
-/// Where a change is filed: its place's program, and the item and title that place's label names.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Filed {
-    pub(crate) program: String,
-    pub(crate) item: String,
-    pub(crate) title: String,
-}
-
-pub(crate) async fn filed(host: &Host, change: &Change) -> Result<Option<Filed>, Error> {
-    let source = source_of(change);
-    let Some(place) = place_of(host, &source, is_a_message(&source)).await? else {
-        return Ok(None);
-    };
-    let program = place.program.clone();
-    let Some(named) = host
-        .query(conversations_contract::ask::Label { resource: place })
-        .await?
-    else {
-        return Ok(None);
-    };
-    Ok(Some(Filed {
-        program,
-        item: named.path.join("/"),
-        title: named.title,
-    }))
-}
-
-fn source_of(change: &Change) -> Resource {
-    Resource {
-        program: change.source.program.to_string(),
-        kind: change.source.object.kind().to_owned(),
-        id: change.source.object.id().to_owned(),
-    }
-}
-
-fn is_a_message(source: &Resource) -> bool {
-    source.program == conversations_contract::PROGRAM
-        && source.kind == conversations_contract::attributed::MESSAGE
-}
-
-async fn place_of(
-    host: &Host,
-    source: &Resource,
-    a_message: bool,
-) -> Result<Option<Resource>, Error> {
-    if a_message {
-        let Some(named) = host
-            .query(conversations_contract::ask::Label {
-                resource: source.clone(),
-            })
-            .await?
-        else {
-            return Ok(None);
-        };
-        let path: Vec<&str> = named.path.iter().map(String::as_str).collect();
-        return Ok(conversations_contract::link::of(&path).map(|(at, _)| at.resource));
-    }
-    let place = host
-        .query(conversations_contract::ask::PlaceOf {
-            object: source.clone(),
-        })
-        .await?;
-    Ok(Some(place.map_or_else(|| source.clone(), |at| at.resource)))
-}
-
-async fn said(host: &Host, message_id: &str) -> Result<Option<notice_words::Said>, Error> {
-    let asked = conversations_contract::ask::MessageById {
-        message_id: message_id.to_owned(),
-    };
-    let Some(row) = host.query(asked).await? else {
-        return Ok(None);
-    };
-    let Some(number) = row.author.account() else {
-        return Ok(None);
-    };
-    let Some(profile) = host
-        .query(identity_contract::ask::Profile { number })
-        .await?
-    else {
-        return Ok(None);
-    };
-    let text = match row.notice() {
-        Some(notice) => notice.detail.clone(),
-        None => row.text.clone(),
-    };
-    let by = match profile.kind {
-        identity_contract::Kind::System(_) => None,
-        _ => Some(profile.name),
-    };
-    Ok(Some(notice_words::Said { by, text }))
+/// What a change says now, as the notifications role answers it; none where its program has nothing
+/// left to say of it.
+pub(crate) async fn words_of(host: &Host, change: &Change) -> Result<Option<Words>, Error> {
+    let asked = notifications_contract::ask::Worded { seq: change.seq };
+    Ok(host.query(asked).await?.and_then(|worded| worded.words))
 }

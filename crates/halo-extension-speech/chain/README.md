@@ -18,7 +18,7 @@ person back. Shapes: `src/lib.rs`; checks: `src/rules.rs`; the placed code:
 | `Close { session }` | the account that opened the session, or the account it talks with (`with`) |
 | `Ring { ring, to, room, reason }` | an agent, as `Open` names one: a person's ring could not be answered |
 
-The app's side of a call is `crates/app/speech-view` (its README): the call screen, the delegation handler that posts each ask to the agent's room and speaks its reply, and the notifier that rings.
+The app's side of a call is `crates/app/speech-view` (its README): the call screen, and the delegation handler that posts each ask to the agent's room and speaks its reply.
 
 An ask has no deadline: a session is `Connecting` until its node answers, someone
 who may closes it, or its node leaves speech's placements. Closing it while it
@@ -95,10 +95,11 @@ Speech reports each ring to the program seated at the `notifications` role, in t
 (so an id with a `/` is refused, as every object's is), the
 account rung, for the reason `ring`, at strength ring, by the agent that rang. As the ring is
 answered, declined or runs out, speech reports the same object with no one, which withdraws the
-notice. A reader rings for it while it stands and words it from `Ring { id }`. On a network that
-seats no program at the role, speech reports nothing.
+notice. A reader rings for it while it stands. On a network that
+seats no program at the role, speech reports nothing. `Words { change }` words a ring for the role: `<caller> is calling`, the
+reason it was rung with, and the ring's link, which answers it.
 
-The reader names the notice by asking conversations, which asks speech `Label { kind, id }`: a
+Conversations' `Label` asks speech `Label { kind, id }`: a
 ring that rings answers its reason and its link path, and one that ended answers null. speech
 registers that hook with conversations in its init, and `Discuss`, which anyone may send,
 registers it on a network where speech ran before the hook. `Discussable` always answers null:

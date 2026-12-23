@@ -4,8 +4,8 @@ use describe::{Description, Value, field};
 
 pub fn describe(op: &Op) -> Description {
     let (title, fields) = match op {
-        Op::SetSender { route: None } => ("Revoke the push sender", vec![]),
-        Op::SetSender { route: Some(route) } => {
+        Op::SetSender { .. } | Op::SetRoute { route: None } => ("Revoke the push sender", vec![]),
+        Op::SetRoute { route: Some(route) } => {
             let via = match route.link {
                 Some(link) => format!("link {link}"),
                 None => "local".into(),
@@ -21,7 +21,7 @@ pub fn describe(op: &Op) -> Description {
         }
         Op::Delegated { key: Some(_) } => ("Accept a peer's push sender", vec![]),
         Op::Delegated { key: None } => ("Revoke a peer's push sender", vec![]),
-        Op::Register { .. } => ("Register this device for push", vec![]),
+        Op::Register { .. } | Op::Enroll { .. } => ("Register this device for push", vec![]),
         Op::Unregister => ("Stop push to this device", vec![]),
         Op::Send { wakes, .. } => (
             "Hand the push relay a batch",

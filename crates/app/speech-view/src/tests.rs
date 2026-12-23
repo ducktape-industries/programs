@@ -1,19 +1,16 @@
 // speech-view on the view rig: the rooms to call across pages, a call from Talk to the agent's
-// spoken reply, completions that land for a call already gone, and the ring notifier's bounds.
+// spoken reply, and completions that land for a call already gone.
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use chat::{PageResponse, Principal};
 use conversations::{Block, MsgRow, Span};
-use speech::{Listed, Ring, RingAnswer, Session as Row, Standing};
-use view::methods::{
-    AudioDevices, LiveSendObject, NotifyPost, NotifySeen, Session, Submitted, VoiceItem,
-};
+use speech::{Session as Row, Standing};
+use view::methods::{AudioDevices, LiveSendObject, Session, Submitted, VoiceItem};
 use view::prelude::Query as Asked;
-use view::testing::{TestAppContext, TestNotifier};
+use view::testing::TestAppContext;
 
 use super::*;
-use crate::notifier::VoiceNotices;
 
 mod screens;
 
@@ -559,68 +556,6 @@ fn a_reply_that_lands_after_its_call_ended_is_not_spoken_into_the_next() {
     cx.host().stand::<conversations::Conversations>().moved();
     cx.run_until_parked();
     assert!(spoken(&cx).is_empty());
-}
-
-fn listed(n: u64, answer: Option<RingAnswer>) -> Listed {
-    Listed {
-        id: format!("r{n:02}"),
-        ring: Ring {
-            by: AGENT,
-            to: ME,
-            room: ROOM.into(),
-            reason: "done".into(),
-            at: n,
-            answer,
-        },
-    }
-}
-
-#[test]
-fn a_notifier_that_starts_with_more_rings_than_a_page_posts_every_one_and_withdraws_only_ended_ones()
- {
-    let declined = Rc::new(Cell::new(false));
-    let mut cx = TestNotifier::<VoiceNotices>::new();
-    let ended = declined.clone();
-    cx.host().handle::<Asked<SpeechProgram>>(move |query| {
-        let speech::Query::Ringing { page, .. } = query else {
-            panic!("the notifier reads rings alone: {query:?}");
-        };
-        let first = ended.get() as u64;
-        let all: Vec<u64> = (first..17).collect();
-        let from = page.after.map_or(0, |after| u64::from(after[0]) as usize);
-        let limit = page.limit.unwrap_or(u64::MAX) as usize;
-        let slice: Vec<u64> = all.iter().skip(from).take(limit).copied().collect();
-        let after = from + slice.len();
-        let next = (after < all.len()).then(|| vec![after as u8]);
-        Ok(speech::Reply::Rings(speech::PageResponse {
-            height: 1,
-            items: slice.into_iter().map(|n| listed(n, None)).collect(),
-            next,
-        }))
-    });
-    let sessions = cx.host().stream::<HostSession>();
-    cx.start();
-    sessions.send(session());
-    cx.run_until_parked();
-    let posted: Vec<String> = cx
-        .host()
-        .requests::<NotifyPost>()
-        .into_iter()
-        .map(|notice| notice.tag)
-        .collect();
-    assert_eq!(posted.len(), 17);
-    assert!(posted.contains(&"ring/r00".to_owned()));
-    cx.host().stand::<SpeechProgram>().moved();
-    cx.run_until_parked();
-    assert_eq!(cx.host().requests::<NotifyPost>().len(), 17);
-    assert!(cx.host().requests::<NotifySeen>().is_empty());
-    declined.set(true);
-    cx.host().stand::<SpeechProgram>().moved();
-    cx.run_until_parked();
-    assert_eq!(
-        cx.host().requests::<NotifySeen>(),
-        vec!["ring/r00".to_owned()]
-    );
 }
 
 #[test]

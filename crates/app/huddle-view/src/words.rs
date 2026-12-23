@@ -2,6 +2,7 @@
 //! each one the desktop's tree shows too (the trouble a piece reports, the
 //! names of the toggles, what a device list and a picker say, the room's
 //! words). A sentence only the desktop says stays in its tree.
+pub(crate) use huddle_contract::told::{asking_to_join, calling, huddle_with};
 use view::prelude::*;
 
 use crate::{DoorStage, Kind, RECORD_SECONDS, Which};
@@ -129,20 +130,6 @@ pub(crate) fn account(number: u64) -> String {
     format!("account {number}")
 }
 
-/// A ring: the incoming card, the phone's incoming screen and the notice.
-pub(crate) fn calling(caller: &str) -> String {
-    format!("{caller} is calling")
-}
-
-/// Under a ring: how many are asked into the call, when it is more than
-/// two (a call of two says nothing).
-pub(crate) fn huddle_with(people: usize) -> String {
-    match people {
-        0..=2 => String::new(),
-        people => format!("Huddle with {people} people"),
-    }
-}
-
 /// A ring's answers.
 pub(crate) const ANSWER: &str = "Answer";
 pub(crate) const DECLINE: &str = "Decline";
@@ -196,16 +183,6 @@ pub(crate) fn said_by(speaker: &str, said: &str) -> String {
 pub(crate) const SOMEONE: &str = "Someone";
 
 // ---------- the door ----------
-
-/// A knock, as the room and the notice say it.
-pub(crate) fn asking_to_join(who: &str) -> String {
-    format!("{who} is asking to join")
-}
-
-/// The notice to one let in at `caller`'s call's door.
-pub(crate) fn let_into(caller: &str) -> String {
-    format!("You were let into {caller}'s call")
-}
 
 /// A knock's answers.
 pub(crate) const LET_IN: &str = "Let in";

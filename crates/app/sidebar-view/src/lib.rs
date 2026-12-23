@@ -739,8 +739,8 @@ impl Sidebar {
             };
             let mut told = Vec::new();
             for change in &raising {
-                match notifier::filed(&host, change).await {
-                    Ok(Some(filed)) => told.push(filed),
+                match notifier::words_of(&host, change).await {
+                    Ok(Some(words)) => told.extend(words.filed),
                     Ok(None) => {}
                     Err(failed) if notifier::unanswered(&failed) => {
                         host.log(format!(

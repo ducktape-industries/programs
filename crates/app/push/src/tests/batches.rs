@@ -9,7 +9,7 @@ fn batch(sequence: u64) -> Batch {
         wakes: vec![Wake {
             token: vec![7, 7],
             class: Class::Alert,
-            locator: vec![9, 1],
+            letter: vec![9, 1],
         }],
     }
 }
@@ -33,9 +33,9 @@ fn the_header_binds_the_body_and_its_place_in_the_stream() {
 fn neither_the_reverse_direction_nor_the_local_path_is_the_inbound_path() {
     let host = setup();
     let ctx = host.exec(env());
-    ROUTE.put(
+    ROUTED.put(
         &ctx,
-        &Route {
+        &Routed {
             link: Some(LINK),
             key: KEY,
             relay: relay(),
@@ -50,12 +50,13 @@ fn neither_the_reverse_direction_nor_the_local_path_is_the_inbound_path() {
 }
 
 fn asked(at: &str) -> (String, String) {
-    let route = Route {
+    let route = Routed {
         link: None,
         key: KEY,
-        relay: Relay {
+        relay: RelayAt {
             at: at.into(),
             key: [5; 32],
+            web: None,
         },
     };
     let host = setup();

@@ -10,6 +10,8 @@ pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/approvals";
 
+pub const OBJECT: &str = "approval";
+
 pub const APPROVE: &str = "Approve";
 
 pub const DECLINE: &str = "Decline";
@@ -221,6 +223,11 @@ pub enum Query {
     #[ask(Reply::LinkStandings(::store::standings::Standings))]
     #[tool_query(description = "How the requests links name (each path [n]) stand now, a page at a time: waiting on the signers still to answer, or over in LinkStatus's word, and the time (ms) it was asked, last answered or withdrawn, whichever came last; null for a path that names none, or a request that has not moved since approvals keeps that time.", example = crate::examples::link_standings)]
     LinkStandings(::store::standings::LinkStandings),
+    #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
+    #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the words of the notice change names, as this program reported it (a request to answer, or its answer to who asked: whose it is, why, and its link); null where it words none.", example = crate::examples::words)]
+    Words {
+        change: Box<notifications_contract::Reported>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -233,6 +240,7 @@ pub enum Reply {
     LinkStatus(Option<LinkStatus>),
     History(PageResponse<AnsweredRequest>),
     LinkStandings(::store::standings::Standings),
+    Words(Option<Box<notifications_contract::Words>>),
 }
 
 pub struct Contract;

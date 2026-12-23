@@ -131,7 +131,13 @@ const NAMES_ANOTHER_THING: [&str; 8] = [
     "kind", "name", "place", "port", "provider", "role", "roles", "wire",
 ];
 
-fn misnamed(example: &Value, field: &str, run: &BTreeSet<String>, found: &mut Vec<String>) {
+fn misnamed(
+    example: &Value,
+    field: &str,
+    own: &str,
+    run: &BTreeSet<String>,
+    found: &mut Vec<String>,
+) {
     match example {
         Value::String(text) => {
             let path = text
@@ -144,7 +150,7 @@ fn misnamed(example: &Value, field: &str, run: &BTreeSet<String>, found: &mut Ve
                     .iter()
                     .any(|id| id.contains('/') && founding::catalog::crate_of(id) == first);
             let names_a_program = !text.is_empty() && !NAMES_ANOTHER_THING.contains(&field);
-            let unrun = field == "program" && !run.contains(text);
+            let unrun = field == "program" && text != own && !run.contains(text);
             if names_a_program && (short || unrun) {
                 found.push(format!("{field}: {text}"));
             }
@@ -153,7 +159,7 @@ fn misnamed(example: &Value, field: &str, run: &BTreeSet<String>, found: &mut Ve
             let mut owner = false;
             for item in items {
                 if !owner {
-                    misnamed(item, field, run, found);
+                    misnamed(item, field, own, run, found);
                 }
                 owner = item
                     .as_str()
@@ -162,7 +168,7 @@ fn misnamed(example: &Value, field: &str, run: &BTreeSet<String>, found: &mut Ve
         }
         Value::Object(fields) => fields
             .iter()
-            .for_each(|(field, value)| misnamed(value, field, run, found)),
+            .for_each(|(field, value)| misnamed(value, field, own, run, found)),
         _ => {}
     }
 }
@@ -180,10 +186,11 @@ fn every_example_names_another_program_as_a_founding_runs_it() {
         let interface = Interface::read(&schema).unwrap();
         let told = section(&interface, &founding::tools(program).unwrap()).unwrap();
         let told: Value = serde_json::from_slice(&told).unwrap();
+        let own = format!("ducktape-industries/{program}");
         for side in ["ops", "queries"] {
             for (name, variant) in told[side].as_object().into_iter().flatten() {
                 let mut found = Vec::new();
-                misnamed(&variant["example"], "", &run, &mut found);
+                misnamed(&variant["example"], "", &own, &run, &mut found);
                 if !found.is_empty() {
                     wrong.push(format!("{program} {side} {name}: {found:?}"));
                 }

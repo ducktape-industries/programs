@@ -285,6 +285,11 @@ pub enum Query {
     #[ask(Reply::Label(Option<conversations_contract::Label>))]
     #[tool_query(description = "For conversations: what is asked of an account at a call (kind ask, id <call>:<account>) as a notice names it, and the call's link path, [\"call\", <call>]; null once the ask ended.", example = examples::label)]
     Label { kind: String, id: String },
+    #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
+    #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the words of the notice change names, as this program reported it (a ring, a knock or a letting in: who it is and the call it opens, and for a ring the link that leaves it); null where it words none.", example = examples::words)]
+    Words {
+        change: Box<notifications_contract::Reported>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -301,6 +306,7 @@ pub enum Reply {
     LinkPreviews(Labels),
     Discussable(Option<conversations_contract::Access>),
     Label(Option<conversations_contract::Label>),
+    Words(Option<Box<notifications_contract::Words>>),
 }
 
 /// A call's door as someone in it reads it: the call, and the knocks waiting at it.
