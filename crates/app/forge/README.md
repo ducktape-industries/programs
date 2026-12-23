@@ -465,8 +465,9 @@ history both sides share, also when the source has merged the target in. So a ch
 its own edits, as `git rebase` replays them, and a source whose own tree has landed
 is refused as not advancing the target. From that base, gitcore's 3-way merge takes
 each path changed on one side from that side and merges a file changed on both line by line, held to
-`merge_cost` per file. Edits of the two sides that overlap or touch (adjacent
-lines, two insertions at one point), a binary file or a mode both changed, a
+`merge_cost` per file. What both sides changed alike is taken once, wherever each
+side's diff to the base placed it (gitcore's README). Edits of the two sides that overlap or
+touch (adjacent lines, two insertions at one point), a binary file or a mode both changed, a
 change against a delete and a file against another kind are conflicts: the op
 is refused `wrong_state` and writes nothing. The refusal message has one sentence,
 then a JSON object on the immediately following line, then one escaped plain line
@@ -968,7 +969,8 @@ side. Beside each commit read there, one of the other's history is read, and the
 answer is no once all that is left to walk lies in both. `tree_walk` bounds object reads in tree/blob/diff queries; log and compare
 have derived read budgets (`2 * log_walk + 1` and `8 * log_walk + tree_walk`).
 `diff_bytes` bounds aggregate object bytes read, including metadata; existing
-`merge_cost` bounds the Myers edit distance searched per file: the common head and
+`merge_cost` bounds the Myers edit distance searched per file (in a merge, each side's to the
+base, and twice it between the sides): the common head and
 tail are matched first and a one-sided middle (a file added, deleted or grown in one
 place) is not searched; a file past it is answered `Oversize`, the rest of its page
 comes. `record_bytes` bounds each encoded change/review.
