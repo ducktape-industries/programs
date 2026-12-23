@@ -27,6 +27,7 @@ impl Shelf {
 
 impl View for Shelf {
     const NAME: &'static str = "Shelf";
+    const CAPABILITIES: &'static [crate::methods::Capability] = &[crate::methods::Capability::Host];
     fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
         Self {
             rows: vec![1, 2, 3],

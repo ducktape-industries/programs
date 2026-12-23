@@ -1227,6 +1227,8 @@ A phone, and a Mac's trackpad under a resting finger, can answer a moment to the
 (`view-wire`'s README, `host.haptic`). `cx.haptic(Haptic::..)` says one, named by how it feels and
 never by what it is for; the host plays it, or nothing at all, by the device, its settings and
 whether the view is on screen, so a view sends it wherever it runs and says nothing in words of it.
+It is a request of the `host` family: a view that says one, or whose rows `design::CarriedRows`
+carries, declares `Capability::Host`.
 
 | What happened | A view writes |
 |---|---|
