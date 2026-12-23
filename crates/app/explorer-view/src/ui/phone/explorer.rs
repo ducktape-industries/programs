@@ -7,7 +7,7 @@
 //! whether the field is open.
 use std::ops::Range;
 
-use view::design::{CAPSULE_CLEARANCE, space};
+use view::design::space;
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -174,16 +174,8 @@ fn searching(view: &Explorer, cx: Cx, k: &Look) -> Stateful<Div> {
         view.search.reset("");
         cx.notify();
     });
-    let row = div()
-        .id("explorer-root-title")
-        .flex_none()
-        .min_h(k.ladder.header)
-        .flex()
-        .items_center()
-        .gap(space::XXS)
-        .px(space::SM)
-        .pr(CAPSULE_CLEARANCE)
-        .bg(k.theme.background)
+    let ends = design::TitleRow { back: false };
+    let row = design::title_row("explorer-root-title", ends, &k.ladder, &k.theme)
         .child(
             div()
                 .flex_1()

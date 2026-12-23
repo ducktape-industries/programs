@@ -29,7 +29,8 @@
 //! sets (`codec/write.rs`). A host that reads a frame from an untrusted
 //! module runs [`sanitize`] first.
 
-pub const WIRE_LEVEL: u32 = 93;
+pub const WIRE_LEVEL: u32 = 94;
+pub const TITLE_ROW_LEVEL: u32 = 94;
 pub const VOICE_SPEAKER_LEVEL: u32 = 93;
 pub const RECOVERY_SEAL_LEVEL: u32 = 92;
 pub const MOTION_LEVEL: u32 = 88;
@@ -80,7 +81,7 @@ mod element_id;
 pub use element_id::{ElementIdAtom, ElementIdWire, MAX_ELEMENT_ID_DEPTH};
 mod style;
 mod style_sanitize;
-pub use style::{GroupRefinement, Interactivity, Pans, ScrollOverlay};
+pub use style::{GroupRefinement, Interactivity, Pans, ScrollOverlay, TitleRow};
 mod styles;
 pub use styles::{Interner, Style, StyleId, Styles, entry_fields};
 mod motion;

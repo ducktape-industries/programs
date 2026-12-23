@@ -6,7 +6,7 @@
 //! the filter, whether the filter is open (`filtering`), the arrows'
 //! `cursor`, and the page stack: a row opens its member
 //! (`Members::open`).
-use view::design::{self, CAPSULE_CLEARANCE, Ladder, Nav, space};
+use view::design::{self, Ladder, Nav, space};
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
@@ -95,16 +95,8 @@ fn filter_row(
     let input =
         Input::new(FILTER_ID, &view.filter, words::FILTER_LABEL).placeholder(words::FILTER_HINT);
     let field = design::field(input, ladder, theme).lead("search");
-    div()
-        .id("members-roster-title")
-        .flex_none()
-        .h(ladder.header)
-        .flex()
-        .items_center()
-        .gap(space::XXS)
-        .px(space::SM)
-        .pr(CAPSULE_CLEARANCE)
-        .bg(theme.background)
+    let row = design::TitleRow { back: false };
+    design::title_row("members-roster-title", row, ladder, theme)
         .child(div().flex_1().min_w_0().px(space::XS).child(field))
         .child(design::icon_button(
             "members-filter-close",

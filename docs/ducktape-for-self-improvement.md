@@ -327,7 +327,7 @@ What the example uses, and where each is explained in the [view README](../crate
 
 - `Reread<u64>` and `cx.reread(..)`: a read that keeps itself current. What it asks stands on the node while the view is open, and a block that moves the answer runs it again ("What changed").
 - `cx.host().ask::<Submit<Tally>>(op)` and `cx.land(..)`: a write and its answer. `design::failure` words a refusal the way every screen does.
-- `design::page`: the screen's title row over its body. A phone draws its own controls at the right of that row, so every screen that can fill a phone has one; without it they cover the screen's own words and buttons ("A phone page").
+- `design::page`: the screen's title row over its body. A phone puts its own `←` and `···` in that row, so every screen that can fill a phone has one; a screen without it stands under a plain row of the phone's own ("A phone page").
 - `design::button`, `design::refused`, `design::quiet`, `design::space`, `Theme`: the design kit. Use it and every screen reads the same on a desktop and under a finger.
 - No timers and no polling. A state changes because an event arrived.
 

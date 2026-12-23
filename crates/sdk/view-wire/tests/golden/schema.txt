@@ -1231,6 +1231,7 @@ Interactivity struct
   scroll_overlay: Option(TypeName("ScrollOverlay"))
   on_press_cancel: Option(U32)
   motion: Option(TypeName("Motion"))
+  title_row: Option(TypeName("TitleRow"))
 Invalid enum
   0 true: Unit
   1 grammar: Unit
@@ -2029,6 +2030,8 @@ Timing struct
   duration_ms: U32
   delay_ms: U32
   curve: TypeName("Curve")
+TitleRow struct
+  back: Bool
 Toggled enum
   0 false: Unit
   1 true: Unit

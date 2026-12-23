@@ -145,7 +145,7 @@ fn the_actions_sheet_offers_the_folders_writes_and_back_closes_it() {
 }
 
 #[test]
-fn the_actions_control_is_not_drawn_as_the_capsules_ellipsis() {
+fn the_actions_control_is_not_drawn_as_the_phones_ellipsis() {
     let net = seeded();
     let mut cx = phone(&net);
     tap(&mut cx, "files/place/home");

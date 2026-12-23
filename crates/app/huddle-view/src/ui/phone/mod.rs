@@ -21,8 +21,8 @@ const SOUND: Which = Which::Routes;
 const PERSON: &str = "user-round";
 
 /// The screen, and the sheet over it. Back closes that sheet, and is there
-/// exactly while one is drawn: on the check the way out is the host's
-/// capsule, and the room ends by Leave alone.
+/// exactly while one is drawn: on the check the way out is the phone's own
+/// Back, and the room ends by Leave alone.
 pub(crate) fn render(view: &Huddle, cx: &mut Context<Huddle>) -> AnyElement {
     let theme = *cx.global::<Theme>();
     let ladder = &design::TOUCH;

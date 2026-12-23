@@ -133,6 +133,21 @@ pub struct Interactivity {
     pub on_press_cancel: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub motion: Option<Box<crate::Motion>>,
+    /// The node is the title row of the page it is in, under a finger: its
+    /// right padding is a host's before
+    /// [`TITLE_ROW_LEVEL`](crate::TITLE_ROW_LEVEL), which floats its controls
+    /// there. A later host pads the row as it is on the left, and a phone puts
+    /// its own controls in the first such row of a screen.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title_row: Option<TitleRow>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, remote = "Self")]
+pub struct TitleRow {
+    /// The row leads with the view's own Back, so a phone adds none.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub back: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -142,6 +157,7 @@ pub enum ScrollOverlay {
 }
 
 crate::codec::sparse!(Interactivity);
+crate::codec::sparse!(TitleRow);
 
 pub(crate) mod optional {
     use super::Interactivity;

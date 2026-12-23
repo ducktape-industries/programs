@@ -201,6 +201,7 @@ fn full_interactivity() -> Interactivity {
         scroll_overlay: Some(view_wire::ScrollOverlay::BeforeEnd),
         on_press_cancel: Some(26),
         motion: Some(Box::new(every_motion())),
+        title_row: Some(view_wire::TitleRow { back: true }),
     }
 }
 

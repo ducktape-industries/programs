@@ -2,7 +2,7 @@
 //! holds it to the touch ladder (SPEC §8).
 use serde::{Deserialize, Serialize};
 
-use crate::design::{self, CAPSULE_CLEARANCE, Nav, Pages};
+use crate::design::{self, FLOATED_CONTROLS, Nav, Pages};
 use crate::prelude::*;
 use crate::testing::{self, TestAppContext};
 use crate::{BackEvent, Div, Stateful, View, wire};
@@ -133,7 +133,7 @@ fn a_back_to_no_route_is_ignored() {
 }
 
 #[test]
-fn page_draws_back_by_the_ladder_and_clears_the_capsule_under_touch() {
+fn page_draws_back_by_the_ladder_and_clears_the_controls_an_older_host_floats() {
     let mut cx = TestAppContext::new();
     cx.open::<Phone>();
     assert!(cx.find("rooms-back").is_none(), "no Back at the root");
@@ -171,7 +171,7 @@ fn page_draws_back_by_the_ladder_and_clears_the_capsule_under_touch() {
     assert_eq!(height(&cx), Some(design::POINTER.control.into()));
     assert_ne!(
         cx.style("rooms-title").padding.right,
-        Some(CAPSULE_CLEARANCE.into())
+        Some(FLOATED_CONTROLS.into())
     );
     let renders = cx.renders();
     cx.simulate_touch(true);
@@ -187,13 +187,33 @@ fn page_draws_back_by_the_ladder_and_clears_the_capsule_under_touch() {
     assert_eq!(words, [Some("rooms-heading"), Some("rooms-caption")]);
     assert_eq!(
         cx.style("rooms-title").padding.right,
-        Some(CAPSULE_CLEARANCE.into())
+        Some(FLOATED_CONTROLS.into())
     );
     cx.simulate_touch(true);
     assert_eq!(cx.renders(), renders + 1, "the same device is no render");
     cx.open::<Phone>();
     cx.simulate_click("Open");
     assert_eq!(height(&cx), Some(design::TOUCH.header.into()));
+}
+
+#[test]
+fn under_touch_a_pages_title_row_is_marked_with_whether_it_draws_back() {
+    let mut cx = TestAppContext::new();
+    cx.open::<Phone>();
+    let row = |cx: &TestAppContext| {
+        cx.node("rooms-title")
+            .interactivity()
+            .and_then(|interactivity| interactivity.title_row)
+    };
+    assert_eq!(row(&cx), None, "a pointer's row holds no host controls");
+    cx.simulate_touch(true);
+    assert_eq!(
+        row(&cx),
+        Some(wire::TitleRow { back: false }),
+        "the first page has no Back of its own, so the phone draws one"
+    );
+    cx.simulate_click("Open");
+    assert_eq!(row(&cx), Some(wire::TitleRow { back: true }));
 }
 
 #[test]

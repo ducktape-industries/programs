@@ -57,16 +57,8 @@ fn title_row(
         .flex_1()
         .min_w(px(0.))
         .child(design::field(input, ladder, theme).lead("search"));
-    div()
-        .id("chat-search-title")
-        .flex_none()
-        .h(ladder.header)
-        .flex()
-        .items_center()
-        .gap(design::space::XXS)
-        .px(design::space::SM)
-        .pr(design::CAPSULE_CLEARANCE)
-        .bg(theme.background)
+    let row = design::TitleRow { back: true };
+    design::title_row("chat-search-title", row, ladder, theme)
         .border_b_1()
         .border_color(theme.border)
         .child(design::icon_button(

@@ -74,11 +74,38 @@ impl<P> Pages<P> {
     }
 }
 
-/// What the title row keeps clear on the right, under touch, for the
-/// capsule the host floats over a running program (the owner's call of
-/// 2026-10-15: a capsule only, no host bar; the view's own title row draws
-/// Back).
-pub const CAPSULE_CLEARANCE: Pixels = px(96.);
+pub use crate::wire::TitleRow;
+
+/// What a title row keeps clear on the right, under touch, for a host
+/// before [`TITLE_ROW_LEVEL`](crate::wire::TITLE_ROW_LEVEL), which floats
+/// its `···` and `×` over the view there. A later host takes the place back.
+pub(crate) const FLOATED_CONTROLS: Pixels = px(96.);
+
+/// The row that tops a screen under a finger, [`Ladder::header`] tall:
+/// [`page`] draws it, and a screen whose row holds something else (a search
+/// field) fills one itself. It is marked for the host
+/// (`wire::Interactivity::title_row`), whose own controls go in it: `···`
+/// after its last child, and a `←` before its first when `row` says the
+/// view draws no Back there.
+pub fn title_row(
+    id: impl Into<ElementId>,
+    row: TitleRow,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let mut drawn = div()
+        .id(id)
+        .flex_none()
+        .min_h(ladder.header)
+        .flex()
+        .items_center()
+        .gap(space::XXS)
+        .px(space::SM)
+        .pr(FLOATED_CONTROLS)
+        .bg(theme.background);
+    drawn.interactivity().interactions().title_row = Some(row);
+    drawn
+}
 
 fn page_part_key(id: &ElementId, part: &str) -> ElementId {
     ElementId::Name(format!("{id}-{part}").into())
@@ -178,6 +205,7 @@ pub fn page(
     theme: &Theme,
 ) -> Page {
     let id = id.into();
+    let own_back = matches!(nav, Nav::Back(..));
     let (root, depth, nav, nav_named) = match nav {
         Nav::Root(reader, picture) => (
             true,
@@ -203,6 +231,7 @@ pub fn page(
         caption: None,
         nav,
         nav_named,
+        own_back,
         leading: Vec::new(),
         trailing: Vec::new(),
         ladder: *ladder,
@@ -345,6 +374,7 @@ pub struct Page {
     caption: Option<SharedString>,
     nav: Option<AnyElement>,
     nav_named: bool,
+    own_back: bool,
     leading: Vec<AnyElement>,
     trailing: Vec<AnyElement>,
     ladder: Ladder,
@@ -368,12 +398,14 @@ impl Page {
     /// A control of the page itself at the row's end (New, Copy, Edit,
     /// a search, ‹ ›), sized by the caller to the ladder.
     ///
-    /// Under a finger the host's capsule sits just past it: `ellipsis`
-    /// named More (the program's menu), then `x` named Close. A control
-    /// here must not read as the capsule's More: it draws what is behind
-    /// it (`plus` where everything behind it creates, `pencil` where
-    /// everything edits, `ellipsis-vertical` for a mix), never `ellipsis`,
-    /// and is named for what it does (Add, Actions), never More or Close.
+    /// Under a finger the host's own control sits just past it: `ellipsis`
+    /// named More (the program's menu; a host before
+    /// [`TITLE_ROW_LEVEL`](crate::wire::TITLE_ROW_LEVEL) has an `x` named
+    /// Close beside it). A control here must not read as the host's More:
+    /// it draws what is behind it (`plus` where everything behind it
+    /// creates, `pencil` where everything edits, `ellipsis-vertical` for a
+    /// mix), never `ellipsis`, and is named for what it does (Add,
+    /// Actions), never More or Close.
     pub fn trailing(mut self, control: impl IntoElement) -> Self {
         self.trailing.push(control.into_any_element());
         self
@@ -417,16 +449,10 @@ impl IntoElement for Page {
                             .truncate()
                             .child(caption)
                     }));
-                div()
-                    .id(page_part_key(&id, "title"))
-                    .flex_none()
-                    .min_h(ladder.header)
-                    .flex()
-                    .items_center()
-                    .gap(space::XXS)
-                    .px(space::SM)
-                    .pr(CAPSULE_CLEARANCE)
-                    .bg(theme.background)
+                let row = TitleRow {
+                    back: self.own_back,
+                };
+                title_row(page_part_key(&id, "title"), row, &ladder, &theme)
                     .border_b_1()
                     .border_color(match root {
                         true => Hsla::transparent_black(),

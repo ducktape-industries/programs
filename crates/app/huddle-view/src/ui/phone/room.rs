@@ -53,7 +53,7 @@ pub(super) fn screen(
     ladder: &Ladder,
     theme: &Theme,
 ) -> impl IntoElement {
-    // the check's page, in the room: the host's capsule closes it
+    // the check's page, in the room: the phone's own Back leaves it
     design::page(
         "huddle-room",
         words::HUDDLE,

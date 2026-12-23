@@ -526,7 +526,7 @@ fn picking_a_route_ends_the_live_loop() {
 }
 
 /// Back closes the open sound sheet, and is there exactly while it is: on
-/// the check and in the room it goes nowhere (the host's capsule closes
+/// the check and in the room it goes nowhere (the phone's own Back leaves
 /// the view; Leave ends the room).
 #[test]
 fn back_closes_the_sound_sheet_and_else_goes_nowhere() {

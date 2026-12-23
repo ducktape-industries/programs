@@ -34,6 +34,12 @@ struct Levels {
     view: u32,
 }
 
+impl Levels {
+    fn host_floats_its_controls(&self) -> bool {
+        self.host.is_none_or(|level| level < wire::TITLE_ROW_LEVEL)
+    }
+}
+
 struct State {
     line: Line,
     levels: Levels,
@@ -126,6 +132,7 @@ impl OlderHost {
     pub(super) fn above(&self, view: AnyElement, theme: &Theme, touch: bool) -> AnyElement {
         let ladder = design::ladder(touch);
         let owner = self.clone();
+        let covered = touch && self.0.borrow().levels.host_floats_its_controls();
         let dismiss = design::icon_button(
             "older-host-dismiss",
             design::icon("x", ladder.icon),
@@ -141,7 +148,7 @@ impl OlderHost {
             .items_center()
             .gap(design::space::SM)
             .px(design::space::BLOCK)
-            .when(touch, |line| line.pr(design::CAPSULE_CLEARANCE))
+            .when(covered, |line| line.pr(design::FLOATED_CONTROLS))
             .bg(theme.warning_soft)
             .text_color(theme.foreground)
             .text_size(design::text::SECONDARY)

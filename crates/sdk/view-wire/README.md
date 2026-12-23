@@ -6,6 +6,18 @@ written against, the palette, and how keys, bytes and accounts read to a person
 (`short_hex`, `fingerprint`, `unhex`, `preview`, and an account's `badge` and `note`)
 
 
+At wire level 94 a phone puts its own controls in the title row a view marks
+(`Interactivity.title_row`), in place of floating them over the view. The mark says one thing:
+whether the row leads with the view's own Back. The host gives the row the right padding it has
+on the left, adds its `···` after the row's last child and, where the row has no Back of its own,
+its `←` before the first; that Back is the phone's own, so it goes back inside the view where the
+root hears `on_back` and leaves it otherwise. Only the first marked row of the view a phone shows
+gets them: a second pane's row, a row in an embedded frame and every row on a host with no
+controls to add are only padded. A view whose tree marks none (a web page, a game, a view built
+before this level) is drawn under a row of the host's own, with the program's name. A host before
+`TITLE_ROW_LEVEL` skips the mark and floats its controls at the top right, over the right padding
+a view keeps in the row for it, so a view sends the same row to both and asks for no level.
+
 At wire level 88 a node can say how it moves, in `Interactivity.motion`: as it enters the
 tree (`enter`), as it leaves it (`exit`), as its look changes from one frame to the next
 (`change`), while it is pressed (`press`), over and over while it is shown (`repeat`), and as

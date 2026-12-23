@@ -107,6 +107,7 @@ pub(crate) struct Interactions {
     pub(crate) page: Option<u32>,
     pans: Option<wire::Pans>,
     motion: Option<Box<crate::motion::Motion>>,
+    pub(crate) title_row: Option<wire::TitleRow>,
 }
 
 /// Add GPUI's stateless and stateful interactivity declarations to an element.

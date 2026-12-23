@@ -41,9 +41,8 @@ pub(super) fn screen(
         let insets = px(2. * super::super::f(design::space::BLOCK));
         style.size((size.width - insets).max(px(0.)))
     });
-    // the view's one page: the host's capsule closes it, so it has no
-    // Back of its own, and it draws no account avatar (none reaches the
-    // view)
+    // the view's one page: the phone's own Back leaves it, so it has none
+    // of its own, and it draws no account avatar (none reaches the view)
     design::page("huddle-check", words::HUDDLE, Nav::Child, ladder, theme)
         .caption(words::CHECK_CAPTION)
         .child(

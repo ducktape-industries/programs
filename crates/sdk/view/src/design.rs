@@ -59,8 +59,9 @@ pub use motion::{
     ARRIVE, CHANGE, LEAVE, PULSE, STAGGER_MS, TURN, appears, appears_in_turn, arrives, changes,
     pulses, reorders, turns,
 };
+pub(crate) use pages::FLOATED_CONTROLS;
 pub use pages::{
-    CAPSULE_CLEARANCE, Nav, Page, PageHeader, Pages, back_arrow, back_button, page, page_header,
+    Nav, Page, PageHeader, Pages, TitleRow, back_arrow, back_button, page, page_header, title_row,
 };
 pub use parts::{Figure, Meter, Tone, bar, dot, figure, meter, status};
 pub use picker::{

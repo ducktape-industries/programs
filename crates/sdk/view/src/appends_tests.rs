@@ -262,10 +262,14 @@ fn a_kind_a_host_at_the_views_level_does_not_list_is_its_platforms() {
 }
 
 #[test]
-fn under_touch_the_line_clears_the_hosts_capsule() {
+fn under_touch_the_line_clears_the_controls_an_older_host_floats() {
     let mut cx = TestAppContext::new();
-    cx.host()
-        .handle::<HostMethods>(|_| Ok(hosting_without(HostRandom::KIND)));
+    cx.host().handle::<HostMethods>(|_| {
+        Ok(Hosted {
+            level: wire::TITLE_ROW_LEVEL - 1,
+            ..hosting_without(HostRandom::KIND)
+        })
+    });
     cx.host().refuse::<HostRandom>(
         methods::refusal::UNKNOWN_REQUEST,
         "unknown request `host.random`",
@@ -273,16 +277,10 @@ fn under_touch_the_line_clears_the_hosts_capsule() {
     cx.open::<Draws>();
     cx.simulate_click("Draw");
     let clearance = |cx: &TestAppContext| cx.style("older-host").padding.right;
-    assert_ne!(
-        clearance(&cx),
-        Some(crate::design::CAPSULE_CLEARANCE.into())
-    );
+    assert_ne!(clearance(&cx), Some(crate::design::FLOATED_CONTROLS.into()));
     cx.simulate_touch(true);
     assert!(cx.has_text(OLDER), "{:?}", cx.texts());
-    assert_eq!(
-        clearance(&cx),
-        Some(crate::design::CAPSULE_CLEARANCE.into())
-    );
+    assert_eq!(clearance(&cx), Some(crate::design::FLOATED_CONTROLS.into()));
 }
 
 #[test]

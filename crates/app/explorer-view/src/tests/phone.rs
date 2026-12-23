@@ -693,7 +693,7 @@ fn add_offers_a_program_to_any_account() {
 }
 
 #[test]
-fn add_is_a_plus_not_the_capsules_more() {
+fn add_is_a_plus_not_the_phones_more() {
     let mut cx = reader(Some(5), STRANGER, true, waiting());
     phone(&mut cx);
     let row = format!("{:?}", cx.node("explorer-root-title"));

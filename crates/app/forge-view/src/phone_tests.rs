@@ -368,7 +368,7 @@ fn start_review_pins_a_review_and_opens_the_files() {
 }
 
 #[test]
-fn a_changes_actions_are_not_drawn_as_the_capsules_more() {
+fn a_changes_actions_are_not_drawn_as_the_phones_more() {
     let cx = change("default");
     let row = format!("{:?}", cx.node("forge-page-change-title"));
     assert!(!row.contains("icons/ellipsis.svg"), "{row}");
