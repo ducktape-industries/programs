@@ -181,10 +181,10 @@ pub(crate) fn record_those_made_before(ctx: &ExecCtx, roots: &Roots) -> Result<(
     if HOMES_RECORDED.get(ctx)?.is_some() {
         return Ok(());
     }
-    HOMES_RECORDED.put(ctx, &ctx.env().height);
     let Some(root) = roots.homes() else {
         return Ok(());
     };
+    HOMES_RECORDED.put(ctx, &ctx.env().height);
     let folder = join(&[root.to_owned()]);
     let homes = homes_in(ctx, &folder)?;
     if homes.is_empty() {

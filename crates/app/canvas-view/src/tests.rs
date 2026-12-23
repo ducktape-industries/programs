@@ -556,7 +556,7 @@ fn a_canvas_link_to_a_file_that_is_not_there_says_so_in_the_look_of_the_app() {
     cx.run_until_parked();
     routes.send(PLAN.to_owned());
     cx.run_until_parked();
-    let url = format!("{}plan", viewer::VIEWS);
+    let url = format!("{VIEWS}{PLAN_ROOM}");
     let opened = SocketEvent::Opened { url };
     let told = settle_at(&mut cx, PLAN_VIEWER, opened);
     assert_eq!(told[0], WebCommand::SocketAccept(1));
@@ -594,7 +594,7 @@ fn plan_read_by(read: impl Fn() -> Result<Reply, Error> + 'static) -> TestAppCon
 }
 
 fn view_plan(cx: &mut TestAppContext) -> Vec<Value> {
-    let url = format!("{}plan", viewer::VIEWS);
+    let url = format!("{VIEWS}{PLAN_ROOM}");
     let opened = SocketEvent::Opened { url };
     sent(&settle_at(cx, PLAN_VIEWER, opened))
 }

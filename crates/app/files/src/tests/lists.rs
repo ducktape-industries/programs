@@ -310,6 +310,18 @@ fn homes_made_before_they_were_recorded_go_to_the_account_that_guards_them() {
 }
 
 #[test]
+fn a_home_made_before_params_name_the_homes_folder_stays_its_accounts() {
+    let named = ROOTS.with(|roots| roots.take());
+    let chain = chain();
+    write(&chain, ADA, "/home/ada/a").unwrap();
+    ROOTS.with(|roots| roots.replace(named));
+    assert_eq!(home_of(&chain, 1).as_deref(), Some("/home/ada"));
+    write(&chain, BO, "/shared/first").unwrap();
+    assert_eq!(home_of(&chain, 1).as_deref(), Some("/home/ada"));
+    assert_eq!(owner(&chain, "/home/ada"), Some(Party::Account(1)));
+}
+
+#[test]
 fn the_chat_folders_are_chats_and_each_file_in_them_its_uploaders() {
     let chain = chain();
     write(&chain, ADA, "/chat/general/m1/a").unwrap();

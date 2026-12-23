@@ -88,10 +88,6 @@ pub(crate) fn commit(
     let alone = steps.len() == 1;
     let by = author.account();
     let roots = Roots::read(ctx)?;
-    crate::homes::record_those_made_before(ctx, &roots)?;
-    for segments in steps.iter().flat_map(Step::paths) {
-        crate::homes::settle(ctx, &roots, segments, by)?;
-    }
     let limit = FILE_LIMIT.get(ctx)?;
     let mut edit = TreeEdit::over(head.as_ref().map(|row| row.root));
     for step in &steps {
@@ -124,6 +120,10 @@ pub(crate) fn commit(
         unchanged_since_base(ctx, base, head.as_ref(), &step.paths())?;
         named.extend(step.paths().into_iter().map(<[String]>::to_vec));
         apply(ctx, by, alone, &roots, &mut edit, &mut entries, step)?;
+    }
+    crate::homes::record_those_made_before(ctx, &roots)?;
+    for segments in &named {
+        crate::homes::settle(ctx, &roots, segments, by)?;
     }
     let (root, _) = edit.build(ctx)?;
     ctx.blob_release_lines(COMMIT_CHUNKS.to_vec());
