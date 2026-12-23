@@ -24,6 +24,7 @@ const ADA: u64 = 21;
 const BEN: u64 = 56;
 const CLO: u64 = 18;
 const DOV: u64 = 92;
+const COMPUTE: u64 = 151;
 const FORGE: &str = "ducktape-industries/forge";
 const TASK: &str = "ducktape-industries/task";
 const FILES: &str = "ducktape-industries/files";
@@ -213,7 +214,12 @@ fn serve(cx: &TestAppContext, kept: &Kept) {
                 bio: None,
                 updated_at: 0,
             },
-            control: Control::User { keys: Vec::new() },
+            control: match number {
+                COMPUTE => Control::System {
+                    program: "ducktape-industries/compute".into(),
+                },
+                _ => Control::User { keys: Vec::new() },
+            },
         }))),
         other => panic!("Now asked identity {other:?}"),
     });
@@ -303,6 +309,18 @@ fn now_shows_the_newest_three_the_reader_may_read_and_none_of_their_own() {
     }
     let beat = cx.interactivity("now-beat-3").motion.clone();
     assert!(beat.is_none_or(|beat| beat.enter.is_none()));
+}
+
+#[test]
+fn what_a_program_did_by_itself_is_no_line_and_takes_no_place_of_the_three() {
+    let kept = a_busy_network();
+    let merged = "@ducktape-industries/forge/programs/change/9";
+    kept.borrow_mut().push(did(6, COMPUTE, merged, "merged"));
+    let cx = opened(&kept, Some(READER));
+    assert_eq!(says(&cx, 6), None);
+    for n in [1, 2, 3] {
+        assert!(says(&cx, n).is_some(), "line {n}");
+    }
 }
 
 #[test]

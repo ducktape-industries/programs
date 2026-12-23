@@ -1,12 +1,12 @@
-//! Now: the newest thing each of the network's other accounts did, as the subscriptions role keeps
-//! it, the newest three at the top of the sidebar. Each line is worded by the program whose thing
-//! it is, so what the reader may not read is no line; a network that keeps none shows no Now.
+//! Now: the newest thing each of the network's other people and agents did, as the subscriptions
+//! role keeps it, the newest three at the top of the sidebar. Each line is worded by the program
+//! whose thing it is, so what the reader may not read is no line; nor is what a program did.
 use abi::open::Open;
 use conversations_contract::{POSTED_KIND, Posted};
 use futures::StreamExt as _;
 use futures::future::{join, ready};
 use futures::stream;
-use identity_contract::Account;
+use identity_contract::{Account, Control};
 use store::standings::Stage;
 use subscriptions_contract::Newest;
 use view::design::{self, Ladder};
@@ -241,6 +241,13 @@ async fn newest(host: Host, chain: String, reader: Option<u64>) -> Result<Vec<Di
 }
 
 async fn did(host: &Host, chain: &str, newest: Newest) -> Option<Did> {
+    let number = newest.by;
+    let asked = host.query(identity_contract::ask::Get { number }).await;
+    let who = asked.ok().flatten()?;
+    let is_a_program = matches!(who.control, Control::System { .. });
+    if is_a_program {
+        return None;
+    }
     let link = ducklink::on_chain(chain, &newest.address)?;
     let at = ducklink::Link::parse(&link).ok()?;
     let is_a_post = (at.program == conversations_contract::PROGRAM) & (newest.kind == POSTED_KIND);
@@ -251,9 +258,6 @@ async fn did(host: &Host, chain: &str, newest: Newest) -> Option<Did> {
             (link, words, Place::Program(at.program))
         }
     };
-    let number = newest.by;
-    let asked = host.query(identity_contract::ask::Get { number }).await;
-    let who = asked.ok().flatten()?;
     Some(Did {
         n: newest.n,
         who,

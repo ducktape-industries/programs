@@ -134,14 +134,15 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   holds it, and is answered (`host.act_ran`) Done only once the write landed, as the row's own
   star and × would; a write Desk did not take answers refused, and closes no tab.
 
-Above Desk the view draws Now: the last three things others did, newest at the bottom (`now.rs`). They are
-the subscriptions role's `Newest`, the newest activity each account caused, as a standing question. A line is
-shown only where the program that announced it names the thing to this reader (`link_previews`, a posted
-message's own row through conversations), so what the reader may not see leaves no trace, and the reader's own
-acts are left out. The view reads one page of them, newest first, and stops at the third line it may show; fewer
-than three are the whole answer. A new line comes in from below, the dot beside the head beats once, and all
-rests until the next. A network whose subscriptions has no `Newest` shows no Now. On a phone it stands in Desk,
-between the title and the tabs.
+Above Desk the view draws Now: the last three things other people and agents did, newest at the bottom
+(`now.rs`). They are the subscriptions role's `Newest`, the newest activity each account caused, as a standing
+question. A line is shown only where the program that announced it names the thing to this reader
+(`link_previews`, a posted message's own row through conversations), so what the reader may not see leaves no
+trace. The reader's own acts are left out, and so is what a program did by itself, by its own account
+(`Control::System`): compute keeping a run's log is no line. The view reads one page of them, newest first, and
+stops at the third line it may show; fewer than three are the whole answer. A new line comes in from below, the
+dot beside the head beats once, and all rests until the next. A network whose subscriptions has no `Newest`
+shows no Now. On a phone it stands in Desk, between the title and the tabs.
 
 From these the view keeps the user's rows on the device, in the view's store, which is their one
 owner: a row is added only by an opening the host tells (`slot.showing_from`, or `slot.showing`
