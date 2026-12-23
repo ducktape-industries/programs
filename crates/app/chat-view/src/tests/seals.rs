@@ -1,13 +1,12 @@
-//! A sealed room this device waits to be let in: what its header says, and the press that starts the
-//! room again; and what chat says once its settings started again.
-use view::methods::KeyMlsTurn;
-
+//! A sealed room this device has not joined: what its header says of it, and why this device could
+//! not enter its account; and what chat says once its settings started again.
 use super::*;
-use crate::sealing::RoomSeal;
+use crate::sealing::{Entering, RoomSeal};
 use crate::words;
 
-fn waits(cx: &mut TestAppContext, view: &Entity<Chat>, within: bool, may_commit: bool) {
+fn waits(cx: &mut TestAppContext, view: &Entity<Chat>, device: Entering) {
     cx.update(view, |chat, _, cx| {
+        chat.seals.device = device;
         let seal = RoomSeal {
             slot: chat.seals.slot.clone(),
             channel: "general".into(),
@@ -19,12 +18,7 @@ fn waits(cx: &mut TestAppContext, view: &Entity<Chat>, within: bool, may_commit:
                 behind: false,
                 seated: Vec::new(),
             }),
-            standing: conversations_sealed::Standing {
-                may_commit,
-                within,
-                ..Default::default()
-            },
-            starting: false,
+            standing: Default::default(),
             keys: Default::default(),
         };
         let seal = std::rc::Rc::new(std::cell::RefCell::new(seal));
@@ -35,37 +29,29 @@ fn waits(cx: &mut TestAppContext, view: &Entity<Chat>, within: bool, may_commit:
 }
 
 #[test]
-fn a_room_this_device_waits_for_starts_again_at_a_press_on_a_desktop_and_a_phone() {
+fn a_room_this_device_has_not_joined_says_a_message_joins_it_on_a_desktop_and_a_phone() {
     for (mut cx, view) in [opened(), super::phone::in_general()] {
-        waits(&mut cx, &view, true, true);
-        let waited = words::SEAL_WAITS_FOR_A_MEMBER;
-        assert!(cx.has_text(waited), "{:?}", cx.texts());
-        assert!(cx.has_text(words::SEAL_NOBODY), "{:?}", cx.texts());
-        view.read(|chat| assert!(chat.notice.is_empty(), "{}", chat.notice));
-        cx.host()
-            .refuse::<KeyMlsTurn>("unknown_request", "unknown request `key.mls_turn`");
-        cx.simulate_click("chat-room-start-again");
-        cx.run_until_parked();
-        view.read(|chat| {
-            assert!(
-                !chat.notice.is_empty(),
-                "a start this app refuses says why at the press"
-            );
-        });
+        for device in [Entering::Within, Entering::Waiting] {
+            waits(&mut cx, &view, device);
+            assert!(cx.has_text(words::SEAL_WAITS), "{:?}", cx.texts());
+        }
     }
 }
 
 #[test]
-fn a_device_that_may_not_write_the_room_or_is_not_in_its_account_yet_waits_with_no_start() {
-    let member = (true, false, words::SEAL_WAITS_FOR_A_MEMBER);
-    let send = (false, true, words::SEAL_WAITS_FOR_A_SEND);
-    for (within, may_commit, waited) in [member, send] {
-        let (mut cx, view) = opened();
-        waits(&mut cx, &view, within, may_commit);
-        assert!(cx.has_text(waited), "{:?}", cx.texts());
-        assert!(!cx.has_text(words::SEAL_NOBODY), "{:?}", cx.texts());
-        assert!(cx.find("chat-room-start-again").is_none());
-    }
+fn a_device_refused_its_account_says_why_over_the_room_with_nothing_pressed() {
+    let (mut cx, view) = opened_with(|cx| {
+        cx.host()
+            .refuse::<view::methods::KeyMls>("wrong_state", "the key store is locked");
+    });
+    let device = view.read(|chat| chat.seals.device.clone());
+    let Entering::Refused(why) = &device else {
+        panic!("the key store refused, yet this device is {device:?}");
+    };
+    assert!(why.to_lowercase().contains("key store is locked"), "{why}");
+    let said = words::not_in_the_account(why);
+    waits(&mut cx, &view, device);
+    assert!(cx.has_text(&said), "{:?}", cx.texts());
 }
 
 #[test]

@@ -162,9 +162,7 @@ fn quiet_methods(cx: &mut TestAppContext) {
             listed_from: None,
         })
     });
-    // an app that signs no device statement and holds no member yet: nothing seals
-    cx.host()
-        .refuse::<KeySign>("unknown_request", "unknown request `key.sign`");
+    // an app that holds no member yet: nothing seals
     cx.host()
         .refuse::<view::methods::KeyMls>("unknown_request", "unknown request `key.mls`");
     cx.host()

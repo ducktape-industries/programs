@@ -24,7 +24,7 @@ mod tests;
 pub use archive::{History, row_label, send_archives};
 pub use room::{
     Opened, Post, Readers, Standing, Words, commit, group, named, open_posts, post, read, read_on,
-    restart, seal as seal_room, waited_for,
+    restart, seal as seal_room,
 };
 
 pub const ARCHIVE_LABEL: &str = "conversations archive";
@@ -86,7 +86,7 @@ pub struct Local {
     sending: futures::lock::Mutex<()>,
     recovered: RefCell<Option<Vec<mls_view::recovery::Opened>>>,
     pass: futures::lock::Mutex<()>,
-    pub entry: futures::lock::Mutex<()>,
+    enrolled: RefCell<Option<Vec<u8>>>,
 }
 
 pub struct Sealed<C>(PhantomData<C>);
@@ -614,9 +614,31 @@ async fn device_packages<H: Device>(
     Ok(offered.filter_map(|(_, package)| package).collect())
 }
 
+async fn enroll<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    signer: &[u8],
+    pressed: bool,
+) -> Result<bool, Error> {
+    if !mls_view::enrolled(host, held, signer).await? {
+        let had_entered = held.local.enrolled.borrow().as_deref() == Some(signer);
+        let another_app_took_the_entry = had_entered && !pressed;
+        if another_app_took_the_entry {
+            return Ok(false);
+        }
+        mls_view::publish_entry(host, held).await?;
+    }
+    *held.local.enrolled.borrow_mut() = Some(signer.to_vec());
+    if let Err(fault) = mls_view::offer_key_packages(host, held, signer).await {
+        host.log(&format!("device entry: no KeyPackage offered: {fault:?}"));
+    }
+    Ok(true)
+}
+
 pub async fn keep_account<C: Client>(
     host: &C::Host,
     held: &Held<C>,
+    signer: &[u8],
     pressed: bool,
 ) -> Result<bool, Error> {
     let entered = || pressed && emulation::<C>(held).is_some();
@@ -626,6 +648,11 @@ pub async fn keep_account<C: Client>(
     let _pass = held.local.pass.lock().await;
     if entered() {
         return Ok(true);
+    }
+    if !enroll::<C>(host, held, signer, pressed).await? {
+        *held.local.devices.borrow_mut() = None;
+        *held.local.emulation.borrow_mut() = None;
+        return Ok(false);
     }
     let within = devices::<C>(host, held, pressed).await;
     recovery::keep::<C>(host, held).await;
@@ -657,6 +684,7 @@ async fn devices<C: Client>(host: &C::Host, held: &Held<C>, pressed: bool) -> Re
 /// nothing new to keep.
 #[derive(Clone, Debug, PartialEq)]
 pub struct KeptBy {
+    key: [u8; KEY],
     targets: Targets,
     group: Option<identity_contract::DeviceGroup>,
     before_identity: Option<(u64, u64)>,
@@ -664,6 +692,7 @@ pub struct KeptBy {
 }
 
 pub async fn kept_by<C: Client>(host: &C::Host, held: &Held<C>) -> Result<KeptBy, Error> {
+    let key = held.keys(host).signature_key().await?;
     let kept = kept::<C>(host, held).await?;
     let kinds = [identity_contract::DeviceKind::Person];
     let targets = mls_view::targets_of::<Sealed<C>>(host, &[held.account], &kinds).await?;
@@ -678,6 +707,7 @@ pub async fn kept_by<C: Client>(host: &C::Host, held: &Held<C>) -> Result<KeptBy
         .map(|target| target.device.clone())
         .collect();
     Ok(KeptBy {
+        key,
         offered: device_packages(host, &kept, devices).await?,
         targets,
         group,

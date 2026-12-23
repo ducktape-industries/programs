@@ -160,10 +160,8 @@ async fn published(node: &Node) -> Result<(), Error> {
     let Some(me) = account(node, &node.key).await? else {
         return Ok(());
     };
-    if !mls_view::is_live(node, &slot, me, &node.key).await? {
-        mls_view::publish(node, &slot, me, &node.key).await?;
-    }
-    Ok(())
+    let held = mls_view::ready(node, &slot, me).await?;
+    mls_view::enroll(node, &held, &node.key).await
 }
 
 async fn lane(node: &Node, ask: &LaneAsk) -> Result<Vec<u8>, Error> {

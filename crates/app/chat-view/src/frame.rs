@@ -483,8 +483,8 @@ impl Chat {
         let sent = async move { Ok::<_, Error>(crate::posting::deliver(&host, &route, op).await) };
         cx.land(sent, move |chat, delivered, cx| {
             let sent = delivered.map(|delivered| {
-                if let Some((me, entered)) = delivered.entered {
-                    chat.entered(me, entered, cx);
+                if let Some((me, kept)) = delivered.kept {
+                    chat.device_kept(me, kept, cx);
                 }
                 delivered.sent
             });

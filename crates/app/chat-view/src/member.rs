@@ -14,8 +14,7 @@ impl conversations_sealed::Client for Rooms {
     const PROGRAM: &'static str = chat_contract::PROGRAM;
     const WORDS: Words = Words {
         unopened: words::SEALED_UNOPENED,
-        waits_for_a_send: words::SEAL_WAITS_FOR_A_SEND,
-        waits_for_a_member: words::SEAL_WAITS_FOR_A_MEMBER,
+        waits: words::SEAL_WAITS,
         not_live: words::DEVICE_NOT_LIVE,
         not_landed: words::SEAL_NOT_LANDED,
     };

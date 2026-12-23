@@ -48,8 +48,9 @@ impl Finance {
         let held = laptop
             .run(async move |host| {
                 let slot = Slot::<Host>::default();
-                mls_view::publish(&host, &slot, me, &signer).await?;
-                mls_view::ready(&host, &slot, me).await
+                let held = mls_view::ready(&host, &slot, me).await?;
+                mls_view::enroll(&host, &held, &signer).await?;
+                Ok(held)
             })
             .unwrap();
         Self { laptop, held }

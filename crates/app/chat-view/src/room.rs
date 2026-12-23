@@ -22,7 +22,6 @@ impl Chat {
     /// A room the reader chose: opened here, and only here. Named to the
     /// host as a link, its route would reach another chat window too.
     pub(crate) fn choose(&mut self, id: String, cx: &mut Context<Self>) {
-        self.publish_at_press(cx);
         self.create = None;
         self.search_clear();
         self.open(id, cx);

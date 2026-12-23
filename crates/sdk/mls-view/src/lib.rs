@@ -25,8 +25,6 @@ pub trait Device: Store {
     const KIND: identity_contract::DeviceKind;
 
     fn chain_id(&self) -> impl Future<Output = Result<String, Error>>;
-    fn sign(&self, purpose: &str, message: Vec<u8>)
-    -> impl Future<Output = Result<Vec<u8>, Error>>;
     fn submit(&self, op: identity_contract::Op) -> impl Future<Output = Result<(), Error>>;
     fn query<A: program::Ask + 'static>(
         &self,
@@ -201,39 +199,49 @@ pub async fn ready_shared<G: Program>(
     ready(host, slot, me).await.map(Some)
 }
 
-pub async fn publish<G: Program>(
+pub async fn enrolled<G: Program>(
     host: &G::Host,
-    slot: &Slot<G>,
-    me: u64,
+    held: &Held<G>,
     signer: &[u8],
-) -> Result<(), Error> {
-    let held = ready(host, slot, me).await?;
+) -> Result<bool, Error> {
     let keys = held.keys(host);
-    let mls_signature_key = keys.signature_key().await?;
-    let agreement_key = keys.agreement().await?;
-    let message = identity_contract::device_entry_message(
-        &held.chain,
-        me,
-        signer,
-        &agreement_key,
-        &mls_signature_key,
-    );
-    let signature = host
-        .sign(identity_contract::DEVICE_ENTRY_PURPOSE, message)
-        .await?;
+    let (key, agreement) = (keys.signature_key().await?, keys.agreement().await?);
+    let asked = identity_contract::ask::DeviceEntry {
+        key: signer.to_vec(),
+        program: G::PROGRAM.into(),
+    };
+    let record = host.query(asked).await?;
+    let entry = record.as_ref().and_then(|record| record.entries.first());
+    Ok(entry
+        .is_some_and(|entry| entry.mls_signature_key == key && entry.agreement_key == agreement))
+}
+
+pub async fn publish_entry<G: Program>(host: &G::Host, held: &Held<G>) -> Result<(), Error> {
+    let keys = held.keys(host);
     let op = identity_contract::Op::PublishDeviceEntry {
         kind: <G::Host as Device>::KIND,
         program: G::PROGRAM.into(),
-        agreement_key,
-        mls_signature_key,
-        signature,
+        agreement_key: keys.agreement().await?,
+        mls_signature_key: keys.signature_key().await?,
+        signature: Vec::new(),
     };
-    host.submit(op).await?;
-    publish_key_packages(host, &held).await
+    host.submit(op).await
 }
 
-async fn publish_key_packages<G: Program>(host: &G::Host, held: &Held<G>) -> Result<(), Error> {
+pub async fn offer_key_packages<G: Program>(
+    host: &G::Host,
+    held: &Held<G>,
+    signer: &[u8],
+) -> Result<(), Error> {
     let keys = held.keys(host);
+    let offered = G::key_packages(host, vec![signer.to_vec()]).await?;
+    let one_time = match offered.into_iter().next() {
+        Some(add) => keys.last_resort(add.key_package).await? == Some(false),
+        None => false,
+    };
+    if one_time {
+        return Ok(());
+    }
     let turn = keys.turn().await?;
     let made = keys.key_packages(KEY_PACKAGES as u32).await;
     turn.end().await?;
@@ -241,36 +249,15 @@ async fn publish_key_packages<G: Program>(host: &G::Host, held: &Held<G>) -> Res
     G::publish_key_packages(host, key_packages, last_resort).await
 }
 
-pub async fn is_live<G: Program>(
+pub async fn enroll<G: Program>(
     host: &G::Host,
-    slot: &Slot<G>,
-    me: u64,
+    held: &Held<G>,
     signer: &[u8],
-) -> Result<bool, Error> {
-    let held = ready(host, slot, me).await?;
-    let keys = held.keys(host);
-    let asked = identity_contract::ask::DeviceEntry {
-        key: signer.to_vec(),
-        program: G::PROGRAM.into(),
-    };
-    let Some(record) = host.query(asked).await? else {
-        return Ok(false);
-    };
-    let (key, agreement) = (keys.signature_key().await?, keys.agreement().await?);
-    let entry = record.entries.first();
-    let live = entry
-        .is_some_and(|entry| entry.mls_signature_key == key && entry.agreement_key == agreement);
-    if live {
-        let offered = G::key_packages(host, vec![signer.to_vec()]).await?;
-        let one_time = match offered.into_iter().next() {
-            Some(add) => keys.last_resort(add.key_package).await? == Some(false),
-            None => false,
-        };
-        if !one_time {
-            publish_key_packages(host, &held).await?;
-        }
+) -> Result<(), Error> {
+    if !enrolled(host, held, signer).await? {
+        publish_entry(host, held).await?;
     }
-    Ok(live)
+    offer_key_packages(host, held, signer).await
 }
 
 pub async fn targets_of<G: Program>(
@@ -530,11 +517,26 @@ pub async fn seal<G: Program, T>(
     place: &str,
     land: impl Future<Output = Result<T, Error>>,
 ) -> Result<Option<T>, Error> {
+    found(host, held, place).await?;
+    seal_founded(host, held, place, land).await
+}
+
+pub async fn found<G: Program>(host: &G::Host, held: &Held<G>, place: &str) -> Result<(), Error> {
     let keys = held.keys(host);
     let turn = keys.turn().await?;
     let founded = keys.found(place.to_owned()).await;
     turn.end().await?;
     founded?;
+    Ok(())
+}
+
+pub async fn seal_founded<G: Program, T>(
+    host: &G::Host,
+    held: &Held<G>,
+    place: &str,
+    land: impl Future<Output = Result<T, Error>>,
+) -> Result<Option<T>, Error> {
+    let keys = held.keys(host);
     let refusal = match land.await {
         Ok(landed) => return Ok(Some(landed)),
         Err(refusal) => refusal,

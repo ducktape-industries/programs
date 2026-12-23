@@ -7,8 +7,7 @@ use chat_view::Chat;
 use conversations::Block;
 use rig::Network;
 use view::methods::{
-    HostId, HostRandom, HostSession, HostVisible, KeyMls, KeySign, LivePublishTrack, LiveTracks,
-    StoreGet,
+    HostId, HostRandom, HostSession, HostVisible, KeyMls, LivePublishTrack, LiveTracks, StoreGet,
 };
 use view::testing::TestAppContext;
 
@@ -70,7 +69,6 @@ fn a_seeded_room_is_read_off_the_chain_and_a_post_comes_back_through_it() {
     cx.host().handle::<HostRandom>(|n| Ok(vec![7; n as usize]));
     let _ = cx.host().stream::<LiveTracks>();
     let _ = cx.host().stream::<LivePublishTrack>();
-    cx.host().never::<KeySign>();
     cx.host().never::<KeyMls>();
     let mut minted = 0;
     cx.host().handle::<HostId>(move |prefix| {

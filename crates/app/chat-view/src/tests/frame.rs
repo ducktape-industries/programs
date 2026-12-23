@@ -258,7 +258,6 @@ fn unjoined(chat: &Chat, channel: &str) -> crate::sealing::RoomSeal {
             seated: Vec::new(),
         }),
         standing: Default::default(),
-        starting: false,
         keys: Default::default(),
     }
 }
@@ -269,19 +268,17 @@ fn a_send_in_a_sealed_room_waits_for_this_device_to_enter_its_account() {
     let locked = "the key store is locked";
     cx.host()
         .refuse::<view::methods::KeyMls>("wrong_state", locked);
+    cx.host()
+        .refuse::<view::methods::KeyMlsTurn>("wrong_state", locked);
     cx.update(&view, |chat, _, _| {
         let seal = std::rc::Rc::new(std::cell::RefCell::new(unjoined(chat, "general")));
         chat.seals.rooms.insert("general".into(), seal);
-        chat.seals.publication = crate::sealing::Publication::Missing;
-        chat.route("general", false);
-        assert_eq!(
-            chat.seals.publication,
-            crate::sealing::Publication::Missing,
+        chat.seals.device = crate::sealing::Entering::Waiting;
+        assert!(
+            chat.route("general", false).entering.is_none(),
             "a held post sent again is no press"
         );
-        chat.route("general", true);
-        assert_eq!(chat.seals.publication, crate::sealing::Publication::Asking);
-        chat.seals.publication = crate::sealing::Publication::Missing;
+        assert!(chat.route("general", true).entering.is_some());
     });
     let post = talk::encode(&PostAsk {
         at: at("general", None),
@@ -297,9 +294,9 @@ fn a_send_in_a_sealed_room_waits_for_this_device_to_enter_its_account() {
     assert!(reason.contains("key store is locked"), "{said}");
     view.read(|chat| {
         assert_eq!(
-            chat.seals.publication,
-            crate::sealing::Publication::Unread,
-            "the next send asks for the entry again"
+            chat.seals.device,
+            crate::sealing::Entering::Refused(said.clone()),
+            "the room's header says it too"
         );
     });
 }
@@ -309,7 +306,7 @@ fn a_room_that_reads_as_sealed_is_entered_once_whichever_way_it_was_opened() {
     use crate::sealing::Read;
     let (mut cx, view) = opened();
     cx.update(&view, |chat, _, cx| {
-        chat.seals.publication = crate::sealing::Publication::Live;
+        chat.seals.device = crate::sealing::Entering::Waiting;
         chat.follow_route("dm-7-8".into(), 0, cx);
         assert_eq!(chat.seals.opened.as_deref(), Some("dm-7-8"));
         let unsealed = Read::Open {

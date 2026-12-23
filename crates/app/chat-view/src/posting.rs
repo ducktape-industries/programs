@@ -1,26 +1,26 @@
 //! A post conversations-view hands chat to send (`conversations_contract::frame::PostAsk`): the DM it opens
 //! first, and the seal or person it posts through, as chat's room facts route it.
-use std::cell::RefCell;
+use std::cell::Cell;
 
 use view::Host;
 use view::methods::refusal;
 use view::prelude::*;
 
-use crate::sealing::Device;
+use crate::sealing::{Device, Entering};
 use crate::{Chat, words};
 
 pub(crate) struct Route {
     open_dm: Option<chat_contract::Op>,
     sealer: Option<(crate::sealing::Shared, u64)>,
     direct: Option<(String, u64, u64, Option<bool>)>,
-    unsigned: bool,
+    unsupported: bool,
     slot: crate::member::Slot,
-    entering: Option<Device>,
+    pub(crate) entering: Option<Device>,
 }
 
 pub(crate) struct Delivered {
     pub(crate) sent: Sent,
-    pub(crate) entered: Option<(u64, Result<(), Error>)>,
+    pub(crate) kept: Option<(u64, Result<bool, Error>)>,
 }
 
 pub(crate) enum Sent {
@@ -70,14 +70,14 @@ impl Chat {
             Some(_) => None,
         };
         let entering = match pressed && (sealer.is_some() || direct.is_some()) {
-            true => self.entering(),
+            true => self.device(),
             false => None,
         };
         Route {
             open_dm,
             sealer,
             direct,
-            unsigned: self.seals.publication == crate::sealing::Publication::Unsupported,
+            unsupported: self.seals.device == Entering::Unsupported,
             slot: self.seals.slot.clone(),
             entering,
         }
@@ -89,27 +89,21 @@ pub(crate) async fn deliver(
     route: &Route,
     op: conversations_contract::Op,
 ) -> Delivered {
-    let Some(device) = &route.entering else {
-        let sent = send(host, route, op, async || None).await;
-        return Delivered {
-            sent,
-            entered: None,
-        };
-    };
-    let entered = RefCell::new(crate::sealing::publish_entry(host, device).await);
+    let kept = Cell::new(None);
     let enter = async || {
-        let published = entered.borrow().is_ok();
-        if published {
-            let entry = crate::sealing::enter(host, device).await;
-            *entered.borrow_mut() = entry;
+        if route.unsupported {
+            return Some(Sent::Refused(words::CANT_SEAL_YET.to_owned()));
         }
-        let entered = entered.borrow();
-        entered.as_ref().err().map(refused)
+        let device = route.entering.as_ref()?;
+        let pass = crate::sealing::keep_account(host, device, true).await;
+        let refused = pass.as_ref().err().map(refused);
+        kept.set(Some((device.me(), pass)));
+        refused
     };
     let sent = send(host, route, op, enter).await;
     Delivered {
         sent,
-        entered: Some((device.me(), entered.into_inner())),
+        kept: kept.into_inner(),
     }
 }
 
@@ -135,10 +129,12 @@ async fn send(
         }
     }
     if let Some((seal, me)) = &route.sealer {
-        if let Some(refused) = enter().await {
-            return refused;
-        }
-        return Sent::of(crate::sealing::post(host, seal.clone(), *me, op).await);
+        let refused = enter().await;
+        let failed = crate::sealing::post(host, seal.clone(), *me, op).await;
+        return match (failed, refused) {
+            (Some(_), Some(refused)) => refused,
+            (failed, _) => Sent::of(failed),
+        };
     }
     if let Some((channel, me, peer, known)) = &route.direct {
         let person = match crate::sealing::person(host, *peer, *known).await {
@@ -150,9 +146,6 @@ async fn send(
                 .ask::<Submit<::conversations_contract::Contract>>(op)
                 .await;
             return Sent::of(design::failure(&posted));
-        }
-        if route.unsigned {
-            return Sent::Refused(words::CANT_SEAL_YET.to_owned());
         }
         if let Some(refused) = enter().await {
             return refused;

@@ -42,6 +42,9 @@ struct Machine {
     kept: RefCell<BTreeMap<String, Vec<u8>>>,
     recovered: Vec<recovery::Opened>,
     signs_seals: Cell<bool>,
+    connection_drops: Cell<bool>,
+    offline: Cell<bool>,
+    unheard: RefCell<Vec<Op>>,
 }
 
 struct Hand {
@@ -107,15 +110,14 @@ impl Device for Machine {
         Ok("net".to_owned())
     }
 
-    async fn sign(&self, _purpose: &str, message: Vec<u8>) -> Result<Vec<u8>, Error> {
-        Ok(message)
-    }
-
     async fn submit(&self, op: identity::Op) -> Result<(), Error> {
         self.send(identity::PROGRAM, &op)
     }
 
     async fn query<A: Ask + 'static>(&self, ask: A) -> Result<A::Reply, Error> {
+        if self.offline.get() {
+            return Err(fault("the node cannot be reached"));
+        }
         let query: <A::Program as Interface>::Query = ask.into();
         let origin = signed(self.key);
         let reply = (self.chain).query_as(origin, <A::Program as Interface>::NAME, &query)?;
@@ -141,8 +143,7 @@ impl Client for Rooms {
     const PROGRAM: &'static str = chat::PROGRAM;
     const WORDS: Words = Words {
         unopened: "sealed",
-        waits_for_a_send: "waits for a send",
-        waits_for_a_member: "waits for a member",
+        waits: "waits",
         not_live: "not live",
         not_landed: "not landed",
     };
@@ -178,6 +179,14 @@ impl Client for Rooms {
         op: Op,
         mut shown: impl AsyncFnMut() -> Result<Option<T>, Error>,
     ) -> Result<Option<T>, Error> {
+        if host.connection_drops.take() {
+            host.unheard.borrow_mut().push(op);
+            host.offline.set(true);
+            return Err(fault("the node cannot be reached"));
+        }
+        for unheard in host.unheard.take() {
+            host.send(conversations::PROGRAM, &unheard)?;
+        }
         host.send(conversations::PROGRAM, &op)?;
         shown().await
     }
@@ -205,6 +214,9 @@ impl Hand {
                 kept: RefCell::default(),
                 recovered: Vec::new(),
                 signs_seals: Cell::new(true),
+                connection_drops: Cell::new(false),
+                offline: Cell::new(false),
+                unheard: RefCell::default(),
             },
             account,
             slot: Slot::default(),
@@ -244,15 +256,8 @@ impl Hand {
     }
 
     fn keep_devices(&self, pressed: bool) -> bool {
-        block_on(async {
-            let host = &self.machine;
-            if !mls_view::is_live(host, &self.slot, self.account, host.key).await? {
-                mls_view::publish(host, &self.slot, self.account, host.key).await?;
-            }
-            let held = mls_view::ready(host, &self.slot, self.account).await?;
-            keep_account::<Rooms>(host, &held, pressed).await
-        })
-        .unwrap()
+        let host = &self.machine;
+        block_on(keep_account::<Rooms>(host, &self.held(), host.key, pressed)).unwrap()
     }
 
     async fn standing(&self, held: &Held<Rooms>) -> Result<(Group, Standing), Error> {
@@ -570,6 +575,42 @@ fn a_new_device_sends_with_its_siblings_asleep_and_reads_what_came_before_once_o
 }
 
 #[test]
+fn a_device_whose_app_replaced_its_keys_sends_with_every_other_device_asleep() {
+    let (chain, laptop, desk) = talking();
+    approve(&chain, LAPTOP, PHONE);
+    let phone = Hand::new(&chain, ADA, PHONE);
+    phone.open_chat();
+    laptop.open_chat();
+    assert!(phone.open_chat());
+    assert_eq!(phone.reads(), ["hello", "hi"]);
+    drop(laptop);
+
+    let laptop = new_keys(&chain, ADA, LAPTOP);
+    assert!(!laptop.open_chat(), "the phone may only be asleep");
+    assert!(laptop.press());
+    laptop.say("with new keys").unwrap();
+    let all = ["hello", "hi", "with new keys"];
+    assert_eq!(desk.reads(), all);
+
+    phone.open_chat();
+    laptop.open_chat();
+    assert!(phone.open_chat());
+    assert_eq!(phone.reads(), all);
+    assert_eq!(laptop.reads(), all, "the phone shared the key it held");
+}
+
+#[test]
+fn two_apps_on_one_signing_key_take_the_account_from_each_other_at_a_press_alone() {
+    let (chain, laptop, _desk) = talking();
+    let other = new_keys(&chain, ADA, LAPTOP);
+    assert!(other.open_chat(), "an app enters as it starts");
+    assert!(!laptop.open_chat(), "one that had entered leaves it be");
+    assert!(other.open_chat());
+    assert!(laptop.press());
+    assert!(!other.open_chat());
+}
+
+#[test]
 fn the_devices_left_move_every_seat_to_a_new_key_once_one_is_removed() {
     let (chain, laptop, desk) = talking();
     approve(&chain, LAPTOP, PHONE);
@@ -653,7 +694,6 @@ fn a_device_whose_accounts_other_device_is_asleep_starts_a_room_again_and_writes
     assert!(!phone.open_chat(), "the laptop has not let it in");
     assert!(!phone.lost(), "the laptop may only be asleep");
 
-    phone.restart();
     phone.say("from the phone alone").unwrap();
     desk.say("I read it").unwrap();
     let after = ["sealed", "sealed", "from the phone alone", "I read it"];
@@ -668,6 +708,29 @@ fn a_device_whose_accounts_other_device_is_asleep_starts_a_room_again_and_writes
     let all = [&all[..], &["awake again"]].concat();
     assert_eq!(phone.reads(), all);
     assert_eq!(desk.reads(), all);
+}
+
+#[test]
+fn a_start_the_connection_cut_off_is_made_by_the_next_send_whether_or_not_the_first_op_lands() {
+    for first_op_lands_late in [false, true] {
+        let (chain, _laptop, desk) = talking();
+        approve(&chain, LAPTOP, PHONE);
+        let phone = Hand::new(&chain, ADA, PHONE);
+        assert!(!phone.open_chat());
+        phone.machine.connection_drops.set(true);
+        phone.say("cut off").unwrap_err();
+        phone.machine.offline.set(false);
+        if !first_op_lands_late {
+            phone.machine.unheard.take();
+        }
+
+        let phone = phone.closed();
+        phone.say("from the phone").unwrap();
+        let all = ["hello", "hi", "from the phone"];
+        assert_eq!(desk.reads(), all);
+        desk.say("got it").unwrap();
+        assert_eq!(phone.reads()[2..], ["from the phone", "got it"]);
+    }
 }
 
 #[test]

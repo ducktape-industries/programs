@@ -30,15 +30,17 @@ Participation still shows: who posts, when, how much, reactions and thread shape
 
 A person's signing key (a device: `identity::Get` holds it) carries a record with one entry per
 program that keeps device keys on it: `PublishDeviceEntry { kind, program, agreement_key,
-mls_signature_key, signature }`. `signature` is the device key's own signature, under
-`ducktape/view-sign/v1`, over `device_entry_statement(program, chain id, account, key,
-agreement_key, mls_signature_key)`: what a view's `key.sign` signs for its own program, so only
-chat's view publishes chat's entry. Publishing again replaces the entry, under chat's current
-id or one it was renamed from (identity's `Device::entry_for`); `DeviceEntry` and
-`DeviceEntries` read the one entry that serves chat across renames. `RetireDeviceEntry`
-drops one; `remove_key` and `revoke` drop the whole record. Each drop raises the account's
-`Departed` count in identity in the same op, which chat reads at every post (The group, below). `Devices { account, page }` lists an account's
-records; `Device { key }` reads one.
+mls_signature_key, signature }`. The frame that carries it is signed by the device's key, and that
+is the signature the entry needs: `signature` is empty, so a view publishes it as it opens, asking
+its person nothing. Who may submit it for a program is the app's to say, as for any op a view
+submits. A `signature` that is not empty, as older views send, must be the key's under
+`ducktape/view-sign/v1` over `device_entry_statement(program, chain id, account, key,
+agreement_key, mls_signature_key)`. Publishing again replaces the entry, under chat's current id
+or one it was renamed from (identity's `Device::entry_for`); `DeviceEntry` and `DeviceEntries` read
+the one entry that serves chat across renames. `RetireDeviceEntry` drops one; `remove_key` and
+`revoke` drop the whole record. Each drop raises the account's `Departed` count in identity in the
+same op, which chat reads at every post (The group, below). `Devices { account, page }` lists an
+account's records; `Device { key }` reads one.
 
 chat's entry holds the device's X25519 agreement key (the key old wraps were sealed to, kept so
 pre-MLS history still opens) and its Ed25519 MLS signature key. chat counts an entry only on a
@@ -101,8 +103,11 @@ started again: `RestartGroup { resource, generation }`, from a live device of a 
 conversation. In one op the group ends and the next one is founded with that device as leaf 0, the
 other readers counting as seated, so the next commit must add each of them who can be added and
 nobody loses their reading. That device commits and posts by its own leaf and adds its account's
-leaf beside it, so it needs no other device of its account, let in to their device group or not. `generation` names the one being started, so of two devices that press
-at once one starts it and the other is refused, reads the new group and is added to it.
+leaf beside it, so it needs no other device of its account, let in to their device group or not. `generation` names the one being started, so of two devices that start
+it at once one does and the other is refused, reads the new group and is added to it. Whether a
+generation began is the chain's to say: a device cut off before it heard reads the group again, and
+if it has not begun sends the op again for the MLS group it had founded, which is the right one
+whichever of the two ops lands.
 
 - The first group is generation 0 and its id is `group_id(chain id, place)`. Generation n's place is
   `<n>//<place>` (`mls_groups::place_at`), so its group id, commits, Welcomes and archive rows never
@@ -119,8 +124,9 @@ at once one starts it and the other is refused, reads the new group and is added
   group while the view runs. An account key replaced by a device that entered with the others asleep
   counts as gone, though a sleeping one may still hold it: starting again takes nothing from that
   device, and what it held opens on the others once it wakes. Where some leaf is live the program
-  cannot tell a broken group from a device that is asleep, so a person presses Start again, on a
-  device that is in its account.
+  cannot tell a broken group from a device that is asleep, so a room only being read waits. A
+  person's message does not: a device that sends in a room it has not joined reads the group once
+  more and, if it stands where it stood, starts it again and posts there (`room::post`).
 
 identity's device groups had this shape first, with their own generation in the key, and pass
 generation 0 here. files starts another folder beside a lost one instead, or deletes it at a press (`SealFolderBeside`,
@@ -267,7 +273,12 @@ reaches a device only from one that has it.
   alone, and only once it has read the group again and is still not in it, so two devices awake at
   once never start generations against each other.
 - The rooms it holds the state of it goes on in at once, moving the account's seat (below). In a room
-  it does not hold, any member's next commit seats the account's new key.
+  it does not hold, any member's next commit seats the account's new key, and its own person's first
+  message starts the room again.
+- An app that lost or replaced its keys is such a device under a signing key the account already has:
+  its entry names keys it no longer holds, so its first pass publishes the ones it does. A pass
+  nobody pressed for does that once while the view runs, so two apps on one signing key never take
+  the entry from each other by themselves.
 - A device that held an earlier generation shares that generation's last archive key with the others
   once it is in the new group (`ShareSecret` under `share_name(<device group place>)`, the plaintext
   a founding carries: generation, epoch, key), so they open what was archived before they came.
@@ -332,13 +343,13 @@ on another key than the current one. So a device that sets a key also moves ever
 
 chat-view has one MLS member per device, which the app host holds in chat's own store and opens in a
 turn chat asks for (`key.mls`, `key.mls_turn`; mls-keys' `Hosted`), and it
-publishes its chat entry at a press (`key.sign` needs one). Before each post it commits when the
-room is Behind (identity counted a departure of one of its readers since the room's last commit)
-or owes its first commit, and only then posts. While a device waits to be let in, the room's header
-says to open Chat on another device and offers Start again: each post of
-a sealed room is one conversations-view hands chat over its frame (`POST`), and chat opens the
-sealed rows that view asks for (`SEALED_OPEN`). A direct
-room with a peer who has no chat entry yet stays open and says so.
+publishes its chat entry as it opens, in the first step of `keep_account`. Before each post it
+commits when the room is Behind (identity counted a departure of one of its readers since the room's
+last commit) or owes its first commit, and only then posts. While a device has not joined a room,
+the room's header says that a message joins it, or why this device could not enter its account. Each
+post of a sealed room is one conversations-view hands chat over its frame (`POST`), and chat opens
+the sealed rows that view asks for (`SEALED_OPEN`). A direct room with a peer who has no chat entry
+yet stays open and says so.
 
 The account's device group is identity's (`conversations_sealed::keep_account`, one pass at a time). A device follows the
 group identity holds and adds the account's devices by the KeyPackages they offer there

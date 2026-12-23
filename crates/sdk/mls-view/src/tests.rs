@@ -88,10 +88,6 @@ impl Device for Fake {
         Err(unasked())
     }
 
-    async fn sign(&self, _purpose: &str, _message: Vec<u8>) -> Result<Vec<u8>, Error> {
-        Err(unasked())
-    }
-
     async fn submit(&self, _op: identity::Op) -> Result<(), Error> {
         Err(unasked())
     }

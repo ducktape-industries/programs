@@ -16,8 +16,7 @@ use crate::{Client, Held, PAGE, RoomPlan, Sent, emulation, named_generation, roo
 
 pub struct Words {
     pub unopened: &'static str,
-    pub waits_for_a_send: &'static str,
-    pub waits_for_a_member: &'static str,
+    pub waits: &'static str,
     pub not_live: &'static str,
     pub not_landed: &'static str,
 }
@@ -70,15 +69,8 @@ fn wrong_state(said: &str) -> Error {
     Error::new("wrong_state", said)
 }
 
-pub fn waited_for<C: Client>(within: bool) -> &'static str {
-    match within {
-        true => C::WORDS.waits_for_a_member,
-        false => C::WORDS.waits_for_a_send,
-    }
-}
-
-fn waiting<C: Client>(held: &Held<C>) -> Error {
-    wrong_state(waited_for::<C>(emulation::<C>(held).is_some()))
+fn waiting<C: Client>() -> Error {
+    wrong_state(C::WORDS.waits)
 }
 
 fn post_key(place: &str, seq: u64) -> String {
@@ -101,6 +93,11 @@ pub async fn group<C: Client>(host: &C::Host, place: &str) -> Result<Option<Grou
     let resource = C::resource(place);
     host.query(conversations_contract::ask::Group { resource })
         .await
+}
+
+async fn group_now<C: Client>(host: &C::Host, place: &str) -> Result<Group, Error> {
+    let group = group::<C>(host, place).await?;
+    group.ok_or_else(|| fault("the room has no group"))
 }
 
 async fn keep_blocks<C: Client>(
@@ -379,9 +376,9 @@ async fn commit_once<C: Client>(
     let committing = held.local.commits.turn(place);
     let _committing = committing.lock().await;
     let accounts = C::readers(host, place).await?.accounts.unwrap_or_default();
-    let group = (group::<C>(host, place).await?).ok_or_else(|| fault("the room has no group"))?;
+    let group = group_now::<C>(host, place).await?;
     if !read_on::<C>(host, held, place, &group).await? {
-        return Err(waiting::<C>(held));
+        return Err(waiting::<C>());
     }
     let named = named(place, &group);
     let room = room_plan::<C>(host, held, &named, &group, &accounts).await?;
@@ -429,7 +426,7 @@ async fn proposed<C: Client>(
         (true, Some(emulation)) => {
             (keys.propose_emulated(place, emulation, rotate, adds, removes)).await
         }
-        (true, None) => Err(waiting::<C>(held)),
+        (true, None) => Err(waiting::<C>()),
     }
 }
 
@@ -465,12 +462,45 @@ pub async fn restart<C: Client>(
         resource: C::resource(place),
         generation,
     };
+    let next = place_at(place, generation);
+    let starting = held.local.commits.turn(&next);
+    let _starting = starting.lock().await;
     let started = |group: &Group| generation_of(&group.group_id) >= generation;
+    if started(&group_now::<C>(host, place).await?) {
+        return Ok(());
+    }
+    let founded_before = held.keys(host).epoch(next.clone()).await?.is_some();
+    if !founded_before {
+        mls_view::found(host, held, &next).await?;
+    }
     let land = landed::<C>(host, place, op, started);
-    match mls_view::seal(host, held, &place_at(place, generation), land).await? {
+    match mls_view::seal_founded(host, held, &next, land).await? {
         Some(_) => commit::<C>(host, held, place).await.map(|_| ()),
         None => Ok(()),
     }
+}
+
+async fn enter_or_start_again<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    place: &str,
+    mut group: Group,
+) -> Result<Group, Error> {
+    let at = |group: &Group| (generation_of(&group.group_id), group.epoch);
+    let mut started = false;
+    while !read_on::<C>(host, held, place, &group).await? {
+        let mut now = group_now::<C>(host, place).await?;
+        if at(&now) == at(&group) {
+            if started {
+                return Err(waiting::<C>());
+            }
+            restart::<C>(host, held, place, &group).await?;
+            started = true;
+            now = group_now::<C>(host, place).await?;
+        }
+        group = now;
+    }
+    Ok(group)
 }
 
 pub async fn post<C: Client>(
@@ -485,12 +515,11 @@ pub async fn post<C: Client>(
             seal::<C>(host, held, place).await?;
             commit::<C>(host, held, place).await?;
         }
-        Some(group) if owed || group.behind => {
-            commit::<C>(host, held, place).await?;
-        }
         Some(group) => {
-            if !read_on::<C>(host, held, place, &group).await? {
-                return Err(waiting::<C>(held));
+            let owed = owed || group.behind;
+            let entered = enter_or_start_again::<C>(host, held, place, group).await?;
+            if owed || entered.behind {
+                commit::<C>(host, held, place).await?;
             }
         }
     }
@@ -544,8 +573,7 @@ async fn post_as_account<C: Client>(
         if !taken {
             return Ok(sent);
         }
-        let group =
-            (group::<C>(host, place).await?).ok_or_else(|| fault("the room has no group"))?;
+        let group = group_now::<C>(host, place).await?;
         read_on::<C>(host, held, place, &group).await?;
         now = current::<C>(host, held, place).await?;
     }

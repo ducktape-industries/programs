@@ -9,7 +9,7 @@ pub(crate) use files_sealed::{
     Named, Source, beside, close, commit, crypt, index, inside, over, seal, sealed_by, state,
     waiting,
 };
-pub(crate) use mls_view::{is_live, publish, ready};
+pub(crate) use mls_view::{enroll, enrolled, offer_key_packages, ready};
 use view::prelude::Host;
 
 pub(crate) type Held = files_sealed::Held<Host>;

@@ -56,13 +56,15 @@ pub(crate) fn publish(
         &agreement_key,
         &mls_signature_key,
     );
-    let signed = ctx.verify(
-        scheme,
-        key.clone(),
-        ::program::view_sign::VIEW_SIGN,
-        statement,
-        signature.clone(),
-    )?;
+    let the_frame_signs_it = signature.is_empty();
+    let signed = the_frame_signs_it
+        || ctx.verify(
+            scheme,
+            key.clone(),
+            ::program::view_sign::VIEW_SIGN,
+            statement,
+            signature.clone(),
+        )?;
     if !signed {
         return Err(invalid(format!(
             "signature does not sign this entry of {program} for account {number} on this network with this frame's key, under ducktape/view-sign/v1 as {program}'s {DEVICE_ENTRY_PURPOSE}"

@@ -1,6 +1,6 @@
 //! The files placement as a files device: the halo's secrets keep its member and index, its
-//! randomness seeds it, its key signs its device entry, its submits are the node's own frames and
-//! its queries read programs over rows the halo proved, asked as the node.
+//! randomness seeds it, its submits (its device entry among them) are frames the node's own key
+//! signs and its queries read programs over rows the halo proved, asked as the node.
 use abi::role::halo::{HOLD, PLACEMENT, Placement, QUERY, QueryAsk, SECRETS, SUBMIT, SecretAsk};
 use borsh::BorshDeserialize;
 use error::Error;
@@ -102,11 +102,6 @@ impl Device for Node {
     async fn chain_id(&self) -> Result<String, Error> {
         String::from_utf8(self.ctx.env().chain_id.clone())
             .map_err(|_| fault("this network's id is not text"))
-    }
-
-    async fn sign(&self, purpose: &str, message: Vec<u8>) -> Result<Vec<u8>, Error> {
-        let purpose = purpose.to_owned();
-        self.secrets(SecretAsk::Sign { purpose, message }).await
     }
 
     async fn submit(&self, op: identity_contract::Op) -> Result<(), Error> {

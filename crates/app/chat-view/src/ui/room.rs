@@ -59,36 +59,13 @@ pub fn render(
     .children(strip(chat, cx, theme, ladder))
 }
 
-pub(crate) fn seal_line(
-    chat: &Chat,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<Stateful<Div>> {
+pub(crate) fn seal_line(chat: &Chat, theme: &Theme) -> Option<Stateful<Div>> {
     let line = crate::sealing::header_line(chat)?;
-    let room = chat.room_id();
-    let seal = chat.seals.rooms.get(&room);
-    let restarts = seal.is_some_and(|seal| seal.borrow().restarts());
-    let without = restarts.then(|| div().child(words::SEAL_NOBODY));
-    let start = restarts.then(|| {
-        let press = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
-            chat.start_again(room.clone(), true, cx);
-        });
-        let label = words::SEAL_START_AGAIN;
-        design::button("chat-room-start-again", label, ladder, theme, press)
-            .busy(seal.is_some_and(|seal| seal.borrow().starting))
-    });
     let line = div()
         .id("chat-room-seal")
-        .flex()
-        .flex_col()
-        .items_start()
-        .gap(design::space::SM)
         .text_size(design::text::SECONDARY)
         .text_color(theme.muted)
-        .child(line)
-        .children(without)
-        .children(start);
+        .child(line);
     Some(line)
 }
 
@@ -331,7 +308,7 @@ fn header(
                 .text_color(theme.muted)
                 .child(line)
         });
-    let seal_line = seal_line(chat, cx, theme, ladder);
+    let seal_line = seal_line(chat, theme);
     let huddle_line = chat.huddles.room.as_ref().map(|placed| {
         div()
             .id("chat-room-huddle-live")

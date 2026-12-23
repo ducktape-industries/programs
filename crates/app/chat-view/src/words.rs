@@ -317,12 +317,13 @@ pub(crate) const ALL: &str = "All";
 pub(crate) const ROOM_FILTER: &str = "Room filter";
 
 pub(crate) const SEALED_LOCK: &str = "🔒 End-to-end: only the members' devices hold the key. A member can still share what they read.";
-pub(crate) const SEAL_WAITS_FOR_A_SEND: &str =
-    "🔒 This device hasn't joined this conversation yet. Send a message to join.";
-pub(crate) const SEAL_WAITS_FOR_A_MEMBER: &str =
-    "🔒 Waiting for someone in this conversation to open it, then it opens here too.";
-pub(crate) const SEAL_NOBODY: &str = "If nobody can, start it again: you can write at once, and older messages open once a device of yours that had them is back.";
-pub(crate) const SEAL_START_AGAIN: &str = "Start again";
+pub(crate) const SEAL_WAITS: &str = "🔒 This device hasn't joined this conversation yet. Send a message to join. Older messages open once a device of yours that has them is back.";
+
+pub(crate) fn not_in_the_account(why: &str) -> String {
+    format!(
+        "🔒 This device couldn't join your sealed conversations. Sending a message tries again. {why}"
+    )
+}
 pub(crate) const SETTINGS_STARTED_AGAIN: &str = "Your chat settings started again. No device of yours could open the old ones, so what only they held is gone.";
 pub(crate) const SEALED_UNOPENED: &str = "🔒 This message doesn't open on this device";
 pub(crate) const CANT_SEAL_YET: &str = "This app can't seal conversations yet: update it first";

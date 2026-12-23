@@ -453,7 +453,7 @@ pub(crate) fn publish_device_entry() -> Op {
         program: "ducktape-industries/chat".into(),
         agreement_key: [0; 32],
         mls_signature_key: [0; 32],
-        signature: vec![0; 64],
+        signature: Vec::new(),
     }
 }
 

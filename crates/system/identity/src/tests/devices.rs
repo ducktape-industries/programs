@@ -136,6 +136,27 @@ fn an_entry_another_key_signed_or_for_another_account_is_refused() {
 }
 
 #[test]
+fn an_entry_with_no_signature_of_its_own_stands_on_the_key_that_signed_its_frame() {
+    let store = memory();
+    let alice = create(&store, ALICE, "Alice");
+    let bob = create(&store, BOB, "Bob");
+    let unsigned = Op::PublishDeviceEntry {
+        kind: DeviceKind::Person,
+        program: "chat".into(),
+        agreement_key: [1; 32],
+        mls_signature_key: [2; 32],
+        signature: Vec::new(),
+    };
+    run(&store, &signed(&store, ALICE), unsigned.clone()).unwrap();
+    let held = device(&store, ALICE).unwrap();
+    assert_eq!((held.account, held.entries.len()), (alice, 1));
+    assert_eq!(held.entries[0].mls_signature_key, [2; 32]);
+    assert_eq!(device(&store, BOB), None, "no other key's record moved");
+    run(&store, &signed(&store, BOB), unsigned).unwrap();
+    assert_eq!(device(&store, BOB).unwrap().account, bob);
+}
+
+#[test]
 fn a_removed_key_takes_its_record_with_it_into_the_log() {
     let store = memory();
     let alice = create(&store, ALICE, "Alice");

@@ -9,7 +9,7 @@ use std::rc::Rc;
 use files::{Change, Op, SealedState};
 use rig::Network;
 use serde::{Deserialize, Serialize};
-use view::methods::{ChainStatus, HostLog, HostRandom, KeySign, NodeStatus};
+use view::methods::{ChainStatus, HostLog, HostRandom, NodeStatus};
 use view::prelude::*;
 use view::testing::TestAppContext;
 
@@ -91,9 +91,7 @@ impl Laptop {
     fn new(net: &Network) -> Self {
         let mut cx = TestAppContext::new();
         net.back(&cx.host());
-        let (me, signer) = (net.me(), net.clone());
-        cx.host()
-            .handle::<KeySign>(move |signing| Ok(signer.view_sign(me, files::PROGRAM, &signing)));
+        let me = net.me();
         let status = net.clone();
         cx.host().handle::<ChainStatus>(move |()| {
             Ok(NodeStatus {

@@ -132,16 +132,18 @@ card and identity-role profile encodings are unchanged.
 
 Each signing key may carry a device record: its account, its kind (`Person` or `Node`, which
 the app shows) and one entry per program that keeps device keys on it, each the program's X25519
-agreement key and Ed25519 MLS signature key with the signature that put them there.
+agreement key and Ed25519 MLS signature key with the `signature` they were published with, empty
+for an entry its frame alone signed.
 `PublishDeviceEntry` puts or replaces one entry on the frame's own signing key, a key the sender
-holds; the key signs the entry under VIEW_SIGN over `device_entry_statement` (borsh of the
-program, `device-entry/v1` and borsh(chain id, account, key, agreement key, MLS signature key)),
-as that program's view signs with `key.sign`, so anyone can check it again. `RetireDeviceEntry`
+holds. That key signs the frame, so it has signed the entry: `signature` is empty and nothing more
+is asked of the person. A `signature` that is not empty, as older views send, must be the key's
+under VIEW_SIGN over `device_entry_statement` (borsh of the program, `device-entry/v1` and
+borsh(chain id, account, key, agreement key, MLS signature key)). `RetireDeviceEntry`
 takes one entry off the frame's own key. `Device { key }` and `Devices { account, page }` read
 them to anyone.
 
 A renamed program is one program under each of its ids (`QueryCtx::same_program`, the programs
-role's renames), and its view signs only under the id it runs under now. So the one rule that
+role's renames), and it publishes under the id it runs under now. So the one rule that
 matches an entry to a program, `Device::entry_for`, takes the newest entry of that program under
 any of its ids, and every reader goes through it. A publish replaces each such entry: one with
 other keys goes into the removal log and raises `Departed` under its own id (the id device groups

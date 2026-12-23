@@ -413,8 +413,10 @@ impl Files {
         };
         self.sealing.pressing = true;
         let host = cx.host();
-        let work =
-            async move { sealed::publish(&host, &device.slot, device.me, &device.signer).await };
+        let work = async move {
+            let held = sealed::ready(&host, &device.slot, device.me).await?;
+            sealed::enroll(&host, &held, &device.signer).await
+        };
         cx.land(work, |view, answer, cx| view.pressed(answer, cx))
             .detach();
         cx.notify();
@@ -559,9 +561,7 @@ impl Files {
         let host = cx.host();
         let work = async move {
             let held = sealed::ready(&host, &device.slot, device.me).await?;
-            if !sealed::is_live(&host, &device.slot, device.me, &device.signer).await? {
-                sealed::publish(&host, &device.slot, device.me, &device.signer).await?;
-            }
+            sealed::enroll(&host, &held, &device.signer).await?;
             sealed::seal(&host, &held, &path, policies, layout).await
         };
         cx.land(work, |view, answer, cx| view.sealed(answer, cx))

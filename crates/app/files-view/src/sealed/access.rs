@@ -161,9 +161,10 @@ impl Ready<'_> {
             Self::Closed(stands) => Ok(Err(stands.clone())),
             Self::Personal(files) => Ok(Ok(files.history.opened()?)),
             Self::Group(state, device, held) => {
-                if !super::is_live(host, &device.slot, device.me, &device.signer).await? {
+                if !super::enrolled(host, held, &device.signer).await? {
                     return Ok(Err(Stands::Unpublished));
                 }
+                super::offer_key_packages(host, held, &device.signer).await?;
                 if let Some(opened) = files_sealed::opened(host, held, state).await? {
                     return Ok(Ok(opened));
                 }

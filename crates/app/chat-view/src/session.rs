@@ -86,7 +86,7 @@ impl Chat {
             self.read_narrowed(cx);
         }
         if self.channels.rests() {
-            self.read_device(cx);
+            self.follow_device(cx);
             self.load_kept(cx);
             self.read_channels(cx);
             self.read_room(cx);
