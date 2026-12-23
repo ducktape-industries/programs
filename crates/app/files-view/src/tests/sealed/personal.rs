@@ -107,7 +107,7 @@ fn a_personal_folder_no_device_can_open_is_kept_at_a_press_beside_a_new_one() {
     press(&mut third, "files/entry/Personal-2");
     press(&mut third, "files/sealed/act");
     assert_eq!(folder(&net).folder, "/home/dev/Personal-3");
-    press(&mut third, "files/place/home");
+    press(&mut third, "files/crumb:/home/dev");
     press(&mut third, "files/entry/Personal");
     assert!(
         third.has_text(&words::kept_beside("Personal-3")),

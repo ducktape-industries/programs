@@ -15,7 +15,7 @@ use crate::state::{
     CHAIN, ESTABLISHED, FOLDER_UPDATES, GRANTS, PERSONAL, PERSONAL_BEFORE, PERSONAL_OF,
     PROGRAM_PERSONAL_OF, REQUESTS,
 };
-use crate::{PageRequest, PageResponse};
+use crate::{PageRequest, PageResponse, PageRows};
 
 fn identity(ctx: &QueryCtx, asked: Query) -> Result<Reply, Error> {
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
@@ -80,7 +80,7 @@ pub(crate) fn holders(
     ctx: &QueryCtx,
     path: &str,
     page: &PageRequest,
-) -> Result<PageResponse<Open<Holder>>, Error> {
+) -> Result<PageRows<Open<Holder>>, Error> {
     let path = super::folder_of(path)?;
     let state = folder(ctx, &path)?;
     let (founder, _) = established(ctx, &path)?;
@@ -92,8 +92,7 @@ pub(crate) fn holders(
         let acts = acts(ctx, state.account, &device)?;
         items.push(Holder { device, acts }.into());
     }
-    Ok(PageResponse {
-        height: given.height,
+    Ok(PageRows {
         items,
         next: given.next,
     })
@@ -304,15 +303,14 @@ pub(crate) fn before(
     account: u64,
     program: String,
     page: &PageRequest,
-) -> Result<PageResponse<Open<State>>, Error> {
+) -> Result<PageRows<Open<State>>, Error> {
     let rows = PERSONAL_BEFORE.range_of(ctx, &(account, program), page)?;
     let mut items = Vec::with_capacity(rows.items.len());
     for ((_, _, path), ()) in rows.items {
         let personal = folder(ctx, &path)?;
         items.push(state(ctx, path, personal)?.into());
     }
-    Ok(PageResponse {
-        height: rows.height,
+    Ok(PageRows {
         items,
         next: rows.next,
     })

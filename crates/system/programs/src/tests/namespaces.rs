@@ -177,19 +177,22 @@ fn a_founding_with_no_founder_leaves_its_namespaces_to_the_vote() {
 }
 
 #[test]
-fn a_founding_that_names_a_program_and_a_view_alike_is_refused() {
-    let store = MockHost::default();
-    let twice = genesis(
-        vec![entry("chat", BlobId::Sha256([1; 32]))],
-        vec![View {
-            name: "chat".into(),
-            view: BlobId::Sha256([2; 32]),
-        }],
-        Vec::new(),
-    );
-    let refused =
-        store.refused(|| crate::rules::init(&store.exec(env(0, Origin::Root)), twice.clone()));
-    assert_eq!(refused.code, code::ALREADY_EXISTS);
+fn a_founding_that_names_a_view_as_a_program_or_as_another_view_is_refused() {
+    let view = |name: &str| View {
+        name: name.into(),
+        view: BlobId::Sha256([2; 32]),
+    };
+    let chat = || vec![entry("chat", BlobId::Sha256([1; 32]))];
+    let twice = [
+        genesis(chat(), vec![view("chat")], Vec::new()),
+        genesis(chat(), vec![view("map"), view("map")], Vec::new()),
+    ];
+    for founding in twice {
+        let store = MockHost::default();
+        let refused =
+            store.refused(|| crate::rules::init(&store.exec(env(0, Origin::Root)), founding));
+        assert_eq!(refused.code, code::ALREADY_EXISTS);
+    }
 }
 
 #[test]

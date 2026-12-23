@@ -26,7 +26,7 @@ claim it free), and the renamed id's holder moves onto it. A program that fills 
 account changes it. A namespace, the owner of
 `owner/name` ids, may be held too (`Query::Namespace`): genesis holds each of the
 founding params' `namespaces` (`Founding`) by the founder's key, else by the vote, and lists
-each blob a founding stores as a view, refusing a name founded twice. A free id under a held namespace
+each blob a founding stores as a view, refusing one named as a program or another view is. A free id under a held namespace
 is set by its namespace's holder alone, which then holds it, and `OwnNamespace { namespace,
 holder }`, sent by its holder or the vote (the vote alone for an unheld one), hands it on.
 Programs that let their

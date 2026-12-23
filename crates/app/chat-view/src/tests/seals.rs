@@ -1,5 +1,7 @@
 //! A sealed room this device waits to be let in: what its header says, and the press that starts the
 //! room again; and what chat says once its settings started again.
+use view::methods::KeyMlsTurn;
+
 use super::*;
 use crate::sealing::RoomSeal;
 use crate::words;
@@ -40,6 +42,8 @@ fn a_room_this_device_waits_for_starts_again_at_a_press_on_a_desktop_and_a_phone
         assert!(cx.has_text(waited), "{:?}", cx.texts());
         assert!(cx.has_text(words::SEAL_NOBODY), "{:?}", cx.texts());
         view.read(|chat| assert!(chat.notice.is_empty(), "{}", chat.notice));
+        cx.host()
+            .refuse::<KeyMlsTurn>("unknown_request", "unknown request `key.mls_turn`");
         cx.simulate_click("chat-room-start-again");
         cx.run_until_parked();
         view.read(|chat| {

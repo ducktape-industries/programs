@@ -868,8 +868,10 @@ async fn shared_archive<C: Client>(
     };
     let devices = devices_place(kept, held.account, from);
     let label = share_label(&devices, secret.epoch, &name);
-    let opened = open(&key, &label, &secret.sealed).and_then(|plain| uncarried(&plain));
-    let of = opened.filter(|(of, ..)| *of == generation);
+    let Some(plain) = open(&key, &label, &secret.sealed) else {
+        return Ok(None);
+    };
+    let of = uncarried(form::read(&plain).map_err(refused)?).filter(|(of, ..)| *of == generation);
     Ok(of.map(|(_, epoch, key)| (epoch, key)))
 }
 

@@ -46,17 +46,19 @@ pub(crate) fn init(ctx: &ExecCtx, genesis: Genesis) -> Result<(), Error> {
         true => Founding::default(),
         false => decoded(crate::PROGRAM, "Founding", &genesis.params)?,
     };
+    let programs = genesis.programs.iter().map(|entry| &entry.program);
+    let mut named: BTreeSet<&String> = programs.collect();
+    if let Some(twice) = genesis.blobs.iter().find(|view| !named.insert(&view.name)) {
+        return Err(already_exists(format!(
+            "the founding names {} twice: a view shares its name with no program and no other view",
+            twice.name
+        )));
+    }
     for entry in genesis.programs {
         OWNERS.put(ctx, &entry.program, &Holder::Vote);
         PROGRAMS.put(ctx, &entry.program, &entry);
     }
     for stored in genesis.blobs {
-        if OWNERS.get(ctx, &stored.name)?.is_some() {
-            return Err(already_exists(format!(
-                "the founding names {} twice: a program and a view, or two of either, never share a name",
-                stored.name
-            )));
-        }
         OWNERS.put(ctx, &stored.name, &Holder::Vote);
         let view = View {
             name: stored.name,

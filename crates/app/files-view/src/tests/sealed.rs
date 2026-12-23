@@ -396,10 +396,22 @@ fn a_group_folder_no_device_can_open_is_kept_at_a_press_beside_a_new_one() {
     lost.run_until_parked();
     press(&mut lost, "files/crumb:/shared");
     press(&mut lost, "files/entry/finance");
+    assert!(
+        lost.has_text(words::SEALED_UNPUBLISHED),
+        "{:?}",
+        lost.texts()
+    );
+    press(&mut lost, "files/sealed/act");
+    assert!(
+        lost.has_text("budget.md"),
+        "the device that kept the key opens the old one: {:?}",
+        lost.texts()
+    );
+    assert!(lost.has_text(words::SEALED_BEHIND), "{:?}", lost.texts());
     press(&mut lost, "files/sealed/act");
     assert!(
         lost.has_text(&words::started_beside("finance-2")),
-        "the device that kept the key opens the old one: {:?}",
+        "once the readers are updated: {:?}",
         lost.texts()
     );
     assert!(lost.has_text("budget.md"), "{:?}", lost.texts());

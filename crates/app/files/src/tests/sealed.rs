@@ -12,6 +12,8 @@ use super::*;
 
 const FOLDER: &str = "/shared/company";
 const ID: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+const MOVED: &[u8] = &[11; 32];
+const ANOTHER: &[u8] = &[12; 32];
 
 fn laptop(account: u64) -> Vec<u8> {
     vec![account as u8; 32]
@@ -23,8 +25,11 @@ fn people() -> Roster {
         ..profile(4, "dee")
     };
     let profiles = [profile(1, "ada"), profile(2, "bo"), profile(3, "cy"), agent];
+    let laptops = (1..=4u64).map(|n| (laptop(n), n));
     Roster {
-        keys: (1..=4u64).map(|n| (laptop(n), n)).collect(),
+        keys: laptops
+            .chain([(MOVED, 1), (ANOTHER, 1)].map(|(key, n)| (key.to_vec(), n)))
+            .collect(),
         profiles: profiles.into_iter().map(|p| (p.number, p)).collect(),
     }
 }
@@ -748,32 +753,31 @@ fn an_account_no_person_holds_seals_no_folder_from_a_person_device() {
 fn a_device_that_changed_its_signing_key_takes_its_leaf_over_by_a_commit_and_writes_on() {
     let (mut folder, mut ada, _, _) = joined();
     let registry = folder.registry.clone();
-    let moved = vec![11; 32];
     let mut device = registry.borrow().devices[&ada.key].clone();
-    device.key.clone_from(&moved);
+    device.key = MOVED.to_vec();
     registry.borrow_mut().remove(&ada.key);
-    registry.borrow_mut().devices.insert(moved.clone(), device);
-    let another = vec![12; 32];
-    mls_groups::testing::handset(&registry, PROGRAM, b"net", group_of, 1, another.clone());
+    registry.borrow_mut().devices.insert(MOVED.to_vec(), device);
+    let key = ANOTHER.to_vec();
+    mls_groups::testing::handset(&registry, PROGRAM, b"net", group_of, 1, key);
 
     let commit = ada.update();
-    let held = folder.run(1, &another, commit_folder(commit.clone(), None, 8));
+    let held = folder.run(1, ANOTHER, commit_folder(commit.clone(), None, 8));
     assert_eq!(
         refusal(held),
         code::UNAUTHORIZED,
         "a device of the account that publishes another MLS key"
     );
     folder
-        .run(1, &moved, commit_folder(commit, None, 8))
+        .run(1, MOVED, commit_folder(commit, None, 8))
         .unwrap();
     ada.merge();
     let state = folder.state();
     assert_eq!((state.group.epoch, state.behind.clone()), (2, None));
     let seats = state.group.leaves.iter().flatten();
     let seats: Vec<&[u8]> = seats.map(|leaf| leaf.device.as_slice()).collect();
-    assert_eq!(seats, [moved.as_slice(), laptop(2).as_slice()]);
+    assert_eq!(seats, [MOVED, laptop(2).as_slice()]);
     let file = folder.sealed_put(2, ID, Some("00"));
-    folder.run(1, &moved, write(2, vec![file])).unwrap();
+    folder.run(1, MOVED, write(2, vec![file])).unwrap();
 }
 
 #[test]

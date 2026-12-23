@@ -592,7 +592,7 @@ pub enum Query {
     #[ask(Reply::Homes(Vec<Option<String>>))]
     #[tool_query(description = "The home folder of each of accounts, in the order asked: the one recorded as its own, which stays its own whatever the account is named later, or the one it gets with its first write there; null for no such account. Ask this for the path, never build it from a name: names are neither unique nor lasting.", example = examples::homes)]
     Homes { accounts: Vec<u64> },
-    #[ask(Reply::FolderHolders(PageResponse<Open<delivery::Holder>>))]
+    #[ask(Reply::FolderHolders(PageRows<Open<delivery::Holder>>))]
     #[tool_query(description = "Each device registration that was given the key of this personal folder's current epoch, and whether it still acts for the account: the one that established the epoch leads the first page, beside its rows, then those it was delivered to. A device that has since changed its signing key finds its earlier registration here, and with it the key it kept under it, which it proves by replacing the key (RotateFolderKey). Where no other registration acts and this device kept no key, no one is left to answer a request for it: close the folder (CloseSealed) and seal another.", example = examples::folder_holders)]
     FolderHolders { path: String, page: PageRequest },
     #[ask(Reply::FolderStart(u64))]
@@ -601,7 +601,7 @@ pub enum Query {
     #[ask(Reply::FolderBeside(Option<String>))]
     #[tool_query(description = "The folder started in place of the sealed group folder at path (SealFolderBeside), while it is still sealed as it was started; null where none was, or it is closed. A personal folder's is what PersonalOf or ProgramPersonalOf answers.", example = examples::folder_beside)]
     FolderBeside { path: String },
-    #[ask(Reply::PersonalFolders(PageResponse<Open<delivery::State>>))]
+    #[ask(Reply::PersonalFolders(PageRows<Open<delivery::State>>))]
     #[tool_query(description = "The personal folders this account kept for program before the one it keeps now, each set aside whole when another was started in its place (SealPersonalBeside), in path order: each one's key epoch and whether a departure requires rotation, as PersonalFolder answers it. No key is returned.", example = examples::personal_before)]
     PersonalBefore {
         account: AccountNumber,
@@ -667,10 +667,10 @@ pub enum Reply {
     Rows(PageRows<EntryRow>),
     LastChange(Option<SnapshotRow>),
     Homes(Vec<Option<String>>),
-    FolderHolders(PageResponse<Open<delivery::Holder>>),
+    FolderHolders(PageRows<Open<delivery::Holder>>),
     FolderStart(u64),
     FolderBeside(Option<String>),
-    PersonalFolders(PageResponse<Open<delivery::State>>),
+    PersonalFolders(PageRows<Open<delivery::State>>),
 }
 
 /// files as its callers speak to it.

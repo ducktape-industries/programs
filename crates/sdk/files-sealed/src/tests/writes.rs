@@ -81,7 +81,8 @@ impl Finance {
                 let sealed = state(&host, FOLDER).await?.expect("the folder is sealed");
                 let opened = opened(&host, &held, &sealed).await?.expect("a member");
                 let changes = change(&host, &opened).await;
-                let op = opened.op(None, "A sealed change", changes);
+                let head = host.query(ask::Head).await?;
+                let op = opened.op(head.map(|row| row.id), "A sealed change", changes);
                 host.submit_files(op).await
             })
             .unwrap();

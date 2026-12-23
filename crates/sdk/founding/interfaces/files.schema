@@ -2320,52 +2320,6 @@
       }
     ],
     [
-      "PageResponse<Open<Holder>>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<Open<Holder>>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PageResponse<Open<State>>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<Open<State>>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "PageResponse<PatternHit>",
       {
         "struct": {
@@ -2466,6 +2420,44 @@
               [
                 "items",
                 "Vec<EntryRow>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Open<Holder>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<Holder>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Open<State>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<State>>"
               ],
               [
                 "next",
@@ -4227,7 +4219,7 @@
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "PageResponse<Open<Holder>>"
+              "PageRows<Open<Holder>>"
             ]
           }
         }
@@ -4495,7 +4487,7 @@
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "PageResponse<Open<State>>"
+              "PageRows<Open<State>>"
             ]
           }
         }
