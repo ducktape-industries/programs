@@ -181,7 +181,7 @@ rots unrun:
 
 | Workflow | When | What |
 |---|---|---|
-| `lint` | each head of a change | rustfmt, the license every crate states (`tools/check-licenses.py`) and clippy, tests included |
+| `lint` | each head of a change | rustfmt, the license every crate states (`tools/check-licenses.py`), the release's packing script with and without a web app (`tools/check-release-pack.py`) and clippy, tests included |
 | `gates`, `interfaces` | the merge line, once on each change's squash | harness's tests; every program and view built, gated and packed as a founding (`make wasm-founding`, `make view-wasm-check`); the self-improvement guide's own commands in an empty folder (`make guide-check`); every program's interface as committed |
 | `tests` | each push to main | every other crate's tests; the fuzz corpora (`tools/fuzz-corpus.sh`); the vendored openmls against the published crate (`tools/vendor-openmls.sh check`); every artifact built twice to the same bytes (`make wasm-reproducible`) |
 
@@ -229,9 +229,9 @@ and the build refuses one that is in neither place.
 `founding.toml`'s programs are what a new network founds with, every one, with no pick: they stand in the catalog's order, each after
 what its `init` calls, and hold every program each of them needs; the build refuses one that
 does not.
-A release's pack (`tools/release-pack.sh`) holds one file more, `web.tar.zst`: the archive of the web
-app a new network starts with, which is not built here. The founding procedure puts it as a blob of
-kind `web` and casts the vote that puts it up (`crates/system/valset/README.md`, The web app); a
+A release's pack (`tools/release-pack.sh`) holds one file more where the release hands it one,
+`web.tar.zst`: the archive of the web app a new network starts with, which is not built here. The
+founding procedure puts it as a blob of kind `web` and casts the vote that puts it up (`crates/system/valset/README.md`, The web app); a
 founding without the file votes none, and its nodes serve the page of the pack they read. What a pack
 holds that is no program's code it names in its `catalog.toml`, under `[[blobs]]` (`name`, `kind`,
 `file`): the node lists each by its kind (`/v1/pack`) and puts it as that kind, so a new kind needs no
