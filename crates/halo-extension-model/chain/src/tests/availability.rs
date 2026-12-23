@@ -237,7 +237,7 @@ fn refused_of(calls: u64, refusal: Report) -> MockChain {
 }
 
 #[test]
-fn an_account_whose_provider_gives_its_window_back_takes_the_next_call() {
+fn an_account_whose_provider_gives_its_window_back_takes_calls_again_in_its_turn() {
     let full = || window("seven_day", 1_000_000, 100_000);
     let refusal = limited_by("seven_day", 100_000, Use::None, vec![full()]);
     let chain = refused_of(1, refusal);
@@ -251,6 +251,13 @@ fn an_account_whose_provider_gives_its_window_back_takes_the_next_call() {
     let row = status_row(&chain);
     assert_eq!((row.refusal_until, row.restricted_until), (None, None));
     ask(&chain, HARNESS, None);
+    assert_eq!(
+        pending(&chain, OTHER),
+        [(1, "second".to_owned()), (2, "second".to_owned())],
+        "the account that took over keeps the calls"
+    );
+    chain.at(4, 30);
+    node_says(&chain, OTHER, &denied(&chain, 2, Some(100_000))).unwrap();
     assert_eq!(pending(&chain, NODE), [(2, "login".to_owned())]);
 }
 

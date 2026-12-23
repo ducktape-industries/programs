@@ -52,7 +52,9 @@ row.
   sign-in whose email this device does not hold yet, and **Sign in again** on a lapsed one, which
   sends `Add`, replacing that login and keeping its name.
 - The row's menu holds **Move up** and **Move down** for a member of model's owners group
-  (`Order`) and **Remove…** (`Remove`), which asks before it sends.
+  (`Order`) and **Remove…** (`Remove`), which asks before it sends. model moves an account that
+  cannot answer to the end by itself once another takes its calls, so a limited one moved up goes
+  back down at the next call.
 
 ## The sign-in
 

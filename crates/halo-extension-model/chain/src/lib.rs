@@ -1,6 +1,6 @@
-//! Model's network pool: each account is sealed to a node. A request waits in a queue until a node
-//! takes it under the first unlimited account it holds, or the one whose limit ends soonest.
-//! Availability counts only unlimited accounts.
+//! Model's network pool: each account is sealed to a node. A call goes to the first unlimited account
+//! in its provider's order, or the one whose limit ends soonest; an account another took over from
+//! goes to the end of that order. Availability counts only unlimited accounts.
 mod attempts;
 mod lapses;
 mod readings;
@@ -951,6 +951,7 @@ enum Purpose<'a> {
 #[derive(Default)]
 struct Destinations {
     unlimited: Vec<Destination>,
+    passed_over: Vec<String>,
     count: u64,
     soonest: Option<(u64, Destination)>,
     waiting: bool,
@@ -1024,12 +1025,19 @@ impl Destinations {
         Ok(false)
     }
 
+    fn pass_over(&mut self, key: &Key) {
+        if self.unlimited.is_empty() {
+            self.passed_over.push(key.1.clone());
+        }
+    }
+
     fn include(&mut self, destination: Destination, limit: Option<u64>) {
         let Some(until) = limit else {
             self.unlimited.push(destination);
             self.count += 1;
             return;
         };
+        self.pass_over(&destination.0);
         let earlier = self.soonest.as_ref().is_none_or(|(best, _)| until < *best);
         if earlier {
             self.soonest = Some((until, destination));
@@ -1104,6 +1112,7 @@ fn destinations(
         if halo_queue::placed_on(ctx, &kept.node)?.is_none() {
             pool.unavailable
                 .get_or_insert_with(|| format!("The node holding {} no longer runs model", key.1));
+            pool.pass_over(&key);
             continue;
         }
         let awaits_its_renewal = lapses::awaits_its_renewal(ctx, &key)?;
@@ -1114,6 +1123,7 @@ fn destinations(
             }
             State::Failed(why) | State::Lapsed(why) => {
                 pool.unavailable.get_or_insert(why);
+                pool.pass_over(&key);
             }
             State::Waiting => pool.waiting = true,
             State::Ready if !VERIFIED.has(ctx, &key) => {
@@ -1137,6 +1147,19 @@ fn destinations(
                 pool.include((key, kept.node), limit);
             }
         }
+    }
+    Ok(pool)
+}
+
+fn routed(ctx: &ExecCtx, provider: &str, need: Option<Capability>) -> Result<Destinations, Error> {
+    let pool = destinations(ctx, provider, Purpose::Route, need)?;
+    let another_takes_over = !pool.unlimited.is_empty() && !pool.passed_over.is_empty();
+    if another_takes_over {
+        let held = names(&ordered(ctx, provider)?);
+        let is_passed_over = |name: &String| pool.passed_over.contains(name);
+        let (last, mut order): (Vec<_>, Vec<_>) = held.into_iter().partition(is_passed_over);
+        order.extend(last);
+        put_order(ctx, provider, &order);
     }
     Ok(pool)
 }
@@ -1183,7 +1206,7 @@ async fn requested(
     body: Vec<abi::BlobId>,
     delivery: Delivery,
 ) -> Result<(), Error> {
-    let pool = destinations(ctx, &provider, Purpose::Route, need)?;
+    let pool = routed(ctx, &provider, need)?;
     if !pool.takes_calls() {
         return Err(not_found(none_ready_for(&provider, need)));
     }
@@ -1309,7 +1332,7 @@ async fn swept(ctx: &Ctx, provider: &str) -> Result<bool, Error> {
 
 async fn swept_plain(ctx: &Ctx, provider: &str) -> Result<(bool, bool), Error> {
     let page = u64::from(MAX_PAGE);
-    let pool = destinations(ctx, provider, Purpose::Route, None)?;
+    let pool = routed(ctx, provider, None)?;
     let prefix = provider.to_owned();
     let mut moved = 0;
     if let Some(destination) = pool.taken(None) {
@@ -1353,7 +1376,7 @@ async fn swept_for(
     capability: Capability,
 ) -> Result<(bool, bool), Error> {
     let page = u64::from(MAX_PAGE);
-    let pool = destinations(ctx, provider, Purpose::Route, Some(capability))?;
+    let pool = routed(ctx, provider, Some(capability))?;
     let prefix = (provider.to_owned(), capability as u8);
     let mut moved = 0;
     if let Some(destination) = pool.taken(None) {

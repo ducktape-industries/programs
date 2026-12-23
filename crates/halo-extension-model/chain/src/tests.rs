@@ -18,6 +18,7 @@ use crate::*;
 mod availability;
 mod lapses;
 mod registration;
+mod taking_over;
 
 const NODE: [u8; 32] = [7; 32];
 const OTHER: [u8; 32] = [8; 32];
@@ -578,7 +579,7 @@ fn a_call_goes_to_the_first_ready_accounts_node_which_answers_the_program_that_a
 }
 
 #[test]
-fn a_limited_accounts_call_goes_back_for_another_node_and_its_node_takes_calls_again_on_reset() {
+fn a_limited_accounts_call_goes_back_for_another_node_which_keeps_the_calls_after_the_reset() {
     let chain = chain();
     say(&chain, OWNER_KEY, NODE, "a");
     say(&chain, OWNER_KEY, OTHER, "b");
@@ -604,26 +605,18 @@ fn a_limited_accounts_call_goes_back_for_another_node_and_its_node_takes_calls_a
         "b's node takes the call a gave back and the next: a's node holds none unlimited"
     );
     chain.at(3, 100_000);
-    ask(&chain, HARNESS, None);
-    assert_eq!(
-        pending(&chain, NODE),
-        [(1, "a".to_owned()), (4, "a".to_owned())],
-        "a's reset passed: calls come back to it"
-    );
-    ask(&chain, HARNESS, Some("b"));
-    assert_eq!(
-        pending(&chain, NODE),
-        [
-            (1, "a".to_owned()),
-            (4, "a".to_owned()),
-            (5, "a".to_owned())
-        ],
-        "a call that prefers b is taken like any other: the pool never splits"
-    );
+    assert_eq!(ready_count(&chain), Reply::Ready(2));
+    ask(&chain, HARNESS, Some("a"));
     assert_eq!(
         pending(&chain, OTHER),
-        [(2, "b".to_owned()), (3, "b".to_owned())]
+        [
+            (2, "b".to_owned()),
+            (3, "b".to_owned()),
+            (4, "b".to_owned())
+        ],
+        "a's reset passed, and even a call that prefers a stays on b: the pool never splits"
     );
+    assert_eq!(pending(&chain, NODE), [(1, "a".to_owned())]);
 }
 
 #[test]
@@ -2076,6 +2069,20 @@ fn image_capability_routes_google_requests_to_api_key_and_skips_login_accounts()
         )
         .unwrap();
     assert_eq!(pending(&chain, OTHER), [(2, "api-key".to_owned())]);
+
+    request_of(
+        &chain,
+        HARNESS,
+        model_wire::google::PROVIDER,
+        None,
+        Delivery::Whole,
+        None,
+    );
+    assert_eq!(
+        pending(&chain, NODE),
+        [(1, "ultra-login".to_owned()), (3, "ultra-login".to_owned())],
+        "a call the login cannot serve leaves it its place"
+    );
 }
 
 #[test]

@@ -289,9 +289,10 @@ as it was written, read by nothing.
 Each model call goes to program `ducktape-industries/model` as a `Request` for the conversation's provider, naming
 no account (`prefer` is `None`). model gives the call to the
 provider's first ready account in model's order for it (each account added at its end,
-moved by model's `Order`, which the owners group model's `Owners` answers alone sends), so
-calls stay on one account
-until its provider limits it and the pool never splits between two, and assigns it to that account's node
+moved by model's `Order`, which the owners group model's `Owners` answers alone sends, and sent to the
+end by model once it cannot answer and another takes over), so calls stay on one account
+until its provider limits it, one that comes back never takes them from the account in use,
+and the pool never splits between two. model assigns the call to that account's node
 in the same op. With none ready but a login a node is still matching, the call waits in model's queue
 until that check ends; a call an account gives back goes on to the next account, never back to it. Every call speaks the harness wire (programs `docs/harness-wire.md`); the
 node adapts it to its provider with model-wire's `adapt` steps, so harness sends every model the
@@ -324,8 +325,8 @@ New names join their provider's order at the end. Only the adder can replace a l
 Model checks a login on first readiness and reads provider windows on responses. It schedules an
 account-specific measurement when use remains unmeasured or uncertain. Neither a viewer nor the
 next call has to wait for that reading. `Status` gives the registration's label, measured periods,
-source and observation times, later use and restrictions at query time. `Order` gives the configured
-order. `Usage` still reports a single direct reading with its timestamp and the original counters.
+source and observation times, later use and restrictions at query time. `Order` gives the order
+model asks the accounts in. `Usage` still reports a single direct reading with its timestamp and the original counters.
 Window shares are in millionths; resets are Unix milliseconds, zero for unknown. Missing readings
 are not zero usage. A full account-wide period counts independently of call refusals. A model-specific
 period that is only read does not block an entire account. A call its provider refuses with 429
@@ -335,8 +336,8 @@ account and not by model; a 429 that reports no spent period is delivered as the
 readings of one period that ran side by side are ordered by the provider's own reset and share,
 and one that cannot be placed so is marked conflicting until a fresh reading replaces it. A completed use can clear a prior limit, not a newer limit
 or one reported with that success. So does a direct reading begun after a refusal, once it shows room
-in the window the provider refused by: the account takes calls again at once, whatever reset the
-refusal named. A refusal no full account-wide period explains, or by a period the direct reading
+in the window the provider refused by: the account can take calls again at once, whatever reset the
+refusal named, behind the account that took over from it. A refusal no full account-wide period explains, or by a period the direct reading
 does not return, stays until its reset or a completed use. Local metadata and a transport status alone are not use.
 
 A turn carries nothing about the pool's accounts. Which account answers is model's alone, and

@@ -100,6 +100,37 @@ fn a_refusal_of_the_access_a_login_holds_lapses_it_until_its_node_holds_a_later_
 }
 
 #[test]
+fn a_login_that_lapsed_and_came_back_leaves_the_calls_with_the_account_that_took_over() {
+    let chain = asked_of_a_login(1);
+    say(&chain, OWNER_KEY, OTHER, "b");
+    refuses(&chain, 1, FIRST);
+    assert_eq!(order(&chain), ["b", "login"]);
+    renewal_begins(&chain);
+    holds(&chain, LATER, LATER);
+    assert_eq!(state(&chain), State::Ready);
+    ask(&chain, HARNESS, None);
+    assert_eq!(
+        pending(&chain, OTHER),
+        [(1, "b".to_owned()), (2, "b".to_owned())]
+    );
+}
+
+#[test]
+fn a_login_refused_while_it_is_renewed_keeps_its_place_until_the_renewal_brings_no_later_access() {
+    for (ends, order_after) in [(LATER, ["login", "b"]), (FIRST, ["b", "login"])] {
+        let chain = asked_of_a_login(1);
+        say(&chain, OWNER_KEY, OTHER, "b");
+        renewal_begins(&chain);
+        refuses(&chain, 1, FIRST);
+        assert_eq!(pending(&chain, OTHER), [(1, "b".to_owned())]);
+        assert_eq!(order(&chain), ["login", "b"]);
+        chain.at(12, RENEWED_AT);
+        holds(&chain, ends, ends);
+        assert_eq!(order(&chain), order_after);
+    }
+}
+
+#[test]
 fn a_call_waits_through_a_renewal_that_brings_no_later_access_for_one_that_does() {
     let chain = asked_of_a_login(1);
     renewal_begins(&chain);
