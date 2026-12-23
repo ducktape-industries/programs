@@ -610,7 +610,9 @@ stay after its branch is deleted and its objects are collected. A merged change 
 found it as its target head, so the diff is the commit the merge landed. A status is no root:
 its row stays readable, and its commit stays only while one of the roots above reaches it.
 
-`OBJECTS` holds every object forge holds, by oid: a push's flush adds what it stores, and the
+`OBJECTS` holds every object forge holds, by oid: a push's flush adds what it stores, leaves
+alone what `OBJECTS` or `PLACES` lists already (it names it for an open collection all the same),
+and the
 collection forge once ran in its own blocks added what it walked. An object stored before the
 set existed that no such walk reached stays held.
 

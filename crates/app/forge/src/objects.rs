@@ -84,6 +84,11 @@ impl Objects for ObjectStore<'_> {
     }
 }
 
+pub(crate) fn stored(ctx: &QueryCtx, id: &Oid) -> Result<bool, Error> {
+    let loose = crate::state::OBJECTS.has(ctx, &id.as_bytes().to_vec());
+    Ok(loose || place_of(ctx, id)?.is_some())
+}
+
 fn placed(sandbox: &QueryCtx, id: &Oid) -> gitcore::Result<Option<Place>> {
     place_of(sandbox, id).map_err(|_| GitError::Storage)
 }
@@ -170,19 +175,22 @@ impl<'a> ObjectWriter<'a> {
         }
     }
 
-    /// Stores every object the admitted pack brought.
+    /// Stores each object the admitted pack brought that forge does not hold, and names them all.
     pub fn flush(self) -> Result<Vec<Oid>, Error> {
         crate::file_limit::admit(self.sandbox, self.hash, &self.pending)?;
         let admitted: Vec<Oid> = self.pending.keys().copied().collect();
         for (id, object) in self.pending {
-            let stored = self.sandbox.blob_put(
+            if stored(self.sandbox, &id)? {
+                continue;
+            }
+            let put = self.sandbox.blob_put(
                 hash_kind_of(self.hash),
                 object.kind.as_str(),
                 object.body,
             )?;
             let named = blob_id_of(&id);
-            if stored != named {
-                return Err(misnamed(&id, &stored));
+            if put != named {
+                return Err(misnamed(&id, &put));
             }
             crate::state::OBJECTS.insert(self.sandbox, &id.as_bytes().to_vec());
         }

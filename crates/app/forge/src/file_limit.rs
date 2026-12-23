@@ -5,8 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use ::program::{Error, ExecCtx, QueryCtx, capacity};
 use gitcore::{Commit, Hash, Kind, Object, Oid, Tree};
 
+use crate::objects::stored;
 use crate::ops::refusal_of;
-use crate::state::{FILE_LIMIT, OBJECTS, place_of};
+use crate::state::FILE_LIMIT;
 
 pub(crate) fn set(ctx: &ExecCtx, bytes: Option<u64>) -> Result<(), Error> {
     programs_contract::by_the_vote_or_the_names_holder(
@@ -47,11 +48,6 @@ pub(crate) fn admit(
         )));
     }
     Ok(())
-}
-
-fn stored(ctx: &QueryCtx, id: &Oid) -> Result<bool, Error> {
-    let loose = OBJECTS.has(ctx, &id.as_bytes().to_vec());
-    Ok(loose || place_of(ctx, id)?.is_some())
 }
 
 fn path_of(
