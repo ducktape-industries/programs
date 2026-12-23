@@ -14,9 +14,9 @@ use crate::hosts;
 use crate::light;
 use crate::queries::speaking;
 use crate::state::{
-    ASKED, ASKED_WHOLE, CARRIAGES, CLAIMS, FORMATS, HEARD, HEARING, Heard, NEXT_CARRIAGE, OFFERS,
-    PORTS, REPEATED, SAID, SERVED, SERVINGS, SPOKE, SPOKEN, STUCK, TELLING, UNCLAIMED, UNSPOKEN,
-    UNWRITTEN, WRITTEN, WRITTEN_AT, WROTE, Wrote, written_now,
+    ASKED, ASKED_WHOLE, CARRIAGES, CLAIMS, FORMATS, HEARD, HEARING, Heard, JOINED, NEXT_CARRIAGE,
+    OFFERS, PORTS, REPEATED, SAID, SERVED, SERVINGS, SPOKE, SPOKEN, STUCK, TELLING, UNCLAIMED,
+    UNSPOKEN, UNWRITTEN, WRITTEN, WRITTEN_AT, WROTE, Wrote, written_now,
 };
 use crate::{
     Carriage, Carried, Carrying, LinkId, Place, Relay, Row, Rows, Stood, Version, Way,
@@ -193,14 +193,11 @@ pub(super) fn heard(
 ) -> Result<(), Error> {
     protocol_role(role)?;
     let key = (link, role.to_owned());
-    let ported = PORTS
-        .get(ctx, &key.1)?
-        .is_some_and(|links| links.contains(&link));
     let held = HEARD.get(ctx, &key)?;
-    let hears = ported || HEARING.has(ctx, &key) || held.is_some();
+    let hears = open_to(ctx, link, role)? || HEARING.has(ctx, &key) || held.is_some();
     if !hears {
         return Err(wrong_state(format!(
-            "this network hears no {role} from link {link}: it keeps what a link speaks only for a role it ports to that link, asks it for with Learn or already keeps"
+            "this network hears no {role} from link {link}: it keeps what a link speaks only for a role open to that link, one it asks it for with Learn or already keeps"
         )));
     }
     if let Some(newer) = held.as_ref().filter(|held| held.height > height) {
@@ -231,16 +228,43 @@ pub(crate) fn unspoken(ctx: &ExecCtx, link: LinkId, role: String) -> Result<(), 
     Ok(())
 }
 
-pub(crate) fn ported(ctx: &ExecCtx, role: &str, before: &[LinkId], after: &[LinkId]) {
+pub(crate) fn open_to(ctx: &QueryCtx, link: LinkId, role: &str) -> Result<bool, Error> {
+    let ported = PORTS
+        .get(ctx, &role.to_owned())?
+        .is_some_and(|links| links.contains(&link));
+    Ok(ported || joined_to(ctx, link, role)?)
+}
+
+fn joined_to(ctx: &QueryCtx, link: LinkId, role: &str) -> Result<bool, Error> {
+    Ok(JOINED
+        .get(ctx, &link)?
+        .is_some_and(|roles| roles.iter().any(|joined| joined == role)))
+}
+
+pub(crate) fn joined(ctx: &ExecCtx, link: LinkId, roles: &[String]) {
+    for role in roles.iter().filter(|role| is_protocol_role(role)) {
+        HEARING.insert(ctx, &(link, role.clone()));
+    }
+}
+
+pub(crate) fn ported(
+    ctx: &ExecCtx,
+    role: &str,
+    before: &[LinkId],
+    after: &[LinkId],
+) -> Result<(), Error> {
     if !is_protocol_role(role) {
-        return;
+        return Ok(());
     }
     for link in before.iter().filter(|link| !after.contains(link)) {
-        HEARING.remove(ctx, &(*link, role.to_owned()));
+        if !joined_to(ctx, *link, role)? {
+            HEARING.remove(ctx, &(*link, role.to_owned()));
+        }
     }
     for link in after.iter().filter(|link| !before.contains(link)) {
         HEARING.insert(ctx, &(*link, role.to_owned()));
     }
+    Ok(())
 }
 
 pub(crate) fn offer(

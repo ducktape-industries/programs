@@ -9,9 +9,9 @@ use crate::{Op, Place, Rows, light};
 
 use crate::queries::{Owed, Relays, Waits, link_of, owed_page, page, waits};
 use crate::state::{
-    AWAITED, CARRIAGES, CLAIMS, DOOR, GENESIS, HALOS, HEARD, HEARING, HOME, LINKS, LOWS, OPENED,
-    OUTBOX, PAIRED, PEER_READS, PORTS, READS, RECEIPTS, RECORDING, RELAYS, SETTLED_AT, SPOKE,
-    SPOKEN, STOOD, UNCLAIMED, WROTE, Wrote,
+    AWAITED, CARRIAGES, CLAIMS, DOOR, GENESIS, HALOS, HEARD, HEARING, HOME, JOINED, LINKS, LOWS,
+    OPENED, OUTBOX, PAIRED, PEER_READS, PORTS, READS, RECEIPTS, RECORDING, RELAYS, SETTLED_AT,
+    SPOKE, SPOKEN, STOOD, UNCLAIMED, WROTE, Wrote,
 };
 use crate::{
     AccountNumber, Carriage, Door, Genesis, Link, LinkId, MAX_PAGE, NetworkId, Opened, Relay,
@@ -351,7 +351,10 @@ pub fn hears(
         return Ok(another && kept.height <= height);
     }
     let ported = PORTS.row_of(ctx, program, &role.to_owned())?;
-    Ok(waits || ported.is_some_and(|links| links.contains(&link)))
+    let ported = ported.is_some_and(|links| links.contains(&link));
+    let joined = JOINED.row_of(ctx, program, &link)?;
+    let joined = joined.is_some_and(|roles| roles.iter().any(|joined| joined == role));
+    Ok(waits || ported || joined)
 }
 
 pub fn hearing(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Vec<String>, Error> {

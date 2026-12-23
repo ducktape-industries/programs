@@ -565,8 +565,7 @@ fn avatar(
         .on_click(open)
         .consumes_click();
     let face = cell(&id, true, design::item(face, view::Role::Button, active));
-    let network = message.network.as_deref();
-    design::network_badge(face, network, FACE, theme).into_any_element()
+    design::network_badge(face, message.home(), FACE, theme).into_any_element()
 }
 
 pub(crate) const FACE: view::Rems = view::Rems(1.75);
@@ -583,7 +582,7 @@ pub(super) fn still_face(
     theme: &Theme,
 ) -> AnyElement {
     let face = design::face(chat.faces.by(author, cx), corners(), theme);
-    let network = chat.names.ready().and_then(|names| names.network(author));
+    let network = (chat.names.ready()).and_then(|names| crate::names::home(names, author));
     design::network_badge(face, network, FACE, theme).into_any_element()
 }
 

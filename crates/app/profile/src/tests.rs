@@ -6,11 +6,13 @@ use ::program::{Blob, BlobId, Env, Error, MockHost, Program, ProgramId, code};
 use crate::rules::blob_line;
 use crate::*;
 
+mod linked;
+
 const ORTHORY: u64 = 15;
 const EDDY: u64 = 18;
 const TECH: u64 = 21;
 const OWNERS_GROUP: u64 = 1;
-const LOGO: BlobId = BlobId::Sha256([1; 32]);
+const LOGO_BLOB: BlobId = BlobId::Sha256([1; 32]);
 const OTHER_LOGO: BlobId = BlobId::Sha256([2; 32]);
 
 fn env() -> Env {
@@ -44,7 +46,7 @@ fn host_of(network_owners: Option<u64>) -> MockHost {
             Ok(abi::encode(&reply))
         }),
     );
-    for id in [LOGO, OTHER_LOGO] {
+    for id in [LOGO_BLOB, OTHER_LOGO] {
         let blob = Blob {
             kind: "part".into(),
             body: vec![1],
@@ -189,17 +191,17 @@ fn a_member_of_the_owners_sets_and_clears_an_entry_and_no_one_else_does() {
 fn a_name_the_profile_does_not_take_and_a_value_of_another_kind_are_refused() {
     let host = host_of(Some(OWNERS_GROUP));
     for name in ["Logo", "logo ", "banner", ""] {
-        let set_refused = set(&host, EDDY, name, image(LOGO)).unwrap_err();
+        let set_refused = set(&host, EDDY, name, image(LOGO_BLOB)).unwrap_err();
         assert_eq!(set_refused.code, code::INVALID_INPUT);
         let clear_refused = clear(&host, EDDY, name).unwrap_err();
         assert_eq!(clear_refused.code, code::INVALID_INPUT);
     }
     let text_logo = set(&host, EDDY, "logo", text("a logo")).unwrap_err();
     assert_eq!(text_logo.code, code::INVALID_INPUT);
-    let image_bio = set(&host, EDDY, "bio", image(LOGO)).unwrap_err();
+    let image_bio = set(&host, EDDY, "bio", image(LOGO_BLOB)).unwrap_err();
     assert_eq!(image_bio.code, code::INVALID_INPUT);
     let not_an_image = Value::Blob {
-        id: LOGO,
+        id: LOGO_BLOB,
         media: "text/plain".into(),
     };
     let refused = set(&host, EDDY, "logo", not_an_image).unwrap_err();
@@ -214,14 +216,31 @@ fn a_name_the_profile_does_not_take_and_a_value_of_another_kind_are_refused() {
 #[test]
 fn a_logo_is_held_on_its_own_line_replaced_in_place_and_let_go_alone_when_cleared() {
     let host = host_of(Some(OWNERS_GROUP));
-    set(&host, EDDY, "logo", image(LOGO)).unwrap();
-    assert_eq!(line_holds(&host, "logo"), Some(LOGO));
+    set(&host, EDDY, "logo", image(LOGO_BLOB)).unwrap();
+    assert_eq!(line_holds(&host, "logo"), Some(LOGO_BLOB));
     set(&host, EDDY, "logo", image(OTHER_LOGO)).unwrap();
     assert_eq!(line_holds(&host, "logo"), Some(OTHER_LOGO));
-    host.borrow_mut().lines.insert(line_key("logo-dark"), LOGO);
+    host.borrow_mut()
+        .lines
+        .insert(line_key("logo-dark"), LOGO_BLOB);
     clear(&host, EDDY, "logo").unwrap();
     assert_eq!(line_holds(&host, "logo"), None);
-    assert_eq!(line_holds(&host, "logo-dark"), Some(LOGO));
+    assert_eq!(line_holds(&host, "logo-dark"), Some(LOGO_BLOB));
+    assert_eq!(entries(&host, &["logo"]), [("logo".to_owned(), None)]);
+}
+
+#[test]
+fn a_logo_no_linked_network_could_ask_for_is_refused_and_writes_nothing() {
+    let host = host_of(Some(OWNERS_GROUP));
+    let sha1 = BlobId::Sha1([9; 20]);
+    let blob = Blob {
+        kind: "part".into(),
+        body: vec![1],
+    };
+    host.borrow_mut().blobs.insert(sha1, blob);
+    let refusal = set(&host, EDDY, "logo", image(sha1)).unwrap_err();
+    assert_eq!(refusal.code, code::INVALID_INPUT);
+    assert!(refusal.message.contains("sha256"), "{}", refusal.message);
     assert_eq!(entries(&host, &["logo"]), [("logo".to_owned(), None)]);
 }
 
@@ -237,7 +256,7 @@ fn a_blob_the_network_does_not_hold_is_refused_and_writes_nothing() {
 #[test]
 fn entries_answer_in_the_order_asked_with_null_for_unset_and_unknown_names() {
     let host = host_of(Some(OWNERS_GROUP));
-    set(&host, ORTHORY, "logo", image(LOGO)).unwrap();
+    set(&host, ORTHORY, "logo", image(LOGO_BLOB)).unwrap();
     let answered = entries(&host, &["banner", "logo", "bio", "logo"]);
     let names: Vec<&str> = answered.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(names, ["banner", "logo", "bio", "logo"]);
@@ -248,7 +267,7 @@ fn entries_answer_in_the_order_asked_with_null_for_unset_and_unknown_names() {
 #[test]
 fn names_page_the_entries_that_hold_a_value_in_name_order() {
     let host = host_of(Some(OWNERS_GROUP));
-    set(&host, EDDY, "logo", image(LOGO)).unwrap();
+    set(&host, EDDY, "logo", image(LOGO_BLOB)).unwrap();
     set(&host, EDDY, "bio", text("A pond of ducks")).unwrap();
     let first = names_page(&host, None);
     assert_eq!(first.items, ["bio"]);
@@ -369,6 +388,52 @@ fn each_shape_encodes_to_its_pinned_bytes() {
     ]
     .concat();
     assert_eq!(abi::encode(&kinds_answered), kinds_bytes);
+
+    let link = 3u64.to_le_bytes();
+    let exchange = Op::Exchange { after: Some(3) };
+    let exchange_bytes = [&[3u8, 1][..], &link[..]].concat();
+    assert_eq!(abi::encode(&exchange), exchange_bytes);
+    let logos = Query::LinkedLogos { links: vec![3] };
+    let logos_bytes = [&[4u8][..], &1u32.to_le_bytes()[..], &link[..]].concat();
+    assert_eq!(abi::encode(&logos), logos_bytes);
+    let picture = Picture {
+        blob: BlobId::Sha256([7; 32]),
+        len: 5,
+        media: "image/png".into(),
+    };
+    let picture_bytes = [
+        &[0u8][..],
+        &[7u8; 32][..],
+        &5u64.to_le_bytes()[..],
+        &string("image/png")[..],
+    ]
+    .concat();
+    let linked = LinkedLogo {
+        revision: 2,
+        told: Some(picture),
+        bytes: Bytes::Failed { why: "hi".into() },
+        shown: None,
+    };
+    let linked_bytes = [
+        &2u64.to_le_bytes()[..],
+        &[1u8][..],
+        &picture_bytes[..],
+        &[2u8][..],
+        &string("hi")[..],
+        &[0u8][..],
+    ]
+    .concat();
+    assert_eq!(abi::encode(&linked), linked_bytes);
+    let linked_answered = Reply::LinkedLogos(vec![(3, Some(linked))]);
+    let linked_answered_bytes = [
+        &[4u8][..],
+        &1u32.to_le_bytes()[..],
+        &link[..],
+        &[1u8][..],
+        &linked_bytes[..],
+    ]
+    .concat();
+    assert_eq!(abi::encode(&linked_answered), linked_answered_bytes);
 }
 
 #[test]
@@ -379,5 +444,7 @@ fn founding_binds_the_role_the_vote_reaches_the_profile_by() {
         .split("[[")
         .find(|block| block.contains(&founded))
         .expect("founding.toml founds the profile");
-    assert!(entry.contains(&format!("roles = [\"{ROLE}\"]")), "{entry}");
+    let linked = <profile_protocol::Profile as protocol::Protocol>::ROLE;
+    let roles = format!("roles = [\"{ROLE}\", \"{linked}\"]");
+    assert!(entry.contains(&roles), "{entry}");
 }

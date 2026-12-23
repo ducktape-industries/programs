@@ -4,7 +4,7 @@ use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, unexpected_repl
 use ownership_contract::{Query as OwnershipQuery, Reply as OwnershipReply, network_owners};
 
 use crate::state::ENTRIES;
-use crate::{AccountNumber, Entry, Kind, PageRequest, PageResponse, Value, kind_of, kinds};
+use crate::{AccountNumber, Entry, Kind, LOGO, PageRequest, PageResponse, Value, kind_of, kinds};
 
 pub(crate) fn blob_line(name: &str) -> Vec<u8> {
     [name.as_bytes(), &[0]].concat()
@@ -18,6 +18,7 @@ pub(crate) fn set(ctx: &ExecCtx, name: String, value: Value) -> Result<(), Error
         return Err(invalid(format!("{name} takes {kind:?}, not {value:?}")));
     }
     if let Value::Blob { id, .. } = &value {
+        crate::linked::crosses(id)?;
         ctx.blob_hold_on(*id, blob_line(&name))?;
     }
     let entry = Entry {
@@ -26,7 +27,7 @@ pub(crate) fn set(ctx: &ExecCtx, name: String, value: Value) -> Result<(), Error
         height: ctx.env().height,
     };
     ENTRIES.put(ctx, &name, &entry);
-    Ok(())
+    changed(ctx, &name)
 }
 
 pub(crate) fn clear(ctx: &ExecCtx, name: String) -> Result<(), Error> {
@@ -39,7 +40,14 @@ pub(crate) fn clear(ctx: &ExecCtx, name: String) -> Result<(), Error> {
         ctx.blob_release_lines(blob_line(&name));
     }
     ENTRIES.remove(ctx, &name);
-    Ok(())
+    changed(ctx, &name)
+}
+
+fn changed(ctx: &ExecCtx, name: &str) -> Result<(), Error> {
+    match name == LOGO {
+        true => crate::linked::logo_changed(ctx),
+        false => Ok(()),
+    }
 }
 
 pub(crate) fn entries(

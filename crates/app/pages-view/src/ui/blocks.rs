@@ -1924,6 +1924,10 @@ fn menu_item(
             Choice::Person(person) => person.network.clone(),
             _ => None,
         },
+        logo: match choice {
+            Choice::Person(person) => person.logo.clone(),
+            _ => None,
+        },
         selected,
         on_click: Some(on_click),
     }

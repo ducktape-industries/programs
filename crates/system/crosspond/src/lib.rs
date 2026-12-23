@@ -505,6 +505,14 @@ pub fn describe(op: &Op) -> describe::Description {
             "End what a closed link still holds".to_owned(),
             vec![link(id)],
         ),
+        Op::BringCard { account, .. } => (
+            "Bring linked networks an account's new card".to_owned(),
+            vec![field("account", Value::Account(*account))],
+        ),
+        Op::BringCards { link: id, .. } => (
+            "Bring a linked network the cards that changed".to_owned(),
+            vec![link(id)],
+        ),
         Op::Later { message } => (
             "Answer a packet after its run ends".to_owned(),
             vec![field("message", Value::Text(message.to_string()))],

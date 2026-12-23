@@ -1455,6 +1455,11 @@
               40,
               "Block",
               "Op__Block"
+            ],
+            [
+              41,
+              "Recrossed",
+              "Op__Recrossed"
             ]
           ]
         }
@@ -1933,6 +1938,33 @@
               [
                 "sealing_key",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Recrossed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "card",
+                "Open<Crossing>"
+              ],
+              [
+                "pictured",
+                "bool"
               ]
             ]
           }

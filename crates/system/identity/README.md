@@ -284,7 +284,9 @@ name for is one it says nothing of. `ForeignCard { link, account, card }` takes 
 crosspond built before `Crossing` sends, by the same rule. The card's picture must be readable on this
 network: identity holds it on the account's own picture line, named by the account's number,
 and refuses a card sent as `pictured` whose picture it can't read; one sent as not `pictured`
-takes the rest of the card and lets go of the line, as a card with no picture does. The
+takes the rest of the card and lets go of the line, as a card with no picture does. `Recrossed`, of
+the same fields, is for a card that comes beside no message of its account's own (a changed one, or
+one whose picture came later): it renews an account issued here by the same rules and makes none. The
 copy's `Card.updated_at` stays the time it changed here. The copy is read-only: `SetName` and
 `SetProfile` refuse a foreign account.
 
@@ -318,6 +320,18 @@ account halo manages for the key, or null.
 A reader lets its question stand (`Get`, `List`, `Profile`, `Answers`, `Narrowed`, `Being`,
 `Status`, `Statuses`, `HomeCard`, `Crossing`, `Departed`, `Asking`) and hears each answer that
 moved. The contract's `tables` are for this program's own crates: no other names them.
+
+Another network can ask nothing here, so identity has the change brought to it: whenever the
+`Crossing` of one of this network's own accounts comes to say something else (its name, its picture
+or its `Nature`, a standing with it), identity sends the program filling the crosspond role
+`BringCard { account }`, and crosspond brings the new card to each linked network that has an older
+one. A write that leaves the card as it was, such as a key added or a bio, brings nothing; nor does
+an account as it is made, a copy of another network's account, or a program renamed in place. An
+agent the network suspends, or lets act again, is brought like any other change of its card. One
+that stops, or acts again, only with whoever manages it is not, since nothing of its own changed:
+another network goes on showing it as the last card that crossed told it, active or suspended, until
+a packet it sends or is named in carries its card again. A network that fills no crosspond role
+brings nothing, and a refusal there undoes no change.
 
 ## Link previews
 

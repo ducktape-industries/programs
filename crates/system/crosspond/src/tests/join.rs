@@ -199,6 +199,41 @@ fn a_joined_network_keeps_the_roles_it_joined_with_after_the_door_shuts() {
 }
 
 #[test]
+fn a_role_the_door_names_is_open_to_a_joined_link_as_to_a_ported_one() {
+    const PROTOCOL: &str = "crosspond/board";
+    let chain = chain();
+    door(&chain, Some(&[PORT, PROTOCOL]));
+    let built = built(Vec::new());
+    join(&chain, &built).unwrap();
+    let takes = |role: &str| {
+        let asked = Query::Takes {
+            role: role.into(),
+            after: None,
+            limit: None,
+        };
+        ask(&chain, &asked, |reply| match reply {
+            Reply::Linked { links, next } => Some((links, next)),
+            _ => None,
+        })
+    };
+    let waits = || {
+        let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+        crate::state::HEARING.has(&ctx, &(LINK, PROTOCOL.to_owned()))
+    };
+    assert_eq!(takes(PROTOCOL), (vec![LINK], None));
+    assert_eq!(takes("crosspond/elsewhere"), (Vec::new(), None));
+    assert!(waits());
+    for from in [vec![LINK], Vec::new()] {
+        let role = PROTOCOL.into();
+        vote(&chain, &Op::Port { role, from }).unwrap();
+    }
+    assert_eq!(takes(PROTOCOL), (vec![LINK], None));
+    assert!(waits());
+    vote(&chain, &Op::Close { link: LINK }).unwrap();
+    assert_eq!(takes(PROTOCOL), (Vec::new(), None));
+}
+
+#[test]
 fn a_joined_networks_packet_for_a_role_outside_the_door_is_refused_in_its_receipt() {
     let chain = chain();
     door(&chain, Some(&["forge"]));

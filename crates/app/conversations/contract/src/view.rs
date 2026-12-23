@@ -101,6 +101,7 @@ pub struct Names {
     handles: BTreeMap<u64, String>,
     issued: BTreeMap<(LinkId, u64), u64>,
     networks: BTreeMap<u64, String>,
+    logos: BTreeMap<LinkId, String>,
     heard: bool,
 }
 
@@ -112,6 +113,7 @@ impl Names {
             handles: BTreeMap::new(),
             issued: BTreeMap::new(),
             networks: BTreeMap::new(),
+            logos: BTreeMap::new(),
             heard: false,
         }
     }
@@ -166,6 +168,10 @@ impl Names {
             }
         }
         self
+    }
+
+    pub fn with_logos(self, logos: BTreeMap<LinkId, String>) -> Self {
+        Self { logos, ..self }
     }
 
     pub fn from_accounts(accounts: impl IntoIterator<Item = identity_contract::Account>) -> Self {
@@ -241,6 +247,11 @@ impl Names {
 
     pub fn network(&self, principal: &Principal) -> Option<&str> {
         self.networks.get(&principal.account()?).map(String::as_str)
+    }
+
+    pub fn logo(&self, principal: &Principal) -> Option<&str> {
+        let (link, _) = self.afar(principal.account()?)?;
+        self.logos.get(&link).map(String::as_str)
     }
 
     pub fn author(&self, principal: &Principal) -> String {

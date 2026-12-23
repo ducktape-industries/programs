@@ -8,7 +8,7 @@ use crate::admit::Joining;
 use crate::queries::{
     cards, carriage, claimed, door as door_of, genesis, heard, hears, holder, home, link_row,
     link_told, linked, low, offered, offers, open_carriages, outbound, peer_reads as peer_reads_of,
-    ports, receipts, record, relays, speaking, spoken, status, to, trust_period, waiting,
+    ports, receipts, record, relays, speaking, spoken, status, takes, to, trust_period, waiting,
 };
 use crate::rules::carriage::Requesting;
 use crate::rules::{
@@ -94,6 +94,10 @@ impl Program for Crosspond {
                 limit,
             } => {
                 let (links, next) = to(ctx, network, after, limit)?;
+                Ok(Reply::Linked { links, next })
+            }
+            Query::Takes { role, after, limit } => {
+                let (links, next) = takes(ctx, &role, after, limit)?;
                 Ok(Reply::Linked { links, next })
             }
             Query::Holder => Ok(Reply::Holder(holder(ctx)?)),
@@ -374,6 +378,12 @@ impl Awaiting for Crosspond {
             Op::Told { link, newest } => crate::rules::carriage::told(&ctx, link, newest),
             Op::Later { message } => crate::rules::later::later(&ctx, message),
             Op::Settle { message, result } => crate::rules::later::answer(&ctx, message, result),
+            Op::BringCard { account, after } => {
+                crate::rules::given::bring_card(&ctx, account, after).await
+            }
+            Op::BringCards { link, after } => {
+                crate::rules::given::bring_cards(&ctx, link, after).await
+            }
             Op::Watch { link, port, told } => crate::rules::closing::watch(&ctx, link, port, told),
         }
     }

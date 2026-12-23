@@ -1,0 +1,281 @@
+{
+  "declaration": "(Op, Answer)",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(Op, Answer)",
+      {
+        "tuple": {
+          "elements": [
+            "Op",
+            "Answer"
+          ]
+        }
+      }
+    ],
+    [
+      "Answer",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Entry",
+              "Answer__Entry"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Answer__Entry",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Entry"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Blob",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blob",
+                "BlobId"
+              ],
+              [
+                "len",
+                "u64"
+              ],
+              [
+                "media",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlobId",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sha256",
+              "BlobId__Sha256"
+            ],
+            [
+              1,
+              "Sha1",
+              "BlobId__Sha1"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "BlobId__Sha1",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 20]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlobId__Sha256",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Entry",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "revision",
+                "u64"
+              ],
+              [
+                "value",
+                "Option<Value>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Entry",
+              "Op__Entry"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__Entry",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Entry"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<Value>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Value"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Value",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Text",
+              "Value__Text"
+            ],
+            [
+              1,
+              "Blob",
+              "Value__Blob"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Value__Blob",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Blob"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Value__Text",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "[u8; 20]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 20,
+            "start": 20
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[u8; 32]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 32,
+            "start": 32
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

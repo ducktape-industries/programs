@@ -154,6 +154,7 @@ fn roster() -> Vec<MentionChoice> {
         typed: false,
         group: None,
         network: None,
+        logo: None,
     }]
 }
 
@@ -487,6 +488,7 @@ fn a_colon_and_one_letter_is_sent_and_two_letters_offer_emoji() {
         typed,
         group: None,
         network: None,
+        logo: None,
     };
     let choices = vec![
         emoji(":duckdance:", "duckdance", false),
@@ -528,6 +530,7 @@ fn menu_navigation_then_enter_picks_a_stable_identity_and_escape_leaves_enter_to
             typed: false,
             group: None,
             network: None,
+            logo: None,
         },
         MentionChoice {
             token: "<@2>".into(),
@@ -539,6 +542,7 @@ fn menu_navigation_then_enter_picks_a_stable_identity_and_escape_leaves_enter_to
             typed: false,
             group: None,
             network: None,
+            logo: None,
         },
     ];
     let mut draft = caret("@A", 2);
@@ -757,6 +761,7 @@ fn a_mention_choice_carries_its_hint() {
             typed: false,
             group: None,
             network: None,
+            logo: None,
         },
         MentionChoice {
             token: "<@2>".into(),
@@ -768,6 +773,7 @@ fn a_mention_choice_carries_its_hint() {
             typed: false,
             group: None,
             network: None,
+            logo: None,
         },
     ];
     let root = drawn_with(&caret("@", 1), "c", &choices);

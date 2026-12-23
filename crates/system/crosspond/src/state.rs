@@ -129,6 +129,8 @@ pub(crate) const INTRODUCTION: Item<crate::Introduction> = Item::new("introducti
 pub(crate) const READS: Item<u8> = Item::new("reads");
 pub(crate) const PEER_READS: Map<LinkId, u8> = Map::new("peer-reads/");
 pub(crate) const CARDS: Map<(LinkId, u64), crate::Cards> = Map::new("cards/");
+pub(crate) const GIVEN: Map<(LinkId, abi::AccountNumber), u64> = Map::new("given/");
+pub(crate) const GIVEN_TO: Set<(abi::AccountNumber, LinkId)> = Set::new("given-to/");
 pub(crate) const PEOPLE: Map<(LinkId, u64), crate::People> = Map::new("people/");
 pub(crate) const AWAITED: Map<(LinkId, abi::AccountNumber), Open<crate::Crossing>> =
     Map::new("awaited-pictures/");

@@ -55,6 +55,14 @@ pub fn answers(names: &Names, ownership: &Ownership) -> String {
     }
 }
 
+pub(crate) fn home<'a>(
+    names: &'a Names,
+    principal: &Principal,
+) -> Option<view::design::Network<'a>> {
+    let logo = names.logo(principal);
+    (names.network(principal)).map(|name| view::design::Network { name, logo })
+}
+
 impl crate::Conversation {
     pub(crate) fn room_name(&self, id: &str) -> String {
         self.place_title(id)
@@ -143,6 +151,47 @@ mod tests {
         let picked = choices.iter().find(|choice| choice.principal == chief);
         let menu = picked.map(|choice| choice.menu_choice().network);
         assert_eq!(menu, Some(Some("there".to_owned())));
+    }
+
+    #[test]
+    fn a_person_afar_wears_the_logo_their_network_shows_and_keeps_their_name_without_one() {
+        use futures::FutureExt;
+        use mention_view::pictured;
+        use profile_contract::{BlobId, Bytes, LinkedLogo, Picture};
+
+        let chief = Principal::Account(chat::FOREIGN | 1);
+        let afar = Kind::Foreign {
+            link: 1,
+            account: 18,
+        };
+        let names = Names::from_roster([profile(chat::FOREIGN | 1, "chief", afar)])
+            .with_links(&BTreeMap::from([(1, "there".to_owned())]));
+        let worn = |answer: Result<Vec<(u64, Option<LinkedLogo>)>, program::Error>| {
+            let asked = pictured(names.clone(), |ask| {
+                assert_eq!(ask.links, [1]);
+                std::future::ready(answer)
+            });
+            let names = asked.now_or_never().expect("the answer is ready");
+            let home = home(&names, &chief).expect("the chief is of another network");
+            assert_eq!(home.name, "there");
+            home.logo.map(str::to_owned)
+        };
+        let logo = |shown| LinkedLogo {
+            revision: 1,
+            told: None,
+            bytes: Bytes::Asked,
+            shown,
+        };
+        let picture = Picture {
+            blob: BlobId::Sha256([7; 32]),
+            len: 1,
+            media: "image/png".into(),
+        };
+        let blob = format!("sha256:{}", "07".repeat(32));
+        assert_eq!(worn(Ok(vec![(1, Some(logo(Some(picture))))])), Some(blob));
+        assert_eq!(worn(Ok(vec![(1, Some(logo(None)))])), None);
+        assert_eq!(worn(Ok(vec![(1, None)])), None);
+        assert_eq!(worn(Err(program::not_found("no such query"))), None);
     }
 
     #[test]

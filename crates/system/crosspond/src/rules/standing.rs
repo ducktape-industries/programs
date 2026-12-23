@@ -9,7 +9,7 @@ use crate::placed::{behind, epoch_passed, told_last};
 use crate::state::{
     GENESIS, MEETS, PEER_READS, RELAYED, RELAYS, REPORTED, SPOKE, STANDS, STANDS_FROM, TAKEN, WROTE,
 };
-use crate::{Coordinators, LinkId, Relay, Taken};
+use crate::{Coordinators, LinkId, READS_CHANGES, Relay, Taken};
 
 pub(super) fn moved(ctx: &ExecCtx) {
     STANDS.put(ctx, &ctx.env().height);
@@ -58,7 +58,11 @@ pub(super) fn reads(ctx: &ExecCtx, id: LinkId, level: u8) -> Result<(), Error> {
     if level > kept {
         PEER_READS.put(ctx, &id, &level);
     }
-    Ok(())
+    let takes_changes_now = kept < READS_CHANGES && level >= READS_CHANGES;
+    match takes_changes_now {
+        true => super::given::takes_changes_now(ctx, id),
+        false => Ok(()),
+    }
 }
 
 pub(super) fn met(ctx: &ExecCtx, id: LinkId, meeting: Coordinators) -> Result<(), Error> {

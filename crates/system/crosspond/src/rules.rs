@@ -1,6 +1,7 @@
 //! The rules: who may call each op, and what each op checks and writes.
 pub(crate) mod carriage;
 pub(crate) mod closing;
+pub(crate) mod given;
 pub(crate) mod introduction;
 pub(crate) mod later;
 pub(crate) mod learning;
@@ -33,7 +34,7 @@ use crate::state::{
 use crate::{
     AccountNumber, Anchor, BORSH_LENGTH, CertificateKind, Changed, Crossing, Delivery, Door,
     Founding, Genesis, Header, LinkId, MAX_PAGE, NetworkId, Opened, Packet, People, Picture,
-    READS_CARDS, Relay, Settled, StateProof, Status, Taken, Welcome, cards_room, max_packet,
+    READS_CHANGES, Relay, Settled, StateProof, Status, Taken, Welcome, cards_room, max_packet,
 };
 
 pub(crate) fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
@@ -181,7 +182,7 @@ fn keep_anchored(
         from.push(id);
         from.sort();
         from.dedup();
-        carriage::ported(ctx, &role, &before, &from);
+        carriage::ported(ctx, &role, &before, &from)?;
         PORTS.put(ctx, &role, &from);
     }
     Ok(id)
@@ -424,6 +425,7 @@ pub(crate) fn join(ctx: &ExecCtx, joining: Joining) -> Result<(), Error> {
     PAIRED.put(ctx, &pairing, &id);
     keep(ctx, id, &row, since)?;
     JOINED.put(ctx, &id, &door.roles);
+    carriage::joined(ctx, id, &door.roles);
     RELAYS.put(ctx, &id, &relays);
     let welcomed = door.welcome.and_then(|Welcome { role, op }| {
         let program = ctx.env().roles.get(&role)?.clone();
@@ -554,7 +556,7 @@ pub(crate) fn port(ctx: &ExecCtx, role: String, mut from: Vec<LinkId>) -> Result
         }
     }
     let before = PORTS.get(ctx, &role)?.unwrap_or_default();
-    carriage::ported(ctx, &role, &before, &from);
+    carriage::ported(ctx, &role, &before, &from)?;
     match from.is_empty() {
         true => PORTS.remove(ctx, &role),
         false => PORTS.put(ctx, &role, &from),
@@ -611,8 +613,8 @@ fn people_of(
 
 fn advertise(ctx: &ExecCtx) -> Result<(), Error> {
     let read = READS.get(ctx)?.unwrap_or(0);
-    if read < READS_CARDS {
-        READS.put(ctx, &READS_CARDS);
+    if read < READS_CHANGES {
+        READS.put(ctx, &READS_CHANGES);
         standing::moved(ctx);
     }
     Ok(())
@@ -714,6 +716,7 @@ async fn commit(
         )));
     }
     let people = people_of(ctx, from, &about, cards_room(&row.name, encoded))?;
+    given::giving(ctx, to, &people);
     let letters = LETTERS.get(ctx, &to)?;
     match letters.is_some_and(|letters| letters.carries_rows()) {
         true => PEOPLE.put(ctx, &(to, seq), &people),
@@ -976,7 +979,7 @@ pub(crate) fn deliver_pictures(
             )));
         }
         AWAITED.remove(ctx, &key);
-        let whole = identity::Op::Crossed {
+        let whole = identity::Op::Recrossed {
             link: id,
             account,
             card,
@@ -1070,6 +1073,20 @@ pub(crate) fn handed(port: &str, via: Option<String>, op: Vec<u8>) -> Vec<u8> {
     op
 }
 
+fn crossed(
+    ctx: &ExecCtx,
+    link: LinkId,
+    account: AccountNumber,
+    card: Open<Crossing>,
+) -> Result<identity::Op, Error> {
+    Ok(identity::Op::Crossed {
+        link,
+        account,
+        pictured: pictured(ctx, link, account, &card)?,
+        card,
+    })
+}
+
 fn take(
     ctx: &ExecCtx,
     id: LinkId,
@@ -1093,13 +1110,12 @@ fn take(
             "the packet's deadline passed before it arrived",
         )));
     }
-    let ported = PORTS
-        .get(ctx, &packet.port)?
-        .is_some_and(|from_links| from_links.contains(&id));
-    let joined = JOINED
-        .get(ctx, &id)?
-        .is_some_and(|roles| roles.contains(&packet.port));
-    if !(ported || joined) {
+    let to_crosspond_itself = packet.port == abi::role::CROSSPOND;
+    if to_crosspond_itself {
+        given::refresh(ctx, id, people)?;
+        return settled(Ok(Vec::new()));
+    }
+    if !carriage::open_to(ctx, id, &packet.port)? {
         return settled(Err(Refusal::new(
             code::UNAUTHORIZED,
             format!(
@@ -1121,12 +1137,7 @@ fn take(
         name: packet.name,
     };
     for (account, card) in people {
-        let crossed = identity::Op::Crossed {
-            link: id,
-            account,
-            pictured: pictured(ctx, id, account, &card)?,
-            card,
-        };
+        let crossed = crossed(ctx, id, account, card)?;
         if account == packet.from {
             issue = crossed;
             continue;

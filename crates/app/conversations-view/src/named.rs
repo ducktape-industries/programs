@@ -82,6 +82,7 @@ impl Conversation {
                     typed: true,
                     group: room.group.clone(),
                     network: None,
+                    logo: None,
                 }
             })
             .collect()

@@ -205,7 +205,7 @@ pub(crate) async fn names(host: Host) -> Result<Listed, Error> {
         .await?;
     ::view::store::set(&host, KEPT_ROSTER, Some(&accounts));
     let named = conversations_contract::view::named(accounts.clone(), |ask| host.query(ask));
-    let roster = named.await?;
+    let roster = mention_view::pictured(named.await?, |ask| host.query(ask)).await;
     Ok((accounts, roster))
 }
 

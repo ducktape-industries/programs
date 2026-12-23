@@ -1,6 +1,7 @@
 //! The @ picker every view shares: the names a field may mention and which a name being typed
 //! matches, the menu drawn at the field and its picked row, and the token a pick puts in the field.
 mod highlight;
+mod logos;
 mod menu;
 pub mod roster;
 #[cfg(test)]
@@ -9,9 +10,10 @@ mod tests;
 use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
-use view::{ElementId, TextField, wire};
+use view::{ElementId, TextField, design, wire};
 
 pub use highlight::{Highlight, Step};
+pub use logos::pictured;
 pub use menu::{
     Click, Head, Item, MENU_ROWS, MenuRow, Pick, drawn, height, mention_style, menu, menu_claims,
     menu_row_of, menu_rows, picture, popup,
@@ -34,9 +36,16 @@ pub struct MentionChoice {
     pub group: Option<String>,
     #[serde(default)]
     pub network: Option<String>,
+    #[serde(default)]
+    pub logo: Option<String>,
 }
 
 impl MentionChoice {
+    pub fn home(&self) -> Option<design::Network<'_>> {
+        let logo = self.logo.as_deref();
+        (self.network.as_deref()).map(|name| design::Network { name, logo })
+    }
+
     pub fn shown(&self) -> String {
         match self.sigil {
             ':' => self.token.clone(),

@@ -68,6 +68,7 @@ identity = { path = "../../system/identity" }
 harness = { path = "../harness" }
 ownership = { path = "../../system/ownership" }
 programs = { path = "../../system/programs" }
+profile-contract = { path = "../profile/contract" }
 store = { path = "../../sdk/store" }
 valset = { path = "../../system/valset" }
 rig = { path = "../../sdk/rig" }

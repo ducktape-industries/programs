@@ -265,6 +265,7 @@ pub(crate) async fn roster(host: Host) -> Result<Roster, Error> {
     let names =
         ::conversations_contract::view::named(accounts.clone(), move |ask| links.query(ask))
             .await?;
+    let names = mention_view::pictured(names, |ask| host.query(ask)).await;
     Ok(Roster { accounts, names })
 }
 

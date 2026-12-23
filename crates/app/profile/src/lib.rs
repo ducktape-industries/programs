@@ -1,6 +1,7 @@
 //! The `profile` program: a network's own profile, named entries each a text or a blob it holds,
 //! written by the owners group the validators' vote names. Every ducktape network answers it the
 //! same way, and its shapes only ever grow (README.md).
+mod linked;
 mod program;
 mod rules;
 mod state;
@@ -11,11 +12,12 @@ pub use profile_contract::*;
 pub use program::Profile;
 
 pub const ROLE: &str = "profile";
+pub(crate) const LOGO: &str = "logo";
 
 pub fn kinds() -> [(&'static str, Kind); 2] {
     [
         (
-            "logo",
+            LOGO,
             Kind::Blob {
                 media: "image/".to_owned(),
             },
@@ -43,6 +45,12 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![field("value", shown(value))],
         ),
         Op::Clear { name } => (format!("Clear the network's {name}"), vec![]),
+        Op::Exchange { .. } => ("Exchange with linked networks".to_owned(), vec![]),
+        Op::Answered { link, .. } => (
+            format!("What link {link} answered to this network's logo"),
+            vec![],
+        ),
+        Op::Carried { link, .. } => (format!("Bytes of link {link}'s logo"), vec![]),
     };
     describe::Description { title, fields }
 }

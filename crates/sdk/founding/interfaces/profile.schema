@@ -30,6 +30,40 @@
       }
     ],
     [
+      "(u64, Option<LinkedLogo>)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Option<LinkedLogo>"
+          ]
+        }
+      }
+    ],
+    [
+      "Blob",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blob",
+                "BlobId"
+              ],
+              [
+                "len",
+                "u64"
+              ],
+              [
+                "media",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "BlobId",
       {
         "enum": {
@@ -68,6 +102,197 @@
           "fields": {
             "unnamed_fields": [
               "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Bytes",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Here",
+              "Bytes__Here"
+            ],
+            [
+              1,
+              "Asked",
+              "Bytes__Asked"
+            ],
+            [
+              2,
+              "Failed",
+              "Bytes__Failed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Bytes__Asked",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Bytes__Failed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Bytes__Here",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Carried",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "request",
+                "u64"
+              ],
+              [
+                "blob",
+                "BlobId"
+              ],
+              [
+                "state",
+                "Carrying"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Carrying",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Open",
+              "Carrying__Open"
+            ],
+            [
+              1,
+              "Claimed",
+              "Carrying__Claimed"
+            ],
+            [
+              2,
+              "Received",
+              "Carrying__Received"
+            ],
+            [
+              3,
+              "Failed",
+              "Carrying__Failed"
+            ],
+            [
+              4,
+              "Cancelled",
+              "Carrying__Cancelled"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Carrying__Cancelled",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Carrying__Claimed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Carrying__Failed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Carrying__Open",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Carrying__Received",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Delivery",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "to",
+                "u64"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "result",
+                "Result<Vec<u8>, Refusal>"
+              ]
             ]
           }
         }
@@ -140,6 +365,33 @@
       }
     ],
     [
+      "LinkedLogo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "revision",
+                "u64"
+              ],
+              [
+                "told",
+                "Option<Blob>"
+              ],
+              [
+                "bytes",
+                "Bytes"
+              ],
+              [
+                "shown",
+                "Option<Blob>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -159,8 +411,69 @@
               2,
               "Clear",
               "Op__Clear"
+            ],
+            [
+              3,
+              "Exchange",
+              "Op__Exchange"
+            ],
+            [
+              4,
+              "Answered",
+              "Op__Answered"
+            ],
+            [
+              5,
+              "Carried",
+              "Op__Carried"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__Answered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "revision",
+                "u64"
+              ],
+              [
+                "delivery",
+                "Delivery"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Carried",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "revision",
+                "u64"
+              ],
+              [
+                "carried",
+                "Carried"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -173,6 +486,21 @@
               [
                 "name",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Exchange",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<u64>"
               ]
             ]
           }
@@ -214,6 +542,46 @@
       }
     ],
     [
+      "Option<Blob>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Blob"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<BlobId>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "BlobId"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Entry>",
       {
         "enum": {
@@ -228,6 +596,26 @@
               1,
               "Some",
               "Entry"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<LinkedLogo>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "LinkedLogo"
             ]
           ]
         }
@@ -340,6 +728,11 @@
               3,
               "Kinds",
               "Query__Kinds"
+            ],
+            [
+              4,
+              "LinkedLogos",
+              "Query__LinkedLogos"
             ]
           ]
         }
@@ -369,6 +762,21 @@
       }
     ],
     [
+      "Query__LinkedLogos",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "links",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Names",
       {
         "struct": {
@@ -388,6 +796,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Refusal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reason",
+                "String"
+              ],
+              [
+                "sentence",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -416,6 +843,11 @@
               3,
               "Kinds",
               "Reply__Kinds"
+            ],
+            [
+              4,
+              "LinkedLogos",
+              "Reply__LinkedLogos"
             ]
           ]
         }
@@ -446,6 +878,18 @@
       }
     ],
     [
+      "Reply__LinkedLogos",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(u64, Option<LinkedLogo>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Names",
       {
         "struct": {
@@ -470,11 +914,36 @@
       }
     ],
     [
+      "Result<Vec<u8>, Refusal>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              1,
+              "Ok",
+              "Vec<u8>"
+            ],
+            [
+              0,
+              "Err",
+              "Refusal"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Returns<Op>",
       {
         "struct": {
           "fields": {
-            "named_fields": []
+            "named_fields": [
+              [
+                "Exchange",
+                "Vec<u64>"
+              ]
+            ]
           }
         }
       }
@@ -536,6 +1005,41 @@
               [
                 "e/",
                 "Entry"
+              ],
+              [
+                "logo_revision",
+                "u64"
+              ],
+              [
+                "linked/",
+                "LinkedLogo"
+              ],
+              [
+                "told/",
+                "Told"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Told",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "revision",
+                "u64"
+              ],
+              [
+                "offered",
+                "Option<BlobId>"
+              ],
+              [
+                "taken",
+                "bool"
               ]
             ]
           }
@@ -620,10 +1124,36 @@
       }
     ],
     [
+      "Vec<(u64, Option<LinkedLogo>)>",
+      {
+        "sequence": {
+          "elements": "(u64, Option<LinkedLogo>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<String>",
       {
         "sequence": {
           "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -669,6 +1199,12 @@
           },
           "length_width": 0
         }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
       }
     ],
     [

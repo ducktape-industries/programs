@@ -170,7 +170,7 @@ code = "pages.wasm"
 [[programs]]
 id = "ducktape-industries/profile"
 code = "profile.wasm"
-roles = ["profile"]
+roles = ["profile", "crosspond/profile"]
 
 [[blobs]]
 name = "explorer"

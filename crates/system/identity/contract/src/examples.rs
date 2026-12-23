@@ -410,6 +410,24 @@ pub(crate) fn crossed() -> Op {
     }
 }
 
+pub(crate) fn recrossed() -> Op {
+    let Op::Crossed {
+        link,
+        account,
+        card,
+        pictured,
+    } = crossed()
+    else {
+        unreachable!("crossed is a Crossed")
+    };
+    Op::Recrossed {
+        link,
+        account,
+        card,
+        pictured,
+    }
+}
+
 pub(crate) fn crossing() -> Query {
     Query::Crossing { number: 18 }
 }

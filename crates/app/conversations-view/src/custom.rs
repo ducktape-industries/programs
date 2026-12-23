@@ -83,6 +83,7 @@ impl Custom {
             typed: false,
             group: None,
             network: None,
+            logo: None,
         });
         let unicode = emoji::coded(typed, tone)
             .into_iter()
@@ -96,6 +97,7 @@ impl Custom {
                 typed: true,
                 group: None,
                 network: None,
+                logo: None,
             });
         custom.chain(unicode).collect()
     }

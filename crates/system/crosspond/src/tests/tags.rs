@@ -61,6 +61,8 @@ const LIVE_OPS: &[(&str, i64)] = &[
     ("Wrote", 57),
     ("Rows", 58),
     ("ServeRows", 59),
+    ("BringCard", 60),
+    ("BringCards", 61),
 ];
 
 const RETIRED_OPS: [i64; 2] = [6, 8];
@@ -100,6 +102,7 @@ const LIVE_QUERIES: &[(&str, i64)] = &[
     ("Hears", 35),
     ("Record", 36),
     ("Hosts", 37),
+    ("Takes", 38),
 ];
 
 const RETIRED_QUERIES: [i64; 4] = [1, 5, 6, 10];

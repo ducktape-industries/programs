@@ -112,6 +112,7 @@ pub(crate) fn end(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     for (key, _) in waiting {
         AWAITED.remove(ctx, &key);
     }
+    most = most.max(super::given::forget(ctx, id, page)?);
     let offers = OFFERS.scan(ctx, OFFERS.prefix_of(&id).limit(page))?;
     most = most.max(offers.len());
     for (key, _) in offers {
@@ -137,19 +138,7 @@ pub(crate) fn end(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     }
     let more = most as u64 == page;
     match more {
-        true => carry_on(ctx, id),
+        true => super::given::book(ctx, &Op::End { link: id }),
         false => Ok(()),
     }
-}
-
-fn carry_on(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
-    let env = ctx.env();
-    let scheduler = env.role(abi::role::SCHEDULER)?.clone();
-    let booked = scheduler_contract::Op::Schedule {
-        height: env.height + 1,
-        target: env.program.clone(),
-        payload: abi::encode(&Op::End { link: id }),
-    };
-    ctx.emit(scheduler, &booked, Wanted::None);
-    Ok(())
 }

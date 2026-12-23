@@ -381,7 +381,7 @@ impl Described for Ops {
             ),
             op(
                 "Heard",
-                "Take the versions of a protocol role the other end of a link speaks: its Spoken row, proven under its crosspond root at height, by the header the link holds or the one the frame carries. Kept with that height, only for a role this network ports to that link, asks it for with Learn or already keeps, and each version whose record this network does not hold then waits for it (Recorded); a proof below the height kept is refused stale, so an older proof never rolls the versions back. Anyone; a proof that does not hold refuses the frame. The other network's relay lands it here each time its Spoken row changes.",
+                "Take the versions of a protocol role the other end of a link speaks: its Spoken row, proven under its crosspond root at height, by the header the link holds or the one the frame carries. Kept with that height, only for a role open to that link (a Port names the link for it, or it joined while the door named it), one this network asks it for with Learn or already keeps, and each version whose record this network does not hold then waits for it (Recorded); a proof below the height kept is refused stale, so an older proof never rolls the versions back. Anyone; a proof that does not hold refuses the frame. The other network's relay lands it here each time its Spoken row changes.",
                 Op::Heard {
                     link: LINK,
                     role: "crosspond/release".into(),
@@ -477,7 +477,7 @@ impl Described for Ops {
             ),
             op(
                 "Unspoken",
-                "End the wait to hear a protocol role, newly ported to a link or asked with Learn, once the other network's relay answered it keeps no Spoken row of it, and keep that answer (Hears says unspoken) until the role is heard or asked again: its relay tells this network when it starts. Only a halo this network names in Halos; not_found when no wait is open.",
+                "End the wait to hear a protocol role, newly ported to a link, joined with or asked with Learn, once the other network's relay answered it keeps no Spoken row of it, and keep that answer (Hears says unspoken) until the role is heard or asked again: its relay tells this network when it starts. Only a halo this network names in Halos; not_found when no wait is open.",
                 Op::Unspoken {
                     link: LINK,
                     role: "crosspond/release".into(),
@@ -647,6 +647,22 @@ impl Described for Ops {
                 },
             ),
             op(
+                "BringCard",
+                "Bring each linked network that was given an older card of account the one it has now, beside a packet to crosspond itself there, a page of links after `after`, booking the next page. identity sends it as an account's name, picture or standing changes; anyone may, since a network never given the account's card, one that has the newest and one that reads no such packet are sent nothing.",
+                Op::BringCard {
+                    account: 18,
+                    after: None,
+                },
+            ),
+            op(
+                "BringCards",
+                "Bring a linked network the card of each account it was given an older one of, a page of accounts after `after`, booking the next page. crosspond books it once the other end proves it takes such packets, for what changed before; anyone may send it.",
+                Op::BringCards {
+                    link: LINK,
+                    after: None,
+                },
+            ),
+            op(
                 "Wrote",
                 "Keep the letter the sending halo last wrote the other end of a link, so that no halo of this network writes it again before this network's next epoch: letter is the sha256 of the borsh of all it told (its own standing, packets, acks, what its roles speak and its asks) and the format it was written in, stood the at and reported of the standing it carried, null where it carried none. A letter that carried one ends the mark that the other end said its own standing again. Only a halo this network names in Halos; the link must be open, or closed here and not yet proven closed at its other end.",
                 Op::Wrote {
@@ -721,6 +737,16 @@ impl Described for Queries {
                     limit: Some(8),
                 },
             ),
+            answered_as(
+                "Linked",
+                "Takes",
+                "The open links this network takes packets for role from, whether a Port names the link for it or the link joined while the door did: whom a program filling the role can tell something. It looks at the links after `after`, at most `limit` (64 if omitted or larger), so a page can hold fewer or none while next names the link to go on after. Answered as Linked.",
+                Query::Takes {
+                    role: "crosspond/profile".into(),
+                    after: None,
+                    limit: Some(8),
+                },
+            ),
             query(
                 "Holder",
                 "Who, beside the validators' vote, opens, repins and closes links and sets ports: Vote until a Hold names another.",
@@ -777,7 +803,7 @@ impl Described for Queries {
             ),
             query(
                 "PeerReads",
-                "What the other end of a link proved it reads (1: packets with cards; 2: with people, each card in the bytes identity wrote); null until it proved any.",
+                "What the other end of a link proved it reads (1: packets with cards; 2: packets to crosspond itself that bring changed cards as well); null until it proved any.",
                 Query::PeerReads { link: LINK },
             ),
             query(
@@ -884,7 +910,7 @@ impl Described for Queries {
             ),
             query(
                 "Hears",
-                "Where this network stands with each protocol role it hears from a link, ported or asked with Learn, by role after `after`, at most `limit` (64 if omitted or larger): waiting while a wait to hear it is open, unspoken once the link answered it keeps no Spoken row of it, the height and versions it proved, and of those the versions whose records are still awaited (recording) and those the link answered it holds no record of (unrecorded); next names the role to go on after. Record reads each version's record.",
+                "Where this network stands with each protocol role it hears from a link, ported, joined with or asked with Learn, by role after `after`, at most `limit` (64 if omitted or larger): waiting while a wait to hear it is open, unspoken once the link answered it keeps no Spoken row of it, the height and versions it proved, and of those the versions whose records are still awaited (recording) and those the link answered it holds no record of (unrecorded); next names the role to go on after. Record reads each version's record.",
                 Query::Hears {
                     link: LINK,
                     after: None,

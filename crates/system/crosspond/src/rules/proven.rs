@@ -7,7 +7,7 @@ use borsh::BorshDeserialize;
 
 use super::carriage::heard;
 use super::{
-    advertise, closing, link, lowered, not_yet, open_link, open_or_untold, over, peer_of,
+    advertise, closing, given, link, lowered, not_yet, open_link, open_or_untold, over, peer_of,
     proving_root, prune, stand_as, standing, take, tell, unowed,
 };
 use crate::light;
@@ -169,6 +169,9 @@ fn ack(ctx: &ExecCtx, id: LinkId, place: &Place, seq: u64, settled: Settled) -> 
         return Err(invalid(format!(
             "the ack of packet {seq} settles another packet than the one owed"
         )));
+    }
+    if settled.result.is_ok() {
+        given::took(ctx, id, seq)?;
     }
     unowed(ctx, &key);
     tell(ctx, &owed, settled.result.clone())?;

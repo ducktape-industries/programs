@@ -13,6 +13,7 @@ fn person(label: &str) -> MentionChoice {
         typed: false,
         group: None,
         network: None,
+        logo: None,
     }
 }
 

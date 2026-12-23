@@ -380,6 +380,8 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::Stand { .. }
         | Op::Stuck { .. }
         | Op::End { .. }
+        | Op::BringCard { .. }
+        | Op::BringCards { .. }
         | Op::Later { .. }
         | Op::Settle { .. }
         | Op::Watch { .. }

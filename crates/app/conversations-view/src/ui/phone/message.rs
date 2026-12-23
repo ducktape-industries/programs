@@ -123,7 +123,7 @@ pub(super) fn row(
                         .items_center()
                         .child(design::network_badge(
                             face,
-                            message.network.as_deref(),
+                            message.home(),
                             ladder.avatar.side,
                             theme,
                         ));
@@ -195,7 +195,9 @@ pub(super) fn still_face(
         .flex_none()
         .child(design::network_badge(
             design::face(chat.faces.by(author, cx), ladder.avatar, theme),
-            chat.names.ready().and_then(|names| names.network(author)),
+            chat.names
+                .ready()
+                .and_then(|names| crate::names::home(names, author)),
             ladder.avatar.side,
             theme,
         ))

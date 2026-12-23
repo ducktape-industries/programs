@@ -12,6 +12,7 @@
 //! `docs/roles.md` at the repository root.
 mod asking;
 mod blocks;
+mod card;
 mod devices;
 mod groups;
 mod invites;
@@ -211,6 +212,12 @@ pub fn describe(op: &Op) -> describe::Description {
             ],
         ),
         Op::Crossed {
+            link,
+            account,
+            card,
+            pictured,
+        }
+        | Op::Recrossed {
             link,
             account,
             card,

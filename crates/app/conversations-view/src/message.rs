@@ -51,6 +51,7 @@ pub struct ChatMessage {
     /// by Dev", "Program · forge" ([`Names::badge`])
     pub badge: Option<String>,
     pub network: Option<String>,
+    pub logo: Option<String>,
     pub height: u64,
     pub time: Option<u64>,
     pub reactions: Vec<Reaction>,
@@ -133,6 +134,11 @@ impl ChatMessage {
 
     fn conversation(&self) -> Option<u64> {
         self.origin.as_ref().map(|origin| origin.conversation)
+    }
+
+    pub(crate) fn home(&self) -> Option<design::Network<'_>> {
+        let logo = self.logo.as_deref();
+        (self.network.as_deref()).map(|name| design::Network { name, logo })
     }
 
     pub(crate) fn in_thread(&self) -> crate::InThread {
@@ -219,6 +225,7 @@ pub fn chat_message(
         agent: agent(names, &row.author),
         badge: names.badge(&row.author),
         network: names.network(&row.author).map(str::to_owned),
+        logo: names.logo(&row.author).map(str::to_owned),
         from: row.author,
         height: row.height,
         time,

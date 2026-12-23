@@ -13,6 +13,7 @@ fn roster_of(count: usize) -> Vec<MentionChoice> {
             typed: false,
             group: None,
             network: None,
+            logo: None,
         })
         .collect()
 }

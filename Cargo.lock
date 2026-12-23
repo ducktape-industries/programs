@@ -2346,6 +2346,7 @@ dependencies = [
  "ownership",
  "ownership-contract",
  "policy-view",
+ "profile-contract",
  "program",
  "programs",
  "programs-contract",
@@ -5438,6 +5439,7 @@ dependencies = [
  "access",
  "access-contract",
  "conformance",
+ "crosspond-contract",
  "describe",
  "design",
  "identity-contract",
@@ -6338,7 +6340,10 @@ dependencies = [
 name = "mention-view"
 version = "0.1.0"
 dependencies = [
+ "abi",
  "conversations-contract",
+ "profile-contract",
+ "program",
  "rig",
  "serde",
  "view",
@@ -7756,10 +7761,21 @@ name = "profile"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "awaits",
+ "blob",
+ "borsh",
+ "crosspond",
+ "crosspond-contract",
+ "crosspond-rig",
  "describe",
+ "identity-contract",
  "ownership-contract",
  "profile-contract",
+ "profile-protocol",
  "program",
+ "protocol",
+ "scheduler",
+ "scheduler-contract",
  "store",
 ]
 
@@ -7768,8 +7784,10 @@ name = "profile-contract"
 version = "0.1.0"
 dependencies = [
  "borsh",
+ "crosspond-contract",
  "describe",
  "ownership-contract",
+ "profile-protocol",
  "program",
  "store",
 ]
@@ -7788,6 +7806,17 @@ version = "0.1.0"
 dependencies = [
  "profile",
  "program",
+]
+
+[[package]]
+name = "profile-protocol"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "pack",
+ "program",
+ "protocol",
 ]
 
 [[package]]

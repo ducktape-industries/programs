@@ -3,6 +3,7 @@
 mod agreement;
 mod asking;
 mod blocks;
+mod changed;
 mod devices;
 mod foreign;
 mod founder;

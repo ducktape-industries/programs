@@ -784,6 +784,13 @@ pub enum Op {
         account: AccountNumber,
         blocked: bool,
     },
+    #[tool_op(description = "The program bound to the crosspond role, acting as itself, alone: renew the card of the account the account of the network over link acts as here, by the rules of Crossed. It makes no account: for one never issued here it changes nothing, so a card that comes beside no message of the account's own shows only where that account is known already.", example = examples::recrossed)]
+    Recrossed {
+        link: LinkId,
+        account: AccountNumber,
+        card: Open<Crossing>,
+        pictured: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1466,6 +1473,7 @@ fn op_variants_only_append() {
             "AnswerAsking",
             "CarryOn",
             "Block",
+            "Recrossed",
         ]
     );
 }

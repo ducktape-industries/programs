@@ -9,6 +9,9 @@ publish = false
 view = { path = "../view" }
 serde.workspace = true
 conversations-contract = { path = "../../app/conversations/contract" }
+profile-contract = { path = "../../app/profile/contract" }
+program = { path = "../program" }
+abi.workspace = true
 
 [dev-dependencies]
 rig = { path = "../rig" }

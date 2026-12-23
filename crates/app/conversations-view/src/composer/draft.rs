@@ -944,6 +944,7 @@ mod tests {
             typed: false,
             group: None,
             network: None,
+            logo: None,
         }]
     }
 
@@ -1067,6 +1068,7 @@ mod tests {
             typed: false,
             group: None,
             network: None,
+            logo: None,
         }];
         let draft = Draft::from_body("ask <@9> @fo", &forge);
         assert_eq!(draft.field.text(), "ask @forge @fo");
@@ -1096,6 +1098,7 @@ mod tests {
             typed: false,
             group: None,
             network: None,
+            logo: None,
         });
         let every = ["Ada Lovelace", "Alan", "bo.k", "qa-mention-b"];
         assert_eq!(found(&choices, ""), every);
@@ -1125,6 +1128,7 @@ mod tests {
             typed: false,
             group: None,
             network: None,
+            logo: None,
         };
         let choices = [roster().remove(0), room.clone()];
         let mut draft = Draft::from_body("hi #ge", &choices);
@@ -1166,6 +1170,7 @@ mod tests {
             typed: true,
             group: None,
             network: None,
+            logo: None,
         };
         let found = |partial| matching_choices(std::slice::from_ref(&room), '#', partial).len();
         assert_eq!(found(""), 0);
@@ -1188,6 +1193,7 @@ mod tests {
             typed: true,
             group: None,
             network: None,
+            logo: None,
         };
         let choices = [roster().remove(0), room.clone()];
         let draft = Draft::from_body("see #jobs/", &choices);
@@ -1211,6 +1217,7 @@ mod tests {
             typed: true,
             group: None,
             network: None,
+            logo: None,
         };
         let choices = [room.clone()];
         assert!(matching_choices(&choices, '#', "").is_empty());

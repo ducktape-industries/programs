@@ -275,7 +275,28 @@ fn fresh_named_card(ctx: &ExecCtx, name: String) -> Result<Card, Error> {
     })
 }
 
-fn save(ctx: &ExecCtx, mut account: Account) {
+fn save(ctx: &ExecCtx, account: Account) -> Result<(), Error> {
+    let before = card_told(ctx, account.number)?;
+    save_told_before(ctx, account, before)
+}
+
+fn card_told(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Crossing>, Error> {
+    let halo = halo_account(ctx)?;
+    Ok(shown(ctx, number)?.and_then(|account| account.crossing(halo)))
+}
+
+fn save_told_before(
+    ctx: &ExecCtx,
+    account: Account,
+    before: Option<Crossing>,
+) -> Result<(), Error> {
+    let now = told(ctx, account.clone())?.crossing(halo_account(ctx)?);
+    crate::card::changed(ctx, account.number, before, now);
+    put(ctx, account);
+    Ok(())
+}
+
+fn put(ctx: &ExecCtx, mut account: Account) {
     account.card.updated_at = ctx.env().time;
     if let Control::Program {
         script: Some(script),
@@ -407,7 +428,7 @@ pub(crate) fn rename_program(ctx: &ExecCtx, from: ProgramId, to: ProgramId) -> R
     if account.card.name == from {
         account.card.name = to.clone();
     }
-    save(ctx, account);
+    put(ctx, account);
     OF_PROGRAM.remove(ctx, &from);
     OF_PROGRAM.put(ctx, &to, &number);
     Ok(())
@@ -575,12 +596,39 @@ pub(crate) fn crossed(
     pictured: bool,
 ) -> Result<(), Error> {
     crosspond_as_itself(ctx)?;
+    let number = issued(ctx, link, account)?;
+    carded(ctx, link, account, number, card, pictured)?;
+    ctx.set_return_data(abi::encode(&number));
+    Ok(())
+}
+
+pub(crate) fn recrossed(
+    ctx: &ExecCtx,
+    link: LinkId,
+    account: AccountNumber,
+    card: Open<Crossing>,
+    pictured: bool,
+) -> Result<(), Error> {
+    crosspond_as_itself(ctx)?;
+    match OF_FOREIGN.get(ctx, &(link, account))? {
+        Some(number) => carded(ctx, link, account, number, card, pictured),
+        None => Ok(()),
+    }
+}
+
+fn carded(
+    ctx: &ExecCtx,
+    link: LinkId,
+    account: AccountNumber,
+    number: AccountNumber,
+    card: Open<Crossing>,
+    pictured: bool,
+) -> Result<(), Error> {
     let read = card.read().ok_or_else(|| {
         invalid(format!(
             "the card of account {account} over link {link} holds no name this network reads"
         ))
     })?;
-    let number = issued(ctx, link, account)?;
     let kept = CROSSINGS.get(ctx, &number)?;
     let older_than_kept =
         (kept.as_ref().and_then(Open::read)).is_some_and(|kept| read.updated_at < kept.updated_at);
@@ -591,7 +639,6 @@ pub(crate) fn crossed(
             CROSSINGS.put(ctx, &number, &card);
         }
     }
-    ctx.set_return_data(abi::encode(&number));
     Ok(())
 }
 
@@ -830,8 +877,7 @@ fn live(ctx: &ExecCtx, mut account: Account, now: Life) -> Result<(), Error> {
     for held in stopping {
         crate::devices::stopped(ctx, account.number, &held.key)?;
     }
-    save(ctx, account);
-    Ok(())
+    save(ctx, account)
 }
 
 fn picture_line(number: AccountNumber) -> Vec<u8> {
@@ -1002,8 +1048,7 @@ pub(crate) fn add_key(
         added_at: env.time,
     });
     keys.sort_by(|a, b| a.key.cmp(&b.key));
-    save(ctx, account);
-    Ok(())
+    save(ctx, account)
 }
 
 /// Whether a removal takes the key now or waits for more of the account's keys to agree.
@@ -1246,8 +1291,7 @@ pub(crate) fn remove_key(ctx: &ExecCtx, number: AccountNumber, key: &Vec<u8>) ->
     forget_removal_agreements(ctx, number, |removed, agreeing| {
         removed == key.as_slice() || agreeing == key.as_slice()
     })?;
-    save(ctx, account);
-    Ok(())
+    save(ctx, account)
 }
 
 fn editable(ctx: &ExecCtx, number: AccountNumber) -> Result<Account, Error> {
@@ -1288,6 +1332,7 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::Foreign { .. }
         | Op::ForeignCard { .. }
         | Op::Crossed { .. }
+        | Op::Recrossed { .. }
         | Op::PublishDeviceEntry { .. }
         | Op::RetireDeviceEntry { .. }
         | Op::FoundDeviceGroup { .. }
@@ -1408,8 +1453,7 @@ fn card_editable(ctx: &ExecCtx, number: AccountNumber) -> Result<Account, Error>
 pub(crate) fn set_name(ctx: &ExecCtx, number: AccountNumber, name: String) -> Result<(), Error> {
     let mut account = card_editable(ctx, number)?;
     account.card.name = named(name)?;
-    save(ctx, account);
-    Ok(())
+    save(ctx, account)
 }
 
 pub(crate) fn set_profile(
@@ -1429,8 +1473,7 @@ pub(crate) fn set_profile(
     account.card.bio = bio
         .map(|bio| bio.trim().to_owned())
         .filter(|bio| !bio.is_empty());
-    save(ctx, account);
-    Ok(())
+    save(ctx, account)
 }
 
 fn already_suspended(number: AccountNumber) -> Error {
@@ -1475,9 +1518,9 @@ pub(crate) fn suspend(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error>
         if SUSPENDED.has(ctx, &number) {
             return Err(already_suspended(number));
         }
+        let before = card_told(ctx, number)?;
         SUSPENDED.put(ctx, &number, &ctx.env().height);
-        save(ctx, account);
-        return Ok(());
+        return save_told_before(ctx, account, before);
     }
     let Control::Program {
         life: Life::Active { keys },
@@ -1493,6 +1536,7 @@ pub(crate) fn suspend(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error>
 pub(crate) fn resume(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> {
     let (account, run) = suspendable(ctx, number)?;
     let lifted = SUSPENDED.has(ctx, &number) && crate::operators::moderating(ctx)?;
+    let before = card_told(ctx, number)?;
     if lifted {
         SUSPENDED.remove(ctx, &number);
     }
@@ -1506,7 +1550,7 @@ pub(crate) fn resume(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> 
     match (paused, run) {
         (Some(keys), Ok(())) => live(ctx, account, Life::Active { keys })?,
         (Some(_), Err(refusal)) if !lifted => return Err(refusal),
-        _ if lifted => save(ctx, account),
+        _ if lifted => save_told_before(ctx, account, before)?,
         _ => {
             not_suspended(ctx, &account)?;
             return Err(already_active(number));
@@ -1536,7 +1580,7 @@ pub(crate) fn revoke_many(ctx: &ExecCtx, accounts: Vec<AccountNumber>) -> Result
         ctx.blob_release_lines(picture_line(account.number));
         account.card.avatar = None;
         account.card.bio = None;
-        save(ctx, account);
+        save(ctx, account)?;
     }
     Ok(())
 }
@@ -1584,8 +1628,7 @@ pub(crate) fn set_script(
         return Err(not_found(format!("program {calls} has no account")));
     }
     *current = script;
-    save(ctx, account);
-    Ok(())
+    save(ctx, account)
 }
 
 pub(crate) fn runs(
@@ -1711,7 +1754,7 @@ pub(crate) fn set_manager(
         )));
     }
     *current = manager;
-    save(ctx, account);
+    save(ctx, account)?;
     MANAGED.remove(ctx, &(was, number));
     MANAGED.insert(ctx, &(manager, number));
     drop_reader_keys(ctx, number)?;

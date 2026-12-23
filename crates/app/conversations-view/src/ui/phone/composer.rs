@@ -270,8 +270,7 @@ fn mention_row(
         .focusable()
         .children(wearer.map(|wearer| {
             let face = design::face(wearer, ladder.avatar_inline, theme);
-            let network = choice.network.as_deref();
-            design::network_badge(face, network, ladder.avatar_inline.side, theme)
+            design::network_badge(face, choice.home(), ladder.avatar_inline.side, theme)
         }))
         .children(choice.picture.as_ref().map(|blob| {
             let height = crate::custom::height(ladder.body);

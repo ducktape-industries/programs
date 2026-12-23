@@ -1,12 +1,29 @@
-//! The program: one match over every op and one over every query, each handed to its rule.
+//! The program: every op and query handed to its rule, and the profile protocol's entry, through
+//! which a linked network's profile tells its logo and is answered with this one's.
 use ::program::requires::Requires;
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx, code};
 
+use profile_protocol::{Answer, Entry, ProfilePeer};
+use protocol::{Peer, Speaks};
+
+use crate::linked;
 use crate::rules::{clear, entries, named, set};
 use crate::{Op, PROGRAM, Query, Reply, kinds};
 
 pub struct Profile;
+
+impl ProfilePeer for Profile {
+    fn entry(ctx: &ExecCtx, peer: &Peer, theirs: Entry) -> Result<Entry, Error> {
+        linked::told(ctx, peer, theirs)
+    }
+}
+
+impl Speaks<profile_protocol::Profile> for Profile {
+    fn take(ctx: &ExecCtx, peer: &Peer, op: profile_protocol::Op) -> Result<Answer, Error> {
+        profile_protocol::take::<Profile>(ctx, peer, op)
+    }
+}
 
 impl Program for Profile {
     const NAME: &'static str = PROGRAM;
@@ -20,6 +37,9 @@ impl Program for Profile {
         halo: None,
     };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
+
+    const CROSSPOND: Option<::program::crosspond::Entry> =
+        Some(protocol::entry!(Profile: profile_protocol::Profile));
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -37,6 +57,21 @@ impl Program for Profile {
             )),
             Op::Set { name, value } => set(ctx, name, value),
             Op::Clear { name } => clear(ctx, name),
+            Op::Exchange { after } => {
+                let unheard = linked::exchange(ctx, after)?;
+                ctx.set_return_data(abi::encode(&unheard));
+                Ok(())
+            }
+            Op::Answered {
+                link,
+                revision,
+                delivery,
+            } => linked::answered(ctx, link, revision, delivery),
+            Op::Carried {
+                link,
+                revision,
+                carried,
+            } => linked::carried(ctx, link, revision, carried),
         }
     }
 
@@ -44,6 +79,7 @@ impl Program for Profile {
         Ok(match query {
             Query::Entries { names } => Reply::Entries(entries(ctx, names)?),
             Query::Names { page } => Reply::Names(named(ctx, &page)?),
+            Query::LinkedLogos { links } => Reply::LinkedLogos(linked::logos(ctx, links)?),
             Query::Owners => Reply::Owners(ownership_contract::network_owners(ctx)?),
             Query::Kinds => Reply::Kinds(
                 kinds()

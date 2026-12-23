@@ -1,7 +1,7 @@
 //! The program: every op and every query, each handed to its rule.
 
 use ::program::tools::Tools;
-use ::program::{Error, ExecCtx, Program, QueryCtx};
+use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::open::Open;
 use abi::{carrier, kernel};
 
@@ -115,6 +115,12 @@ impl Program for Identity {
                 card,
                 pictured,
             } => crate::rules::crossed(ctx, link, account, card, pictured),
+            Op::Recrossed {
+                link,
+                account,
+                card,
+                pictured,
+            } => crate::rules::recrossed(ctx, link, account, card, pictured),
             Op::FoundDeviceGroup {
                 program,
                 generation,
@@ -199,6 +205,10 @@ impl Program for Identity {
 
     fn resource(ctx: &QueryCtx, key: &str) -> Result<::program::Resource, Error> {
         resource(ctx, key)
+    }
+
+    fn reply(_: &ExecCtx, _: &MessageId, _told: &Outcome) -> Result<(), Error> {
+        Ok(())
     }
 
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {

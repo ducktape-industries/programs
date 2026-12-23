@@ -3134,7 +3134,32 @@ pub fn setting_row(
         )
 }
 
-pub fn network_tile(network: &str, side: Rems, theme: &Theme) -> Div {
+/// Another network as its mark draws it: its name, and the picture blob of the logo it shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Network<'a> {
+    pub name: &'a str,
+    pub logo: Option<&'a str>,
+}
+
+pub fn network_tile(network: Network<'_>, side: Rems, theme: &Theme) -> Div {
+    let Some(logo) = network.logo else {
+        return initial_tile(network.name, side, theme);
+    };
+    let (name, theme) = (network.name.to_owned(), *theme);
+    let initial = move || initial_tile(&name, side, &theme).into_any_element();
+    let picture = crate::blob_img(vec![logo.to_owned()])
+        .size_full()
+        .object_fit(crate::ObjectFit::Contain)
+        .with_loading(initial.clone())
+        .with_fallback(initial);
+    div()
+        .size(side)
+        .flex_none()
+        .bg(theme.background)
+        .child(picture)
+}
+
+fn initial_tile(network: &str, side: Rems, theme: &Theme) -> Div {
     div()
         .size(side)
         .flex_none()
@@ -3150,7 +3175,7 @@ pub fn network_tile(network: &str, side: Rems, theme: &Theme) -> Div {
 
 pub fn network_badge(
     face: impl IntoElement,
-    network: Option<&str>,
+    network: Option<Network<'_>>,
     side: Rems,
     theme: &Theme,
 ) -> Div {
@@ -3609,12 +3634,38 @@ mod tests {
     use crate::wire;
     use gpui::Toggled;
 
+    fn tls(logo: Option<&str>) -> Network<'_> {
+        Network { name: "tls", logo }
+    }
+
+    fn drawn(tile: Div) -> String {
+        format!("{:?}", lower(tile))
+    }
+
+    #[test]
+    fn a_network_wears_its_logo_and_its_initial_while_it_shows_none_or_the_picture_is_not_here() {
+        let theme = Theme::light();
+        let logo = format!("sha256:{}", "07".repeat(32));
+        let pictured = lower(network_tile(tls(Some(&logo)), rem(14.), &theme));
+        let [wire::Node::Image { .. }] = pictured.children() else {
+            panic!("no picture: {pictured:?}");
+        };
+        let shown = format!("{pictured:?}");
+        assert!(
+            shown.contains("\"T\""),
+            "no initial to fall back to: {shown}"
+        );
+        let bare = drawn(network_tile(tls(None), rem(14.), &theme));
+        assert!(bare.contains("\"T\""), "{bare}");
+        assert!(!bare.contains("Image"), "{bare}");
+    }
+
     #[test]
     fn a_network_badge_is_its_face_s_size_with_the_tile_on_its_corner() {
         let theme = Theme::light();
         let side = rem(28.);
         let face = div().size(side);
-        let (badge, styles) = lower_styled(network_badge(face, Some("tls"), side, &theme));
+        let (badge, styles) = lower_styled(network_badge(face, Some(tls(None)), side, &theme));
         let style = |node: &wire::Node| styles[node.style().expect("a styled node")].clone();
         let look = style(&badge);
         assert_eq!(

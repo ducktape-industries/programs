@@ -66,6 +66,7 @@ pub fn meeting_key() -> Vec<u8> {
 }
 
 pub const READS_CARDS: u8 = 1;
+pub const READS_CHANGES: u8 = 2;
 
 pub fn reads_key() -> Vec<u8> {
     b"reads".to_vec()
@@ -634,6 +635,14 @@ pub enum Op {
         fetcher: Vec<u8>,
         rows: Rows,
     } = 59,
+    BringCard {
+        account: AccountNumber,
+        after: Option<LinkId>,
+    } = 60,
+    BringCards {
+        link: LinkId,
+        after: Option<AccountNumber>,
+    } = 61,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -780,6 +789,12 @@ pub enum Query {
         after: Option<Vec<u8>>,
         limit: Option<u32>,
     } = 37,
+    #[ask(Reply::Linked { links: Vec<LinkId>, next: Option<LinkId> })]
+    Takes {
+        role: String,
+        after: Option<LinkId>,
+        limit: Option<u32>,
+    } = 38,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

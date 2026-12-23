@@ -5,7 +5,7 @@
 use super::*;
 const OWNERS_GROUP: u64 = 1;
 
-fn seat_owners(store: &MockHost, member: u64) {
+pub(super) fn seat_owners(store: &MockHost, member: u64) {
     let answer = move |env: Env, request: &[u8]| {
         use ownership_contract::{Query, Reply};
         let reply = match abi::decode::<Query>(request).unwrap() {

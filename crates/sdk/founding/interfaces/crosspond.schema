@@ -1475,6 +1475,16 @@
               59,
               "ServeRows",
               "Op__ServeRows"
+            ],
+            [
+              60,
+              "BringCard",
+              "Op__BringCard"
+            ],
+            [
+              61,
+              "BringCards",
+              "Op__BringCards"
             ]
           ]
         }
@@ -1493,6 +1503,44 @@
               [
                 "acked",
                 "Acked"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__BringCard",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "after",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__BringCards",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "after",
+                "Option<u64>"
               ]
             ]
           }
@@ -3656,6 +3704,11 @@
               37,
               "Hosts",
               "Query__Hosts"
+            ],
+            [
+              38,
+              "Takes",
+              "Query__Takes"
             ]
           ]
         }
@@ -4148,6 +4201,29 @@
               [
                 "seq",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Takes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "role",
+                "String"
+              ],
+              [
+                "after",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
               ]
             ]
           }
@@ -5532,6 +5608,14 @@
               [
                 "awaited-pictures/",
                 "Open<Crossing>"
+              ],
+              [
+                "given/",
+                "u64"
+              ],
+              [
+                "given-to/",
+                "()"
               ],
               [
                 "spoken/",
