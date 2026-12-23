@@ -404,8 +404,12 @@ The programs that store program ids follow a rename in its own step. From
 the network's `renamed_from` height, the kernel calls `Program::renamed(from,
 to)` from the system on every running program built with this SDK, right
 after identity takes the rename and before any frame of the block. A refusal
-from any of them undoes the step, and the rename waits for the next block.
-scheduler, awaits, access, identity, egress, files, forge, chat and activity
+from a program that fills a role, identity among them, undoes the step, and
+the rename waits for the next block. A refusal from any other program undoes
+only what that program wrote: the rename lands and the node logs
+`rename_unfollowed`. On a protocol version before core's `Version::Trial`
+any program's refusal undoes the step.
+scheduler, awaits, access, identity, egress, files, forge and activity
 rewrite their rows in place, reading only the rows that name `from`: a row
 kept under `from` by prefix, and a row that names `from` in its value
 through an index of the programs each row names (`store::Mentions`), noted
@@ -413,12 +417,18 @@ with every write. access, identity, activity, ownership and the scheduler
 keep one; `init` indexes what genesis holds, and on a network that ran
 before the index each walks its older rows in with `Index { limit }` (anyone,
 limit rows a call, returning whether the walk is done). Until it is done,
-the step refuses and the rename waits, so a rename never rewrites part of a
+the program refuses to follow a rename, so a rename never rewrites part of a
 table. ownership's records and attribution's objects
 stay under the old id and are read through the rename: the guard, `Record`,
 `Relations` and `ChangesOf` answer under the new id at once, and the next
-write to a row moves it. Each program's `Migrate` still rewrites whatever
-hasn't moved yet, so after a rename it is cleanup, not a precondition.
+write to a row moves it. The `Migrate` that scheduler, awaits, access,
+identity, ownership, egress, files, forge, activity and attribution each
+answer rewrites whatever hasn't moved yet: after a rename the program
+followed it is cleanup, and after one it refused it is the repair.
+conversations and hierarchy have no such op and follow in the step alone.
+Neither refuses by a rule of its own, but a run that fails for another reason
+is a refusal too, and it leaves their rows under the old id. A network that
+binds the program to a role has the rename wait instead.
 
 ## Hooks
 

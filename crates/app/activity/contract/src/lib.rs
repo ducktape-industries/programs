@@ -22,7 +22,7 @@ pub enum Op {
         first: Option<(AccountNumber, ProgramId)>,
         last: Option<(AccountNumber, ProgramId)>,
     },
-    #[tool_op(description = "Index the frame counts kept before activity indexed them by program, limit of them after the last this walk reached. Returns whether the walk is done: until it is, a program's rename holds. Anyone; running it again after the end changes nothing.", returns = bool, example = examples::index)]
+    #[tool_op(description = "Index the frame counts kept before activity indexed them by program, limit of them after the last this walk reached. Returns whether the walk is done: until it is, activity does not follow a program's rename, and Migrate moves its counts after one. Anyone; running it again after the end changes nothing.", returns = bool, example = examples::index)]
     Index { limit: u64 },
 }
 
