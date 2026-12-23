@@ -800,15 +800,18 @@ fn a_letter_is_written_only_in_a_format_that_carries_it() {
     assert!(!carries(&[0; 32], &unspoken));
 }
 
+const BEFORE_ROWS: usize = 4;
+
 #[test]
 fn a_format_older_than_rows_is_written_the_ops_that_said_them_and_told_of_no_row_that_has_grown() {
     use crate::letters::spelled;
     use crate::versions::VERSIONS;
     use crate::wire::Letter;
     use crosspond_contract::{StandingRow, spoken_key};
-    let [first, .., stands, newest] = VERSIONS else {
-        panic!("a format that carries Rows follows the one that carries Stands");
+    let [first, .., newest] = VERSIONS else {
+        panic!("a format that carries Rows follows the first");
     };
+    let stands = &VERSIONS[BEFORE_ROWS];
     let letter = |rows| Letter::Land(Box::new(landing(rows)));
     let role = "crosspond/release".to_owned();
     let spoken = letter(vec![row(
@@ -888,12 +891,10 @@ fn an_end_no_one_dials_is_told_the_formats_the_other_knows_only_in_one_that_carr
     use crate::letters::introducing;
     use crate::versions::VERSIONS;
     use crate::wire::Letter;
-    let [.., before, newest] = VERSIONS else {
-        panic!("a format that carries Knows follows the first");
-    };
+    let newest = VERSIONS.last().expect("a recorded format");
     let knows = Letter::Knows(VERSIONS.to_vec());
     assert_eq!(introducing(newest), Some(knows));
-    assert_eq!(introducing(before), None);
+    assert_eq!(introducing(&VERSIONS[BEFORE_ROWS]), None);
 }
 
 #[test]

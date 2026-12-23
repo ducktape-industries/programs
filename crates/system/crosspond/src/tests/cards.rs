@@ -5,7 +5,12 @@ use super::*;
 use crate::state::{GIVEN, GIVEN_TO};
 
 fn linked() -> MockChain {
-    let chain = chain();
+    let unchecked = roles()
+        .iter()
+        .filter(|(role, _)| *role != role::ACCESS)
+        .map(|(role, program)| (role.to_owned(), program.clone()))
+        .collect();
+    let chain = chain_with(unchecked);
     open(&chain, &[1, 2, 3, 4]);
     open_port(&chain, PORT, vec![LINK]);
     chain
@@ -429,6 +434,7 @@ fn what_changed_before_an_end_took_changes_is_brought_once_it_does() {
 fn more_changed_cards_than_a_page_are_brought_over_the_blocks_after() {
     let chain = linked();
     told_reads(&chain, READS_CHANGES);
+    chain.at(opening_of(1) + 1, 700);
     let many: Vec<AccountNumber> = (0..=crate::MAX_PAGE)
         .map(|n| {
             let key = format!("key-{n}").into_bytes();

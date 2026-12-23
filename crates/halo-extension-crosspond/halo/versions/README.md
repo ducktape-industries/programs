@@ -34,3 +34,5 @@ proven row goes in `Op::Rows`, as the bytes it stands in and under its own key, 
 field and a new kind of row need no new format. To a relay that knows only `005` or older the same
 rows go in the ops that carried them before (`crosspond_contract::older`). What neither form carries
 is left out of the letter, and the run that owed it ends naming it.
+`007` is `006` with `Op::BringCard` and `Op::BringCards`, which a network runs only for itself and no
+letter carries: a link whose ends both know only `006` loses nothing by it.

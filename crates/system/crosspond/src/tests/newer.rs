@@ -142,8 +142,9 @@ fn an_end_says_what_it_reads_once_the_other_does_and_not_for_every_row_it_takes(
         list: Vec::new(),
     };
     assert_eq!(said_after(meeting_key(), abi::encode(&meeting)), None);
-    let reads = abi::encode(&READS_CARDS);
-    assert_eq!(said_after(reads_key(), reads.clone()), Some(reads));
+    let theirs = abi::encode(&READS_CARDS);
+    let ours = abi::encode(&READS_CHANGES);
+    assert_eq!(said_after(reads_key(), theirs), Some(ours));
 }
 
 #[test]
