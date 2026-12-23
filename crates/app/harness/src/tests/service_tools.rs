@@ -37,7 +37,7 @@ body = { command = "$command" }
 stream = true
 "#;
 
-fn local(world: World) -> World {
+pub(super) fn local(world: World) -> World {
     let chain = &world.chain;
     answered_by_the_node(chain, LOCAL);
     for (name, text) in [("read", READ), ("bash", BASH)] {
@@ -46,7 +46,7 @@ fn local(world: World) -> World {
     world
 }
 
-fn asked(chain: &MockChain) -> Vec<RequestRow> {
+pub(super) fn asked(chain: &MockChain) -> Vec<RequestRow> {
     assigned(chain, LOCAL)
 }
 
@@ -491,7 +491,7 @@ fn a_lost_service_stream_says_what_it_ran_may_still_be_running_on_that_service()
     );
 }
 
-fn turn(chain: &MockChain, height: u64, calls: &[(&str, &str, Value)]) {
+pub(super) fn turn(chain: &MockChain, height: u64, calls: &[(&str, &str, Value)]) {
     chain.at(height, 0);
     let uses: Vec<Value> = calls
         .iter()
@@ -523,7 +523,7 @@ fn target(row: &RequestRow) -> String {
     }
 }
 
-fn told(chain: &MockChain, thread: u64) -> Vec<String> {
+pub(super) fn told(chain: &MockChain, thread: u64) -> Vec<String> {
     frames(chain, thread)
         .into_iter()
         .chain(held(chain, thread))
@@ -534,7 +534,7 @@ fn told(chain: &MockChain, thread: u64) -> Vec<String> {
         .collect()
 }
 
-fn event(chain: &MockChain, row: &RequestRow, seq: u64, data: &str) {
+pub(super) fn event(chain: &MockChain, row: &RequestRow, seq: u64, data: &str) {
     let event = egress::Event {
         id: row.id,
         seq,

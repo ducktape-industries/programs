@@ -1,12 +1,10 @@
 # Tool files
 
-Every accepted tool call is acknowledged immediately when its model reply is recorded. The agent
-can keep working before the call finishes. Every actual result arrives as a separate input headed
-`Result of tool call`, including results already available when the reply is recorded. A result
-received during a model request is included in its next request. Results that reach an idle
-conversation in one block are heard together: the first opens a one-block settle window, and the
-conversation asks once as the next block ends. A successful `wait_for` ends the
-turn explicitly; its acknowledgement and successful result do not ask the model again.
+A call whose result is in before the next model call is answered by it in place. One still running
+is acknowledged, and its result arrives later as an input of its own, so the agent can keep working
+meanwhile. A result asks the model again as the agent's `tool_continuation` says
+(`crates/app/harness/README.md`). An answer that only says something started, a stream that opened
+or a `wait_for` that is armed, does not: the turn rests until news of it arrives.
 
 A tool file is a TOML file in files that harness offers an agent as a tool. Nothing is compiled or
 deployed per tool: writing the file is the whole of it, and the agent has the tool on its next model
@@ -73,8 +71,9 @@ text = "Merged #$number → $merged.merged.oid"
 - `answer = "nil"` (top level; `"result"` when left out) makes the tool a nil tool: each call is
   answered at once with a fixed text, never holds a `sync` turn, and only a failure comes back,
   as an input. Its fixed answer asks the model again like any result: only a turn that posts
-  ends there, as harness's `post` tool says. A result tool's input also offers `detach: true`, which acknowledges that call at
-  once instead of waiting for its result.
+  ends there, as harness's `post` tool says. A result tool's input also offers `detach: true`,
+  which acknowledges that call at once instead of waiting for its result; on a tool with a step
+  that streams, it asks the model again as soon as the stream has started.
 
 ## Scoped control
 
@@ -140,7 +139,8 @@ as = "read"
   `{path, snapshot, status, headers, size}` in its place, so the body never comes into the
   conversation and a failed status is kept, not refused. The path takes `$` references as a body
   does. A file there already holding those bytes is kept; other bytes are written over it.
-- `stream = true`, on the last step only: the call answers at once that it streams, and the
+- `stream = true`, on the last step only: the call answers at once that it streams, which by
+  itself does not ask the model again (`detach: true` on the call does), and the
   conversation hears its end once, when the service's `text/event-stream` says `ended` (its data is the
   call's result) or `refused` (its failure). A `note` event before then is told to the
   conversation as it arrives, its data as it is (a compute machine notes each phase of

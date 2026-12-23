@@ -82,13 +82,7 @@ fn a_wait_for_a_ref_wakes_once_when_it_moves() {
     let before = head(chain, "notes", "main");
     turn(chain, 7, &[("w1", "wait_for", on_ref("main", &before))]);
     let wait = waited(chain, thread, "w1");
-    let words = json!([{ "type": "text", "text": "Committed; waiting for main." }]);
-    chain.at(9, TIME_MS);
-    model_says(chain, words, "end_turn");
-    assert!(
-        called(chain).is_empty(),
-        "the turn ends once the wait's answer is heard too"
-    );
+    assert!(called(chain).is_empty(), "the turn rests on its wait");
 
     chain.at(9, TIME_MS);
     world.mention("m2", "commit to dev, then main");
@@ -342,10 +336,9 @@ fn a_leaving_one_conversation_was_told_of_wakes_another_of_the_agent_that_waits_
     let reason = asked_and_left(&world, first);
     turn(chain, 15, &[("w1", "wait_for", until_either())]);
     assert_eq!(wakes(chain, first).len(), 1);
-    for (height, text) in [(17, "Waiting for it."), (18, "It left its line.")] {
-        chain.at(height, TIME_MS);
-        model_says(chain, json!([{ "type": "text", "text": text }]), "end_turn");
-    }
+    chain.at(17, TIME_MS);
+    let heard = json!([{ "type": "text", "text": "It left its line." }]);
+    model_says(chain, heard, "end_turn");
     assert!(called(chain).is_empty(), "the first conversation is idle");
 
     let second = super::woken::bound(&world);

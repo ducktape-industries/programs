@@ -169,6 +169,9 @@ pub(crate) async fn finished(
     if child.outcome.is_some() {
         return Ok(Some(Settled::default()));
     }
+    if detached(ctx, id, &parent, index)? {
+        calls::STARTED.remove(ctx, &(id, call.to_owned()));
+    }
     let (text, read) = match body {
         Body::Arrived { text, .. } => (text.clone(), None),
         Body::Read { blob, at, .. } => (String::new(), Some((*blob, *at))),
@@ -180,6 +183,14 @@ pub(crate) async fn finished(
         crate::pictures::added(ctx, id, &parent, picture)?;
     }
     Ok(Some(deliver(ctx, id, &parent).await?))
+}
+
+fn detached(ctx: &ExecCtx, id: u64, parent: &str, index: u64) -> Result<bool, Error> {
+    let kept = CALLS.get(ctx, &(id, parent.to_owned()))?;
+    let asked: Option<crate::tools::gather::Args> =
+        kept.and_then(|row| serde_json::from_str(&row.input).ok());
+    let child = asked.and_then(|asked| asked.calls.into_iter().nth(index as usize));
+    Ok(child.is_some_and(|child| crate::tools::detached(&child.input)))
 }
 
 const LOST: &str = "this call ended before a harness update changed how a gather keeps its results, so its result is lost: make the call again if you still need it";
@@ -260,6 +271,14 @@ async fn deliver(ctx: &Ctx, id: u64, parent: &str) -> Result<Settled, Error> {
         return calls::run_read(ctx, id, group.index, parent.to_owned()).await;
     }
     let text = answer(ctx, id, parent)?.to_string();
+    let every_child_only_started = !group.children.is_empty()
+        && group
+            .children
+            .iter()
+            .all(|child| calls::STARTED.has(ctx, &(id, child.call.clone())));
+    if every_child_only_started {
+        return calls::finish_started(ctx, id, group.index, parent, text).await;
+    }
     let failed = failed(ctx, id, parent)?;
     calls::finish(ctx, id, group.index, parent, text, failed).await
 }
@@ -397,6 +416,7 @@ pub(crate) fn forget(ctx: &ExecCtx, id: u64, parent: &str) -> Result<(), Error> 
     for child in group.children {
         forget(ctx, id, &child.call)?;
         PARENTS.remove(ctx, &(id, child.call.clone()));
+        calls::STARTED.remove(ctx, &(id, child.call.clone()));
         crate::state::SHOWN.remove(ctx, &(id, child.call));
     }
     Ok(())

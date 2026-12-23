@@ -262,18 +262,18 @@ fn child_refusal_and_execution_failure_do_not_skip_other_outcomes() {
 }
 
 #[test]
-fn a_wait_in_a_gather_answers_with_the_gather_like_any_call() {
+fn a_gather_of_waits_alone_rests_as_a_wait_does_and_a_refused_or_detached_one_asks() {
     for nested in [false, true] {
-        for valid in [false, true] {
+        for (height, detach, asks) in [(50, false, 0), (50, true, 1), (2, false, 1)] {
             let world = super::schedule::schemed();
             let chain = &world.chain;
             let thread = world.opened("m1", "gather a wait", Some(WINDOW));
-            let wait =
-                json!({"tool":"wait_for","input":{"event":{"height":if valid {50} else {2}}}});
+            let wait = |detach: bool| json!({"tool":"wait_for","input":{"event":{"height":height},"detach":detach}});
+            let waits = json!([wait(false), wait(detach)]);
             let calls = if nested {
-                json!([{"tool":"gather","input":{"calls":[wait]}}])
+                json!([{"tool":"gather","input":{"calls":waits}}])
             } else {
-                json!([wait])
+                waits
             };
             chain.at(3, 0);
             model_says(chain, json!([gather(calls)]), "tool_use");
@@ -281,9 +281,10 @@ fn a_wait_in_a_gather_answers_with_the_gather_like_any_call() {
             let_call_run(chain, "g");
             chain.at(5, 0);
             let_call_run(chain, "g-gather-0");
-            if nested {
-                chain.at(6, 0);
-                let_call_run(chain, "g-gather-0-gather-0");
+            chain.at(6, 0);
+            for child in [0, 1] {
+                let nest = if nested { "-gather-0" } else { "" };
+                let_call_run(chain, &format!("g{nest}-gather-{child}"));
             }
             assert_eq!(thread_row(chain, thread).open_calls, 0);
             chain.at(7, 0);
@@ -291,8 +292,8 @@ fn a_wait_in_a_gather_answers_with_the_gather_like_any_call() {
             assert!(gathered.get("ends_turn").is_none(), "{gathered}");
             assert_eq!(
                 called(chain).len(),
-                1,
-                "the gather's answer goes back to the model, valid {valid} nested {nested}"
+                asks,
+                "height {height} detach {detach} nested {nested}"
             );
         }
     }

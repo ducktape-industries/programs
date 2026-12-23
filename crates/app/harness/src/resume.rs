@@ -228,8 +228,7 @@ async fn lost_writes(ctx: &Ctx, id: u64) -> Result<(), Error> {
     tell(ctx, &row, line).await
 }
 
-pub(crate) fn listening(ctx: &ExecCtx, id: u64, watch: u64) {
-    let made = ctx.env().height;
+pub(crate) fn listening(ctx: &ExecCtx, id: u64, watch: u64, made: u64) {
     let flight = Flight {
         made,
         moved: made,

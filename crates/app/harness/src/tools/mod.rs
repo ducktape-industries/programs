@@ -280,6 +280,8 @@ pub(crate) enum Answer {
     #[default]
     Result,
     Nil,
+    #[serde(skip_deserializing)]
+    Started,
 }
 
 pub(crate) const NIL_ANSWER: &str = "Sent; nothing more comes back unless it is refused.";
@@ -296,12 +298,18 @@ pub(crate) fn answer(ctx: &dyn Keeps, agent: AccountNumber, name: &str) -> Answe
     }
 }
 
+pub(crate) const DETACH_STARTED: &str = "true to be asked again at once, to go on with other work meanwhile; left out, a turn that made only such calls rests here, and what it waits for or any message wakes this conversation by itself";
+
 pub(crate) fn offered(mut schema: Value, answer: Answer) -> Value {
-    let properties = schema.get_mut("properties").and_then(Value::as_object_mut);
-    if let (Answer::Result, Some(properties)) = (answer, properties) {
+    let detach = match answer {
+        Answer::Result => DETACH,
+        Answer::Started => DETACH_STARTED,
+        Answer::Nil => return schema,
+    };
+    if let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut) {
         properties.insert(
             "detach".into(),
-            json!({ "type": "boolean", "description": DETACH }),
+            json!({ "type": "boolean", "description": detach }),
         );
     }
     schema

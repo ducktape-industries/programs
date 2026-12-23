@@ -65,12 +65,6 @@ pub(super) fn turn_timed(world: &World, at: u64, time: u64, calls: &[(&str, &str
     }
 }
 
-pub(super) fn rested(world: &World, at: u64) {
-    world.chain.at(at, 0);
-    let words = json!([{ "type": "text", "text": "Waiting." }]);
-    model_says(&world.chain, words, "end_turn");
-}
-
 pub(super) fn answered(chain: &MockChain, thread: u64, call: &str) -> Value {
     let (text, failed) = result_of(chain, thread, call);
     assert!(!failed, "{call}: {text}");

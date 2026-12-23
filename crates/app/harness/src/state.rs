@@ -460,6 +460,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::retired::UNANSWERED_UNHEARD.table(),
     crate::calls::QUIET.table(),
     crate::calls::WAITED.table(),
+    crate::calls::STARTED.table(),
     crate::channels::OPEN_ROOMS.table(),
     crate::refusals::REFUSED_ONCE.table(),
     ACTIVITY_CHANNELS.table(),

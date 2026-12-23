@@ -62,7 +62,8 @@ struct Turn {
 pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Result<(), Error> {
     thread.frames += 1;
     let seq = thread.frames;
-    if body.input() {
+    let asks_the_model = body.input() && !crate::calls::asks_nothing(ctx, thread.id, &body);
+    if asks_the_model {
         thread.last_input = seq;
     }
     crate::given::heard(ctx, thread.id, &body);
@@ -2150,11 +2151,13 @@ fn record(
                 if let Some(body) = outcome {
                     let key = (thread.id, call.clone());
                     crate::calls::QUIET.remove(ctx, &key);
-                    crate::calls::WAITED.remove(ctx, &key);
+                    let rests = crate::calls::rests(ctx, &key);
                     let pictures = pictures::taken(ctx, thread.id, &call)?;
                     let settled = quiet && matches!(body, Body::Arrived { failed: false, .. });
                     if !settled {
                         say_with(ctx, thread, body, pictures)?;
+                    }
+                    if !settled && !rests {
                         recorded = Recorded::Due;
                     }
                 }

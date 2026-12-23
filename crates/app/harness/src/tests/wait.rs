@@ -58,7 +58,7 @@ fn height(height: u64) -> Value {
 }
 
 #[test]
-fn a_wait_for_a_height_answers_its_turn_and_wakes_its_conversation_once_at_its_block() {
+fn a_wait_for_a_height_rests_its_turn_and_wakes_its_conversation_once_at_its_block() {
     waits_for_a_height(schemed());
 }
 
@@ -72,8 +72,7 @@ fn waits_for_a_height(world: World) {
     let thread = world.opened("m1", "wake me at block 10", Some(WINDOW));
     turn(&world, 3, &[("w1", "wait_for", height(10))]);
     let wait = waited(chain, thread, "w1");
-    assert_eq!(asking(chain), 1, "the wait's answer goes back to the model");
-    settled(chain, 5);
+    assert_eq!(asking(chain), 0, "the wait's answer asks nothing");
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
     assert_eq!(armed(chain, thread), [wait]);
     assert!(wakes(chain, thread).is_empty());
@@ -312,8 +311,7 @@ fn a_wait_for_a_message_wakes_once_on_the_first_that_matches_whoever_writes_it()
     let wanted = message("random", json!({ "from": world.bo }));
     turn(&world, 3, &[("w1", "wait_for", wanted)]);
     let wait = waited(chain, thread, "w1");
-    assert_eq!(asking(chain), 1, "the wait's answer goes back to the model");
-    settled(chain, 5);
+    assert_eq!(asking(chain), 0, "the wait's answer asks nothing");
     assert!(
         !watches(chain, world.agent, "random"),
         "harness hears every post, so a wait watches nothing"
@@ -399,6 +397,7 @@ fn a_message_written_between_the_last_read_and_the_wait_ends_it_at_once() {
         ("w2", "wait_for", from_bo(read)),
     ];
     turn(&world, 3, &calls);
+    settled(chain, 5);
     let (waiting, ended) = (waited(chain, thread, "w1"), waited(chain, thread, "w2"));
     let [wake] = wakes(chain, thread).try_into().expect("one wake");
     let opens = format!("heard wait={ended} from=Bo/{} why=waited ", world.bo);
@@ -770,13 +769,8 @@ fn a_wait_the_replaced_conversation_arms_while_it_finishes_its_turn_moves_to_its
     turn(&world, 3, &[("w1", "wait_for", height(20))]);
     let wait = waited(chain, thread, "w1");
     assert!(
-        !thread_row(chain, thread).closed,
-        "the wait's answer goes back to its model first"
-    );
-    ended_turn(chain, 5);
-    assert!(
         thread_row(chain, thread).closed,
-        "it closes once its turn ends"
+        "it closes once its turn rests"
     );
     assert_eq!(armed(chain, heir), [wait]);
     assert!(armed(chain, thread).is_empty());

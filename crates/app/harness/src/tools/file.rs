@@ -575,6 +575,8 @@ fn made(
         references(&Value::String(returns.said().to_owned()), &known)
             .map_err(|why| format!("returns: {why}"))?;
     }
+    let only_says_it_started =
+        written.answer == super::Answer::Result && steps.iter().any(Checked::streams);
     Ok(FileTool {
         doing: written.doing.unwrap_or_else(|| written.name.clone()),
         name: written.name,
@@ -583,7 +585,10 @@ fn made(
         steps,
         flow,
         returns,
-        answer: written.answer,
+        answer: match only_says_it_started {
+            true => super::Answer::Started,
+            false => written.answer,
+        },
     })
 }
 

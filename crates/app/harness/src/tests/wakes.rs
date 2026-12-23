@@ -29,11 +29,6 @@ fn a_conversation_wakes_for_its_turn_and_its_wait_and_for_nothing_once_both_are_
     let wanted = json!({ "event": { "height": 20 } });
     turn(&world, 6, &[("w1", "wait_for", wanted)]);
     let wait = answered(chain, thread, "w1")["wait"].as_u64().unwrap();
-    let answering = wakes_of(chain, thread);
-    assert!(answering.contains(&Wake::Turn), "{answering:?}");
-    assert!(answering.contains(&Wake::Wait { wait }), "{answering:?}");
-    chain.at(8, 0);
-    model_says(chain, said.clone(), "end_turn");
     assert_eq!(wakes_of(chain, thread), [Wake::Wait { wait }]);
 
     chain.at(21, 0);

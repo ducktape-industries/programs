@@ -35,6 +35,8 @@ pub(crate) async fn open(
         request,
     };
     WATCHES.put(ctx, &watch, &row);
+    let sent_at = ctx.env().height.saturating_add(1);
+    crate::resume::listening(ctx, thread.id, watch, sent_at);
     Ok(json!({
         "streaming": true,
         "watch": watch,
@@ -92,8 +94,14 @@ pub(crate) async fn watch(ctx: Ctx, watch: u64) -> Result<(), Error> {
         return Ok(());
     };
     let row = crate::retired::with_kept_body(&ctx, watch, row)?;
-    let (target, op) = streamed_op(&ctx, &row, watch)?;
-    crate::resume::listening(&ctx, row.thread, watch);
+    let (target, op) = match streamed_op(&ctx, &row, watch) {
+        Ok(sent) => sent,
+        Err(error) => {
+            let why = refusal(&error);
+            return ended(&ctx, watch, &row, CallSaid::NotStarted { why }).await;
+        }
+    };
+    crate::resume::listening(&ctx, row.thread, watch, ctx.env().height);
     let started = ctx.env().time;
     let answered = ctx.call_raw_as(row.agent, target, op).await;
     if let Streamed::Egress(request) = &row.request {
@@ -120,7 +128,7 @@ pub(crate) async fn rejoined(ctx: &Ctx, watch: u64) -> Result<(), Error> {
         }
         Streamed::Compute { .. } => return Ok(()),
     };
-    crate::resume::listening(ctx, row.thread, watch);
+    crate::resume::listening(ctx, row.thread, watch, ctx.env().height);
     let answered = ctx.call_raw_as(row.agent, target, op).await;
     let running_on = row.request.place();
     let said = match answered {

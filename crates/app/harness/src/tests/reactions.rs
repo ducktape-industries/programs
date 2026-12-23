@@ -170,14 +170,8 @@ fn a_reaction_ends_a_wait_for_a_message_addressed_to_the_agent_and_wakes_it() {
         &[("p1", "post", posting()), ("w1", "wait_for", wait)],
     );
     let wait = answered(chain, thread, "w1")["wait"].as_u64().unwrap();
-    assert_eq!(
-        called(chain).len(),
-        1,
-        "the wait's answer goes back to the model"
-    );
+    assert!(called(chain).is_empty(), "the wait's answer asks nothing");
     chain.at(5, 0);
-    model_says(chain, says("Waiting."), "end_turn");
-    assert!(called(chain).is_empty());
     let seq = own_post(&world);
     react(&world, ADA, seq, true);
     assert_eq!(called(chain).len(), 1, "the reaction ends the wait");

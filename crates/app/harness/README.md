@@ -730,13 +730,14 @@ concurrently, retaining their individual authorization, write identities and los
 handling. It returns `results: [{tool, text, failed}, ...]` in input order only after
 every child has an outcome, including refusals and failures. Successful writes are not
 rolled back when another child fails: this is result batching, not an atomic transaction.
-Streaming tools contribute their registration result; their subsequent events remain
+Streaming tools contribute the answer that they started; their subsequent events remain
 separate. A restarted parent suppresses the batch result and prevents children that
 have not started from running; already-issued writes keep their ordinary lost-answer
 semantics. Ordinary calls no longer open a timed or one-block result window. The old
 `Settle`/`Settling` wire tags are retired; no timing window, booking or compatibility route remains.
-A `wait_for` is a call like any other, nested or not: its registration is its result, and when
-the model is asked again is the agent's `tool_continuation`.
+A `wait_for` is a call like any other, nested or not: it answers that it started. A gather whose
+every child only started has itself only started; one that holds a result, a read, a failure or a
+start its call asked with `detach: true` is a result, which asks once the whole gather is in.
 
 Read children retain their result blobs and snapshot heights. A completed batch containing
 reads is projected through the same `$reads` worker into one blob-backed aggregate;
@@ -772,8 +773,8 @@ turn discards its projected tool history, including when an armed wait remains.
 An unread tool-result continuation is still the same turn, including while gathering
 its next model request; its destination and tool outcomes remain visible.
 
-A settled turn clears its activity row, while actual waiting, scheduled retry and
-terminal failure remain visible until the owning lifecycle changes. A reply that starts over (`seq` back at 0) takes
+A settled turn clears its activity row, while actual waiting (an armed wait or an open stream),
+scheduled retry and terminal failure remain visible until the owning lifecycle changes. A reply that starts over (`seq` back at 0) takes
 back what its calls showed or posted (the message is deleted, the reaction removed), and
 says so in a notice; a call that had not run yet never runs, and a call of another tool
 that already ran is named in a notice, since what it did stays. A reply that breaks or
@@ -839,9 +840,21 @@ owes an answer) is unread: that one is asked at once, and the calls still open g
 for after it. A call whose result is in before the next model
 request is answered in place by that result, with no acknowledgement; a call still open is
 acknowledged and its result follows as a separate input. The acknowledgement only pairs the
-call in the transcript: in neither mode does it ask the model by itself. A result tool's schema offers
-`detach: true`, which acknowledges that call at once and leaves it out of the `sync` wait;
-under `async` every call is detached already. A nil tool (`post`, `chat_react`,
+call in the transcript: in neither mode does it ask the model by itself. Neither does the answer
+of a call that only started something: a stream that opened, or a wait that is armed. It enters the
+transcript in its call's place, and the turn rests until something with news in it arrives: a note
+of the stream, its end, the wait's event, another call's result, a message, a handed text. Nothing
+that arrives is held back for a stream or a wait still open, in `sync` too: the answer that it
+started ends the call. A stream that did not open and a wait that was refused answer with their
+failure, which is a result and asks. `calls.rs` marks an answer that only says so (`STARTED`)
+until it enters the transcript, where `turns.rs`'s `append`, the one place that makes the model
+due, reads the mark. A stream counts as listened to from the block it is registered in, so a
+conversation resting on one is never told that nothing is left to wake it; one that cannot be sent
+in the next block, when harness asks for it, ends there as `not-started`. A tool's schema offers
+`detach: true`. On a result call it acknowledges the call at once and leaves it out of the `sync`
+wait; under `async` no call waits for another, so it changes nothing there. On a call that only
+starts something it asks the model again as soon as that has started, for an agent that goes on
+with other work beside it. A nil tool (`post`, `chat_react`,
 `thread_topic`, `files_remove`, `files_move`, `files_set_list`, `forge_change_comment`,
 `forge_change_close`, `schedule_cancel`, `wait_cancel`, or a tool file with
 `answer = "nil"`) is answered at once with a fixed text in both modes, never holds the wait,
@@ -1193,14 +1206,16 @@ beside it.
   result arrives later as an input of its own that wakes the conversation. Never call again to
   fetch it. `async` asks the model again as soon as a result or a message arrives, while other
   calls may still be outstanding. It is the intended way to work: it keeps a model free while
-  long calls run. Start the long call (a build, a wait), stay
-  free for messages and other work, and take its answer when it arrives, or end the turn.
+  long calls run. Start the long call (a build, a wait) and the turn rests, free for messages,
+  until its news arrives; make the calls of other work in the same turn, or give the long call
+  `detach: true` to be asked again as soon as it has started.
   `sync` waits until every outstanding tool call has a terminal result, except calls made with
   `detach: true` and nil tools, so the model sees no result until the slowest call ends, but a
   message that gives the agent the turn never waits for them: harness asks the model at once with
   it, a call still open reading as above. It suits an agent whose work is one tight loop of calls,
   like a builder writing code. In both, a
-  result call's acknowledgement alone never asks the model, a turn made only of nil calls (none
+  result call's acknowledgement alone never asks the model, nor does the answer that a stream
+  opened or a wait is armed, a turn made only of nil calls (none
   of them a `post`) is asked again with their fixed answers, and tools still run concurrently.
 - `opens_with` (a list of files paths; default empty): files whose trimmed text opens each model
   call's system prompt, one block per file in list order, read at the configuration's snapshot.

@@ -1,7 +1,7 @@
 //! Public chat activity is a projection of the conversation's existing lifecycle.
 use crate::state::{
     ACTIVITY_CALLS, ACTIVITY_CHANNELS, ACTIVITY_PLACES, ACTIVITY_TURNS, ARMED, CALL_POSITIONS,
-    CALLS, FINAL_ERRORS, POST_PLACES, RETRIES, THREADS,
+    CALLS, FINAL_ERRORS, POST_PLACES, RETRIES, STREAMING, THREADS,
 };
 pub(crate) use harness_contract::{
     Activity, ActivityState, ActivityTool, Mark, PostedWork, Working, WorkingTurn,
@@ -377,6 +377,16 @@ fn part_of(place: &Place) -> Option<String> {
     )))
 }
 
+fn waiting(ctx: &QueryCtx, conversation: u64) -> Result<bool, Error> {
+    let first = PageRequest::first(1);
+    let on_an_event = !ARMED.range_of(ctx, &conversation, &first)?.items.is_empty();
+    let on_a_stream = !STREAMING
+        .range_of(ctx, &conversation, &first)?
+        .items
+        .is_empty();
+    Ok(on_an_event || on_a_stream)
+}
+
 pub(crate) fn settled(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
     let idle = row.asking == Asking::Idle && row.open_calls == 0 && !row.due();
     if row.closed {
@@ -385,10 +395,7 @@ pub(crate) fn settled(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
     if idle {
         clear_tools(ctx, row.id)?;
     }
-    let waiting = !ARMED
-        .range_of(ctx, &row.id, &PageRequest::first(1))?
-        .items
-        .is_empty();
+    let waiting = waiting(ctx, row.id)?;
     let failed = FINAL_ERRORS.has(ctx, &(row.agent, row.id));
     let clear = row.closed || (idle && !waiting && !failed && !RETRIES.has(ctx, &row.id));
     if clear {
@@ -754,10 +761,7 @@ fn projected(
     };
     let running = row.asking != Asking::Idle || row.open_calls > 0 || row.due();
     let pending = RETRIES.has(ctx, &row.id) || FINAL_ERRORS.has(ctx, &(row.agent, row.id));
-    let waiting = !ARMED
-        .range_of(ctx, &row.id, &PageRequest::first(1))?
-        .items
-        .is_empty();
+    let waiting = waiting(ctx, row.id)?;
     let visible = !row.closed && (running || pending || waiting);
     if !visible {
         return Ok(None);

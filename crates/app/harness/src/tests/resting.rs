@@ -63,14 +63,13 @@ fn head(chain: &MockChain) -> String {
     }
 }
 
-fn waits_then_ends(chain: &MockChain, event: Value) {
+fn waits(chain: &MockChain, event: Value) {
     chain.at(3, 0);
     let wait = tool_use("w1", "wait_for", json!({ "event": event }));
     model_says(chain, json!([wait]), "tool_use");
     chain.at(4, 0);
     let_call_run(chain, "w1");
     chain.at(5, 0);
-    ends(chain, "Waiting.");
 }
 
 #[test]
@@ -135,7 +134,7 @@ fn a_given_conversation_waiting_for_an_event_is_told_nothing() {
     let world = world();
     let chain = &world.chain;
     let thread = given(&world, "j-a");
-    waits_then_ends(chain, json!({ "in": 50 }));
+    waits(chain, json!({ "in": 50 }));
     assert_eq!(told_resting(chain, thread), 0);
     assert!(called(chain).is_empty());
 }
@@ -146,7 +145,7 @@ fn a_given_conversation_waiting_only_on_a_file_is_told_it_rests() {
     let chain = &world.chain;
     let thread = given(&world, "j-a");
     let log = json!({ "path": "/shared/jobs/x/log", "seen": head(chain) });
-    waits_then_ends(chain, json!({ "file": log }));
+    waits(chain, json!({ "file": log }));
     assert_eq!(told_resting(chain, thread), 1);
 }
 

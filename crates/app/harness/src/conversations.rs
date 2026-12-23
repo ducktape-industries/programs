@@ -1203,7 +1203,10 @@ fn copied(ctx: &ExecCtx, from: &ThreadRow, row: &mut ThreadRow, first: u64) -> R
     }
     let summary = from.summary.filter(|seq| *seq <= cut);
     row.frames = cut;
-    row.last_input = inputs.map(|frame| frame.seq).next_back().unwrap_or(0);
+    let asked = inputs
+        .map(|frame| frame.seq)
+        .rfind(|seq| *seq <= from.last_input);
+    row.last_input = asked.unwrap_or(0);
     row.seen = from.seen.min(cut);
     row.last_stop = stops.next_back();
     row.summary = summary;

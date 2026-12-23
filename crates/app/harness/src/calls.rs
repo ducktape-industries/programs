@@ -23,6 +23,7 @@ pub(crate) fn refusal(error: &Error) -> String {
 
 pub(crate) const QUIET: store::Set<(u64, String)> = store::Set::new("call-quiet/");
 pub(crate) const WAITED: store::Set<(u64, String)> = store::Set::new("call-waited/");
+pub(crate) const STARTED: store::Set<(u64, String)> = store::Set::new("call-started/");
 const STOPPED: &str = "the agent stopped running here before the call ran: its script no longer calls harness, or it is not active";
 
 #[derive(Default)]
@@ -309,6 +310,7 @@ fn voided(ctx: &ExecCtx, id: u64, call: &str) -> Result<(), Error> {
     let key = (id, call.to_owned());
     QUIET.remove(ctx, &key);
     WAITED.remove(ctx, &key);
+    STARTED.remove(ctx, &key);
     crate::pictures::dropped(ctx, id, call);
     let height = ctx.env().height;
     mark(ctx, id, call, CallState::Voided { height })?;
@@ -760,8 +762,9 @@ async fn run_now(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<Settled, 
     if crate::gather::cancelled(ctx, id, call)? {
         return cancelled_child(ctx, id, index, call).await;
     }
-    let (text, failed) = match perform(ctx, id, call).await? {
-        Performed::Result(result) => result,
+    let (text, answered) = match perform(ctx, id, call).await? {
+        Performed::Result((text, failed)) => (text, Answered::Result { failed }),
+        Performed::Started(text) => (text, Answered::Started),
         Performed::Gather(settled) => return Ok(settled),
     };
     if reported_lost(ctx, id, call)? {
@@ -771,7 +774,7 @@ async fn run_now(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<Settled, 
         notice(ctx, id, text)?;
         return Ok(Settled::default());
     }
-    finish(ctx, id, index, call, text, failed).await
+    finished(ctx, id, index, call, Done::Said { text, answered }).await
 }
 
 fn is_read(ctx: &ExecCtx, id: u64, call: &str) -> Result<bool, Error> {
@@ -905,7 +908,10 @@ async fn recorded(
     }
     let done = match read {
         Ok(read) => held_read(ctx, id, call, &read),
-        Err(text) => Done::Said { text, failed: true },
+        Err(text) => Done::Said {
+            text,
+            answered: Answered::Result { failed: true },
+        },
     };
     finished(ctx, id, index, call, done).await
 }
@@ -924,14 +930,14 @@ fn held_read(ctx: &ExecCtx, id: u64, call: &str, read: &reads::Read) -> Done {
         },
         (Some(Err(error)), _) => Done::Said {
             text: format!("holding the read's result failed: {}", refusal(&error)),
-            failed: true,
+            answered: Answered::Result { failed: true },
         },
         _ => Done::Said {
             text: format!(
                 "the read's result, blob {}, is not held",
                 abi::hex(blob.digest())
             ),
-            failed: true,
+            answered: Answered::Result { failed: true },
         },
     }
 }
@@ -1010,6 +1016,7 @@ fn ready(
 
 enum Performed {
     Result((String, bool)),
+    Started(String),
     Gather(Settled),
 }
 
@@ -1062,6 +1069,10 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
         Resolved::Native(entry) => entry.render,
         Resolved::File(_) => tools::acknowledged,
     };
+    let answers_that_it_started = matches!(
+        &tool,
+        Resolved::Native(entry) if entry.answer == tools::Answer::Started
+    );
     let mut next = match tool {
         Resolved::Native(entry) => match entry.act {
             tools::Act::Run(run) => run(ctx, &seat, input),
@@ -1092,10 +1103,10 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
             Ok(Run::Done(value)) => return Ok(Performed::Result((value.to_string(), false))),
             Ok(Run::Streamed { request, about }) => {
                 let opened = watches::open(ctx, &owner, call, &row.tool, request, about).await;
-                return Ok(Performed::Result(match opened {
-                    Ok(value) => (value.to_string(), false),
-                    Err(error) => (refusal(&error), true),
-                }));
+                return Ok(match opened {
+                    Ok(value) => Performed::Started(value.to_string()),
+                    Err(error) => Performed::Result((refusal(&error), true)),
+                });
             }
             Ok(Run::Model { request, then }) => {
                 mark(ctx, id, call, CallState::Writing)?;
@@ -1152,10 +1163,11 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
         SHOWN.put(ctx, &(id, call.to_owned()), &row.input);
         match after {
             After::Read(read) => {
-                return Ok(Performed::Result(match read(&output) {
-                    Ok(value) => (value.to_string(), false),
-                    Err(refused) => (refusal(&refused), true),
-                }));
+                return Ok(match read(&output) {
+                    Ok(value) if answers_that_it_started => Performed::Started(value.to_string()),
+                    Ok(value) => Performed::Result((value.to_string(), false)),
+                    Err(refused) => Performed::Result((refusal(&refused), true)),
+                });
             }
             After::Then(then) => next = then(ctx, &output),
         }
@@ -1177,11 +1189,35 @@ pub(crate) async fn finish(
     text: String,
     failed: bool,
 ) -> Result<Settled, Error> {
-    finished(ctx, id, index, call, Done::Said { text, failed }).await
+    let answered = Answered::Result { failed };
+    finished(ctx, id, index, call, Done::Said { text, answered }).await
+}
+
+pub(crate) async fn finish_started(
+    ctx: &Ctx,
+    id: u64,
+    index: u64,
+    call: &str,
+    text: String,
+) -> Result<Settled, Error> {
+    let answered = Answered::Started;
+    finished(ctx, id, index, call, Done::Said { text, answered }).await
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Answered {
+    Result { failed: bool },
+    Started,
+}
+
+impl Answered {
+    fn failed(self) -> bool {
+        self == Answered::Result { failed: true }
+    }
 }
 
 enum Done {
-    Said { text: String, failed: bool },
+    Said { text: String, answered: Answered },
     Read { blob: BlobId, len: u64, at: u64 },
 }
 
@@ -1197,24 +1233,28 @@ async fn finished(
         return Ok(Settled::default());
     };
     let done = match done {
-        Done::Said { text, failed: true } => {
+        Done::Said { text, answered } if answered.failed() => {
             let text = crate::gather::failed_projection(ctx, id, call, &text)?.unwrap_or(text);
-            Done::Said { text, failed: true }
+            Done::Said { text, answered }
         }
         done => done,
     };
     let read_failed = crate::gather::failed(ctx, id, call)?;
     let (made, tool) = (row.id.clone(), row.tool.clone());
     let (result, failed) = match done {
-        Done::Said { text, failed } => (
-            Body::Arrived {
+        Done::Said { text, answered } => {
+            if answered == Answered::Started {
+                STARTED.insert(ctx, &key);
+            }
+            let failed = answered.failed();
+            let arrived = Body::Arrived {
                 call: made,
                 tool,
                 text,
                 failed,
-            },
-            failed,
-        ),
+            };
+            (arrived, failed)
+        }
         Done::Read { blob, len, at } => (
             Body::Read {
                 call: made,
@@ -1236,7 +1276,6 @@ async fn finished(
     crate::usage::tools::finished(ctx, &owner, call, &row.tool, failed)?;
     one_fewer_open(ctx, &mut owner);
     THREADS.put(ctx, &id, &owner);
-    WAITED.remove(ctx, &key);
     let quiet = QUIET.has(ctx, &key);
     QUIET.remove(ctx, &key);
     if let Some(settled) = Box::pin(crate::gather::finished(ctx, id, call, &result, failed)).await?
@@ -1246,6 +1285,7 @@ async fn finished(
     let succeeded_quietly = quiet && !failed;
     if succeeded_quietly {
         crate::gather::forget(ctx, id, call)?;
+        STARTED.remove(ctx, &key);
         SHOWN.remove(ctx, &key);
         crate::pictures::dropped(ctx, id, call);
         let carry_on = owner.asking == Asking::Idle && owner.due();
@@ -1264,5 +1304,25 @@ async fn finished(
         )?;
         return Ok(Settled::default());
     }
+    rests(ctx, &key);
     arrived(ctx, &key, owner, result)
+}
+
+pub(crate) fn rests(ctx: &ExecCtx, key: &(u64, String)) -> bool {
+    let detached = !WAITED.has(ctx, key);
+    WAITED.remove(ctx, key);
+    if detached {
+        STARTED.remove(ctx, key);
+    }
+    STARTED.has(ctx, key)
+}
+
+pub(crate) fn asks_nothing(ctx: &ExecCtx, id: u64, body: &Body) -> bool {
+    let Body::Arrived { call, .. } = body else {
+        return false;
+    };
+    let key = (id, call.clone());
+    let started = STARTED.has(ctx, &key);
+    STARTED.remove(ctx, &key);
+    started
 }

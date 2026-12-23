@@ -6,19 +6,31 @@ const BLOCK_MS: u64 = 30_000;
 const MINUTE: u64 = 60_000;
 
 fn waiting_with(world: &World, context: u64) -> u64 {
-    let chain = &world.chain;
     let thread = world.opened("m1", "wake me much later", Some(WINDOW));
+    rests_on_a_wait(&world.chain, thread, 3, context);
+    thread
+}
+
+fn waiting_after_an_answer(world: &World, context: u64) -> u64 {
+    let chain = &world.chain;
+    let thread = world.opened("m0", "hello", Some(WINDOW));
     chain.at(3, 3 * BLOCK_MS);
+    let hi = json!([{ "type": "text", "text": "Hi." }]);
+    model_says(chain, hi, "end_turn");
+    world.mention("m1", "wake me much later");
+    rests_on_a_wait(chain, thread, 4, context);
+    thread
+}
+
+fn rests_on_a_wait(chain: &MockChain, thread: u64, at: u64, context: u64) {
+    chain.at(at, at * BLOCK_MS);
     let wait = tool_use("w1", "wait_for", json!({ "event": { "height": 100_000 } }));
     model_says_after(chain, json!([wait]), "tool_use", context);
-    chain.at(4, 4 * BLOCK_MS);
+    chain.at(at + 1, (at + 1) * BLOCK_MS);
     let_call_run(chain, "w1");
-    chain.at(5, 5 * BLOCK_MS);
-    let rest = json!([{ "type": "text", "text": "Waiting." }]);
-    model_says_after(chain, rest, "end_turn", context);
+    chain.at(at + 2, (at + 2) * BLOCK_MS);
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
     assert!(called(chain).is_empty());
-    thread
 }
 
 fn first_ask(chain: &MockChain, from: u64, to: u64) -> Option<u64> {
@@ -353,8 +365,8 @@ fn refused_until_nothing_is_left_to_cover(chain: &MockChain, thread: u64, from: 
 fn an_idle_compaction_refused_as_too_long_covers_less_until_it_gives_up_and_retry_asks_it_whole() {
     let world = schemed();
     let chain = &world.chain;
-    let thread = waiting_with(&world, 150_000);
-    let asked = first_ask(chain, 5, 200).expect("it compacts within the hour");
+    let thread = waiting_after_an_answer(&world, 150_000);
+    let asked = first_ask(chain, 6, 200).expect("it compacts within the hour");
     let covered = refused_until_nothing_is_left_to_cover(chain, thread, asked);
     assert!(covered.len() > 1, "it is asked again: {covered:?}");
     assert!(called(chain).is_empty());
@@ -381,8 +393,8 @@ fn an_idle_compaction_refused_as_too_long_covers_less_until_it_gives_up_and_retr
 fn the_input_held_behind_an_idle_compaction_with_nothing_left_to_cover_is_asked() {
     let world = schemed();
     let chain = &world.chain;
-    let thread = waiting_with(&world, 150_000);
-    let asked = first_ask(chain, 5, 200).expect("it compacts within the hour");
+    let thread = waiting_after_an_answer(&world, 150_000);
+    let asked = first_ask(chain, 6, 200).expect("it compacts within the hour");
     chain.at(asked + 1, (asked + 1) * BLOCK_MS);
     world.mention("m2", "still there?");
     let covered = refused_until_nothing_is_left_to_cover(chain, thread, asked + 1);

@@ -224,9 +224,7 @@ fn streaming(world: &World) -> (u64, RequestRow) {
         !failed && streams.contains("\"streaming\":true"),
         "{streams}"
     );
-    chain.at(5, 1000);
-    let waiting = json!([{ "type": "text", "text": "waiting" }]);
-    model_says(chain, waiting, "end_turn");
+    assert!(called(chain).is_empty(), "the turn rests on its stream");
     chain.at(6, 2000);
     chain.at(7, 3000);
     (thread, pods_request(chain))
