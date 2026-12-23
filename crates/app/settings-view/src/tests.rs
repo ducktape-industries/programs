@@ -1,7 +1,7 @@
 use crate::Settings;
 use identity::Identity;
 use valset::Valset;
-use view::methods::{ClipboardWrite, Query};
+use view::methods::{BlobGet, ClipboardWrite, Query};
 use view::methods::{HostSession, Invite, InviteCreate, Session, Submit};
 use view::testing::{StreamSender, TestAppContext};
 use view::{Theme, wire};
@@ -211,26 +211,30 @@ fn seated(state: &str, dark: bool) -> (TestAppContext, StreamSender<HostSession>
             }
             q => panic!("an unregistered key asks identity who holds it, nothing more: {q:?}"),
         }),
-        "suspended" => cx.host().handle::<Query<Identity>>(|q| {
-            Ok(match q {
-                identity::Query::Resolve { references } => {
-                    assert_eq!(references, vec![identity::Reference::Key(vec![0xab, 0xcd])]);
-                    identity::Reply::Resolved(vec![Some(12)])
-                }
-                identity::Query::Get { number: 12 } => {
-                    let mut scout = scout();
-                    scout.card.avatar = Some(abi::BlobId::Sha256([12; 32]));
-                    scout.control = identity::Control::Program {
-                        script: None,
-                        manager: 7,
-                        category: identity::Category::Agent,
-                        life: identity::Life::Suspended { keys: Vec::new() },
-                    };
-                    identity::Reply::Account(Some(scout))
-                }
-                q => panic!("unexpected query: {q:?}"),
+        "suspended" => {
+            cx.host()
+                .handle::<BlobGet>(|_| Ok(Some(b"\x89PNG\r\n\x1a\nscout".to_vec())));
+            cx.host().handle::<Query<Identity>>(|q| {
+                Ok(match q {
+                    identity::Query::Resolve { references } => {
+                        assert_eq!(references, vec![identity::Reference::Key(vec![0xab, 0xcd])]);
+                        identity::Reply::Resolved(vec![Some(12)])
+                    }
+                    identity::Query::Get { number: 12 } => {
+                        let mut scout = scout();
+                        scout.card.avatar = Some(abi::BlobId::Sha256([12; 32]));
+                        scout.control = identity::Control::Program {
+                            script: None,
+                            manager: 7,
+                            category: identity::Category::Agent,
+                            life: identity::Life::Suspended { keys: Vec::new() },
+                        };
+                        identity::Reply::Account(Some(scout))
+                    }
+                    q => panic!("unexpected query: {q:?}"),
+                })
             })
-        }),
+        }
         "scout" => scout_seated(&cx),
         "loading" => {
             cx.host().never::<Query<Identity>>();
@@ -585,6 +589,8 @@ fn a_suspended_agents_key_reads_as_such_and_creates_nothing() {
     let cx = fixture("suspended", false);
     assert!(cx.has_text("Scout"), "{:?}", cx.texts());
     assert!(cx.has_text("This key belongs to Scout, suspended by its manager."));
+    let read = cx.host().requests::<BlobGet>();
+    assert_eq!(read.len(), 1, "Scout's own picture, once: {read:?}");
     assert!(cx.find("settings/account/create").is_none());
 }
 #[test]

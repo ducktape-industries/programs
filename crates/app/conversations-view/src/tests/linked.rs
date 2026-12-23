@@ -251,7 +251,10 @@ fn foot_says(cx: &TestAppContext) -> Vec<String> {
     let mut nodes = vec![cx.node(FOOT)];
     while let Some(node) = nodes.pop() {
         said.extend(node.text().map(str::to_owned));
-        nodes.extend(node.children().iter().rev());
+        let under_a_photo = matches!(node, view::wire::Node::Image { .. });
+        if !under_a_photo {
+            nodes.extend(node.children().iter().rev());
+        }
     }
     said
 }

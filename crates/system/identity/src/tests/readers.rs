@@ -183,7 +183,7 @@ fn a_reader_key_goes_with_the_manager_who_ran_the_account() {
 }
 
 #[test]
-fn a_suspended_agents_reader_key_reads_nothing_until_it_resumes() {
+fn a_suspended_agents_reader_key_reads_as_nobody_until_it_resumes() {
     let store = memory();
     create(&store, ALICE, "Alice");
     let agent = create_agent(&store, ALICE, "Scout");
@@ -194,7 +194,7 @@ fn a_suspended_agents_reader_key_reads_nothing_until_it_resumes() {
         Op::Suspend { account: agent },
     )
     .unwrap();
-    assert_eq!(reads_as(&store, BOT).unwrap_err().code, code::UNAUTHORIZED);
+    assert_eq!(reads_as(&store, BOT).unwrap(), None);
     run(
         &store,
         &signed(&store, ALICE),

@@ -21,7 +21,7 @@ const FILTERS: [&str; 4] = [
     "Names::from_accounts(",
 ];
 
-const LOOKUPS: [(&str, &str); 7] = [
+const LOOKUPS: [(&str, &str); 8] = [
     (
         "app/chat-view/src/queries.rs",
         "fetches the accounts notifier.rs and session.rs hand to Names::from_accounts",
@@ -49,6 +49,10 @@ const LOOKUPS: [(&str, &str); 7] = [
     (
         "app/conversations-view/src/queries.rs",
         "fetches the accounts it keeps and hands to Names::from_accounts in conversations_contract::view::named",
+    ),
+    (
+        "app/forge-view/src/queries.rs",
+        "names and draws whoever wrote, reviewed or owns something; its names go through Names::from_accounts",
     ),
 ];
 

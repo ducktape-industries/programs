@@ -90,6 +90,11 @@ fn founded<F: Fixture>(fixture: &F) -> MockHost {
             other => panic!("sessions: identity is asked whose a key is, not {other:?}"),
         }),
     );
+    let code = abi::Blob {
+        kind: "program".into(),
+        body: TOWN.into(),
+    };
+    host.borrow_mut().blobs.insert(CODE, code);
     town_runs(&host, true);
     host
 }
