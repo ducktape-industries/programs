@@ -9526,7 +9526,6 @@ dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=b4967d78a0473232375396fa2475af3ab4740518)",
  "borsh",
  "ducklink",
- "futures",
  "harness",
  "harness-contract",
  "quickchat",
@@ -10909,7 +10908,6 @@ name = "vote-view"
 version = "0.1.0"
 dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=b4967d78a0473232375396fa2475af3ab4740518)",
- "futures",
  "valset-contract 0.1.0",
  "view",
 ]

@@ -1050,15 +1050,19 @@ the call, and a call the host refused to send answers that refusal; then
 keeps a read tool's result this way: it puts the blob again on the call's own
 line, then lets go of that read's `read/` line. A network with no member seated refuses
 the call at once (`not_found`, `reads::unserved`); a query the member's
-node refuses answers that refusal; a read no member answered within
-`reads::WAIT` blocks (64) is refused `exhausted`
-(`reads::expired`). A network serves `$reads` from its `READS_FROM` height
+node refuses answers that refusal, and that answer is what ends the read,
+however many blocks it takes. A network whose blocks run an earlier version of
+the protocol than core's `Version::UntilAnswered` ends it too once
+`reads::WAIT` blocks (64) passed with no answer, refused `exhausted`
+(`reads::expired`), so a program that runs there takes that refusal like any
+other. A network serves `$reads` from its `READS_FROM` height
 (core `host::namespace`), and before it the call goes to no program. On a
 `MockChain` the test plays the member: `chain.reads()` lists the open
 reads, `chain.answer_read(id)` runs the query as the member does and puts
 the reply, `chain.ready_read(id)` holds it and resumes the caller,
 `chain.answer_reads()` does both for every read open, `chain.at` past
-`made + reads::WAIT` refuses a read as expired, and
+`made + reads::WAIT` refuses a read as expired, as such an earlier network
+does, and
 `chain.serve_reads(false)` is a network with no member.
 
 **A run for a later block.** `ctx.schedule(height, target, &op).await`

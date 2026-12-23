@@ -11,7 +11,7 @@
   const status = document.querySelector('#status');
   const dialogue = document.querySelector('#dialogue');
   const choices = document.querySelector('#choices');
-  let socket, state = null, scene = null, menuKey = '', connectionTimer;
+  let socket, state = null, scene = null, menuKey = '';
   let hostReady = false;
   const controls = new Map([
     ['ArrowUp', 'up'], ['ArrowDown', 'down'], ['ArrowLeft', 'left'], ['ArrowRight', 'right'],
@@ -61,14 +61,10 @@
       socket.close();
     }
     unavailable('Visual preview · connecting to the Town view for controls…');
-    clearTimeout(connectionTimer);
     let nextSocket;
     try { nextSocket = new WebSocket(ENDPOINT); }
     catch { unavailable(NO_VIEW); return; }
     socket = nextSocket;
-    connectionTimer = setTimeout(() => {
-      if (socket === nextSocket && !hostReady) unavailable(NO_VIEW);
-    }, 6000);
     nextSocket.onopen = () => { if (socket === nextSocket) send({kind: 'ready', version: 1}); };
     nextSocket.onclose = () => { if (socket === nextSocket) unavailable(state ? 'Town view disconnected · controls stopped' : NO_VIEW); };
     nextSocket.onerror = () => { if (socket === nextSocket) unavailable(NO_VIEW); };
@@ -82,7 +78,6 @@
       if (state?.scope !== next.scope || !next.ready) clearHeld();
       state = next;
       hostReady = true;
-      clearTimeout(connectionTimer);
       document.body.classList.toggle('unavailable', !state.ready);
       document.body.classList.toggle('touch-controls', Boolean(state.touch));
       reconnect.hidden = state.ready || !state.retry;

@@ -15,8 +15,8 @@ use valset::protocol::{Founding, Start};
 use valset::{Motion, Valset};
 use view::methods::catalog::{CatalogPage, Offered, PackPage, Packed};
 use view::methods::{
-    BlobSection, ChainCatalog, ChainHeads, ChainPack, ChainStatus, Head, HostMethods, HostSession,
-    Hosted, Method, NodeStatus, OpCatalogPut, Sectioned, Session, Submit, refusal,
+    BlobSection, ChainCatalog, ChainHeads, ChainPack, ChainStatus, Changes, Head, HostMethods,
+    HostSession, Hosted, Method, NodeStatus, OpCatalogPut, Sectioned, Session, Submit, refusal,
 };
 use view::prelude::Query as Asked;
 use view::prelude::*;
@@ -1078,6 +1078,33 @@ fn without_bulks_the_web_app_waits_for_a_press_of_its_own() {
     press(&mut cx, "apps-update-checked");
     assert_eq!(cx.host().requests::<Submit<Programs>>().len(), 1);
     assert_eq!(cx.host().requests::<Submit<Valset>>(), vec![voted_web()]);
+}
+
+#[test]
+fn a_set_whose_first_change_programs_takes_is_told_at_the_change_of_programs_that_carries_it() {
+    let (mut cx, chain) = on_chain(Network {
+        runs: vec![(CROSSPOND, 6), ("files", 7)],
+        lists: Lists::TheWebApp,
+        serves: Serves::NoneVoted,
+        ..Network::default()
+    });
+    let schedules = cx.host().stream::<Changes<Programs>>();
+    let carried = Rc::new(Cell::new(false));
+    let block = carried.clone();
+    cx.host().handle::<ChainTx>(move |_| {
+        let frame = || landed(chain.borrow_mut().last_frame());
+        Ok(block.get().then(frame))
+    });
+    press(&mut cx, "apps-update-all");
+    assert_eq!(cx.host().requests::<Submit<Programs>>().len(), 1);
+    assert_eq!(cx.host().requests::<ChainTx>().len(), 1);
+    carried.set(true);
+    schedules.send(Some(view::methods::Change {
+        height: HEIGHT,
+        keys: Vec::new(),
+    }));
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<ChainTx>().len(), 2);
 }
 
 #[test]

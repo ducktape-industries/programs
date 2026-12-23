@@ -501,6 +501,62 @@ fn doubt_ends_once_the_head_passes_its_last_height_for_an_edit_and_for_a_new_boa
     assert_eq!(cx.host().requests::<Submit<sketch::Sketch>>().len(), 2);
 }
 #[test]
+fn an_edit_in_doubt_is_asked_after_at_a_change_of_the_boards_and_at_no_other_block() {
+    let (mut cx, editor) = open(false, true);
+    let heads = cx.host().stream::<ChainHeads>();
+    let boards = cx.host().stream::<Changes<sketch::Sketch>>();
+    cx.update(&editor, |v, _, cx| v.commit(rect(), cx));
+    cx.run_until_parked();
+    let receipts = |cx: &TestAppContext| {
+        let asked = cx.host().requests::<Asked<sketch::Sketch>>();
+        let receipts = asked.iter().filter(|q| matches!(q, Read::Receipt { .. }));
+        receipts.count()
+    };
+    let at_once = receipts(&cx);
+    heads.send(tip(1));
+    cx.run_until_parked();
+    assert_eq!(receipts(&cx), at_once);
+    boards.send(Some(view::methods::Change {
+        height: 1,
+        keys: Vec::new(),
+    }));
+    cx.run_until_parked();
+    assert_eq!(receipts(&cx), at_once + 1);
+    cx.update(&editor, |v, _, _| {
+        assert_eq!(v.editor.paper.pending.len(), 1);
+        assert!(v.editor.rejected.is_empty());
+    });
+}
+#[test]
+fn a_question_that_got_no_answer_leaves_the_edit_in_doubt_and_the_next_block_asks_again() {
+    use view::methods::refusal;
+    let (mut cx, editor) = open(false, true);
+    let heads = cx.host().stream::<ChainHeads>();
+    cx.update(&editor, |v, _, cx| v.commit(rect(), cx));
+    cx.run_until_parked();
+    let waits = |cx: &mut TestAppContext| {
+        cx.update(&editor, |v, _, _| {
+            assert!(v.editor.rejected.is_empty());
+            v.editor.paper.pending.len()
+        })
+    };
+    cx.host()
+        .refuse::<Asked<sketch::Sketch>>(refusal::NODE_FAILED, "the connection went");
+    for height in [2, 3] {
+        heads.send(tip(height));
+        cx.run_until_parked();
+        assert_eq!(waits(&mut cx), 1, "nothing was heard of it at {height}");
+    }
+    cx.host()
+        .refuse::<Asked<sketch::Sketch>>("unauthorized", "This board is closed.");
+    heads.send(tip(4));
+    cx.run_until_parked();
+    cx.update(&editor, |v, _, _| {
+        assert!(v.editor.paper.pending.is_empty());
+        assert_eq!(v.editor.rejected[0].1, "This board is closed.");
+    });
+}
+#[test]
 fn a_board_is_a_place_of_the_windows_history_and_the_shelf_is_returned_to() {
     use view::methods::{HostNavigate, HostReturn, Navigation};
     let mut cx = TestAppContext::new();

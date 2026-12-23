@@ -14,7 +14,6 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 abi.workspace = true
 view = { path = "../../sdk/view" }
-error = { path = "../../sdk/error" }
 programs-contract = { path = "../../system/programs/contract" }
 ducklink = { path = "../../sdk/ducklink" }
 sidebar-contract = { path = "../sidebar/contract" }
@@ -34,6 +33,7 @@ quickchat-ask = { path = "../../lib/quickchat-ask" }
 harness-contract = { path = "../harness/contract" }
 
 [dev-dependencies]
+error = { path = "../../sdk/error" }
 programs = { path = "../../system/programs" }
 sidebar = { path = "../sidebar" }
 hierarchy = { path = "../hierarchy" }

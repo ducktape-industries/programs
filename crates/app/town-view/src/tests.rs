@@ -134,3 +134,11 @@ pub(super) fn residents_at(cx: &mut TestAppContext, town: &Entity<Town>, at: &[(
     });
     cx.run_until_parked();
 }
+
+#[test]
+fn the_page_says_what_its_connection_tells_it_and_keeps_no_clock() {
+    let page = include_str!("../web/game.js");
+    for clock in ["setTimeout", "setInterval", "Date.now", "performance.now"] {
+        assert!(!page.contains(clock), "{clock}");
+    }
+}

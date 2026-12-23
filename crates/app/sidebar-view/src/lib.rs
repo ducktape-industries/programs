@@ -26,6 +26,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use notifications_contract::{Notice, PageRequest, PageResponse};
 use serde::{Deserialize, Serialize};
 use view::design;
+use view::host::unanswered;
 use view::methods::{
     BlobManifest, CloseSlotItem, Creatables, Created, Endings, Findable, FolderAsk, FolderListing,
     FolderPage, FolderRow, HostSession, Hosted, ItemsOf, ListAsk, Listing, Method, SetSlotFindable,
@@ -723,7 +724,7 @@ impl Sidebar {
                         Ok(standing) => (raising.into_iter())
                             .filter(|change| standing.contains(&change.seq))
                             .collect(),
-                        Err(failed) if notifier::unanswered(&failed) => {
+                        Err(failed) if unanswered(&failed) => {
                             host.log(format!(
                                 "Sidebar: Desk keeps its place in the notices: {failed}"
                             ));
@@ -744,7 +745,7 @@ impl Sidebar {
                 match notifier::words_of(&host, change).await {
                     Ok(Some(words)) => told.extend(words.filed),
                     Ok(None) => {}
-                    Err(failed) if notifier::unanswered(&failed) => {
+                    Err(failed) if unanswered(&failed) => {
                         host.log(format!(
                             "Sidebar: Desk keeps its place in the notices: {failed}"
                         ));

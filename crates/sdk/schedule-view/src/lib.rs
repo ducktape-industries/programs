@@ -239,7 +239,10 @@ pub async fn send_as_one(
         .chain(votes.into_iter().map(voted))
         .chain(beside)
         .collect();
+    let Some(first) = steps.first().map(|step| step.target.clone()) else {
+        return Ok(());
+    };
     let sent = steps.len();
     let answer = host.ask::<OpBulk>(steps).await;
-    vote_view::bulked(host, motions, sent, answer).await
+    vote_view::bulked(host, &first, motions, sent, answer).await
 }

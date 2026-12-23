@@ -30,6 +30,24 @@ pub fn malformed(error: String) -> Error {
     Error::new(::error::code::UNEXPECTED_REPLY, error)
 }
 
+/// Whether a failure is of the way to the network and not its answer: the same question asked later
+/// may be answered.
+pub fn unanswered(failed: &Error) -> bool {
+    use methods::refusal;
+    [
+        refusal::NOT_CONNECTED,
+        refusal::STALE_CONNECTION,
+        refusal::SESSION_LOCKED,
+        refusal::RPC_CLIENT,
+        refusal::NODE_FAILED,
+        refusal::HOST_FAULT,
+        refusal::REQUEST_CLOSED,
+        ::error::code::STALE,
+        ::error::code::NOT_YET,
+    ]
+    .contains(&failed.code.as_str())
+}
+
 pub(crate) fn unexpected_reply_variant() -> Error {
     malformed("the program answered another question".into())
 }
@@ -299,37 +317,53 @@ impl Host {
     pub async fn landed<P: methods::Interface, T>(
         &self,
         op: P::Op,
-        mut shown: impl AsyncFnMut() -> Result<Option<T>, Error>,
+        shown: impl AsyncFnMut() -> Result<Option<T>, Error>,
     ) -> Result<Option<T>, Error> {
-        let moved = self.subscribe::<methods::Changes<P>>(());
-        let heads = self.subscribe::<methods::ChainHeads>(());
         let until = match self.ask::<methods::Submit<P>>(op).await? {
             methods::Submitted::Applied { until, .. }
             | methods::Submitted::InDoubt { until, .. } => until,
             methods::Submitted::Refused { refusal, .. } => return Err(refusal),
         };
-        let moved = moved.map(move |change| {
-            change.map(|change| change.is_some_and(|change| change.height > until))
-        });
-        let passed = heads.filter_map(move |head| {
-            std::future::ready(match head {
-                Ok(head) if head.height <= until => None,
-                head => Some(head.map(|_| true)),
-            })
-        });
-        let mut heard = futures::stream::select(moved, passed);
+        self.landed_by(P::NAME, until, shown).await
+    }
+    /// What a frame sent already left on the network, `until` the last height a block may carry it:
+    /// asked at once, then at each block that wrote to `program`, and once more past that height. A
+    /// question that got no answer says nothing of the frame, so it is asked again at the next
+    /// block, whatever that wrote.
+    pub async fn landed_by<T>(
+        &self,
+        program: &str,
+        until: u64,
+        mut shown: impl AsyncFnMut() -> Result<Option<T>, Error>,
+    ) -> Result<Option<T>, Error> {
+        let wrote = self.subscribe::<methods::NamedChanges>(program.to_owned());
+        let wrote = wrote.map(|change| Some(change.map(|c| (true, c.map_or(0, |c| c.height)))));
+        let heads = self.subscribe::<methods::ChainHeads>(());
+        let heads = heads.map(|head| Some(head.map(|head| (false, head.height))));
+        let ended = || futures::stream::once(std::future::ready(None));
+        let mut heard = futures::stream::select(wrote.chain(ended()), heads.chain(ended()));
         let mut past = false;
         loop {
-            if let Some(seen) = shown().await? {
-                return Ok(Some(seen));
-            }
-            if past {
-                return Ok(None);
-            }
-            past = match heard.next().await {
-                Some(heard) => heard?,
-                None => true,
+            let lost = match shown().await {
+                Ok(None) if !past => false,
+                Err(failed) if unanswered(&failed) => true,
+                told => return told,
             };
+            loop {
+                let Some(heard) = heard.next().await.flatten() else {
+                    return Err(Error::new(
+                        methods::refusal::REQUEST_CLOSED,
+                        "the host stopped telling what the network wrote",
+                    ));
+                };
+                let Ok((wrote, height)) = heard else {
+                    continue;
+                };
+                past |= height > until;
+                if wrote || past || lost {
+                    break;
+                }
+            }
         }
     }
     pub fn put(

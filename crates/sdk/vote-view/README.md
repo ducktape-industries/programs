@@ -1,7 +1,15 @@
 # vote-view
 
-Views that submit a validators' role vote wait for just that frame with `chain.tx` (no payload).
-A preconfirmation is not the result: while the frame can still land, heads wake the reader.
+Views that submit a validators' role vote read just that frame with `chain.tx` (no payload).
+A preconfirmation is not the result: until the block carries the frame, a change of the program it
+wrote to wakes the reader (`Host::landed_by`), and once no block can carry it any more the reader asks
+a last time. That program is the voter's for a vote, whichever fills the validators' role, and the
+first step's for a bulk, which is taken whole or not at all. A read that got no answer (the
+connection went) says nothing of the frame: it is asked again at the next block. An app that holds a
+write until its block (`op.held`) answers when it landed, so there the first ask finds it. An older app
+does not, and a frame its block refused wrote nothing: the reader finds that refusal only at that last
+ask.
+
 The vote's own output says whether votes are still being counted. When it passed, valset is asked
 what became of the op (`Decision`, by the motion): applied, refused and why, or not answered yet.
 The order of the receipts under the vote says nothing, and is not read. Missing evidence, or a

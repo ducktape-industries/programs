@@ -1,12 +1,14 @@
 use super::*;
 use view::methods::{
-    Call, ChainHeads, ChainTx, Head, Located, NamedQuery, Outcome, Receipt, Tx, TxRef,
+    Call, ChainHeads, ChainTx, Change, Located, NamedChanges, NamedQuery, Outcome, Receipt, Tx,
+    TxRef,
 };
 
 #[test]
-fn an_approved_vote_waits_for_its_own_change_before_answering() {
+fn an_approved_vote_is_told_at_the_change_that_carries_it_and_no_block_before_it_asks() {
     let (mut cx, chat, _) = opened();
     let heads = cx.host().stream::<ChainHeads>();
+    let votes = cx.host().stream::<NamedChanges>();
     let frame = [3; 32];
     let mut first = true;
     cx.host().handle::<ChainTx>(move |ask| {
@@ -73,10 +75,15 @@ fn an_approved_vote_waits_for_its_own_change_before_answering() {
     });
     cx.run_until_parked();
     assert!(answer.borrow().is_none());
-    heads.send(Head {
+    for height in 1..=5 {
+        heads.send(tip(height));
+    }
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<ChainTx>().len(), 1);
+    votes.send(Some(Change {
         height: 5,
-        ..Head::default()
-    });
+        keys: Vec::new(),
+    }));
     cx.run_until_parked();
     let said = answer.take().unwrap();
     assert!(crate::words::is_outcome(&said));
@@ -84,6 +91,13 @@ fn an_approved_vote_waits_for_its_own_change_before_answering() {
     assert!(said.contains("cannot change the room rules"));
     assert!(said.contains(&abi::hex(&frame)));
     assert!(!said.contains("applied"));
+}
+
+fn tip(height: u64) -> view::methods::Head {
+    view::methods::Head {
+        height,
+        ..Default::default()
+    }
 }
 
 #[test]

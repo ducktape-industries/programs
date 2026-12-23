@@ -17,7 +17,6 @@ quickchat-ask = { path = "../../lib/quickchat-ask" }
 quickchat-contract = { path = "../quickchat/contract" }
 harness-contract = { path = "../harness/contract" }
 borsh.workspace = true
-futures.workspace = true
 serde.workspace = true
 
 [dev-dependencies]

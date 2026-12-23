@@ -1,11 +1,9 @@
 //! A role vote's final tally, what the program that counts the votes says became of the op it passed,
 //! and which changes of a bulk were not taken: of one refused whole the counter kept nothing, so its
 //! receipt says why.
-use futures::StreamExt as _;
 use valset_contract::{Motion, Op, Query, Reply, Voted};
 use view::methods::{
-    Bulked, Call, ChainHeads, ChainTx, Located, NamedQuery, Outcome, Receipt, Submitted, TxAsk,
-    TxRef,
+    Bulked, Call, ChainTx, Located, NamedQuery, Outcome, Receipt, Submitted, TxAsk, TxRef,
 };
 use view::prelude::{Error, Host, design};
 
@@ -62,6 +60,7 @@ pub async fn submitted(
 
 pub async fn bulked(
     host: &Host,
+    first: &str,
     changes: Vec<Option<Motion>>,
     steps: usize,
     answer: Result<Bulked, Error>,
@@ -73,7 +72,7 @@ pub async fn bulked(
         _ => None,
     };
     let found = match ran {
-        Some((frame, until)) => landed(host, frame, until).await,
+        Some((frame, until)) => landed(host, first, frame, until).await,
         None => None,
     };
     let refused = design::failure(&answer.map(Bulked::submitted));
@@ -164,7 +163,7 @@ pub async fn resolve(
 }
 
 async fn cast(host: &Host, voter: &str, motion: Motion, frame: [u8; 32], until: u64) -> RoleVote {
-    let Some(found) = landed(host, frame, until).await else {
+    let Some(found) = landed(host, voter, frame, until).await else {
         return RoleVote::Unknown;
     };
     match found.tx.receipt.filter(|receipt| receipt.program == voter) {
@@ -173,24 +172,13 @@ async fn cast(host: &Host, voter: &str, motion: Motion, frame: [u8; 32], until: 
     }
 }
 
-async fn landed(host: &Host, frame: [u8; 32], until: u64) -> Option<Located> {
-    let mut heads = host.subscribe::<ChainHeads>(());
-    let ask = TxAsk {
-        tx: TxRef::Hash(frame),
-        most: 0,
+async fn landed(host: &Host, wrote: &str, frame: [u8; 32], until: u64) -> Option<Located> {
+    let shown = async || {
+        let tx = TxRef::Hash(frame);
+        host.ask::<ChainTx>(TxAsk { tx, most: 0 }).await
     };
-    let mut past = false;
-    loop {
-        match host.ask::<ChainTx>(ask.clone()).await {
-            Ok(Some(found)) => return Some(found).filter(|found| found.tx.hash == frame),
-            Ok(None) if !past => {}
-            _ => return None,
-        }
-        let Some(Ok(head)) = heads.next().await else {
-            return None;
-        };
-        past = head.height > until;
-    }
+    let found = host.landed_by(wrote, until, shown).await.ok().flatten();
+    found.filter(|found| found.tx.hash == frame)
 }
 
 async fn outcome(

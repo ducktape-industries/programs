@@ -1,9 +1,7 @@
 //! A matching board change ends a pending edit, whichever answer reached us first. A submission
-//! left in doubt ends at the height the host names as its frame's last.
+//! left in doubt ends at the change that carries it, or once its frame's last height has passed.
 use crate::{Batch, Label, Panel, Place, Route, Sketches, Status, pending::Step, read};
-use futures::StreamExt;
 use sketch_contract::{Action, Op, Receipt, Reversal, Value, ask};
-use view::methods::ChainHeads;
 use view::prelude::*;
 
 pub const NEVER_LANDED: &str = "This change didn't reach the network, so nothing was saved.";
@@ -20,25 +18,11 @@ async fn known(
     request: String,
     until: u64,
 ) -> Result<Option<Receipt>, Error> {
-    let mut heads = host.subscribe::<ChainHeads>(());
-    while let Some(head) = heads.next().await {
-        let Ok(head) = head else { continue };
-        let asked = ask::Receipt {
-            account,
-            request: request.clone(),
-        };
-        let Ok(receipt) = host.query(asked).await else {
-            continue;
-        };
-        let last = receipt.is_some() || head.height > until;
-        if last {
-            return Ok(receipt);
-        }
-    }
-    Err(Error::new(
-        view::methods::refusal::REQUEST_CLOSED,
-        "the host stopped telling the chain's heads",
-    ))
+    let shown = async || {
+        let request = request.clone();
+        host.query(ask::Receipt { account, request }).await
+    };
+    host.landed_by(sketch_contract::PROGRAM, until, shown).await
 }
 
 impl crate::Editor {
@@ -208,7 +192,7 @@ impl Sketches {
                 let never = Error::new(view::methods::refusal::REQUEST_CLOSED, NEVER_LANDED);
                 v.refused(place, &key, never, cx)
             }
-            Err(e) => v.failure(e, cx),
+            Err(e) => v.refused(place, &key, e, cx),
         })
         .detach();
     }

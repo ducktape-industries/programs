@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use notifications_contract::{Change, Kind, Notice, PageRequest, PageResponse, Strength, Words};
+use view::host::unanswered;
 use view::methods::{
     HostMethods, Method as _, NoticeKind, NoticeNews, NoticeOfChange, NoticeTold, Notification,
     NotifyChange, NotifyTold, RecipientList, refusal,
@@ -576,21 +577,6 @@ fn log_sweep_held(host: &Host, held: &Error) {
     host.log(format!(
         "{name}: the sweep keeps its place in the standing relations: {held}"
     ));
-}
-
-pub(crate) fn unanswered(failed: &Error) -> bool {
-    let code = failed.code.as_str();
-    let transport = [
-        refusal::NOT_CONNECTED,
-        refusal::STALE_CONNECTION,
-        refusal::SESSION_LOCKED,
-        refusal::RPC_CLIENT,
-        refusal::NODE_FAILED,
-        refusal::HOST_FAULT,
-        refusal::REQUEST_CLOSED,
-    ];
-    let behind = [::error::code::STALE, ::error::code::NOT_YET];
-    transport.contains(&code) || behind.contains(&code)
 }
 
 async fn live_now(host: &Host, account: u64) -> Result<Vec<Notice>, Error> {
