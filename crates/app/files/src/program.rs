@@ -210,6 +210,7 @@ impl Program for Files {
                     false => crate::guards::guarded(ctx, &path)?,
                 }))
             }
+            Query::Homes { accounts } => Ok(Reply::Homes(crate::homes::homes(ctx, accounts)?)),
             Query::Owner { path } => Ok(Reply::Owner(match crate::sight::hidden(ctx, &path)? {
                 true => None,
                 false => crate::guards::owner(ctx, &path)?,

@@ -6,8 +6,10 @@ runs (updates-view): whose a name is to change, and sending changes that way.
 `whose` asks programs `Owner` for the name's holder, then `Namespace` for a free name's namespace:
 
 - the reader's, where the reader's account holds the name (a group holder is asked of ownership
-  `InGroup`, a key holder of identity `OfKey`), or nobody holds the name or its namespace, so the
-  reader's change claims it; a change that publishes roles is never the reader's;
+  `InGroup`), or nobody holds the name or its namespace, so the reader's change claims it; a change
+  that publishes roles is never the reader's. programs answers the account of a key that holds a
+  name, so a key it still answers has none and is nobody's: whom the key acts as now holds nothing
+  by it;
 - else the validators' vote's, where the reader's key has a voice (valset `Voices`, read by
   `voices`);
 - else neither (`NotYours`); and a free name without a namespace only at founding (`AtFounding`),

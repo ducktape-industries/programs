@@ -1,6 +1,6 @@
-//! What conversations announces at the subscriptions role: each post at its place's own duck:// path
-//! (a reply's under its thread's root), never its words, and each place its holds leave clear; a
-//! place sealed to a group is never announced. A watch kept from before is only dropped.
+//! What conversations announces at the subscriptions role, at a place's own duck:// path: each post
+//! (a reply's under its thread's root), never its words, each place its holds leave clear, neither
+//! where a group seals it, and that a resource changed who may post there. An old watch is only dropped.
 use store::Map;
 
 use ::program::{Error, ExecCtx, ProgramId, Reply, invalid};
@@ -31,13 +31,18 @@ pub(crate) struct Said {
 }
 
 pub(crate) fn announce(ctx: &ExecCtx, said: Said) -> Result<(), Error> {
+    let place = crate::address::resource_key(&said.root_key);
+    match crate::sealed::is_sealed(ctx, place) {
+        true => Ok(()),
+        false => announce_sealed_or_not(ctx, said),
+    }
+}
+
+pub(crate) fn announce_sealed_or_not(ctx: &ExecCtx, said: Said) -> Result<(), Error> {
     let Some(subscriptions) = subscriptions_contract::seated(ctx.env()) else {
         return Ok(());
     };
     let mut root_key = said.root_key;
-    if crate::sealed::is_sealed(ctx, crate::address::resource_key(&root_key)) {
-        return Ok(());
-    }
     crate::names::Names::current(ctx).key(&mut root_key)?;
     let Some(at) = Address::of_root_key(&root_key) else {
         return Ok(());

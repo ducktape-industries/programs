@@ -1,7 +1,6 @@
 //! What huddle tells the notifications role: each ring, knock and letting in while it is asked,
 //! one object for each call and asked account, withdrawn as the ask ends. An ask no one can be
-//! told of is refused; whom it reaches later, and its end, stand whatever the role answers. The
-//! words of each are here too, for every reader of it.
+//! told of is refused; its end stands whatever the role answers. The words of each are here too.
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Reply, unexpected_reply};
 pub use huddle_contract::told::*;
 

@@ -18,8 +18,9 @@ pub(super) fn listed_world() -> World {
     world
 }
 
-fn codes(build: &[u8]) -> [(&'static str, Vec<u8>); 3] {
+fn codes(build: &[u8]) -> [(&'static str, Vec<u8>); 4] {
     [
+        (files::PROGRAM, module(&[])),
         (PROGRAM, module(&[("ducktape.build", build)])),
         (egress::PROGRAM, code_with(&interface::<Egress>())),
         ("valset", module(&[])),

@@ -43,6 +43,7 @@ impl Program for Sessions {
                 position,
                 input,
             } => rules::unsigned(ctx, session, commit, position, input),
+            Op::Lift { node } => rules::lift(ctx, node),
         }
     }
 
@@ -102,6 +103,7 @@ impl Program for Sessions {
             Query::Sessions { after, limit } => {
                 Reply::Sessions(rules::sessions(ctx, after.as_ref(), limit)?)
             }
+            Query::Barred { after, limit } => Reply::Barred(rules::barred(ctx, after, limit)?),
         })
     }
 }
@@ -145,6 +147,10 @@ pub fn describe(op: &Op) -> describe::Description {
         } => (
             format!("Settle input {input} of tick {position} of commit {commit} as unsigned"),
             vec![room(session)],
+        ),
+        Op::Lift { node } => (
+            "Let a barred node lead sessions again".to_owned(),
+            vec![field("node", Value::bytes(node))],
         ),
     };
     describe::Description { title, fields }

@@ -14,7 +14,7 @@ first asks the host to put their code, as the catalog offered it, from the node'
 - by the reader's account, as programs `ScheduleOverIn` 60 blocks out (`programs_contract::NOTICE`), where
   the app fills no role and the reader holds its name, or the namespace a new name falls under, or
   nobody holds that namespace, so the reader's change claims it (programs `Owner`, then `Namespace`; a
-  group holder is asked of ownership `InGroup`, a key holder of identity `OfKey`);
+  group holder is asked of ownership `InGroup`, and a key programs still answers holds nothing);
 - else by the validators' vote, as valset `Vote(Role { programs, ScheduleOverIn })` one block out,
   where the reader's key has a voice (valset `Voices`);
 - else not at all: the page says whose it is to add.

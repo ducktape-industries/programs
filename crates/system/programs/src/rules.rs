@@ -15,7 +15,8 @@ use store::{Item, KeyCodec, Map, PageRequest, PageResponse, Set};
 
 use crate::{
     Asked, Built, Change, CodeSection, Entry, Genesis, Holder, Landed, NOTICE, Op, Provenance,
-    Scheduled, SectionLayout, Sectioned, Source, View, held_code, holds, role_bound,
+    Scheduled, SectionLayout, Sectioned, Source, View, as_handed, held_code, holds, role_bound,
+    settled,
 };
 use programs_contract::tables::ROLES;
 
@@ -117,7 +118,7 @@ fn renamed_away(ctx: &QueryCtx, id: &str, height: u64) -> Result<bool, Error> {
 pub(crate) fn holder_of(ctx: &QueryCtx, name: &str) -> Result<Option<Holder>, Error> {
     let key = name.to_owned();
     if let Some(holder) = OWNERS.get(ctx, &key)? {
-        return Ok(Some(holder));
+        return settled(ctx, holder).map(Some);
     }
     let present = PROGRAMS.has(ctx, &key)
         || VIEWS.has(ctx, &key)
@@ -144,7 +145,7 @@ fn belongs(name: &str, holder: &Holder) -> String {
             "{name} belongs to group #{group}: only an account the group lists (ownership `Members`) or the validators' vote changes it, and any of them hands it on (`Own`)"
         ),
         Holder::Key(_) => format!(
-            "{name} belongs to the account its holder's key acts as: only that account or the validators' vote changes it, and either hands it on (`Own`)"
+            "{name} belongs to the first account its holder's key makes or joins, and it has none yet: only the validators' vote changes it, and hands it on (`Own`)"
         ),
     }
 }
@@ -153,7 +154,14 @@ fn namespace_holder(ctx: &QueryCtx, name: &str) -> Result<Option<Holder>, Error>
     let Some((namespace, _)) = name.split_once('/') else {
         return Ok(None);
     };
-    NAMESPACES.get(ctx, &namespace.to_owned())
+    held_namespace(ctx, &namespace.to_owned())
+}
+
+pub(crate) fn held_namespace(ctx: &QueryCtx, namespace: &String) -> Result<Option<Holder>, Error> {
+    NAMESPACES
+        .get(ctx, namespace)?
+        .map(|holder| settled(ctx, holder))
+        .transpose()
 }
 
 // Whether `account` may change `name`: it holds it, or nobody does and its change claims it.
@@ -223,7 +231,7 @@ pub(crate) fn own_namespace(ctx: &ExecCtx, namespace: String, to: Holder) -> Res
     let shown = format!("{namespace}/");
     handable(ctx, &shown, &to)?;
     if let Some(account) = actor(&ctx.env(), &shown)? {
-        let Some(holder) = NAMESPACES.get(ctx, &namespace)? else {
+        let Some(holder) = held_namespace(ctx, &namespace)? else {
             return Err(unauthorized(format!(
                 "nobody holds {shown}: only the validators' vote hands out a namespace nobody holds"
             )));
@@ -232,7 +240,7 @@ pub(crate) fn own_namespace(ctx: &ExecCtx, namespace: String, to: Holder) -> Res
             return Err(unauthorized(belongs(&shown, &holder)));
         }
     }
-    NAMESPACES.put(ctx, &namespace, &to);
+    NAMESPACES.put(ctx, &namespace, &as_handed(ctx, to)?);
     Ok(())
 }
 
@@ -254,7 +262,7 @@ pub(crate) fn own(ctx: &ExecCtx, program: ProgramId, to: Holder) -> Result<(), E
             return Err(unauthorized(belongs(&program, &holder)));
         }
     }
-    OWNERS.put(ctx, &program, &to);
+    OWNERS.put(ctx, &program, &as_handed(ctx, to)?);
     Ok(())
 }
 

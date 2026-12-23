@@ -3,6 +3,7 @@
 //! `dev`) keeps notes and a plan in its home; ada shares a readme, a link
 //! to it and a picture, and keeps a diary in hers, which she lists for
 //! herself alone. Dev writes anywhere but ada's home, and reads it.
+use files::paths::{Owner, Root};
 use files::{Change, Content, Op};
 use rig::{self, Network};
 
@@ -30,6 +31,12 @@ const TAPE: &[u8] = include_bytes!("tape.png");
 fn main() {
     rig::run("files", |net| {
         net.seat::<files::Files>(files::PROGRAM);
+        let homes = Root {
+            name: "home".into(),
+            depth: 1,
+            owner: Some(Owner::EachAccount),
+        };
+        net.params(files::PROGRAM, abi::encode(&vec![homes]));
         net.seat::<access::Access>(access::PROGRAM);
         let dev = net.me();
         let ada = net.person("ada");

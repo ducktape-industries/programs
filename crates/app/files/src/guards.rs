@@ -143,6 +143,10 @@ pub(crate) fn guard(ctx: &ExecCtx, path: String) -> Result<(), Error> {
             "{path} is guarded already: change its policy with ownership Relink"
         )));
     }
+    let roots = Roots::read(ctx)?;
+    let by = ctx.env().sender.as_ref().and_then(|by| by.account());
+    crate::homes::record_those_made_before(ctx, &roots)?;
+    crate::homes::settle(ctx, &roots, &segments, by)?;
     let owner = resource(ctx, &path)?
         .owner
         .ok_or_else(|| not_found(format!("nothing owns {path}: nothing is there yet")))?;

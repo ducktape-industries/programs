@@ -36,6 +36,8 @@ pub enum Op {
         position: u64,
         input: u64,
     },
+    /// The validators' vote lets a barred node key lead sessions again.
+    Lift { node: Vec<u8> },
 }
 
 /// The sessions role's queries.
@@ -52,6 +54,8 @@ pub enum Query {
     /// Up to `limit` declared sessions with their rows, in session order, from the one after
     /// `after`.
     Sessions { after: Option<Session>, limit: u32 },
+    /// Up to `limit` of the node keys barred from leading, from the one after `after`.
+    Barred { after: Option<Vec<u8>>, limit: u32 },
 }
 
 /// The sessions role's replies, one per query.
@@ -63,6 +67,8 @@ pub enum Reply {
     Commits(Vec<(u64, Committed)>),
     /// The page of sessions, each with its row.
     Sessions(Vec<(Session, Row)>),
+    /// The page of barred node keys.
+    Barred(Vec<Vec<u8>>),
 }
 
 /// What the node leading a room's session does there, acting as the room's program: publish the
@@ -112,7 +118,7 @@ fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
         [
-            "Declare", "Claim", "Commit", "Release", "Settle", "Unsigned"
+            "Declare", "Claim", "Commit", "Release", "Settle", "Unsigned", "Lift"
         ]
     );
 }

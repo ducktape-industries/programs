@@ -258,8 +258,11 @@ linked channel, chat sends one such write as that account. When the channel is l
 account of this network, chat sends the first page of its seats as that account, marked `first`:
 the accounts of this network seated there, at most crosspond's `MAX_PAGE` seats a page, its `told`
 the start of `Op::SeatsDelivered { channel_id, account, after, delivery }` with `after` the page's
-last account. The peer seats each account of `seated` its identity issued (from the card that rode
-beside the packet) and passes over any other, and unseats each of `risen` it issued. Once the ack
+last account. The peer takes such a write only from the program filling `crosspond/messaging` there
+(the packet's `via`): from `FromPeer` or a plain `Send`, which any account there may write, it is
+refused, since who sits there is that network's chat's to say. It seats each account of `seated` its
+identity issued (from the card that rode beside the packet) and passes over any other, except in a
+members-only room, whose seats are its owner's to give, and unseats each of `risen` it issued. Once the ack
 lands, `SeatsDelivered`, which chat takes only from crosspond, sends the page after `after`: the
 cursor follows what was sent, not what the peer seated. A page the peer refused, kept in `Untaken`
 as `Seats` until it takes one, or no seat left after the last page, ends the run. A page marked `first` also starts this side's own pages

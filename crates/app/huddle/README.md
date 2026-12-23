@@ -33,21 +33,37 @@ says), and the channel must not be archived. huddle asks chat's `Channel`
 and `Seated` queries, so the place is chat's to say. One call is live at a
 place at a time: StartIn there is refused while it is, and takes the place
 once it has ended. Join takes, besides those asked and public joiners,
-anyone the call's place lets post. InPlace, InChannels and HeldAt read
-what is live where; LinkPreviews labels `call/<id>` links for chat. Each
-seat also publishes `voice/{account}`, the voice its holder called in, and
-`words/{account}`, that voice's transcript, which everyone seated reads.
+anyone the call's place lets post.
+
+Who may post there is the room's to say, so huddle does not keep the answer
+it had at Join. From the first call held in a room to the end of the last it
+subscribes at the subscriptions role to the room's conversation
+(`heard.rs`), where conversations announces (kind `access`) when
+the room lets an account go, is archived or changes who may post; the role
+hands that to huddle as Announced, which nobody else may send. Everyone
+the change may concern who is in a call held there, its caller too, is then
+judged again, and who may no longer post is out: their live row is revoked,
+and the last one out ends the call. One who was asked in stays, since a
+person in the call asked them, not the room. On a network that seats no
+program at the role nobody is taken out this way, and a call that was held
+before huddle subscribed hears nothing until the room's next call.
+
+InPlace, InChannels and HeldAt read what is live where; LinkPreviews labels
+`call/<id>` links for chat. Each seat also publishes `voice/{account}`, the
+voice its holder called in, and `words/{account}`, that voice's transcript,
+which everyone seated reads.
 
 ## Through which node
 
 A person's app is connected to one node, which carries their voice to the
 others and hears for them. Any node they signed in at before could claim the
 same, so a call names the nodes that may (`live-nodes/<call>/<account>`):
-none for one asked in, until they join; with JoinThrough the one their app is
-connected to, and each other one they send it from while in the call. An app
-that moves to another node mid-call sends it from there, and neither speaks
-nor hears across nodes until that op is in a block. Leave,
-Decline and End take the row away.
+with JoinThrough the one their app is connected to, and each other one they
+send it from while in the call. One asked in has no row in the call's room
+until they join, so no node speaks or hears for them. An app that moves to
+another node mid-call sends it from there, and neither speaks nor hears
+across nodes until that op is in a block. Leave, Decline, End and TakeOut
+take the row away, and so does a room that no longer lets the person post.
 
 Join names no node: one who enters by it, or who was in the call before this
 program named nodes, is carried by any node that shows their sign in, and by
@@ -76,7 +92,13 @@ program's own scheduled run alone.
 
 ## Who is in a call
 
-Call.joined is who is in a call, and only ops write it: Start puts its
+Call.joined is who is in a call, and who is in it is who has a live row:
+being asked in (Start, Invite, Admit) gives the right to Join and nothing to
+hear before it. TakeOut is the caller's, as End is, since anyone joins a
+public room or a room's call and could otherwise empty it: it takes one
+person out, who joins again only once asked or let in again (`out/`).
+
+Only ops write Call.joined: Start puts its
 caller in, Join puts the sender in (sent again, it changes nothing), Leave
 takes them out and the last Leave ends the call, and End ends it for
 everyone. Nothing reads the clock: a call is over once it has ended, and

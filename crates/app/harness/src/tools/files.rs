@@ -713,7 +713,7 @@ pub(crate) struct SetList;
 impl Tool for SetList {
     const NAME: &'static str = "files_set_list";
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
-    const DESCRIPTION: &'static str = "Set who may write a path of the network's filesystem and everything beneath it that keeps no guard of its own, or clear it with no `write`. Only the path's owner sets it: the account that made it, or for /home/<name> the account named so. It guards the path in files and links the guard to a policy of yours in the ownership program with those writers (one is made if you have none), and, while a program fills the network's access role, sets the same write list there, since that program gates files too.";
+    const DESCRIPTION: &'static str = "Set who may write a path of the network's filesystem and everything beneath it that keeps no guard of its own, or clear it with no `write`. Only the path's owner sets it: the account that made it, or for a folder of /home the account whose home it is (files Homes). It guards the path in files and links the guard to a policy of yours in the ownership program with those writers (one is made if you have none), and, while a program fills the network's access role, sets the same write list there, since that program gates files too.";
     const WRITES: bool = true;
     type Args = SetListArgs;
 

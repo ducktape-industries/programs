@@ -84,9 +84,11 @@ HTTP errors such as 429 or 503 remain HTTP responses, not egress errors.
 Every query is answered for anyone. `Sender { id }` answers the account an open
 request was sent as: the agent's when a program sends it as an agent (harness for
 an agent's tool call), else the sending program's own, or `None` when the frame
-acted as no account. Its row goes when the request closes. A service the request
-reaches reads it to know who asked, unforgeably, by the `ducktape-request` number
-the node puts on the call.
+acted as no account. Its row goes when the request closes. It proves nothing
+to the service the request reaches: the node puts no request number on the call, and
+a number would be no proof if it did, since open requests are public and anyone who
+reaches the service could name one. A service that must know its caller asks for a
+credential or a signature in the request itself.
 
 ## Repository overview
 

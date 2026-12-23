@@ -433,7 +433,7 @@ pub enum Query {
     #[tool_query(description = "The nearest guarded path at or above path, whose policy in the ownership program decides who writes it, or null where anyone does.", example = examples::guarded)]
     Guarded { path: String } = 11,
     #[ask(Reply::Owner(Option<Party>))]
-    #[tool_query(description = "Who owns path by files' rule, and so alone may guard it: the account that made it, for a namespace root's folders the account or program files' params name; null where nothing owns it.", example = examples::owner)]
+    #[tool_query(description = "Who owns path by files' rule, and so alone may guard it: the account that made it, for a home folder the account it is recorded to, for a program's root that program; null where nothing owns it.", example = examples::owner)]
     Owner { path: String },
     #[ask(Reply::Found { snapshot: Option<BlobId>, hits: PageResponse<PatternHit> })]
     #[tool_query(description = "Each line holding any of patterns as literal text, under prefix, with its path, its line number and patterns: the indices of the patterns it holds. fold exact matches as written; ascii also matches ASCII letters in the other case (A-Z as a-z), and every other character only as written. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans, and patterns spanning different numbers of lines that match at one line give a hit each. Hits come in path and line order. A page ends at its limit of hits (past it only by more hits at the line that reached it) or once it has read files' chunk size (1 MiB) of file bytes, and next goes on from there, inside a file if need be.", example = examples::grep_any)]
@@ -564,6 +564,9 @@ pub enum Query {
     #[ask(Reply::LastChange(Option<SnapshotRow>))]
     #[tool_query(description = "The commit since which what stands at path stands as it does: the newest that changed path, something below it or a folder above it, or, when none did since files began to record changes, the oldest commit it can vouch for. Its id is a base a commit to path may name, and the answer changes only when path does. null before the first commit and for a path in a sealed folder the reader may not read; path is taken as written, with no symlink followed.", example = examples::last_change)]
     LastChange { path: String },
+    #[ask(Reply::Homes(Vec<Option<String>>))]
+    #[tool_query(description = "The home folder of each of accounts, in the order asked: the one recorded as its own, which stays its own whatever the account is named later, or the one it gets with its first write there; null for no such account. Ask this for the path, never build it from a name: names are neither unique nor lasting.", example = examples::homes)]
+    Homes { accounts: Vec<u64> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -622,6 +625,7 @@ pub enum Reply {
     Spans(Option<Spans>),
     Rows(PageRows<EntryRow>),
     LastChange(Option<SnapshotRow>),
+    Homes(Vec<Option<String>>),
 }
 
 /// files as its callers speak to it.

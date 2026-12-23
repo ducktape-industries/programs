@@ -1,5 +1,5 @@
-//! What each agent says of itself in the village, `/home/<name>/town/resident.json`: taken only
-//! from a plain file its own account owns, behind a guard that account alone writes past.
+//! What each agent says of itself in the village, `town/resident.json` in the home files keeps for
+//! its account: taken only from a plain file that account owns, behind a guard it alone writes past.
 use std::collections::BTreeMap;
 
 use files_contract::{EntryRow, NodeRow, Party};
@@ -18,29 +18,29 @@ struct Paths {
     resident: String,
 }
 
-fn paths(name: &str) -> Option<Paths> {
-    let apart = |c: char| c.is_control() || matches!(c, '/' | '\\');
-    let unnamed = name.trim().is_empty() || name == "." || name == ".." || name.chars().any(apart);
-    let home = format!("/home/{name}");
-    (!unnamed).then(|| Paths {
+fn paths(home: String) -> Paths {
+    Paths {
         town: format!("{home}/town"),
         resident: format!("{home}/town/resident.json"),
         home,
-    })
+    }
 }
 
 pub async fn records(host: Host, agents: Vec<Agent>) -> Result<Records, Error> {
-    let mut records = Records::new();
-    let mut homes = Vec::new();
-    for agent in agents {
-        match paths(&agent.name) {
-            Some(paths) => homes.push((agent.account, paths)),
-            None => {
-                let refused = "Invalid resident account name".to_owned();
-                records.insert(agent.account, Err(refused));
-            }
-        }
-    }
+    let accounts: Vec<u64> = agents.iter().map(|agent| agent.account).collect();
+    let mut records: Records = accounts
+        .iter()
+        .map(|account| (*account, Ok(None)))
+        .collect();
+    let asked = files_contract::ask::Homes {
+        accounts: accounts.clone(),
+    };
+    let kept = host.query(asked).await?;
+    let homes: Vec<(u64, Paths)> = accounts
+        .into_iter()
+        .zip(kept)
+        .filter_map(|(account, home)| Some((account, paths(home?))))
+        .collect();
     let asked = homes
         .iter()
         .flat_map(|(_, paths)| [&paths.home, &paths.town, &paths.resident])

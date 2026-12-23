@@ -1,4 +1,4 @@
-//! Tools written as files: a TOML file in an agent's `/home/<name>/tools/` or in `/shared/tools/`
+//! Tools written as files: a TOML file in `tools/` of an agent's home or in `/shared/tools/`
 //! names its input and the queries, ops, egress service calls and workspace tool calls it sends, `$`
 //! naming the input and earlier steps' results; checked against the live schemas when it, or what
 //! runs, changes (`folder`), and again as a call runs it.
@@ -29,8 +29,18 @@ use folder::ToolRead;
 
 pub(crate) const SHARED: &str = "/shared/tools";
 
-pub(crate) fn home(agent: &str) -> String {
-    format!("/home/{agent}/tools")
+fn home(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<String>, Error> {
+    let accounts = vec![agent];
+    let asked = files_contract::Query::Homes { accounts };
+    match ctx.query(files_contract::PROGRAM, &asked)? {
+        files_contract::Reply::Homes(homes) => Ok(homes.into_iter().next().flatten()),
+        other => Err(unexpected_reply(files_contract::PROGRAM, "Homes", &other)),
+    }
+}
+
+fn folders(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<String>, Error> {
+    let own = home(ctx, agent)?.map(|home| format!("{home}/tools"));
+    Ok(own.into_iter().chain([SHARED.to_owned()]).collect())
 }
 
 #[derive(Deserialize)]
@@ -830,10 +840,14 @@ pub(crate) struct Loaded {
 
 // every tool file `agent` gets, its own first: a file of its own takes the place of a shared one
 // of the same name
-pub(crate) fn load(ctx: &dyn Keeps, agent: &str, roster: &[(String, BlobId)]) -> Loaded {
+pub(crate) fn load(ctx: &dyn Keeps, agent: AccountNumber, roster: &[(String, BlobId)]) -> Loaded {
     let mut loaded = Loaded::default();
     let mut seen = BTreeSet::new();
-    for within in [home(agent), SHARED.to_owned()] {
+    let folders = folders(ctx.query_ctx(), agent).unwrap_or_else(|error| {
+        loaded.problems.push(refusal(&error));
+        vec![SHARED.to_owned()]
+    });
+    for within in folders {
         let (snapshot, files) = match folder::read(ctx, &within, roster) {
             Ok(Some(found)) => found,
             Ok(None) => continue,
@@ -882,14 +896,15 @@ pub(crate) fn left_out(problems: &[String]) -> Option<String> {
 // the file tool `name` is for `agent`, as its file reads now; a file that no longer loads says why
 pub(crate) fn resolve(
     ctx: &dyn Keeps,
-    agent: &str,
+    agent: AccountNumber,
     name: &str,
 ) -> Result<Option<FileTool>, String> {
     if named(name, name).is_err() {
         return Ok(None);
     }
     let mut schemas = Schemas::default();
-    for folder in [home(agent), SHARED.to_owned()] {
+    let folders = folders(ctx.query_ctx(), agent).map_err(|error| refusal(&error))?;
+    for folder in folders {
         let path = format!("{folder}/{name}.toml");
         let asked = files_contract::Query::Stat {
             path: path.clone(),
@@ -1315,8 +1330,8 @@ fn heard_back(
         }
         Served::Image(bytes, format) => (bytes, format),
     };
-    let profile = crate::agents::profile(ctx, walk.agent)?
-        .ok_or_else(|| not_found(format!("no account {}", walk.agent)))?;
+    let home = home(ctx, walk.agent)?
+        .ok_or_else(|| not_found(format!("account {} has no home folder", walk.agent)))?;
     let file = format!(
         "{}-{}-{}.{}",
         walk.thread,
@@ -1325,7 +1340,7 @@ fn heard_back(
         format.extension()
     );
     let seen = Seen {
-        path: format!("/home/{}/seen/{file}", profile.name),
+        path: format!("{home}/seen/{file}"),
         file,
         format,
         size: bytes.len() as u64,

@@ -359,14 +359,21 @@ through archiving, membership or post-policy changes. No hold expires on time.
 `Busy` returns another principal's explicit hold; `Holders` pages the holds in
 that exact place. Each `Holder` carries `Holding::Lease` and its starting height.
 conversations announces at the subscriptions role, at a place's own duck:// path (the resource's
-`<owner>/<name>/<kind>/<id>`, then its thread's root seq where it has one); a place sealed to a
-group (`is_sealed`, never the group its access names, which only says it may be) is not announced. `cleared` says the last hold or draft in the place ended,
+`<owner>/<name>/<kind>/<id>`, then its thread's root seq where it has one); a post in a place
+sealed to a group (`is_sealed`, never the group its access names, which only says it may be), and
+its holds, are never announced. `cleared` says the last hold or draft in the place ended,
 with `borsh(PlaceEvent::Cleared)` as its event, after which a subscriber rereads Busy. Neither
 activity settles: a wait on a place ends when the one awaited posts there, not when a hold does. `posted`
 (`POSTED`) says a post landed, with `borsh(Posted { resource, seq, message_id, author, thread,
 mentions, notice })` as its event, `thread` being the seq of its thread's first message, and its
 author as `by`; a notice carries no `by`, since it is a program's account of an act elsewhere. The
-blocks stay here. `WatchPlaces` and `WatchPosts` with a non-empty deliver are refused: an empty one
+blocks stay here. `access` (`ACCESS_KIND`) says who may post at a resource may have changed, at the
+resource itself, sealed to a group or not, since who takes part in one is public: its own program
+took an account off it (`Follow`, `following` false) or retold its access (`Retell`). Its event is
+`borsh(AccessChanged { resource, account })`, `account` null where it may be anyone; it has no `by`
+and settles nothing. A program that let someone in because a resource let them post (huddle, a call
+held in a room) subscribes to that resource and asks its program again when told, so nobody keeps a
+place they no longer have. `WatchPlaces` and `WatchPosts` with a non-empty deliver are refused: an empty one
 drops a watch kept from before under its program's stored name (below).
 
 ## Program renames

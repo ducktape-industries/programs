@@ -10,6 +10,7 @@ program = { path = "../../../sdk/program" }
 notifications-contract = { path = "../../attribution/contract" }
 conversations-contract = { path = "../../conversations/contract" }
 store = { path = "../../../sdk/store" }
+subscriptions-contract = { path = "../../subscriptions/contract" }
 
 [dev-dependencies]
 describe = { path = "../../../sdk/describe" }

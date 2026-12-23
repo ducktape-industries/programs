@@ -15,6 +15,9 @@ pub const CHANGED: Map<String, u64> = Map::new("changed/");
 pub const TOUCHED: Map<String, u64> = Map::new("touched/");
 pub const DIFFS: Map<u64, Vec<DiffEntry>> = Map::new("diff/");
 pub const RECORDED_FROM: Item<u64> = Item::new("recorded_from");
+pub const HOMES: Map<String, u64> = Map::new("home/");
+pub const HOME_OF: Map<u64, String> = Map::new("home-of/");
+pub const HOMES_RECORDED: Item<u64> = Item::new("homes-recorded");
 // each program told of every commit, and the prefix it hears them under
 pub const WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("watchers/");
 // each sealed folder (sealed.rs), and the key of each epoch before sealed under the next one's

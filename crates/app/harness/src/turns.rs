@@ -1334,7 +1334,7 @@ fn plan(
     let roster = crate::schema::roster(ctx);
     let roster = roster.as_deref();
     system.push(crate::network_list::text(ctx, roster));
-    let files = crate::tools::file::load(ctx, &agent.name, roster.unwrap_or_default());
+    let files = crate::tools::file::load(ctx, agent.number, roster.unwrap_or_default());
     system.extend(crate::tools::file::left_out(&files.problems));
     let system = crate::kept_system::planned(ctx, thread, system)?;
     let cache_key = thread.id.to_string();

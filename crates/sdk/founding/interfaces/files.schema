@@ -2595,6 +2595,11 @@
               40,
               "LastChange",
               "Query__LastChange"
+            ],
+            [
+              41,
+              "Homes",
+              "Query__Homes"
             ]
           ]
         }
@@ -2985,6 +2990,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Homes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "accounts",
+                "Vec<u64>"
               ]
             ]
           }
@@ -3539,6 +3559,11 @@
               35,
               "LastChange",
               "Reply__LastChange"
+            ],
+            [
+              36,
+              "Homes",
+              "Reply__Homes"
             ]
           ]
         }
@@ -3733,6 +3758,18 @@
                 "hits",
                 "PageResponse<Hit>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Homes",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Option<String>>"
             ]
           }
         }
@@ -4456,6 +4493,19 @@
       {
         "sequence": {
           "elements": "Option<Leaf>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<String>>",
+      {
+        "sequence": {
+          "elements": "Option<String>",
           "length_range": {
             "end": 4294967295,
             "start": 0

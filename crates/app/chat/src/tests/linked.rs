@@ -1224,16 +1224,14 @@ fn a_linked_rooms_seats_cross_in_pages_and_as_they_change_and_the_peer_seats_who
     let chain = chain();
     assert_eq!(seats_sent(&chain), [(1, seats(true, vec![1], Vec::new()))]);
 
-    let page = from_peer(seats(false, vec![18, 77, 19], Vec::new()));
-    afar(&chain, CHIEF, &page).unwrap();
+    spoken(&chain, &their_seats(false, vec![18, 77, 19], Vec::new())).unwrap();
     assert!(seated(&chain, "general", CHIEF));
     assert!(
         seated(&chain, "general", DEV),
         "an account the peer's identity didn't issue is passed over, not the end of the page"
     );
 
-    let risen = from_peer(seats(false, Vec::new(), vec![19]));
-    afar(&chain, CHIEF, &risen).unwrap();
+    spoken(&chain, &their_seats(false, Vec::new(), vec![19])).unwrap();
     assert!(!seated(&chain, "general", DEV));
     assert_eq!(
         seats_sent(&chain).len(),
@@ -1251,8 +1249,7 @@ fn a_linked_rooms_seats_cross_in_pages_and_as_they_change_and_the_peer_seats_who
         joined: false,
     };
     chain.submit(signed(BO), crate::PROGRAM, &leave).unwrap();
-    let first = from_peer(seats(true, Vec::new(), Vec::new()));
-    afar(&chain, CHIEF, &first).unwrap();
+    spoken(&chain, &their_seats(true, Vec::new(), Vec::new())).unwrap();
     assert_eq!(
         seats_sent(&chain)[1..],
         [
@@ -1302,6 +1299,54 @@ fn a_linked_rooms_seats_cross_in_pages_and_as_they_change_and_the_peer_seats_who
         5,
         "no seat after the last page ends the run"
     );
+}
+
+fn their_seats(
+    first: bool,
+    seated: Vec<AccountNumber>,
+    risen: Vec<AccountNumber>,
+) -> messaging_protocol::Op {
+    messaging_protocol::Op::Seats {
+        room: "general".into(),
+        first,
+        seated,
+        risen,
+    }
+}
+
+#[test]
+fn an_account_there_seats_nobody_and_a_members_only_room_seats_whom_its_owner_seats() {
+    let chain = chain();
+    spoken(&chain, &their_seats(false, vec![19], Vec::new())).unwrap();
+    assert!(seated(&chain, "general", DEV));
+
+    let theirs = their_seats(false, vec![18], vec![19]);
+    let old_wire = from_peer(seats(false, vec![18], vec![19]));
+    let by_itself = [
+        spoken_via(&chain, None, &theirs),
+        afar(&chain, CHIEF, &old_wire),
+    ];
+    for refused in by_itself {
+        assert_eq!(code_of(refused), code::UNAUTHORIZED);
+    }
+    assert!(!seated(&chain, "general", CHIEF));
+    assert!(seated(&chain, "general", DEV));
+
+    let closed = Op::SetPostPolicy {
+        channel_id: "general".into(),
+        post_policy: crate::PostPolicy::MembersOnly,
+    };
+    chain.submit(signed(ADA), crate::PROGRAM, &closed).unwrap();
+    spoken(&chain, &theirs).unwrap();
+    assert!(!seated(&chain, "general", CHIEF));
+    assert!(!seated(&chain, "general", DEV));
+    let owners = Op::SetMembership {
+        channel_id: "general".into(),
+        principal: Principal::Account(CHIEF),
+        member: true,
+    };
+    chain.submit(signed(ADA), crate::PROGRAM, &owners).unwrap();
+    assert!(seated(&chain, "general", CHIEF));
 }
 
 const LANDED_AT: [u8; 32] = [0x5a; 32];
@@ -1422,13 +1467,21 @@ fn posting(room: &str, id: &str, blocks: Vec<Block>, files: Vec<File>) -> messag
 }
 
 fn spoken(chain: &MockChain, op: &messaging_protocol::Op) -> Result<Vec<u8>, Error> {
+    spoken_via(chain, Some(Messaging::ROLE), op)
+}
+
+fn spoken_via(
+    chain: &MockChain,
+    via: Option<&str>,
+    op: &messaging_protocol::Op,
+) -> Result<Vec<u8>, Error> {
     let version = *(Messaging::VERSIONS.last()).expect("messaging-protocol records a version");
     let envelope = Envelope {
         version,
         op: abi::encode(op),
     };
     let delivered = protocol::Delivered {
-        via: Some(Messaging::ROLE.to_owned()),
+        via: via.map(str::to_owned),
         op: abi::encode(&envelope),
     };
     chain.submit_acting(crosspond::PROGRAM, CHIEF, crate::PROGRAM, &delivered)

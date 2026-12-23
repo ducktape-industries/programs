@@ -17,7 +17,8 @@ that agent, so it adds no power.
 
 - `/shared/tools/<name>.toml`: every agent's. Who may add one is `/shared/tools`'s write list.
 - `/home/<agent>/tools/<name>.toml`: that agent's alone. Where both hold a file of one name, the
-  agent's own takes the place of the shared one.
+  agent's own takes the place of the shared one. `/home/<agent>` is the home files keeps for the
+  account, which files' `Homes` answers and a rename leaves as it is.
 
 Only `*.toml` files directly in those folders are read. A file removed is a tool gone on the next
 call.

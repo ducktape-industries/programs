@@ -679,7 +679,9 @@ fn kept_whole(tool: &str, text: &str, input: Value, path: &str) {
     world.chain.seat::<programs::Programs>(programs::PROGRAM);
     let chain = &world.chain;
     let egress = code_with(&::program::schema::interface::<Egress>());
-    crate::schema::tests::listed(chain, &[(egress::PROGRAM, egress)]);
+    let files = crate::schema::tests::module(&[]);
+    let codes = [(egress::PROGRAM, egress), (files::PROGRAM, files)];
+    crate::schema::tests::listed(chain, &codes);
     commit(chain, ADA, &format!("/home/Scout/tools/{tool}.toml"), text);
     let thread = world.opened("m1", "keep it", Some(WINDOW));
     turn(chain, 3, &[("k1", tool, input)]);

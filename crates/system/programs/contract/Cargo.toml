@@ -11,5 +11,4 @@ program = { path = "../../../sdk/program" }
 abi = { workspace = true }
 blob = { workspace = true }
 borsh = { workspace = true }
-identity-contract = { path = "../../identity/contract" }
 describe = { path = "../../../sdk/describe" }

@@ -32,8 +32,8 @@ pub use ::program::view_sign::VIEW_SIGN;
 pub use ::program::{AccountNumber, BlobId, NetworkId, Principal};
 pub use abi::hex;
 pub use access::{
-    Access, Carried, Event, Hand, Hooks, Label, Linked, Posted, Posting, Readers, Switch, Tags,
-    Told,
+    Access, AccessChanged, Carried, Event, Hand, Hooks, Label, Linked, Posted, Posting, Readers,
+    Switch, Tags, Told,
 };
 pub use address::{Address, Part, Resource};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -70,6 +70,8 @@ pub const PROGRAM: &str = "ducktape-industries/conversations";
 pub const POSTED_KIND: &str = "posted";
 
 pub const CLEARED_KIND: &str = "cleared";
+
+pub const ACCESS_KIND: &str = "access";
 
 pub fn owned_key(message_id: &str) -> Vec<u8> {
     state::MESSAGE_IDS.key(&message_id.to_owned())

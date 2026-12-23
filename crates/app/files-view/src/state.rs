@@ -125,15 +125,10 @@ impl Route {
     }
 }
 
-/// The home folder of the account named `name`.
-pub fn home_of(name: &str) -> String {
-    format!("/home/{name}")
-}
-
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Reader {
     pub account: Option<u64>,
-    pub name: Reread<Option<String>>,
+    pub folder: Reread<Option<String>>,
 }
 
 /// Why the reader has no home to show.
@@ -147,13 +142,12 @@ pub enum NoHome<'a> {
 }
 
 impl Reader {
-    /// The reader's home, `/home/<their name>`, or why there is none.
     pub fn home(&self) -> Result<String, NoHome<'_>> {
         if self.account.is_none() {
             return Err(NoHome::SignedOut);
         }
-        match &*self.name {
-            Loadable::Ready(Some(name)) | Loadable::Reloading(Some(name), _) => Ok(home_of(name)),
+        match &*self.folder {
+            Loadable::Ready(Some(home)) | Loadable::Reloading(Some(home), _) => Ok(home.clone()),
             Loadable::Ready(None) | Loadable::Reloading(None, _) => Err(NoHome::Unnamed),
             Loadable::Failed(refusal) => Err(NoHome::Refused(refusal)),
             Loadable::Idle | Loadable::Loading(_) => Err(NoHome::Asking),

@@ -3,7 +3,7 @@
 use abi::role::halo::{HttpAnswer, HttpAsked};
 use serde_json::json;
 
-use crate::oauth::{confirm_code, sent_back};
+use crate::oauth::{confirm_code, drawn, sent_back};
 use crate::wire::{Answer, Asked, decoded, encoded, escaped, framed};
 
 #[test]
@@ -71,6 +71,16 @@ fn a_client_is_sent_back_with_only_what_it_has() {
 fn the_confirm_code_is_six_digits_of_fresh_randomness() {
     assert_eq!(confirm_code("0001e240ffff"), "123456");
     assert_eq!(confirm_code("000f4240ffff"), "000000");
+}
+
+#[test]
+fn a_page_sent_again_draws_what_it_drew_and_a_changed_one_does_not() {
+    let sent = |page: &str| vec![("page".to_owned(), page.to_owned())];
+    let code = drawn(&[7; 32], "code", &sent("a1"));
+    assert_eq!(code, drawn(&[7; 32], "code", &sent("a1")));
+    assert_ne!(code, drawn(&[7; 32], "code", &sent("a2")));
+    assert_ne!(code, drawn(&[7; 32], "confirm", &sent("a1")));
+    assert_ne!(code, drawn(&[8; 32], "code", &sent("a1")));
 }
 
 #[test]

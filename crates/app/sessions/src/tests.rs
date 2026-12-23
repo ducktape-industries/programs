@@ -2,7 +2,7 @@ use ::program::{Env, MockHost};
 use abi::session::{Committed, Declared, Event, Input, Log, Row, Sent, Session, Standing, Tick};
 use abi::{BlobId, Root, Scheme};
 use identity_contract as identity;
-use sessions_contract::Op;
+use sessions_contract::{Op, Query, Reply};
 use valset_contract as validators;
 
 use crate::{BARRED, COMMITS, PROGRAM, SESSIONS};
@@ -392,6 +392,66 @@ fn an_unsigned_input_voids_its_commit_which_is_committed_again_without_it() {
     run(&host, at(33).signed(OTHER, None), Op::Commit(without))
         .expect("the range again, less the unsigned input, its keys not asked again");
     assert_eq!(row(&host).redo, vec![1]);
+}
+
+#[test]
+fn a_made_up_input_bars_who_wrote_it_and_never_a_node_that_had_to_repeat_it() {
+    let host = host();
+    two_commits(&host);
+    settle(&host, Root([9; 32])).expect("the first commit's tick is forged");
+    claimed(&host, OTHER, 31).expect("another member takes over");
+    run(
+        &host,
+        at(32).signed(OTHER, None),
+        Op::Commit(first_log(&host)),
+    )
+    .expect("the voided commit again, with the inputs it was written with");
+    lifted(&host, NODE).expect("the vote lifts what the forged tick barred");
+    proofs_hold(&host, false);
+    let op = Op::Unsigned {
+        session: session(),
+        commit: 2,
+        position: 1,
+        input: 0,
+    };
+    run(&host, at(33).signed([9; 32], Some(4)), op).expect("the proof is not its key's");
+    let ctx = host.query(at(33));
+    assert!(!BARRED.has(&ctx, &OTHER.to_vec()));
+    assert_eq!(barred(&host), [NODE.to_vec()]);
+    claimed(&host, OTHER, 34).expect("the honest node leads on");
+}
+
+fn lifted(host: &MockHost, node: [u8; 32]) -> Result<(), ::program::Error> {
+    let vote = at(32).from_program(MockHost::role(abi::role::VALIDATORS), None);
+    let node = node.to_vec();
+    run(host, vote, Op::Lift { node })
+}
+
+fn barred(host: &MockHost) -> Vec<Vec<u8>> {
+    use ::program::Program;
+    let asked = Query::Barred {
+        after: None,
+        limit: 20,
+    };
+    match crate::Sessions::query(&host.query(at(1)), asked).unwrap() {
+        Reply::Barred(keys) => keys,
+        other => panic!("not the barred nodes: {other:?}"),
+    }
+}
+
+#[test]
+fn only_the_validators_vote_lets_a_barred_node_lead_again() {
+    let host = host();
+    two_commits(&host);
+    settle(&host, Root([9; 32])).expect("the tick is forged");
+    let lift = Op::Lift {
+        node: NODE.to_vec(),
+    };
+    run(&host, at(31).signed(NODE, None), lift).expect_err("the forger lifts nothing");
+    lifted(&host, NODE).expect("the vote lifts it");
+    assert_eq!(barred(&host), Vec::<Vec<u8>>::new());
+    claimed(&host, NODE, 33).expect("it leads again");
+    lifted(&host, NODE).expect_err("it is barred no longer");
 }
 
 fn members_are(host: &MockHost, keys: &[[u8; 32]]) {

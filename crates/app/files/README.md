@@ -6,10 +6,21 @@ account number that first made it with `Put`, `Mkdir` or `Symlink` (and the dire
 that write made); a move carries it with the entry and a remove drops it. Who writes a
 path is its guard's ownership policy to say (`Guard`, below), and on a network where a
 program fills the access role that program's too, with the path as the key: files answers a path's
-owner, its creator in the head tree, and for a home folder `/home/<name>` the one
-account the identity role names `<name>` (`Profiles`). `Put`, `Mkdir` and `Symlink`
-write their path, `Remove` deletes it, and `Move` writes both ends and moves the lists at
-and below the old path to the new one (`access_contract::Op::Move`). Each commit
+owner, its creator in the head tree, and for a home folder the account it is recorded to
+(`home/`). `Homes { accounts }` answers each account's home, which is what a client asks for
+the path: `/home/<name>` with the name the account goes by when the folder is made, or
+`/home/<name>-<number>` where that plain folder is there already or its name ends in another
+account's number. So no name an account takes reaches a home that is not its own, and a folder
+put under a plain name before its account was made is nobody's home. The home is recorded
+when the account first writes in it or guards it, or when somebody else makes the folder
+and it can be one account's alone (the number says whose, or only one account of this network,
+not revoked, has that name), and is never read from a name again: a rename keeps it, and whoever
+takes the name later gets a folder of their own. A home not recorded yet can still go to another
+account of that name which writes in it first, so ask again after writing in one for somebody else.
+Homes made before files recorded them are recorded by the first commit after, each to the
+account its guard's record names, else to the only such account with its name. `Put`, `Mkdir`
+and `Symlink` write their path, `Remove` deletes it, and `Move` writes both ends and moves the
+lists at and below the old path to the new one (`access_contract::Op::Move`). Each commit
 is announced at the subscriptions role once, at the own duck:// path of every path it names
 (kind `changed`, settling, by its author, event `borsh(SnapshotRow)`), outside a
 sealed personal folder; a subscriber's refusal never fails the commit. `Watch` with a

@@ -1,6 +1,6 @@
 //! The loaders: what the page on top of the stack shows, read with
 //! `cx.load`, which keeps what is on screen while it reads again and draws
-//! only what changed; and who reads, the name their home is called by.
+//! only what changed; and who reads, where files keeps their home.
 use view::prelude::*;
 
 use files_contract::BlobId;
@@ -172,8 +172,8 @@ impl Files {
         };
         cx.reread(
             self,
-            |view| &mut view.reader.name,
-            move |_, reading| queries::name(reading.host(), account),
+            |view| &mut view.reader.folder,
+            move |_, reading| queries::home(reading.host(), account),
             Self::read_reader,
         );
     }
@@ -196,7 +196,7 @@ impl Files {
         self.reader.account = session.account;
         let kept = (self.reader.account).map(|account| format!("reader/{account}/{SETTLED}"));
         self.fences.screens().keep_at(kept, cx);
-        *self.reader.name = Loadable::Idle;
+        *self.reader.folder = Loadable::Idle;
         self.show_sheet(None, cx);
         self.note = None;
         self.read_reader(cx);

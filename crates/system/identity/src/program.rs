@@ -262,6 +262,9 @@ impl Program for Identity {
             Query::Devices { account, page } => Reply::Devices(devices_of(ctx, account, &page)?),
             Query::Removals { after, limit } => removals(ctx, after, limit)?,
             Query::Founder => Reply::Number(FOUNDER.get(ctx)?),
+            Query::FirstAccountOf { key } => {
+                Reply::Number(crate::rules::first_account_of(ctx, &key)?)
+            }
             Query::LinkPreviews(ask) => {
                 Reply::LinkPreviews(::store::labels::answer(ctx, ask, |path| {
                     account_label(ctx, path)

@@ -184,14 +184,14 @@ pub type Labels = ::store::labels::Labels;
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Live voice and video calls. Use it to ring someone, start a call in a room or place, or let people into one. Calls between people over the node's live tracks: who was rung and when, who joined, declined or knocked, and a grant row for each person asked in, so only they publish their camera and microphone in the call's room. Pictures and voices never touch the chain."
+    "Live voice and video calls. Use it to ring someone, start a call in a room or place, or let people into one. Calls between people over the node's live tracks: who was rung and when, who joined, declined or knocked, and a grant row for each person in it, so only they hear it and publish their camera and microphone in the call's room. Pictures and voices never touch the chain."
 )]
 pub enum Op {
-    #[tool_op(description = "Start call `call` (an id the caller mints, unused before) with the sender in it, ringing each of `invited` for 45 seconds. Each of them and the sender gets their row in the room. With no one invited its caller shares its link; the call stays open while anyone is in it.", example = examples::start)]
+    #[tool_op(description = "Start call `call` (an id the caller mints, unused before) with the sender in it, ringing each of `invited` for 45 seconds. The sender has their row in the room at once; each of the others gets theirs when they Join, and hears nothing before. With no one invited its caller shares its link; the call stays open while anyone is in it.", example = examples::start)]
     Start { call: String, invited: Vec<u64> },
     #[tool_op(description = "Ask `accounts` into a call the sender is in, each rung from now: one asked before rings again, one who declined is asked again, one in the call already is left as they are.", example = examples::invite)]
     Invite { call: String, accounts: Vec<u64> },
-    #[tool_op(description = "The sender is in the call: its caller, one asked in, or one who may post at the place it is held. They stay in it until they Leave or the caller Ends it: a crash sends no Leave, so one whose app died stays until they join and leave again. Sent again by one in it already it changes nothing, and is refused only once the call has ended.", example = examples::join)]
+    #[tool_op(description = "The sender is in the call: one asked in, one who may post now at the place it is held, anyone where it is public, or its caller where it is held at no place. They stay in it until they Leave, the caller Ends it or takes them out (TakeOut), or, not asked in, they may no longer post at that place: a crash sends no Leave, so one whose app died stays until they join and leave again. Sent again by one in it already it changes nothing, and is refused only once the call has ended.", example = examples::join)]
     Join { call: String },
     #[tool_op(description = "The sender is out of the call, their row taken back; the last one out ends it, and every row goes. A sender who was knocking, not in it, withdraws their knock; let in already, they decline.", example = examples::leave)]
     Leave { call: String },
@@ -201,13 +201,13 @@ pub enum Op {
     End { call: String },
     #[tool_op(description = "The sender, not asked into a call that has not ended, asks to join it: their knock waits 60 seconds for someone in the call to answer. Knocked again, it waits anew.", example = examples::knock)]
     Knock { call: String },
-    #[tool_op(description = "Someone in the call lets `account`, whose knock waits, in: they are asked in as an invite asks, their row written, but not rung (they asked), and have 600 seconds to join.", example = examples::admit)]
+    #[tool_op(description = "Someone in the call lets `account`, whose knock waits, in: they are asked in as an invite asks, but not rung (they asked), and have 600 seconds to join.", example = examples::admit)]
     Admit { call: String, account: u64 },
     #[tool_op(description = "Someone in the call turns `account`'s waiting knock away.", example = examples::turn_away)]
     TurnAway { call: String, account: u64 },
     #[tool_op(description = "Start call `call` as Start does, as a public room titled `title`: anyone joins it unasked, and it is listed while someone is in it.", example = examples::start_public)]
     StartPublic { call: String, title: Option<String> },
-    #[tool_op(description = "Start call `call` as Start does, held at `place`: a chat channel the sender may post in, or a thread there. Whoever may post there joins it unasked. One call is live at a place at a time; once it ends the place takes the next.", example = examples::start_in)]
+    #[tool_op(description = "Start call `call` as Start does, held at `place`: a chat channel the sender may post in, or a thread there. Whoever may post there joins it unasked, and is out of it when they no longer may, unless they were asked in. One call is live at a place at a time; once it ends the place takes the next.", example = examples::start_in)]
     StartIn {
         call: String,
         place: Place,
@@ -226,6 +226,10 @@ pub enum Op {
     Discuss,
     #[tool_op(description = "The sender is in the call as Join puts them, and speaks and hears in it through `node` alone: the key of the node their app is connected to. A node they signed in at some other time then does neither for them in this call. Sent again from another node, that one is named too; Leave forgets them all.", example = examples::join_through)]
     JoinThrough { call: String, node: [u8; 32] },
+    #[tool_op(description = "The call's caller takes `account` out of it, in it or only asked in: their row and what was asked of them go, and they join again only once someone in the call asks them in or lets their knock in. Refused for the caller themselves, who leaves or ends it.", example = examples::take_out)]
+    TakeOut { call: String, account: u64 },
+    #[tool_op(description = "From the subscriptions role alone: an activity announced at the conversation of a room a call is held in, which huddle subscribes to while one is. Where conversations announces that who may post there may have changed (kind access), whoever is in a call held there without having been asked in, and may no longer post there, is taken out of it; any other activity changes nothing.", example = examples::announced)]
+    Announced(subscriptions_contract::Announcement),
 }
 
 /// A read. Each variant names the reply that answers it, so a view asks it
@@ -337,7 +341,9 @@ fn op_variants_only_append() {
             "RunOut",
             "Migrate",
             "Discuss",
-            "JoinThrough"
+            "JoinThrough",
+            "TakeOut",
+            "Announced"
         ]
     );
 }

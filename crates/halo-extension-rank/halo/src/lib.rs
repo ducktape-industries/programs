@@ -46,9 +46,8 @@ async fn ranked(ctx: &Ctx, row: &Call) -> Result<Ranked, Unranked> {
                 ranker.name, error.message
             )
         })?;
-    let key = String::from_utf8(opened)
-        .map_err(|_| format!("ranker {}'s key is not text", ranker.name))?;
-    let head = jev::head(&ranker.url, key.trim());
+    let key = taking::key_in(&ranker.name, opened)?;
+    let head = jev::head(&ranker.url, &key);
     let mut scoring = Scoring::new(asked.items.len());
     while let Some(part) = scoring.next() {
         let items = &asked.items[part.clone()];

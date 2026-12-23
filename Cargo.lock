@@ -453,7 +453,6 @@ name = "apps-view"
 version = "0.1.0"
 dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=b36d35b946c6d3b2b6dc0d4828b4e59d4d7b25be)",
- "identity",
  "programs",
  "programs-contract",
  "schedule-view",
@@ -3565,6 +3564,7 @@ dependencies = [
  "store 0.1.0",
  "subscriptions-contract",
  "text-reads",
+ "unicode-normalization",
 ]
 
 [[package]]
@@ -5165,6 +5165,8 @@ dependencies = [
  "scheduler",
  "scheduler-contract",
  "store 0.1.0",
+ "subscriptions",
+ "subscriptions-contract",
 ]
 
 [[package]]
@@ -5177,6 +5179,7 @@ dependencies = [
  "notifications-contract",
  "program 0.1.0",
  "store 0.1.0",
+ "subscriptions-contract",
 ]
 
 [[package]]
@@ -7793,7 +7796,6 @@ dependencies = [
  "blob 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=b36d35b946c6d3b2b6dc0d4828b4e59d4d7b25be)",
  "borsh",
  "describe",
- "identity-contract",
  "ownership-contract",
  "program 0.1.0",
  "store 0.1.0",
@@ -8725,7 +8727,6 @@ name = "schedule-view"
 version = "0.1.0"
 dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=b36d35b946c6d3b2b6dc0d4828b4e59d4d7b25be)",
- "identity-contract",
  "ownership-contract",
  "programs",
  "programs-contract",

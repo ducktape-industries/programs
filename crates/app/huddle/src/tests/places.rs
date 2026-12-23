@@ -1,12 +1,17 @@
 use super::*;
 use crate::{Place, Placed};
 use chat::{ChannelInfo, ChannelRow, PostPolicy, Principal};
+use std::cell::RefCell;
 
-const TEAM: &str = "team";
-const LOBBY: &str = "lobby";
+pub(super) const TEAM: &str = "team";
+pub(super) const LOBBY: &str = "lobby";
 const SHUT: &str = "shut";
 
-struct Rooms;
+thread_local! {
+    pub(super) static SEATED: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+}
+
+pub(super) struct Rooms;
 
 impl Program for Rooms {
     const NAME: &'static str = chat::PROGRAM;
@@ -53,24 +58,30 @@ fn room(id: &str) -> Option<ChannelInfo> {
 
 fn seated(channel: &str, principal: &Principal) -> bool {
     let in_team = channel == TEAM;
-    in_team && *principal == Principal::Account(BO)
+    in_team
+        && SEATED.with_borrow(|seated| {
+            seated
+                .iter()
+                .any(|account| *principal == Principal::Account(*account))
+        })
 }
 
 fn line() -> Line {
+    SEATED.set(vec![BO]);
     let line = Line::default();
     line.store
         .sibling::<Rooms>(chat::PROGRAM, &MockHost::default());
     line
 }
 
-fn at(channel: &str, thread: Option<u64>) -> Place {
+pub(super) fn at(channel: &str, thread: Option<u64>) -> Place {
     Place {
         channel: channel.into(),
         thread,
     }
 }
 
-fn start_in(call: &str, place: &Place) -> Op {
+pub(super) fn start_in(call: &str, place: &Place) -> Op {
     Op::StartIn {
         call: call.into(),
         place: place.clone(),
@@ -78,11 +89,11 @@ fn start_in(call: &str, place: &Place) -> Op {
     }
 }
 
-fn join(call: &str) -> Op {
+pub(super) fn join(call: &str) -> Op {
     Op::Join { call: call.into() }
 }
 
-fn leave(call: &str) -> Op {
+pub(super) fn leave(call: &str) -> Op {
     Op::Leave { call: call.into() }
 }
 

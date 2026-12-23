@@ -91,7 +91,8 @@ impl Program for Chat {
             } => crate::ops::set_post_policy(ctx, &channel_id, post_policy),
             Op::Link { channel_id, peer } => crate::linked::link(ctx, &sender, &channel_id, peer),
             Op::FromPeer { channel_id, write } => {
-                crate::linked::from_peer(ctx, &sender, channel_id, write, Vec::new())
+                let speaker = crate::linked::Speaker::OneAccount;
+                crate::linked::from_peer(ctx, &sender, speaker, channel_id, write, Vec::new())
             }
             Op::Delivered {
                 channel_id,

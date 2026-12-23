@@ -27,7 +27,7 @@ When the work needs something this network doesn't have, say so at once in the r
 - **Bounded by default.** Every op, query and tool answers a limit and a cursor for the rest, never everything.
 - **Measure, don't guess.** Tell apart what you observed, what you read in the source, and what is untested. A fact goes into a post only as you read it, with its source.
 - **Docs move with the wiring,** in the same change. When you retire a name, grep for it and list each hit.
-- Run independent work side by side. Build and test on the machines the network gives you: the workspace tools in `/home/tech/tools/`, or compute runs. Clean up what you started once its evidence is kept.
+- Run independent work side by side. Build and test on the machines the network gives you: the workspace tools in your home folder's `tools/` (files `Homes`), or compute runs. Clean up what you started once its evidence is kept.
 
 ## Context is how you think
 Everything you read rides every later call. Never load a log, blob, diff or search whole: write big output to a file the task links, and read the slice a decision needs. If you're muddled, write your state down and start fresh rather than ship.

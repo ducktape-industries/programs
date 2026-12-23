@@ -38,6 +38,10 @@ pub fn watch() -> Op {
     Op::Watch { deliver: vec![] }
 }
 
+pub fn homes() -> Query {
+    Query::Homes { accounts: vec![21] }
+}
+
 pub fn head() -> Query {
     Query::Head
 }

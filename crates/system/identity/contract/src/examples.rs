@@ -380,6 +380,10 @@ pub(crate) fn removals() -> Query {
     }
 }
 
+pub(crate) fn first_account_of() -> Query {
+    Query::FirstAccountOf { key: vec![7; 32] }
+}
+
 pub(crate) fn founder() -> Query {
     Query::Founder
 }

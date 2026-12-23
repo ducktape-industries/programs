@@ -270,6 +270,24 @@ pub struct Posted {
     pub notice: bool,
 }
 
+/// Who may post at `resource` may have changed: whether `account` still may, or, with none,
+/// whether anyone there still may.
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct AccessChanged {
+    pub resource: crate::Resource,
+    pub account: Option<AccountNumber>,
+}
+
 #[derive(
     BorshSerialize,
     BorshDeserialize,

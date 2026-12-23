@@ -111,13 +111,6 @@ fn node(cx: &TestAppContext, voices: bool, namespace: Option<Holder>) {
         })
     });
     cx.host()
-        .handle::<Asked<identity::Identity>>(|query| match query {
-            identity::Query::OfKey { key } if key == [5; 32] => {
-                Ok(identity::Reply::Number(Some(21)))
-            }
-            _ => Ok(identity::Reply::Number(None)),
-        });
-    cx.host()
         .handle::<Submit<Programs>>(|_| Ok(view::testing::applied(Vec::new())));
     cx.host()
         .handle::<Submit<Valset>>(|_| Ok(view::testing::applied(Vec::new())));
@@ -197,18 +190,20 @@ fn a_free_name_in_a_namespace_is_set_by_the_reader_and_a_new_bare_name_waits_for
 }
 
 #[test]
-fn a_name_a_key_holds_is_the_account_that_key_acts_as() {
-    let wake = offered("ducktape-industries/wake", &[], &[], false);
-    let ours = Some(Holder::Key(vec![5; 32]));
-    assert_eq!(
-        added_by_name(ours, "ducktape-industries/wake"),
-        vec![op(change(&wake).unwrap(), Way::Held)]
-    );
-    let cx = opened(false, Some(Holder::Key(vec![6; 32])), false);
-    let mut cx = cx;
-    cx.simulate_click("app-ducktape-industries/wake");
-    cx.run_until_parked();
+fn a_name_held_by_a_key_with_no_account_is_the_votes_whomever_the_key_acts_as() {
+    let held_by_a_key = |voices| {
+        let mut cx = opened(voices, Some(Holder::Key(vec![5; 32])), false);
+        cx.simulate_click("app-ducktape-industries/wake");
+        cx.run_until_parked();
+        cx
+    };
+    let cx = held_by_a_key(false);
     assert!(cx.find("apps-add").is_none(), "{:?}", cx.texts());
+    let mut cx = held_by_a_key(true);
+    cx.simulate_click("apps-add");
+    cx.run_until_parked();
+    assert!(cx.host().requests::<Submit<Programs>>().is_empty());
+    assert_eq!(cx.host().requests::<Submit<Valset>>().len(), 1);
 }
 
 fn opened(voices: bool, namespace: Option<Holder>, touch: bool) -> TestAppContext {

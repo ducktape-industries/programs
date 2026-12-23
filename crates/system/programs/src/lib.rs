@@ -7,5 +7,34 @@ mod rules;
 #[cfg(test)]
 mod tests;
 
+use ::program::{Error, QueryCtx, unexpected_reply};
 pub use program::Programs;
 pub use programs_contract::*;
+
+pub(crate) fn settled(ctx: &QueryCtx, holder: Holder) -> Result<Holder, Error> {
+    let Holder::Key(key) = holder else {
+        return Ok(holder);
+    };
+    let role = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let asked = identity_contract::Query::FirstAccountOf { key: key.clone() };
+    match ctx.query::<identity_contract::Query, identity_contract::Reply>(role.clone(), &asked)? {
+        identity_contract::Reply::Number(number) => {
+            Ok(number.map_or(Holder::Key(key), Holder::Account))
+        }
+        other => Err(unexpected_reply(&role, "FirstAccountOf", &other)),
+    }
+}
+
+pub(crate) fn as_handed(ctx: &QueryCtx, holder: Holder) -> Result<Holder, Error> {
+    let Holder::Key(key) = holder else {
+        return Ok(holder);
+    };
+    let role = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let asked = identity_contract::Query::OfKey { key: key.clone() };
+    match ctx.query::<identity_contract::Query, identity_contract::Reply>(role.clone(), &asked)? {
+        identity_contract::Reply::Number(number) => {
+            Ok(number.map_or(Holder::Key(key), Holder::Account))
+        }
+        other => Err(unexpected_reply(&role, "OfKey", &other)),
+    }
+}

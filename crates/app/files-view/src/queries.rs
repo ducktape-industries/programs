@@ -266,11 +266,10 @@ pub(crate) async fn snapshot(host: Host, id: BlobId) -> Result<Snapshot, Error> 
     Ok(Snapshot { id, row, changes })
 }
 
-pub(crate) async fn name(host: Host, account: u64) -> Result<Option<String>, Error> {
-    let profile = host
-        .query(identity_contract::ask::Profile { number: account })
-        .await?;
-    Ok(profile.map(|profile| profile.name))
+pub(crate) async fn home(host: Host, account: u64) -> Result<Option<String>, Error> {
+    let accounts = vec![account];
+    let homes = host.query(files_contract::ask::Homes { accounts }).await?;
+    Ok(homes.into_iter().next().flatten())
 }
 
 pub(crate) async fn names(host: Host) -> Result<Names, Error> {

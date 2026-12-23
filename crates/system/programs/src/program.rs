@@ -7,9 +7,9 @@ use abi::kernel;
 
 use crate::readers::Shown;
 use crate::rules::{
-    BY, Listed, NAMESPACES, at, cancel, fold, holder_of, hooks_at, init, landed_page, lands, own,
-    own_namespace, program_at, renames_at, roles_at, schedule_over, schedule_over_in, sections,
-    sources, to_land, views_at,
+    BY, Listed, at, cancel, fold, held_namespace, holder_of, hooks_at, init, landed_page, lands,
+    own, own_namespace, program_at, renames_at, roles_at, schedule_over, schedule_over_in,
+    sections, sources, to_land, views_at,
 };
 use crate::{Genesis, Op, PROGRAM, PageResponse, Pending, Query, Reply};
 
@@ -137,7 +137,7 @@ impl Program for Programs {
             Query::Landed { page } => Reply::Landed(landed_page(ctx, &page)?),
             Query::Namespace(namespace) => Reply::Namespace {
                 height,
-                holder: NAMESPACES.get(ctx, &namespace)?,
+                holder: held_namespace(ctx, &namespace)?,
             },
             Query::Lands(height) => Reply::Lands(lands(ctx, height)?),
         };

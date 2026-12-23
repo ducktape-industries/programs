@@ -85,8 +85,7 @@ pub enum Holder {
     Accounts(Vec<AccountNumber>),
     // an ownership group, any account of which acts as the holder
     Group(ownership_contract::GroupId),
-    // the account a key acts as (identity OfKey), so a founding names its founder before the
-    // founder's account is made
+    /// The account this key is first on, for good, which may be made later than the name is given.
     Key(Vec<u8>),
 }
 
@@ -383,16 +382,7 @@ pub fn holds(ctx: &QueryCtx, holder: &Holder, account: AccountNumber) -> Result<
                 other => Err(unexpected_reply(&role, "InGroup", &other)),
             }
         }
-        Holder::Key(key) => {
-            let role = ctx.env().role(abi::role::IDENTITY)?.clone();
-            let asked = identity_contract::Query::OfKey { key: key.clone() };
-            match ctx
-                .query::<identity_contract::Query, identity_contract::Reply>(role.clone(), &asked)?
-            {
-                identity_contract::Reply::Number(number) => Ok(number == Some(account)),
-                other => Err(unexpected_reply(&role, "OfKey", &other)),
-            }
-        }
+        Holder::Key(_) => Ok(false),
     }
 }
 

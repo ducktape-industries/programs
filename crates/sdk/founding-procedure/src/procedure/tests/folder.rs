@@ -21,29 +21,13 @@ fn callers(fake: &Fake) -> Option<Vec<u64>> {
     chain.terms.as_ref().and_then(|terms| terms.callers.clone())
 }
 
-fn members() -> Vec<team::Member> {
-    let member = |(name, account): (&str, u64)| team::Member {
-        name: name.to_owned(),
-        account,
-        manager: FOUNDER_ACCOUNT,
-    };
-    team::names().into_iter().zip(20..).map(member).collect()
-}
-
-fn written(folder: bool) -> Vec<(String, String)> {
-    let model = crate::procedure::models::Selected {
-        provider: "anthropic".into(),
-        id: "claude-sonnet-5-5".into(),
-    };
-    let at = team::Where {
-        network: "mynet",
-        node: &HALO,
-        read: &[],
-        folder,
-    };
-    let files = team::files(&members(), &model, &at);
-    let text = |(path, bytes): (String, Vec<u8>)| (path, String::from_utf8(bytes).unwrap());
-    files.into_iter().map(text).collect()
+fn holds_every_tool(fake: &Fake, home: &str) -> bool {
+    let chain = fake.chain.borrow();
+    let mut tools = crate::procedure::pack::ONBOARDING.tools.iter();
+    tools.all(|(tool, _)| {
+        let path = format!("{home}/tools/{tool}.toml");
+        chain.written.contains(&path)
+    })
 }
 
 #[test]
@@ -97,20 +81,44 @@ fn a_founding_stopped_between_the_folder_and_its_terms_rules_them_without_asking
 }
 
 #[test]
-fn each_member_holds_every_tool_over_the_folder_only_when_it_is_given() {
-    let given = written(true);
+fn each_member_gets_every_tool_in_the_home_files_names_only_when_the_folder_is_given() {
+    let fake = Fake::default();
+    run(&fake, new()).unwrap();
     for member in team::names() {
-        for (tool, _) in crate::procedure::pack::ONBOARDING.tools {
-            let path = format!("/home/{member}/tools/{tool}.toml");
-            let (_, text) = given.iter().find(|(at, _)| *at == path).unwrap();
-            assert_eq!(
-                text.matches("[[step]]").count(),
-                text.matches("[[step]]\nworkspace = {}\n").count(),
-                "{path}"
-            );
-            assert!(text.contains("workspace = {}"), "{path}");
-        }
+        let home = format!("/home/{member}");
+        assert!(holds_every_tool(&fake, &home), "{home}");
     }
-    let held = written(false);
-    assert!(!held.iter().any(|(path, _)| path.starts_with("/home/")));
+    let later = Fake {
+        folder: folder::LATER,
+        ..Fake::default()
+    };
+    run(&later, new()).unwrap();
+    let written = &later.chain.borrow().written;
+    assert!(!written.iter().any(|path| path.starts_with("/home/")));
+}
+
+#[test]
+fn a_member_named_as_the_founder_gets_its_tools_in_a_home_of_its_own() {
+    let fake = Fake {
+        founder: "tech",
+        ..Fake::default()
+    };
+    run(&fake, new()).unwrap();
+    let chain = fake.chain.borrow();
+    let mut agents = chain.agents.iter();
+    let (_, tech, _) = agents.find(|(name, ..)| name == "tech").unwrap();
+    for home in ["/home/chief".to_owned(), format!("/home/tech-{tech}")] {
+        assert!(holds_every_tool(&fake, &home), "{home}");
+    }
+}
+
+#[test]
+fn every_step_of_a_tool_over_the_folder_names_a_node_that_takes_it() {
+    for (path, text) in folder::tools(&["/home/chief".to_owned()]) {
+        let text = String::from_utf8(text).unwrap();
+        let steps = text.matches("[[step]]").count();
+        let placed = text.matches("[[step]]\nworkspace = {}\n").count();
+        assert!(steps > 0, "{path}");
+        assert_eq!(placed, steps, "{path}");
+    }
 }

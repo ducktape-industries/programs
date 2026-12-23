@@ -1,7 +1,7 @@
 //! The `huddle` program: calls between people over the node's live tracks.
 //! A call is a room of this program, named by an id its caller mints; the
 //! program keeps who was rung and when, who joined and who declined, and
-//! writes one grant row for each person asked in, so only they publish in
+//! writes one grant row for each person in it, so only they publish in
 //! the room, each their own camera and microphone, and hear everyone.
 //! Pictures and voices never touch the chain: the hosts publish and play
 //! them through the node, from the pieces the view places. The layout, in
@@ -15,8 +15,10 @@
 //!   view names it by) and its dispatch: one match over every op and one
 //!   over every query
 //! - `rules.rs`: what each op checks and writes
+//! - `heard.rs`: what huddle hears of a room a call is held in
 //! - `queries.rs`: one function per question
 //! - `tests.rs`: the program natively over `::program::MockHost`
+mod heard;
 mod program;
 mod queries;
 mod rules;
@@ -43,10 +45,10 @@ pub const MAX_PEOPLE: usize = 16;
 /// The longest call id, in bytes.
 pub const MAX_CALL_ID: usize = 64;
 
-/// The row each person asked into a call has in its room: they publish
-/// their own camera, microphone, shared screen and its sound, and the voice
-/// they called in and its transcript, under their number
-/// (`{account}`), so no one speaks as another, and hear every track.
+pub fn announced_as() -> Vec<u8> {
+    vec![16]
+}
+
 pub fn seat() -> Grant {
     Grant {
         publish: vec![
@@ -171,6 +173,17 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Migrate { limit } => (
             "Carry the calls the clock left".to_owned(),
             vec![field("at most", Value::count(*limit))],
+        ),
+        Op::TakeOut { call, account } => (
+            "Take someone out of a call".to_owned(),
+            vec![
+                field("call", Value::text(call)),
+                field("taking out", Value::Account(*account)),
+            ],
+        ),
+        Op::Announced(activity) => (
+            "Hear what happened where a call is held".to_owned(),
+            vec![field("what", Value::text(activity.text.clone()))],
         ),
         Op::Discuss => (
             "Register the names huddle answers with conversations".to_owned(),

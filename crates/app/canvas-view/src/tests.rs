@@ -65,9 +65,15 @@ fn holds(cx: &mut TestAppContext, room: &str, text: Option<&'static str>) {
     });
 }
 
-const ROOM: &str = "main";
+const ROOM: &str = "2f7368617265642f67726964612f6d61696e2e6772696461";
 
-const EDITOR: &str = "grida-main";
+const EDITOR: &str = "grida-2f7368617265642f67726964612f6d61696e2e6772696461";
+
+const PLAN_ROOM: &str = "2f7368617265642f67726964612f706c616e2e6772696461";
+
+const PLAN_EDITOR: &str = "grida-2f7368617265642f67726964612f706c616e2e6772696461";
+
+const PLAN_VIEWER: &str = "grida-viewer-2f7368617265642f67726964612f706c616e2e6772696461";
 
 const PLAN: &str = "/shared/grida/plan.grida";
 
@@ -237,11 +243,11 @@ fn a_row_opens_its_canvas_and_the_bar_goes_back_to_the_list() {
     let (mut cx, asked, _routes) = shelved(two_pages);
     cx.simulate_click(&row(PLAN));
     cx.run_until_parked();
-    assert!(cx.find("grida-viewer-plan").is_some());
+    assert!(cx.find(PLAN_VIEWER).is_some());
     assert!(cx.find("canvas/heading").is_none());
     cx.simulate_click("canvas/list");
     cx.run_until_parked();
-    assert!(cx.find("grida-viewer-plan").is_none());
+    assert!(cx.find(PLAN_VIEWER).is_none());
     assert!(cx.find("canvas/heading").is_some());
     assert_eq!(asked.borrow().len(), 2, "the list is asked again");
     assert_eq!(asked.borrow()[1], FIRST);
@@ -301,7 +307,7 @@ const FRAMED: &str = r#"{"clock":1,"nodes":{"__doc_meta__":{"links":{"s":["f1"]}
 
 fn in_a_page(route: &str) -> (TestAppContext, StreamSender<FramingGiven>) {
     let mut cx = TestAppContext::new();
-    holds(&mut cx, "plan", Some(FRAMED));
+    holds(&mut cx, PLAN_ROOM, Some(FRAMED));
     let routes = cx.host().stream::<HostRoute>();
     let framed = cx.host().stream::<FramingGiven>();
     cx.open::<Canvas>();
@@ -316,11 +322,11 @@ fn in_a_page(route: &str) -> (TestAppContext, StreamSender<FramingGiven>) {
     let wire::Node::Web {
         on_socket: Some(handler),
         ..
-    } = cx.node("grida-viewer-plan").clone()
+    } = cx.node(PLAN_VIEWER).clone()
     else {
         panic!("no viewer: {:?}", cx.root());
     };
-    let url = format!("{VIEWS}plan");
+    let url = format!("{VIEWS}{PLAN_ROOM}");
     let mut report = cx.tick(vec![Event::WebSocket {
         handler,
         socket: 1,
@@ -358,7 +364,7 @@ fn a_frame_link_names_its_file_and_the_frame_after_it() {
 #[test]
 fn a_frame_drawn_in_a_page_that_hears_it_shows_that_frame_alone_at_its_shape() {
     let (mut cx, framed) = in_a_page("/shared/grida/plan.grida/f1");
-    assert!(cx.find("grida-plan").is_none(), "no editor in a page");
+    assert!(cx.find(PLAN_EDITOR).is_none(), "no editor in a page");
     assert!(
         cx.find("canvas/previous").is_none(),
         "no frame bar in a page"
@@ -389,34 +395,16 @@ fn connect(cx: &mut TestAppContext) -> Vec<WebCommand> {
 }
 
 #[test]
-fn a_room_url_names_its_room_by_a_file_name() {
-    assert_eq!(
-        room_of(&format!("{ROOMS}main?x=1")).as_deref(),
-        Some("main")
-    );
-    assert_eq!(room_of(&format!("{ROOMS}a-1/")).as_deref(), Some("a-1"));
+fn a_room_url_names_its_room_by_its_files_path() {
+    let room = room_at("/home/eddy/a b.grida").unwrap();
+    assert_eq!(path_of(&room), "/home/eddy/a b.grida");
+    assert_eq!(room_of(&format!("{ROOMS}{room}?x=1")), Some(room.clone()));
+    assert_eq!(room_of(&format!("{ROOMS}{room}/")), Some(room.clone()));
+    assert_eq!(room_of(&format!("wss://elsewhere/room/{room}")), None);
     assert_eq!(room_of(ROOMS), None);
-    assert_eq!(room_of(&format!("{ROOMS}..%2Fx")), None);
-    assert_eq!(room_of("wss://elsewhere/room/main"), None);
-    assert_eq!(path_of("main"), "/shared/grida/main.grida");
-}
-
-#[test]
-fn a_files_path_opens_as_the_room_whose_file_it_is() {
-    assert_eq!(room_at("/shared/grida/plan.grida").as_deref(), Some("plan"));
-    let elsewhere = room_at("/home/eddy/a b.grida").unwrap();
-    assert_eq!(path_of(&elsewhere), "/home/eddy/a b.grida");
-    assert_eq!(room_of(&format!("{ROOMS}{elsewhere}")), Some(elsewhere));
-    let underscored = room_at("/shared/grida/_x.grida").unwrap();
-    assert_eq!(path_of(&underscored), "/shared/grida/_x.grida");
-    assert_eq!(room_at("/shared/grida/plan.json"), None);
-    assert_eq!(room_at("shared/grida/plan.grida"), None);
-    let main: String = "/shared/grida/main.grida"
-        .bytes()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    assert_eq!(room_of(&format!("{ROOMS}_{main}")), None);
-    assert_eq!(room_of(&format!("{ROOMS}_2F")), None);
+    for unnamed in ["main", "_2f", "2F", "2f", "..%2Fx", "é"] {
+        assert_eq!(room_of(&format!("{ROOMS}{unnamed}")), None, "{unnamed}");
+    }
 }
 
 #[test]
@@ -430,24 +418,27 @@ fn a_canvas_link_the_app_opens_shows_that_canvas() {
     routes.send(PLAN.to_owned());
     cx.run_until_parked();
     assert_eq!(
-        page(&cx, "grida-viewer-plan"),
-        viewer::page("plan", "plan.grida", false, &Theme::light())
+        page(&cx, PLAN_VIEWER),
+        viewer::page(PLAN_ROOM, "plan.grida", false, &Theme::light())
     );
     assert!(
-        cx.find("grida-plan").is_none(),
+        cx.find(PLAN_EDITOR).is_none(),
         "a routed canvas opens in the viewer"
     );
     routes.send(OLDER.to_owned());
     cx.run_until_parked();
     assert!(
-        cx.find("grida-viewer-plan").is_none(),
+        cx.find(PLAN_VIEWER).is_none(),
         "the host opens a piece once by its key, so each room's viewer is its own piece"
     );
     routes.send(PLAN.to_owned());
     cx.run_until_parked();
     cx.simulate_click("canvas/edit");
     cx.run_until_parked();
-    assert_eq!(page(&cx, "grida-plan"), "https://grida.co/canvas?room=plan");
+    assert_eq!(
+        page(&cx, PLAN_EDITOR),
+        format!("https://grida.co/canvas?room={PLAN_ROOM}")
+    );
 }
 
 #[test]
@@ -484,13 +475,16 @@ fn a_closed_socket_forgets_its_room_and_a_stray_message_closes_its_socket() {
 }
 
 #[test]
-fn the_page_reaches_a_canvas_outside_the_folder_only_while_it_is_the_one_opened() {
+fn a_page_reaches_no_canvas_but_the_one_on_screen() {
     let mut cx = TestAppContext::new();
     holds(&mut cx, ROOM, None);
     let routes = cx.host().stream::<HostRoute>();
     cx.open::<Canvas>();
     cx.run_until_parked();
     edit(&mut cx, &routes, &path_of(ROOM));
+    let beside = format!("{ROOMS}{PLAN_ROOM}");
+    let refused = settle(&mut cx, SocketEvent::Opened { url: beside });
+    assert_eq!(refused, [WebCommand::SocketClose(1)]);
     let elsewhere = room_at(OLDER).unwrap();
     let url = format!("{ROOMS}{elsewhere}");
     let refused = settle(&mut cx, SocketEvent::Opened { url: url.clone() });
@@ -518,11 +512,11 @@ fn a_page_of_the_room_routed_to_never_speaks_for_the_room_before() {
     assert_eq!(accepted, [WebCommand::SocketAccept(1)]);
     connect(&mut cx);
     edit(&mut cx, &routes, PLAN);
-    let plan = format!("{ROOMS}plan");
-    let accepted = settle_at(&mut cx, "grida-plan", SocketEvent::Opened { url: plan });
+    let plan = format!("{ROOMS}{PLAN_ROOM}");
+    let accepted = settle_at(&mut cx, PLAN_EDITOR, SocketEvent::Opened { url: plan });
     assert_eq!(accepted, [WebCommand::SocketAccept(1)]);
     let text = r#"{"type":"connect","lastClock":0}"#;
-    let joined = settle_at(&mut cx, "grida-plan", SocketEvent::Text(text.into()));
+    let joined = settle_at(&mut cx, PLAN_EDITOR, SocketEvent::Text(text.into()));
     let empty = json!({"type": "connect_ok", "clock": 0, "state": {}, "scenes": []});
     assert_eq!(sent(&joined), [empty], "plan's page joins plan, not main");
 }
@@ -564,7 +558,7 @@ fn a_canvas_link_to_a_file_that_is_not_there_says_so_in_the_look_of_the_app() {
     cx.run_until_parked();
     let url = format!("{}plan", viewer::VIEWS);
     let opened = SocketEvent::Opened { url };
-    let told = settle_at(&mut cx, "grida-viewer-plan", opened);
+    let told = settle_at(&mut cx, PLAN_VIEWER, opened);
     assert_eq!(told[0], WebCommand::SocketAccept(1));
     let why = "It was moved, renamed or removed.";
     let head = "plan.grida is not in files";
@@ -579,7 +573,7 @@ fn a_canvas_link_to_a_file_that_is_not_there_says_so_in_the_look_of_the_app() {
         colours: Vec::new(),
         strong: None,
     }]);
-    let told = commands(&cx, "grida-viewer-plan");
+    let told = commands(&cx, PLAN_VIEWER);
     assert_eq!(sent(&told), [dark], "a changed look reaches the open page");
 }
 
@@ -602,7 +596,7 @@ fn plan_read_by(read: impl Fn() -> Result<Reply, Error> + 'static) -> TestAppCon
 fn view_plan(cx: &mut TestAppContext) -> Vec<Value> {
     let url = format!("{}plan", viewer::VIEWS);
     let opened = SocketEvent::Opened { url };
-    sent(&settle_at(cx, "grida-viewer-plan", opened))
+    sent(&settle_at(cx, PLAN_VIEWER, opened))
 }
 
 #[test]
@@ -621,7 +615,7 @@ fn a_canvas_never_read_says_so_once_in_its_pane_and_a_press_there_reads_it_again
     assert_eq!(unread(&view_plan(&mut cx)), 1);
     let before = reads.get();
     let asks = SocketEvent::Text(r#"{"type":"again"}"#.into());
-    let told = sent(&settle_at(&mut cx, "grida-viewer-plan", asks));
+    let told = sent(&settle_at(&mut cx, PLAN_VIEWER, asks));
     assert!(reads.get() > before);
     assert_eq!(unread(&told), 1, "a press that finds no node is answered");
     assert!(
@@ -659,13 +653,13 @@ fn under_a_finger_the_viewer_page_draws_the_frames_itself() {
     cx.simulate_touch(true);
     routes.send(PLAN.to_owned());
     cx.run_until_parked();
-    let url = match cx.node("grida-viewer-plan") {
+    let url = match cx.node(PLAN_VIEWER) {
         wire::Node::Web { url, .. } => url.clone(),
         other => panic!("no web piece: {other:?}"),
     };
     assert_eq!(
         url,
-        viewer::page("plan", "plan.grida", true, &Theme::light())
+        viewer::page(PLAN_ROOM, "plan.grida", true, &Theme::light())
     );
     assert!(cx.find("canvas/edit").is_none(), "a finger only views");
 }

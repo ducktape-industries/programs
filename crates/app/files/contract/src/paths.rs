@@ -1,6 +1,6 @@
 //! Paths as files spells them (NFC, absolute, `/`-separated), and the namespace roots a network
 //! names in files' params: each a top folder and the folders `depth` levels beneath it, which the
-//! chain alone writes, owned by the account each is named after or by one program, by its id now.
+//! chain alone writes: one folder per account (`homes.rs`), or one program's, by its id now.
 use ::program::{Error, QueryCtx, invalid, unauthorized, unexpected_reply};
 use borsh::{BorshDeserialize, BorshSerialize};
 use programs_contract::renames::{ReadRenames as _, Renames};
@@ -15,7 +15,8 @@ pub struct Root {
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub enum Owner {
-    Named,
+    /// Each folder is one account's home.
+    EachAccount,
     Program(String),
 }
 
@@ -24,7 +25,7 @@ pub struct Roots(pub Vec<Root>);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Keeper<'r> {
-    Named(&'r str),
+    Home(&'r str),
     Program(&'r str),
 }
 
@@ -59,7 +60,7 @@ impl Roots {
     pub fn followed(self, renamed: &Renames) -> Roots {
         let follow = |owner: Owner| match owner {
             Owner::Program(program) => Owner::Program(renamed.id(&program)),
-            Owner::Named => Owner::Named,
+            Owner::EachAccount => Owner::EachAccount,
         };
         let roots = self.0.into_iter().map(|root| Root {
             owner: root.owner.map(follow),
@@ -89,13 +90,18 @@ impl Roots {
         let chained = below <= usize::from(root.depth);
         let named = below == 1;
         match (&root.owner, chained) {
-            (Some(Owner::Named), true) => segments
+            (Some(Owner::EachAccount), true) => segments
                 .last()
                 .filter(|_| named)
-                .map(|name| Keeper::Named(name.as_str())),
+                .map(|home| Keeper::Home(home.as_str())),
             (Some(Owner::Program(program)), true) => Some(Keeper::Program(program)),
-            (Some(Owner::Named | Owner::Program(_)) | None, _) => None,
+            (Some(Owner::EachAccount | Owner::Program(_)) | None, _) => None,
         }
+    }
+
+    pub fn homes(&self) -> Option<&str> {
+        let homes = |root: &&Root| root.owner == Some(Owner::EachAccount) && root.depth > 0;
+        self.0.iter().find(homes).map(|root| root.name.as_str())
     }
 
     pub fn carried(&self, segments: &[String]) -> bool {

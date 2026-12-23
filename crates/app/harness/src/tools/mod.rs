@@ -324,10 +324,11 @@ pub(crate) fn undetached(input: &str) -> String {
 // every tool `agent` gets and where it is read from, the shared tool files its own take the place
 // of, and why each tool file left out does not load
 pub(crate) fn of_agent(ctx: &QueryCtx, agent: AccountNumber) -> Result<crate::AgentTools, Error> {
-    let profile = crate::agents::profile(ctx, agent)?
-        .ok_or_else(|| ::program::not_found(format!("no account {agent}")))?;
+    if crate::agents::profile(ctx, agent)?.is_none() {
+        return Err(::program::not_found(format!("no account {agent}")));
+    }
     let roster = crate::schema::roster(ctx).unwrap_or_default();
-    let loaded = file::load(ctx, &profile.name, &roster);
+    let loaded = file::load(ctx, agent, &roster);
     let native = CATALOG.iter().map(|entry| crate::AgentTool {
         name: entry.name.into(),
         source: crate::ToolSource::Native,
@@ -372,10 +373,10 @@ pub(crate) fn resolve(
     }
     let profile = crate::agents::profile(ctx.query_ctx(), agent)
         .map_err(|error| crate::calls::refusal(&error))?;
-    let Some(profile) = profile else {
+    if profile.is_none() {
         return Ok(None);
-    };
-    let tool = file::resolve(ctx, &profile.name, name)?;
+    }
+    let tool = file::resolve(ctx, agent, name)?;
     Ok(tool.map(|tool| Resolved::File(Box::new(tool))))
 }
 

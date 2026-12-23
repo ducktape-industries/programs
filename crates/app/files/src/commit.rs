@@ -88,6 +88,10 @@ pub(crate) fn commit(
     let alone = steps.len() == 1;
     let by = author.account();
     let roots = Roots::read(ctx)?;
+    crate::homes::record_those_made_before(ctx, &roots)?;
+    for segments in steps.iter().flat_map(Step::paths) {
+        crate::homes::settle(ctx, &roots, segments, by)?;
+    }
     let limit = FILE_LIMIT.get(ctx)?;
     let mut edit = TreeEdit::over(head.as_ref().map(|row| row.root));
     for step in &steps {

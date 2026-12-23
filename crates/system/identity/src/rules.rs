@@ -22,6 +22,7 @@ pub(crate) const OF_PROGRAM: Map<ProgramId, AccountNumber> = Map::new("m/");
 const GENERATION: Map<Vec<u8>, u64> = Map::new("g/");
 pub(crate) const MANAGED: Set<(AccountNumber, AccountNumber)> = Set::new("d/");
 pub(crate) const STATUSES: Map<AccountNumber, Status> = Map::new("status/");
+const FIRST_ACCOUNT: Map<Vec<u8>, AccountNumber> = Map::new("first-account/");
 const NEXT: Item<AccountNumber> = Item::new("next");
 pub(crate) const FOUNDER: Item<AccountNumber> = Item::new("founder");
 const FOUNDER_NAME: &str = "founder";
@@ -142,13 +143,35 @@ fn admit_key(ctx: &ExecCtx, key: &Vec<u8>, number: AccountNumber) -> Result<(), 
     Ok(())
 }
 
+fn leaves(ctx: &ExecCtx, number: AccountNumber, key: &Vec<u8>) -> Result<(), Error> {
+    let first = first_account_of(ctx, key)? == Some(number);
+    if first {
+        FIRST_ACCOUNT.put(ctx, key, &number);
+    }
+    OF_KEY.remove(ctx, key);
+    Ok(())
+}
+
+pub(crate) fn first_account_of(
+    ctx: &QueryCtx,
+    key: &Vec<u8>,
+) -> Result<Option<AccountNumber>, Error> {
+    if let Some(first) = FIRST_ACCOUNT.get(ctx, key)? {
+        return Ok(Some(first));
+    }
+    match generation(ctx, key)? {
+        1 => OF_KEY.get(ctx, key),
+        _ => Ok(None),
+    }
+}
+
 fn drop_keys_preserving_generations(
     ctx: &ExecCtx,
     account: AccountNumber,
     keys: &[Key],
 ) -> Result<(), Error> {
     for key in keys {
-        OF_KEY.remove(ctx, &key.key);
+        leaves(ctx, account, &key.key)?;
         crate::devices::forget(ctx, account, &key.key)?;
     }
     Ok(())
@@ -1066,7 +1089,7 @@ pub(crate) fn remove_key(ctx: &ExecCtx, number: AccountNumber, key: &Vec<u8>) ->
         return Ok(());
     }
     keys.retain(|held| &held.key != key);
-    OF_KEY.remove(ctx, key);
+    leaves(ctx, number, key)?;
     crate::devices::forget(ctx, number, key)?;
     drop_reader_keys_added_by(ctx, key)?;
     forget_removal_agreements(ctx, number, |removed, agreeing| {
@@ -1473,6 +1496,7 @@ pub(crate) fn set_manager(
     save(ctx, account);
     MANAGED.remove(ctx, &(was, number));
     MANAGED.insert(ctx, &(manager, number));
+    drop_reader_keys(ctx, number)?;
     if let Some(answers) = ANSWERS.get(ctx, &number)? {
         answer(ctx, number, answers.settled(Some(&Party::Account(manager))));
     }

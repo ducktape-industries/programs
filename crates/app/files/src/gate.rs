@@ -1,8 +1,7 @@
 //! What each files op needs of the access program, and who owns each key: a path by the account
-//! that created it (alone beneath a program's root), and a root's folders as files' params name
-//! them (`paths.rs`).
+//! that created it (alone beneath a program's root), a home by the account it is recorded to
+//! (`homes.rs`), and a program's root as files' params name it (`paths.rs`).
 use ::program::{Error, Need, Ownership, Party, QueryCtx, Resource};
-use store::PageRequest;
 
 use crate::commit::needs as commit_needs;
 use crate::paths::{Keeper, Roots, change_path};
@@ -43,7 +42,9 @@ pub(crate) fn resource(ctx: &QueryCtx, key: &str) -> Result<Resource, Error> {
     };
     let roots = Roots::read(ctx)?;
     let owner = match roots.keeper(&segments) {
-        Some(Keeper::Named(name)) => named(ctx, name)?.map(Party::Account),
+        Some(Keeper::Home(home)) => {
+            crate::homes::owner(ctx, &segments[0], home)?.map(Party::Account)
+        }
         Some(Keeper::Program(program)) => Some(Party::Program(program.into())),
         None => created(ctx, &segments)?.map(Party::Account),
     };
@@ -58,33 +59,4 @@ fn created(ctx: &QueryCtx, segments: &[String]) -> Result<Option<AccountNumber>,
     let head = HEAD.get(ctx)?.map(|row| row.root);
     let along = TreeEdit::over(head).access_along(ctx, segments)?;
     Ok(along.last().cloned().flatten().and_then(|row| row.creator))
-}
-
-fn named(ctx: &QueryCtx, name: &str) -> Result<Option<AccountNumber>, Error> {
-    use identity_contract::{Query, Reply};
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let limit = PageRequest::every().limit() as u32;
-    let mut holders = Vec::new();
-    let mut after = None;
-    loop {
-        let asked = Query::Profiles { after, limit };
-        let (profiles, next) = match ctx.query::<Query, Reply>(&identity, &asked)? {
-            Reply::Profiles { profiles, next } => (profiles, next),
-            other => return Err(::program::unexpected_reply(&identity, "Profiles", &other)),
-        };
-        holders.extend(
-            profiles
-                .into_iter()
-                .filter(|profile| profile.name == name)
-                .map(|profile| profile.number),
-        );
-        let Some(next) = next else {
-            break;
-        };
-        after = Some(next);
-    }
-    Ok(match holders.as_slice() {
-        [one] => Some(*one),
-        _ => None,
-    })
 }

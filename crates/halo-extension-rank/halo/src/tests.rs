@@ -5,7 +5,7 @@ use contract::{Asked, Item, Ranker, State};
 use serde_json::{Map, Value, json};
 
 use crate::jev::{Scoring, Unranked, Unscored, head, ranked, refused, scored, too_long};
-use crate::taking::state_of;
+use crate::taking::{key_in, state_of};
 
 fn item(id: u64, title: &str, status: &str, note: &str) -> Item {
     Item {
@@ -183,23 +183,55 @@ fn too_long_an_ask_is_asked_again_in_halves_until_one_item_is_still_too_long() {
     );
 }
 
+fn kept() -> rank::Kept {
+    rank::Kept {
+        node: vec![7; 32],
+        url: "https://jev.example/v1/systemone".into(),
+        model: "jev-latest".into(),
+        sealed: vec![1],
+        owner: 148,
+        state: State::Waiting,
+    }
+}
+
+fn sealed(ranker: &str, owner: u64, url: &str, key: &str) -> Vec<u8> {
+    let sealed = json!({"ranker": ranker, "owner": owner, "url": url, "key": key});
+    sealed.to_string().into_bytes()
+}
+
 #[test]
-fn a_ranker_whose_key_opens_as_text_is_ready_and_one_whose_key_does_not_fails_saying_why() {
-    let opened = |bytes: Vec<u8>| state_of("jev", Ok(bytes));
-    assert_eq!(opened(b" key \n".to_vec()), State::Ready);
+fn a_ranker_is_ready_only_by_a_seal_made_for_it_its_owner_and_its_url() {
+    let url = "https://jev.example/v1/systemone";
+    let opened = |bytes: Vec<u8>| state_of("jev", &kept(), Ok(bytes));
+    assert_eq!(opened(sealed("jev", 148, url, "k")), State::Ready);
+    let copied = [
+        sealed("mine", 148, url, "k"),
+        sealed("jev", 9, url, "k"),
+        sealed("jev", 148, "https://elsewhere.example", "k"),
+    ];
+    let refused = "ranker jev's seal was made for another ranker, account or url";
+    for theirs in copied {
+        assert_eq!(opened(theirs), State::Failed(refused.into()));
+    }
     assert_eq!(
-        opened(b" ".to_vec()),
+        opened(sealed("jev", 148, url, " ")),
         State::Failed("ranker jev's key is empty".into())
     );
     assert_eq!(
-        opened(vec![0xff, 0xfe]),
-        State::Failed("ranker jev's key is not text".into())
-    );
-    let sealed_to_another = state_of("jev", Err("no identity matched".into()));
-    assert_eq!(
-        sealed_to_another,
+        state_of("jev", &kept(), Err("no identity matched".into())),
         State::Failed("no identity matched".into())
     );
+}
+
+#[test]
+fn a_bare_key_makes_no_ranker_ready_and_still_serves_one_made_ready_with_it() {
+    assert_eq!(
+        state_of("jev", &kept(), Ok(b"a bare key".to_vec())),
+        State::Failed("ranker jev's seal holds no {ranker, owner, url, key}: seal it again".into())
+    );
+    assert_eq!(key_in("jev", b" key \n".to_vec()).as_deref(), Ok("key"));
+    let whole = sealed("jev", 148, "https://jev.example/v1/systemone", "key");
+    assert_eq!(key_in("jev", whole).as_deref(), Ok("key"));
 }
 
 #[test]

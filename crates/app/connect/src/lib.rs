@@ -2,6 +2,7 @@
 //! agent account its user approved once. The chain keeps clients, requests and token hashes
 //! (`rules.rs`); the node that places it serves the door (`halo-extension-connect`).
 mod program;
+mod retired;
 mod rules;
 mod state;
 #[cfg(test)]

@@ -66,6 +66,14 @@ pub(crate) async fn random(ctx: &Ctx) -> Result<String, Error> {
     Ok(abi::hex(&bytes))
 }
 
+pub(crate) async fn page_secret(ctx: &Ctx) -> Result<Vec<u8>, Error> {
+    let ask = SecretAsk::Make {
+        name: "pages".to_owned(),
+        len: 32,
+    };
+    decoded(&ctx.call_raw(SECRETS, abi::encode(&ask)).await?)
+}
+
 pub(crate) async fn key(ctx: &Ctx, name: &str) -> Result<Vec<u8>, Error> {
     let ask = SecretAsk::Key {
         name: name.to_owned(),

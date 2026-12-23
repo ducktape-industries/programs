@@ -22,7 +22,7 @@ const ADA: u64 = 8;
 fn dev() -> Reader {
     Reader {
         account: Some(DEV),
-        name: Loadable::Ready(Some("dev".into())).into(),
+        folder: Loadable::Ready(Some("/home/dev".into())).into(),
     }
 }
 
@@ -168,7 +168,7 @@ fn a_reader_signed_out_writes_nothing() {
 fn a_reader_identity_names_no_way_writes_where_anyone_may() {
     let unnamed = Reader {
         account: Some(DEV),
-        name: Loadable::Ready(None).into(),
+        folder: Loadable::Ready(None).into(),
     };
     assert!(unnamed.writes(&Guard::default()));
 }

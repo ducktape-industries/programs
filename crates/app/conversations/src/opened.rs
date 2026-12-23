@@ -279,7 +279,26 @@ pub(crate) fn retell(ctx: &ExecCtx, kind: String, id: String) -> Result<(), Erro
             ACCESS.remove(ctx, &root_key);
         }
     }
+    access_changed(ctx, resource, None)?;
     crate::live::refresh(ctx, &root_key)
+}
+
+fn access_changed(
+    ctx: &ExecCtx,
+    mut resource: Resource,
+    account: Option<AccountNumber>,
+) -> Result<(), Error> {
+    let root_key = resource.key();
+    crate::names::Names::current(ctx).resource(&mut resource)?;
+    let said = crate::watchers::Said {
+        root_key,
+        thread: None,
+        kind: crate::ACCESS_KIND,
+        by: None,
+        text: "who may post here may have changed".to_owned(),
+        event: abi::encode(&crate::AccessChanged { resource, account }),
+    };
+    crate::watchers::announce_sealed_or_not(ctx, said)
 }
 
 pub(crate) fn may_post(ctx: &ExecCtx, root_key: &str, sender: &Principal) -> Result<(), Error> {
@@ -400,6 +419,9 @@ pub(crate) fn follow(
             crate::sealed::unseated(ctx, &root_key, account)?;
             if kept_to_members {
                 crate::leases::vacate(ctx, &root_key, Some(&Principal::Account(account)))?;
+            }
+            if by_program {
+                access_changed(ctx, resource.clone(), Some(account))?;
             }
         }
     }

@@ -14,7 +14,7 @@ use view::methods::{
 use view::prelude::*;
 
 use crate::sealed::Protection;
-use crate::state::{Place, ROOT, home_of, name_of};
+use crate::state::{Place, ROOT, name_of};
 use crate::{queries, words};
 
 #[derive(Default)]
@@ -159,11 +159,11 @@ impl FilesLists {
 }
 
 async fn rows(host: Host, account: Option<u64>) -> Result<Vec<ListRow>, Error> {
-    let name = match account {
-        Some(account) => queries::name(host.clone(), account).await?,
+    let home = match account {
+        Some(account) => queries::home(host.clone(), account).await?,
         None => None,
     };
-    let home = name.map(|name| (home_of(&name), words::HOME.to_owned()));
+    let home = home.map(|home| (home, words::HOME.to_owned()));
     let shared = (
         Place::Shared.path().to_owned(),
         words::place(Place::Shared).0.to_owned(),

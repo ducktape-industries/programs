@@ -323,6 +323,11 @@
               5,
               "Unsigned",
               "Op__Unsigned"
+            ],
+            [
+              6,
+              "Lift",
+              "Op__Lift"
             ]
           ]
         }
@@ -365,6 +370,21 @@
               [
                 "declared",
                 "Option<Declared>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Lift",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
               ]
             ]
           }
@@ -557,8 +577,32 @@
               2,
               "Sessions",
               "Query__Sessions"
+            ],
+            [
+              3,
+              "Barred",
+              "Query__Barred"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Barred",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "u32"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -636,8 +680,25 @@
               2,
               "Sessions",
               "Reply__Sessions"
+            ],
+            [
+              3,
+              "Barred",
+              "Reply__Barred"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Barred",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Vec<u8>>"
+            ]
+          }
         }
       }
     ],
@@ -1028,6 +1089,14 @@
               [
                 "commit/",
                 "Committed"
+              ],
+              [
+                "barred/",
+                "()"
+              ],
+              [
+                "wrote/",
+                "Vec<u8>"
               ]
             ]
           }
@@ -1137,6 +1206,19 @@
       {
         "sequence": {
           "elements": "Tick",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<u8>>",
+      {
+        "sequence": {
+          "elements": "Vec<u8>",
           "length_range": {
             "end": 4294967295,
             "start": 0

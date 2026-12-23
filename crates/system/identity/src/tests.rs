@@ -1240,3 +1240,34 @@ fn a_manager_hands_an_agent_to_a_program_that_then_alone_runs_it() {
     let revoked = refused(&store, &signed(&store, ALICE), run_by(agent, None));
     assert_eq!(revoked.code, code::WRONG_STATE);
 }
+
+fn first_account_of(store: &MockHost, key: &[u8]) -> Option<u64> {
+    match query(store, Query::FirstAccountOf { key: key.to_vec() }) {
+        Reply::Number(number) => number,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn the_account_a_key_was_first_on_stays_its_first_wherever_the_key_goes_next() {
+    let store = memory();
+    let alice = create(&store, ALICE, "Alice");
+    assert_eq!(first_account_of(&store, ALICE), Some(alice));
+    assert_eq!(first_account_of(&store, SECOND), None);
+    run(
+        &store,
+        &signed(&store, SECOND),
+        consented_by(ALICE, alice, SECOND, 0),
+    )
+    .unwrap();
+    let leave = Op::RemoveKey {
+        account: alice,
+        key: ALICE.to_vec(),
+    };
+    run(&store, &signed(&store, ALICE), leave).unwrap();
+    assert_eq!(first_account_of(&store, ALICE), Some(alice));
+    let taken = create(&store, ALICE, "Mallory");
+    assert_ne!(taken, alice);
+    assert_eq!(first_account_of(&store, ALICE), Some(alice));
+    assert_eq!(first_account_of(&store, SECOND), Some(alice));
+}

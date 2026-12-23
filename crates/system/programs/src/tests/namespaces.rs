@@ -11,6 +11,7 @@ const TIP: u64 = 10;
 const ADA: AccountNumber = 7;
 const BEN: AccountNumber = 8;
 const FOUNDER: [u8; 32] = [4; 32];
+const LAPTOP: [u8; 32] = [5; 32];
 
 fn founded(namespaces: Vec<programs_contract::Namespace>) -> (MockHost, BlobId) {
     let store = MockHost::default();
@@ -24,6 +25,23 @@ fn founded(namespaces: Vec<programs_contract::Namespace>) -> (MockHost, BlobId) 
     let blobs = blobs_role(&store);
     fold_to(&store, TIP + 1);
     (store, held(&blobs, CODE_KIND, b"wasm"))
+}
+
+fn identified(store: &MockHost) -> MockHost {
+    let identity = MockHost::default();
+    identity::Identity::init(&identity.exec(MockHost::env(identity::PROGRAM).root()), &[]).unwrap();
+    store.sibling::<identity::Identity>(MockHost::role(abi::role::IDENTITY), &identity);
+    identity
+}
+
+fn created(identity: &MockHost, key: &[u8]) -> AccountNumber {
+    let signed = MockHost::env(identity::PROGRAM).signed(key.to_vec(), None);
+    let create = identity::Op::Create {
+        name: "founder".into(),
+        scheme: Scheme::Ed25519,
+    };
+    identity::Identity::execute(&identity.exec(signed), create).unwrap();
+    abi::decode(&identity.take_output()).unwrap()
 }
 
 fn by(account: AccountNumber) -> Env {
@@ -134,28 +152,75 @@ fn a_foundings_namespace_is_held_by_its_founders_key_once_the_founder_has_an_acc
         holder: None,
     };
     let (store, code) = founded(vec![founder, voted]);
+    let identity = identified(&store);
     assert_eq!(
         holder_of_namespace(&store, "lab"),
         Some(Holder::Key(FOUNDER.to_vec()))
     );
     assert_eq!(holder_of_namespace(&store, "labs"), Some(Holder::Vote));
-    let identity = MockHost::default();
-    identity::Identity::init(&identity.exec(MockHost::env(identity::PROGRAM).root()), &[]).unwrap();
-    store.sibling::<identity::Identity>(MockHost::role(abi::role::IDENTITY), &identity);
     assert_eq!(
         refused(&store, by(ADA), set("lab/game", code)),
         code::UNAUTHORIZED
     );
-    let signed = MockHost::env(identity::PROGRAM).signed(FOUNDER.to_vec(), None);
-    let create = identity::Op::Create {
-        name: "founder".into(),
-        scheme: Scheme::Ed25519,
-    };
-    identity::Identity::execute(&identity.exec(signed), create).unwrap();
-    let account: AccountNumber = abi::decode(&identity.take_output()).unwrap();
+    let account = created(&identity, &FOUNDER);
     run(&store, by(account), set("lab/game", code)).unwrap();
     assert_eq!(
         refused(&store, by(account), set("labs/game", code)),
+        code::UNAUTHORIZED
+    );
+}
+
+#[test]
+fn a_founder_who_replaces_their_first_key_still_holds_what_was_given_to_it() {
+    let lab = programs_contract::Namespace {
+        name: "lab".into(),
+        holder: Some(FOUNDER.to_vec()),
+    };
+    let (store, code) = founded(vec![lab]);
+    let identity = identified(&store);
+    identity.borrow_mut().verifier = Some(Box::new(|_, _, namespace, message, signature| {
+        signature == [namespace, message].concat()
+    }));
+    let founder = created(&identity, &FOUNDER);
+    let consent = identity::Admission {
+        network: MockHost::env(identity::PROGRAM).chain_id,
+        scheme: Scheme::Ed25519,
+        key: LAPTOP.to_vec(),
+        generation: 0,
+        account: founder,
+        expires_at: u64::MAX,
+    };
+    let add = identity::Op::AddKey {
+        scheme: Scheme::Ed25519,
+        label: None,
+        consent: identity::Consent {
+            account: founder,
+            key: FOUNDER.to_vec(),
+            expires_at: u64::MAX,
+            proof: [identity::CONSENT_NAMESPACE, &consent.preimage()].concat(),
+        },
+    };
+    let laptop = MockHost::env(identity::PROGRAM).signed(LAPTOP.to_vec(), None);
+    identity::Identity::execute(&identity.exec(laptop), add).unwrap();
+    let drop = identity::Op::RemoveKey {
+        account: founder,
+        key: FOUNDER.to_vec(),
+    };
+    let own = MockHost::env(identity::PROGRAM).signed(FOUNDER.to_vec(), Some(founder));
+    identity::Identity::execute(&identity.exec(own), drop).unwrap();
+    assert_eq!(
+        holder_of_namespace(&store, "lab"),
+        Some(Holder::Account(founder))
+    );
+    run(&store, by(founder), set("lab/game", code)).unwrap();
+    let stranger = created(&identity, &FOUNDER);
+    assert_ne!(stranger, founder);
+    assert_eq!(
+        refused(&store, by(stranger), set("lab/other", code)),
+        code::UNAUTHORIZED
+    );
+    assert_eq!(
+        refused(&store, by(stranger), hand("lab", Holder::Account(stranger))),
         code::UNAUTHORIZED
     );
 }

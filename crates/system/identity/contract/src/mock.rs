@@ -129,7 +129,7 @@ fn answer(
     request: &[u8],
 ) -> Result<Vec<u8>, Error> {
     let reply = match abi::decode(request).map_err(program::kernel::error_from)? {
-        Query::OfKey { key } | Query::ReadsAs { key } => {
+        Query::OfKey { key } | Query::ReadsAs { key } | Query::FirstAccountOf { key } => {
             Reply::Number(book.account_for(&Asked::Account(key), crosspond)?)
         }
         Query::OfProgram { program } => {

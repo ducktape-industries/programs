@@ -9,9 +9,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use identity_contract::{Account, Control, Script};
 
-use crate::state::{
-    ATTEMPTS, CLIENTS, GENERATION, NEXT_CLIENT, NEXT_REQUEST, READERS, REQUESTS, TOKENS,
-};
+use crate::state::{ASKED, CLIENTS, GENERATION, NEXT_CLIENT, NEXT_REQUEST, REQUESTS, TOKENS};
 use crate::{
     Agent, Asking, Client, ClientRow, Issuing, Op, RequestRow, RequestState, TokenRow, host_of,
 };
@@ -78,6 +76,27 @@ fn reads_as(ctx: &QueryCtx, key: &[u8]) -> Result<Option<AccountNumber>, Error> 
     match ctx.query(identity.clone(), &asked)? {
         identity_contract::Reply::Number(number) => Ok(number),
         other => Err(unexpected_reply(&identity, "ReadsAs", &other)),
+    }
+}
+
+fn reader_keys(ctx: &QueryCtx, account: AccountNumber) -> Result<Vec<Vec<u8>>, Error> {
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let mut page = identity_contract::PageRequest::every();
+    let mut keys = Vec::new();
+    loop {
+        let asked = identity_contract::Query::ReaderKeys {
+            account,
+            page: page.clone(),
+        };
+        let held = match ctx.query(identity.clone(), &asked)? {
+            identity_contract::Reply::ReaderKeys(held) => held,
+            other => return Err(unexpected_reply(&identity, "ReaderKeys", &other)),
+        };
+        keys.extend(held.items.into_iter().map(|reader| reader.key));
+        if held.next.is_none() {
+            return Ok(keys);
+        }
+        page.after = held.next;
     }
 }
 
@@ -197,6 +216,7 @@ pub(crate) fn register_client(
 
 pub(crate) async fn request(ctx: Ctx, asking: Asking) -> Result<(), Error> {
     let door = placed(&ctx)?;
+    let asked = ctx.sha256(abi::encode(&(&door, &asking))).to_vec();
     let Asking {
         client,
         redirect_uri,
@@ -234,16 +254,14 @@ pub(crate) async fn request(ctx: Ctx, asking: Asking) -> Result<(), Error> {
             "{redirect_uri} is no redirect URI of client {client}"
         )));
     }
-    let attempt = (client.clone(), challenge.clone());
-    let id = match ATTEMPTS.get(&ctx, &attempt)? {
-        Some(id) => taken_back(&ctx, id, &door, user, &redirect_uri).await?,
-        None => {
-            let id = NEXT_REQUEST.get(&ctx)?.unwrap_or(0) + 1;
-            NEXT_REQUEST.put(&ctx, &id);
-            ATTEMPTS.put(&ctx, &attempt, &id);
-            id
-        }
-    };
+    if let Some(id) = ASKED.get(&ctx, &asked)? {
+        waiting(&ctx, id)?;
+        ctx.set_return_data(abi::encode(&id));
+        return Ok(());
+    }
+    let id = NEXT_REQUEST.get(&ctx)?.unwrap_or(0) + 1;
+    NEXT_REQUEST.put(&ctx, &id);
+    ASKED.put(&ctx, &asked, &id);
     let whom = match &agent {
         Agent::New {
             name: agent_name, ..
@@ -283,42 +301,20 @@ pub(crate) async fn request(ctx: Ctx, asking: Asking) -> Result<(), Error> {
     Ok(())
 }
 
-async fn taken_back(
-    ctx: &Ctx,
-    id: u64,
-    door: &[u8],
-    user: AccountNumber,
-    redirect_uri: &str,
-) -> Result<u64, Error> {
+fn waiting(ctx: &QueryCtx, id: u64) -> Result<RequestRow, Error> {
     let row = REQUESTS
         .get(ctx, &id)?
         .ok_or_else(|| not_found(format!("there is no connection request {id}")))?;
-    at_door(&row.door, door)?;
-    if row.state != RequestState::Pending {
-        return Err(wrong_state(format!(
-            "connection request {id} for this sign-in was answered already: start again from your agent product"
-        )));
+    match row.state {
+        RequestState::Pending => Ok(row),
+        _ => Err(wrong_state(format!(
+            "connection request {id} waits no longer: start again from your agent product"
+        ))),
     }
-    if (row.user, row.redirect_uri.as_str()) != (user, redirect_uri) {
-        return Err(invalid(format!(
-            "connection request {id} for this sign-in names another user or redirect URI"
-        )));
-    }
-    let approvals = ctx.env().role(abi::role::APPROVALS)?.clone();
-    let withdraw = approvals_contract::Op::Withdraw { n: row.approval };
-    ctx.call_raw(approvals, abi::encode(&withdraw)).await?;
-    Ok(id)
 }
 
 pub(crate) async fn approve(ctx: Ctx, id: u64) -> Result<(), Error> {
-    let mut row = REQUESTS
-        .get(&ctx, &id)?
-        .ok_or_else(|| not_found(format!("there is no connection request {id}")))?;
-    if row.state != RequestState::Pending {
-        return Err(wrong_state(format!(
-            "connection request {id} waits no longer"
-        )));
-    }
+    let mut row = waiting(&ctx, id)?;
     let sender = ctx.sender_account()?;
     if sender != row.user {
         return Err(unauthorized(format!(
@@ -520,12 +516,11 @@ pub(crate) async fn reader(
     let add = identity_contract::Op::AddReaderKey {
         account: row.account,
         scheme: ::program::Scheme::Ed25519,
-        key: key.clone(),
+        key,
         label: Some(format!("connect · {}", row.client)),
     };
     ctx.call_raw_as(row.account, identity, abi::encode(&add))
         .await?;
-    READERS.insert(&ctx, &(row.account, key));
     Ok(())
 }
 
@@ -546,17 +541,16 @@ pub(crate) async fn disconnect(ctx: Ctx, number: AccountNumber) -> Result<(), Er
     GENERATION.put(&ctx, &number, &next);
     let runs = script.is_some_and(|script| script.calls == own(&ctx));
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    for (_, key) in READERS.scan(&ctx, READERS.prefix_of(&number))? {
-        READERS.remove(&ctx, &(number, key.clone()));
-        let held = runs && reads_as(&ctx, &key)? == Some(number);
-        if held {
-            let remove = identity_contract::Op::RemoveKey {
-                account: number,
-                key,
-            };
-            ctx.call_raw_as(number, identity.clone(), abi::encode(&remove))
-                .await?;
-        }
+    if !runs {
+        return Ok(());
+    }
+    for key in reader_keys(&ctx, number)? {
+        let remove = identity_contract::Op::RemoveKey {
+            account: number,
+            key,
+        };
+        ctx.call_raw_as(number, identity.clone(), abi::encode(&remove))
+            .await?;
     }
     Ok(())
 }

@@ -160,11 +160,7 @@ async fn holds(host: &Host, reader: &Reader, holder: &Holder) -> Result<bool, Er
             };
             host.query(asked).await?
         }
-        Holder::Key(key) => {
-            let asked = identity_contract::ask::OfKey { key: key.clone() };
-            host.query(asked).await? == Some(account)
-        }
-        Holder::Vote => false,
+        Holder::Key(_) | Holder::Vote => false,
     })
 }
 

@@ -375,14 +375,14 @@ fn a_tool_folder_is_checked_again_when_a_programs_code_changes() {
     let reads = tool_file_reads(chain);
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
     let mut roster = crate::schema::roster(&ctx).unwrap();
-    let loaded = crate::tools::file::load(&ctx, "Scout", &roster);
+    let loaded = crate::tools::file::load(&ctx, world.agent, &roster);
     let folder = reads.get();
     assert_eq!(loaded.tools.len(), folder, "{:?}", loaded.problems);
-    crate::tools::file::load(&ctx, "Scout", &roster);
+    crate::tools::file::load(&ctx, world.agent, &roster);
     assert_eq!(reads.get(), folder);
     let (last, first) = (roster[1].1, &mut roster[0].1);
     *first = last;
-    crate::tools::file::load(&ctx, "Scout", &roster);
+    crate::tools::file::load(&ctx, world.agent, &roster);
     assert_eq!(reads.get(), 2 * folder);
 }
 

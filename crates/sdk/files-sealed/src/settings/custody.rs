@@ -85,17 +85,14 @@ async fn random(host: &Host) -> Result<ChaCha20Rng, Error> {
 }
 
 async fn free(host: &Host, device: &Device, program: &str) -> Result<String, Error> {
-    let Some(owner) = host
-        .query(identity_contract::ask::Profile {
-            number: device.account,
-        })
-        .await?
-    else {
-        return Err(fault("this account has no name to found its folder under"));
+    let accounts = vec![device.account];
+    let homes = host.query(ask::Homes { accounts }).await?;
+    let Some(home) = homes.into_iter().next().flatten() else {
+        return Err(fault("this account has no home to found its folder in"));
     };
     let mut path = match program {
-        super::FILES => format!("/home/{}/Personal", owner.name),
-        program => format!("/home/{}/Personal-{program}", owner.name),
+        super::FILES => format!("{home}/Personal"),
+        program => format!("{home}/Personal-{program}"),
     };
     let (_, taken) = host
         .query(ask::Stat {

@@ -543,7 +543,7 @@ pub enum Op {
         first: Option<AccountNumber>,
         last: Option<AccountNumber>,
     } = 13,
-    #[tool_op(description = "Move a program account to a new manager at once, and, while a program fills the access role, clear the list on its key there. Its manager sends it; for an account that manages itself, only the validators' vote. Naming the account itself makes it manage itself: it then runs its own name, profile, script and whom it answers, and only the validators' vote suspends, resumes, revokes or moves it, or adds a key to it that no key of its own consents to. Not a user's, a system account's or a revoked one's, and never to a revoked account.", example = examples::set_manager)]
+    #[tool_op(description = "Move a program account to a new manager at once, dropping every reader key it has (whoever reads as it for the new manager gets one of theirs), and, while a program fills the access role, clear the list on its key there. Its manager sends it; for an account that manages itself, only the validators' vote. Naming the account itself makes it manage itself: it then runs its own name, profile, script and whom it answers, and only the validators' vote suspends, resumes, revokes or moves it, or adds a key to it that no key of its own consents to. Not a user's, a system account's or a revoked one's, and never to a revoked account.", example = examples::set_manager)]
     SetManager {
         account: AccountNumber,
         manager: AccountNumber,
@@ -555,7 +555,7 @@ pub enum Op {
     },
     #[tool_op(description = "Revoke each of accounts as Revoke does, all or none: one validators' vote revokes a whole list.", example = examples::revoke_many)]
     RevokeMany { accounts: Vec<AccountNumber> },
-    #[tool_op(description = "Add a reader key to an account: a query it signs reads as the account, and every frame it signs is refused. What a device hands a server that reads the account's notices for it. The account itself, or a program account's manager; never a system account's or a revoked one's, nor an empty key or one that already belongs to an account. It keeps the key that signed this op (added_by) and goes when that key leaves its account. RemoveKey takes it away, and revoking the account drops it.", example = examples::add_reader_key)]
+    #[tool_op(description = "Add a reader key to an account: a query it signs reads as the account, and every frame it signs is refused. What a device hands a server that reads the account's notices for it. The account itself, or a program account's manager; never a system account's or a revoked one's, nor an empty key or one that already belongs to an account. It keeps the key that signed this op (added_by) and goes when that key leaves its account. RemoveKey takes it away, and revoking the account or moving it to a new manager (SetManager) drops it.", example = examples::add_reader_key)]
     AddReaderKey {
         account: AccountNumber,
         scheme: Scheme,
@@ -888,6 +888,9 @@ pub enum Query {
     #[ask(Reply::RecoverySeals(PageResponse<RecoverySeal>))]
     #[tool_query(description = "What is sealed to a recovery key, a page at a time: for each program and each generation of the account's device group there, the newest epoch sealed and the sealed archive key of that epoch.", example = examples::recovery_seals)]
     RecoverySeals { key: Vec<u8>, page: PageRequest },
+    #[ask(Reply::Number(Option<AccountNumber>))]
+    #[tool_query(description = "The account a key was first on, for good: it stays that account's after the key leaves it, and whichever account the key joins later. Null for a key no account held, and for one that changed accounts before identity recorded this. What a permission given to a key belongs to.", example = examples::first_account_of)]
+    FirstAccountOf { key: Vec<u8> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1220,6 +1223,7 @@ fn query_and_reply_variants_only_append() {
             "RecoveryKeys",
             "RecoveryKeysToSeal",
             "RecoverySeals",
+            "FirstAccountOf",
         ]
     );
     assert_eq!(

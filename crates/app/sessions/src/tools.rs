@@ -94,13 +94,19 @@ impl Described for Ops {
             ),
             told(
                 "Unsigned",
-                "Anyone: show that the input at input of a commit's tick at position carries a proof its key did not make. That commit and the ones after it are voided, to be committed again without the input.",
+                "Anyone: show that the input at input of a commit's tick at position carries a proof its key did not make. That commit and the ones after it are voided, to be committed again without the input, and the node that first wrote the input is barred, never one that had to commit it again.",
                 Op::Unsigned {
                     session: town(),
                     commit: 0,
                     position: 0,
                     input: 0,
                 },
+                "",
+            ),
+            told(
+                "Lift",
+                "The validators' vote alone: let a barred node key lead sessions again.",
+                Op::Lift { node: vec![0; 32] },
                 "",
             ),
         ]
@@ -134,6 +140,15 @@ impl Described for Queries {
                     limit: 20,
                 },
                 "Sessions",
+            ),
+            told(
+                "Barred",
+                "Up to limit of the node keys barred from leading sessions, in key order, from the one after after.",
+                Query::Barred {
+                    after: None,
+                    limit: 20,
+                },
+                "Barred",
             ),
         ]
     }

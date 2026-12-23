@@ -23,9 +23,8 @@ serde.workspace = true
 
 [dev-dependencies]
 programs = { path = "../../system/programs" }
-# the programs a fake host answers for: votes and voices, and the account a key acts as
+# the program a fake host answers for: votes and voices
 valset = { path = "../../system/valset" }
-identity = { path = "../../system/identity" }
 
 [package.metadata.ducktape]
 ships = true

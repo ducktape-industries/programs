@@ -10,6 +10,7 @@ use super::*;
 const ADA: &[u8] = b"ada";
 const BO: &[u8] = b"bo";
 const CY: &[u8] = b"cy";
+const DEE: &[u8] = b"dee";
 
 fn chain() -> MockChain {
     let mut chain = MockChain::default();
@@ -162,7 +163,7 @@ fn the_nearest_list_decides_every_write_and_only_the_owner_sets_one() {
 }
 
 #[test]
-fn a_home_is_owned_by_the_one_account_named_so_and_its_folder_is_the_chains() {
+fn a_home_stays_the_account_it_was_made_for_and_its_folder_is_the_chains() {
     let chain = chain();
     write(&chain, BO, "/home/ada/from-bo").unwrap();
     assert_eq!(owner(&chain, "/home/ada"), Some(Party::Account(1)));
@@ -184,11 +185,127 @@ fn a_home_is_owned_by_the_one_account_named_so_and_its_folder_is_the_chains() {
         code::UNAUTHORIZED
     );
     commit_as(&chain, Origin::Root, folder).unwrap();
+    chain.hold(DEE, 4);
     chain.profile(profile(4, "ada"));
+    assert_eq!(owner(&chain, "/home/ada"), Some(Party::Account(1)));
+}
+
+fn home_of(chain: &MockChain, account: u64) -> Option<String> {
+    let asked = Query::Homes {
+        accounts: vec![account],
+    };
+    match chain.query(PROGRAM, &asked).unwrap() {
+        Reply::Homes(homes) => homes.into_iter().next().flatten(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn whoever_takes_a_name_gets_a_home_of_their_own_and_never_the_one_made_under_it() {
+    let chain = chain();
+    assert_eq!(home_of(&chain, 1).as_deref(), Some("/home/ada"));
+    write(&chain, ADA, "/home/ada/config.toml").unwrap();
+    list(&chain, ADA, "/home/ada", Some(Ownership::Owner)).unwrap();
+    chain.profile(profile(1, "ann"));
+    chain.hold(DEE, 4);
+    chain.profile(profile(4, "ada"));
+    assert_eq!(home_of(&chain, 1).as_deref(), Some("/home/ada"));
+    assert_eq!(home_of(&chain, 4).as_deref(), Some("/home/ada-4"));
     assert_eq!(
-        owner(&chain, "/home/ada"),
+        code_of(write(&chain, DEE, "/home/ada/config.toml")),
+        code::UNAUTHORIZED
+    );
+    assert_eq!(
+        code_of(list(&chain, DEE, "/home/ada", None)),
+        code::UNAUTHORIZED
+    );
+    write(&chain, ADA, "/home/ada/config.toml").unwrap();
+    write(&chain, DEE, "/home/ada-4/config.toml").unwrap();
+    assert_eq!(owner(&chain, "/home/ada-4"), Some(Party::Account(4)));
+}
+
+#[test]
+fn a_name_that_reads_as_another_accounts_home_gets_one_of_its_own() {
+    let chain = chain();
+    chain.hold(DEE, 4);
+    for name in ["ada-1", "account-1", "bo-2"] {
+        chain.profile(profile(4, name));
+        assert_eq!(home_of(&chain, 4), Some(format!("/home/{name}-4")));
+        assert_eq!(owner(&chain, &format!("/home/{name}")), None);
+    }
+    chain.profile(profile(4, "a/b"));
+    assert_eq!(home_of(&chain, 4).as_deref(), Some("/home/account-4"));
+    assert_eq!(home_of(&chain, 99), None);
+}
+
+#[test]
+fn a_numbered_home_somebody_else_makes_is_recorded_to_the_account_its_number_names() {
+    let chain = chain();
+    write(&chain, ADA, "/home/ada/a").unwrap();
+    chain.hold(DEE, 4);
+    chain.profile(profile(4, "ada"));
+    write(&chain, BO, "/home/ada-4/tools/hello.toml").unwrap();
+    assert_eq!(owner(&chain, "/home/ada-4"), Some(Party::Account(4)));
+    assert_eq!(home_of(&chain, 4).as_deref(), Some("/home/ada-4"));
+    write(&chain, BO, "/home/bo-4/a").unwrap();
+    assert_eq!(owner(&chain, "/home/bo-4"), None, "not the home 4 has");
+}
+
+#[test]
+fn a_folder_made_ahead_of_an_account_is_never_its_home() {
+    let chain = chain();
+    write(&chain, BO, "/home/zed/tools/hello.toml").unwrap();
+    chain.hold(DEE, 4);
+    chain.profile(profile(4, "zed"));
+    assert_eq!(home_of(&chain, 4).as_deref(), Some("/home/zed-4"));
+    assert_eq!(owner(&chain, "/home/zed"), None);
+}
+
+#[test]
+fn homes_made_before_they_were_recorded_go_to_the_account_that_guards_them() {
+    let mut chain = chain();
+    chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    write(&chain, ADA, "/home/ada/a").unwrap();
+    write(&chain, BO, "/home/bo/b").unwrap();
+    write(&chain, CY, "/home/cy/c").unwrap();
+    let guard = Op::Guard {
+        path: "/home/ada".into(),
+    };
+    chain.submit(signed(ADA), PROGRAM, &guard).unwrap();
+    let recorded = [
+        crate::state::HOMES.prefix().as_bytes().to_vec(),
+        crate::state::HOME_OF.prefix().as_bytes().to_vec(),
+        crate::state::HOMES_RECORDED.key(),
+    ];
+    let host = chain.host(PROGRAM);
+    host.borrow_mut()
+        .state
+        .retain(|key, _| !recorded.iter().any(|prefix| key.starts_with(prefix)));
+    chain.hold(DEE, 4);
+    chain.profile(profile(4, "ada"));
+    let replaced = identity_contract::Kind::Program {
+        category: identity_contract::Category::Agent,
+        manager: 1,
+        script: None,
+        standing: identity_contract::Standing::Revoked,
+    };
+    chain.profile(Profile {
+        kind: replaced,
+        ..profile(5, "cy")
+    });
+    chain.profile(profile(6, "bo"));
+    write(&chain, DEE, "/shared/first").unwrap();
+    assert_eq!(
+        home_of(&chain, 3).as_deref(),
+        Some("/home/cy"),
+        "a revoked account claims no name"
+    );
+    assert_eq!(home_of(&chain, 1).as_deref(), Some("/home/ada"));
+    assert_eq!(home_of(&chain, 4).as_deref(), Some("/home/ada-4"));
+    assert_eq!(
+        owner(&chain, "/home/bo"),
         None,
-        "two accounts hold the name"
+        "two are named so and no guard says whose it is"
     );
 }
 

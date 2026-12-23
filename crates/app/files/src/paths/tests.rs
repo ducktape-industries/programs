@@ -7,7 +7,7 @@ fn founded() -> Roots {
         Root {
             name: "home".into(),
             depth: 1,
-            owner: Some(Owner::Named),
+            owner: Some(Owner::EachAccount),
         },
         Root {
             name: "shared".into(),
@@ -64,7 +64,7 @@ fn the_namespace_roots_are_the_ones_the_params_name_and_a_home_names_its_holder(
     for beneath in ["/home/ada/notes", "/shared/a", "/docs"] {
         assert!(roots.beneath(&at(beneath)).is_ok(), "{beneath}");
     }
-    assert_eq!(roots.keeper(&at("/home/ada")), Some(Keeper::Named("ada")));
+    assert_eq!(roots.keeper(&at("/home/ada")), Some(Keeper::Home("ada")));
     assert_eq!(roots.keeper(&at("/home/ada/notes")), None);
     assert_eq!(roots.keeper(&at("/home")), None);
     assert_eq!(roots.keeper(&at("/shared")), None);

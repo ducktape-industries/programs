@@ -121,6 +121,13 @@ there.
 group of several accounts' devices keeps the numbers at the group's commit and refuses to go on
 while one differs, so a key that left stops counting in the block it left, with no sweep.
 
+## Reader keys
+
+`AddReaderKey` gives an account a key that reads as it (`ReadsAs`) and signs nothing. It is taken
+away by `RemoveKey`, with the key that added it, and when the account is revoked. A program
+account loses all of its reader keys when `SetManager` hands it to another manager: they were the
+old manager's to give, so what reads the agent's notices for the new one needs a key of theirs.
+
 ## Recovery keys
 
 A person may keep a key whose secret is words on paper and nothing else. `PublishRecoveryKey {

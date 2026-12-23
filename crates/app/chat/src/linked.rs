@@ -339,7 +339,11 @@ fn seats_from(
     risen: Vec<AccountNumber>,
 ) -> Result<(), Error> {
     let room = channel(ctx, channel_id)?;
-    for theirs in seated {
+    let seated_here = match room.members_only() {
+        true => Vec::new(),
+        false => seated,
+    };
+    for theirs in seated_here {
         if let Some(here) = issued(ctx, link, theirs)? {
             crate::ops::seat(ctx, &room.id, Principal::Account(here))?;
         }
@@ -684,7 +688,12 @@ impl protocol::Speaks<Messaging> for crate::Chat {
         op: messaging_protocol::Op,
     ) -> Result<messaging_protocol::Answer, Error> {
         let (room, write, files) = peer_write(op);
-        from_peer(ctx, &Principal::Account(peer.here), room, write, files)?;
+        let speaker = match peer.via.as_deref() == Some(<Messaging as Protocol>::ROLE) {
+            true => Speaker::TheirChat,
+            false => Speaker::OneAccount,
+        };
+        let sender = Principal::Account(peer.here);
+        from_peer(ctx, &sender, speaker, room, write, files)?;
         Ok(messaging_protocol::Answer::Taken)
     }
 }
@@ -1013,9 +1022,19 @@ fn sent_from(ctx: &QueryCtx, sender: &Principal, channel_id: &str) -> Result<Lin
     }
 }
 
+/// Whose word a write from a linked network is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Speaker {
+    /// The program filling the messaging role there: what it says of its network's accounts holds.
+    TheirChat,
+    /// One account there, which speaks for itself alone.
+    OneAccount,
+}
+
 pub(crate) fn from_peer(
     ctx: &ExecCtx,
     sender: &Principal,
+    speaker: Speaker,
     channel_id: String,
     write: PeerWrite,
     files: Vec<File>,
@@ -1037,6 +1056,12 @@ pub(crate) fn from_peer(
         risen,
     } = write
     {
+        if speaker == Speaker::OneAccount {
+            return Err(unauthorized(format!(
+                "who is seated there crosses only from the program filling {} there, not from one of its accounts",
+                <Messaging as Protocol>::ROLE
+            )));
+        }
         return seats_from(ctx, &channel_id, from, first, seated, risen);
     }
     let id_of = |named: &PeerMessage| match named {

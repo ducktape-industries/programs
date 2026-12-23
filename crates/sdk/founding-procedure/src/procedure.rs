@@ -202,8 +202,9 @@ pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Sto
         .await?;
     let caption = format!("Creating {}", team::names().join(", "));
     let members = stages.run(caption, team::accounts(port, number)).await?;
+    let mut tools = Vec::new();
     if folder {
-        stages
+        tools = stages
             .run(
                 "Making each agent a folder on this node",
                 folder::give(port, &genesis.halo, &members),
@@ -218,6 +219,7 @@ pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Sto
         folder,
     };
     let mut wanted = team::files(&members, &model, &at);
+    wanted.extend(tools);
     if runs.catalog.is_some() {
         wanted.push(catalog::tool());
     }

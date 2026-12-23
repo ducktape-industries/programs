@@ -286,6 +286,20 @@ fn a_direct_room_is_announced_until_it_is_sealed_and_a_rename_of_its_program_kee
 }
 
 #[test]
+fn a_sealed_room_still_announces_whom_it_let_go() {
+    let (mut chat, registry) = dm();
+    let _devices = joined(&mut chat, &registry);
+    chat.announcing = true;
+    let let_go = Op::Follow {
+        resource: room(ROOM),
+        account: 2,
+        following: false,
+    };
+    chat.ok(&ROOM_PROGRAM, let_go);
+    assert_eq!(announced(&chat.store, crate::ACCESS_KIND).len(), 1);
+}
+
+#[test]
 fn a_commit_is_taken_at_the_groups_epoch_from_its_committers_device_adding_published_packages() {
     let (mut chat, registry) = dm();
     let mut ada = handset(&registry, 1, laptop(1));

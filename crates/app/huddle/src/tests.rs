@@ -11,6 +11,7 @@ use crate::{
     Standing, seat,
 };
 
+mod heard;
 mod places;
 mod public;
 mod told;
@@ -231,7 +232,7 @@ impl Line {
 }
 
 #[test]
-fn start_seats_the_caller_and_each_invitee_and_opens_the_room_to_no_one_else() {
+fn start_seats_the_caller_alone_and_rings_each_invitee() {
     let mut line = Line {
         now: 100,
         ..Line::default()
@@ -246,8 +247,13 @@ fn start_seats_the_caller_and_each_invitee_and_opens_the_room_to_no_one_else() {
         [(BO, 100), (CY, 100)],
         "once each, the caller aside"
     );
-    for who in [ADA, BO, CY] {
-        assert_eq!(line.row(CALL, Some(who)), Some(seat()), "{who}'s row");
+    assert_eq!(line.row(CALL, Some(ADA)), Some(seat()));
+    for rung in [BO, CY] {
+        assert_eq!(
+            line.row(CALL, Some(rung)),
+            None,
+            "rung: hears nothing before they join"
+        );
     }
     assert_eq!(
         line.row(CALL, None),
@@ -339,7 +345,7 @@ fn a_person_is_carried_in_a_call_by_the_nodes_they_named_since_they_entered_it()
         node: [node; 32],
     };
     line.start(ADA, &[BO, CY]);
-    assert_eq!(line.through(BO), Some(vec![]), "asked in, not in it yet");
+    assert_eq!(line.row(CALL, Some(BO)), None, "asked in, not in it yet");
     line.ok(ADA, through(1));
     assert_eq!(line.through(ADA), Some(vec![vec![1; 32]]));
     line.ok(BO, through(2));
@@ -418,13 +424,12 @@ fn end_is_the_callers_and_takes_every_row() {
 }
 
 #[test]
-fn decline_takes_back_the_decliners_row_alone() {
+fn decline_ends_the_decliners_ring_alone() {
     let mut line = Line::default();
     line.start(ADA, &[BO, CY]);
     line.ok(CY, Op::Decline { call: CALL.into() });
     assert_eq!(line.call().declined, [CY]);
     assert_eq!(line.row(CALL, Some(CY)), None);
-    assert_eq!(line.row(CALL, Some(BO)), Some(seat()));
     assert_eq!(line.ringing(CY), Vec::<String>::new());
     assert_eq!(line.mine(CY), Vec::<String>::new());
     assert_eq!(line.ringing(BO), [CALL]);
@@ -494,7 +499,7 @@ fn a_later_invitee_rings_on_their_own_clock() {
             accounts: vec![CY, ADA],
         },
     );
-    assert_eq!(line.row(CALL, Some(CY)), Some(seat()));
+    assert_eq!(line.row(CALL, Some(CY)), None);
     line.now = RING_SECS;
     assert_eq!(line.ringing(BO), Vec::<String>::new(), "Bo's ring ran out");
     assert_eq!(line.ringing(CY), [CALL], "Cy's runs on");
@@ -530,7 +535,6 @@ fn a_later_invitee_rings_on_their_own_clock() {
         },
     );
     assert_eq!(line.ringing(CY), [CALL]);
-    assert_eq!(line.row(CALL, Some(CY)), Some(seat()));
     // past the most a call holds
     let crowd: Vec<u64> = (10..10 + MAX_PEOPLE as u64).collect();
     assert_eq!(
@@ -586,7 +590,6 @@ fn the_caller_alone_after_a_decline_can_invite() {
     line.ok(ADA, invite(vec![CY]));
     assert!(!line.over());
     assert_eq!(line.ringing(CY), [CALL]);
-    assert_eq!(line.row(CALL, Some(CY)), Some(seat()));
     line.ok(ADA, Op::End { call: CALL.into() });
     assert_eq!(line.refused(ADA, invite(vec![DEE])), code::WRONG_STATE);
 }
@@ -775,10 +778,6 @@ fn a_knocker_withdraws_by_leave() {
     assert_eq!(line.row(CALL, Some(ADA)), Some(seat()));
 }
 
-/// Admit asks the knocker in as an invite does: their row, the call among
-/// theirs, their Join at once; but no ring. Only someone in the call
-/// admits, only a knock that waits is admitted, and the call's room is
-/// not over-filled.
 #[test]
 fn admit_lets_the_knocker_join_without_a_ring() {
     let mut line = Line::default();
@@ -810,7 +809,7 @@ fn admit_lets_the_knocker_join_without_a_ring() {
             },
         ]
     );
-    assert_eq!(line.row(CALL, Some(CY)), Some(seat()));
+    assert_eq!(line.row(CALL, Some(CY)), None);
     assert_eq!(line.mine(CY), [CALL]);
     assert!(line.call().asked(CY));
     assert_eq!(
@@ -828,7 +827,61 @@ fn admit_lets_the_knocker_join_without_a_ring() {
     assert_eq!(line.knocks().len(), 1, "in: the knock has done its work");
     // once in, Cy admits too
     line.admit(CY, DEE).expect("admitted by one let in");
+    line.ok(DEE, Op::Join { call: CALL.into() });
     assert_eq!(line.row(CALL, Some(DEE)), Some(seat()));
+}
+
+fn take_out(account: u64) -> Op {
+    Op::TakeOut {
+        call: CALL.into(),
+        account,
+    }
+}
+
+#[test]
+fn the_caller_alone_takes_a_person_out_and_they_stay_out_until_asked_in_again() {
+    let mut line = Line::default();
+    line.start(ADA, &[BO, CY]);
+    let join = || Op::Join { call: CALL.into() };
+    line.ok(BO, join());
+    line.ok(CY, join());
+    assert_eq!(line.refused(BO, take_out(CY)), code::UNAUTHORIZED);
+    assert_eq!(line.refused(ADA, take_out(ADA)), code::WRONG_STATE);
+    assert_eq!(line.refused(ADA, take_out(DEE)), code::NOT_FOUND);
+    line.ok(ADA, take_out(BO));
+    assert_eq!(line.call().joined, [ADA, CY]);
+    assert_eq!(line.row(CALL, Some(BO)), None);
+    assert_eq!(line.mine(BO), Vec::<String>::new());
+    assert_eq!(line.refused(BO, join()), code::UNAUTHORIZED);
+    line.knock(BO).expect("they may still ask");
+    line.admit(CY, BO).expect("and be let in");
+    line.ok(BO, join());
+    assert_eq!(line.row(CALL, Some(BO)), Some(seat()));
+}
+
+#[test]
+fn one_taken_out_of_a_public_room_does_not_walk_back_in() {
+    let mut line = Line::default();
+    let open = Op::StartPublic {
+        call: CALL.into(),
+        title: None,
+    };
+    line.ok(ADA, open);
+    let join = || Op::Join { call: CALL.into() };
+    line.ok(BO, join());
+    line.ok(ADA, take_out(BO));
+    assert_eq!(line.refused(BO, join()), code::UNAUTHORIZED);
+    line.ok(CY, join());
+    let invite = Op::Invite {
+        call: CALL.into(),
+        accounts: vec![BO],
+    };
+    line.ok(CY, invite);
+    line.ok(BO, join());
+    line.ok(ADA, take_out(CY));
+    line.ok(ADA, Op::End { call: CALL.into() });
+    let out = crate::state::OUT.all(&line.reads()).unwrap();
+    assert!(out.is_empty(), "its end takes who was put out of it");
 }
 
 /// A knock that ran out asks no more: no one lets its knocker in or turns

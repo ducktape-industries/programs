@@ -2615,6 +2615,11 @@
               42,
               "RecoverySeals",
               "Query__RecoverySeals"
+            ],
+            [
+              43,
+              "FirstAccountOf",
+              "Query__FirstAccountOf"
             ]
           ]
         }
@@ -2900,6 +2905,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__FirstAccountOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
               ]
             ]
           }

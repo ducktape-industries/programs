@@ -20,7 +20,7 @@ use crate::protocol::Outbound;
 use crate::room::{Command, Found, Input, Kept, Room, Unread, Unshown, Written};
 use crate::viewer::{Asked, Told, VIEWS};
 
-pub use canvas_files::{EXTENSION, FOLDER, room_at};
+pub use canvas_files::{EXTENSION, room_at};
 
 pub const ROOMS: &str = "wss://live.grida.co/room/";
 
@@ -206,18 +206,11 @@ pub fn file_and_frame(route: &str) -> (&str, Option<String>) {
 
 fn room_named(tail: &str) -> Option<String> {
     let room = tail.split(['?', '#']).next()?.trim_end_matches('/');
-    let named = !room.is_empty();
-    let plain = (room.chars()).all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-    let elsewhere = room.strip_prefix('_').map(|hex| unhex(hex).is_some());
-    let names_a_file = named && plain && elsewhere.unwrap_or(true);
-    names_a_file.then(|| room.to_owned())
+    unhex(room).map(|_| room.to_owned())
 }
 
 pub fn path_of(room: &str) -> String {
-    match room.strip_prefix('_').and_then(unhex) {
-        Some(path) => path,
-        None => format!("{FOLDER}{room}.{EXTENSION}"),
-    }
+    unhex(room).unwrap_or_default()
 }
 
 fn file_of(room: &str) -> String {
@@ -225,19 +218,17 @@ fn file_of(room: &str) -> String {
     path.rsplit('/').next().unwrap_or_default().to_owned()
 }
 
-fn unhex(hex: &str) -> Option<String> {
-    let lower = hex
-        .bytes()
-        .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
-    if !lower || !hex.len().is_multiple_of(2) {
+fn unhex(room: &str) -> Option<String> {
+    let reads_in_pairs = room.is_ascii() && room.len().is_multiple_of(2);
+    if !reads_in_pairs {
         return None;
     }
-    let pairs = (0..hex.len()).step_by(2);
+    let pairs = (0..room.len()).step_by(2);
     let bytes: Option<Vec<u8>> = pairs
-        .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).ok())
+        .map(|at| u8::from_str_radix(&room[at..at + 2], 16).ok())
         .collect();
     let path = String::from_utf8(bytes?).ok()?;
-    (room_at(&path)? == format!("_{hex}")).then_some(path)
+    (room_at(&path)? == room).then_some(path)
 }
 
 fn canvas_row(
@@ -649,8 +640,8 @@ impl Canvas {
             Piece::Editor => room_of(url),
             Piece::Viewer => viewed_room_of(url),
         };
-        let reached = |room: &String| !room.starts_with('_') || *room == self.room;
-        let Some(room) = named.filter(reached) else {
+        let on_screen = |room: &String| *room == self.room;
+        let Some(room) = named.filter(on_screen) else {
             self.handle(piece).close(socket);
             cx.notify();
             return;

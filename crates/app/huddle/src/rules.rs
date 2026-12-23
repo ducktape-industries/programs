@@ -6,7 +6,7 @@ use ::program::{
     unexpected_reply, wrong_state,
 };
 
-use crate::state::{ASKS, CALLS, HERE, KNOCKS, MINE, PLACES, PUBLIC, spot};
+use crate::state::{ASKS, CALLS, HERE, KNOCKS, MINE, OUT, PLACES, PUBLIC, spot};
 use crate::{
     Answer, Ask, Asking, Call, Invitee, KNOCK_MS, Knock, Knocker, LET_IN_MS, MAX_CALL_ID,
     MAX_PEOPLE, Op, Place, RING_MS, Standing, seat,
@@ -33,10 +33,9 @@ pub(crate) fn start(
     };
     let rung = ask_in(&mut call, invited, now)?;
     CALLS.put(ctx, &id, &call);
-    for account in call.people() {
-        sit(ctx, &id, &call, account);
-    }
+    sit(ctx, &id, &call, me);
     for account in rung {
+        expect(ctx, &id, &call, account);
         ask(ctx, &id, account, Asking::Ring)?;
     }
     Ok(())
@@ -81,7 +80,7 @@ pub(crate) fn start_in(
     start(ctx, me, id.clone(), invited, now)?;
     PLACES.put(ctx, &id, &place);
     HERE.put(ctx, &spot(&place), &id);
-    Ok(())
+    crate::heard::hear(ctx, &place.channel)
 }
 
 pub(crate) fn invite(
@@ -100,7 +99,7 @@ pub(crate) fn invite(
     }
     CALLS.put(ctx, &id, &call);
     for account in asked {
-        sit(ctx, &id, &call, account);
+        expect(ctx, &id, &call, account);
         ask(ctx, &id, account, Asking::Ring)?;
     }
     Ok(())
@@ -113,13 +112,9 @@ pub(crate) fn join(
     node: Option<[u8; 32]>,
 ) -> Result<(), Error> {
     let mut call = open(ctx, &id)?;
-    let known = call.asked(me) || call.joined.contains(&me) || PUBLIC.has(ctx, &id);
-    let allowed = match known {
-        true => true,
-        false => admitted_by_place(ctx, &id, me)?,
-    };
+    let allowed = call.joined.contains(&me) || may_be_in(ctx, &id, &call, me)?;
     if !allowed {
-        return Err(unauthorized(format!("you were not asked into call {id}")));
+        return Err(unauthorized(format!("you may not be in call {id}")));
     }
     not_ended(&call, &id)?;
     let counted = call.asked(me) || call.joined.contains(&me);
@@ -160,13 +155,64 @@ pub(crate) fn leave(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), 
         KNOCKS.remove(ctx, &(id, me));
         return Ok(());
     }
-    call.joined.retain(|account| *account != me);
-    stand(ctx, &id, &call, me);
-    if call.joined.is_empty() {
-        close(ctx, &id, &mut call, now)?;
-    } else {
-        CALLS.put(ctx, &id, &call);
-        tell_door(ctx, &id, &call)?;
+    go(ctx, &id, &mut call, &[me], now)
+}
+
+pub(crate) fn take_out(
+    ctx: &ExecCtx,
+    me: u64,
+    id: String,
+    account: u64,
+    now: u64,
+) -> Result<(), Error> {
+    let mut call = open(ctx, &id)?;
+    if call.caller != me {
+        return Err(unauthorized(format!(
+            "only its caller takes people out of call {id}"
+        )));
+    }
+    not_ended(&call, &id)?;
+    if account == me {
+        return Err(wrong_state("you are its caller: leave the call or end it"));
+    }
+    if !call.people().any(|person| person == account) {
+        return Err(not_found(format!("account {account} is not in call {id}")));
+    }
+    call.invited.retain(|invitee| invitee.account != account);
+    call.declined.retain(|declined| *declined != account);
+    OUT.insert(ctx, &(id.clone(), account));
+    KNOCKS.remove(ctx, &(id.clone(), account));
+    ask_ends(ctx, &id, account);
+    go(ctx, &id, &mut call, &[account], now)
+}
+
+pub(crate) fn access_changed(
+    ctx: &ExecCtx,
+    changed: conversations_contract::AccessChanged,
+    now: u64,
+) -> Result<(), Error> {
+    let resource = changed.resource;
+    let of_chat = ctx.same_program(&resource.program, chat_contract::PROGRAM)?;
+    let is_a_channel = of_chat && resource.kind == chat_contract::ROOM;
+    if !is_a_channel {
+        return Ok(());
+    }
+    for (_, id) in HERE.scan(ctx, HERE.prefix_of(&resource.id))? {
+        let mut call = open(ctx, &id)?;
+        if call.over() {
+            continue;
+        }
+        let judged = call.joined.iter().copied();
+        let judged = judged.filter(|joined| changed.account.is_none_or(|one| one == *joined));
+        let mut gone = Vec::new();
+        for account in judged {
+            if !may_be_in(ctx, &id, &call, account)? {
+                gone.push(account);
+            }
+        }
+        if !gone.is_empty() {
+            go(ctx, &id, &mut call, &gone, now)?;
+        }
     }
     Ok(())
 }
@@ -243,7 +289,7 @@ pub(crate) fn admit(
     ask_in(&mut call, vec![account], now)?;
     knock.answer = Some(Answer::Admitted);
     CALLS.put(ctx, &id, &call);
-    sit(ctx, &id, &call, account);
+    expect(ctx, &id, &call, account);
     KNOCKS.put(ctx, &(id.clone(), account), &knock);
     ask(ctx, &id, account, Asking::LetIn)
 }
@@ -320,13 +366,31 @@ fn in_the_call(call: &Call, me: u64, does: &str) -> Result<(), Error> {
     }
 }
 
-/// Whether the place call `id` is held at lets `account` in; held at no
-/// place, it lets no one in this way.
-fn admitted_by_place(ctx: &QueryCtx, id: &str, account: u64) -> Result<bool, Error> {
+fn may_be_in(ctx: &QueryCtx, id: &str, call: &Call, account: u64) -> Result<bool, Error> {
+    if OUT.has(ctx, &(id.to_owned(), account)) {
+        return Ok(false);
+    }
+    let invited = call.invited.iter().any(|one| one.account == account);
+    let asked_in_or_public = invited || PUBLIC.has(ctx, &id.to_owned());
+    if asked_in_or_public {
+        return Ok(true);
+    }
     match PLACES.get(ctx, &id.to_owned())? {
         Some(place) => admitted_at(ctx, &place, account),
-        None => Ok(false),
+        None => Ok(call.caller == account),
     }
+}
+
+fn go(ctx: &ExecCtx, id: &str, call: &mut Call, leaving: &[u64], now: u64) -> Result<(), Error> {
+    call.joined.retain(|account| !leaving.contains(account));
+    for account in leaving {
+        stand(ctx, id, call, *account);
+    }
+    if call.joined.is_empty() {
+        return close(ctx, id, call, now);
+    }
+    CALLS.put(ctx, &id.to_owned(), call);
+    tell_door(ctx, id, call)
 }
 
 /// Whether `account` may post at `place`: its channel is there, not
@@ -437,24 +501,31 @@ fn close(ctx: &ExecCtx, id: &str, call: &mut Call, now: u64) -> Result<(), Error
     for ((_, account), _) in ASKS.scan(ctx, ASKS.prefix_of(&id.to_owned()))? {
         ask_ends(ctx, id, account);
     }
+    for out in OUT.scan(ctx, OUT.prefix_of(&id.to_owned()))? {
+        OUT.remove(ctx, &out);
+    }
     PUBLIC.remove(ctx, &id.to_owned());
     if let Some(place) = PLACES.get(ctx, &id.to_owned())? {
         let held_here = HERE.get(ctx, &spot(&place))?.is_some_and(|held| held == id);
         if held_here {
             HERE.remove(ctx, &spot(&place));
         }
+        let held_in_the_room = HERE.scan(ctx, HERE.prefix_of(&place.channel).limit(1))?;
+        if held_in_the_room.is_empty() {
+            crate::heard::hear_no_more(ctx, &place.channel)?;
+        }
     }
     Ok(())
 }
 
-/// `account` has a row in `call`'s room and the call among theirs. No node
-/// speaks or hears for one asked in until they join.
+fn expect(ctx: &ExecCtx, id: &str, call: &Call, account: u64) {
+    OUT.remove(ctx, &(id.to_owned(), account));
+    MINE.insert(ctx, &(account, call.started, id.to_owned()));
+}
+
 fn sit(ctx: &ExecCtx, id: &str, call: &Call, account: u64) {
     grant(ctx, id, Some(account), seat());
     MINE.insert(ctx, &(account, call.started, id.to_owned()));
-    if !call.joined.contains(&account) {
-        through(ctx, id, account, &[]);
-    }
 }
 
 /// `me` speaks and hears in the call through `node`, beside the nodes they

@@ -50,6 +50,61 @@
       }
     ],
     [
+      "Announcement",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "addresses",
+                "Vec<String>"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "by",
+                "Option<u64>"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "settles",
+                "bool"
+              ],
+              [
+                "asks",
+                "bool"
+              ],
+              [
+                "closed",
+                "bool"
+              ],
+              [
+                "related",
+                "Vec<String>"
+              ],
+              [
+                "event",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Answer",
       {
         "enum": {
@@ -1028,6 +1083,16 @@
               14,
               "JoinThrough",
               "Op__JoinThrough"
+            ],
+            [
+              15,
+              "TakeOut",
+              "Op__TakeOut"
+            ],
+            [
+              16,
+              "Announced",
+              "Op__Announced"
             ]
           ]
         }
@@ -1047,6 +1112,18 @@
                 "account",
                 "u64"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Announced",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Announcement"
             ]
           }
         }
@@ -1270,6 +1347,25 @@
               [
                 "title",
                 "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__TakeOut",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ],
+              [
+                "account",
+                "u64"
               ]
             ]
           }
@@ -2486,6 +2582,10 @@
               [
                 "ask/",
                 "Ask"
+              ],
+              [
+                "out/",
+                "()"
               ]
             ]
           }

@@ -23,6 +23,7 @@ struct World {
     run: Vec<u64>,
     revoked: Vec<u64>,
     record: Option<Vec<u8>>,
+    home: &'static str,
     linked: Option<&'static str>,
     owners: [Option<u64>; 3],
     guard: Option<&'static str>,
@@ -36,6 +37,7 @@ impl Default for World {
             run: vec![21, 42],
             revoked: Vec::new(),
             record: Some(record(21)),
+            home: HOME,
             linked: None,
             owners: [Some(21); 3],
             guard: Some(TOWN),
@@ -169,6 +171,13 @@ fn lived_in(world: World) -> (TestAppContext, Entity<Town>, Rc<RefCell<World>>) 
     host.handle::<Query<files::Files>>(move |query| {
         let world = world.borrow();
         Ok(match query {
+            files::Query::Homes { accounts } => {
+                let homes = accounts.into_iter().map(|account| match account {
+                    21 => Some(world.home.to_owned()),
+                    other => Some(format!("/home/real{other}")),
+                });
+                files::Reply::Homes(homes.collect())
+            }
             files::Query::Entries { paths } => {
                 let stand = paths.into_iter().map(|path| entry(&world, path));
                 files::Reply::Entries(stand.collect())
@@ -381,6 +390,20 @@ fn a_record_is_taken_only_from_a_real_file_its_account_owns() {
     };
     let (_, town, _) = lived_in(foreign);
     assert_ne!(standing(&town)[0].1, WORKSHOP, "it names another owner");
+}
+
+#[test]
+fn a_record_is_looked_for_in_the_home_files_keeps_for_its_account_and_not_under_its_name() {
+    let elsewhere = World {
+        home: "/home/older21",
+        ..World::default()
+    };
+    let (mut cx, town, world) = lived_in(elsewhere);
+    assert_ne!(standing(&town)[0].1, WORKSHOP, "another account's folder");
+    world.borrow_mut().home = HOME;
+    cx.host().stand::<files::Files>().moved();
+    cx.run_until_parked();
+    assert_eq!(standing(&town)[0].1, WORKSHOP);
 }
 
 #[test]

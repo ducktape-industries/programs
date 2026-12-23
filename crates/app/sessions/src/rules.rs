@@ -27,8 +27,14 @@ type Key = (String, String);
 pub const SESSIONS: Map<Key, Row> = Map::new("session/");
 pub const COMMITS: Map<(Key, u64), Committed> = Map::new("commit/");
 pub const BARRED: Set<Vec<u8>> = Set::new("barred/");
+const WROTE: Map<(Key, u64), Vec<u8>> = Map::new("wrote/");
 
-pub(crate) const TABLES: &[::program::schema::Table] = &[SESSIONS.table(), COMMITS.table()];
+pub(crate) const TABLES: &[::program::schema::Table] = &[
+    SESSIONS.table(),
+    COMMITS.table(),
+    BARRED.table(),
+    WROTE.table(),
+];
 
 fn key_of(session: &Session) -> Key {
     (session.program.clone(), session.room.clone())
@@ -143,7 +149,7 @@ fn leading_node(ctx: &ExecCtx) -> Result<Vec<u8>, Error> {
     let node = ctx.env().signer()?;
     if BARRED.has(ctx, &node) {
         return Err(unauthorized(
-            "this node key forged a session's tick, and leads no session again",
+            "this node key forged a session's tick or an input, and leads no session until the validators' vote lifts that",
         ));
     }
     if !members(ctx)?.contains(&node) {
@@ -282,6 +288,8 @@ pub fn commit(ctx: &ExecCtx, log: Log) -> Result<u64, Error> {
                     "commit {voided} was voided and is committed again first, with its same ticks and inputs, less any unsigned one"
                 )));
             }
+            let wrote = wrote(ctx, &key, voided, &original)?;
+            WROTE.put(ctx, &(key.clone(), row.commits), &wrote);
         }
         None => keys_held(ctx, &log)?,
     }
@@ -321,6 +329,11 @@ pub fn commit(ctx: &ExecCtx, log: Log) -> Result<u64, Error> {
     }
     SESSIONS.put(ctx, &key, &row);
     Ok(index)
+}
+
+fn wrote(ctx: &QueryCtx, key: &Key, index: u64, commit: &Committed) -> Result<Vec<u8>, Error> {
+    let first = WROTE.get(ctx, &(key.clone(), index))?;
+    Ok(first.unwrap_or_else(|| commit.by.clone()))
 }
 
 /// The inputs root a voided commit is committed again with: its own, or, for one settled
@@ -419,6 +432,7 @@ pub fn settle(
         ));
     }
     let forged = Standing::Forged { position, replayed };
+    BARRED.insert(ctx, &settled.by);
     void(ctx, &key, row, index, settled, &log, forged)
 }
 
@@ -465,12 +479,10 @@ pub fn unsigned(
         return Err(invalid("the input's proof is its key's"));
     }
     let unsigned = Standing::Unsigned { position, input };
+    BARRED.insert(ctx, &wrote(ctx, &key, index, &settled)?);
     void(ctx, &key, row, index, settled, &log, unsigned)
 }
 
-/// Settles commit `index` as `standing`: its node is barred and leads it no longer, it and the
-/// standing commits after it are voided, to be committed again in order, and the tip goes
-/// back to where it started.
 fn void(
     ctx: &ExecCtx,
     key: &Key,
@@ -481,7 +493,6 @@ fn void(
     standing: Standing,
 ) -> Result<(), Error> {
     settled.standing = standing;
-    BARRED.insert(ctx, &settled.by);
     let mut redo = vec![index];
     for later in index + 1..row.commits {
         let Some(mut committed) = COMMITS.get(ctx, &(key.clone(), later))? else {
@@ -505,6 +516,29 @@ fn void(
     COMMITS.put(ctx, &(key.clone(), index), &settled);
     SESSIONS.put(ctx, key, &row);
     Ok(())
+}
+
+pub fn lift(ctx: &ExecCtx, node: Vec<u8>) -> Result<(), Error> {
+    if ctx.env().authority().is_err() {
+        return Err(unauthorized(
+            "only the validators' vote lets a barred node lead again",
+        ));
+    }
+    if !BARRED.has(ctx, &node) {
+        return Err(not_found("this node key is not barred"));
+    }
+    BARRED.remove(ctx, &node);
+    Ok(())
+}
+
+pub fn barred(ctx: &QueryCtx, after: Option<Vec<u8>>, limit: u32) -> Result<Vec<Vec<u8>>, Error> {
+    let mut range = BARRED.prefix_of(&());
+    if let Some(after) = after {
+        let mut start = BARRED.key(&after);
+        start.push(0);
+        range.start = start;
+    }
+    BARRED.scan(ctx, range.limit(u64::from(limit)))
 }
 
 pub fn commits(

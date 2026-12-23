@@ -123,7 +123,7 @@ pub enum Op {
         name: String,
         redirect_uris: Vec<String>,
     } = 0,
-    #[tool_op(description = "From a node that places connect only: a person asks, from the door's page, to connect a product as a new agent account or one they manage that connect already runs. The redirect URI must be one the client registered, or one its metadata document names. Asks the user through approvals to run approve, naming the client's verified host and the confirm code the page shows. One sign-in (client and PKCE challenge) makes one request: asked again while its request waits, from the same node, user and redirect URI, it withdraws that request's approval and asks anew with the new code and confirm code under the same number; once answered, it is refused. The node must be one the user owns, as halo says. Returns the request's number.", returns = u64, example = crate::examples::request)]
+    #[tool_op(description = "From a node that places connect only: a person asks, from the door's page, to connect a product as a new agent account or one they manage that connect already runs. The redirect URI must be one the client registered, or one its metadata document names. Asks the user through approvals to run approve, naming the client's verified host and the confirm code the page shows. A request never changes once made, so approve names exactly what its card says: the very same asking sent again answers the request it made while that waits and is refused once it is answered, and one that differs in anything is a request of its own. The node must be one the user owns, as halo says. Returns the request's number.", returns = u64, example = crate::examples::request)]
     Request(Asking) = 1,
     #[tool_op(description = "The request's user only, from the approvals link: approve connection request id. A new agent is made with connect as its script and handed to the user as its manager; an existing one must be the user's own with connect as its script. Returns the agent account.", returns = AccountNumber, example = crate::examples::approve)]
     Approve { id: u64 } = 2,
@@ -143,7 +143,7 @@ pub enum Op {
         target: String,
         payload: Vec<u8>,
     } = 5,
-    #[tool_op(description = "The account's manager, as identity says at this block: disconnect an agent account, voiding every token and unused code issued for it and, while connect runs the account, taking away each reader key a door made for it; the account and its script stay, so connecting again reuses it.", example = crate::examples::disconnect)]
+    #[tool_op(description = "The account's manager, as identity says at this block: disconnect an agent account, voiding every token and unused code issued for it and, while connect runs the account, taking away every reader key identity holds for it, whoever added it; the account and its script stay, so connecting again reuses it.", example = crate::examples::disconnect)]
     Disconnect { account: AccountNumber } = 6,
     #[tool_op(description = "From the node that took the connection's request only: revoke a token by its hash, with the other token of its pair; a token no longer held is revoked already.", example = crate::examples::revoke)]
     Revoke { token: Vec<u8> } = 7,

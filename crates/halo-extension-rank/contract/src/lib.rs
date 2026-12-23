@@ -96,7 +96,7 @@ pub enum Op {
     Answer { id: u64, answer: Answer } = 2,
     #[tool_op(description = "rank's own scheduled run alone: an ask whose program named a wait and that is unanswered when it runs out expires, refusing its program.", example = crate::examples::expire)]
     Expire { id: u64 },
-    #[tool_op(description = "Anyone adds a ranker to a node rank is placed on, or adds one they added again, which replaces it and may move it to another node: its name, the jev url it calls (one of the endpoints rank's params name), the model it asks and its key sealed to the node's key. It is picked once the node says it ready.", example = crate::examples::add)]
+    #[tool_op(description = "Anyone adds a ranker to a node rank is placed on, or adds one they added again, which replaces it and may move it to another node: its name, the jev url it calls (one of the endpoints rank's params name), the model it asks and its key sealed to the node's key. What is sealed is the JSON {ranker, owner, url, key}: the name and url of this op, the number of the account sending it, and the key. The node refuses a seal that names another ranker, account or url, so bytes copied from someone else's ranker add nothing. It is picked once the node says it ready.", example = crate::examples::add)]
     Add {
         node: Vec<u8>,
         name: String,
@@ -106,7 +106,7 @@ pub enum Op {
     },
     #[tool_op(description = "Remove a ranker: the account that added it alone.", example = crate::examples::remove)]
     Remove { name: String },
-    #[tool_op(description = "The node a ranker is on, with its own key, says what became of the seal it opened, named by its sha256: ready once its key opened as text, failed with why it did not. A seal added again since is said of again.", example = crate::examples::ranker)]
+    #[tool_op(description = "The node a ranker is on, with its own key, says what became of the seal it opened, named by its sha256: ready once it opened and names this ranker, its owner and its url, failed with why it did not. A seal added again since is said of again.", example = crate::examples::ranker)]
     Ranker {
         name: String,
         seal: [u8; 32],

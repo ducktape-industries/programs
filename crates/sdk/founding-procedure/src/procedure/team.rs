@@ -139,9 +139,6 @@ pub fn files(members: &[Member], model: &Selected, at: &Where<'_>) -> Vec<(Strin
     for (tool, text) in ONBOARDING.tools {
         wanted.push((template_path(tool), text.as_bytes().to_vec()));
     }
-    if at.folder {
-        wanted.extend(super::folder::tools(members));
-    }
     wanted.push((WHERE.to_owned(), where_things_run(at).into_bytes()));
     wanted
 }
@@ -322,7 +319,7 @@ fn handed_over(members: &[Member], founder: u64) -> Vec<identity::Op> {
         .collect()
 }
 
-async fn write_files(
+pub async fn write_files(
     port: &impl Port,
     wanted: &[(String, Vec<u8>)],
     batch: &mut Batch,

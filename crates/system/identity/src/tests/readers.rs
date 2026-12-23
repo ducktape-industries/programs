@@ -160,6 +160,22 @@ fn remove_key_takes_a_reader_key_away_and_revoking_drops_them_all() {
 }
 
 #[test]
+fn a_reader_key_goes_with_the_manager_who_ran_the_account() {
+    let store = memory();
+    create(&store, ALICE, "Alice");
+    let bob = create(&store, BOB, "Bob");
+    let agent = create_agent(&store, ALICE, "Scout");
+    run(&store, &signed(&store, ALICE), add_reader(agent, READER)).unwrap();
+    let hand = Op::SetManager {
+        account: agent,
+        manager: bob,
+    };
+    run(&store, &signed(&store, ALICE), hand).unwrap();
+    assert_eq!(reads_as(&store, READER).unwrap(), None);
+    assert!(reader_keys(&store, agent).is_empty());
+}
+
+#[test]
 fn a_suspended_agents_reader_key_reads_nothing_until_it_resumes() {
     let store = memory();
     create(&store, ALICE, "Alice");

@@ -336,7 +336,7 @@ pub(crate) fn files_params() -> Vec<u8> {
         Root {
             name: "home".into(),
             depth: 1,
-            owner: Some(Owner::Named),
+            owner: Some(Owner::EachAccount),
         },
         Root {
             name: "shared".into(),

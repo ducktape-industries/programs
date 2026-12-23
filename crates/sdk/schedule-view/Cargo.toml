@@ -13,7 +13,6 @@ vote-view = { path = "../vote-view" }
 programs-contract = { path = "../../system/programs/contract" }
 valset-contract = { path = "../../system/valset/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
-identity-contract = { path = "../../system/identity/contract" }
 serde.workspace = true
 
 [dev-dependencies]

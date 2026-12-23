@@ -18,6 +18,10 @@ pub(crate) fn hashed(text: &str) -> Vec<u8> {
     Sha256::digest(text.as_bytes()).to_vec()
 }
 
+pub(crate) fn drawn(secret: &[u8], purpose: &str, form: &[(String, String)]) -> String {
+    abi::hex(&Sha256::digest(abi::encode(&(secret, purpose, form))))
+}
+
 pub(crate) fn confirm_code(random: &str) -> String {
     let drawn = random
         .get(..8)
@@ -244,6 +248,7 @@ pub(crate) async fn form(ctx: &Ctx, door: &Asked) -> Served {
         hidden("state", get("state")),
         hidden("code_challenge", get("code_challenge")),
         hidden("resource", &resource),
+        hidden("page", &hosted::random(ctx).await.map_err(server_error)?),
     ]
     .concat();
     let body = format!(
@@ -313,8 +318,9 @@ pub(crate) async fn asked(ctx: &Ctx, door: &Asked) -> Served {
         .parse()
         .map_err(|_| refused("your account number is a number, like 18"))?;
     let agent = agent(get("account"), get("name"), get("bio")).map_err(|why| refused(&why))?;
-    let secret = hosted::random(ctx).await.map_err(server_error)?;
-    let confirm = confirm_code(&hosted::random(ctx).await.map_err(server_error)?);
+    let kept = hosted::page_secret(ctx).await.map_err(server_error)?;
+    let secret = drawn(&kept, "code", &form);
+    let confirm = confirm_code(&drawn(&kept, "confirm", &form));
     let asking = Asking {
         client: known.client,
         redirect_uri: get("redirect_uri").to_owned(),

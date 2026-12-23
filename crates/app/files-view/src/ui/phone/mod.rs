@@ -66,10 +66,8 @@ fn nav(view: &Files, cx: Cx) -> Nav {
     match view.pages.depth() {
         0 => Nav::root(
             view.reader
-                .name
-                .ready()
-                .cloned()
-                .flatten()
+                .home()
+                .map(|home| crate::state::name_of(&home).to_owned())
                 .unwrap_or_default(),
         ),
         depth => Nav::back(

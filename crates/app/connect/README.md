@@ -6,7 +6,7 @@ How an outside AI agent product works on a ducktape network as an agent account 
 
 A person adds the network's MCP address to their agent product, such as `https://pond.example.org/v1/lane/ducktape-industries/connect/mcp/http/mcp`. The product finds the door's OAuth metadata there, registers itself (or names its client metadata document), and opens the door's authorize page in the person's browser.
 
-The page names the product and the host it was verified from: the host of its metadata document's URL, or of the redirect URI it registered, which its display name cannot fake. The person gives their account number and either a name for a new agent account or the number of one this product used before. The door lands `Request`, which asks the person through approvals to run `Approve`, and shows a six-digit confirm code that the approval card also shows. One sign-in makes one request: the PKCE challenge names the sign-in, so when the browser sends the page again (a double click, a resend), the request that sign-in made is asked again under the same number, its old card withdrawn and a new one asked with the new confirm code, and approving makes one account. Once the request is answered, sending the page again is refused and the sign-in starts over from the product.
+The page names the product and the host it was verified from: the host of its metadata document's URL, or of the redirect URI it registered, which its display name cannot fake. The person gives their account number and either a name for a new agent account or the number of one this product used before. The door lands `Request`, which asks the person through approvals to run `Approve`, and shows a six-digit confirm code that the approval card also shows. A request never changes once it is made, so the number on the card names exactly what the card says, and nobody who learns of a waiting request can alter or withdraw it. The page carries a random value drawn as it was opened, and the door makes the code and the confirm code from the page as sent and a secret it keeps, so nobody chooses them and the same page sent twice (a double click, a resend) is the same asking and answers the same request and card. A page opened again is another request with its own card and confirm code. Once a request is answered, sending its page again is refused and the sign-in starts over from the product.
 
 The person approves in their app. `Approve` makes the agent account with connect as its script and then hands it to the person as its manager, or checks that the account they named is theirs and runs connect. Back in the browser, Continue sends the product its code; a declined approval sends it `access_denied`. The product trades the code (with its PKCE verifier) for an access and a refresh token, and every MCP call it makes from then on carries the access token.
 
@@ -29,13 +29,13 @@ Tokens are random bytes the node draws; the chain keeps their SHA-256 only, and 
 | Op | Who may call it | What it checks |
 |---|---|---|
 | `RegisterClient` | a node that places connect | halo `SlotOf` for the signing key; at least one redirect URI |
-| `Request` | a node that places connect | the client is registered, or its metadata document came with the request; the redirect URI is one of the client's; a PKCE challenge; a sign-in already asked only while its request waits, from the node that took it, for the same user and redirect URI; halo names the user as the node's owner |
+| `Request` | a node that places connect | the client is registered, or its metadata document came with the request; the redirect URI is one of the client's; a PKCE challenge; the very same asking again only while its request waits; halo names the user as the node's owner |
 | `Approve` | the request's user | the request waits; for an existing account, the user manages it and its script calls connect |
 | `Issue` | the node that took the request | the request is approved; code hash, client and redirect URI are the request's; the verifier's base64url SHA-256 is its challenge, computed on chain; its generation is current; the token hashes are new |
 | `Refresh` | the node that took the request | a live refresh token of the same client, of the current generation |
 | `Act` | the node that took the request | a live access token of this node (its door the signing node, its generation current and the node's owner managing its account), issued for the same resource address |
 | `Reader` | the node that took the request | as `Act`; a key identity reads as another account is refused, one it reads as this account changes nothing |
-| `Disconnect` | the account's manager, as identity says at that block | the account is a program account; while connect runs it, each reader key a door made for it that identity still reads as it goes |
+| `Disconnect` | the account's manager, as identity says at that block | the account is a program account; while connect runs it, every reader key identity holds for it goes, whoever added it |
 | `Revoke` | the node that took the request | a token no longer held is revoked already |
 
 ## Rows
@@ -43,9 +43,9 @@ Tokens are random bytes the node draws; the chain keeps their SHA-256 only, and 
 - `c/` client id → `ClientRow { name, redirect_uris }`, numbered `dcr-<n>` from `k`.
 - `r/` request id → `RequestRow`, numbered from `q`: its client, name and verified host, redirect URI, user, the agent asked for, PKCE challenge, the code's hash, confirm code, resource, approval number, the node that took it, and `Pending`, `Approved { account, generation }` or `Closed` once its code was traded.
 - `t/` token hash → `TokenRow { account, client, resource, generation, refresh, partner, door }`: each token names the other of its pair, so revoking one drops both.
-- `a/` (client, PKCE challenge) → the request that sign-in made, so the page sent twice asks again instead of making a second request.
+- `b/` SHA-256 of the node and the whole asking → the request it made, so the page sent twice answers that request instead of making a second one.
 - `g/` account → its generation, which `Disconnect` bumps.
-- `d/` (account, key): each reader key a door made for the account, which `Disconnect` takes away.
+- `a/` and `d/`: the sign-ins and reader keys earlier code kept (`src/retired.rs`), read by nothing. They stay declared, so no table takes those prefixes.
 
 ## The door
 
@@ -67,5 +67,5 @@ A person places connect on a node of their own, the one they connect at, with th
 
 - A connection's ops are not scoped beyond the account: the account's write lists bound what it may do.
 - A connection reads nothing sealed to the account, which holds no key.
-- An account whose script stops calling connect keeps the reader keys its doors made, since `Disconnect` can no longer act as it; its manager takes them away with identity `RemoveKey`. Its tokens stop at once all the same.
+- An account whose script stops calling connect keeps its reader keys, since `Disconnect` can no longer act as it; its manager takes them away with identity `RemoveKey`, and they go when it gets another manager. Its tokens stop at once all the same.
 - `/register` and `/authorize` are open to anyone who reaches the door, so anyone may make the node land registrations and approval asks to a named account; nothing limits their rate.

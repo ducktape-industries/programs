@@ -64,12 +64,41 @@ struct Chain {
     welcome: welcome::Welcome,
     terms: Option<halo::Terms>,
     described: bool,
+    homes: BTreeMap<String, u64>,
+    written: Vec<String>,
+}
+
+impl Chain {
+    fn home_of(&self, account: u64) -> String {
+        let mut agents = self.agents.iter();
+        let (name, ..) = agents.find(|(_, number, _)| *number == account).unwrap();
+        match self.homes.get(name) {
+            Some(held) if *held != account => format!("/home/{name}-{account}"),
+            _ => format!("/home/{name}"),
+        }
+    }
+
+    fn committed(&mut self, founder: &str, changes: Vec<files::Change>) {
+        for change in changes {
+            let files::Change::Put { path, .. } = change else {
+                panic!("the founding only puts files");
+            };
+            let home = path
+                .strip_prefix("/home/")
+                .and_then(|at| at.split_once('/'));
+            if home.is_some_and(|(home, _)| home == founder) {
+                self.homes.insert(founder.to_owned(), FOUNDER_ACCOUNT);
+            }
+            self.written.push(path);
+        }
+    }
 }
 
 const TERMS: &str = "The provider may review what is sent.";
 
 #[derive(Default)]
 struct Fake {
+    founder: &'static str,
     interfaces: RefCell<BTreeMap<String, Interface>>,
     chain: RefCell<Chain>,
     sent: RefCell<Vec<String>>,
@@ -409,6 +438,10 @@ impl Fake {
                     entry: None,
                 },
                 files::Query::Guarded { .. } => files::Reply::Guarded(None),
+                files::Query::Homes { accounts } => {
+                    let homes = accounts.into_iter();
+                    files::Reply::Homes(homes.map(|account| Some(chain.home_of(account))).collect())
+                }
                 other => panic!("files is asked {other:?}"),
             }),
             other => panic!("the procedure asks {other} {shape}"),
@@ -578,6 +611,12 @@ impl Fake {
                     "a bulk is refused whole"
                 );
                 chain.rooms.push(channel_id);
+                Vec::new()
+            }
+            files::PROGRAM => {
+                if let files::Op::Commit { changes, .. } = decoded(op) {
+                    chain.committed(self.founder, changes);
+                }
                 Vec::new()
             }
             "ducktape-industries/conversations" => {
@@ -917,14 +956,17 @@ fn what_no_answer_separates_is_one_frame() {
         "the provider's models",
         "the agents, whose numbers their files and policy name",
         "the agents' workspace on this node",
-        "whose calls it takes, under the number the placement got",
-        "the team's files, writers, scripts, managers, rooms and introduction",
+        "whose calls it takes, under the number the placement got, and the tools in each home",
+        "the team's other files, writers, scripts, managers, rooms and introduction",
         "the notice",
     ];
     assert_eq!(*fake.frames.borrow(), asked.len());
     let paths = ops(&fake, "ownership");
     let relinks = paths.iter().filter(|sent| *sent == "ownership Relink");
-    assert_eq!(relinks.count(), ops(&fake, files::PROGRAM).len() - 1);
+    let guard = format!("{} Guard", files::PROGRAM);
+    let files = ops(&fake, files::PROGRAM);
+    let guards = files.iter().filter(|sent| **sent == guard);
+    assert_eq!(relinks.count(), guards.count());
     assert_eq!(fake.chain.borrow().relinked, [30]);
 }
 

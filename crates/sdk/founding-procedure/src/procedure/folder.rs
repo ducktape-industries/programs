@@ -4,10 +4,11 @@
 use abi::founding::{Choice, Input, InputKind, Reply};
 use halo_contract as halo;
 
+use super::call::{self, Batch};
 use super::network::{self, HALO};
 use super::pack::ONBOARDING;
-use super::team::Member;
-use super::{PROGRAMS, call, entry};
+use super::team::{self, Member};
+use super::{PROGRAMS, entry};
 use crate::port::{Port, Refused};
 
 pub const WORKSPACE: &str = halo_extension_workspace_contract::PROGRAM;
@@ -84,29 +85,55 @@ fn question() -> Input {
     }
 }
 
-pub async fn give(port: &impl Port, node: &[u8], team: &[Member]) -> Result<(), Refused> {
+pub async fn give(
+    port: &impl Port,
+    node: &[u8],
+    team: &[Member],
+) -> Result<Vec<(String, Vec<u8>)>, Refused> {
     let id = network::host(port, node, WORKSPACE).await?;
+    let mut batch = Batch::default();
     let ruled = call::asked(port, HALO, halo::ask::Terms { id }).await?;
-    if ruled.is_some() {
-        return Ok(());
+    if ruled.is_none() {
+        let terms = halo::Op::Terms {
+            id,
+            terms: Some(halo::Terms {
+                callers: Some(team.iter().map(|member| member.account).collect()),
+                ..halo::Terms::default()
+            }),
+        };
+        batch.add(HALO, &terms);
     }
-    let terms = halo::Op::Terms {
-        id,
-        terms: Some(halo::Terms {
-            callers: Some(team.iter().map(|member| member.account).collect()),
-            ..halo::Terms::default()
-        }),
-    };
-    call::send(port, HALO, &terms).await.map(drop)
+    let mut asked = homes(port, team).await?;
+    loop {
+        let tools = tools(&asked);
+        team::write_files(port, &tools, &mut batch).await?;
+        std::mem::take(&mut batch).send(port).await?;
+        let kept = homes(port, team).await?;
+        if kept == asked {
+            return Ok(tools);
+        }
+        asked = kept;
+    }
 }
 
-pub fn tools(team: &[Member]) -> Vec<(String, Vec<u8>)> {
-    let of = |member: &Member| {
-        let name = member.name.clone();
+async fn homes(port: &impl Port, team: &[Member]) -> Result<Vec<String>, Refused> {
+    let accounts = team.iter().map(|member| member.account).collect();
+    let asked = files_contract::ask::Homes { accounts };
+    let homes = call::asked(port, files_contract::PROGRAM, asked).await?;
+    let each = team.iter().zip(homes);
+    each.map(|(member, home)| {
+        home.ok_or_else(|| Refused::from(format!("files has no home for {}.", member.name)))
+    })
+    .collect()
+}
+
+pub fn tools(homes: &[String]) -> Vec<(String, Vec<u8>)> {
+    let of = |home: &String| {
+        let home = home.clone();
         ONBOARDING.tools.iter().map(move |(tool, text)| {
-            let path = format!("/home/{name}/tools/{tool}.toml");
+            let path = format!("{home}/tools/{tool}.toml");
             (path, text.replace(STEP, STEP_ON_A_NODE).into_bytes())
         })
     };
-    team.iter().flat_map(of).collect()
+    homes.iter().flat_map(of).collect()
 }

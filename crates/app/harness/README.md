@@ -1023,7 +1023,8 @@ summary is asked with no instruction and the provider's default applies (Codex: 
 `adapt::SUMMARIZE`; Claude: Anthropic's own, which `compaction.instructions` replaces whole).
 No prompt reads a `compaction.md`, so writing one sends no conversation a new prompt.
 Beside its own tools, harness offers an agent each tool file
-in `/shared/tools/` and in its `/home/<agent>/tools/` (`docs/tool-files.md`): TOML
+in `/shared/tools/` and in `tools/` of its home, the folder files' `Homes` answers for
+its account (`docs/tool-files.md`): TOML
 naming its input, scoped boolean branches, finite-list iteration, and the queries and ops
 it sends as the agent in their programs' own
 shapes, checked against the live schemas whenever its folder or what runs changes, before the

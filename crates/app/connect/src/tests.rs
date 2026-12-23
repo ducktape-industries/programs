@@ -1,6 +1,5 @@
 //! connect on a MockChain with identity, access and awaits, a fake halo that places connect on one
-//! node, a fake approvals that numbers each ask and marks each withdrawal, and a probe that records
-//! who acted on it.
+//! node, a fake approvals that numbers each ask, and a probe that records who acted on it.
 use ::program::{
     Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Scheme, code, invalid,
 };
@@ -31,7 +30,6 @@ const THIRD: (&str, &str) = (
     "Rm2sVb8Qx4Lc7NzT0aWdKe5HfYu1PjGo3IiE9tByCqZ",
     "XH8YEPl_fqdxw-S9nJ4ahgK5iaEAma4rB_YI1KYjx24",
 );
-const WITHDRAWN: &str = "withdrawn";
 
 const WHYS: Item<Vec<String>> = Item::new("whys");
 const SENDERS: Item<Vec<AccountNumber>> = Item::new("senders");
@@ -111,8 +109,7 @@ impl Program for FakeApprovals {
                 whys.push(why);
                 ctx.set_return_data(abi::encode(&(whys.len() as u64)));
             }
-            approvals::Op::Withdraw { n } => whys[n as usize - 1] = WITHDRAWN.into(),
-            _ => return Err(invalid("the fake takes asks and withdrawals alone")),
+            _ => return Err(invalid("the fake takes asks alone")),
         }
         WHYS.put(ctx, &whys);
         Ok(())
@@ -397,39 +394,58 @@ fn only_the_requests_user_approves_it() {
 }
 
 #[test]
-fn a_sign_in_sent_twice_asks_again_and_makes_one_request() {
+fn a_page_sent_twice_answers_the_request_it_made_until_that_is_answered() {
     let chain = chain();
     register(&chain);
     let eddy = account_of(&chain, EDDY);
     let id = request(&chain, asking(eddy, duet(), 1)).unwrap();
-    let mut again = asking(eddy, duet(), 6);
-    again.confirm = "268875".into();
-    assert_eq!(request(&chain, again).unwrap(), id);
+    assert_eq!(request(&chain, asking(eddy, duet(), 1)).unwrap(), id);
     let whys: Vec<String> = chain.query(approvals::PROGRAM, &()).unwrap();
-    assert_eq!(whys[0], WITHDRAWN);
-    assert!(whys[1].contains("268875"));
-    let Reply::Request(Some(row)) = chain.query(PROGRAM, &Query::Request { id }).unwrap() else {
-        panic!("the request is kept")
-    };
-    assert_eq!((row.approval, row.confirm.as_str()), (2, "268875"));
-    let elsewhere = Op::Request(asking(eddy, duet(), 7));
-    assert_eq!(
-        refused(sent::<u64>(&chain, &OTHER_DOOR, &elsewhere)),
-        code::UNAUTHORIZED
-    );
+    assert_eq!(whys.len(), 1);
     let agent = approve(&chain, EDDY, id).unwrap();
     assert_eq!(
-        refused(issue(&chain, issuing(id, 1, 2, 3))),
-        code::UNAUTHORIZED
-    );
-    issue(&chain, issuing(id, 6, 2, 3)).unwrap();
-    assert_eq!(
-        refused(request(&chain, asking(eddy, duet(), 8))),
+        refused(request(&chain, asking(eddy, duet(), 1))),
         code::WRONG_STATE
     );
+    issue(&chain, issuing(id, 1, 2, 3)).unwrap();
     assert_eq!(act(&chain, &NODE, 2).unwrap(), b"probed");
     let senders: Vec<AccountNumber> = chain.query(PROBE, &()).unwrap();
     assert_eq!(senders, vec![agent]);
+}
+
+#[test]
+fn a_stranger_who_repeats_a_sign_in_changes_nothing_of_the_request_that_waits() {
+    let chain = chain();
+    register(&chain);
+    let eddy = account_of(&chain, EDDY);
+    let id = request(&chain, asking(eddy, duet(), 1)).unwrap();
+    let row = |id: u64| match chain.query(PROGRAM, &Query::Request { id }).unwrap() {
+        Reply::Request(Some(row)) => row,
+        other => panic!("the request is kept, not {other:?}"),
+    };
+    let waiting = row(id);
+    let taking = Agent::New {
+        name: "Duet".into(),
+        bio: Some("someone else's".into()),
+    };
+    let mut theirs = asking(eddy, taking, 6);
+    theirs.confirm = "268875".into();
+    let their_id = request(&chain, theirs).unwrap();
+    assert_ne!(their_id, id);
+    assert_eq!(row(id), waiting);
+    let whys: Vec<String> = chain.query(approvals::PROGRAM, &()).unwrap();
+    assert!(whys[0].contains("428913"));
+    assert!(whys[1].contains("268875"));
+    approve(&chain, EDDY, id).unwrap();
+    assert_eq!(
+        refused(issue(&chain, issuing(id, 6, 2, 3))),
+        code::UNAUTHORIZED
+    );
+    assert_eq!(
+        refused(issue(&chain, issuing(their_id, 6, 2, 3))),
+        code::WRONG_STATE
+    );
+    issue(&chain, issuing(id, 1, 2, 3)).unwrap();
 }
 
 #[test]
@@ -537,6 +553,46 @@ fn a_door_reads_as_its_connection_by_a_reader_key_and_disconnect_takes_it_away()
         refused(reader(&chain, &NODE, 2, &door_key)),
         code::UNAUTHORIZED
     );
+}
+
+#[test]
+fn disconnect_takes_away_a_reader_key_the_product_added_itself() {
+    let chain = chain();
+    let (_, agent) = connected(&chain);
+    let own_key = [6; 32];
+    let add = identity_contract::Op::AddReaderKey {
+        account: agent,
+        scheme: ::program::Scheme::Ed25519,
+        key: own_key.to_vec(),
+        label: None,
+    };
+    let op = Op::Act {
+        token: hash(2),
+        resource: RESOURCE.into(),
+        target: identity_contract::PROGRAM.into(),
+        payload: abi::encode(&add),
+    };
+    done(&chain, &NODE, &op).unwrap();
+    assert_eq!(reads_as(&chain, &own_key), Some(agent));
+    done(&chain, EDDY, &Op::Disconnect { account: agent }).unwrap();
+    assert_eq!(reads_as(&chain, &own_key), None);
+}
+
+#[test]
+fn an_account_handed_to_another_manager_is_read_by_no_key_its_old_door_made() {
+    let chain = chain();
+    let (_, agent) = connected(&chain);
+    let door_key = [5; 32];
+    reader(&chain, &NODE, 2, &door_key).unwrap();
+    let hand = identity_contract::Op::SetManager {
+        account: agent,
+        manager: account_of(&chain, ORTHORY),
+    };
+    let eddy = Origin::Signed(EDDY.to_vec());
+    chain
+        .submit(eddy, identity_contract::PROGRAM, &hand)
+        .unwrap();
+    assert_eq!(reads_as(&chain, &door_key), None);
 }
 
 #[test]

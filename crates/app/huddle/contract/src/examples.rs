@@ -165,6 +165,31 @@ pub(crate) fn discuss() -> Op {
     Op::Discuss
 }
 
+pub(crate) fn take_out() -> Op {
+    Op::TakeOut {
+        call: call(),
+        account: 18,
+    }
+}
+
+pub(crate) fn announced() -> Op {
+    Op::Announced(subscriptions_contract::Announcement {
+        n: 7,
+        addresses: vec![
+            "@ducktape-industries/conversations/@ducktape-industries/chat/room/team".into(),
+        ],
+        kind: conversations_contract::ACCESS_KIND.into(),
+        by: None,
+        height: 5_649_648,
+        text: "who may post here may have changed".into(),
+        settles: false,
+        asks: false,
+        closed: false,
+        related: Vec::new(),
+        event: Vec::new(),
+    })
+}
+
 pub(crate) fn discussable() -> Query {
     Query::Discussable {
         kind: crate::told::ASK.into(),
