@@ -386,6 +386,9 @@ interface of one that says nothing fails, and so does packing it. A program
 seated in a `MockChain` that writes a key outside its declared tables fails
 that test, naming the key, so a table left out is found by the program's own
 tests rather than by the first change to its rows.
+The rows a library keeps in the program linking it are the program's too: the
+library exports their list and the program joins it to its own,
+`joined::<{ OWN.len() + mls_groups::TABLES.len() }>(&[OWN, mls_groups::TABLES])`.
 
 **Each query names its reply.** `#[derive(program::Ask)]` with
 `#[ask(Contract)]` (the program's contract) and, on each variant, the reply that answers

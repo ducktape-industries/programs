@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::identity as role;
+use ::program::schema::Table;
 use ::program::{
     AccountNumber, Error, ExecCtx, QueryCtx, code, invalid, unauthorized, unexpected_reply,
     wrong_state,
@@ -29,6 +30,19 @@ pub const DEPARTURES: Map<String, Vec<(AccountNumber, u64)>> = Map::new("mls-dep
 pub const ACCOUNT_POOLS: Map<(String, AccountNumber), AccountPool> = Map::new("mls-account-pool/");
 pub const POOL_UPLOADS: Map<(String, AccountNumber, u64), PoolUpload> =
     Map::new("mls-pool-upload/");
+
+// What a program with MLS groups names beside its own tables.
+pub const TABLES: &[Table] = &[
+    GROUPS.table(),
+    DEVICE_GROUPS.table(),
+    KEY_PACKAGES.table(),
+    DEVICE_KEY_PACKAGES.table(),
+    COMMITS.table(),
+    WELCOMES.table(),
+    DEPARTURES.table(),
+    ACCOUNT_POOLS.table(),
+    POOL_UPLOADS.table(),
+];
 
 const ACCOUNT_DEVICE: &str = "account/";
 

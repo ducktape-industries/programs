@@ -52,6 +52,17 @@
       }
     ],
     [
+      "(u64, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
       "Account",
       {
         "struct": {
@@ -130,6 +141,29 @@
               [
                 "retired",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "AccountPool",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "generation",
+                "u64"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "uploads",
+                "u64"
               ]
             ]
           }
@@ -572,6 +606,37 @@
       }
     ],
     [
+      "Group",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "group_id",
+                "Vec<u8>"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "leaves",
+                "Vec<Option<Leaf>>"
+              ],
+              [
+                "behind",
+                "bool"
+              ],
+              [
+                "seated",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Home",
       {
         "struct": {
@@ -638,6 +703,29 @@
               [
                 "added_at",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "KeyPackageRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "device",
+                "Vec<u8>"
+              ],
+              [
+                "bytes",
+                "Vec<u8>"
+              ],
+              [
+                "last_resort",
+                "bool"
               ]
             ]
           }
@@ -737,6 +825,37 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Leaf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "device",
+                "Vec<u8>"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "mls_signature_key",
+                "[u8; 32]"
+              ],
+              [
+                "added",
+                "u64"
+              ],
+              [
+                "rejoining",
+                "bool"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1921,6 +2040,26 @@
       }
     ],
     [
+      "Option<Leaf>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Leaf"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Ownership>",
       {
         "enum": {
@@ -2395,6 +2534,29 @@
           "fields": {
             "unnamed_fields": [
               "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PoolUpload",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "generation",
+                "u64"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
+              ]
             ]
           }
         }
@@ -4646,6 +4808,42 @@
               [
                 "named-walk",
                 "MentionsWalk"
+              ],
+              [
+                "mls-group/",
+                "Group"
+              ],
+              [
+                "mls-device-room/",
+                "()"
+              ],
+              [
+                "mls-key-package/",
+                "KeyPackageRow"
+              ],
+              [
+                "mls-device-key-package/",
+                "()"
+              ],
+              [
+                "mls-commit/",
+                "Vec<u8>"
+              ],
+              [
+                "mls-welcome/",
+                "Vec<u8>"
+              ],
+              [
+                "mls-departures/",
+                "Vec<(u64, u64)>"
+              ],
+              [
+                "mls-account-pool/",
+                "AccountPool"
+              ],
+              [
+                "mls-pool-upload/",
+                "PoolUpload"
               ]
             ]
           }
@@ -4696,6 +4894,19 @@
       {
         "sequence": {
           "elements": "(u64, Vec<u8>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(u64, u64)>",
+      {
+        "sequence": {
+          "elements": "(u64, u64)",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -4774,6 +4985,19 @@
       {
         "sequence": {
           "elements": "Option<DeviceLeaf>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<Leaf>>",
+      {
+        "sequence": {
+          "elements": "Option<Leaf>",
           "length_range": {
             "end": 4294967295,
             "start": 0

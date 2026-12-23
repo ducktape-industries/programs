@@ -4,7 +4,8 @@
 #   tools/vendor-openmls.sh write    writes the folder anew; a bump edits VERSION and PACKAGE here
 #   tools/vendor-openmls.sh check    holds the folder to what `write` writes, then runs openmls's tests
 # The published crate leaves out its license, which the folder keeps beside its README.ducktape.md, and
-# test_vectors/, so its known-answer tests are skipped; the rest run.
+# test_vectors/, so its known-answer tests are skipped; the rest run one at a time, because one of them
+# turns a check off for the whole process (src/skip_validation.rs) while another asserts that check.
 set -eu
 VERSION=0.9.2
 PACKAGE=ce4173f914cbc2dd28d9499f19e92f3e1bfebd9eea1607889924a77ca63d3ffc
@@ -87,7 +88,7 @@ case "${1:-}" in
         mkdir test_vectors
         grep -rhoE 'test_vectors/[A-Za-z0-9_-]+\.json' src | sort -u | while read -r vectors; do echo '[]' > "$vectors"; done
         $CARGO test --locked --features test-utils --lib --tests --target-dir "${CARGO_TARGET_DIR:-$OLDPWD/target}/openmls" \
-            -- --skip ::kats:: --skip ::kat_ --skip ::kat::
+            -- --test-threads=1 --skip ::kats:: --skip ::kat_ --skip ::kat::
         ;;
     *) echo "usage: tools/vendor-openmls.sh write | check" >&2; exit 2 ;;
 esac

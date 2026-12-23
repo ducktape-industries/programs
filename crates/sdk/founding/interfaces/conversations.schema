@@ -8910,22 +8910,6 @@
                 "Body"
               ],
               [
-                "mls-group/",
-                "Group"
-              ],
-              [
-                "mls-key-package/",
-                "KeyPackageRow"
-              ],
-              [
-                "mls-commit/",
-                "Vec<u8>"
-              ],
-              [
-                "mls-welcome/",
-                "Vec<u8>"
-              ],
-              [
                 "mls-body/",
                 "Vec<u8>"
               ],
@@ -8948,14 +8932,6 @@
               [
                 "mls-account-upload/",
                 "(u64, Vec<u8>)"
-              ],
-              [
-                "mls-account-pool/",
-                "AccountPool"
-              ],
-              [
-                "mls-pool-upload/",
-                "PoolUpload"
               ],
               [
                 "account-generation/",
@@ -8988,10 +8964,6 @@
               [
                 "switches/",
                 "bool"
-              ],
-              [
-                "mls-departures/",
-                "Vec<(u64, u64)>"
               ],
               [
                 "mls-door/",
@@ -9048,6 +9020,42 @@
               [
                 "saved/",
                 "()"
+              ],
+              [
+                "mls-group/",
+                "Group"
+              ],
+              [
+                "mls-device-room/",
+                "()"
+              ],
+              [
+                "mls-key-package/",
+                "KeyPackageRow"
+              ],
+              [
+                "mls-device-key-package/",
+                "()"
+              ],
+              [
+                "mls-commit/",
+                "Vec<u8>"
+              ],
+              [
+                "mls-welcome/",
+                "Vec<u8>"
+              ],
+              [
+                "mls-departures/",
+                "Vec<(u64, u64)>"
+              ],
+              [
+                "mls-account-pool/",
+                "AccountPool"
+              ],
+              [
+                "mls-pool-upload/",
+                "PoolUpload"
               ]
             ]
           }

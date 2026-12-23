@@ -37,7 +37,6 @@ pub const LOST: Map<String, LostFile> = Map::new("lost/");
 pub const EXTENSION_OF: Map<String, Indexed> = Map::new("extension-of/");
 pub const BY_EXTENSION: Map<(String, u64, String), Node> = Map::new("by-extension/");
 pub const EXTENSION_WALK: Item<ExtensionWalk> = Item::new("extension-walk");
-pub use mls_groups::{COMMITS, GROUPS, KEY_PACKAGES, WELCOMES};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct PathGuard {

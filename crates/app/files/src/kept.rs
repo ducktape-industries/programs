@@ -1,6 +1,6 @@
 //! Every table the program keeps, named in its interface with the row it holds.
 
-use ::program::schema::Table;
+use ::program::schema::{Table, joined};
 use files_contract::tables::{
     APPLIED, BY_EXTENSION, CHAIN, CHANGED, COUNT, DIFFS, ESTABLISHED, EXTENSION_OF, EXTENSION_WALK,
     FILE_LIMIT, FOLDER_UPDATES, GRANTS, GUARDED, HEAD, HISTORY, HOME_OF, HOMES, HOMES_RECORDED,
@@ -8,7 +8,10 @@ use files_contract::tables::{
     TOUCHED, WATCHERS,
 };
 
-pub(crate) const TABLES: &[Table] = &[
+pub(crate) const TABLES: &[Table] =
+    &joined::<{ OWN.len() + mls_groups::TABLES.len() }>(&[OWN, mls_groups::TABLES]);
+
+const OWN: &[Table] = &[
     HEAD.table(),
     HISTORY.table(),
     SNAPSHOTS.table(),

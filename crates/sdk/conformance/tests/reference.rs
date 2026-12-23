@@ -513,6 +513,7 @@ impl conformance::crosspond::Fixture for Crosspond {
         let mut chain = MockChain::founded(roles);
         identity_contract::mock::answer_identity(&chain);
         chain.seat_awaiting::<crosspond::Crosspond>(crosspond::PROGRAM);
+        chain.seat::<crosspond_rig::halo::Halo>(halo::PROGRAM);
         chain.register("valset", 101);
         let here: crosspond::NetworkId = [0x11; 32];
         chain.init(crosspond::PROGRAM, &here).unwrap();

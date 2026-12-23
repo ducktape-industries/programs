@@ -2,14 +2,11 @@
 //! place a message row is stored and read back. Every key leads with a resource's root key, so
 //! "in this conversation" is one prefix scan.
 use ::program::Range;
+use ::program::schema::{Table, joined};
 use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, not_found};
 pub(crate) use conversations_contract::{Authored, MESSAGE_IDS, RootKey, Seq, newest_first};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-
-pub use mls_groups::{
-    ACCOUNT_POOLS, COMMITS, DEPARTURES, GROUPS, KEY_PACKAGES, POOL_UPLOADS, WELCOMES,
-};
 
 pub use crate::legacy::{ACCOUNT_KEYS, ACCOUNT_UPLOADS, SWEPT};
 
@@ -74,7 +71,10 @@ pub const SAVED_AT: Map<(AccountNumber, RootKey, Seq), u64> = Map::new("saved-at
 pub const PART_HEADS: Map<(RootKey, String), (u64, Seq)> = Map::new("part-head/");
 pub const SEQ_PLACES: Map<(RootKey, Seq), String> = Map::new("seq-place/");
 
-pub(crate) const TABLES: &[::program::schema::Table] = &[
+pub(crate) const TABLES: &[Table] =
+    &joined::<{ OWN.len() + mls_groups::TABLES.len() }>(&[OWN, mls_groups::TABLES]);
+
+const OWN: &[Table] = &[
     ACCESS.table(),
     HOOKS.table(),
     HEARING.table(),
@@ -111,18 +111,12 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     ROOM_EPOCHS.table(),
     WRAPS.table(),
     SEALED_BODIES.table(),
-    GROUPS.table(),
-    KEY_PACKAGES.table(),
-    COMMITS.table(),
-    WELCOMES.table(),
     MLS_BODIES.table(),
     ARCHIVE.table(),
     ARCHIVE_CHAINS.table(),
     DEVICE_GENERATIONS.table(),
     ACCOUNT_KEYS.table(),
     ACCOUNT_UPLOADS.table(),
-    ACCOUNT_POOLS.table(),
-    POOL_UPLOADS.table(),
     ACCOUNT_GENERATIONS.table(),
     SWEPT.table(),
     EMOJIS.table(),
@@ -131,7 +125,6 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     PART_HEADS.table(),
     SEQ_PLACES.table(),
     SWITCHES.table(),
-    DEPARTURES.table(),
     DOORS.table(),
     SEATS.table(),
     INDEXING.table(),

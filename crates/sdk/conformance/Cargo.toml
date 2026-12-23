@@ -34,6 +34,7 @@ access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }
 blobs = { path = "../../system/blobs" }
 crosspond = { path = "../../system/crosspond" }
+crosspond-rig = { path = "../../lib/crosspond-rig" }
 halo = { path = "../../system/halo" }
 identity = { path = "../../system/identity" }
 ownership = { path = "../../system/ownership" }

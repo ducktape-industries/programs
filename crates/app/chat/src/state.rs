@@ -1,6 +1,7 @@
 //! Everything chat keeps of its rooms, declared once: each table's key and value types. Keys are
 //! typed (`store::KeyCodec`: integers big-endian, strings and principals NUL-terminated, so names
 //! list by name), values borsh; a tuple key scans by its leading elements.
+use ::program::schema::{Table, joined};
 use ::program::{Error, QueryCtx, not_found};
 pub(crate) use chat_contract::{CHANNELS, ChannelId};
 use std::collections::BTreeMap;
@@ -41,7 +42,10 @@ pub const DELIVERED_OVER: Map<(ChannelId, String), crate::LinkId> = Map::new("de
 pub const UNTAKEN: Map<(ChannelId, String, Vec<u8>), (crate::LinkId, abi::Refusal)> =
     Map::new("untaken/");
 
-pub(crate) const TABLES: &[::program::schema::Table] = &[
+pub(crate) const TABLES: &[Table] =
+    &joined::<{ OWN.len() + mls_groups::TABLES.len() }>(&[OWN, mls_groups::TABLES]);
+
+const OWN: &[Table] = &[
     CHANNELS.table(),
     OPENED.table(),
     OPENED_NOTED.table(),

@@ -66,7 +66,9 @@ The `protocol` crate writes the entry.
 `schema` is a program's interface as one borsh schema, what founding packs as the
 `ducktape.schema` section (`SECTION`): `interface::<P>()` writes it and `roots` finds its op,
 query and reply. A program says every table it keeps in `Program::TABLES`, or `&[]`: `interface`
-refuses one that says nothing, and a `MockChain` a run that writes a key no table names.
+refuses one that says nothing, and a `MockChain` a run that writes a key no table names. A library
+that keeps rows in the programs linking it exports its own list, and each of them joins it to its
+own with `joined` (halo-queue, mls-groups).
 `Program::calls`, which a program answers with `program::calls!()`, is `Calls`, each program its
 `Cargo.toml` links the contract of, with the interface it was built
 against (its own contract is held to say what it answers, and to link no contract the program

@@ -128,6 +128,29 @@
       }
     ],
     [
+      "AccountPool",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "generation",
+                "u64"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "uploads",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Arriving",
       {
         "struct": {
@@ -1169,6 +1192,29 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "KeyPackageRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "device",
+                "Vec<u8>"
+              ],
+              [
+                "bytes",
+                "Vec<u8>"
+              ],
+              [
+                "last_resort",
+                "bool"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -3709,6 +3755,29 @@
       }
     ],
     [
+      "PoolUpload",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "generation",
+                "u64"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PostPolicy",
       {
         "enum": {
@@ -5872,6 +5941,42 @@
               [
                 "saved/",
                 "()"
+              ],
+              [
+                "mls-group/",
+                "Group"
+              ],
+              [
+                "mls-device-room/",
+                "()"
+              ],
+              [
+                "mls-key-package/",
+                "KeyPackageRow"
+              ],
+              [
+                "mls-device-key-package/",
+                "()"
+              ],
+              [
+                "mls-commit/",
+                "Vec<u8>"
+              ],
+              [
+                "mls-welcome/",
+                "Vec<u8>"
+              ],
+              [
+                "mls-departures/",
+                "Vec<(u64, u64)>"
+              ],
+              [
+                "mls-account-pool/",
+                "AccountPool"
+              ],
+              [
+                "mls-pool-upload/",
+                "PoolUpload"
               ]
             ]
           }
@@ -6007,6 +6112,19 @@
       {
         "sequence": {
           "elements": "(Vec<String>, Option<String>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(u64, u64)>",
+      {
+        "sequence": {
+          "elements": "(u64, u64)",
           "length_range": {
             "end": 4294967295,
             "start": 0

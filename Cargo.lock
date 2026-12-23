@@ -2106,6 +2106,7 @@ dependencies = [
  "borsh-json",
  "crosspond",
  "crosspond-contract",
+ "crosspond-rig",
  "egress-contract",
  "halo",
  "halo-contract",

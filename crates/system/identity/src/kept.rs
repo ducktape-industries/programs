@@ -9,13 +9,16 @@ use crate::rules::{
     OF_FOREIGN, OF_PROGRAM, READER_KEYS, READER_KEYS_BY, READER_KEYS_OF, REMOVAL_AGREEMENTS,
     STATUSES,
 };
-use ::program::schema::Table;
+use ::program::schema::{Table, joined};
 use identity_contract::tables::{
     ACCOUNT_MLS_KEYS, ACCOUNTS, ANSWERS, DEPARTED, DEVICE_GROUP_CHAINS, DEVICE_GROUP_GENERATIONS,
     DEVICE_OFFERS, DEVICES, HOMES, INVITES, OF_KEY,
 };
 
-pub(crate) const TABLES: &[Table] = &[
+pub(crate) const TABLES: &[Table] =
+    &joined::<{ OWN.len() + mls_groups::TABLES.len() }>(&[OWN, mls_groups::TABLES]);
+
+const OWN: &[Table] = &[
     ACCOUNTS.table(),
     ANSWERS.table(),
     HOMES.table(),

@@ -16,6 +16,10 @@ const READ_AS_STORED: [(&str, &str); 7] = [
     ("programs", "ROLES"),
 ];
 
+// A library these link for what it asks halo, whose queue they do not keep: a row of it one of them
+// wrote fails its own MockChain tests.
+const KEEPS_NO_ROW_OF: [(&str, &str); 2] = [("forge", "halo-queue"), ("forge-sync", "halo-queue")];
+
 fn programs() -> Vec<&'static str> {
     founding::PROGRAMS
         .iter()
@@ -70,10 +74,40 @@ fn sources(dir: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
+// The crates under crates/lib that the crate in `folder` links, and those they link: a table one of
+// them keeps is a table of the program.
+fn libraries(folder: &Path, found: &mut BTreeSet<PathBuf>) {
+    let lib = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../lib")
+        .canonicalize()
+        .unwrap();
+    let manifest = fs::read_to_string(folder.join("Cargo.toml")).unwrap();
+    let manifest: toml::Table = manifest.parse().unwrap();
+    let Some(linked) = manifest.get("dependencies").and_then(|all| all.as_table()) else {
+        return;
+    };
+    for path in linked.values().filter_map(|one| one.get("path")?.as_str()) {
+        let linked = folder.join(path).canonicalize().unwrap();
+        if linked.starts_with(&lib) && found.insert(linked.clone()) {
+            libraries(&linked, found);
+        }
+    }
+}
+
 fn kept(program: &str) -> BTreeSet<String> {
+    let mut linked = BTreeSet::new();
+    libraries(&folder(program), &mut linked);
     let mut files = Vec::new();
     sources(&folder(program).join("src"), &mut files);
     sources(&contract(program).join("src"), &mut files);
+    linked.retain(|library| {
+        !KEEPS_NO_ROW_OF
+            .iter()
+            .any(|(named, unkept)| *named == program && library.ends_with(unkept))
+    });
+    for library in linked {
+        sources(&library.join("src"), &mut files);
+    }
     let mut tables = BTreeSet::new();
     for file in files {
         let text = fs::read_to_string(&file).unwrap();
@@ -120,7 +154,7 @@ fn every_table_a_program_keeps_is_declared_in_its_interface() {
     }
     assert!(
         undeclared.is_empty(),
-        "name each table in the program's TABLES (store's Map::table, Item::table): {undeclared:?}"
+        "name each table in the program's TABLES (store's Map::table, Item::table), a library's by the list it exports (program::schema::joined): {undeclared:?}"
     );
 }
 
