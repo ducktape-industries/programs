@@ -1984,6 +1984,45 @@ fn a_vote_that_ran_out_of_blocks_holds_no_other_app_and_is_offered_again() {
 }
 
 #[test]
+fn an_update_whose_block_has_come_waits_is_not_offered_again_and_shows_once_it_lands() {
+    let due = |program: &str, code: u8, params: u8| {
+        let Op::ScheduleOver { scheduled, .. } = over(program, code, params, HEIGHT) else {
+            panic!("a change over the live code");
+        };
+        Pending {
+            height: HEIGHT,
+            change: scheduled.change,
+            by: None,
+        }
+    };
+    let (mut cx, chain) = on_chain(Network {
+        waiting: vec![
+            due("identity", IDENTITY, 5),
+            due(CROSSPOND, NEW_CROSSPOND, 6),
+        ],
+        ..Network::default()
+    });
+    reads(
+        &cx,
+        &[
+            "Updating",
+            "Updates once the network is ready for it",
+            "Each of these 2 apps changes once the network is ready for it. Until then it runs as it does now.",
+        ],
+    );
+    for offered in ["apps-update-all", "apps-update", "apps-update-checked"] {
+        assert!(cx.find(offered).is_none(), "{offered}: {:?}", cx.texts());
+    }
+    assert!(cx.find("apps-take-back").is_some(), "{:?}", cx.texts());
+
+    chain.borrow_mut().lands();
+    cx.host().stand::<Programs>().moved();
+    cx.run_until_parked();
+    assert!(!cx.has_text("Updating"), "{:?}", cx.texts());
+    assert!(cx.find("apps-update").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_cancel_other_validators_still_owe_shows_its_votes_and_what_can_still_pass() {
     let at = HEIGHT + 3 * NOTICE;
     let cancel = Op::Cancel {

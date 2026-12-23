@@ -123,6 +123,10 @@ impl Shown {
                 });
                 Reply::Unlanded(page)
             }
+            Reply::Preparations { needed, mut page } => {
+                page.items.retain(|waiting| self.reads(&waiting.program));
+                Reply::Preparations { needed, page }
+            }
             Reply::Owner { .. }
             | Reply::Namespace { .. }
             | Reply::Lands(_)

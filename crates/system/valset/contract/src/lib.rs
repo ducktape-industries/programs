@@ -82,6 +82,8 @@ pub enum Setting {
     MemberCap { members: u32 },
     /// The milliseconds between blocks, above zero.
     BlockTime { millis: u64 },
+    /// The bytes one preparation of new code may hold.
+    PreparationMemory { bytes: u64 },
 }
 
 /// The limits a vote has coming, `None` for none at all, and the block they begin at.
@@ -103,6 +105,13 @@ pub struct CoreUpdate {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct NextBlockTime {
     pub millis: u64,
+    pub from: u64,
+}
+
+/// The bytes a preparation may hold that a vote has coming, and the block they begin at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct NextPreparationMemory {
+    pub bytes: u64,
     pub from: u64,
 }
 
@@ -266,6 +275,9 @@ pub enum Query {
     #[ask(Reply::BlockTime { now: Option<u64>, next: Option<NextBlockTime> })]
     #[tool_query(description = "The time between blocks: now, its milliseconds, or null while the network keeps the block time it was founded with and this program was never told it (a node's status answers that one); next, what a vote has coming (its millis) and from, the block it begins at, or null while nothing is coming.", example = crate::tools::block_time)]
     BlockTime,
+    #[ask(Reply::PreparationMemory { now: u64, next: Option<NextPreparationMemory> })]
+    #[tool_query(description = "The memory a validator's node may use to prepare one new program code before it signs that it did: now, its bytes; next, what a vote has coming (its bytes) and from, the block it begins at, or null while nothing is coming. Code that needs more is prepared by no node and never lands, so read it when programs' Preparations shows a code nobody signs.", example = crate::tools::preparation_memory)]
+    PreparationMemory,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -304,6 +316,10 @@ pub enum Reply {
     BlockTime {
         now: Option<u64>,
         next: Option<NextBlockTime>,
+    },
+    PreparationMemory {
+        now: u64,
+        next: Option<NextPreparationMemory>,
     },
 }
 

@@ -74,6 +74,29 @@ fn sheet_with_web(cx: TestAppContext, now: WebNow) -> (TestAppContext, Entity<No
     sheet_showing(cx, &THIS, 1, Vec::new(), Vec::new(), now)
 }
 
+fn programs_answer(cx: &TestAppContext, read_at: u64, scheduled: Vec<programs::Pending>) {
+    cx.host().handle::<Query<Programs>>(move |query| {
+        Ok(match query {
+            programs::Query::Program(_) => programs::Reply::Program {
+                height: 4200,
+                entry: None,
+            },
+            programs::Query::At(4200) => programs::Reply::Programs(roster()),
+            programs::Query::Scheduled { .. } => {
+                programs::Reply::Scheduled(programs::PageResponse {
+                    height: read_at,
+                    ..page(scheduled.clone())
+                })
+            }
+            programs::Query::Roles => {
+                let bound = [(abi::role::PROGRAMS.to_owned(), "roster".to_owned())];
+                programs::Reply::Roles(bound.into_iter().collect())
+            }
+            other => panic!("unexpected query: {other:?}"),
+        })
+    });
+}
+
 fn sheet_over(
     cx: TestAppContext,
     signer: &[u8],
@@ -114,23 +137,7 @@ fn sheet_showing(
             other => panic!("unexpected query: {other:?}"),
         })
     });
-    cx.host().handle::<Query<Programs>>(move |query| {
-        Ok(match query {
-            programs::Query::Program(_) => programs::Reply::Program {
-                height: 4200,
-                entry: None,
-            },
-            programs::Query::At(4200) => programs::Reply::Programs(roster()),
-            programs::Query::Scheduled { .. } => {
-                programs::Reply::Scheduled(page(scheduled.clone()))
-            }
-            programs::Query::Roles => {
-                let bound = [(abi::role::PROGRAMS.to_owned(), "roster".to_owned())];
-                programs::Reply::Roles(bound.into_iter().collect())
-            }
-            other => panic!("unexpected query: {other:?}"),
-        })
-    });
+    programs_answer(&cx, 4200, scheduled);
     cx.host().handle::<ProgramDescribe>(|(program, op)| {
         let height = Field {
             label: "height".into(),
@@ -443,7 +450,7 @@ fn a_scheduled_change_says_who_made_it_and_is_cancelled_by_a_vote() {
         change: Change::Set(entry("valset", CODE)),
         by: None,
     };
-    let landed = programs::Pending {
+    let waits = programs::Pending {
         height: 4100,
         change: Change::Remove("chat".into()),
         by: None,
@@ -453,9 +460,13 @@ fn a_scheduled_change_says_who_made_it_and_is_cancelled_by_a_vote() {
         change: Change::Set(entry("chat", CODE)),
         by: Some(12),
     };
-    let mut cx = sheet(&THIS, 2, Vec::new(), vec![landed, ahead, by_account]);
+    let mut cx = sheet(&THIS, 2, Vec::new(), vec![waits, ahead, by_account]);
     assert_eq!(
-        texts_of(&cx, "nodes-scheduled-0"),
+        texts_of(&cx, "nodes-scheduled-0")[1..],
+        ["by vote · due, waits to land", "Propose cancel"]
+    );
+    assert_eq!(
+        texts_of(&cx, "nodes-scheduled-1"),
         [
             "Set valset to code sha256:7e7e7e7e…7e7e at block 4,300 · params unchanged",
             "by vote · in 100 blocks",
@@ -463,11 +474,10 @@ fn a_scheduled_change_says_who_made_it_and_is_cancelled_by_a_vote() {
         ]
     );
     assert_eq!(
-        texts_of(&cx, "nodes-scheduled-1")[1],
+        texts_of(&cx, "nodes-scheduled-2")[1],
         "by account 12 · validators can cancel for 10 min"
     );
-    assert!(cx.find("nodes-scheduled-2").is_none());
-    cx.simulate_click("nodes-scheduled-cancel-0");
+    cx.simulate_click("nodes-scheduled-cancel-1");
     cx.run_until_parked();
     let cancel = programs::Op::Cancel {
         height: 4300,
@@ -480,6 +490,37 @@ fn a_scheduled_change_says_who_made_it_and_is_cancelled_by_a_vote() {
             op: abi::encode(&cancel)
         })]
     );
+}
+
+#[test]
+fn a_change_passed_since_the_schedule_was_read_is_said_to_wait_once_it_is_read_again() {
+    let read_at = programs::Pending {
+        height: 4200,
+        change: Change::Remove("chat".into()),
+        by: None,
+    };
+    let passed = programs::Pending {
+        height: 4210,
+        change: Change::Set(entry("valset", CODE)),
+        by: None,
+    };
+    let mut cx = TestAppContext::new();
+    node(&mut cx);
+    cx.host().handle::<ChainStatus>(|()| {
+        Ok(NodeStatus {
+            height: 4220,
+            ..status()
+        })
+    });
+    let changes = vec![read_at, passed];
+    let (mut cx, _) = sheet_over(cx, &THIS, 2, Vec::new(), changes.clone());
+    let waits = "by vote · due, waits to land";
+    assert_eq!(texts_of(&cx, "nodes-scheduled-0")[1], waits);
+    assert!(cx.find("nodes-scheduled-1").is_none());
+    programs_answer(&cx, 4210, changes);
+    cx.host().stand::<Programs>().moved();
+    cx.run_until_parked();
+    assert_eq!(texts_of(&cx, "nodes-scheduled-1")[1], waits);
 }
 
 #[test]
@@ -528,6 +569,13 @@ fn every_motion_reads_in_words() {
         (
             Motion::Setting(valset::Setting::BlockTime { millis: 250 }),
             "Make a block every 250 ms from the next epoch on",
+        ),
+        (
+            Motion::Setting(valset::Setting::PreparationMemory {
+                bytes: 2_147_483_648,
+            }),
+            "From the next epoch on, let preparing one new program code hold 2,147,483,648 bytes \
+             of memory",
         ),
         (
             Motion::Upgrade(valset::protocol::Upgrade {

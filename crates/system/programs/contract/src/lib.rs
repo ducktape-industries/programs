@@ -115,13 +115,48 @@ pub struct Unlanded {
     pub why: Why,
 }
 
-// How a change scheduled with ScheduleTold ended: told is followed by this, encoded, as an op of
-// the program that scheduled it. unlanded is null once it landed.
+// How a change ended. The program that scheduled it with ScheduleTold is sent told followed by this,
+// encoded, as an op of its own, and it is the event of every ENDED_KIND programs announces. unlanded
+// is null once it landed.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct ChangeEnded {
     pub height: u64,
     pub program: ProgramId,
     pub unlanded: Option<Why>,
+}
+
+pub const ENDED_KIND: &str = "ended";
+
+const NAMED: &str = "program";
+
+// Where the program that fills the programs role announces what becomes of a name: each part of the
+// name is a segment of its own, below that program's own address.
+pub fn address_of(programs: &str, name: &str) -> Option<String> {
+    let tail: Vec<&str> = std::iter::once(NAMED).chain(name.split('/')).collect();
+    ducklink::path(programs, &tail)
+}
+
+pub fn name_at(address: &str) -> Option<String> {
+    let (_, tail) = ducklink::parts(address)?;
+    match &tail[..] {
+        [named, name @ ..] if named == NAMED && !name.is_empty() => Some(name.join("/")),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_name_is_read_back_from_its_address_alone() {
+    for name in ["notes", "ducktape-industries/wake"] {
+        for programs in ["programs", "acme/roster"] {
+            let address = address_of(programs, name).unwrap();
+            assert_eq!(ducklink::program_of(&address).as_deref(), Some(programs));
+            assert_eq!(name_at(&address).as_deref(), Some(name));
+        }
+    }
+    assert_eq!(address_of("programs", "acme//notes"), None);
+    for elsewhere in ["programs", "programs/program", "programs/other/notes"] {
+        assert_eq!(name_at(elsewhere), None);
+    }
 }
 
 // Who holds a name, the program's or the view's under it: who, beside the vote, changes it.
@@ -239,7 +274,7 @@ pub enum Op {
     Cancel { height: u64, program: ProgramId } = 1,
     #[tool_op(description = "Use it to let someone else deploy under a program name. Hand a name on: to an account, to several accounts any of which acts as its holder, or to the validators' vote. Its holder or the vote.", example = crate::examples::own)]
     Own { program: ProgramId, holder: Holder },
-    #[tool_op(description = "Schedule a change for a later height, refused unless expected names what is under its name both just before its height and once every change already waiting for that name has landed: a code, or null for nothing. New code lands over that alone: if the change that was to bring it does not land, this one ends in Unlanded too. The change: Set or Remove a program (a Set's code a held blob of kind program), SetView or RemoveView a view with no program behind it, Rename a program or view to a new owner/name id with its state, account, roles, hook and holder; SetHook, RemoveHook and a Publish that declares roles are the validators' vote's. An account's change lands at least 60 blocks after the block that carries it, only for a name it holds or a free one, which it then holds (a new id is owner/name, never under the kernel's owner kernel/, and no two ids write the same with / as -); of a program that fills a role an account only Sets the code, and only the vote removes, renames or publishes it. A deploy's rollback code is its expected, so two deploys of one program never both land.", example = crate::examples::schedule_over)]
+    #[tool_op(description = "Schedule a change for a later height, refused unless expected names what is under its name both just before its height and once every change already waiting for that name has landed: a code, or null for nothing. New code lands over that alone: if the change that was to bring it does not land, this one ends in Unlanded too. The change: Set or Remove a program (a Set's code a held blob of kind program), SetView or RemoveView a view with no program behind it, Rename a program or view to a new owner/name id with its state, account, roles, hook and holder; SetHook, RemoveHook and a Publish that declares roles are the validators' vote's. Code lands at its height or, on a network that has new code prepared first, once enough validators signed that they prepared it (Preparations), and until then the old code runs. An account's change lands at least 60 blocks after the block that carries it, only for a name it holds or a free one, which it then holds (a new id is owner/name, never under the kernel's owner kernel/, and no two ids write the same with / as -); of a program that fills a role an account only Sets the code, and only the vote removes, renames or publishes it. A deploy's rollback code is its expected, so two deploys of one program never both land.", example = crate::examples::schedule_over)]
     ScheduleOver {
         scheduled: Scheduled,
         expected: Option<abi::BlobId>,
@@ -289,7 +324,7 @@ pub enum Query {
     #[tool_query(description = "The changes still to land, in height order, each with the account that scheduled it (null for the vote), a page at a time.", example = crate::examples::scheduled)]
     Scheduled { page: PageRequest },
     #[ask(Reply::Program { height: u64, entry: Option<Entry> })]
-    #[tool_query(description = "One program that runs now, with its code and params, or null; an id a rename moved away from answers the program under the id it runs as now; and the query's height.", example = crate::examples::program)]
+    #[tool_query(description = "One program that runs now, with its code and params, or null: code that is due and still waits for the validators to prepare it is not it yet (Preparations); an id a rename moved away from answers the program under the id it runs as now; and the query's height.", example = crate::examples::program)]
     Program(ProgramId),
     #[ask(Reply::Roles(abi::Roles))]
     #[tool_query(description = "Which program fills each role now.", example = crate::examples::roles)]
@@ -299,9 +334,9 @@ pub enum Query {
     Hooks(u64),
     /// What runs and what is listed now: the programs and the view-only
     /// entries at the query's own height, by name, and that height. A change
-    /// lands at its height whether or not an op has run here since.
+    /// that waits for nothing lands at its height whether or not an op has run here since.
     #[ask(Reply::Roster { height: u64, programs: Vec<Entry>, views: Vec<View> })]
-    #[tool_query(description = "Every program that runs and every view-only entry now, by name, with the query's height.", example = crate::examples::roster)]
+    #[tool_query(description = "Every program that runs and every view-only entry now, by name, with the query's height. A change that is due and still waits is in Scheduled.", example = crate::examples::roster)]
     Roster,
     // What each program that runs now was built from, as its code says, and the query's own
     // height.
@@ -339,7 +374,7 @@ pub enum Query {
     #[tool_query(description = "Who holds a namespace (the owner part of an owner/name id), and so alone makes new names under it: null while nobody does, and then any account makes one; with the query's height.", example = crate::examples::namespace)]
     Namespace(String),
     #[ask(Reply::Lands(Option<u64>))]
-    #[tool_query(description = "The first height at or after height where a scheduled change lands, or null while none waits there. A change that waits past its own height lands at the first block that can take it, so while one does this answers height itself. The kernel reads the roster again at that height, or sooner once a block writes what its last read read.", example = crate::examples::lands)]
+    #[tool_query(description = "The first height at or after height where a scheduled change lands, or null while none waits there. A change behind another of its program can come to its turn past its own height, and until the kernel has asked for it this answers height itself. The kernel takes up by itself what it told is waiting. The kernel reads the roster again at that height, or sooner once a block writes what its last read read.", example = crate::examples::lands)]
     Lands(u64) = 16,
     #[ask(Reply::Unlanded(PageResponse<Unlanded>))]
     #[tool_query(description = "The changes that ended without landing, newest first, a page at a time: each one's height, the block it ended in, what it would have done to which name, the code that name kept, who scheduled it (null for the vote) and why it did not land: Refused with the kernel's reason (its code does not load, does not answer for its role, its init refused, ...), Cancelled and by whom (null for the vote), or Overruled by the vote. Did my deploy work: it is in Landed or here.", example = crate::examples::unlanded)]
@@ -347,6 +382,10 @@ pub enum Query {
     #[ask(Reply::MayUpdate(Option<bool>))]
     #[tool_query(description = "Whether the vote lets account put new code under every name that runs, whoever holds it (LetUpdate): false while account asks and the vote has not let it, null while account does not ask.", example = crate::examples::may_update)]
     MayUpdate { account: AccountNumber } = 18,
+    // The kernel counts the validators it seated for the epoch, which an op since may have changed.
+    #[ask(Reply::Preparations { needed: u64, page: PageResponse<Preparation> })]
+    #[tool_query(description = "Which new code the validators have yet to prepare, in the order it was asked for, a page at a time: each waiting change that brings code, with its program, the height it is due at, who scheduled it (null for the vote) and the node keys of the validators seated now that signed they finished preparing that code; needed, how many of them must. A change whose height has come lands in the block after the last signature it needs, and until then the old code runs. A code nobody signs is not ready, or no node can prepare it within the memory valset's PreparationMemory answers.", example = crate::examples::preparations)]
+    Preparations { page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -383,6 +422,20 @@ pub enum Reply {
     Lands(Option<u64>),
     Unlanded(PageResponse<Unlanded>),
     MayUpdate(Option<bool>),
+    Preparations {
+        needed: u64,
+        page: PageResponse<Preparation>,
+    },
+}
+
+// A change that waits to bring code, and the validators that prepared it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Preparation {
+    pub program: ProgramId,
+    pub height: u64,
+    pub code: abi::BlobId,
+    pub by: Option<AccountNumber>,
+    pub signed: Vec<Vec<u8>>,
 }
 
 // A program that runs, its code, and what that code says it was built from.

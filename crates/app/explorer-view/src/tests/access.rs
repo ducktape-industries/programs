@@ -305,6 +305,29 @@ fn a_refusal_shows_in_the_form_in_the_hosts_words() {
 }
 
 #[test]
+fn a_change_that_is_due_and_has_not_landed_is_still_listed_and_says_it_waits() {
+    let due = |program: &str, by| Pending {
+        height: 1,
+        change: Change::Set(entry(program, 0x77)),
+        by,
+    };
+    let scheduled = vec![due("chat", Some(3)), due("identity", None)];
+    let mut cx = reader(Some(3), STRANGER, false, scheduled);
+    let waits = |cx: &TestAppContext, words: &str| {
+        let said = cx.texts();
+        said.iter().filter(|text| text.contains(words)).count()
+    };
+    assert_eq!(waits(&cx, "due, waits to land"), 2, "{:?}", cx.texts());
+    assert_eq!(waits(&cx, "validators can cancel"), 0, "{:?}", cx.texts());
+    assert!(cx.find("explorer-cancel-0").is_some());
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    assert_eq!(waits(&cx, "due, waits to land"), 2, "{:?}", cx.texts());
+    assert_eq!(waits(&cx, "to look"), 0, "{:?}", cx.texts());
+}
+
+#[test]
 fn a_scheduled_change_says_who_made_it_and_any_account_cancels_it() {
     let mut scheduled = waiting();
     scheduled.push(Pending {

@@ -897,6 +897,29 @@
       }
     ],
     [
+      "PageResponse<Preparation>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Preparation>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Sectioned>",
       {
         "struct": {
@@ -959,6 +982,37 @@
               [
                 "by",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Preparation",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "code",
+                "BlobId"
+              ],
+              [
+                "by",
+                "Option<u64>"
+              ],
+              [
+                "signed",
+                "Vec<Vec<u8>>"
               ]
             ]
           }
@@ -1117,6 +1171,11 @@
               18,
               "MayUpdate",
               "Query__MayUpdate"
+            ],
+            [
+              19,
+              "Preparations",
+              "Query__Preparations"
             ]
           ]
         }
@@ -1222,6 +1281,21 @@
           "fields": {
             "unnamed_fields": [
               "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Preparations",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
             ]
           }
         }
@@ -1454,6 +1528,11 @@
               15,
               "MayUpdate",
               "Reply__MayUpdate"
+            ],
+            [
+              16,
+              "Preparations",
+              "Reply__Preparations"
             ]
           ]
         }
@@ -1539,6 +1618,25 @@
               [
                 "holder",
                 "Option<Holder>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Preparations",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "needed",
+                "u64"
+              ],
+              [
+                "page",
+                "PageResponse<Preparation>"
               ]
             ]
           }
@@ -1952,6 +2050,26 @@
               [
                 "may/",
                 "bool"
+              ],
+              [
+                "w/",
+                "u64"
+              ],
+              [
+                "q/",
+                "()"
+              ],
+              [
+                "waiting_kept",
+                "bool"
+              ],
+              [
+                "turn",
+                "bool"
+              ],
+              [
+                "d/",
+                "()"
               ]
             ]
           }
@@ -2084,6 +2202,19 @@
       }
     ],
     [
+      "Vec<Preparation>",
+      {
+        "sequence": {
+          "elements": "Preparation",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Sectioned>",
       {
         "sequence": {
@@ -2114,6 +2245,19 @@
       {
         "sequence": {
           "elements": "Unlanded",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<u8>>",
+      {
+        "sequence": {
+          "elements": "Vec<u8>",
           "length_range": {
             "end": 4294967295,
             "start": 0

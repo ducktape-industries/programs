@@ -368,6 +368,11 @@ impl Explorer {
         }
     }
 
+    pub(crate) fn waits(&self, pending: &programs_contract::Pending) -> bool {
+        let network = self.network.ready();
+        network.is_some_and(|network| pending.height <= network.height)
+    }
+
     pub(crate) fn submit_form(&mut self, cx: &mut Context<Self>) {
         let (Some(form), Some(network)) = (&mut self.acting.form, self.network.ready()) else {
             return;

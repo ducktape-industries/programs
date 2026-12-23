@@ -137,6 +137,12 @@ pub(crate) fn fold() -> Op {
     Op::Fold
 }
 
+pub(crate) fn preparations() -> Query {
+    Query::Preparations {
+        page: PageRequest::default(),
+    }
+}
+
 pub(crate) fn schedule_told() -> Op {
     Op::ScheduleTold {
         blocks: crate::NOTICE,

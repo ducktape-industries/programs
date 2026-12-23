@@ -502,13 +502,16 @@ fn scheduled(
         Some(number) => format!("by {}", view.name_of(number)),
         None => words::BY_VOTE.into(),
     };
-    let window = pending.by.and(view.status.ready()).map(|status| {
-        let blocks = pending.height.saturating_sub(status.height);
-        format!(
-            "validators can cancel for {} min",
-            decode::minutes(blocks, status.block_time_ms)
-        )
-    });
+    let window = match view.waits(pending) {
+        true => Some(words::WAITS_TO_LAND.to_owned()),
+        false => pending.by.and(view.status.ready()).map(|status| {
+            let blocks = pending.height.saturating_sub(status.height);
+            format!(
+                "validators can cancel for {} min",
+                decode::minutes(blocks, status.block_time_ms)
+            )
+        }),
+    };
     let program = change.program();
     let cancel = view.cancels(pending).map(|path| {
         let op = acting::cancel(pending);

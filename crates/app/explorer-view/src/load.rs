@@ -53,14 +53,14 @@ impl Explorer {
     }
 
     pub(crate) fn at_head(&mut self, head: Head, cx: &mut Context<Self>) {
-        // a change lands at its height without a write to the programs role, so
-        // the programs role's live heads say nothing: the head that reaches it
-        // reads the roster again
+        // a kernel older than `Version::Told` lands a change without a write to
+        // the programs role, whose live heads then say nothing: the head that
+        // reaches its height reads the roster again
         if let Loadable::Ready(network) = &*self.network
             && network
                 .changes
-                .first()
-                .is_some_and(|change| change.height <= head.height)
+                .iter()
+                .any(|change| change.height > network.height && change.height <= head.height)
         {
             self.network.ask_anew();
             self.read_network(cx);

@@ -138,6 +138,10 @@ fn voted(act: &str, motion: &Motion) -> (String, Vec<describe::Field>) {
             format!("make a block every {millis} ms"),
             vec![field("milliseconds", Value::count(*millis))],
         ),
+        Motion::Setting(Setting::PreparationMemory { bytes }) => (
+            "bound the memory one new code may take to prepare".to_owned(),
+            vec![field("bytes", Value::count(*bytes))],
+        ),
         Motion::CoreUpdate(update) => (
             "move every node and halo to a new core".into(),
             match update.read() {

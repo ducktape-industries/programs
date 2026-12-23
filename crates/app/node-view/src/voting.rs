@@ -371,6 +371,10 @@ pub(crate) fn words(motion: &Motion) -> String {
             "Make a block every {} ms from the next epoch on",
             design::grouped(*millis)
         ),
+        Motion::Setting(Setting::PreparationMemory { bytes }) => format!(
+            "From the next epoch on, let preparing one new program code hold {} bytes of memory",
+            design::grouped(*bytes)
+        ),
         Motion::CoreUpdate(update) => format!(
             "Update the network's own software on every computer that runs it\n{}",
             match update.read() {

@@ -134,12 +134,18 @@ holds one nothing enforces.
 - `BlockTime`, from `Version::Growth`: the milliseconds between blocks. `BlockTime { now, next }`
   answers it. A network founded before that version has no row, so `now` is null and its nodes keep
   the founding block time until a vote moves it.
+- `PreparationMemory`, from `Version::Prepared`: the bytes a validator's node may use to prepare one
+  new program code before it signs that it did (programs' README, "New code is prepared first").
+  `PreparationMemory { now, next }` answers it, and before any vote it is abi's
+  `PREPARATION_BYTES`. It is the network's and not each node's own: were it larger on some, they
+  could be a quorum for code the others cannot prepare. No bound stops a vote that raises it again,
+  since a vote runs no new code.
 - `MemberCap`, from `Version::Growth`: the most members `Enroll` admits, 1 to `MAX_MEMBERS`. This
   program alone enforces it, at once; the kernel seats whoever `Members` answers. A cap below the
   membership removes no one and refuses the next to join. `MAX_MEMBERS` is no network's choice: it
   is how many signatures fit the message a finalized block travels in.
 
-`Limits` and `BlockTime` are in force from the first block of the next epoch. As an epoch closes the
+All but `MemberCap` are in force from the first block of the next epoch. As an epoch closes the
 kernel asks `Settings` and is told what the next one runs on, as a table of names and bytes: a new
 setting is a new name an older kernel skips, and a name the table leaves out changes nothing.
 `Waiting` alone lists these motions.

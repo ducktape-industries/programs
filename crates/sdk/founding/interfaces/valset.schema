@@ -951,6 +951,25 @@
       }
     ],
     [
+      "NextPreparationMemory",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "bytes",
+                "u64"
+              ],
+              [
+                "from",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -1395,6 +1414,26 @@
               1,
               "Some",
               "NextLimits"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<NextPreparationMemory>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "NextPreparationMemory"
             ]
           ]
         }
@@ -1851,6 +1890,11 @@
               21,
               "BlockTime",
               "Query__BlockTime"
+            ],
+            [
+              22,
+              "PreparationMemory",
+              "Query__PreparationMemory"
             ]
           ]
         }
@@ -2027,6 +2071,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Query__PreparationMemory",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -2262,6 +2314,11 @@
               20,
               "BlockTime",
               "Reply__BlockTime"
+            ],
+            [
+              21,
+              "PreparationMemory",
+              "Reply__PreparationMemory"
             ]
           ]
         }
@@ -2417,6 +2474,25 @@
               [
                 "page",
                 "PageResponse<Pending>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__PreparationMemory",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "now",
+                "u64"
+              ],
+              [
+                "next",
+                "Option<NextPreparationMemory>"
               ]
             ]
           }
@@ -2667,6 +2743,11 @@
               2,
               "BlockTime",
               "Setting__BlockTime"
+            ],
+            [
+              3,
+              "PreparationMemory",
+              "Setting__PreparationMemory"
             ]
           ]
         }
@@ -2708,6 +2789,21 @@
               [
                 "members",
                 "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Setting__PreparationMemory",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "bytes",
+                "u64"
               ]
             ]
           }
@@ -2897,6 +2993,10 @@
               ],
               [
                 "block_time",
+                "Moving<Option<u64>>"
+              ],
+              [
+                "preparation_memory",
                 "Moving<Option<u64>>"
               ]
             ]

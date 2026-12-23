@@ -6,10 +6,13 @@ use abi::{carrier, kernel};
 
 use crate::rules::{
     MEMBERS, Moving, RUNS, account_of, answered, block_time, decision, execute, halo_cleared,
-    member_cap, memberships, query_policy, runs, settings, speaking, speaks, spending, validators,
-    voices, waiting,
+    member_cap, memberships, preparation_memory, query_policy, runs, settings, speaking, speaks,
+    spending, validators, voices, waiting,
 };
-use crate::{Membership, NextBlockTime, NextLimits, Op, PROGRAM, Query, Reply, Running};
+use crate::{
+    Membership, NextBlockTime, NextLimits, NextPreparationMemory, Op, PROGRAM, Query, Reply,
+    Running,
+};
 
 pub struct Valset;
 
@@ -165,6 +168,14 @@ impl Program for Valset {
                 let next = next
                     .and_then(|(millis, from)| millis.map(|millis| NextBlockTime { millis, from }));
                 Reply::BlockTime { now, next }
+            }
+            Query::PreparationMemory => {
+                let Moving { now, next } = preparation_memory(ctx)?;
+                let now = now.unwrap_or(kernel::validators::PREPARATION_BYTES);
+                let next = next.and_then(|(bytes, from)| {
+                    bytes.map(|bytes| NextPreparationMemory { bytes, from })
+                });
+                Reply::PreparationMemory { now, next }
             }
             Query::Core { version } => Reply::Core(crate::protocol::CORES.get(ctx, &version)?),
             Query::Web => Reply::Web(crate::web::WEB.get(ctx)?),

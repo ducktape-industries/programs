@@ -229,6 +229,9 @@ pub(crate) fn scheduled_caption(
     let Some(status) = status else {
         return format!("by {by}");
     };
+    if change.height <= schedule.height {
+        return format!("by {by} · due, waits to land");
+    }
     let blocks = change.height.saturating_sub(status.height);
     match change.by {
         Some(_) => format!(

@@ -7,7 +7,7 @@ use view::methods::catalog::Offered;
 use view::prelude::*;
 
 use super::update::take_back;
-use super::words::{around, joined, many};
+use super::words::{joined, many, when};
 use super::{On, danger, group, heading, problems};
 use crate::adding::{listed_with, needs_by_another_name};
 use crate::picked::Shown;
@@ -94,14 +94,14 @@ fn landing(on: On, app: &Offered, starts: u64, cx: &mut Context<Apps>) -> Div {
     let each = each.map(|(each, at)| {
         let words = match (*at == starts, on.shelf.runs(&each.id)) {
             (true, _) => each.summary.clone(),
-            (false, false) => format!("starts {}", around(on, *at)),
-            (false, true) => format!("updates {}", around(on, *at)),
+            (false, false) => format!("starts {}", when(on, *at)),
+            (false, true) => format!("updates {}", when(on, *at)),
         };
         design::fact(each.title.clone(), words, ladder, theme)
     });
     let verb = take_back(on, &app.id, cx).map(|verb| div().flex().child(verb));
     group()
-        .child(heading(format!("Starts {}", around(on, starts)), on))
+        .child(heading(format!("Starts {}", when(on, starts)), on))
         .children(each)
         .children(problems(
             on.view.said(&[Busy::Adding, Busy::TakingBack]),

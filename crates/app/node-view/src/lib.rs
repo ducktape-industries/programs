@@ -316,11 +316,15 @@ impl Nodes {
         matches!(&self.pick, Pick::Member(key) if Some(key) == this)
     }
 
-    pub(crate) fn scheduled_ahead(&self) -> Option<Vec<&programs_contract::Pending>> {
+    // What the chain passed since the schedule was read has landed or waits, and only the next read
+    // tells which.
+    pub(crate) fn scheduled(&self) -> Option<Vec<&programs_contract::Pending>> {
         let schedule = self.voting.scheduled.ready()?;
         let tip = self.status.ready().map_or(0, |status| status.height);
-        let ahead = schedule.changes.iter().filter(|change| change.height > tip);
-        Some(ahead.collect())
+        let known = |change: &&programs_contract::Pending| {
+            change.height > tip || change.height <= schedule.height
+        };
+        Some(schedule.changes.iter().filter(known).collect())
     }
 
     pub(crate) fn follow(&mut self, cx: &mut Context<Self>) {

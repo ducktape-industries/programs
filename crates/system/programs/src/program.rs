@@ -2,14 +2,15 @@
 //! its rule.
 
 use ::program::tools::Tools;
-use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, decoded};
-use abi::kernel;
+use ::program::{Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx, decoded};
+use abi::{carrier, kernel};
 
 use crate::readers::Shown;
 use crate::rules::{
     BY, Listed, at, cancel, fold, held_namespace, holder_of, hooks_at, init, landed_page, lands,
-    let_update, lets_update, own, own_namespace, program_at, renames_at, roles_at, schedule_over,
-    schedule_over_in, schedule_told, sections, sources, to_land, told, unlanded_page, views_at,
+    let_update, lets_update, own, own_namespace, preparations, prepared, program_at, renames_at,
+    roles_at, schedule_over, schedule_over_in, schedule_told, sections, signers, sources, to_land,
+    told, unlanded_page, views_at, waiting,
 };
 use crate::{Genesis, Op, PROGRAM, PageResponse, Pending, Query, Reply};
 
@@ -68,6 +69,22 @@ impl Program for Programs {
         }
     }
 
+    fn carrier(ctx: &ExecCtx, act: carrier::Act) -> Result<(), Error> {
+        match act {
+            carrier::Act::Programs(carrier::programs::Act::Prepared { code }) => {
+                prepared(ctx, code)
+            }
+            other => Err(::program::carrier_unasked(&other)),
+        }
+    }
+
+    fn carrier_access(_ctx: &QueryCtx, act: &carrier::Act) -> Result<Vec<Need>, Error> {
+        match act {
+            carrier::Act::Programs(_) => Ok(Vec::new()),
+            other => Err(::program::carrier_unasked(other)),
+        }
+    }
+
     // How a change ended stands whoever refuses to hear it, and no change waits on the run a `Fold`
     // is booked for.
     fn reply(_: &ExecCtx, _: &MessageId, _: &Outcome) -> Result<(), Error> {
@@ -96,6 +113,13 @@ impl Program for Programs {
             }
             kernel::programs::Read::Lands(height) => {
                 kernel::programs::Reply::Lands(lands(ctx, height)?)
+            }
+            kernel::programs::Read::Prepared(codes) => {
+                let signed = codes.iter().map(|code| signers(ctx, code));
+                kernel::programs::Reply::Prepared(signed.collect::<Result<_, Error>>()?)
+            }
+            kernel::programs::Read::Waiting(after) => {
+                kernel::programs::Reply::Waiting(waiting(ctx, after)?)
             }
             other => return Err(::program::kernel_unasked(&other)),
         };
@@ -170,6 +194,10 @@ impl Program for Programs {
             Query::Lands(height) => Reply::Lands(lands(ctx, height)?),
             Query::Unlanded { page } => Reply::Unlanded(unlanded_page(ctx, &page)?),
             Query::MayUpdate { account } => Reply::MayUpdate(lets_update(ctx, account)?),
+            Query::Preparations { page } => {
+                let (needed, page) = preparations(ctx, &page)?;
+                Reply::Preparations { needed, page }
+            }
         };
         Ok(shown.only(reply))
     }

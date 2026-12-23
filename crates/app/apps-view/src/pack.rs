@@ -464,6 +464,10 @@ impl Pack {
             .collect()
     }
 
+    pub fn is_ahead(&self, block: u64) -> bool {
+        block > self.height
+    }
+
     pub fn next_block(&self) -> Option<u64> {
         let landing = self.landing.iter().map(|landing| landing.at);
         let gathering = self.gathering.iter().map(|gathering| gathering.at);
@@ -471,7 +475,7 @@ impl Pack {
         landing
             .chain(gathering)
             .chain(core)
-            .filter(|at| *at > self.height)
+            .filter(|at| self.is_ahead(*at))
             .min()
     }
 
@@ -1328,7 +1332,6 @@ pub async fn read(
         .await?;
     let landing = pending
         .into_iter()
-        .filter(|pending| pending.height > height)
         .filter_map(|pending| {
             let (app, code) = becomes(&pending.change)?;
             Some(Landing {

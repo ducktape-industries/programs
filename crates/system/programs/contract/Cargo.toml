@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 ownership-contract = { path = "../../ownership/contract" }
+ducklink = { workspace = true }
 store = { path = "../../../sdk/store" }
 program = { path = "../../../sdk/program" }
 abi = { workspace = true }

@@ -8,7 +8,9 @@ use ::program::{
     AccountNumber, Error, ExecCtx, Principal, QueryCtx, Reply, Scheme, capacity, code, corrupt,
     decoded, invalid, not_found, unauthorized, unexpected_reply, wrong_state,
 };
-use abi::kernel::validators::{BLOCK_TIME_MS, LIMITS, Limits, MAX_MEMBERS};
+use abi::kernel::validators::{
+    BLOCK_TIME_MS, LIMITS, Limits, MAX_MEMBERS, PREPARATION_BYTES, PREPARATION_MEMORY,
+};
 use abi::open::Open;
 use abi::version::Version;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -25,6 +27,7 @@ pub(crate) const MEMBERS: Map<Vec<u8>, Membership> = Map::new("m/");
 pub(crate) const CAP: Item<u32> = Item::new("cap");
 pub(crate) const SPENDING: Item<Moving<Option<Limits>>> = Item::new("limits");
 pub(crate) const BLOCK_TIME: Item<Moving<Option<u64>>> = Item::new("block_time");
+pub(crate) const PREPARATION: Item<Moving<Option<u64>>> = Item::new("preparation_memory");
 pub(crate) const DOOR: Item<bool> = Item::new("door");
 pub(crate) const QUERIES: Item<QueryPolicy> = Item::new("queries");
 pub(crate) const SPENT: Set<Vec<u8>> = Set::new("spent/");
@@ -642,6 +645,9 @@ fn enact(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
                 Setting::BlockTime { millis } => {
                     BLOCK_TIME.put(ctx, &block_time(ctx)?.then(Some(millis), from));
                 }
+                Setting::PreparationMemory { bytes } => {
+                    PREPARATION.put(ctx, &preparation_memory(ctx)?.then(Some(bytes), from));
+                }
             }
             Ok(())
         }
@@ -778,18 +784,26 @@ pub(crate) fn block_time(ctx: &QueryCtx) -> Result<Moving<Option<u64>>, Error> {
     Ok(kept.at(ctx.env().height))
 }
 
+pub(crate) fn preparation_memory(ctx: &QueryCtx) -> Result<Moving<Option<u64>>, Error> {
+    let kept = PREPARATION.get(ctx)?.unwrap_or_default();
+    Ok(kept.at(ctx.env().height))
+}
+
 pub(crate) fn settings(ctx: &QueryCtx) -> Result<BTreeMap<String, Vec<u8>>, Error> {
     let limits = SPENDING.get(ctx)?;
     let limits = limits.map(|kept| (LIMITS.to_owned(), abi::encode(&kept.stands())));
     let millis = block_time(ctx)?.stands();
     let pace = millis.map(|millis| (BLOCK_TIME_MS.to_owned(), abi::encode(&millis)));
-    Ok(limits.into_iter().chain(pace).collect())
+    let bytes = preparation_memory(ctx)?.stands();
+    let memory = bytes.map(|bytes| (PREPARATION_MEMORY.to_owned(), abi::encode(&bytes)));
+    Ok(limits.into_iter().chain(pace).chain(memory).collect())
 }
 
 fn read_from(setting: &Setting) -> Version {
     match setting {
         Setting::Limits(_) => Version::Limits,
         Setting::MemberCap { .. } | Setting::BlockTime { .. } => Version::Growth,
+        Setting::PreparationMemory { .. } => Version::Prepared,
     }
 }
 
@@ -806,13 +820,17 @@ fn moves(ctx: &QueryCtx, setting: &Setting) -> Result<(), Error> {
         Setting::BlockTime { millis: 0 } => {
             return Err(invalid("the time between blocks is above zero"));
         }
-        Setting::BlockTime { .. } => {}
+        Setting::BlockTime { .. } | Setting::PreparationMemory { .. } => {}
     }
     next_epoch(ctx, read_from(setting))?;
     let stands = match setting {
         Setting::Limits(limits) => spending(ctx)?.stands() == *limits,
         Setting::MemberCap { members } => member_cap(ctx)? == *members,
         Setting::BlockTime { millis } => block_time(ctx)?.stands() == Some(*millis),
+        Setting::PreparationMemory { bytes } => {
+            let stands = preparation_memory(ctx)?.stands();
+            stands.unwrap_or(PREPARATION_BYTES) == *bytes
+        }
     };
     if stands {
         return Err(wrong_state(format!("{setting:?} already stands")));

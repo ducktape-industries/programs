@@ -47,6 +47,22 @@ and one that puts new code under another name as its own account (release's auto
 `may_set`, since a Set from an account that neither holds the name nor may update it is refused. These checks and the types are `programs-contract`, which whatever
 speaks to this program links; the wasm is built from the crate's `program/` and `describe/` crates.
 
+New code is prepared first. A compiler can be kept busy for hours by a small module, so on a
+network that runs `Version::Prepared` or later no block compiles new code: each node prepares what
+the waiting changes bring beside the chain, and a seated validator's node signs each code it
+finished (`Programs::carrier`, core's `carrier::programs::Act::Prepared`; anyone else, and any code
+no waiting change brings, is refused). A node asks which changes wait (`kernel::programs::Read::Waiting`,
+in the order they were asked for, so it reads each once), and the kernel asks who signed for the
+codes that are due (`Read::Prepared`), which it names, so what others schedule makes neither answer
+larger. This program keeps the two rows each answer reads as a change enters the schedule and as it
+leaves it, and drops a code's signatures once no change that waits brings it. The kernel counts the
+quorum itself and takes a code in only once it has one: at its height or, when its code is not
+prepared by then, in the block after the signature that completes it. Until then the change waits as
+one the kernel had no room for does (below). A code no validator can finish within the memory the
+vote allows it (valset's `PreparationMemory`) never lands, and holds up only the later changes of
+its own program and of a role it is to fill, until it is cancelled.
+`Query::Preparations { page }` tells a person which code waits, and for whose signature.
+
 `Query::Sections { page }` lists running programs' code ids and custom-section
 layouts at the query height. Its `PageResponse` is bounded by default and
 resumes through `next`; `PageRequest::every()` explicitly requests all entries.
@@ -87,10 +103,12 @@ that took it in.
 
 A program's changes land one after another, each over what the one before it left, and so do the
 changes of a role: the ones that give it and the ones of the program that fills it. While one waits,
-the ones made after it wait behind it, and the kernel is not asked for them yet. What is due at one
-height and shares a program or a role takes one turn, so a role is never given up in a block before
-the one that takes it. A change that brings code lands only over the code it was made over, which is
-what `expected` named when it was scheduled: whoever scheduled it compared it with that code and no
+the ones made after it wait behind it, and the kernel is not asked for them yet: it is at the block
+after the one before it ended, which `Lands` then names. A change the kernel told is waiting makes
+no block one to ask at, since the kernel takes it up by itself and it may wait for long. What is due
+at one height and shares a program or a role takes one turn, so a role is never given up in a block
+before the one that takes it. A change that brings code lands only over the code it was made over,
+which is what `expected` named when it was scheduled: whoever scheduled it compared it with that code and no
 other. So when a change does not land, the ones made over its code end with it, as does one that
 names the id a refused rename was to give; and a cancel that would take that code from under a
 waiting change is refused, naming it. A removal, a rename or a hook change asks only that its
@@ -105,7 +123,13 @@ programs all the same.
 
 `ScheduleTold { blocks, change, expected, told }` is `ScheduleOverIn` for a program, answered with
 the height: when the change ends the program that sent it hears `told`, the start of an op of its
-own, followed by `ChangeEnded { height, program, unlanded }`.
+own, followed by `ChangeEnded { height, program, unlanded }`. Whoever scheduled nothing subscribes at
+the subscriptions role: programs announces every end there once, landed or not, as kind `ended` with
+the same `ChangeEnded` as its event, at the address of each name the change moves (`address_of`, such
+as `programs/program/ducktape-industries/wake`; a rename moves two). With no program at that role
+nobody is told, and `Landed` and `Unlanded` keep the answer either way. A change's height is the first
+block it can land in, so whatever follows a change reads its height only while that is ahead, and
+hears the end from there.
 
 A change is taken, and a cancel allowed, only if the whole schedule still holds after it: every
 required role stays filled, a protocol role's versions only grow, a name is a program or a view

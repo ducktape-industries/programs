@@ -778,6 +778,27 @@ fn an_app_that_is_added_says_when_it_starts_and_is_taken_back_until_then() {
 }
 
 #[test]
+fn an_app_whose_block_has_come_waits_to_start_and_is_not_added_again() {
+    let wake = offered("ducktape-industries/wake", &[], &[], false);
+    let waiting = Waiting::new(RefCell::new(vec![Pending {
+        height: HEIGHT,
+        change: change(&wake, &[]).unwrap(),
+        by: Some(21),
+    }]));
+    let me = Some(Holder::Account(21));
+    let mut cx = opened_where(true, me.clone(), false, |cx| {
+        programs_answer(cx, me, waiting);
+    });
+    cx.simulate_click("app-ducktape-industries/wake");
+    cx.run_until_parked();
+    for line in ["Adding", "Starts once the network is ready for it"] {
+        assert!(cx.has_text(line), "{line}: {:?}", cx.texts());
+    }
+    assert!(cx.find("apps-add").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("apps-take-back").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
 fn an_app_added_with_a_need_lists_both_until_each_starts() {
     let mut cx = opened(true, Some(Holder::Account(21)), false);
     cx.simulate_click("app-ducktape-industries/town");

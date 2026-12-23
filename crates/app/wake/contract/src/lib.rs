@@ -94,6 +94,10 @@ pub enum Key {
         commit: String,
         context: Option<String>,
     },
+    Program {
+        program: String,
+        nth: u64,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -128,6 +132,11 @@ pub enum Fired {
         repo: String,
         commit: String,
         how: String,
+    },
+    Program {
+        program: String,
+        height: u64,
+        unheard: Option<String>,
     },
 }
 
@@ -223,7 +232,7 @@ pub enum Op {
     #[tool_op(description = "Refused: wake hears files at the subscriptions role (Announced).")]
     Filed(files_contract::SnapshotRow),
     #[tool_op(
-        description = "This program's own scheduled entry only: ends the first open wake on a ref, change or path with an id in (lo, hi] as what happened, and books the two halves of the rest for the next block."
+        description = "This program's own scheduled entry only: ends the first open wake on a ref, change, path or program with an id in (lo, hi] as what happened, and books the two halves of the rest for the next block."
     )]
     Fan { firing: Firing },
     #[tool_op(
@@ -246,7 +255,7 @@ pub enum Op {
         seen: Option<Seen>,
     },
     #[tool_op(
-        description = "From the subscriptions role only: an activity at an address wake subscribed to: forge's root and files' root while a forge or file wake is open (a ref moved, a change was reviewed, closed, merged or left its merge line, a check ended; a files commit, read once however many paths it names), and the place each clear wake waits on (conversations' cleared, its PlaceEvent; any other kind there is passed over)."
+        description = "From the subscriptions role only: an activity at an address wake subscribed to: forge's root and files' root while a forge or file wake is open (a ref moved, a change was reviewed, closed, merged or left its merge line, a check ended; a files commit, read once however many paths it names), the place each clear wake waits on (conversations' cleared, its PlaceEvent; any other kind there is passed over), and each program whose change has come to its height and still waits (programs' ended, its ChangeEnded)."
     )]
     Announced(subscriptions_contract::Announcement),
     #[tool_op(description = "Anyone: moves wake off the watches it kept before the subscriptions role, limit open clear wakes a call. Each call subscribes the places of the next limit clear wakes, and the last subscribes forge's and files' roots while a wake there is open, drops the rest and drops conversations' root. Call again until it returns true. A limit of 0 is refused.", returns = bool, example = crate::examples::subscribe)]

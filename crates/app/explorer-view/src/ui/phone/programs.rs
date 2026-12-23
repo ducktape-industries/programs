@@ -72,13 +72,19 @@ pub(super) fn add(view: &Explorer, page: design::Page, cx: Cx, k: &Look) -> desi
 }
 
 fn by_words(view: &Explorer, pending: &Pending) -> String {
-    let Some(by) = pending.by else {
-        return words::BY_VOTE.into();
+    let by = match pending.by {
+        Some(by) => format!("by {}", view.name_of(by)),
+        None => words::BY_VOTE.into(),
     };
+    if view.waits(pending) {
+        return format!("{by} · {}", words::WAITS_TO_LAND);
+    }
+    if pending.by.is_none() {
+        return by;
+    }
     let tip = view.status.ready().map_or(0, |status| status.height);
     format!(
-        "by {} · {} to look",
-        view.name_of(by),
+        "{by} · {} to look",
         plural(pending.height.saturating_sub(tip), "block", "blocks")
     )
 }

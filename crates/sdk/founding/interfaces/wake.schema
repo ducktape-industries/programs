@@ -412,6 +412,11 @@
               6,
               "Status",
               "Fired__Status"
+            ],
+            [
+              7,
+              "Program",
+              "Fired__Program"
             ]
           ]
         }
@@ -515,6 +520,29 @@
               [
                 "moved",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Fired__Program",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "unheard",
+                "Option<String>"
               ]
             ]
           }
@@ -683,6 +711,11 @@
               5,
               "Status",
               "Key__Status"
+            ],
+            [
+              6,
+              "Program",
+              "Key__Program"
             ]
           ]
         }
@@ -735,6 +768,25 @@
               [
                 "thread",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Key__Program",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "nth",
+                "u64"
               ]
             ]
           }
@@ -2425,6 +2477,22 @@
               [
                 "program/",
                 "Option<Entry>"
+              ],
+              [
+                "by-program/",
+                "u64"
+              ],
+              [
+                "decided",
+                "u64"
+              ],
+              [
+                "heard-program/",
+                "String"
+              ],
+              [
+                "hearing/",
+                "String"
               ],
               [
                 "telling/",

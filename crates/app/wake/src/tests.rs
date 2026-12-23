@@ -28,6 +28,7 @@ const HEADS: Item<Vec<(String, forge::RefName)>> = Item::new("heads");
 const REVIEWS: Item<Vec<forge::Review>> = Item::new("reviews");
 const RUNNING: Item<Vec<Entry>> = Item::new("running");
 const PLANNED: Item<Vec<programs::Pending>> = Item::new("planned");
+const WAITS: Item<Vec<String>> = Item::new("waits");
 const RENAMED: Item<Vec<(String, String)>> = Item::new("renamed");
 const CHAT_NOW: &str = "ducktape-industries/chat";
 
@@ -274,6 +275,55 @@ enum Plan {
     Running(Vec<Entry>),
     Scheduled(Vec<programs::Pending>),
     Renamed(Vec<(String, String)>),
+    Waits(Vec<String>),
+    Ends(programs::ChangeEnded),
+}
+
+fn ends(ctx: &ExecCtx, ended: programs::ChangeEnded) -> Result<(), Error> {
+    let of = |pending: &programs::Pending| {
+        pending.height == ended.height && pending.change.program() == ended.program
+    };
+    let (gone, planned): (Vec<_>, Vec<_>) = (PLANNED.get(ctx)?.unwrap_or_default())
+        .into_iter()
+        .partition(of);
+    PLANNED.put(ctx, &planned);
+    let change = &gone.first().expect("it ends a change that waits").change;
+    let mut running = RUNNING.get(ctx)?.unwrap_or_default();
+    match (&ended.unlanded, change) {
+        (None, programs::Change::Set(set)) => {
+            running.retain(|entry| entry.program != ended.program);
+            running.push(set.clone());
+        }
+        (None, programs::Change::Rename { from, to }) => {
+            for entry in running.iter_mut().filter(|entry| entry.program == *from) {
+                entry.program = to.clone();
+            }
+            let mut renamed = RENAMED.get(ctx)?.unwrap_or_default();
+            renamed.push((from.clone(), to.clone()));
+            RENAMED.put(ctx, &renamed);
+        }
+        _ => {}
+    }
+    RUNNING.put(ctx, &running);
+    let Some(seat) = subscriptions_contract::seated(ctx.env()) else {
+        return Ok(());
+    };
+    let names = std::iter::once(change.program()).chain(change.lands());
+    let names: std::collections::BTreeSet<&str> = names.collect();
+    let announced = subscriptions_contract::Announced {
+        addresses: names.into_iter().map(program_at).collect(),
+        kind: programs::ENDED_KIND.into(),
+        by: None,
+        text: String::new(),
+        settles: true,
+        asks: false,
+        closed: false,
+        related: Vec::new(),
+        event: abi::encode(&ended),
+    };
+    let announce = subscriptions_contract::Op::Announce(announced);
+    ctx.emit(seat, &announce, ::program::Reply::Wanted);
+    Ok(())
 }
 
 struct ProgramsStand;
@@ -289,6 +339,8 @@ impl Program for ProgramsStand {
             Plan::Running(entries) => RUNNING.put(ctx, &entries),
             Plan::Scheduled(pending) => PLANNED.put(ctx, &pending),
             Plan::Renamed(renames) => RENAMED.put(ctx, &renames),
+            Plan::Waits(waits) => WAITS.put(ctx, &waits),
+            Plan::Ends(ended) => ends(ctx, ended)?,
         }
         Ok(())
     }
@@ -297,12 +349,13 @@ impl Program for ProgramsStand {
         let height = ctx.env().height;
         let mut planned = PLANNED.get(ctx)?.unwrap_or_default();
         planned.sort_by_key(|pending| pending.height);
+        let waits = WAITS.get(ctx)?.unwrap_or_default();
+        let to_land = |pending: &programs::Pending| {
+            pending.height > height || waits.iter().any(|name| name == pending.change.program())
+        };
         match query {
             programs::Query::Scheduled { .. } => {
-                let items = planned
-                    .into_iter()
-                    .filter(|pending| pending.height > height)
-                    .collect();
+                let items = planned.into_iter().filter(to_land).collect();
                 Ok(programs::Reply::Scheduled(PageResponse {
                     height,
                     items,
@@ -310,12 +363,14 @@ impl Program for ProgramsStand {
                 }))
             }
             programs::Query::Program(program) => {
+                let renamed = RENAMED.get(ctx)?.unwrap_or_default();
+                let program = subscriptions_contract::named_in(&renamed, &program);
                 let mut entry = RUNNING
                     .get(ctx)?
                     .unwrap_or_default()
                     .into_iter()
                     .find(|entry| entry.program == program);
-                for pending in planned.iter().filter(|pending| pending.height <= height) {
+                for pending in planned.iter().filter(|pending| !to_land(pending)) {
                     match &pending.change {
                         programs::Change::Set(set) if set.program == program => {
                             entry = Some(set.clone())
@@ -336,6 +391,45 @@ impl Program for ProgramsStand {
     }
 }
 
+const REFUSES: &str = "acme/refuses";
+const MISSES: &str = "acme/misses";
+
+struct RoleStand<const TAKES: bool>;
+
+impl<const TAKES: bool> Program for RoleStand<TAKES> {
+    const NAME: &'static str = "acme/role";
+    type Op = subscriptions_contract::Op;
+    type Query = subscriptions_contract::Query;
+    type Reply = subscriptions_contract::Reply;
+
+    fn execute(ctx: &ExecCtx, op: subscriptions_contract::Op) -> Result<(), Error> {
+        let subscriptions_contract::Op::Subscribe { address, .. } = op else {
+            return Ok(());
+        };
+        if programs::name_at(&address).is_none() {
+            return Ok(());
+        }
+        if !TAKES {
+            return Err(invalid("it takes no subscriber"));
+        }
+        let ended = programs::ChangeEnded {
+            height: 8,
+            program: "fresh".into(),
+            unlanded: None,
+        };
+        let ends = Plan::Ends(ended);
+        ctx.emit(programs::PROGRAM, &ends, ::program::Reply::None);
+        Ok(())
+    }
+
+    fn query(
+        _: &QueryCtx,
+        _: subscriptions_contract::Query,
+    ) -> Result<subscriptions_contract::Reply, Error> {
+        Err(invalid("the stand-in for the role answers nothing"))
+    }
+}
+
 struct World {
     chain: MockChain,
     height: u64,
@@ -349,9 +443,18 @@ fn signed(key: &[u8]) -> Origin {
 }
 
 fn world() -> World {
+    world_told_by(Some(subscriptions::PROGRAM))
+}
+
+fn world_told_by(seat: Option<&str>) -> World {
     let roles = MockHost::roles_with(notifications_contract::ROLE, attribution::PROGRAM);
-    let roles = MockHost::roles_and(roles, subscriptions_contract::ROLE, subscriptions::PROGRAM);
+    let roles = match seat {
+        Some(seat) => MockHost::roles_and(roles, subscriptions_contract::ROLE, seat),
+        None => roles,
+    };
     let mut chain = MockChain::founded(roles);
+    chain.seat::<RoleStand<false>>(REFUSES);
+    chain.seat::<RoleStand<true>>(MISSES);
     chain.seat::<identity::Identity>(identity::PROGRAM);
     chain.seat::<Valset>("valset");
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
@@ -630,6 +733,10 @@ impl World {
 
 fn forge_root() -> String {
     ducklink::path(forge::PROGRAM, &[]).unwrap()
+}
+
+fn program_at(name: &str) -> String {
+    programs::address_of(programs::PROGRAM, name).unwrap()
 }
 
 fn files_root() -> String {
@@ -1147,6 +1254,176 @@ fn a_program_wake_whose_change_was_cancelled_follows_the_next_or_says_none_is_le
         "Wake {cancelled} is over: program fresh's change for block 20 did not land, and none is scheduled now."
     );
     assert_eq!(world.told(world.bo), [words]);
+}
+
+fn fresh() -> WaitFor {
+    WaitFor::Program {
+        program: "fresh".into(),
+    }
+}
+
+fn ended(height: u64, unlanded: Option<programs::Why>) -> Plan {
+    Plan::Ends(programs::ChangeEnded {
+        height,
+        program: "fresh".into(),
+        unlanded,
+    })
+}
+
+fn cancelled(height: u64) -> Plan {
+    ended(height, Some(programs::Why::Cancelled { by: None }))
+}
+
+fn waiting(world: &World, changes: Vec<programs::Pending>) {
+    world.plan(Plan::Running(vec![entry("fresh", 1)]));
+    world.plan(Plan::Scheduled(changes));
+    world.plan(Plan::Waits(vec!["fresh".into()]));
+}
+
+fn none_is_left(id: u64, due: u64) -> String {
+    format!(
+        "Wake {id} is over: program fresh's change for block {due} did not land, and none is scheduled now."
+    )
+}
+
+fn became_two(id: u64, height: u64) -> String {
+    let (before, after) = ("01".repeat(32), "02".repeat(32));
+    format!(
+        "Wake {id} is over: program fresh's code changed at block {height} from {before} to {after}."
+    )
+}
+
+#[test]
+fn a_program_wake_whose_change_waits_past_its_height_is_told_once_it_lands() {
+    let mut world = world();
+    waiting(&world, vec![set_at(8, entry("fresh", 2))]);
+    let before = world.wake_on(ADA, fresh()).unwrap();
+    world.to(8);
+    let heard = |world: &World| world.hears(&program_at("fresh"));
+    assert!(!heard(&world), "its height is what it waits for until then");
+    world.to(12);
+    let since = world.wake_on(BO, fresh()).unwrap();
+    let gone = world.wake_on(BO, fresh()).unwrap();
+    world.act(BO, &Op::Cancel { id: gone }).unwrap();
+    world.to(14);
+    let told = world.told(world.bo);
+    assert_eq!(told, [format!("Wake {gone} was cancelled.")]);
+    assert!(world.told(world.ada).is_empty());
+    assert!(heard(&world), "it is still waited for");
+    world.plan(ended(8, None));
+    let landed = world.height;
+    world.to(landed + 4);
+    assert_eq!(world.told(world.ada), [became_two(before, landed)]);
+    assert_eq!(world.told(world.bo)[1..], [became_two(since, landed)]);
+    assert!(!heard(&world), "the last one to go unsubscribes");
+}
+
+#[test]
+fn a_program_wake_whose_waiting_change_was_cancelled_follows_the_next_or_says_none_is_left() {
+    let mut world = world();
+    let both = vec![set_at(8, entry("fresh", 2)), set_at(20, entry("fresh", 3))];
+    waiting(&world, both);
+    let id = world.wake_on(ADA, fresh()).unwrap();
+    world.to(10);
+    world.plan(cancelled(8));
+    world.to(24);
+    assert!(world.told(world.ada).is_empty(), "the change at 20 waits");
+    world.plan(cancelled(20));
+    world.to(25);
+    assert_eq!(world.told(world.ada), [none_is_left(id, 20)]);
+}
+
+#[test]
+fn a_wake_booked_ahead_waits_for_its_block_while_another_hears_of_the_same_program() {
+    let mut world = world();
+    let both = vec![set_at(8, entry("fresh", 2)), set_at(20, entry("fresh", 3))];
+    waiting(&world, both);
+    let hears = world.wake_on(ADA, fresh()).unwrap();
+    world.to(10);
+    world.plan(cancelled(8));
+    let booked = world.wake_on(BO, fresh()).unwrap();
+    world.plan(cancelled(20));
+    world.to(20);
+    assert_eq!(world.told(world.ada), [none_is_left(hears, 20)]);
+    assert!(world.told(world.bo).is_empty());
+    world.to(21);
+    assert_eq!(world.told(world.bo), [none_is_left(booked, 20)]);
+}
+
+#[test]
+fn a_program_wake_hears_each_of_two_changes_that_end_in_one_block() {
+    let mut world = world();
+    let both = vec![set_at(8, entry("fresh", 2)), set_at(9, entry("fresh", 3))];
+    waiting(&world, both);
+    let id = world.wake_on(ADA, fresh()).unwrap();
+    world.wake_on(BO, WaitFor::Height { height: 100 }).unwrap();
+    world.to(12);
+    for height in [8, 9] {
+        world.plan(cancelled(height));
+    }
+    world.to(16);
+    assert_eq!(world.told(world.ada), [none_is_left(id, 9)]);
+}
+
+#[test]
+fn a_rename_that_lands_late_ends_the_wakes_on_both_names() {
+    let mut world = world();
+    let moves = programs::Pending {
+        height: 8,
+        change: programs::Change::Rename {
+            from: "fresh".into(),
+            to: "o/moved".into(),
+        },
+        by: None,
+    };
+    waiting(&world, vec![moves]);
+    let from = world.wake_on(ADA, fresh()).unwrap();
+    let moved = WaitFor::Program {
+        program: "o/moved".into(),
+    };
+    let to = world.wake_on(BO, moved).unwrap();
+    world.to(12);
+    world.plan(ended(8, None));
+    let landed = world.height;
+    world.to(landed + 4);
+    let code = "01".repeat(32);
+    let renamed = format!(
+        "Wake {from} is over: program fresh was renamed to o/moved at block {landed}, code {code}."
+    );
+    assert_eq!(world.told(world.ada), [renamed]);
+    let set = format!("Wake {to} is over: program o/moved was set at block {landed}, code {code}.");
+    assert_eq!(world.told(world.bo), [set]);
+}
+
+#[test]
+fn a_change_that_ends_before_wake_is_subscribed_still_ends_its_wakes() {
+    let mut world = world_told_by(Some(MISSES));
+    waiting(&world, vec![set_at(8, entry("fresh", 2))]);
+    let id = world.wake_on(ADA, fresh()).unwrap();
+    world.to(8);
+    assert!(world.told(world.ada).is_empty());
+    world.to(9);
+    assert_eq!(world.told(world.ada), [became_two(id, 8)]);
+}
+
+#[test]
+fn a_program_wake_that_cannot_hear_an_end_says_so() {
+    for (seat, why) in [
+        (None, "no program fills the subscriptions role"),
+        (Some(REFUSES), "it takes no subscriber"),
+    ] {
+        let mut world = world_told_by(seat);
+        waiting(&world, vec![set_at(8, entry("fresh", 2))]);
+        let before = world.wake_on(ADA, fresh()).unwrap();
+        world.to(9);
+        let since = world.wake_on(BO, fresh()).unwrap();
+        for (id, account) in [(before, world.ada), (since, world.bo)] {
+            let words = format!(
+                "Wake {id} is over: wake cannot hear when program fresh's change ends: {why}."
+            );
+            assert_eq!(world.told(account), [words]);
+        }
+    }
 }
 
 fn left_open_on_a_pod(world: &World, name: &str) -> u64 {

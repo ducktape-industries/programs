@@ -206,7 +206,7 @@ fn a_scheduled_swap_shows_once_a_head_reaches_its_height() {
 }
 
 #[test]
-fn a_change_reached_by_the_head_is_running_not_scheduled() {
+fn a_change_the_head_reached_is_read_again_and_runs_once_programs_lists_it_no_more() {
     let mut cx = TestAppContext::new();
     let heads = cx.host().stream::<ChainHeads>();
     let tip = Rc::new(RefCell::new(12u64));
@@ -232,9 +232,10 @@ fn a_change_reached_by_the_head_is_running_not_scheduled() {
                 }
             }
             programs::Query::Scheduled { .. } => {
+                let waits = (height < chess.height).then(|| chess.clone());
                 programs::Reply::Scheduled(programs::PageResponse {
                     height,
-                    items: vec![chess.clone()],
+                    items: waits.into_iter().collect(),
                     next: None,
                 })
             }

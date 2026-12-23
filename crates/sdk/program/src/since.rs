@@ -34,6 +34,7 @@ const fn met_at_run_time(kind: &str) -> bool {
             | b"halo::Act"
             | b"valset::Act"
             | b"sessions::Act"
+            | b"programs::Act"
             | b"reads::Op"
             | b"Capability"
     );

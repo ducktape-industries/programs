@@ -1,12 +1,14 @@
 //! Typed reads of valset, folded into one row per key; who operates each
 //! node, as identity says; and what the vote needs of the programs role, with
 //! the names of the accounts it shows.
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use identity_contract::{Account, Control, Life};
 use programs_contract::Entry;
 use serde::{Deserialize, Serialize};
 use valset_contract::{Membership, Motion, PageRequest, Role, ask};
+use view::host::all_pages;
 use view::methods::ProgramDescribe;
 use view::prelude::*;
 
@@ -140,6 +142,7 @@ pub(crate) type Names = BTreeMap<u64, String>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Schedule {
+    pub(crate) height: u64,
     pub(crate) changes: Vec<programs_contract::Pending>,
     pub(crate) names: Names,
 }
@@ -216,14 +219,25 @@ pub(crate) async fn roster(host: Host) -> Result<Vec<Entry>, Error> {
 }
 
 pub(crate) async fn scheduled(host: Host) -> Result<Schedule, Error> {
-    let changes: Vec<programs_contract::Pending> = host
-        .query_all(|after| programs_contract::ask::Scheduled {
-            page: PageRequest {
-                after,
-                ..PageRequest::every()
-            },
-        })
-        .await?;
+    let height = Cell::new(0);
+    let changes: Vec<programs_contract::Pending> = all_pages(|after| {
+        let page = PageRequest {
+            after,
+            ..PageRequest::every()
+        };
+        let asked = host.query(programs_contract::ask::Scheduled { page });
+        let height = &height;
+        async move {
+            let page = asked.await?;
+            height.set(page.height);
+            Ok((page.items, page.next))
+        }
+    })
+    .await?;
     let names = names(&host, changes.iter().filter_map(|change| change.by)).await?;
-    Ok(Schedule { changes, names })
+    Ok(Schedule {
+        height: height.get(),
+        changes,
+        names,
+    })
 }

@@ -29,7 +29,7 @@ pub(crate) async fn network(host: Host) -> Result<Network, Error> {
     let (height, programs, views) = host.query(programs_contract::ask::Roster).await?;
     let hooks = host.query(programs_contract::ask::Hooks(height)).await?;
     let roles = host.query(programs_contract::ask::Roles).await?;
-    let mut changes = host
+    let changes = host
         .query_all(|after| programs_contract::ask::Scheduled {
             page: programs_contract::PageRequest {
                 after,
@@ -37,10 +37,10 @@ pub(crate) async fn network(host: Host) -> Result<Network, Error> {
             },
         })
         .await?;
-    changes.retain(|change| change.height > height);
     let sources = host.query(programs_contract::ask::Sources).await;
     let sources = sources.map(|(_, built)| built).unwrap_or_default();
     Ok(Network {
+        height,
         programs,
         views,
         changes,

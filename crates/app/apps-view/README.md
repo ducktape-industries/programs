@@ -395,6 +395,12 @@ applied last (`chain.status`) and the blocks still to go at the network's block 
 reads the network and not followed block by block, so the page redraws only where something it shows
 changed.
 
+A change's block is the first it can land in: programs keeps it scheduled past that block while the
+network has not prepared its code, or while an earlier change of the same app still waits (programs'
+README). Such a change stays on the page, is not offered again and can still be taken back, and the
+pane says "once the network is ready for it" in place of a time. Changes scheduled for one block
+then land each by itself, and the page hears each as programs' answers move.
+
 What a press was refused for stands in the pane it was pressed in, and not on the app picked next.
 What "Update all" could not have fetched is about no one app, so it stands over the list.
 

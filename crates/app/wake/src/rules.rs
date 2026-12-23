@@ -15,10 +15,11 @@ use programs_contract::Entry;
 use subscriptions_contract::Announcement;
 
 use crate::state::{
-    BY_ACCOUNT, CHANGE_WAKES, CLEAR_BY, CLEAR_COUNT, CLEAR_WAKES, ENTRIES, FANNING, FILE_COUNT,
-    FILE_WAKES, FIRED, FORGE_COUNT, FileWatch, HEARD_PLACES, How, Kept, LAST, LEFT_TOLD, LISTENERS,
-    LeftKey, LeftTold, MARKS, PATH_WAKES, PODS, PROGRAM_WAKES, PodWatch, REF_WAKES, SCHEDULED,
-    STATUS_WAKES, SUBSCRIBING, TELLING, WAKE_REFS, WAKES,
+    BY_ACCOUNT, BY_PROGRAM, CHANGE_WAKES, CLEAR_BY, CLEAR_COUNT, CLEAR_WAKES, DECIDED, ENTRIES,
+    FANNING, FILE_COUNT, FILE_WAKES, FIRED, FORGE_COUNT, FileWatch, HEARD_PLACES, HEARD_PROGRAMS,
+    HEARING, How, Kept, LAST, LEFT_TOLD, LISTENERS, LeftKey, LeftTold, MARKS, PATH_WAKES, PODS,
+    PROGRAM_WAKES, PodWatch, REF_WAKES, SCHEDULED, STATUS_WAKES, SUBSCRIBING, TELLING, WAKE_REFS,
+    WAKES,
 };
 use crate::{
     AccountNumber, Ended, Fired, Firing, KIND, Key, Marked, Op, Outcome as Got, PROGRAM,
@@ -191,7 +192,7 @@ pub(crate) async fn wake_on(
                 )));
             };
             PROGRAM_WAKES.put(ctx, &id, &running(ctx, program)?);
-            book(ctx, id, at).await?;
+            follow(ctx, id, program, at).await?;
         }
         WaitFor::Clear { channel_id, thread } => {
             let place = (channel_id.clone(), *thread);
@@ -230,6 +231,7 @@ pub(crate) async fn wake_on(
     ctx.set_return_data(abi::encode(&id));
     match &row.event {
         WaitFor::Clear { channel_id, thread } => settle_place(ctx, channel_id.clone(), *thread),
+        WaitFor::Program { program } => settle_program(ctx, program),
         WaitFor::Change { repo, n } | WaitFor::Settled { repo, n, .. } => {
             left_already(ctx, &row, repo, *n)
         }
@@ -549,10 +551,11 @@ fn disarm(ctx: &ExecCtx, row: &Kept) -> Result<(), Error> {
             STATUS_WAKES.remove(ctx, &(key, row.id));
             forge_wakes(ctx, false)
         }
-        WaitFor::Height { .. }
-        | WaitFor::Pod { .. }
-        | WaitFor::Message { .. }
-        | WaitFor::Program { .. } => Ok(()),
+        WaitFor::Program { program } => {
+            BY_PROGRAM.remove(ctx, &(program.clone(), row.id));
+            leave_program(ctx, program)
+        }
+        WaitFor::Height { .. } | WaitFor::Pod { .. } | WaitFor::Message { .. } => Ok(()),
     }
 }
 
@@ -610,6 +613,10 @@ fn told(
 }
 
 pub(crate) fn replied(ctx: &ExecCtx, message: &MessageId, outcome: &Outcome) -> Result<(), Error> {
+    if let Some(program) = HEARING.get(ctx, &message.seq)? {
+        HEARING.remove(ctx, &message.seq);
+        return hearing(ctx, program, outcome);
+    }
     let Some(id) = TELLING.get(ctx, &message.seq)? else {
         return Ok(());
     };
@@ -652,7 +659,19 @@ pub(crate) async fn due(ctx: &Ctx) -> Result<(), Error> {
     }
 }
 
-async fn program_due(ctx: &Ctx, id: u64, program: &str) -> Result<(), Error> {
+enum Next {
+    Over(Over),
+    At(u64),
+}
+
+// What a program wake comes to once the change due at `due` was decided at `height`.
+fn program_next(
+    ctx: &QueryCtx,
+    id: u64,
+    program: &str,
+    due: u64,
+    height: u64,
+) -> Result<Next, Error> {
     let Some(before) = PROGRAM_WAKES.get(ctx, &id)? else {
         let key = PROGRAM_WAKES.key(&id);
         return Err(corrupt(
@@ -662,24 +681,119 @@ async fn program_due(ctx: &Ctx, id: u64, program: &str) -> Result<(), Error> {
         ));
     };
     let now = running(ctx, program)?;
-    let height = ctx.env().height;
     if let Some(words) = changed(program, before.as_ref(), now.as_ref(), height) {
-        return end(ctx, id, Over::met(words));
+        return Ok(Next::Over(Over::met(words)));
     }
+    let left = || {
+        Over::unmet(format!(
+            "program {program}'s change for block {due} did not land, and none is scheduled now"
+        ))
+    };
+    let next = next_change(ctx, program)?;
+    Ok(next.map_or_else(|| Next::Over(left()), Next::At))
+}
+
+async fn program_due(ctx: &Ctx, id: u64, program: &str) -> Result<(), Error> {
+    let height = ctx.env().height;
     if let Some(entry) = SCHEDULED.get(ctx, &id)? {
         ENTRIES.remove(ctx, &entry);
         SCHEDULED.remove(ctx, &id);
     }
-    match next_change(ctx, program)? {
-        Some(at) => book(ctx, id, at).await,
-        None => end(
-            ctx,
-            id,
-            Over::unmet(format!(
-                "program {program}'s change for block {height} did not land, and none is scheduled now"
-            )),
-        ),
+    match program_next(ctx, id, program, height, height)? {
+        Next::Over(over) => end(ctx, id, over),
+        Next::At(at) => {
+            follow(ctx, id, program, at).await?;
+            settle_program(ctx, program)
+        }
     }
+}
+
+// Nothing lands a change before its height, and one that is due can wait: from there on programs
+// alone knows when it ends.
+async fn follow(ctx: &Ctx, id: u64, program: &str, at: u64) -> Result<(), Error> {
+    match at > ctx.env().height {
+        true => book(ctx, id, at).await,
+        false => hear_program(ctx, id, program, at),
+    }
+}
+
+fn hear_program(ctx: &ExecCtx, id: u64, program: &str, due: u64) -> Result<(), Error> {
+    let program = program.to_owned();
+    BY_PROGRAM.put(ctx, &(program.clone(), id), &due);
+    if HEARD_PROGRAMS.has(ctx, &program) {
+        return Ok(());
+    }
+    let Some(seat) = subscriptions_contract::seated(ctx.env()) else {
+        return Ok(());
+    };
+    let address = programs_contract::address_of(&programs_role(ctx)?, &program)
+        .ok_or_else(|| invalid(format!("`{program}` names no program")))?;
+    HEARD_PROGRAMS.put(ctx, &program, &address);
+    let subscribe = subscriptions_contract::Op::Subscribe {
+        address,
+        deliver: announced_as(),
+    };
+    let sent = ctx.emit(seat, &subscribe, Wanted::Wanted);
+    HEARING.put(ctx, &sent.seq, &program);
+    Ok(())
+}
+
+fn waits_on(ctx: &QueryCtx, program: &str) -> Result<bool, Error> {
+    let first = BY_PROGRAM.prefix_of(&program.to_owned()).limit(1);
+    Ok(!BY_PROGRAM.scan(ctx, first)?.is_empty())
+}
+
+fn settle_program(ctx: &ExecCtx, program: &str) -> Result<(), Error> {
+    let program = program.to_owned();
+    if HEARD_PROGRAMS.has(ctx, &program) || !waits_on(ctx, &program)? {
+        return Ok(());
+    }
+    let unheard = "no program fills the subscriptions role".to_owned();
+    fire_program(ctx, program, Some(unheard))
+}
+
+// A change can end before wake is subscribed, so once it is, every wake there reads programs again.
+fn hearing(ctx: &ExecCtx, program: String, outcome: &Outcome) -> Result<(), Error> {
+    let Outcome::Rejected(refused) = outcome else {
+        return fire_program(ctx, program, None);
+    };
+    HEARD_PROGRAMS.remove(ctx, &program);
+    fire_program(ctx, program, Some(refused.message.clone()))
+}
+
+fn leave_program(ctx: &ExecCtx, program: &str) -> Result<(), Error> {
+    let program = program.to_owned();
+    if waits_on(ctx, &program)? {
+        return Ok(());
+    }
+    if let Some(address) = HEARD_PROGRAMS.get(ctx, &program)? {
+        HEARD_PROGRAMS.remove(ctx, &program);
+        subscription(ctx, Some(address), false);
+    }
+    Ok(())
+}
+
+// A wake can outlive the end of a change, so each end reaches every wake there under a key of its own.
+fn fire_program(ctx: &ExecCtx, program: String, unheard: Option<String>) -> Result<(), Error> {
+    let nth = DECIDED.get(ctx)?.unwrap_or(0) + 1;
+    DECIDED.put(ctx, &nth);
+    let key = Key::Program {
+        program: program.clone(),
+        nth,
+    };
+    let fired = Fired::Program {
+        program,
+        height: ctx.env().height,
+        unheard,
+    };
+    fire(ctx, key, fired)
+}
+
+fn change_ended(ctx: &ExecCtx, addresses: &[String]) -> Result<(), Error> {
+    addresses
+        .iter()
+        .filter_map(|address| programs_contract::name_at(address))
+        .try_for_each(|program| fire_program(ctx, program, None))
 }
 
 fn changed(
@@ -697,6 +811,11 @@ fn changed(
             code(now)
         )),
         (Some(_), None) => Some(format!("program {program} was removed at block {height}")),
+        (Some(before), Some(now)) if before.program != now.program => Some(format!(
+            "program {program} was renamed to {} at block {height}, code {}",
+            now.program,
+            code(now)
+        )),
         (Some(before), Some(now)) if before.code == now.code => Some(format!(
             "program {program} was set again at block {height} with new params, code {}",
             code(now)
@@ -1233,12 +1352,20 @@ fn first_in(ctx: &QueryCtx, key: &Key, lo: u64, hi: u64) -> Result<Option<u64>, 
                 .limit(1);
             STATUS_WAKES.scan(ctx, range)?.first().map(|(_, id)| *id)
         }
+        Key::Program { program, .. } => {
+            let range = BY_PROGRAM
+                .prefix_of(program)
+                .after(BY_PROGRAM.key(&(program.clone(), lo)))
+                .limit(1);
+            BY_PROGRAM.scan(ctx, range)?.first().map(|((_, id), _)| *id)
+        }
     };
     Ok(found.filter(|id| *id <= hi))
 }
 
-fn over(ctx: &QueryCtx, row: &Kept, fired: &Fired) -> Result<Over, Error> {
-    Ok(Over::met(match fired {
+// What a wake ends with, or nothing while it goes on.
+fn over(ctx: &ExecCtx, row: &Kept, fired: &Fired) -> Result<Option<Over>, Error> {
+    let words = match fired {
         Fired::Moved {
             repo,
             reference,
@@ -1257,7 +1384,7 @@ fn over(ctx: &QueryCtx, row: &Kept, fired: &Fired) -> Result<Over, Error> {
         } => {
             let words = format!("change {n} in {repo} {how}");
             match row.event {
-                WaitFor::Settled { until, .. } => return Ok(settled(until, *ending, words)),
+                WaitFor::Settled { until, .. } => return Ok(Some(settled(until, *ending, words))),
                 _ => words,
             }
         }
@@ -1282,11 +1409,38 @@ fn over(ctx: &QueryCtx, row: &Kept, fired: &Fired) -> Result<Over, Error> {
             format!("{} is clear", place_words(channel_id, *thread))
         }
         Fired::LeftQueue { repo, n, how } => {
-            return Ok(left(&row.event, format!("change {n} in {repo} {how}")));
+            let words = format!("change {n} in {repo} {how}");
+            return Ok(Some(left(&row.event, words)));
         }
         Fired::Reviewed { repo, n, how } => format!("change {n} in {repo} {how}"),
         Fired::Status { how, .. } => how.clone(),
-    }))
+        Fired::Program {
+            program,
+            height,
+            unheard,
+        } => return program_over(ctx, row, program, *height, unheard.as_deref()),
+    };
+    Ok(Some(Over::met(words)))
+}
+
+fn program_over(
+    ctx: &ExecCtx,
+    row: &Kept,
+    program: &str,
+    height: u64,
+    unheard: Option<&str>,
+) -> Result<Option<Over>, Error> {
+    let at = (program.to_owned(), row.id);
+    let Some(due) = BY_PROGRAM.get(ctx, &at)? else {
+        return Ok(None);
+    };
+    let next = match program_next(ctx, row.id, program, due, height)? {
+        Next::Over(over) => return Ok(Some(over)),
+        Next::At(next) => next,
+    };
+    BY_PROGRAM.put(ctx, &at, &next);
+    let cannot = |why| format!("wake cannot hear when program {program}'s change ends: {why}");
+    Ok(unheard.map(cannot).map(Over::unmet))
 }
 
 fn hears(row: &Kept, fired: &Fired) -> bool {
@@ -1297,7 +1451,8 @@ fn hears(row: &Kept, fired: &Fired) -> bool {
         | Fired::Filed(_)
         | Fired::Cleared { .. }
         | Fired::LeftQueue { .. }
-        | Fired::Status { .. } => true,
+        | Fired::Status { .. }
+        | Fired::Program { .. } => true,
     }
 }
 
@@ -1306,8 +1461,9 @@ fn fan(ctx: &ExecCtx, firing: Firing) -> Result<u64, Error> {
         return Ok(0);
     };
     let heard = open(ctx, id)?.filter(|row| hears(row, &firing.fired));
-    if let Some(row) = heard {
-        let over = over(ctx, &row, &firing.fired)?;
+    if let Some(row) = heard
+        && let Some(over) = over(ctx, &row, &firing.fired)?
+    {
         if let Fired::LeftQueue { repo, n, how } = &firing.fired {
             left_told(ctx, &row, repo, *n, how.clone())?;
         }
@@ -1498,6 +1654,12 @@ pub(crate) fn announced(ctx: &ExecCtx, activity: Announcement) -> Result<(), Err
     }
     if ctx.same_program(&program, files_contract::PROGRAM)? {
         return filed(ctx, abi::decode(&activity.event).map_err(unread)?);
+    }
+    if ctx.same_program(&program, &programs_role(ctx)?)? {
+        return match activity.kind == programs_contract::ENDED_KIND {
+            true => change_ended(ctx, &activity.addresses),
+            false => Ok(()),
+        };
     }
     let from_conversations = ctx.same_program(&program, conversations_contract::PROGRAM)?;
     match (

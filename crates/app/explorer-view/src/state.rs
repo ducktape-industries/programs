@@ -165,6 +165,8 @@ pub struct Used {
 /// as it answers them at its own height.
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Network {
+    #[serde(default)]
+    pub height: u64,
     #[serde(with = "borsh_bytes")]
     pub programs: Vec<programs_contract::Entry>,
     /// the view-only entries: a name and its view's code, no program behind it

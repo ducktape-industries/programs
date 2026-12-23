@@ -11,7 +11,7 @@ use view::methods::catalog::Offered;
 use view::prelude::*;
 
 use super::detail::{NOT_ON_A_NODE, checked};
-use super::words::{UNTIL_THEN, around, counted, joined, many};
+use super::words::{UNTIL_THEN, counted, joined, many, when};
 use super::{On, danger, group, heading, problems, warning};
 use crate::by_vote::Goes;
 use crate::pack::{Asked, Checked, Next, Pack, Stands};
@@ -53,11 +53,14 @@ fn together(on: On, checked: &Checked, app: &str) -> Option<Div> {
     (!each.is_empty()).then(|| group().child(head).children(each))
 }
 
-fn until_then(on: On, app: &str, moves: usize) -> String {
+fn until_then(on: On, app: &str, at: u64, moves: usize) -> String {
     let is_voted_back = on.shelf.pack.have_voted_to_take_back(app);
     let several = design::grouped(moves as u64);
     match (is_voted_back, moves) {
         (false, 0 | 1) => UNTIL_THEN.to_owned(),
+        (false, _) if !on.shelf.pack.is_ahead(at) => format!(
+            "Each of these {several} apps changes once the network is ready for it. Until then it runs as it does now."
+        ),
         (false, _) => format!(
             "These {several} apps change together then. Until then everything runs as it does now."
         ),
@@ -86,7 +89,7 @@ fn move_words(on: On, offer: &Offered, next: &Next, lands_at: Option<u64>) -> St
             many(pack.needed as usize, "vote", "votes")
         ),
         (Stands::Lands(at), None) if Some(at) == lands_at => offer.summary.clone(),
-        (Stands::Lands(at), None) => format!("updates {}", around(on, at)),
+        (Stands::Lands(at), None) => format!("updates {}", when(on, at)),
         (Stands::Gathering { votes, .. }, _) => counted(votes, pack.needed),
         (Stands::Same | Stands::NotOffered, _) => "runs the new code".to_owned(),
         (Stands::Moving, _) => "its computers restart into it".to_owned(),
@@ -107,13 +110,13 @@ fn moving(on: On, app: &str, listed: &[&Offered], next: &Next) -> Div {
         _ => "Updates",
     };
     let head = match (lands_at, pack.stands(app)) {
-        (Some(at), _) => format!("{comes} {}", around(on, at)),
+        (Some(at), _) => format!("{comes} {}", when(on, at)),
         (None, Stands::Gathering { .. }) => "Waiting for votes".to_owned(),
         _ => together_words(checked(on, app), app).to_owned(),
     };
     let with_it = listed.iter();
     let with_it = with_it.filter(|offer| pack.stands(&offer.id) == pack.stands(app));
-    let says = lands_at.map(|_| until_then(on, app, with_it.count()));
+    let says = lands_at.map(|at| until_then(on, app, at, with_it.count()));
     let has_votes = pack.votes_to_take_back(app).is_some();
     let is_alone = listed.len() == 1 && lands_at.is_some() && !has_votes;
     let rows = listed.iter().filter(|_| !is_alone).map(|offer| {
@@ -315,7 +318,7 @@ fn next_words(on: On, is_started: bool, next: &Next) -> Option<String> {
         Next::Send { .. } if next.sends() == [old_page::ID] => THE_OLD_PAGE.to_owned(),
         Next::Send { steps, at, beside } => {
             let schedules = at.map(|at| match is_started {
-                true => format!("What is left updates together {}.", around(on, at)),
+                true => format!("What is left updates together {}.", when(on, at)),
                 false => checked_words(pack, steps),
             });
             let goes_up = beside

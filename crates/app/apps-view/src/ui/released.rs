@@ -4,7 +4,7 @@ use view::Div;
 use view::design::Kind;
 use view::prelude::*;
 
-use super::words::{NOT_YOURS_TO_FETCH, UNTIL_THEN, around};
+use super::words::{NOT_YOURS_TO_FETCH, UNTIL_THEN, when};
 use super::{On, danger, group, heading, problems};
 use crate::channel::{Stands, Update};
 use crate::{Apps, Busy, pack};
@@ -89,7 +89,7 @@ pub fn groups(on: On, app: &str, cx: &mut Context<Apps>) -> Vec<Div> {
     let lands = match &update.stands {
         Stands::Lands(at) => Some(
             group()
-                .child(heading(format!("Updates {}", around(on, *at)), on))
+                .child(heading(format!("Updates {}", when(on, *at)), on))
                 .child(design::quiet(UNTIL_THEN, on.theme)),
         ),
         _ => None,

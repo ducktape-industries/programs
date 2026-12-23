@@ -10,6 +10,7 @@ use crate::{core_row, following, old_page};
 pub const NOT_ALLOWED: &str = "Not allowed yet";
 pub const NOT_YOURS_TO_FETCH: &str =
     "Whoever this network tells of its updates has it brought here, or the validators' vote does.";
+const ONCE_READY: &str = "once the network is ready for it";
 pub const UNTIL_THEN: &str = "Until then it runs as it does now.";
 
 pub fn joined(words: &[&str]) -> String {
@@ -27,8 +28,12 @@ pub fn many(count: usize, one: &str, more: &str) -> String {
     }
 }
 
-pub fn around(on: On, block: u64) -> String {
-    format!("around {}", on.shelf.pack.clock.at(block))
+pub fn when(on: On, block: u64) -> String {
+    let pack = &on.shelf.pack;
+    match pack.is_ahead(block) {
+        true => format!("around {}", pack.clock.at(block)),
+        false => ONCE_READY.to_owned(),
+    }
 }
 
 pub fn counted(votes: u64, needed: u64) -> String {

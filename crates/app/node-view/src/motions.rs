@@ -223,11 +223,11 @@ fn scheduled(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladd
     let entries = voting.entries();
     let lines: Vec<AnyElement> = match &*voting.scheduled {
         Loadable::Ready(schedule) | Loadable::Reloading(schedule, _) => {
-            let ahead = view.scheduled_ahead().unwrap_or_default();
-            if ahead.is_empty() {
+            let changes = view.scheduled().unwrap_or_default();
+            if changes.is_empty() {
                 vec![quiet("nodes-scheduled-none", words::NO_CHANGE, theme)]
             } else {
-                ahead
+                changes
                     .into_iter()
                     .enumerate()
                     .map(|(index, change)| {
