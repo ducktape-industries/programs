@@ -595,8 +595,32 @@ impl MockChain {
             self.run_scheduled();
             self.expire_reads();
             self.settle(0);
+            self.clock.set((ended + 1, time));
+            self.tell_landed();
         }
         self.clock.set((height, time));
+    }
+
+    fn tell_landed(&self) {
+        let Ok(programs) = self.role(role::PROGRAMS) else {
+            return;
+        };
+        let (height, _) = self.clock.get();
+        let lands = asks::Read::Programs(asks::programs::Read::Lands(height));
+        let Ok(asks::programs::Reply::Lands(Some(first))) = self.read_kernel(&programs, lands)
+        else {
+            return;
+        };
+        if first != height {
+            return;
+        }
+        let all = asks::programs::Ask::Landed {
+            refused: Vec::new(),
+            roles: Vec::new(),
+            waits: Vec::new(),
+        };
+        let env = self.env(programs);
+        let _ = self.run_alone(env, Call::Kernel(asks::Ask::Programs(all)));
     }
 
     fn run_scheduled(&self) {

@@ -133,7 +133,7 @@ pub enum State {
     Review { why: String, over: BlobId },
     /// Its code runs: its Set landed.
     Landed,
-    /// The block its Set was to land at came and other code runs, for this reason.
+    /// Its Set ended without landing, for this reason: the kernel refused it, or it was cancelled or overruled.
     NotLanded { why: String },
 }
 
@@ -212,7 +212,7 @@ pub enum Op {
     Carried { arrival: u64, carried: Carried } = 10,
     #[tool_op(description = "Update all: say go, as Go does, to the newest arrival of each program, view, core or web app on one page of subjects after after, in Latest's order, that waits for a go (announced, failed, withdrawn, its Set refused or not landed, or ready under a name release may Set) and whose go the sender may give; the rest (held for review, being fetched or applied, or another account's to answer) are passed over. Returns the subject to resume after, null once the last page is done.", returns = Option<String>, example = crate::examples::go_latest)]
     GoLatest { after: Option<String> } = 11,
-    #[tool_op(description = "Read whether arrived release arrival's code runs once the block its Set was to land at has come: Landed, or NotLanded and its account is told. release books it at that block; anyone may run it from then on; nothing unless the arrival is Scheduled.", example = crate::examples::settle)]
+    #[tool_op(description = "Read whether arrived release arrival's code runs once the block its Set was to land at has come. Only a run release booked itself sends it, for a Set scheduled before programs told it how one ends (SetEnded); nothing unless the arrival is Scheduled.", example = crate::examples::settle)]
     Settle { arrival: u64 } = 12,
     #[tool_op(description = "What the network over link made of release n of channel, kept as its Answers. Only crosspond sends it, once the packet's ack lands or the packet can no longer be delivered.", example = crate::examples::taken)]
     Taken {
@@ -221,6 +221,11 @@ pub enum Op {
         n: u64,
         delivery: Delivery,
     } = 13,
+    #[tool_op(description = "How the Set of arrived release arrival ended: it landed, or why not. Only programs sends it, in the block the Set ends.", example = crate::examples::set_ended)]
+    SetEnded {
+        arrival: u64,
+        ended: programs_contract::ChangeEnded,
+    } = 14,
 }
 
 #[derive(

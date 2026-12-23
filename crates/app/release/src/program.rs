@@ -146,6 +146,7 @@ impl Program for Release {
                 n,
                 delivery,
             } => rules::taken(ctx, channel, link, n, delivery),
+            Op::SetEnded { arrival, ended } => rules::landed(ctx, arrival, ended),
         }
     }
 

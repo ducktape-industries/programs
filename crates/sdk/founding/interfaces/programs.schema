@@ -19,6 +19,17 @@
       }
     ],
     [
+      "(String, Vec<u8>)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Vec<u8>"
+          ]
+        }
+      }
+    ],
+    [
       "Asked",
       {
         "struct": {
@@ -492,6 +503,11 @@
               6,
               "OwnNamespace",
               "Op__OwnNamespace"
+            ],
+            [
+              7,
+              "ScheduleTold",
+              "Op__ScheduleTold"
             ]
           ]
         }
@@ -598,6 +614,33 @@
               [
                 "expected",
                 "Option<BlobId>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ScheduleTold",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blocks",
+                "u64"
+              ],
+              [
+                "change",
+                "Change"
+              ],
+              [
+                "expected",
+                "Option<BlobId>"
+              ],
+              [
+                "told",
+                "Vec<u8>"
               ]
             ]
           }
@@ -833,6 +876,29 @@
       }
     ],
     [
+      "PageResponse<Unlanded>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Unlanded>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Pending",
       {
         "struct": {
@@ -997,6 +1063,11 @@
               16,
               "Lands",
               "Query__Lands"
+            ],
+            [
+              17,
+              "Unlanded",
+              "Query__Unlanded"
             ]
           ]
         }
@@ -1186,6 +1257,21 @@
       }
     ],
     [
+      "Query__Unlanded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__ViewsAt",
       {
         "struct": {
@@ -1194,6 +1280,25 @@
               [
                 "at_height",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Refusal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reason",
+                "String"
+              ],
+              [
+                "sentence",
+                "String"
               ]
             ]
           }
@@ -1275,6 +1380,11 @@
               13,
               "Lands",
               "Reply__Lands"
+            ],
+            [
+              14,
+              "Unlanded",
+              "Reply__Unlanded"
             ]
           ]
         }
@@ -1476,6 +1586,18 @@
       }
     ],
     [
+      "Reply__Unlanded",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Unlanded>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Views",
       {
         "struct": {
@@ -1492,7 +1614,12 @@
       {
         "struct": {
           "fields": {
-            "named_fields": []
+            "named_fields": [
+              [
+                "ScheduleTold",
+                "u64"
+              ]
+            ]
           }
         }
       }
@@ -1728,6 +1855,65 @@
               [
                 "l/",
                 "Landed"
+              ],
+              [
+                "u/",
+                "Unlanded"
+              ],
+              [
+                "unlanded",
+                "u64"
+              ],
+              [
+                "t/",
+                "(String, Vec<u8>)"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Unlanded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "ended",
+                "Asked"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "change",
+                "Change"
+              ],
+              [
+                "stays",
+                "Option<BlobId>"
+              ],
+              [
+                "by",
+                "Option<u64>"
+              ],
+              [
+                "asked",
+                "Option<Asked>"
+              ],
+              [
+                "source",
+                "Option<Provenance>"
+              ],
+              [
+                "why",
+                "Why"
               ]
             ]
           }
@@ -1839,6 +2025,19 @@
       }
     ],
     [
+      "Vec<Unlanded>",
+      {
+        "sequence": {
+          "elements": "Unlanded",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<View>",
       {
         "sequence": {
@@ -1891,6 +2090,66 @@
                 "view",
                 "BlobId"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Why",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Refused",
+              "Why__Refused"
+            ],
+            [
+              1,
+              "Cancelled",
+              "Why__Cancelled"
+            ],
+            [
+              2,
+              "Overruled",
+              "Why__Overruled"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Why__Cancelled",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Why__Overruled",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Why__Refused",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Refusal"
             ]
           }
         }

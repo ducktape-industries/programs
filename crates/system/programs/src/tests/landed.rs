@@ -1,11 +1,112 @@
-// Landed: a fold lists each change it takes in, newest first, and scheduling a change books the fold.
-use ::program::{Env, Error, MessageId, MockHost, Origin, Outcome, Program, code};
+// Every change ends in Landed or in Unlanded: the kernel tells what it refused, a cancel and the
+// vote's overruling end a change too, whoever scheduled it with told hears which. A program's
+// changes land in turn, each over what it was made over, and the schedule holds no other.
+use ::program::{AccountNumber, Env, Error, MessageId, MockHost, Origin, Outcome, Program, code};
+use abi::Refusal;
+use abi::kernel::programs::Ask;
 use store::PageRequest;
 
-use super::{entry, env, fold_to, founded, schedule};
-use crate::{Asked, Change, Landed, Op, Programs, Query, Reply};
+use super::{
+    authority, cancel, entry, env, fold_to, founded, over_what_runs, programs, publish, roles,
+    schedule, scheduled_heights,
+};
+use crate::{
+    Asked, Change, ChangeEnded, Holder, Landed, NOTICE, Op, Programs, Query, Reply, Scheduled,
+    Unlanded, Why,
+};
 
 const APP: &str = "acme/app";
+const CAROL: AccountNumber = 7;
+
+fn all_landed() -> Ask {
+    Ask::Landed {
+        refused: Vec::new(),
+        roles: Vec::new(),
+        waits: Vec::new(),
+    }
+}
+
+fn no(why: &str) -> Refusal {
+    Refusal::new("trap", why)
+}
+
+fn refusing(name: &str, why: &str) -> Ask {
+    Ask::Landed {
+        refused: vec![(name.into(), no(why))],
+        roles: Vec::new(),
+        waits: Vec::new(),
+    }
+}
+
+fn stayed(role: &str, why: &str) -> Ask {
+    Ask::Landed {
+        refused: Vec::new(),
+        roles: vec![(role.into(), no(why))],
+        waits: Vec::new(),
+    }
+}
+
+fn waiting(name: &str) -> Ask {
+    Ask::Landed {
+        refused: Vec::new(),
+        roles: Vec::new(),
+        waits: vec![name.into()],
+    }
+}
+
+fn tell_at(store: &MockHost, height: u64, time: u64, told: Ask) {
+    let block = Env {
+        time,
+        ..env(height, Origin::Root).root()
+    };
+    Programs::kernel(&store.exec(block), abi::kernel::Ask::Programs(told)).unwrap();
+}
+
+fn tell(store: &MockHost, height: u64, told: Ask) {
+    tell_at(store, height, 0, told);
+}
+
+fn unlanded(store: &MockHost, height: u64) -> Vec<Unlanded> {
+    let asked = Query::Unlanded {
+        page: PageRequest::first(20),
+    };
+    match Programs::query(&store.query(env(height, Origin::Root)), asked).unwrap() {
+        Reply::Unlanded(page) => page.items,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn runs(store: &MockHost, height: u64, name: &str) -> Option<::program::BlobId> {
+    let asked = Query::Program(name.into());
+    match Programs::query(&store.query(env(height, Origin::Root)), asked).unwrap() {
+        Reply::Program { entry, .. } => entry.map(|entry| entry.code),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn wanted(store: &MockHost, height: u64, name: &str) -> Option<::program::BlobId> {
+    match kernel_reads(store, height, abi::kernel::programs::Read::At(height)) {
+        abi::kernel::programs::Reply::Programs(entries) => entries
+            .into_iter()
+            .find(|entry| entry.program == name)
+            .map(|entry| entry.code),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn to_come(store: &MockHost, height: u64) -> Vec<(u64, String)> {
+    let asked = Query::Scheduled {
+        page: PageRequest::first(20),
+    };
+    match Programs::query(&store.query(env(height, Origin::Root)), asked).unwrap() {
+        Reply::Scheduled(page) => page
+            .items
+            .into_iter()
+            .map(|pending| (pending.height, pending.change.program().to_owned()))
+            .collect(),
+        other => panic!("{other:?}"),
+    }
+}
 
 fn landed(store: &MockHost, height: u64) -> Vec<Landed> {
     let asked = Query::Landed {
@@ -18,17 +119,13 @@ fn landed(store: &MockHost, height: u64) -> Vec<Landed> {
 }
 
 #[test]
-fn a_fold_lists_each_change_it_takes_in_newest_first() {
+fn each_change_the_kernel_landed_is_listed_newest_first() {
     let (store, code) = founded();
     schedule(&store, 10, Change::Set(entry(APP, code))).unwrap();
     schedule(&store, 20, Change::Remove(APP.into())).unwrap();
     fold_to(&store, 9);
     assert!(landed(&store, 9).is_empty());
-    let block_20 = Env {
-        time: 5_000,
-        ..env(20, Origin::Root)
-    };
-    Programs::execute(&store.exec(block_20), Op::Fold).unwrap();
+    tell_at(&store, 20, 5_000, all_landed());
     let asked = Some(Asked { height: 1, time: 0 });
     let [removed, set] = landed(&store, 20).try_into().unwrap();
     assert_eq!(
@@ -48,7 +145,7 @@ fn a_fold_lists_each_change_it_takes_in_newest_first() {
 }
 
 #[test]
-fn scheduling_a_change_books_the_fold_at_its_height() {
+fn where_the_kernel_does_not_tell_a_change_books_the_fold_at_its_height() {
     let (store, code) = founded();
     store.take_emissions();
     schedule(&store, 10, Change::Set(entry(APP, code))).unwrap();
@@ -69,17 +166,20 @@ fn scheduling_a_change_books_the_fold_at_its_height() {
 }
 
 #[test]
-fn a_fold_that_takes_in_a_removal_tells_awaits_what_stopped() {
+fn a_removal_that_landed_tells_awaits_what_stopped() {
     let (store, code) = founded();
     schedule(&store, 10, Change::Set(entry(APP, code))).unwrap();
     schedule(&store, 20, Change::Remove(APP.into())).unwrap();
     store.take_emissions();
-    fold_to(&store, 19);
+    tell(&store, 10, all_landed());
+    tell(&store, 20, refusing(APP, "it stays"));
     assert!(store.take_emissions().is_empty());
-    fold_to(&store, 20);
+    schedule(&store, 30, Change::Remove(APP.into())).unwrap();
+    store.take_emissions();
+    tell(&store, 30, all_landed());
     let told = store.take_emissions();
     let [message] = told.as_slice() else {
-        panic!("a fold told {told:?}");
+        panic!("the removal told {told:?}");
     };
     let stopped = awaits_contract::Op::Stopped {
         program: APP.into(),
@@ -92,7 +192,7 @@ fn a_fold_that_takes_in_a_removal_tells_awaits_what_stopped() {
         seq: 0,
     };
     let refused = Outcome::Rejected(Error::new(code::INVALID_INPUT, "awaits reads no such op"));
-    Programs::reply(&store.exec(env(20, Origin::Root)), &id, &refused).unwrap();
+    Programs::reply(&store.exec(env(30, Origin::Root)), &id, &refused).unwrap();
 }
 
 #[test]
@@ -106,4 +206,635 @@ fn a_cancelled_change_is_never_listed() {
     Programs::execute(&store.exec(super::authority(2)), cancel).unwrap();
     fold_to(&store, 10);
     assert!(landed(&store, 10).is_empty());
+}
+
+#[test]
+fn a_set_the_kernel_refused_reads_back_as_refused_with_its_reason_and_the_old_code() {
+    let (store, code) = founded();
+    let old = runs(&store, 1, "boot");
+    schedule(&store, 10, Change::Set(entry("boot", code))).unwrap();
+    schedule(&store, 10, Change::Set(entry(APP, code))).unwrap();
+    tell(&store, 10, refusing("boot", "its init trapped"));
+    assert_eq!(runs(&store, 10, "boot"), old, "the old code runs on");
+    assert_eq!(runs(&store, 10, APP), Some(code));
+    let [only] = landed(&store, 10).try_into().unwrap();
+    assert_eq!(only.program, APP, "what never ran is not listed as landed");
+    let [refused] = unlanded(&store, 10).try_into().unwrap();
+    assert_eq!((refused.height, refused.program.as_str()), (10, "boot"));
+    assert_eq!(refused.change, Change::Set(entry("boot", code)));
+    assert_eq!(refused.stays, old);
+    assert_eq!(refused.asked, Some(Asked { height: 1, time: 0 }));
+    assert_eq!(refused.why, Why::Refused(no("its init trapped")));
+    assert_eq!(runs(&store, 11, "boot"), old);
+    schedule(&store, 20, Change::Set(entry("boot", code))).unwrap();
+    tell(&store, 20, all_landed());
+    assert_eq!(runs(&store, 20, "boot"), Some(code), "it is set again");
+}
+
+#[test]
+fn a_roster_refused_whole_lands_nothing() {
+    let (store, code) = founded();
+    let old = runs(&store, 1, "boot");
+    schedule(&store, 10, Change::Set(entry("boot", code))).unwrap();
+    schedule(&store, 10, Change::Set(entry(APP, code))).unwrap();
+    tell(&store, 10, Ask::Refused(no("the roster is malformed")));
+    assert_eq!(
+        (runs(&store, 10, "boot"), runs(&store, 10, APP)),
+        (old, None)
+    );
+    assert!(landed(&store, 10).is_empty());
+    let whys: Vec<Why> = unlanded(&store, 10)
+        .into_iter()
+        .map(|row| row.why)
+        .collect();
+    assert_eq!(
+        whys,
+        [(); 2].map(|()| Why::Refused(no("the roster is malformed")))
+    );
+}
+
+#[test]
+fn a_role_that_stayed_refuses_the_changes_that_would_move_it_and_no_others() {
+    let (store, code) = founded();
+    let before = roles(&store, 1);
+    let scheduler = MockHost::role(abi::role::SCHEDULER);
+    let runs_it = runs(&store, 1, &scheduler);
+    schedule(&store, 10, publish(APP, code, &[abi::role::SCHEDULER])).unwrap();
+    schedule(&store, 10, Change::Remove(scheduler.clone())).unwrap();
+    schedule(&store, 10, publish("acme/eyes", code, &["eyes"])).unwrap();
+    schedule(&store, 10, Change::Set(entry("boot", code))).unwrap();
+    let does_not_answer = "acme/app does not answer";
+    tell(&store, 10, stayed(abi::role::SCHEDULER, does_not_answer));
+    let now = roles(&store, 10);
+    assert_eq!(now.get(abi::role::SCHEDULER), Some(&scheduler));
+    assert_eq!(now.get("eyes").map(String::as_str), Some("acme/eyes"));
+    assert_eq!(now.iter().count(), before.iter().count() + 1);
+    assert_eq!(runs(&store, 10, &scheduler), runs_it);
+    assert_eq!(runs(&store, 10, APP), None);
+    assert_eq!(runs(&store, 10, "boot"), Some(code));
+    let ended: Vec<(String, Why)> = unlanded(&store, 10)
+        .into_iter()
+        .map(|row| (row.program, row.why))
+        .collect();
+    let why = Why::Refused(no(does_not_answer));
+    assert_eq!(ended, [(scheduler, why.clone()), (APP.into(), why)]);
+}
+
+#[test]
+fn a_program_that_gives_up_a_role_nobody_took_lands_and_still_fills_it() {
+    let (store, code) = founded();
+    let awaits = MockHost::role(abi::role::AWAITS);
+    schedule(&store, 10, publish(APP, code, &[abi::role::AWAITS])).unwrap();
+    schedule(&store, 10, publish(&awaits, code, &[])).unwrap();
+    tell(&store, 10, stayed(abi::role::AWAITS, "it does not answer"));
+    assert_eq!(roles(&store, 10).get(abi::role::AWAITS), Some(&awaits));
+    assert_eq!(runs(&store, 10, &awaits), Some(code));
+    let [only] = landed(&store, 10).try_into().unwrap();
+    assert_eq!(only.change, publish(&awaits, code, &[abi::role::AWAITS]));
+    let [refused] = unlanded(&store, 10).try_into().unwrap();
+    assert_eq!(refused.program, APP);
+}
+
+#[test]
+fn a_program_that_gives_up_a_role_fills_it_until_the_one_that_takes_it_lands() {
+    let (store, code) = founded();
+    let awaits = MockHost::role(abi::role::AWAITS);
+    schedule(&store, 10, publish(APP, code, &[abi::role::AWAITS])).unwrap();
+    schedule(&store, 10, publish(&awaits, code, &[])).unwrap();
+    tell(&store, 10, waiting(APP));
+    assert_eq!(roles(&store, 10).get(abi::role::AWAITS), Some(&awaits));
+    assert_eq!(runs(&store, 10, &awaits), Some(code));
+    assert_eq!(runs(&store, 10, APP), None);
+    assert!(unlanded(&store, 10).is_empty(), "nothing was refused");
+    tell(&store, 11, all_landed());
+    let now = roles(&store, 11);
+    assert_eq!(now.get(abi::role::AWAITS).map(String::as_str), Some(APP));
+    assert_eq!(landed(&store, 11).len(), 2);
+}
+
+#[test]
+fn what_rested_on_a_change_the_kernel_refused_at_the_same_height_falls_with_it() {
+    let (store, code) = founded();
+    schedule(&store, 10, Change::Set(entry("zeta/app", code))).unwrap();
+    schedule(&store, 11, Change::SetHook("zeta/app".into())).unwrap();
+    schedule(&store, 11, publish(APP, code, &[abi::role::AWAITS])).unwrap();
+    schedule(
+        &store,
+        11,
+        Change::Remove(MockHost::role(abi::role::AWAITS)),
+    )
+    .unwrap();
+    tell(&store, 10, all_landed());
+    tell(&store, 11, refusing(APP, "its init trapped"));
+    let [removal, publish] = unlanded(&store, 11).try_into().unwrap();
+    assert_eq!(publish.program, APP);
+    assert_eq!(removal.program, MockHost::role(abi::role::AWAITS));
+    assert!(matches!(removal.why, Why::Refused(_)), "{removal:?}");
+    let landed: Vec<String> = landed(&store, 11)
+        .into_iter()
+        .map(|row| row.program)
+        .collect();
+    assert_eq!(
+        landed,
+        ["zeta/app", "zeta/app"],
+        "the hook had what it acts on"
+    );
+}
+
+#[test]
+fn a_refused_rename_keeps_the_old_id_and_retires_nothing() {
+    let (store, code) = founded();
+    let rename = Change::Rename {
+        from: "boot".into(),
+        to: "o/boot".into(),
+    };
+    schedule(&store, 10, rename.clone()).unwrap();
+    tell(&store, 10, refusing("boot", "identity refused"));
+    assert_eq!(programs(&store, 10), ["boot"]);
+    schedule(&store, 20, Change::Set(entry("boot", code))).unwrap();
+    schedule(&store, 30, rename).unwrap();
+    tell(&store, 30, all_landed());
+    assert_eq!(programs(&store, 30), ["o/boot"]);
+}
+
+#[test]
+fn a_change_waiting_on_one_the_kernel_refused_ends_with_it() {
+    let (store, code) = founded();
+    schedule(&store, 10, Change::Set(entry(APP, code))).unwrap();
+    schedule(&store, 20, Change::SetHook(APP.into())).unwrap();
+    schedule(&store, 20, Change::Set(entry("boot", code))).unwrap();
+    tell(&store, 10, refusing(APP, "its init trapped"));
+    let [hook, set] = unlanded(&store, 10).try_into().unwrap();
+    assert_eq!(
+        (set.height, set.why),
+        (10, Why::Refused(no("its init trapped")))
+    );
+    assert_eq!((hook.height, hook.ended.height), (20, 10));
+    assert!(matches!(hook.why, Why::Refused(_)), "{hook:?}");
+    assert_eq!(scheduled_heights(&store), [20], "boot's Set still waits");
+}
+
+#[test]
+fn a_cancel_and_the_votes_overruling_say_what_ended_a_change() {
+    let (store, code) = founded();
+    let own = Op::Own {
+        program: "boot".into(),
+        holder: Holder::Account(CAROL),
+    };
+    Programs::execute(&store.exec(authority(1)), own).unwrap();
+    let carol = Env {
+        sender: Some(::program::Principal::Account(CAROL)),
+        ..env(1, Origin::Signed(vec![CAROL as u8; 32]))
+    };
+    let mine = |height| {
+        let op = Op::ScheduleOver {
+            scheduled: Scheduled {
+                height,
+                change: Change::Set(entry("boot", code)),
+            },
+            expected: None,
+        };
+        let op = over_what_runs(&store, &carol, op);
+        Programs::execute(&store.exec(carol.clone()), op).unwrap();
+    };
+    mine(1 + NOTICE);
+    let take_back = Op::Cancel {
+        height: 1 + NOTICE,
+        program: "boot".into(),
+    };
+    Programs::execute(&store.exec(carol.clone()), take_back).unwrap();
+    mine(1 + NOTICE);
+    schedule(&store, 5, Change::Set(entry("boot", code))).unwrap();
+    let [overruled, cancelled] = unlanded(&store, 1).try_into().unwrap();
+    assert_eq!(cancelled.why, Why::Cancelled { by: Some(CAROL) });
+    assert_eq!((overruled.why, overruled.by), (Why::Overruled, Some(CAROL)));
+    assert_eq!(scheduled_heights(&store), [5]);
+    cancel(&store, 5, "boot").unwrap();
+    mine(1 + NOTICE);
+    mine(2 + NOTICE);
+    schedule(&store, 2 + NOTICE, Change::Set(entry("boot", code))).unwrap();
+    assert_eq!(scheduled_heights(&store), [2 + NOTICE], "over what runs");
+}
+
+#[test]
+fn cancelling_one_half_of_a_role_swap_is_refused_and_leaves_both() {
+    let (store, code) = founded();
+    let scheduler = MockHost::role(abi::role::AWAITS);
+    schedule(&store, 10, publish(APP, code, &[abi::role::AWAITS])).unwrap();
+    schedule(&store, 11, Change::Remove(scheduler.clone())).unwrap();
+    let refused = store.refused(|| cancel(&store, 10, APP).map(drop));
+    assert!(refused.message.contains(&scheduler), "{refused:?}");
+    assert_eq!(scheduled_heights(&store), [10, 11]);
+    cancel(&store, 11, &scheduler).unwrap();
+    cancel(&store, 10, APP).unwrap();
+    assert!(scheduled_heights(&store).is_empty());
+}
+
+#[test]
+fn an_earlier_change_that_would_undo_a_waiting_one_is_refused() {
+    let (store, code) = founded();
+    schedule(&store, 10, Change::Set(entry(APP, code))).unwrap();
+    schedule(&store, 30, Change::SetHook(APP.into())).unwrap();
+    let removal = store.refused(|| schedule(&store, 20, Change::Remove(APP.into())));
+    assert_eq!(removal.code, code::NOT_FOUND);
+    assert!(removal.message.contains("30"), "{removal:?}");
+}
+
+#[test]
+fn a_program_that_scheduled_a_change_hears_how_it_ended() {
+    let (store, code) = founded();
+    let caller = authority(1).origin;
+    let Origin::Program(caller) = caller else {
+        panic!("the vote comes from a program");
+    };
+    let told = |blocks| Op::ScheduleTold {
+        blocks,
+        change: Change::Set(entry(APP, code)),
+        expected: match blocks {
+            9 => None,
+            _ => Some(code),
+        },
+        told: b"ended:".to_vec(),
+    };
+    for blocks in [9, 19, 29] {
+        let ctx = store.exec(authority(1));
+        Programs::execute(&ctx, told(blocks)).unwrap();
+        let height: u64 = abi::decode(&store.take_output()).unwrap();
+        assert_eq!(height, 1 + blocks);
+    }
+    store.take_emissions();
+    let heard = |unlanded: Option<Why>, height| {
+        let sent = store.take_emissions();
+        let [message] = &sent[..] else {
+            panic!("one ending is told");
+        };
+        assert_eq!(message.target, caller);
+        let ended = ChangeEnded {
+            height,
+            program: APP.into(),
+            unlanded,
+        };
+        assert_eq!(
+            message.payload,
+            [b"ended:".to_vec(), abi::encode(&ended)].concat()
+        );
+    };
+    tell(&store, 10, all_landed());
+    heard(None, 10);
+    tell(&store, 20, refusing(APP, "its code does not load"));
+    heard(Some(Why::Refused(no("its code does not load"))), 20);
+    let take_back = Op::Cancel {
+        height: 30,
+        program: APP.into(),
+    };
+    Programs::execute(&store.exec(authority(21)), take_back).unwrap();
+    heard(Some(Why::Cancelled { by: None }), 30);
+}
+
+#[test]
+fn a_network_with_no_scheduler_takes_a_set() {
+    let (store, code) = founded();
+    let without = |env: Env| Env {
+        roles: MockHost::roles()
+            .iter()
+            .filter(|(role, _)| *role != abi::role::SCHEDULER)
+            .map(|(role, program)| (role.to_owned(), program.clone()))
+            .collect(),
+        ..env
+    };
+    let op = Op::ScheduleOver {
+        scheduled: Scheduled {
+            height: 10,
+            change: Change::Set(entry(APP, code)),
+        },
+        expected: None,
+    };
+    Programs::execute(&store.exec(without(authority(1))), op).unwrap();
+    assert!(
+        store.take_emissions().is_empty(),
+        "it sends no other program anything"
+    );
+    tell(&store, 10, all_landed());
+    assert_eq!(landed(&store, 10).len(), 1);
+}
+
+#[test]
+fn only_the_kernel_says_what_landed_and_new_code_takes_in_a_height_it_never_scheduled() {
+    let (store, _) = founded();
+    let ask = || abi::kernel::Ask::Programs(all_landed());
+    let forged = store.refused(|| Programs::kernel(&store.exec(authority(5)), ask()));
+    assert_eq!(forged.code, code::UNAUTHORIZED);
+    tell(&store, 50, all_landed());
+    tell(&store, 50, all_landed());
+    assert!(landed(&store, 50).is_empty() && unlanded(&store, 50).is_empty());
+}
+
+#[test]
+fn a_change_the_kernel_has_wait_is_to_come_until_it_says_what_it_did() {
+    let (store, code) = founded();
+    let old = runs(&store, 1, "boot");
+    schedule(&store, 10, Change::Set(entry("boot", code))).unwrap();
+    schedule(&store, 10, Change::Set(entry(APP, code))).unwrap();
+    tell(&store, 10, waiting("boot"));
+    assert_eq!(runs(&store, 10, "boot"), old, "the old code runs on");
+    assert_eq!(runs(&store, 10, APP), Some(code));
+    assert_eq!(landed(&store, 10).len(), 1);
+    assert!(unlanded(&store, 10).is_empty());
+    assert_eq!(to_come(&store, 10), [(10, "boot".to_owned())]);
+    assert_eq!(wanted(&store, 11, "boot"), Some(code));
+    fold_to(&store, 11);
+    assert_eq!(runs(&store, 11, "boot"), old, "an op does not land it");
+    tell(&store, 12, waiting("boot"));
+    assert_eq!(runs(&store, 12, "boot"), old);
+    tell_at(&store, 13, 5_000, all_landed());
+    assert_eq!(runs(&store, 13, "boot"), Some(code));
+    let set = landed(&store, 13)
+        .into_iter()
+        .find(|row| row.program == "boot")
+        .unwrap();
+    assert_eq!((set.height, set.time, set.before), (10, 5_000, old));
+    assert!(to_come(&store, 13).is_empty());
+}
+
+#[test]
+fn a_change_that_waits_can_still_be_refused_or_taken_back() {
+    let (store, code) = founded();
+    let old = runs(&store, 1, "boot");
+    schedule(&store, 10, Change::Set(entry("boot", code))).unwrap();
+    schedule(&store, 10, Change::Set(entry(APP, code))).unwrap();
+    let both = Ask::Landed {
+        refused: Vec::new(),
+        roles: Vec::new(),
+        waits: vec!["boot".into(), APP.into()],
+    };
+    tell(&store, 10, both);
+    let take_back = Op::Cancel {
+        height: 10,
+        program: APP.into(),
+    };
+    Programs::execute(&store.exec(authority(11)), take_back).unwrap();
+    tell(&store, 12, refusing("boot", "its code does not load"));
+    let [set, cancelled] = unlanded(&store, 12).try_into().unwrap();
+    assert_eq!(
+        (cancelled.program.as_str(), cancelled.ended.height),
+        (APP, 11)
+    );
+    assert_eq!(cancelled.why, Why::Cancelled { by: None });
+    assert_eq!((set.height, set.ended.height), (10, 12));
+    assert_eq!(set.why, Why::Refused(no("its code does not load")));
+    assert_eq!(runs(&store, 12, "boot"), old);
+    assert!(landed(&store, 12).is_empty() && to_come(&store, 12).is_empty());
+}
+
+#[test]
+fn what_rests_on_a_change_that_waits_waits_with_it() {
+    let (store, code) = founded();
+    let awaits = MockHost::role(abi::role::AWAITS);
+    let runs_it = runs(&store, 1, &awaits);
+    schedule(&store, 10, publish(APP, code, &[abi::role::AWAITS])).unwrap();
+    schedule(&store, 10, Change::Remove(awaits.clone())).unwrap();
+    schedule(&store, 11, Change::SetHook(APP.into())).unwrap();
+    let app_waits = || Ask::Landed {
+        refused: Vec::new(),
+        roles: Vec::new(),
+        waits: vec![APP.into(), awaits.clone()],
+    };
+    tell(&store, 10, app_waits());
+    tell(&store, 11, app_waits());
+    assert_eq!(roles(&store, 11).get(abi::role::AWAITS), Some(&awaits));
+    assert_eq!(runs(&store, 11, &awaits), runs_it);
+    assert!(landed(&store, 11).is_empty() && unlanded(&store, 11).is_empty());
+    assert_eq!(to_come(&store, 11).len(), 3);
+    tell(&store, 12, all_landed());
+    assert_eq!(landed(&store, 12).len(), 2);
+    let now = roles(&store, 12);
+    assert_eq!(now.get(abi::role::AWAITS).map(String::as_str), Some(APP));
+    assert_eq!(runs(&store, 12, &awaits), None);
+    tell(&store, 13, all_landed());
+    assert_eq!(landed(&store, 13).len(), 3, "the hook came behind it");
+}
+
+fn boot_becomes(to: &str) -> Change {
+    Change::Rename {
+        from: "boot".into(),
+        to: to.into(),
+    }
+}
+
+fn kernel_reads(
+    store: &MockHost,
+    height: u64,
+    read: abi::kernel::programs::Read,
+) -> abi::kernel::programs::Reply {
+    let read = abi::kernel::Read::Programs(read);
+    let reply = Programs::kernel_read(&store.query(env(height, Origin::Root)), read).unwrap();
+    abi::decode(&reply).unwrap()
+}
+
+fn next_landing(store: &MockHost, from: u64) -> Option<u64> {
+    match kernel_reads(store, from, abi::kernel::programs::Read::Lands(from)) {
+        abi::kernel::programs::Reply::Lands(lands) => lands,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn hooks_told(store: &MockHost, height: u64) -> Vec<String> {
+    match kernel_reads(store, height, abi::kernel::programs::Read::Hooks(height)) {
+        abi::kernel::programs::Reply::Hooks(hooks) => hooks,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_programs_changes_land_one_after_another_each_over_the_one_before() {
+    let (store, blobs) = super::founded_with_blobs();
+    let [first, second] = [b"first", b"other"].map(|body| super::readable(&store, &blobs, body));
+    schedule(&store, 10, Change::Set(entry("boot", first))).unwrap();
+    schedule(&store, 12, Change::Set(entry("boot", second))).unwrap();
+    schedule(&store, 14, boot_becomes("o/boot")).unwrap();
+    tell(&store, 10, waiting("boot"));
+    assert_eq!(next_landing(&store, 11), Some(11));
+    tell(&store, 12, waiting("boot"));
+    assert_eq!(wanted(&store, 13, "boot"), Some(first), "its turn first");
+    let still = [10, 12, 14].map(|height| (height, "boot".to_owned()));
+    assert_eq!(to_come(&store, 12), still);
+    tell(&store, 13, all_landed());
+    assert_eq!(runs(&store, 13, "boot"), Some(first));
+    assert_eq!(wanted(&store, 14, "boot"), Some(second));
+    tell(&store, 14, waiting("boot"));
+    assert_eq!(programs(&store, 14), ["boot"], "the rename comes behind it");
+    tell(&store, 15, all_landed());
+    assert_eq!(runs(&store, 15, "boot"), Some(second));
+    assert_eq!(wanted(&store, 16, "o/boot"), Some(second));
+    tell(&store, 16, all_landed());
+    assert_eq!(programs(&store, 16), ["o/boot"]);
+    assert_eq!(landed(&store, 16).len(), 3);
+    assert!(to_come(&store, 16).is_empty() && unlanded(&store, 16).is_empty());
+    assert_eq!(next_landing(&store, 17), None);
+}
+
+fn roles_wanted(store: &MockHost, height: u64) -> ::program::Roles {
+    match kernel_reads(store, height, abi::kernel::programs::Read::Roles) {
+        abi::kernel::programs::Reply::Roles(roles) => roles,
+        other => panic!("{other:?}"),
+    }
+}
+
+const EYES: &str = "eyes";
+const FIRST_EYES: &str = "m/eyes";
+
+fn founded_with_eyes() -> (MockHost, ::program::BlobId) {
+    let (store, code) = founded();
+    schedule(&store, 5, publish(FIRST_EYES, code, &[EYES])).unwrap();
+    tell(&store, 5, all_landed());
+    (store, code)
+}
+
+#[test]
+fn both_halves_of_a_role_move_take_one_turn() {
+    let awaits = MockHost::role(abi::role::AWAITS);
+    for (role, filler) in [(abi::role::AWAITS, awaits.as_str()), (EYES, FIRST_EYES)] {
+        for (taker, removes) in [
+            ("a/app", true),
+            ("a/app", false),
+            ("z/app", true),
+            ("z/app", false),
+        ] {
+            let (store, code) = founded_with_eyes();
+            let gives_up = match removes {
+                true => Change::Remove(filler.into()),
+                false => publish(filler, code, &[]),
+            };
+            schedule(&store, 10, Change::Set(entry(taker, code))).unwrap();
+            schedule(&store, 12, publish(taker, code, &[role])).unwrap();
+            schedule(&store, 12, gives_up).unwrap();
+            schedule(&store, 12, Change::Set(entry("boot", code))).unwrap();
+            tell(&store, 10, waiting(taker));
+            let fills = |roles: ::program::Roles| roles.get(role).cloned();
+            let still = Some(filler.to_owned());
+            assert_eq!(fills(roles_wanted(&store, 12)), still, "{taker} {removes}");
+            assert!(wanted(&store, 12, filler).is_some(), "it runs on");
+            assert_eq!(wanted(&store, 12, "boot"), Some(code), "nothing it shares");
+            tell(&store, 12, all_landed());
+            assert_eq!(fills(roles(&store, 12)), still);
+            assert_eq!(runs(&store, 12, "boot"), Some(code));
+            assert_eq!(to_come(&store, 12).len(), 2);
+            assert_eq!(fills(roles_wanted(&store, 13)), Some(taker.to_owned()));
+            tell(&store, 13, all_landed());
+            assert_eq!(fills(roles(&store, 13)), Some(taker.to_owned()));
+            assert_eq!(runs(&store, 13, filler).is_none(), removes);
+            assert!(to_come(&store, 13).is_empty() && unlanded(&store, 13).is_empty());
+        }
+    }
+}
+
+#[test]
+fn a_roles_changes_land_one_after_another() {
+    let (store, blobs) = super::founded_with_blobs();
+    let [first, second] = [b"first", b"other"].map(|body| super::readable(&store, &blobs, body));
+    schedule(&store, 5, publish(FIRST_EYES, first, &[EYES])).unwrap();
+    tell(&store, 5, all_landed());
+    schedule(&store, 10, publish("z/eyes", first, &[EYES])).unwrap();
+    schedule(&store, 12, Change::Set(entry(FIRST_EYES, second))).unwrap();
+    schedule(&store, 13, publish("a/eyes", first, &[EYES])).unwrap();
+    tell(&store, 10, waiting("z/eyes"));
+    let fills = |roles: ::program::Roles| roles.get(EYES).cloned();
+    tell(&store, 13, waiting("z/eyes"));
+    assert_eq!(fills(roles(&store, 13)).as_deref(), Some(FIRST_EYES));
+    assert_eq!(
+        runs(&store, 13, FIRST_EYES),
+        Some(first),
+        "it fills the role"
+    );
+    assert_eq!(fills(roles_wanted(&store, 14)).as_deref(), Some("z/eyes"));
+    tell(&store, 14, all_landed());
+    tell(&store, 15, all_landed());
+    assert_eq!(runs(&store, 15, FIRST_EYES), Some(second));
+    assert_eq!(fills(roles(&store, 15)).as_deref(), Some("a/eyes"));
+    assert!(to_come(&store, 15).is_empty() && unlanded(&store, 15).is_empty());
+}
+
+#[test]
+fn a_renamed_program_whose_code_waits_goes_on_under_its_new_id() {
+    let (store, code) = founded();
+    let old = runs(&store, 1, "boot");
+    schedule(&store, 10, boot_becomes("a/boot")).unwrap();
+    schedule(&store, 10, Change::Set(entry("a/boot", code))).unwrap();
+    tell(&store, 10, waiting("boot"));
+    assert_eq!(programs(&store, 10), ["boot"], "both wait");
+    assert_eq!(hooks_told(&store, 10), ["boot"], "a hook that still runs");
+    assert_eq!(wanted(&store, 11, "a/boot"), Some(code), "one turn");
+    tell(&store, 11, waiting("a/boot"));
+    assert_eq!(programs(&store, 11), ["a/boot"]);
+    assert_eq!(hooks_told(&store, 11), ["a/boot"]);
+    assert_eq!(runs(&store, 11, "a/boot"), old);
+    tell(&store, 12, waiting("a/boot"));
+    assert_eq!(to_come(&store, 12), [(10, "a/boot".to_owned())]);
+    tell(&store, 13, all_landed());
+    assert_eq!(runs(&store, 13, "a/boot"), Some(code));
+    assert!(to_come(&store, 13).is_empty() && unlanded(&store, 13).is_empty());
+}
+
+#[test]
+fn a_change_under_the_id_a_rename_gives_rests_on_that_rename() {
+    for (to, height) in [("o/boot", 20), ("o/boot", 10), ("a/boot", 10)] {
+        for removes in [false, true] {
+            let (store, code) = founded();
+            let old = runs(&store, 1, "boot");
+            let change = match removes {
+                true => Change::Remove(to.into()),
+                false => Change::Set(entry(to, code)),
+            };
+            schedule(&store, 10, boot_becomes(to)).unwrap();
+            schedule(&store, height, change).unwrap();
+            let refused = store.refused(|| cancel(&store, 10, "boot"));
+            assert!(refused.message.contains(to), "{refused:?}");
+            tell(&store, 10, refusing("boot", "identity refused"));
+            assert_eq!(programs(&store, 20), ["boot"], "no second program starts");
+            assert_eq!(runs(&store, 20, "boot"), old);
+            assert_eq!(unlanded(&store, 10).len(), 2);
+            assert!(landed(&store, 10).is_empty() && to_come(&store, 10).is_empty());
+        }
+    }
+}
+
+#[test]
+fn code_lands_only_over_the_code_it_was_made_over() {
+    let (store, blobs) = super::founded_with_blobs();
+    let old = runs(&store, 1, "boot");
+    let [first, second] = [b"first", b"other"].map(|body| super::readable(&store, &blobs, body));
+    schedule(&store, 10, Change::Set(entry("boot", first))).unwrap();
+    schedule(&store, 20, Change::Set(entry("boot", second))).unwrap();
+    schedule(&store, 30, boot_becomes("o/boot")).unwrap();
+    let refused = store.refused(|| cancel(&store, 10, "boot"));
+    assert!(refused.message.contains("20"), "{refused:?}");
+    tell(&store, 10, refusing("boot", "its code does not load"));
+    assert_eq!(runs(&store, 20, "boot"), old);
+    let [made_over_it, first_set] = unlanded(&store, 10).try_into().unwrap();
+    assert_eq!(first_set.why, Why::Refused(no("its code does not load")));
+    assert_eq!((made_over_it.height, made_over_it.stays), (20, old));
+    let Why::Refused(why) = made_over_it.why else {
+        panic!("{:?}", made_over_it.why);
+    };
+    assert!(why.sentence.contains(&format!("{first:?}")), "{why:?}");
+    let still = [(30, "boot".to_owned())];
+    assert_eq!(
+        to_come(&store, 10),
+        still,
+        "a rename needs only its program"
+    );
+}
+
+#[test]
+fn what_came_due_before_the_kernel_began_to_tell_landed() {
+    let (store, blobs) = super::founded_with_blobs();
+    let [first, second] = [b"first", b"other"].map(|body| super::readable(&store, &blobs, body));
+    schedule(&store, 10, Change::Set(entry("boot", first))).unwrap();
+    schedule(&store, 12, Change::Set(entry("boot", second))).unwrap();
+    tell(&store, 12, refusing("boot", "its code does not load"));
+    assert_eq!(runs(&store, 12, "boot"), Some(first));
+    let [set] = landed(&store, 12).try_into().unwrap();
+    assert_eq!(set.height, 10);
+    let [refused] = unlanded(&store, 12).try_into().unwrap();
+    assert_eq!((refused.height, refused.stays), (12, Some(first)));
 }

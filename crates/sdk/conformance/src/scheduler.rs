@@ -1,6 +1,6 @@
 //! The scheduler role: a program schedules a run for a later height as itself, only it cancels
-//! the entry and only before the run, only the kernel says it ran, and `Due` pages a height's
-//! entries in the order they were made. [`run`] checks every rule below.
+//! the entry and only before the run, only the kernel says it ran, and the kernel's `Due` pages every
+//! entry due by a height that has not run, oldest first. [`run`] checks every rule below.
 
 use abi::Receipt;
 use program::{Env, Error, MockHost, Origin, Principal, Program, code};
@@ -19,14 +19,17 @@ pub fn run(fixture: &impl Fixture) {
     only_a_program_schedules_and_only_for_a_later_height(fixture);
     a_schedule_answers_its_entry_id_and_keeps_the_entry(fixture);
     only_its_scheduler_cancels_an_entry_and_only_before_it_runs(fixture);
-    only_the_kernel_says_an_entry_ran_and_the_entry_keeps_the_receipt(fixture);
+    only_the_kernel_says_an_entry_ran_and_a_refused_one_keeps_the_receipt(fixture);
     due_pages_a_heights_entries_in_the_order_they_were_made(fixture);
+    the_kernel_is_owed_every_entry_due_by_a_height_oldest_first(fixture);
+    the_kernels_page_is_cut_and_goes_on_after_what_ran(fixture);
 }
 
 const SCHEDULER: &str = "caller";
 const OTHER: &str = "other";
 const TARGET: &str = "target";
 const HEIGHT: u64 = 10;
+const MANY: usize = 1_000;
 
 fn program() -> String {
     MockHost::role(abi::role::SCHEDULER)
@@ -57,9 +60,10 @@ fn schedule_op(height: u64) -> Op {
 }
 
 fn receipt() -> Receipt {
+    let refusal = abi::Refusal::new(abi::reason::EXHAUSTED, "no fuel left");
     Receipt {
         program: TARGET.into(),
-        outcome: abi::Outcome::Applied { output: vec![1] },
+        outcome: abi::Outcome::Rejected(refusal),
         events: Vec::new(),
         nested: Vec::new(),
     }
@@ -98,6 +102,28 @@ fn due<F: Fixture>(
     match ask::<F::Program, Reply>(host, &program(), HEIGHT, &query) {
         Ok(Reply::Due { entries, next }) => (entries.iter().map(|entry| entry.id).collect(), next),
         other => panic!("scheduler: {query:?} answers Due, not {other:?}"),
+    }
+}
+
+fn owed<F: Fixture>(
+    host: &MockHost,
+    height: u64,
+    after: Option<EntryId>,
+    limit: Option<u32>,
+) -> (Vec<EntryId>, Option<EntryId>) {
+    use abi::kernel::scheduler::{Read, Reply};
+    let read = Read::Due {
+        height,
+        after,
+        limit,
+    };
+    let asked = abi::kernel::Read::Scheduler(read.clone());
+    let ctx = host.query(crate::root(&program(), HEIGHT));
+    let reply = F::Program::kernel_read(&ctx, asked)
+        .unwrap_or_else(|e| panic!("scheduler: the kernel reads {read:?}: {e:?}"));
+    match abi::decode(&reply) {
+        Ok(Reply::Due { entries, next }) => (entries.iter().map(|entry| entry.id).collect(), next),
+        other => panic!("scheduler: the kernel's {read:?} answers Due, not {other:?}"),
     }
 }
 
@@ -229,10 +255,16 @@ pub fn only_its_scheduler_cancels_an_entry_and_only_before_it_runs<F: Fixture>(f
     );
     kernel_ran::<F>(&host, ran).unwrap();
     let late = send::<F>(&host, by(SCHEDULER), &cancel(ran));
-    refused_as(late, code::WRONG_STATE, "Cancel of an entry that ran");
+    refused_as(
+        late,
+        code::WRONG_STATE,
+        "Cancel of an entry that ran and was refused",
+    );
 }
 
-pub fn only_the_kernel_says_an_entry_ran_and_the_entry_keeps_the_receipt<F: Fixture>(fixture: &F) {
+pub fn only_the_kernel_says_an_entry_ran_and_a_refused_one_keeps_the_receipt<F: Fixture>(
+    fixture: &F,
+) {
     let host = fixture.host();
     let id = schedule::<F>(&host, SCHEDULER, HEIGHT + 1);
     kernel_ran::<F>(&host, id)
@@ -240,7 +272,7 @@ pub fn only_the_kernel_says_an_entry_ran_and_the_entry_keeps_the_receipt<F: Fixt
     assert_eq!(
         entry::<F>(&host, id).and_then(|entry| entry.receipt),
         Some(receipt()),
-        "scheduler: the entry keeps the run's receipt"
+        "scheduler: the entry keeps a refused run's receipt"
     );
     assert_eq!(
         due::<F>(&host, HEIGHT + 1, None, None),
@@ -276,4 +308,65 @@ pub fn due_pages_a_heights_entries_in_the_order_they_were_made<F: Fixture>(fixtu
     };
     let (rest, _) = due::<F>(&host, HEIGHT + 2, Some(next), Some(2));
     assert_eq!(rest, [third], "scheduler: Due resumes after an entry");
+}
+
+pub fn the_kernel_is_owed_every_entry_due_by_a_height_oldest_first<F: Fixture>(fixture: &F) {
+    let host = fixture.host();
+    let first = schedule::<F>(&host, SCHEDULER, HEIGHT + 2);
+    let elsewhere = schedule::<F>(&host, SCHEDULER, HEIGHT + 1);
+    let second = schedule::<F>(&host, OTHER, HEIGHT + 2);
+    let third = schedule::<F>(&host, SCHEDULER, HEIGHT + 2);
+    assert_eq!(
+        owed::<F>(&host, HEIGHT + 2, None, None),
+        (vec![elsewhere, first, second, third], None),
+        "scheduler: the kernel's Due is every entry due by the height, oldest height first, then as made"
+    );
+    assert_eq!(
+        owed::<F>(&host, HEIGHT + 1, None, None),
+        (vec![elsewhere], None),
+        "scheduler: the kernel's Due is nothing later"
+    );
+    let (page, next) = owed::<F>(&host, HEIGHT + 2, None, Some(2));
+    assert_eq!(
+        page,
+        [elsewhere, first],
+        "scheduler: the kernel's Due pages by limit"
+    );
+    let Some(next) = next else {
+        panic!("scheduler: a full page names where the next starts");
+    };
+    let (rest, _) = owed::<F>(&host, HEIGHT + 2, Some(next), Some(2));
+    assert_eq!(
+        rest,
+        [second, third],
+        "scheduler: the kernel's Due resumes after an entry"
+    );
+}
+
+pub fn the_kernels_page_is_cut_and_goes_on_after_what_ran<F: Fixture>(fixture: &F) {
+    let host = fixture.host();
+    let made: Vec<EntryId> = (0..MANY)
+        .map(|_| schedule::<F>(&host, SCHEDULER, HEIGHT + 1))
+        .collect();
+    let mut listed = Vec::new();
+    let mut after = None;
+    loop {
+        let (page, next) = owed::<F>(&host, HEIGHT + 1, after, None);
+        assert!(
+            page.len() < made.len(),
+            "scheduler: the kernel's Due with no limit cuts its own page, so no answer grows with what is due"
+        );
+        for id in &page {
+            kernel_ran::<F>(&host, *id).unwrap();
+        }
+        listed.extend(page);
+        let Some(next) = next else {
+            break;
+        };
+        after = Some(next);
+    }
+    assert_eq!(
+        listed, made,
+        "scheduler: the pages the kernel runs one after another are every entry due, once"
+    );
 }

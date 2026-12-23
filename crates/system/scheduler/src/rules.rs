@@ -1,16 +1,19 @@
 //! The rules: a program schedules only as itself and only for a later block, only the program
-//! that scheduled an entry cancels it and only before it runs, and only the kernel says it ran. A run
-//! refused is told to the program that asked to hear, whose own refusal to hear it changes nothing.
-use abi::{Outcome, Receipt};
+//! that scheduled an entry cancels it and only before it runs, only the kernel says it ran, and an
+//! entry whose block was missed is due until it does.
+use abi::kernel::scheduler as kernel;
+use abi::{Outcome, Receipt, Refusal, reason};
 use program::{
-    Error, ExecCtx, ProgramId, QueryCtx, Reply as Wanted, invalid, not_found, unauthorized,
+    Error, ExecCtx, ProgramId, QueryCtx, Range, Reply as Wanted, invalid, not_found, unauthorized,
     wrong_state,
 };
 use programs_contract::renames::ReadRenames as _;
 use programs_contract::renames::Renames;
 
-use crate::state::{DUE, ENTRIES, NAMING, NEXT, TIMED, TIMES, TOLD};
+use crate::state::{DUE, ENTRIES, LAST_RUN, NAMING, NEXT, START, Start, TIMED, TIMES, TOLD};
 use crate::{Entry, EntryId, Reply, RunRefused, When};
+
+const SWEPT_AT_ONCE: u64 = 4;
 
 fn kept(ctx: &QueryCtx, id: EntryId) -> Result<Entry, Error> {
     ENTRIES
@@ -39,6 +42,57 @@ fn forgotten(ctx: &ExecCtx, entry: &Entry) {
 
 pub(crate) fn init(ctx: &ExecCtx) -> Result<(), Error> {
     NAMING.walk(ctx, &ENTRIES, u64::MAX, |_, entry| Ok(names(entry)))?;
+    let from_the_first_block = Start {
+        height: 0,
+        entry: 0,
+        swept: 0,
+    };
+    START.put(ctx, &from_the_first_block);
+    Ok(())
+}
+
+// Entries kept from before applied ones were dropped go a few with each entry scheduled: an applied
+// one is dropped, and one whose block was missed then, too old to run now, ends as refused.
+fn sweep(ctx: &ExecCtx) -> Result<(), Error> {
+    let from = match START.get(ctx)? {
+        Some(from) => from,
+        None => Start {
+            height: ctx.env().height,
+            entry: NEXT.get(ctx)?.unwrap_or(0),
+            swept: 0,
+        },
+    };
+    let mut range = ENTRIES.below(&from.entry);
+    range.start = ENTRIES.key(&from.swept);
+    let old = match from.swept < from.entry {
+        true => ENTRIES.scan(ctx, range.limit(SWEPT_AT_ONCE))?,
+        false => Vec::new(),
+    };
+    let swept = match old.last() {
+        Some((id, _)) if old.len() as u64 == SWEPT_AT_ONCE => id + 1,
+        _ => from.entry,
+    };
+    for (id, entry) in old {
+        let ran = entry.receipt.is_some();
+        let missed = !ran && !TIMES.has(ctx, &id) && entry.height < from.height;
+        match &entry.receipt {
+            Some(receipt) if matches!(receipt.outcome, Outcome::Applied { .. }) => {
+                ENTRIES.remove(ctx, &id)
+            }
+            None if missed => {
+                let why = format!("entry {id} was due at {} and missed it", entry.height);
+                let receipt = Receipt {
+                    program: entry.target.clone(),
+                    outcome: Outcome::Rejected(Refusal::new(reason::EXHAUSTED, why)),
+                    events: Vec::new(),
+                    nested: Vec::new(),
+                };
+                ended(ctx, entry, receipt)?;
+            }
+            _ => {}
+        }
+    }
+    START.put(ctx, &Start { swept, ..from });
     Ok(())
 }
 
@@ -51,7 +105,10 @@ pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
 fn unran(entry: &Entry) -> Result<(), Error> {
     let ran = entry.receipt.is_some();
     if ran {
-        return Err(wrong_state(format!("entry {} ran", entry.id)));
+        return Err(wrong_state(format!(
+            "entry {} ran and was refused",
+            entry.id
+        )));
     }
     Ok(())
 }
@@ -109,6 +166,7 @@ fn kept_new(
     payload: Vec<u8>,
 ) -> Result<EntryId, Error> {
     let scheduler = ctx.env().sending_program()?;
+    sweep(ctx)?;
     let id = NEXT.get(ctx)?.unwrap_or(0);
     let entry = Entry {
         id,
@@ -125,13 +183,18 @@ fn kept_new(
     Ok(id)
 }
 
+fn when(ctx: &QueryCtx, entry: &Entry) -> Result<When, Error> {
+    let time = TIMES.get(ctx, &entry.id)?;
+    Ok(time.map_or(When::Height(entry.height), When::Time))
+}
+
 fn undue(ctx: &ExecCtx, entry: &Entry) -> Result<(), Error> {
-    match TIMES.get(ctx, &entry.id)? {
-        Some(time) => {
+    match when(ctx, entry)? {
+        When::Time(time) => {
             TIMES.remove(ctx, &entry.id);
             TIMED.remove(ctx, &(time, entry.id));
         }
-        None => DUE.remove(ctx, &(entry.height, entry.id)),
+        When::Height(height) => DUE.remove(ctx, &(height, entry.id)),
     }
     Ok(())
 }
@@ -156,22 +219,32 @@ pub(crate) fn cancel(ctx: &ExecCtx, id: EntryId) -> Result<(), Error> {
 
 pub(crate) fn ran(ctx: &ExecCtx, id: EntryId, receipt: Receipt) -> Result<(), Error> {
     ctx.env().kernel()?;
-    let mut entry = kept(ctx, id)?;
+    let entry = kept(ctx, id)?;
     unran(&entry)?;
+    LAST_RUN.put(ctx, &(when(ctx, &entry)?, id));
+    ended(ctx, entry, receipt)
+}
+
+fn ended(ctx: &ExecCtx, mut entry: Entry, receipt: Receipt) -> Result<(), Error> {
     undue(ctx, &entry)?;
     forgotten(ctx, &entry);
-    let told = TOLD.get(ctx, &id)?;
-    TOLD.remove(ctx, &id);
+    let told = TOLD.get(ctx, &entry.id)?;
+    TOLD.remove(ctx, &entry.id);
     if let (Some(told), Outcome::Rejected(refusal)) = (told, &receipt.outcome) {
         let refused = RunRefused {
-            entry: id,
+            entry: entry.id,
             refusal: refusal.clone(),
         };
         let heard = [told, abi::encode(&refused)].concat();
         ctx.emit_raw(entry.scheduler.clone(), heard, Wanted::Wanted);
     }
+    let applied = matches!(receipt.outcome, Outcome::Applied { .. });
+    if applied {
+        ENTRIES.remove(ctx, &entry.id);
+        return Ok(());
+    }
     entry.receipt = Some(receipt);
-    ENTRIES.put(ctx, &id, &entry);
+    ENTRIES.put(ctx, &entry.id, &entry);
     Ok(())
 }
 
@@ -192,7 +265,9 @@ pub(crate) fn due(
     }
     let asked_of_this_block = height == ctx.env().height;
     if asked_of_this_block {
-        entries.extend(whose_time_came(ctx, height, after)?);
+        let come = whose_time_came(ctx, None, u64::MAX)?;
+        let past_the_cursor = |entry: &Entry| after.is_none_or(|after| entry.id > after);
+        entries.extend(come.into_iter().filter(past_the_cursor));
         entries.sort_by_key(|entry| entry.id);
         entries.truncate(limit.map_or(usize::MAX, |limit| limit as usize));
     }
@@ -204,22 +279,87 @@ pub(crate) fn due(
     Ok(Reply::Due { entries, next })
 }
 
-fn whose_time_came(
+// What the kernel has to run as a block ends: the entries due by its height, the ones an earlier
+// block could not run first, and then the ones whose time came.
+pub(crate) fn owed(
     ctx: &QueryCtx,
     height: u64,
     after: Option<EntryId>,
-) -> Result<Vec<Entry>, Error> {
-    let mut reached = TIMED.prefix_of(&());
-    reached.end = Some([TIMED.key(&(ctx.env().time, EntryId::MAX)), vec![0]].concat());
+    limit: Option<u32>,
+) -> Result<kernel::Reply, Error> {
+    let limit = limit.map_or(store::LISTED, u64::from);
+    let past = after.map(|after| past(ctx, after)).transpose()?.flatten();
     let mut entries = Vec::new();
-    for (_, id) in TIMED.scan(ctx, reached)? {
-        let entry = kept(ctx, id)?;
-        let past_the_cursor = after.is_none_or(|after| id > after);
-        let may_run = entry.height <= height;
-        if past_the_cursor & may_run {
-            entries.push(entry);
+    let mut past_time = None;
+    if let Some((When::Time(time), id)) = past {
+        past_time = Some((time, id));
+    } else {
+        let from = START.get(ctx)?.map_or(height, |from| from.height);
+        let mut range = DUE.prefix_of(&height);
+        range.start = DUE.prefix_of(&from.min(height)).start;
+        if let Some((When::Height(due), id)) = past {
+            let past = DUE.key(&(due, id));
+            if past >= range.start {
+                range = range.after(past);
+            }
+        }
+        for (_, id) in DUE.scan(ctx, range.limit(limit))? {
+            entries.push(kept(ctx, id)?);
         }
     }
+    let asked_of_this_block = height == ctx.env().height;
+    if asked_of_this_block {
+        let room = limit - entries.len() as u64;
+        entries.extend(whose_time_came(ctx, past_time, room)?);
+    }
+    let next = match entries.len() as u64 == limit {
+        true => entries.last().map(|entry| entry.id),
+        false => None,
+    };
+    Ok(kernel::Reply::Due { entries, next })
+}
+
+// Where a page goes on after entry `id`: past the last run when that was it, or when it is gone,
+// since what the kernel listed before it asks again has run or was cancelled by a run.
+fn past(ctx: &QueryCtx, id: EntryId) -> Result<Option<(When, EntryId)>, Error> {
+    let last_run = LAST_RUN.get(ctx)?;
+    let ran_last = last_run.is_some_and(|(_, last)| last == id);
+    match ENTRIES.get(ctx, &id)? {
+        Some(entry) if !ran_last => Ok(Some((when(ctx, &entry)?, id))),
+        _ => Ok(last_run),
+    }
+}
+
+// An entry booked in this very block has to wait for a later one, however old its time.
+fn whose_time_came(
+    ctx: &QueryCtx,
+    past: Option<(u64, EntryId)>,
+    room: u64,
+) -> Result<Vec<Entry>, Error> {
+    let env = ctx.env();
+    let end = [TIMED.key(&(env.time, EntryId::MAX)), vec![0]].concat();
+    let mut start = TIMED.prefix_of(&()).start;
+    if let Some(past) = past {
+        start = [TIMED.key(&past), vec![0]].concat();
+    }
+    let mut entries = Vec::new();
+    let page = room.min(store::LISTED);
+    while (entries.len() as u64) < room {
+        let reached = Range::new(start, Some(end.clone())).limit(page);
+        let come = TIMED.scan(ctx, reached)?;
+        let Some(last) = come.last() else {
+            break;
+        };
+        start = [TIMED.key(last), vec![0]].concat();
+        for (_, id) in &come {
+            entries.push(kept(ctx, *id)?);
+        }
+        entries.retain(|entry| entry.height <= env.height);
+        if (come.len() as u64) < page {
+            break;
+        }
+    }
+    entries.truncate(usize::try_from(room).unwrap_or(usize::MAX));
     Ok(entries)
 }
 

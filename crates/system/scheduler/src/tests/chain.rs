@@ -18,12 +18,7 @@ fn an_entry_runs_at_the_end_of_its_block_as_the_program_that_scheduled_it() {
     assert_eq!(env.sender, Some(Principal::Account(PLANNER)));
     assert_eq!(env.cause, Cause::Scheduled { entry: id });
     assert_eq!(env.height, 3);
-    let receipt = entry(&chain, id)
-        .unwrap()
-        .receipt
-        .expect("the scheduler kept the receipt");
-    assert_eq!(receipt.program, "mark");
-    assert!(matches!(receipt.outcome, abi::Outcome::Applied { .. }));
+    assert_eq!(entry(&chain, id), None, "a run that applied leaves nothing");
 }
 
 #[test]
@@ -80,8 +75,7 @@ fn a_refused_run_undoes_only_its_own_writes_and_its_receipt_records_the_refusal(
         panic!("the refusing run was rejected");
     };
     assert_eq!(refusal.reason, code::INVALID_INPUT);
-    let receipt = entry(&chain, applied).unwrap().receipt.expect("ran");
-    assert!(matches!(receipt.outcome, abi::Outcome::Applied { .. }));
+    assert_eq!(entry(&chain, applied), None);
 }
 
 #[test]
@@ -124,8 +118,7 @@ fn an_entry_an_earlier_run_of_its_block_cancels_does_not_run() {
         ("mark", 3)
     );
     chain.at(4, 0);
-    let cancelling = entry(&chain, 1).unwrap().receipt.expect("ran");
-    assert!(matches!(cancelling.outcome, abi::Outcome::Applied { .. }));
+    assert_eq!(entry(&chain, 1), None, "the cancelling run applied");
     assert_eq!(entry(&chain, 2), None);
     assert_eq!(noted(&chain, "cancelled"), None);
 }
@@ -151,6 +144,37 @@ fn with_no_scheduler_row_bound_nothing_runs() {
     assert_eq!(refused.code, code::UNSUPPORTED);
 }
 
+#[test]
+fn a_page_of_more_entries_than_one_answer_holds_runs_whole_in_its_block() {
+    let chain = chain(true);
+    let crowd = store::LISTED * 2 + 1;
+    let count = |n: u64| Plan::Schedule {
+        height: 2,
+        op: Mark::Count(format!("{n}")),
+    };
+    plan(&chain, "planner", (0..crowd).map(count).collect());
+    chain.at(3, 0);
+    for n in 0..crowd {
+        assert_eq!(kept(&chain, &format!("{n}")), Some(n), "entry {n}");
+    }
+}
+
+#[test]
+fn an_entry_whose_block_was_missed_runs_at_the_end_of_the_next_one() {
+    let chain = chain(true);
+    plan(&chain, "planner", vec![note(3, "missed"), note(4, "due")]);
+    let [missed, due] = scheduled(&chain, "planner")[..] else {
+        panic!("two entries were scheduled");
+    };
+    let asked = |height| {
+        let (entries, _) = super::rules::owed(&chain, height, None, None);
+        entries
+    };
+    assert_eq!(asked(3), [missed]);
+    assert_eq!(asked(4), [missed, due], "3 passed and its entry never ran");
+    assert_eq!(asked(9), [missed, due]);
+}
+
 fn booked_at(chain: &MockChain, time: u64, key: &str) -> EntryId {
     let at = Mark::At {
         time,
@@ -174,10 +198,38 @@ fn an_entry_booked_for_a_time_runs_in_the_first_block_that_reached_it_however_ma
     chain.at(302, 46_200);
     let env = noted(&chain, "ring").expect("the block that reached the time ran it");
     assert_eq!((env.height, env.time), (301, 46_000));
-    assert!(entry(&chain, id).unwrap().receipt.is_some());
-    assert!(entry(&chain, past).unwrap().receipt.is_some());
+    assert_eq!(entry(&chain, id), None, "a run that applied leaves nothing");
+    assert_eq!(entry(&chain, past), None);
     chain.at(303, 90_000);
     assert_eq!(noted(&chain, "ring").unwrap().height, 301, "it runs once");
+}
+
+#[test]
+fn more_entries_than_one_page_whose_time_came_run_whole_in_its_block_beside_one_due_by_height() {
+    let chain = chain(true);
+    chain.at(1, 1_000);
+    let crowd = store::LISTED + 1;
+    for n in 0..crowd {
+        booked_at(&chain, 5_000 + n % 2, &format!("{n}"));
+    }
+    plan(&chain, "planner", vec![note(2, "by height")]);
+    chain.at(2, 6_000);
+    booked_at(&chain, 0, "booked too late");
+    chain.at(3, 6_000);
+    for key in (0..crowd)
+        .map(|n| format!("{n}"))
+        .chain(["by height".to_owned()])
+    {
+        let ran = noted(&chain, &key).unwrap_or_else(|| panic!("{key} ran"));
+        assert_eq!(ran.height, 2, "{key}");
+    }
+    assert_eq!(
+        noted(&chain, "booked too late"),
+        None,
+        "its block is a later one"
+    );
+    chain.at(4, 6_000);
+    assert_eq!(noted(&chain, "booked too late").unwrap().height, 3);
 }
 
 #[test]

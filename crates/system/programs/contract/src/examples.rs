@@ -126,8 +126,26 @@ pub(crate) fn fold() -> Op {
     Op::Fold
 }
 
+pub(crate) fn schedule_told() -> Op {
+    Op::ScheduleTold {
+        blocks: crate::NOTICE,
+        change: set_chat().change,
+        expected: Some(abi::BlobId::Sha256([1; 32])),
+        told: vec![12],
+    }
+}
+
 pub(crate) fn landed() -> Query {
     Query::Landed {
+        page: PageRequest {
+            after: None,
+            limit: Some(20),
+        },
+    }
+}
+
+pub(crate) fn unlanded() -> Query {
+    Query::Unlanded {
         page: PageRequest {
             after: None,
             limit: Some(20),

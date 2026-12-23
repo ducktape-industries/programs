@@ -57,8 +57,8 @@ stateDiagram-v2
     Failed --> Requesting: Go
     Withdrawn --> Requesting: Go
     Held --> Scheduled: programs took the Set
-    Scheduled --> Landed: its code runs once the Set's block came
-    Scheduled --> NotLanded: it does not (taken back, or replaced)
+    Scheduled --> Landed: programs says it landed
+    Scheduled --> NotLanded: programs says why it did not
     NotLanded --> Held: Go
     SetRefused --> Held: Go
     ReadyToSet --> Held: Go, once release may set the name
@@ -106,7 +106,7 @@ stateDiagram-v2
   it is over `over`, so code that moved since ends `SetRefused` rather than land unjudged. A view,
   core or web release has no interface of its own and is not compared.
 - With `auto` on, or once the ring account said `Go`, a program release whose publisher kept params is Set over the code that will run there with
-  its params kept byte for byte (`ScheduleOverIn`, `NOTICE` blocks ahead, expecting that
+  its params kept byte for byte (`ScheduleTold`, `NOTICE` blocks ahead, expecting that
   code), and a view release is `SetView`, each only for a name whose holder lists release's own
   account (programs `Owner`: one of its `Accounts`, or a member of its `Group`), since programs
   takes a Set only from a name's holder. An arrival whose Set is in flight (`Held`) is not
@@ -117,8 +117,10 @@ stateDiagram-v2
   platforms (valset README, Protocol decisions), and for web the vote on
   `Motion::Web` naming its archive (valset README, The web app), whatever `auto` says: the page runs
   with the keys of whoever opens it.
-- Once programs took the Set, release books `Settle { arrival }` for the block it lands at, which
-  reads what runs then: `Landed`, or `NotLanded` with why. Nothing else is asked while it waits.
+- programs tells release how each Set ended (`SetEnded`), in the block it ends: `Landed`, or
+  `NotLanded` with why, when the kernel refused the code or the Set was cancelled or overruled, which
+  leaves the code that ran. release books and asks nothing while it waits, since a Set may wait past
+  the block it was scheduled for.
 - `Go` of an arrival release already holds (`SetRefused`, `NotLanded`, `ReadyToSet`) judges and Sets
   the held bytes again; one it does not hold is fetched first. A `ReadyToSet` takes a `Go` only once
   the name's holder lists release. Code that programs refused because it needs a protocol version
@@ -130,7 +132,7 @@ stateDiagram-v2
   release shows its arrivals nowhere itself. The report's detail is the same words, as an agent hears
   them.
 - Each state is reported before release sends the message whose answer moves the arrival on (a
-  `Request`, a `ScheduleOverIn`), since that answer runs before anything release emits after the
+  `Request`, a `ScheduleTold`), since that answer runs before anything release emits after the
   message and attribution refuses a revision no later than the last it took.
 - Only crosspond knows whether a request has ended, so an arrival that ends while one is
   unanswered sends `Cancel` and takes a refusal for a request that ended already.
@@ -147,7 +149,9 @@ stateDiagram-v2
   one (as `Go` takes, but never one in `Review`) and whose go the sender gives, a
   page of subjects at a time, and returns the subject to resume after.
 - `Send`, `CatchUp`: anyone; release books each page itself, and a page past the last does nothing.
-- `Settle { arrival }`: anyone, from the block its Set lands at; release books it itself.
+- `SetEnded`: programs alone, in the block a Set release scheduled ends.
+- `Settle { arrival }`: release alone, from a run its code booked for a Set it scheduled before
+  programs told it how one ends.
 - `Answered`, `Taken`, `Carried`: crosspond alone, when a sent op is acked or a requested blob's fetch ends.
 
 ## Queries

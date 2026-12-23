@@ -50,6 +50,10 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Read whether arrived release {arrival} landed"),
             Vec::new(),
         ),
+        Op::SetEnded { arrival, .. } => (
+            format!("How the Set of arrived release {arrival} ended"),
+            Vec::new(),
+        ),
         Op::Taken { channel, link, .. } => (
             format!("What link {link} made of a release of {channel}"),
             Vec::new(),

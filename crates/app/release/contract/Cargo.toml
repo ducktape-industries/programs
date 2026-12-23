@@ -10,5 +10,6 @@ borsh = { workspace = true }
 crosspond-contract = { path = "../../../system/crosspond/contract" }
 notifications-contract = { path = "../../attribution/contract" }
 program = { path = "../../../sdk/program" }
+programs-contract = { path = "../../../system/programs/contract" }
 release-protocol = { path = "../../../protocols/release" }
 store = { path = "../../../sdk/store" }

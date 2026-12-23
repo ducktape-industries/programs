@@ -165,6 +165,17 @@ pub(crate) fn settle() -> Op {
     Op::Settle { arrival: 1 }
 }
 
+pub(crate) fn set_ended() -> Op {
+    Op::SetEnded {
+        arrival: 1,
+        ended: programs_contract::ChangeEnded {
+            height: 4_200_060,
+            program: "ducktape-industries/chat".into(),
+            unlanded: None,
+        },
+    }
+}
+
 pub(crate) fn taken() -> Op {
     Op::Taken {
         channel: "stable".into(),

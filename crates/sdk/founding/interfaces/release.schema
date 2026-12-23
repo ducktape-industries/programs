@@ -245,6 +245,29 @@
       }
     ],
     [
+      "ChangeEnded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "unlanded",
+                "Option<Why>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Code",
       {
         "struct": {
@@ -1146,6 +1169,11 @@
               13,
               "Taken",
               "Op__Taken"
+            ],
+            [
+              14,
+              "SetEnded",
+              "Op__SetEnded"
             ]
           ]
         }
@@ -1313,6 +1341,25 @@
               [
                 "n",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetEnded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "arrival",
+                "u64"
+              ],
+              [
+                "ended",
+                "ChangeEnded"
               ]
             ]
           }
@@ -1580,6 +1627,26 @@
               1,
               "Some",
               "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Why>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Why"
             ]
           ]
         }
@@ -3155,6 +3222,66 @@
                 "code",
                 "Code"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Why",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Refused",
+              "Why__Refused"
+            ],
+            [
+              1,
+              "Cancelled",
+              "Why__Cancelled"
+            ],
+            [
+              2,
+              "Overruled",
+              "Why__Overruled"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Why__Cancelled",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Why__Overruled",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Why__Refused",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Refusal"
             ]
           }
         }

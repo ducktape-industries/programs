@@ -1,5 +1,5 @@
-//! The runs harness books for itself: a tool call's, a stream's, a conversation's wake and a manager's
-//! report. One refused whole (it trapped, or ran out of fuel) kept nothing, so the scheduler tells it
+//! The runs harness books: a tool call's, a stream's, a conversation's wake, a manager's report and
+//! the one that sends an agent's booked op. One refused whole (it trapped, or ran out of fuel) kept nothing, so the scheduler tells it
 //! (`Op::Unran`), and what waited on it ends with why.
 use ::program::{Ctx, EntryId, Error};
 pub(crate) use harness_contract::OwnRun;
@@ -24,6 +24,7 @@ pub(crate) async fn book_next(ctx: &Ctx, run: OwnRun) -> Result<EntryId, Error> 
 pub(crate) async fn refused(ctx: &Ctx, run: OwnRun, refused: RunRefused) -> Result<(), Error> {
     let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
     ctx.sent_by(&scheduler)?;
+    let entry = refused.entry;
     let why = crate::calls::refusal(&::program::kernel::error_from(refused.refusal));
     match run {
         OwnRun::Call { thread, call, made } => {
@@ -35,5 +36,6 @@ pub(crate) async fn refused(ctx: &Ctx, run: OwnRun, refused: RunRefused) -> Resu
             REPORTING.remove(ctx, &manager);
             Ok(())
         }
+        OwnRun::Booked => crate::bookings::refused(ctx, entry, why).await,
     }
 }

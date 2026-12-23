@@ -7918,8 +7918,21 @@
               3,
               "Report",
               "OwnRun__Report"
+            ],
+            [
+              4,
+              "Booked",
+              "OwnRun__Booked"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "OwnRun__Booked",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

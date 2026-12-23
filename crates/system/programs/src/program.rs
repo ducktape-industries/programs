@@ -1,5 +1,5 @@
-//! The program: the schedule folded at each block, then every op and every
-//! query, each handed to its rule.
+//! The program: what the kernel tells of each landing, every op and every query, each handed to
+//! its rule.
 
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, decoded};
@@ -9,7 +9,7 @@ use crate::readers::Shown;
 use crate::rules::{
     BY, Listed, at, cancel, fold, held_namespace, holder_of, hooks_at, init, landed_page, lands,
     own, own_namespace, program_at, renames_at, roles_at, schedule_over, schedule_over_in,
-    sections, sources, to_land, views_at,
+    schedule_told, sections, sources, to_land, told, unlanded_page, views_at,
 };
 use crate::{Genesis, Op, PROGRAM, PageResponse, Pending, Query, Reply};
 
@@ -35,10 +35,6 @@ impl Program for Programs {
         init(ctx, decoded::<Genesis>(PROGRAM, "Genesis", params)?)
     }
 
-    fn reply(_ctx: &ExecCtx, _id: &MessageId, _awaits_answered: &Outcome) -> Result<(), Error> {
-        Ok(())
-    }
-
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         fold(ctx, ctx.env().height)?;
         match op {
@@ -55,7 +51,26 @@ impl Program for Programs {
             } => schedule_over_in(ctx, blocks, change, expected),
             Op::Fold => Ok(()),
             Op::OwnNamespace { namespace, holder } => own_namespace(ctx, namespace, holder),
+            Op::ScheduleTold {
+                blocks,
+                change,
+                expected,
+                told,
+            } => schedule_told(ctx, blocks, change, expected, told),
         }
+    }
+
+    fn kernel(ctx: &ExecCtx, ask: kernel::Ask) -> Result<(), Error> {
+        match ask {
+            kernel::Ask::Programs(landing) => told(ctx, landing),
+            other => Err(::program::kernel_unasked(&other)),
+        }
+    }
+
+    // How a change ended stands whoever refuses to hear it, and no change waits on the run a `Fold`
+    // is booked for.
+    fn reply(_: &ExecCtx, _: &MessageId, _: &Outcome) -> Result<(), Error> {
+        Ok(())
     }
 
     fn kernel_read(ctx: &QueryCtx, read: kernel::Read) -> Result<Vec<u8>, Error> {
@@ -64,16 +79,19 @@ impl Program for Programs {
         };
         let reply = match read {
             kernel::programs::Read::At(height) => {
-                kernel::programs::Reply::Programs(Shown::to(ctx)?.programs(at(ctx, height)?))
+                let wanted = Listed::wanted(ctx, height)?.programs(ctx)?;
+                kernel::programs::Reply::Programs(Shown::to(ctx)?.programs(wanted))
             }
             kernel::programs::Read::Roles => {
-                kernel::programs::Reply::Roles(roles_at(ctx, ctx.env().height)?)
+                let wanted = Listed::wanted(ctx, ctx.env().height)?;
+                kernel::programs::Reply::Roles(wanted.roles(ctx)?)
             }
             kernel::programs::Read::Hooks(height) => {
                 kernel::programs::Reply::Hooks(hooks_at(ctx, height)?)
             }
             kernel::programs::Read::Renames(height) => {
-                kernel::programs::Reply::Renames(renames_at(ctx, height)?)
+                let wanted = Listed::wanted(ctx, height)?;
+                kernel::programs::Reply::Renames(wanted.renames(ctx, height)?)
             }
             kernel::programs::Read::Lands(height) => {
                 kernel::programs::Reply::Lands(lands(ctx, height)?)
@@ -149,6 +167,7 @@ impl Program for Programs {
                 holder: held_namespace(ctx, &namespace)?,
             },
             Query::Lands(height) => Reply::Lands(lands(ctx, height)?),
+            Query::Unlanded { page } => Reply::Unlanded(unlanded_page(ctx, &page)?),
         };
         Ok(shown.only(reply))
     }

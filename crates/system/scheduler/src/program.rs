@@ -5,7 +5,7 @@ use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::kernel;
 
 use crate::rules::{
-    cancel, due, entry, index, migrate, ran, renamed, schedule, schedule_at, schedule_told,
+    cancel, due, entry, index, migrate, owed, ran, renamed, schedule, schedule_at, schedule_told,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -59,6 +59,7 @@ impl Program for Scheduler {
         }
     }
 
+    // The only message sent tells a program its run was refused, which stands whoever refuses to hear it.
     fn reply(_: &ExecCtx, _: &MessageId, _: &Outcome) -> Result<(), Error> {
         Ok(())
     }
@@ -82,10 +83,7 @@ impl Program for Scheduler {
                 height,
                 after,
                 limit,
-            }) => match due(ctx, height, after, limit)? {
-                Reply::Due { entries, next } => kernel::scheduler::Reply::Due { entries, next },
-                Reply::Entry(entry) => kernel::scheduler::Reply::Entry(entry),
-            },
+            }) => owed(ctx, height, after, limit)?,
             kernel::Read::Scheduler(kernel::scheduler::Read::Entry { id }) => {
                 kernel::scheduler::Reply::Entry(entry(ctx, id)?)
             }

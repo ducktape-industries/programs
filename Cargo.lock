@@ -8453,6 +8453,7 @@ dependencies = [
  "crosspond-contract",
  "notifications-contract",
  "program",
+ "programs-contract",
  "release-protocol",
  "store",
 ]

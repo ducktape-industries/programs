@@ -4,7 +4,7 @@ Agent Sets and Publishes sent to the programs role, directly or as the validator
 A replacement's stamped repository must match live Sources, and Forge must establish that the live commit is an ancestor of the candidate commit (equality is allowed).
 network_call's `rollback` marks an explicit rollback: then a candidate built from an ancestor of the live commit passes too, while divergent or unprovable candidates are still refused; booked runs carry no rollback.
 A candidate with no stamp, live provenance that can't be read, or lineage Forge can't resolve refuses the replacement. A first Set has no live lineage to preserve, reusing the live code is unchanged, and unstamped live code (`Unstamped` in Sources) takes a stamped candidate, whose commit every later Set then descends from.
-This applies to ScheduleOver and ScheduleOverIn through network_call and schedule_run, including a fresh check when a booked call executes.
+This applies to ScheduleOver, ScheduleOverIn and ScheduleTold through network_call and schedule_run, including a fresh check when a booked call executes.
 The programs expected-code check still owns scheduling races; this guard changes neither the programs role nor valset, and a vote cast outside harness is checked by the node's `ducktape vote`.
 
 Three views ride harness, and it ships the one its `Cargo.toml` names (`[package.metadata.ducktape] view`); how another is packed from the same commit is in `crates/app/harness-view/README.md`.
@@ -807,7 +807,8 @@ booking the scheduler refuses runs the call in the block that started it. A book
 refused whole (it trapped, or ran out of fuel) keeps nothing, so every run a conversation
 waits on is booked through `own_runs.rs`, and the scheduler tells harness (`Unran`) when it
 is refused: the call fails with the reason, a stream breaks off, a turn gives up, a report
-can be booked again. When
+can be booked again, and a run an agent booked ends as failed with the reason and wakes its
+conversation. When
 it runs, harness runs the call: a read of `files`, `chat`, `forge`, the identity role or
 `activity` as a query, a search or read of the thread's own transcript, a write to
 `files` or `chat` as a call made as the agent, or any program's own op or query through

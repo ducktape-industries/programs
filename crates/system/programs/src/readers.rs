@@ -117,6 +117,12 @@ impl Shown {
                 });
                 Reply::Landed(page)
             }
+            Reply::Unlanded(mut page) => {
+                page.items.retain(|unlanded| {
+                    self.reads(&unlanded.program) & self.reads_change(&unlanded.change)
+                });
+                Reply::Unlanded(page)
+            }
             Reply::Owner { .. } | Reply::Namespace { .. } | Reply::Lands(_) => reply,
         }
     }

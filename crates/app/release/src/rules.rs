@@ -10,7 +10,7 @@ use crosspond_contract::{Carried, Carrying, Delivery, LinkId};
 use notifications_contract::{
     Actor, Change as Told, Noted, Object, Reason, Report, Strength, Words, WordsAsk, for_the_seat,
 };
-use programs_contract::{Change, Entry, NOTICE, View};
+use programs_contract::{Change, ChangeEnded, Entry, NOTICE, View, Why};
 use protocol::Peer;
 use release_protocol::{Answer, Arrival as Taken, Code, Params, Released, What};
 use store::{PageRequest, PageResponse};
@@ -128,10 +128,24 @@ fn carried_told(arrival: u64) -> Vec<u8> {
     )
 }
 
-fn book(ctx: &ExecCtx, blocks: u64, op: &Op) -> Result<(), Error> {
+fn landed_told(arrival: u64) -> Vec<u8> {
+    let unknown = ChangeEnded {
+        height: 0,
+        program: String::new(),
+        unlanded: None,
+    };
+    let tail = abi::encode(&unknown).len();
+    let whole = Op::SetEnded {
+        arrival,
+        ended: unknown,
+    };
+    told_prefix(&whole, tail)
+}
+
+fn book(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
     let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
     let booked = scheduler_contract::Op::Schedule {
-        height: ctx.env().height + blocks,
+        height: ctx.env().height + 1,
         target: ctx.env().program.clone(),
         payload: abi::encode(op),
     };
@@ -408,7 +422,7 @@ pub(crate) fn send(ctx: &ExecCtx, channel: String, n: u64) -> Result<(), Error> 
     match links.last() {
         Some((_, last)) if full => {
             SENT_TO.put(ctx, &key, &Some(*last));
-            book(ctx, 1, &Op::Send { channel, n })
+            book(ctx, &Op::Send { channel, n })
         }
         _ => {
             SENT_TO.remove(ctx, &key);
@@ -441,7 +455,7 @@ pub(crate) fn catch_up(ctx: &ExecCtx, channel: String, link: LinkId) -> Result<(
     match newest.last() {
         Some(((_, subject), _)) if full => {
             CAUGHT_UP_TO.put(ctx, &key, &Some(subject.clone()));
-            book(ctx, 1, &Op::CatchUp { channel, link })
+            book(ctx, &Op::CatchUp { channel, link })
         }
         _ => {
             CAUGHT_UP_TO.remove(ctx, &key);
@@ -887,9 +901,8 @@ fn set_ended(ctx: &ExecCtx, n: u64, outcome: &Outcome) -> Result<(), Error> {
         return Ok(());
     }
     match outcome {
-        Outcome::Applied { .. } => {
-            let at = ctx.env().height + NOTICE;
-            book(ctx, NOTICE, &Op::Settle { arrival: n })?;
+        Outcome::Applied { output } => {
+            let at = abi::decode(output).map_err(::program::kernel::error_from)?;
             set_stands(ctx, &mut arrived, State::Scheduled { at })
         }
         Outcome::Rejected(refused) => {
@@ -914,7 +927,33 @@ fn set_stands(ctx: &ExecCtx, arrived: &mut Arrival, state: State) -> Result<(), 
     move_to(ctx, arrived, state, ring)
 }
 
+pub(crate) fn landed(ctx: &ExecCtx, n: u64, ended: ChangeEnded) -> Result<(), Error> {
+    ctx.sent_by(ctx.env().role(abi::role::PROGRAMS)?)?;
+    let mut arrived = arrival(ctx, n)?;
+    let waits_for_this = arrived.state == State::Scheduled { at: ended.height };
+    if !waits_for_this {
+        return Ok(());
+    }
+    let state = match ended.unlanded {
+        None => State::Landed,
+        Some(Why::Refused(refusal)) => State::NotLanded {
+            why: refusal.sentence,
+        },
+        Some(Why::Cancelled { by: Some(account) }) => State::NotLanded {
+            why: format!("account {account} cancelled it before it landed"),
+        },
+        Some(Why::Cancelled { by: None }) => State::NotLanded {
+            why: "the validators' vote cancelled it before it landed".into(),
+        },
+        Some(Why::Overruled) => State::NotLanded {
+            why: format!("the validators' vote changed {} instead", ended.program),
+        },
+    };
+    set_stands(ctx, &mut arrived, state)
+}
+
 pub(crate) fn settle(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
+    ctx.sent_by(&ctx.env().program)?;
     let mut arrived = arrival(ctx, n)?;
     let height = ctx.env().height;
     let State::Scheduled { at } = arrived.state else {
@@ -1111,10 +1150,11 @@ fn apply(
         return move_to(ctx, &mut arrived, State::ReadyToSet, ring);
     };
     let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    let scheduled = programs_contract::Op::ScheduleOverIn {
+    let scheduled = programs_contract::Op::ScheduleTold {
         blocks: NOTICE,
         change,
         expected: Some(reviewed_over.unwrap_or(over)),
+        told: landed_told(arrived.n),
     };
     move_to(ctx, &mut arrived, State::Held, ring)?;
     let id = ctx.emit(programs, &scheduled, Wanted::Wanted);

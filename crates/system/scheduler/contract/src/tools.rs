@@ -32,7 +32,7 @@ impl Described for Ops {
         returns::<EntryId>("ScheduleAt"),
         returns::<EntryId>("ScheduleTold"),
     ];
-    const ABOUT: &'static str = "Lets programs do things later; an agent books its own later ops through harness instead. Runs an op at a later height, or at the first block whose time has reached a moment: a program schedules one, may cancel it before it runs, and the kernel runs each due entry at the end of its block and keeps its receipt.";
+    const ABOUT: &'static str = "Lets programs do things later; an agent books its own later ops through harness instead. Runs an op at a later height, or at the first block whose time has reached a moment: a program schedules one, may cancel it before it runs, and the kernel runs each due entry at the end of its block, or of the first block after it that can. A run that applied leaves nothing here; one that was refused stays, with its receipt.";
 
     fn tools() -> Vec<Tool> {
         vec![
@@ -108,7 +108,7 @@ impl Described for Queries {
             ),
             told(
                 "Entry",
-                "One entry: the program that scheduled it, its height, target and payload, and once it ran its receipt; null once cancelled.",
+                "One entry: the program that scheduled it, its height, target and payload, and its receipt once its run was refused; null once it applied or was cancelled.",
                 Query::Entry { id: 1 },
                 "Entry",
             ),

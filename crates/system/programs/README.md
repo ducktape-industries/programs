@@ -49,11 +49,56 @@ View-only entries remain separate in `Query::Roster`.
 `Query::Landed { page }` lists the changes that have landed, newest first: each one's height,
 the time of the block that took it in, the name it landed under, the change itself (`Change`, so
 its verb, code and names read from it) and the code it replaced, who scheduled it (null for the vote) and in which block and at what time, and what its
-code says it was built from. A change is listed once a fold takes it in: each schedule books
-`Op::Fold` (anyone) with the scheduler at the change's height, so the fold runs in the block the
-change lands in and its time is that block's. A fold that takes in a removal tells the awaits role
-(`Stopped`), which refuses the calls the removed program still owed. A cancelled change is never listed. Changes that
-landed before this record was kept are not listed.
+code says it was built from. Changes that landed before this record was kept are not listed.
+
+A scheduled change is a wish until its height, and only the kernel knows what it did with it: it
+loads the code, asks a role's new program whether it answers, and keeps what ran when it does not.
+So at a height where a change lands, before any frame, the kernel tells this program
+(`abi::kernel::programs::Ask`): `Landed { refused, roles, waits }` names each program whose change
+it refused, by the names that hold after that height's renames, and each role it refused to the
+program that was to take it, both with the reason, and each program whose change it will take in at
+a later block; `Refused` says it could not read the roster. Each change then ends in one of two
+lists. One the kernel took in is `Landed`; any other is `Query::Unlanded { page }`, with its reason
+(`Why`): `Refused`, with what the kernel said or what the change could no longer act on once another
+one had not landed, `Cancelled { by }`, or `Overruled` by the vote. A change ends whole, so a
+`Publish` that gives its program a role that stayed, and a `Remove` of the program that still fills
+it, are refused with that role's reason. A `Publish` that only gives the role up lands, and its
+program goes on filling the role. A refused change changes nothing: every query answers the code
+that ran before it. A removal that landed is told to the awaits role (`Stopped`), which refuses the
+calls the removed program still owed.
+
+A change that waits has neither landed nor been refused. It stays in `Query::Scheduled` at the
+height it was scheduled for, which has passed, and can still be cancelled; what could not land
+without it waits with it. Until the kernel says it landed, a query for a height up to the current
+one answers what runs, the old code, while the kernel itself is answered what it is to bring about
+(`Listed::wanted`). `Landed` lists it by the height it was scheduled for, with the time of the block
+that took it in.
+
+A program's changes land one after another, each over what the one before it left, and so do the
+changes of a role: the ones that give it and the ones of the program that fills it. While one waits,
+the ones made after it wait behind it, and the kernel is not asked for them yet. What is due at one
+height and shares a program or a role takes one turn, so a role is never given up in a block before
+the one that takes it. A change that brings code lands only over the code it was made over, which is
+what `expected` named when it was scheduled: whoever scheduled it compared it with that code and no
+other. So when a change does not land, the ones made over its code end with it, as does one that
+names the id a refused rename was to give; and a cancel that would take that code from under a
+waiting change is refused, naming it. A removal, a rename or a hook change asks only that its
+program is there.
+
+No other program has a part in this. A kernel that runs a protocol version older than
+`Version::Told` does not tell, so what was due under it is taken to have landed at the next op this
+program runs, and a change scheduled for such a height asks the scheduler role to run one there
+(`Op::Fold`, anyone's), so its record is made in the block it lands in. The change does not depend
+on that run: a network that fills no scheduler role, or whose scheduler refuses, changes its
+programs all the same.
+
+`ScheduleTold { blocks, change, expected, told }` is `ScheduleOverIn` for a program, answered with
+the height: when the change ends the program that sent it hears `told`, the start of an op of its
+own, followed by `ChangeEnded { height, program, unlanded }`.
+
+A change is taken, and a cancel allowed, only if the whole schedule still holds after it: every
+required role stays filled, a protocol role's versions only grow, a name is a program or a view
+and never both, a retired id stays retired, and each waiting change still has what it acts on.
 
 # Writing a program
 

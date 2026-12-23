@@ -445,8 +445,8 @@ fn every_account_a_holder_lists_changes_the_name_and_hands_it_on() {
     let both = Holder::Accounts(vec![CAROL, DAN]);
     run(&store, vote(), own("files", both.clone())).unwrap();
     assert_eq!(owner(&store, "files"), Some(both));
-    run(&store, by(CAROL), at(EARLIEST, set("files", code))).unwrap();
-    run(&store, by(DAN), at(EARLIEST + 1, set("files", code))).unwrap();
+    run(&store, by(DAN), at(EARLIEST, set("files", code))).unwrap();
+    run(&store, by(CAROL), at(EARLIEST + 1, set("files", code))).unwrap();
     let stranger = refusal(&store, by(EVE), at(EARLIEST + 2, set("files", code)));
     assert_eq!(stranger.code, code::UNAUTHORIZED);
     let says = &stranger.message;
@@ -454,7 +454,7 @@ fn every_account_a_holder_lists_changes_the_name_and_hands_it_on() {
         says.contains("accounts 7, 8") && says.contains("Own"),
         "{says}"
     );
-    run(&store, by(DAN), cancel_at(EARLIEST, "files")).unwrap();
+    run(&store, by(DAN), cancel_at(EARLIEST + 1, "files")).unwrap();
     assert_eq!(
         refused(&store, by(EVE), own("files", Holder::Account(EVE))),
         code::UNAUTHORIZED
@@ -637,10 +637,10 @@ fn only_a_names_holder_cancels_an_accounts_change_and_only_the_vote_the_votes() 
         code::UNAUTHORIZED,
         "a stranger"
     );
-    run(&store, by(CAROL), cancel_at(EARLIEST, "chat")).unwrap();
+    run(&store, by(CAROL), cancel_at(EARLIEST + 2, "chat")).unwrap();
     run(&store, by(CAROL), cancel_at(EARLIEST + 1, "chat")).unwrap();
     let through_harness = by(CAROL).from_program("harness", Some(CAROL));
-    run(&store, through_harness, cancel_at(EARLIEST + 2, "chat")).unwrap();
+    run(&store, through_harness, cancel_at(EARLIEST, "chat")).unwrap();
     let read = store.query(env(TIP + 1, Origin::Root));
     for height in EARLIEST..EARLIEST + 3 {
         assert!(

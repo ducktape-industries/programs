@@ -1,6 +1,7 @@
 //! Runs an account books for a later block: harness holds the scheduler's entry and, when it is
-//! due, sends the booked op as that account; what it did is kept and told to the conversation it
-//! was booked from or its heir, which is how an agent wakes itself. Only who booked cancels it.
+//! due, sends the booked op as that account; what it did, or why the run itself was refused, is
+//! kept and told to the conversation it was booked from or its heir, which is how an agent wakes
+//! itself. Only who booked cancels it.
 use ::program::{
     Cause, Ctx, Error, ExecCtx, QueryCtx, Range, corrupt, invalid, not_found, unauthorized,
     unexpected_reply, wrong_state,
@@ -14,7 +15,7 @@ use crate::conversations::{current, heir};
 use crate::state::{BOOKED, BOOKINGS, THREADS};
 use crate::tools::interface::answered;
 use crate::turns::{append, continue_turn, converse};
-use crate::{Body, Booking, HarnessNotice, Op, Ran, ThreadRow};
+use crate::{Body, Booking, HarnessNotice, OwnRun, Ran, ThreadRow};
 
 fn bound_scheduler(ctx: &QueryCtx) -> Result<String, Error> {
     Ok(ctx.env().role(abi::role::SCHEDULER)?.clone())
@@ -69,15 +70,8 @@ pub(crate) async fn book(
     }
     runs(ctx, agent)?;
     relayable(ctx, &target, &payload, false)?;
-    let schedule = scheduler::Op::Schedule {
-        height,
-        target: ctx.env().program.clone(),
-        payload: abi::encode(&Op::RunBooked),
-    };
-    let bound = bound_scheduler(ctx)?;
-    let answer = ctx.call_raw(bound.clone(), abi::encode(&schedule)).await?;
-    let entry: u64 = abi::decode(&answer)
-        .map_err(|fault| unexpected_reply(&bound, "Schedule", &fault.sentence))?;
+    let due = scheduler::When::Height(height);
+    let entry = crate::own_runs::book(ctx, due, OwnRun::Booked).await?;
     let booking = Booking {
         entry,
         agent,
@@ -146,10 +140,24 @@ pub(crate) async fn run_booked(ctx: &Ctx) -> Result<(), Error> {
             text: refusal(&error),
         },
     };
-    let mut booking = kept(ctx, entry)?;
+    ended(ctx, kept(ctx, entry)?, ran).await
+}
+
+pub(crate) async fn refused(ctx: &Ctx, entry: u64, why: String) -> Result<(), Error> {
+    let booking = kept(ctx, entry)?;
+    unran(&booking)?;
+    let ran = Ran {
+        height: ctx.env().height,
+        failed: true,
+        text: why,
+    };
+    ended(ctx, booking, ran).await
+}
+
+async fn ended(ctx: &Ctx, mut booking: Booking, ran: Ran) -> Result<(), Error> {
     let notice = report(&booking, &ran);
     booking.ran = Some(ran);
-    BOOKINGS.put(ctx, &entry, &booking);
+    BOOKINGS.put(ctx, &booking.entry, &booking);
     tell(ctx, booking.agent, booking.thread, notice).await
 }
 

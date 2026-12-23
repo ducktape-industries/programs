@@ -800,11 +800,7 @@ fn an_unanswered_request_expires_by_its_own_run_and_a_late_answer_is_refused() {
     assert_eq!(expired.code.as_str(), EXPIRED);
     assert_eq!(request_row(&chain, 1), None);
     assert!(assigned(&chain, ADA).is_empty());
-    let ran = entry(&chain, row.expiry)
-        .unwrap()
-        .receipt
-        .expect("the expiry ran");
-    assert!(matches!(ran.outcome, abi::Outcome::Applied { .. }));
+    assert_eq!(entry(&chain, row.expiry), None, "the expiry ran");
     let late = answer(&chain, ADA, 1, Answer::Output(Vec::new())).unwrap_err();
     assert_eq!(late.code, code::NOT_FOUND);
     assert_eq!(chain.frames(), 0);

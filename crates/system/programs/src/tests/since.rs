@@ -1,6 +1,8 @@
-// Code that needs a protocol version is scheduled only for a block that runs it.
+// Code that needs a protocol version is scheduled only for a block that runs it, and only where the
+// kernel does not yet tell what landed does a change book a run that takes it in.
 
 use ::program::since::SECTION;
+use abi::version::Version;
 use valset_contract::protocol::{Activation, Founding, Upgrade};
 use valset_contract::{Motion, QueryPolicy};
 
@@ -9,7 +11,7 @@ use super::*;
 const UPGRADED: u64 = 9;
 const NEXT: u64 = 3;
 
-fn upgrading(store: &MockHost) {
+fn upgrading(store: &MockHost, version: u64) {
     let valset = MockHost::default();
     let genesis = valset::Genesis {
         validators: vec![valset::Member {
@@ -33,7 +35,7 @@ fn upgrading(store: &MockHost) {
             from: 0,
         },
         next: Activation {
-            version: NEXT,
+            version,
             from: UPGRADED,
         },
     };
@@ -46,7 +48,7 @@ fn upgrading(store: &MockHost) {
 #[test]
 fn code_is_scheduled_only_for_a_block_whose_protocol_it_runs_on() {
     let (store, blobs) = founded_with_blobs();
-    upgrading(&store);
+    upgrading(&store, NEXT);
     let needing = |version: u64| {
         let code = module(SECTION, &abi::encode(&version));
         readable(&store, &blobs, &code)
@@ -66,8 +68,21 @@ fn code_is_scheduled_only_for_a_block_whose_protocol_it_runs_on() {
 }
 
 #[test]
-fn code_that_states_no_need_asks_the_validators_nothing() {
+fn code_that_states_no_need_is_scheduled_where_the_validators_answer_nothing() {
     let (store, blobs) = founded_with_blobs();
     let older = readable(&store, &blobs, &module("ducktape.other", &[]));
     schedule(&store, 5, Change::Set(entry("boot", older))).unwrap();
+}
+
+#[test]
+fn a_change_books_the_run_that_takes_it_in_only_where_the_kernel_does_not_tell() {
+    let (store, code) = founded();
+    upgrading(&store, Version::Told as u64);
+    for height in [UPGRADED - 1, UPGRADED] {
+        store.take_emissions();
+        let new = entry(&format!("o/at-{height}"), code);
+        schedule(&store, height, Change::Set(new)).unwrap();
+        let booked = store.take_emissions().len();
+        assert_eq!(booked, usize::from(height < UPGRADED), "at {height}");
+    }
 }

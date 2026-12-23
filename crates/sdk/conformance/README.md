@@ -121,12 +121,15 @@ frame or the kernel, and `invalid_input` for a height not after the current
 one, and a refused one keeps nothing; a program's `Schedule` answers a new
 entry id, and the entry names that program as its scheduler; only that
 program cancels the entry (anyone else is refused `unauthorized`), which
-removes it from `Due`, and a cancel after the run is refused `wrong_state`;
+removes it from `Due`, and a cancel after a refused run is refused `wrong_state`;
 only the kernel sends `Ran` (anyone else is refused `unauthorized`), the
-entry keeps the receipt and leaves `Due`, and a second `Ran` is refused;
-`Due` lists one height's entries in the order they were made, every one
-with no limit, and pages by `limit` and `after`. The fixture is only the
-founded host.
+entry of a refused run keeps the receipt and leaves `Due`, and a second `Ran` is
+refused; `Due` lists one height's entries in the order they were made, every one
+with no limit, and pages by `limit` and `after`. The kernel's own read of `Due`
+lists every entry due by the height that has not run, oldest height first and
+then in the order made, so one whose block was missed is still due; it cuts its
+own page when no limit is given, and goes on after an entry that has run since.
+The fixture is only the founded host.
 
 **halo**: the role's `Op`, `Query` and `Reply` are the program's first
 variants, byte for byte; init with the role's `Genesis` lists its lanes in

@@ -57,9 +57,10 @@ impl Program for Programs {
     type Query = ();
     type Reply = ();
 
-    fn execute(_: &ExecCtx, op: programs::Op) -> Result<(), Error> {
+    fn execute(ctx: &ExecCtx, op: programs::Op) -> Result<(), Error> {
         match op {
-            programs::Op::ScheduleOverIn { expected, .. } if expected == Some(LIVE_CODE.get()) => {
+            programs::Op::ScheduleTold { expected, .. } if expected == Some(LIVE_CODE.get()) => {
+                ctx.set_return_data(abi::encode(&LANDS));
                 Ok(())
             }
             _ => Err(wrong_state("another code runs")),

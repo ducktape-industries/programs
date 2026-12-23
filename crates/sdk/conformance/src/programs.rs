@@ -5,7 +5,7 @@ use abi::Roles;
 use program::{BlobId, Error, MockHost, Program, ProgramId};
 use programs_contract::{Entry, Genesis, Query, Reply, Stored, View};
 
-use crate::{ask, init, same_bytes};
+use crate::{ask, init, kernel, same_bytes};
 
 /// What the suite needs from the program beyond the role: code it may
 /// schedule and scheduling changes, which the role leaves to it. Each op is
@@ -44,6 +44,8 @@ pub fn run(fixture: &impl Fixture) {
     a_set_lands_at_its_height_and_not_before(fixture);
     a_remove_drops_at_its_height(fixture);
     a_hook_lands_at_its_height_and_goes_with_its_program(fixture);
+    a_set_the_kernel_refused_leaves_the_code_that_ran(fixture);
+    a_set_that_waits_is_named_to_the_kernel_and_runs_for_no_one_else(fixture);
 }
 
 fn program() -> String {
@@ -255,4 +257,90 @@ pub fn a_remove_drops_at_its_height<F: Fixture>(fixture: &F) {
         [lens()],
         "programs: removing a program leaves the views"
     );
+}
+
+/// Told that the kernel refused a set, the program answers the code that ran before it, from that
+/// height on, and what else landed there with it.
+pub fn a_set_the_kernel_refused_leaves_the_code_that_ran<F: Fixture>(fixture: &F) {
+    use abi::kernel::programs::Ask;
+    let host = founded::<F>();
+    let code = fixture
+        .hold(&host, b"trapping code")
+        .unwrap_or_else(|e| panic!("programs: holding code: {e:?}"));
+    for program in ["o/new", "a"] {
+        fixture
+            .set(&host, 1, 5, entry(program, code))
+            .unwrap_or_else(|e| panic!("programs: scheduling {program} at 5: {e:?}"));
+    }
+    let told = Ask::Landed {
+        refused: vec![("a".into(), abi::Refusal::new(abi::reason::TRAP, "trapped"))],
+        roles: Vec::new(),
+        waits: Vec::new(),
+    };
+    let env = crate::root(&program(), 5);
+    host.attempt(|| kernel::<F::Program>(&host, env, abi::kernel::Ask::Programs(told)))
+        .unwrap_or_else(|e| panic!("programs: the kernel tells what landed: {e:?}"));
+    for height in [5, 6] {
+        assert_eq!(
+            at::<F>(&host, height),
+            [
+                entry("a", BlobId::Sha256([1; 32])),
+                entry("b", BlobId::Sha256([2; 32])),
+                entry("o/new", code)
+            ],
+            "programs: at {height}, the refused set changed nothing"
+        );
+    }
+}
+
+/// Told that a set waits, the program goes on naming it to the kernel at each later block, and
+/// answers anyone else the code that runs, until the kernel says that it landed.
+pub fn a_set_that_waits_is_named_to_the_kernel_and_runs_for_no_one_else<F: Fixture>(fixture: &F) {
+    use abi::kernel::Read;
+    use abi::kernel::programs::{Ask, Read as Asked, Reply as Answered};
+    let host = founded::<F>();
+    let code = fixture
+        .hold(&host, b"unhurried code")
+        .unwrap_or_else(|e| panic!("programs: holding code: {e:?}"));
+    fixture
+        .set(&host, 1, 5, entry("a", code))
+        .unwrap_or_else(|e| panic!("programs: scheduling a at 5: {e:?}"));
+    let tell = |height, waits| {
+        let told = Ask::Landed {
+            refused: Vec::new(),
+            roles: Vec::new(),
+            waits,
+        };
+        let env = crate::root(&program(), height);
+        host.attempt(|| kernel::<F::Program>(&host, env, abi::kernel::Ask::Programs(told)))
+            .unwrap_or_else(|e| panic!("programs: the kernel tells what landed: {e:?}"));
+    };
+    let runs = |height| {
+        let asked = Query::Program("a".into());
+        match ask::<F::Program, Reply>(&host, &program(), height, &asked) {
+            Ok(Reply::Program { entry, .. }) => entry.map(|entry| entry.code),
+            other => panic!("programs: Program answers Program, not {other:?}"),
+        }
+    };
+    let named = |height| {
+        let env = crate::root(&program(), height);
+        let read = Read::Programs(Asked::At(height));
+        let reply = F::Program::kernel_read(&host.query(env), read)
+            .unwrap_or_else(|e| panic!("programs: the kernel reads At({height}): {e:?}"));
+        let Ok(Answered::Programs(entries)) = abi::decode(&reply) else {
+            panic!("programs: the kernel's At({height}) is answered with Programs");
+        };
+        let a = entries.into_iter().find(|entry| entry.program == "a");
+        a.map(|entry| entry.code)
+    };
+    let old = Some(BlobId::Sha256([1; 32]));
+    tell(5, vec!["a".into()]);
+    assert_eq!(runs(5), old, "programs: at 5 the old code runs on");
+    assert_eq!(
+        named(6),
+        Some(code),
+        "programs: at 6 the kernel tries again"
+    );
+    tell(6, Vec::new());
+    assert_eq!(runs(6), Some(code), "programs: at 6 the kernel took it in");
 }

@@ -77,7 +77,8 @@ pub struct Asked {
     pub time: u64,
 }
 
-// A change that landed under the name program: time is the time of the block whose fold took it in.
+// A change that landed under the name program: height is the block it was scheduled for, and time
+// is the time of the block that took it in.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Landed {
     pub height: u64,
@@ -88,6 +89,39 @@ pub struct Landed {
     pub by: Option<AccountNumber>,
     pub asked: Option<Asked>,
     pub source: Option<Provenance>,
+}
+
+// Why a scheduled change ended without landing: the kernel refused it or it could no longer hold
+// once another had not landed, someone took it back, or the vote changed its name instead.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Why {
+    Refused(abi::Refusal),
+    Cancelled { by: Option<AccountNumber> },
+    Overruled,
+}
+
+// A change that ended without landing: height is the block it was scheduled for, ended the block it
+// ended in and stays the code its name kept.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Unlanded {
+    pub height: u64,
+    pub ended: Asked,
+    pub program: ProgramId,
+    pub change: Change,
+    pub stays: Option<abi::BlobId>,
+    pub by: Option<AccountNumber>,
+    pub asked: Option<Asked>,
+    pub source: Option<Provenance>,
+    pub why: Why,
+}
+
+// How a change scheduled with ScheduleTold ended: told is followed by this, encoded, as an op of
+// the program that scheduled it. unlanded is null once it landed.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ChangeEnded {
+    pub height: u64,
+    pub program: ProgramId,
+    pub unlanded: Option<Why>,
 }
 
 // Who holds a name, the program's or the view's under it: who, beside the vote, changes it.
@@ -198,7 +232,7 @@ pub enum Op {
     Cancel { height: u64, program: ProgramId } = 1,
     #[tool_op(description = "Use it to let someone else deploy under a program name. Hand a name on: to an account, to several accounts any of which acts as its holder, or to the validators' vote. Its holder or the vote.", example = crate::examples::own)]
     Own { program: ProgramId, holder: Holder },
-    #[tool_op(description = "Schedule a change for a later height, refused unless expected names what is under its name both just before its height and once every change already waiting for that name has landed: a code, or null for nothing. The change: Set or Remove a program (a Set's code a held blob of kind program), SetView or RemoveView a view with no program behind it, Rename a program or view to a new owner/name id with its state, account, roles, hook and holder; SetHook, RemoveHook and a Publish that declares roles are the validators' vote's. An account's change lands at least 60 blocks after the block that carries it, only for a name it holds or a free one, which it then holds (a new id is owner/name, never under the kernel's owner kernel/, and no two ids write the same with / as -); of a program that fills a role an account only Sets the code, and only the vote removes, renames or publishes it. A deploy's rollback code is its expected, so two deploys of one program never both land.", example = crate::examples::schedule_over)]
+    #[tool_op(description = "Schedule a change for a later height, refused unless expected names what is under its name both just before its height and once every change already waiting for that name has landed: a code, or null for nothing. New code lands over that alone: if the change that was to bring it does not land, this one ends in Unlanded too. The change: Set or Remove a program (a Set's code a held blob of kind program), SetView or RemoveView a view with no program behind it, Rename a program or view to a new owner/name id with its state, account, roles, hook and holder; SetHook, RemoveHook and a Publish that declares roles are the validators' vote's. An account's change lands at least 60 blocks after the block that carries it, only for a name it holds or a free one, which it then holds (a new id is owner/name, never under the kernel's owner kernel/, and no two ids write the same with / as -); of a program that fills a role an account only Sets the code, and only the vote removes, renames or publishes it. A deploy's rollback code is its expected, so two deploys of one program never both land.", example = crate::examples::schedule_over)]
     ScheduleOver {
         scheduled: Scheduled,
         expected: Option<abi::BlobId>,
@@ -209,10 +243,17 @@ pub enum Op {
         change: Change,
         expected: Option<abi::BlobId>,
     },
-    #[tool_op(description = "Take in every change that has landed by now, so Landed lists it. programs books one with the scheduler at the height of each change it schedules. Anyone.", example = crate::examples::fold)]
+    #[tool_op(description = "Take in every change that has landed by now, so Landed lists it. On a network whose kernel tells programs what it did with each change there is nothing left to take in; on an older one programs books one with the scheduler at the height of each change it schedules. Anyone.", example = crate::examples::fold)]
     Fold,
     #[tool_op(description = "Use it to give a person, a team or an agent the right to make new program names under a namespace. Hand a namespace on: who alone makes a new name under namespace/ (an account, several accounts, an ownership group, the account a key acts as, or the validators' vote), and holds each name it makes there. Its holder or the vote; a namespace nobody holds, the vote alone.", example = crate::examples::own_namespace)]
     OwnNamespace { namespace: String, holder: Holder },
+    #[tool_op(description = "Schedule a change as ScheduleOverIn does and hear how it ends: from a program, whose own op told begins. Once the change lands, is refused by the kernel, is cancelled or is overruled by the vote, programs sends that program told followed by ChangeEnded { height, program, unlanded }, in the block it ends; a refusal of that message is dropped, and Landed and Unlanded keep the answer.", returns = u64, example = crate::examples::schedule_told)]
+    ScheduleTold {
+        blocks: u64,
+        change: Change,
+        expected: Option<abi::BlobId>,
+        told: Vec<u8>,
+    },
 }
 
 #[derive(
@@ -233,8 +274,8 @@ pub enum Query {
     #[ask(Reply::Programs(Vec<Entry>))]
     #[tool_query(description = "The programs that run at block height, each with its code and params: 0 is genesis, not now.", example = crate::examples::at)]
     At(u64),
-    // The changes still to land, in height order: those above the query's own height. One at or
-    // below it has landed, whether or not an op has folded it since.
+    // The changes still to land, in height order: those above the query's own height, and any at or
+    // below it that the kernel said it takes in at a later block.
     #[ask(Reply::Scheduled(PageResponse<Pending>))]
     #[tool_query(description = "The changes still to land, in height order, each with the account that scheduled it (null for the vote), a page at a time.", example = crate::examples::scheduled)]
     Scheduled { page: PageRequest },
@@ -283,14 +324,17 @@ pub enum Query {
     #[tool_query(description = "A bounded, resumable page of running programs and where each custom section lies in their code: its name, and the offset and length of its payload in the code blob's body, so a reader asks for the sections it needs (a view, a notifier) and none of the rest. Module with its sections, NoModule for code that is no module or does not parse, or Unread with why.", example = crate::examples::sections)]
     Sections { page: PageRequest },
     #[ask(Reply::Landed(PageResponse<Landed>))]
-    #[tool_query(description = "The changes that have landed, newest first, a page at a time: each one's height, the time of the block that took it in, what it did to which name, the code it put and the code it replaced, who scheduled it (null for the vote) and in which block, and what its code says it was built from. A change is listed once a fold takes it in, in the block it lands.", example = crate::examples::landed)]
+    #[tool_query(description = "The changes that have landed, newest first, a page at a time: each one's height, the time of the block that took it in, what it did to which name, the code it put and the code it replaced, who scheduled it (null for the vote) and in which block, and what its code says it was built from. Only what the kernel put into effect is here: one it refused, or that was cancelled, is in Unlanded.", example = crate::examples::landed)]
     Landed { page: PageRequest },
     #[ask(Reply::Namespace { height: u64, holder: Option<Holder> })]
     #[tool_query(description = "Who holds a namespace (the owner part of an owner/name id), and so alone makes new names under it: null while nobody does, and then any account makes one; with the query's height.", example = crate::examples::namespace)]
     Namespace(String),
     #[ask(Reply::Lands(Option<u64>))]
-    #[tool_query(description = "The first height at or after height where a scheduled change lands, or null while none waits there. The kernel reads the roster again at that height, or sooner once a block writes what its last read read.", example = crate::examples::lands)]
+    #[tool_query(description = "The first height at or after height where a scheduled change lands, or null while none waits there. A change that waits past its own height lands at the first block that can take it, so while one does this answers height itself. The kernel reads the roster again at that height, or sooner once a block writes what its last read read.", example = crate::examples::lands)]
     Lands(u64) = 16,
+    #[ask(Reply::Unlanded(PageResponse<Unlanded>))]
+    #[tool_query(description = "The changes that ended without landing, newest first, a page at a time: each one's height, the block it ended in, what it would have done to which name, the code that name kept, who scheduled it (null for the vote) and why it did not land: Refused with the kernel's reason (its code does not load, does not answer for its role, its init refused, ...), Cancelled and by whom (null for the vote), or Overruled by the vote. Did my deploy work: it is in Landed or here.", example = crate::examples::unlanded)]
+    Unlanded { page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -325,6 +369,7 @@ pub enum Reply {
         holder: Option<Holder>,
     },
     Lands(Option<u64>),
+    Unlanded(PageResponse<Unlanded>),
 }
 
 // A program that runs, its code, and what that code says it was built from.
@@ -506,6 +551,17 @@ pub fn describe(op: &Op) -> describe::Description {
             fields.push(field("expected", expected_value(*expected)));
             (title, fields)
         }
+        Op::ScheduleTold {
+            blocks,
+            change,
+            expected,
+            told: _,
+        } => {
+            let when = field("in", Value::Text(format!("{blocks} blocks")));
+            let (title, mut fields) = change_fields(change, when);
+            fields.push(field("expected", expected_value(*expected)));
+            (title, fields)
+        }
         Op::Cancel {
             height: at,
             program,
@@ -562,7 +618,8 @@ fn op_variants_only_append() {
             "ScheduleOver",
             "ScheduleOverIn",
             "Fold",
-            "OwnNamespace"
+            "OwnNamespace",
+            "ScheduleTold"
         ]
     );
 }

@@ -379,6 +379,48 @@ fn a_booked_run_its_program_refuses_is_reported_once_and_not_run_again() {
 }
 
 #[test]
+fn a_booked_run_the_kernel_undoes_ends_its_booking_and_wakes_the_conversation() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "post at block 10", Some(WINDOW));
+    turn(
+        &world,
+        3,
+        &[("b1", "schedule_run", book(10, "general", "lost"))],
+    );
+    let entry = entry_of(chain, thread, "b1");
+    said(chain, 5, "Booked.");
+    let refusal = abi::Refusal::new(abi::reason::EXHAUSTED, "no fuel left");
+    let forged = Op::Unran {
+        run: crate::OwnRun::Booked,
+        refused: scheduler::RunRefused {
+            entry,
+            refusal: refusal.clone(),
+        },
+    };
+    let error = chain.submit(signed(ADA), PROGRAM, &forged).unwrap_err();
+    assert_eq!(error.code, code::UNAUTHORIZED, "{error:?}");
+
+    let ran = abi::kernel::scheduler::Ask::Ran {
+        entry,
+        receipt: abi::Receipt {
+            program: PROGRAM.into(),
+            outcome: abi::Outcome::Rejected(refusal),
+            events: Vec::new(),
+            nested: Vec::new(),
+        },
+    };
+    chain
+        .kernel(scheduler::PROGRAM, abi::kernel::Ask::Scheduler(ran))
+        .unwrap();
+    let ran = booking(chain, entry).unwrap().ran.expect("the run ended");
+    assert!(ran.failed && ran.text.contains("no fuel left"), "{ran:?}");
+    let [report] = reports(chain, thread).try_into().expect("one report");
+    assert!(report.contains("no fuel left"), "{report}");
+    assert_eq!(called(chain).len(), 1, "the report asks the model");
+}
+
+#[test]
 fn only_the_scheduler_runs_a_booked_run_and_only_its_booker_cancels_it() {
     let world = schemed();
     let chain = &world.chain;

@@ -417,7 +417,7 @@ pub mod op {
             agent: AccountNumber,
             by: AccountNumber,
         },
-        #[tool_op(description = "From the scheduler only, right after it ran one of harness's own runs that was refused whole (it trapped, or ran out of fuel, so it kept nothing): ends what waited on that run with why. A tool call fails, a stream breaks off, a conversation's turn gives up as FinalErrors lists it, and a manager's report can be booked again.", example = examples::unran)]
+        #[tool_op(description = "From the scheduler only, right after it ran one of harness's own runs that was refused whole (it trapped, or ran out of fuel, so it kept nothing): ends what waited on that run with why. A tool call fails, a stream breaks off, a conversation's turn gives up as FinalErrors lists it, a manager's report can be booked again, and a run an agent booked ends as failed and wakes its conversation.", example = examples::unran)]
         Unran {
             run: OwnRun,
             refused: scheduler_contract::RunRefused,

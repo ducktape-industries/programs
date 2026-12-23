@@ -8,6 +8,17 @@
       }
     ],
     [
+      "(When, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "When",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
       "(u64, u64)",
       {
         "tuple": {
@@ -589,6 +600,29 @@
       }
     ],
     [
+      "Start",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "entry",
+                "u64"
+              ],
+              [
+                "swept",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Stateful<Op, Query, Reply, Returns<Op>, Tables<scheduler>>",
       {
         "struct": {
@@ -673,6 +707,14 @@
               [
                 "told/",
                 "Vec<u8>"
+              ],
+              [
+                "last-run",
+                "(When, u64)"
+              ],
+              [
+                "start",
+                "Start"
               ]
             ]
           }

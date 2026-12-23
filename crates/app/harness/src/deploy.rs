@@ -147,7 +147,8 @@ fn scheduled(
         .map_err(|fault| ::program::invalid(fault.sentence))?
     {
         programs_contract::Op::ScheduleOver { scheduled, .. } => scheduled.change,
-        programs_contract::Op::ScheduleOverIn { change, .. } => change,
+        programs_contract::Op::ScheduleOverIn { change, .. }
+        | programs_contract::Op::ScheduleTold { change, .. } => change,
         _ => return Ok(None),
     };
     Ok(Some((programs_role, change)))

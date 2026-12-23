@@ -320,6 +320,47 @@ fn replied(host: &MockHost, seq: u64, outcome: Outcome) {
     Release::reply(&host.exec(from_crosspond()), &id, &outcome).unwrap();
 }
 
+fn took(host: &MockHost, seq: u64) -> u64 {
+    let at = base().height + programs::NOTICE;
+    let output = abi::encode(&at);
+    replied(host, seq, Outcome::Applied { output });
+    at
+}
+
+fn told_as(arrival: u64) -> Vec<u8> {
+    [vec![14], abi::encode(&arrival)].concat()
+}
+
+fn ends(
+    host: &MockHost,
+    arrival: u64,
+    height: u64,
+    unlanded: Option<programs::Why>,
+) -> Result<(), Error> {
+    let ended = programs::ChangeEnded {
+        height,
+        program: CHAT.into(),
+        unlanded,
+    };
+    let programs = base().from_program("programs", None);
+    run(host, programs, Op::SetEnded { arrival, ended })
+}
+
+fn set_of_a_release(host: &MockHost) -> u64 {
+    follow(host, STABLE, true);
+    arrive(
+        host,
+        &peer(THEIRS),
+        released(STABLE, chat(NEW, Params::Kept)),
+    )
+    .unwrap();
+    fetched(host);
+    let (seq, _) = sent_to(&host.take_emitted(), "programs").remove(0);
+    let at = took(host, seq);
+    host.take_emitted();
+    at
+}
+
 fn version() -> protocol::Version {
     *release_protocol::Release::VERSIONS.last().unwrap()
 }
@@ -617,7 +658,7 @@ fn set_over_live_with_no_review(host: &MockHost) {
     let Some((seq, payload)) = set.first().cloned() else {
         panic!("no Set was scheduled: {:?}", arrival(host, 1).state);
     };
-    let wanted = programs::Op::ScheduleOverIn {
+    let wanted = programs::Op::ScheduleTold {
         blocks: programs::NOTICE,
         change: programs::Change::Set(programs::Entry {
             program: CHAT.into(),
@@ -625,10 +666,10 @@ fn set_over_live_with_no_review(host: &MockHost) {
             params: vec![7],
         }),
         expected: Some(LIVE),
+        told: told_as(1),
     };
     assert_eq!(payload, abi::encode(&wanted));
-    replied(host, seq, Outcome::Applied { output: Vec::new() });
-    let at = base().height + programs::NOTICE;
+    let at = took(host, seq);
     assert_eq!(arrival(host, 1).state, State::Scheduled { at });
     assert_eq!(
         told(&sent_to(&host.take_emitted(), ATTRIBUTION)),
@@ -706,8 +747,7 @@ fn an_arrival_whose_set_is_in_flight_is_ended_by_programs_answer_not_superseded(
     );
     assert_eq!(newer, Ok(Taken::Announced));
     assert_eq!(arrival(&host, 1).state, State::Held);
-    replied(&host, seq, Outcome::Applied { output: Vec::new() });
-    let at = base().height + programs::NOTICE;
+    let at = took(&host, seq);
     assert_eq!(arrival(&host, 1).state, State::Scheduled { at });
     assert_eq!(arrival(&host, 2).state, State::Announced);
 }
@@ -791,7 +831,7 @@ fn the_ring_account_says_go_for_an_announced_release() {
     assert_eq!(arrival(&host, 1).state, State::Held);
     let set = sent_to(&host.take_emitted(), "programs");
     let (_, payload) = set.first().cloned().expect("a scheduled Set");
-    let wanted = programs::Op::ScheduleOverIn {
+    let wanted = programs::Op::ScheduleTold {
         blocks: programs::NOTICE,
         change: programs::Change::Set(programs::Entry {
             program: CHAT.into(),
@@ -799,6 +839,7 @@ fn the_ring_account_says_go_for_an_announced_release() {
             params: vec![7],
         }),
         expected: Some(LIVE),
+        told: told_as(1),
     };
     assert_eq!(payload, abi::encode(&wanted));
 }
@@ -867,7 +908,7 @@ fn the_ring_accounts_go_sets_a_release_held_for_review_over_the_code_it_was_held
     run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap();
     let set = sent_to(&host.take_emitted(), "programs");
     let (seq, payload) = set.first().cloned().expect("a scheduled Set");
-    let wanted = programs::Op::ScheduleOverIn {
+    let wanted = programs::Op::ScheduleTold {
         blocks: programs::NOTICE,
         change: programs::Change::Set(programs::Entry {
             program: CHAT.into(),
@@ -875,11 +916,72 @@ fn the_ring_accounts_go_sets_a_release_held_for_review_over_the_code_it_was_held
             params: vec![7],
         }),
         expected: Some(LIVE),
+        told: told_as(1),
     };
     assert_eq!(payload, abi::encode(&wanted));
-    replied(&host, seq, Outcome::Applied { output: Vec::new() });
-    let at = base().height + programs::NOTICE;
+    let at = took(&host, seq);
     assert_eq!(arrival(&host, 1).state, State::Scheduled { at });
+}
+
+#[test]
+fn a_set_that_did_not_land_is_told_with_why_and_a_go_sets_it_again() {
+    let host = host();
+    let at = set_of_a_release(&host);
+    let ended = programs::ChangeEnded {
+        height: at,
+        program: CHAT.into(),
+        unlanded: None,
+    };
+    let forged = Op::SetEnded { arrival: 1, ended };
+    let refused = run(&host, signed(HOLDER), forged).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    ends(&host, 1, at + 1, None).unwrap();
+    assert_eq!(arrival(&host, 1).state, State::Scheduled { at });
+
+    let refusal = abi::Refusal::new("trap", "its init trapped");
+    ends(&host, 1, at, Some(programs::Why::Refused(refusal))).unwrap();
+    let why = "its init trapped".to_owned();
+    assert_eq!(arrival(&host, 1).state, State::NotLanded { why });
+    let alerted = told(&sent_to(&host.take_emitted(), ATTRIBUTION));
+    assert_eq!(alerted, [(RING, Some(Strength::Alert))]);
+
+    run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap();
+    assert_eq!(arrival(&host, 1).state, State::Held);
+    let (seq, _) = sent_to(&host.take_emitted(), "programs").remove(0);
+    let at = took(&host, seq);
+    ends(&host, 1, at, None).unwrap();
+    assert_eq!(arrival(&host, 1).state, State::Landed);
+}
+
+#[test]
+fn a_release_that_did_not_land_ends_superseded_once_a_newer_one_arrived() {
+    let host = host();
+    let at = set_of_a_release(&host);
+    arrive(
+        &host,
+        &peer(THEIRS),
+        released(STABLE, chat(OTHER, Params::Kept)),
+    )
+    .unwrap();
+    assert_eq!(arrival(&host, 1).state, State::Scheduled { at });
+    let refusal = abi::Refusal::new("trap", "its init trapped");
+    ends(&host, 1, at, Some(programs::Why::Refused(refusal))).unwrap();
+    assert_eq!(arrival(&host, 1).state, State::Superseded);
+}
+
+#[test]
+fn only_a_run_release_booked_reads_whether_a_set_from_before_landed() {
+    let host = host();
+    let at = set_of_a_release(&host);
+    WAITING.set(Some((at, NEW)));
+    let lands = |env: Env| Env { height: at, ..env };
+    let settle = Op::Settle { arrival: 1 };
+    let refused = run(&host, lands(signed(HOLDER)), settle.clone()).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    assert_eq!(arrival(&host, 1).state, State::Scheduled { at });
+    let own = base().from_program(PROGRAM, None);
+    run(&host, lands(own), settle).unwrap();
+    assert_eq!(arrival(&host, 1).state, State::Landed);
 }
 
 #[test]

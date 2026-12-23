@@ -509,7 +509,7 @@ fn a_name_is_one_kind_whatever_order_the_changes_are_scheduled_in() {
     schedule(&store, 8, view("boot")).unwrap();
     assert_eq!(
         cancel(&store, 6, "boot").unwrap_err().code,
-        code::ALREADY_EXISTS,
+        code::WRONG_STATE,
         "cancelling the removal would leave boot both kinds from 8"
     );
     assert_eq!(views(&store, 10).len(), 3);
@@ -830,9 +830,25 @@ fn the_retired_schedule_tag_is_no_op_and_the_live_ones_keep_theirs() {
             holder: Holder::Vote,
         }),
         tag(&Op::ScheduleOver {
-            scheduled,
+            scheduled: scheduled.clone(),
             expected: None,
         }),
+        tag(&Op::ScheduleOverIn {
+            blocks: 60,
+            change: scheduled.change.clone(),
+            expected: None,
+        }),
+        tag(&Op::Fold),
+        tag(&Op::OwnNamespace {
+            namespace: "o".into(),
+            holder: Holder::Vote,
+        }),
+        tag(&Op::ScheduleTold {
+            blocks: 60,
+            change: scheduled.change,
+            expected: None,
+            told: Vec::new(),
+        }),
     ];
-    assert_eq!(live, [1, 2, 3]);
+    assert_eq!(live, [1, 2, 3, 4, 5, 6, 7]);
 }

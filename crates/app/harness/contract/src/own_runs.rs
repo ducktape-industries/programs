@@ -18,6 +18,7 @@ pub enum OwnRun {
     Report {
         manager: AccountNumber,
     },
+    Booked,
 }
 
 impl OwnRun {
@@ -31,6 +32,7 @@ impl OwnRun {
             OwnRun::Watch { watch } => Op::Watch { watch: *watch },
             OwnRun::Wake { thread } => Op::Resume { thread: *thread },
             OwnRun::Report { manager } => Op::Report { manager: *manager },
+            OwnRun::Booked => Op::RunBooked,
         }
     }
 }

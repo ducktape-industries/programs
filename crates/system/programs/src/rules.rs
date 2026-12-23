@@ -1,22 +1,22 @@
-// The rules: the schedule folded at each block, then the ops and queries.
-// A change is made by the validators' vote or by an account
-// (`actor`); every cascade a change causes happens in its own op, after
-// its last check, never at `fold`: `At(h)` reads `roster` unfolded, so a
-// fold-time filter would make what the kernel runs disagree with the state.
+// The rules: what the kernel tells of each block's landing taken in, then the ops and queries.
+// A change is made by the validators' vote or by an account (`actor`). The stored schedule always
+// holds: `faults` walks it, so no op leaves a waiting change that could not land.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{AccountNumber, BlobId, Env, Principal, ProgramId, Roles};
 use ::program::{
-    Error, ExecCtx, QueryCtx, already_exists, decoded, invalid, not_found, unauthorized,
-    unexpected_reply, wrong_state,
+    Error, ExecCtx, QueryCtx, Reply as Wanted, already_exists, decoded, invalid, not_found,
+    unauthorized, unexpected_reply, wrong_state,
 };
+use abi::kernel::programs::Ask;
+use abi::version::Version;
 use store::{Item, KeyCodec, Map, PageRequest, PageResponse, Set};
 
 use crate::{
-    Asked, Built, Change, CodeSection, Entry, Founding, Genesis, Holder, Landed, NOTICE, Op,
-    Provenance, Scheduled, SectionLayout, Sectioned, Source, View, as_handed, held_code, holds,
-    role_bound, settled,
+    Asked, Built, Change, ChangeEnded, CodeSection, Entry, Founding, Genesis, Holder, Landed,
+    NOTICE, Op, Provenance, Scheduled, SectionLayout, Sectioned, Source, Unlanded, View, Why,
+    as_handed, held_code, holds, role_bound, settled,
 };
 use programs_contract::tables::ROLES;
 
@@ -36,6 +36,10 @@ pub(crate) const BY: Map<At, AccountNumber> = Map::new("b/");
 pub(crate) const RENAMED: Map<At, ProgramId> = Map::new("n/");
 pub(crate) const ASKED: Map<At, Asked> = Map::new("a/");
 pub(crate) const LANDED: Map<(u64, ProgramId), Landed> = Map::new("l/");
+pub(crate) const UNLANDED: Map<u64, Unlanded> = Map::new("u/");
+pub(crate) const UNLANDED_SO_FAR: Item<u64> = Item::new("unlanded");
+// The program a change scheduled with `ScheduleTold` tells how it ended, and the start of its op.
+pub(crate) const TOLD: Map<At, (ProgramId, Vec<u8>)> = Map::new("t/");
 
 fn newest_first(height: u64) -> u64 {
     u64::MAX - height
@@ -121,15 +125,15 @@ fn the_votes_alone(name: &str) -> String {
     )
 }
 
-fn renamed_away(ctx: &QueryCtx, id: &str, height: u64) -> Result<bool, Error> {
-    let landed = RENAMED
-        .all(ctx)?
-        .into_iter()
-        .any(|((_, from), _)| from == id);
-    let waiting = SCHEDULE.all(ctx)?.into_iter().any(|((at, from), change)| {
-        from == id && at <= height && matches!(change, Change::Rename { .. })
-    });
-    Ok(landed || waiting)
+fn renamed_away(ctx: &QueryCtx, id: &str) -> Result<bool, Error> {
+    let landed = RENAMED.all(ctx)?.into_iter();
+    Ok(landed.map(|((_, from), _)| from).any(|from| from == id))
+}
+
+fn retired(id: &str) -> Error {
+    already_exists(format!(
+        "a rename moved {id} to another id, and an id a rename moved away from stays retired: choose a new id"
+    ))
 }
 
 // The holder of `name`: its record, else the vote's for a name that runs, is listed or has a
@@ -382,11 +386,9 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
         )));
     }
     if let Some(id) = landing
-        && renamed_away(ctx, id, scheduled.height)?
+        && renamed_away(ctx, id)?
     {
-        return Err(already_exists(format!(
-            "a rename moved {id} to another id, and an id a rename moved away from stays retired: choose a new id"
-        )));
+        return Err(retired(id));
     }
     let free = match landing {
         Some(id) => holder_of(ctx, id)?.is_none(),
@@ -406,8 +408,6 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
     let before = roster(ctx, scheduled.height, &changes)?;
     let mut after = before.clone();
     apply(&mut after, scheduled.change.clone());
-    fillable(&after)?;
-    protocols_grow(ctx, &before, &after)?;
     if let Some(id) = landing.filter(|id| !lists(&before, id)) {
         let renamed_from = match &scheduled.change {
             Change::Rename { from, .. } => Some(from.as_str()),
@@ -421,6 +421,10 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
             )));
         }
     }
+    let key = (scheduled.height, name.to_owned());
+    let waiting: Schedule = SCHEDULE.all(ctx)?.into_iter().collect();
+    let mut wanted = waiting.clone();
+    wanted.retain(|at, _| !changes.contains(at));
     let Roster {
         programs,
         views,
@@ -431,66 +435,23 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
         && matches!(scheduled.change, Change::Remove(_) | Change::RemoveView(_))
         && !programs.contains_key(name)
         && !views.contains_key(name);
-    let listed = programs.contains_key(name) || views.contains_key(name);
-    let clash = match &scheduled.change {
-        Change::Set(_) | Change::Publish { .. } => {
-            views.contains_key(name)
-                || matching_change_waits(ctx, name, &changes, |c| matches!(c, Change::SetView(_)))?
-        }
-        Change::SetView(_) => {
-            programs.contains_key(name)
-                || matching_change_waits(ctx, name, &changes, |c| {
-                    matches!(c, Change::Set(_) | Change::Publish { .. })
-                })?
-        }
-        Change::Rename { .. } if !listed => {
-            return Err(not_found(format!(
-                "no program or view {name} is listed at {}",
-                scheduled.height
-            )));
-        }
-        Change::Rename { to, .. } => {
-            let landing_on_it = SCHEDULE.all(ctx)?.into_iter().any(|(at, change)| {
-                !changes.contains(&at) && (at.1 == *to || change.lands() == Some(to.as_str()))
-            });
-            let occupied = programs.contains_key(to) || views.contains_key(to) || landing_on_it;
-            if occupied {
-                return Err(already_exists(format!(
-                    "{to} is listed or has a change waiting: a rename lands on an id nothing takes"
-                )));
-            }
-            if let Some(account) = by {
-                held_by(ctx, to, account)?;
-            }
-            false
-        }
-        _ if gone => false,
-        Change::Remove(_) | Change::SetHook(_) if !programs.contains_key(name) => {
-            return Err(not_found(format!(
-                "no program {name} runs at {}",
-                scheduled.height
-            )));
-        }
-        Change::RemoveView(_) if !views.contains_key(name) => {
-            return Err(not_found(format!(
-                "no view {name} is listed at {}",
-                scheduled.height
-            )));
-        }
-        Change::RemoveHook(_) if !hooks.contains(name) => {
-            return Err(not_found(format!(
-                "{name} is no hook at {}",
-                scheduled.height
-            )));
-        }
-        Change::Remove(_) | Change::RemoveView(_) | Change::SetHook(_) | Change::RemoveHook(_) => {
-            false
-        }
-    };
-    if clash {
+    let taken_already = !gone && wanted.contains_key(&key);
+    if taken_already {
         return Err(already_exists(format!(
-            "{name} already names a program or a view: choose a different name or change the existing entry"
+            "{} already changes at {}",
+            key.1, key.0
         )));
+    }
+    if let Change::Rename { to, .. } = &scheduled.change {
+        let landing_on_it = wanted
+            .iter()
+            .any(|(at, change)| at.1 == *to || change.lands() == Some(to.as_str()));
+        if landing_on_it {
+            return Err(taken(to));
+        }
+        if let Some(account) = by {
+            held_by(ctx, to, account)?;
+        }
     }
     let unhooks = matches!(scheduled.change, Change::Remove(_)) && hooks.contains(name);
     if by.is_some() && unhooks {
@@ -499,16 +460,13 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
             scheduled.height
         )));
     }
-    let key = (scheduled.height, scheduled.change.program().to_owned());
-    if !gone && SCHEDULE.has(ctx, &key) && !changes.contains(&key) {
-        return Err(already_exists(format!(
-            "{} already changes at {}",
-            key.1, key.0
-        )));
+    if !gone {
+        wanted.insert(key.clone(), scheduled.change.clone());
     }
-    changes
-        .iter()
-        .for_each(|at| remove_change_and_maker(ctx, at));
+    holds_together(ctx, &waiting, &wanted, Some(&key))?;
+    for at in &changes {
+        unland(ctx, at, Why::Overruled)?;
+    }
     if gone {
         return Ok(());
     }
@@ -532,18 +490,27 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
         time: env.time,
     };
     ASKED.put(ctx, &key, &asked);
-    book_fold(ctx, key.0)
+    book_fold(ctx, key.0);
+    Ok(())
 }
 
-fn book_fold(ctx: &ExecCtx, height: u64) -> Result<(), Error> {
-    let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
+// A kernel older than `Version::Told` does not say what it did with a change, so there a run booked
+// at its height takes it in. No change waits on that run: where none is booked, the next op does it.
+fn book_fold(ctx: &ExecCtx, height: u64) {
+    let tells = version_at(ctx, height).is_ok_and(|version| version >= Version::Told as u64);
+    if tells {
+        return;
+    }
+    let env = ctx.env();
+    let Ok(scheduler) = env.role(abi::role::SCHEDULER) else {
+        return;
+    };
     let fold = scheduler_contract::Op::Schedule {
         height,
-        target: ctx.env().program.clone(),
+        target: env.program.clone(),
         payload: abi::encode(&Op::Fold),
     };
-    ctx.emit(scheduler, &fold, ::program::Reply::None);
-    Ok(())
+    ctx.emit(scheduler.clone(), &fold, Wanted::Wanted);
 }
 
 fn code_under(roster: &Roster, name: &str) -> Option<BlobId> {
@@ -565,11 +532,9 @@ pub(crate) fn found_under(
         None => overruled(ctx, name)?,
     };
     let before = code_under(&roster(ctx, scheduled.height, &overruled)?, name);
-    let mut last = stored(ctx)?;
-    let waiting = SCHEDULE.all(ctx)?.into_iter();
-    for (_, change) in waiting.filter(|(at, _)| !overruled.contains(at)) {
-        apply(&mut last, change);
-    }
+    let mut waiting: Schedule = SCHEDULE.all(ctx)?.into_iter().collect();
+    waiting.retain(|at, _| !overruled.contains(at));
+    let last = with(stored(ctx)?, &waiting);
     Ok([before, code_under(&last, name)])
 }
 
@@ -597,19 +562,41 @@ pub(crate) fn schedule_over(
     schedule(ctx, scheduled)
 }
 
+fn in_blocks(ctx: &QueryCtx, blocks: u64) -> Result<u64, Error> {
+    let now = ctx.env().height;
+    now.checked_add(blocks).ok_or_else(|| {
+        invalid(format!(
+            "in {blocks} blocks from {now} is past the last block"
+        ))
+    })
+}
+
 pub(crate) fn schedule_over_in(
     ctx: &ExecCtx,
     blocks: u64,
     change: Change,
     expected: Option<BlobId>,
 ) -> Result<(), Error> {
-    let now = ctx.env().height;
-    let Some(height) = now.checked_add(blocks) else {
-        return Err(invalid(format!(
-            "in {blocks} blocks from {now} is past the last block"
-        )));
-    };
+    let height = in_blocks(ctx, blocks)?;
     schedule_over(ctx, Scheduled { height, change }, expected)
+}
+
+pub(crate) fn schedule_told(
+    ctx: &ExecCtx,
+    blocks: u64,
+    change: Change,
+    expected: Option<BlobId>,
+    told: Vec<u8>,
+) -> Result<(), Error> {
+    let hears = ctx.env().sending_program()?;
+    let height = in_blocks(ctx, blocks)?;
+    let at = (height, change.program().to_owned());
+    schedule_over(ctx, Scheduled { height, change }, expected)?;
+    if SCHEDULE.has(ctx, &at) {
+        TOLD.put(ctx, &at, &(hears, told));
+    }
+    ctx.set_return_data(abi::encode(&height));
+    Ok(())
 }
 
 fn overruled(ctx: &QueryCtx, name: &str) -> Result<Vec<At>, Error> {
@@ -621,21 +608,68 @@ fn overruled(ctx: &QueryCtx, name: &str) -> Result<Vec<At>, Error> {
         .collect())
 }
 
-fn remove_change_and_maker(ctx: &ExecCtx, at: &At) {
+fn unland(ctx: &ExecCtx, at: &At, why: Why) -> Result<(), Error> {
+    let live = stored(ctx)?;
+    unlanded(ctx, at, &live, why.clone())?;
+    ended(ctx, at, Some(why))
+}
+
+fn unlanded(ctx: &ExecCtx, at: &At, live: &Roster, why: Why) -> Result<(), Error> {
+    let Some(change) = SCHEDULE.get(ctx, at)? else {
+        return Ok(());
+    };
+    let env = ctx.env();
+    let n = UNLANDED_SO_FAR.get(ctx)?.unwrap_or(0);
+    let row = Unlanded {
+        height: at.0,
+        ended: Asked {
+            height: env.height,
+            time: env.time,
+        },
+        program: at.1.clone(),
+        stays: code_under(live, &at.1),
+        by: BY.get(ctx, at)?,
+        asked: ASKED.get(ctx, at)?,
+        source: change.code().map(|code| provenance(ctx, code)),
+        change,
+        why,
+    };
+    UNLANDED.put(ctx, &newest_first(n), &row);
+    UNLANDED_SO_FAR.put(ctx, &(n + 1));
+    Ok(())
+}
+
+fn ended(ctx: &ExecCtx, at: &At, unlanded: Option<Why>) -> Result<(), Error> {
+    let told = TOLD.get(ctx, at)?;
     SCHEDULE.remove(ctx, at);
     BY.remove(ctx, at);
     ASKED.remove(ctx, at);
+    TOLD.remove(ctx, at);
+    let Some((hears, told)) = told else {
+        return Ok(());
+    };
+    let Some(runs) = program_at(ctx, ctx.env().height, hears)? else {
+        return Ok(());
+    };
+    let ended = ChangeEnded {
+        height: at.0,
+        program: at.1.clone(),
+        unlanded,
+    };
+    let payload = [told, abi::encode(&ended)].concat();
+    ctx.emit_raw(runs.program, payload, Wanted::Wanted);
+    Ok(())
 }
 
 pub(crate) fn cancel(ctx: &ExecCtx, height: u64, program: ProgramId) -> Result<(), Error> {
     let by = actor(&ctx.env(), &program)?;
     let key = (height, program);
-    let Some(change) = SCHEDULE.get(ctx, &key)? else {
+    if !SCHEDULE.has(ctx, &key) {
         if by.is_none() {
             return Ok(());
         }
         return Err(not_found(format!("{} does not change at {height}", key.1)));
-    };
+    }
     if by.is_some() && !BY.has(ctx, &key) {
         return Err(unauthorized(format!(
             "the validators' vote changes {} at {height}: only the vote cancels it",
@@ -645,59 +679,224 @@ pub(crate) fn cancel(ctx: &ExecCtx, height: u64, program: ProgramId) -> Result<(
     if let Some(account) = by {
         held_by(ctx, &key.1, account)?;
     }
-    // A removal cancelled keeps its name held, which a pending set of the
-    // other kind may since have claimed.
-    let reinstated: Option<fn(&Change) -> bool> = match change {
-        Change::Remove(_) => Some(|change| matches!(change, Change::SetView(_))),
-        Change::RemoveView(_) => {
-            Some(|change| matches!(change, Change::Set(_) | Change::Publish { .. }))
-        }
-        Change::Set(_)
-        | Change::SetView(_)
-        | Change::SetHook(_)
-        | Change::RemoveHook(_)
-        | Change::Publish { .. }
-        | Change::Rename { .. } => None,
-    };
-    if let Some(other) = reinstated
-        && matching_change_waits(ctx, &key.1, &[], other)?
-    {
-        return Err(already_exists(format!(
-            "{} is claimed by a pending change of the other kind: wait for or cancel the pending change before reusing the name",
-            key.1
-        )));
-    }
-    remove_change_and_maker(ctx, &key);
-    Ok(())
+    let waiting: Schedule = SCHEDULE.all(ctx)?.into_iter().collect();
+    let mut wanted = waiting.clone();
+    wanted.remove(&key);
+    holds_together(ctx, &waiting, &wanted, None)?;
+    unland(ctx, &key, Why::Cancelled { by })
 }
 
+// A block whose landing the kernel did not tell, as an older kernel does not, is taken in as landed
+// at the next op.
 pub(crate) fn fold(ctx: &ExecCtx, height: u64) -> Result<(), Error> {
-    let folded = FOLDED.get(ctx)?.unwrap_or(0);
-    let nothing_new = folded >= height;
+    take_in(ctx, height, None)
+}
+
+pub(crate) fn told(ctx: &ExecCtx, told: Ask) -> Result<(), Error> {
+    ctx.env().kernel()?;
+    let height = ctx.env().height;
+    fold(ctx, height.saturating_sub(1))?;
+    take_in(ctx, height, Some(&told))
+}
+
+// What a change that is due comes to. One that waits stays scheduled at its height, which is what
+// says that it waits: every other change leaves the schedule as its height is taken in.
+enum Fate {
+    Lands,
+    Waits,
+    Ends(Why),
+}
+
+fn fate(
+    before: &Roster,
+    told: Option<&Ask>,
+    waited: bool,
+    name: &str,
+    change: &Change,
+) -> Result<Fate, Error> {
+    let ends = |refusal: &abi::Refusal| Fate::Ends(Why::Refused(refusal.clone()));
+    match told {
+        None | Some(Ask::Refused(_)) if waited => Ok(Fate::Waits),
+        None => Ok(Fate::Lands),
+        Some(Ask::Refused(refusal)) => Ok(ends(refusal)),
+        Some(Ask::Landed {
+            refused,
+            roles,
+            waits,
+        }) => {
+            if let Some((_, refusal)) = refused.iter().find(|(refused, _)| refused == name) {
+                return Ok(ends(refusal));
+            }
+            if waits.iter().any(|waits| waits == name) {
+                return Ok(Fate::Waits);
+            }
+            let stayed = roles
+                .iter()
+                .find(|(role, _)| would_move(before, role, change));
+            Ok(stayed.map_or(Fate::Lands, |(_, refusal)| ends(refusal)))
+        }
+        Some(other) => Err(::program::kernel_unasked(other)),
+    }
+}
+
+// Changes in the order they act: height by height, and within one the renames first, as the kernel
+// makes them.
+fn in_order(changes: &Schedule) -> Vec<(&At, &Change)> {
+    let mut order: Vec<(&At, &Change)> = changes.iter().collect();
+    order.sort_by_key(|(at, change)| (at.0, !matches!(change, Change::Rename { .. })));
+    order
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Part<'a> {
+    Id(&'a str),
+    Role(&'a str),
+}
+
+// What a change shares with the ones it lands in order with: the ids it names, the roles it gives
+// and the roles its program fills.
+fn parts<'a>(filled: &'a BTreeMap<String, ProgramId>, change: &'a Change) -> BTreeSet<Part<'a>> {
+    let given = match change {
+        Change::Publish { roles, .. } => roles.as_slice(),
+        _ => &[],
+    };
+    let fills = filled
+        .iter()
+        .filter(|(_, filler)| filler.as_str() == change.program())
+        .map(|(role, _)| role);
+    let ids = std::iter::once(change.program()).chain(change.lands());
+    let roles = given.iter().chain(fills);
+    ids.map(Part::Id)
+        .chain(roles.map(|role| Part::Role(role)))
+        .collect()
+}
+
+// The changes whose turn it is, and the ones behind one that waits. A program's changes land one
+// after another and so do a role's, while those of one height that share either take one turn.
+fn in_turn(
+    filled: &BTreeMap<String, ProgramId>,
+    changes: &Schedule,
+    taken: u64,
+) -> (Schedule, Schedule) {
+    let mut held_up: BTreeSet<Part<'_>> = BTreeSet::new();
+    let (mut next, mut behind) = (changes.clone(), Schedule::new());
+    for due in in_order(changes).chunk_by(|(one, _), (next, _)| one.0 == next.0) {
+        let mut standing: Vec<(&At, BTreeSet<Part<'_>>)> = due
+            .iter()
+            .map(|&(at, change)| (at, parts(filled, change)))
+            .collect();
+        loop {
+            let (rest_on_it, stand): (Vec<_>, Vec<_>) = standing
+                .into_iter()
+                .partition(|(_, parts)| !parts.is_disjoint(&held_up));
+            standing = stand;
+            if rest_on_it.is_empty() {
+                break;
+            }
+            for (at, parts) in rest_on_it {
+                held_up.extend(parts);
+                behind.extend(next.remove_entry(at));
+            }
+        }
+        let waiting = standing.into_iter().filter(|(at, _)| at.0 <= taken);
+        held_up.extend(waiting.flat_map(|(_, parts)| parts));
+    }
+    (next, behind)
+}
+
+// What each change that brings code is made over: the code every change before it leaves under its
+// name, which is what whoever scheduled it expected there.
+fn made_over(mut roster: Roster, changes: &Schedule) -> MadeOver {
+    let mut over = MadeOver::new();
+    for (at, change) in in_order(changes) {
+        if change.code().is_some() {
+            over.insert(at.clone(), code_under(&roster, &at.1));
+        }
+        apply(&mut roster, change.clone());
+    }
+    over
+}
+
+fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> {
+    let taken = taken_in(ctx)?;
+    let nothing_new = taken >= height;
     if nothing_new {
         return Ok(());
     }
-    let due = due(ctx, height)?;
-    if due.is_empty() {
-        FOLDED.put(ctx, &height);
+    FOLDED.put(ctx, &height);
+    let scheduled: Schedule = SCHEDULE.all(ctx)?.into_iter().collect();
+    let mut changes = scheduled.clone();
+    let mut to_come = changes.split_off(&(height + 1, ProgramId::new()));
+    if changes.is_empty() {
         return Ok(());
     }
     let before = stored(ctx)?;
+    let over = made_over(before.clone(), &scheduled);
+    let (next, mut waits) = in_turn(&before.roles, &changes, taken);
+    let mut lands = Schedule::new();
+    let mut ends: BTreeMap<At, Why> = BTreeMap::new();
+    for (at, change) in &next {
+        match fate(&before, told, at.0 <= taken, &at.1, change)? {
+            Fate::Lands => {
+                lands.insert(at.clone(), change.clone());
+            }
+            Fate::Waits => {
+                waits.insert(at.clone(), change.clone());
+            }
+            Fate::Ends(why) => {
+                ends.insert(at.clone(), why);
+            }
+        }
+    }
+    let landing = loop {
+        let landing = as_landed(&before, &next, &lands);
+        let mut left = to_come.clone();
+        left.extend(landing.clone());
+        left.extend(waits.clone());
+        let fallen = match ends.is_empty() {
+            true => Vec::new(),
+            false => faults(ctx, before.clone(), &left, &over)?,
+        };
+        for Fault { at, why } in &fallen {
+            for changes in [&mut lands, &mut waits, &mut to_come] {
+                changes.remove(at);
+            }
+            let why = ::program::kernel::refusal_from(why.clone());
+            ends.insert(at.clone(), Why::Refused(why));
+        }
+        let unready = match waits.is_empty() || !fallen.is_empty() {
+            true => Vec::new(),
+            false => faults(ctx, before.clone(), &landing, &over)?,
+        };
+        for Fault { at, .. } in &unready {
+            waits.extend(lands.remove_entry(at));
+        }
+        if fallen.is_empty() && unready.is_empty() {
+            break landing;
+        }
+    };
     let mut after = before.clone();
     let mut stopped = Vec::new();
-    for (key, change) in due {
-        match &change {
-            Change::Rename { to, .. } => RENAMED.put(ctx, &key, to),
+    for (at, change) in in_order(&landing) {
+        match change {
+            Change::Rename { to, .. } => RENAMED.put(ctx, at, to),
             Change::Remove(program) => stopped.push(program.clone()),
             _ => {}
         }
-        let landed = landed(ctx, &key, &change, &after)?;
-        LANDED.put(ctx, &(newest_first(key.0), key.1.clone()), &landed);
-        apply(&mut after, change);
-        remove_change_and_maker(ctx, &key);
+        let landed = landed(ctx, at, change, &after)?;
+        LANDED.put(ctx, &(newest_first(at.0), at.1.clone()), &landed);
+        apply(&mut after, change.clone());
     }
     write(ctx, &before, &after);
-    FOLDED.put(ctx, &height);
+    for (at, why) in &ends {
+        unlanded(ctx, at, &after, why.clone())?;
+    }
+    let ended_as = landing.into_keys().map(|at| (at, None));
+    let ended_as = ended_as.chain(ends.into_iter().map(|(at, why)| (at, Some(why))));
+    let ended_as: BTreeMap<At, Option<Why>> = ended_as.collect();
+    for (at, why) in ended_as {
+        ended(ctx, &at, why)?;
+    }
     for program in stopped {
         tell_awaits(ctx, program);
     }
@@ -707,8 +906,51 @@ pub(crate) fn fold(ctx: &ExecCtx, height: u64) -> Result<(), Error> {
 fn tell_awaits(ctx: &ExecCtx, program: ProgramId) {
     if let Ok(awaits) = ctx.env().role(abi::role::AWAITS) {
         let stopped = awaits_contract::Op::Stopped { program };
-        ctx.emit(awaits.clone(), &stopped, ::program::Reply::Wanted);
+        ctx.emit(awaits.clone(), &stopped, Wanted::Wanted);
     }
+}
+
+fn would_move(before: &Roster, role: &str, change: &Change) -> bool {
+    let filler = before.roles.get(role);
+    match change {
+        Change::Publish { entry, roles } => {
+            let gives_it = roles.iter().any(|given| given == role);
+            gives_it && filler != Some(&entry.program)
+        }
+        Change::Remove(program) => filler == Some(program),
+        _ => false,
+    }
+}
+
+// The changes that land, as they land. A role stays with the program that fills it when the change
+// that was to give it to another did not land, whatever that program's own change gives up.
+fn as_landed(before: &Roster, next: &Schedule, lands: &Schedule) -> Schedule {
+    let given = |landing: bool| {
+        let given = next
+            .iter()
+            .filter(move |(at, _)| lands.contains_key(*at) == landing);
+        let given = given.filter_map(|(_, change)| match change {
+            Change::Publish { roles, .. } => Some(roles),
+            _ => None,
+        });
+        given.flatten().collect::<BTreeSet<&String>>()
+    };
+    let taken = given(true);
+    let stay: Vec<&String> = given(false).difference(&taken).copied().collect();
+    let mut renamed = lands.clone();
+    renamed.retain(|_, change| matches!(change, Change::Rename { .. }));
+    let filled = with(before.clone(), &renamed).roles;
+    let mut landing = lands.clone();
+    for change in landing.values_mut() {
+        let Change::Publish { entry, roles } = change else {
+            continue;
+        };
+        let still_filled = stay
+            .iter()
+            .filter(|role| filled.get(**role) == Some(&entry.program));
+        roles.extend(still_filled.copied().cloned());
+    }
+    landing
 }
 
 fn landed(ctx: &ExecCtx, at: &At, change: &Change, before: &Roster) -> Result<Landed, Error> {
@@ -730,6 +972,13 @@ pub(crate) fn landed_page(
     page: &PageRequest,
 ) -> Result<PageResponse<Landed>, Error> {
     Ok(LANDED.range(ctx, page)?.map(|(_, landed)| landed))
+}
+
+pub(crate) fn unlanded_page(
+    ctx: &QueryCtx,
+    page: &PageRequest,
+) -> Result<PageResponse<Unlanded>, Error> {
+    Ok(UNLANDED.range(ctx, page)?.map(|(_, unlanded)| unlanded))
 }
 
 fn write(ctx: &ExecCtx, before: &Roster, after: &Roster) {
@@ -775,7 +1024,196 @@ fn declarable(roles: &[String]) -> Result<(), Error> {
     Ok(())
 }
 
-fn protocols_grow(ctx: &QueryCtx, before: &Roster, after: &Roster) -> Result<(), Error> {
+type Schedule = BTreeMap<At, Change>;
+type MadeOver = BTreeMap<At, Option<BlobId>>;
+
+// A waiting change that could not land where it waits, and why.
+struct Fault {
+    at: At,
+    why: Error,
+}
+
+// What a height's changes together leave that no roster may hold, and how to tell the changes that
+// brought it from the rest.
+struct Broken {
+    why: Error,
+    by: Box<dyn Fn(&Change) -> bool>,
+}
+
+// Refuses the schedule `wanted` when a change in it could not land that would have landed as
+// `waiting` stands: `made`, the change being made, answers for itself.
+fn holds_together(
+    ctx: &QueryCtx,
+    waiting: &Schedule,
+    wanted: &Schedule,
+    made: Option<&At>,
+) -> Result<(), Error> {
+    let live = stored(ctx)?;
+    let mut over = made_over(live.clone(), waiting);
+    if let Some(made) = made {
+        over.remove(made);
+    }
+    let mut found = faults(ctx, live.clone(), wanted, &over)?;
+    if found.is_empty() {
+        return Ok(());
+    }
+    if let Some(its_own) = found.iter().position(|fault| Some(&fault.at) == made) {
+        return Err(found.swap_remove(its_own).why);
+    }
+    let already = faults(ctx, live, waiting, &over)?;
+    let brought = found
+        .into_iter()
+        .find(|fault| !already.iter().any(|known| known.at == fault.at));
+    match brought {
+        None => Ok(()),
+        Some(Fault { at, why }) => Err(Error::new(
+            why.code,
+            format!(
+                "the change of {} waiting at {} could then not land: {}. Cancel that one first",
+                at.1, at.0, why.message
+            ),
+        )),
+    }
+}
+
+// Every change of `schedule` that could not land over `roster`, each left out of what the ones
+// after it land over.
+fn faults(
+    ctx: &QueryCtx,
+    mut roster: Roster,
+    schedule: &Schedule,
+    over: &MadeOver,
+) -> Result<Vec<Fault>, Error> {
+    let mut gone = BTreeSet::new();
+    let mut found = Vec::new();
+    let order = in_order(schedule);
+    for due in order.chunk_by(|(one, _), (next, _)| one.0 == next.0) {
+        let mut standing = due.to_vec();
+        let after = loop {
+            let mut after = roster.clone();
+            let mut stands = Vec::new();
+            for (at, change) in standing {
+                let why = nothing_to_act_on(&roster, &after, &gone, over, at, change);
+                if let Some(why) = why {
+                    let at = at.clone();
+                    found.push(Fault { at, why });
+                    continue;
+                }
+                apply(&mut after, change.clone());
+                stands.push((at, change));
+            }
+            let cause = broken(ctx, &roster, &after)?
+                .into_iter()
+                .find(|cause| stands.iter().any(|(_, change)| (cause.by)(change)));
+            let Some(Broken { why, by }) = cause else {
+                standing = stands;
+                break after;
+            };
+            let (brought, rest): (Vec<_>, Vec<_>) =
+                stands.into_iter().partition(|(_, change)| by(change));
+            found.extend(brought.into_iter().map(|(at, _)| Fault {
+                at: at.clone(),
+                why: why.clone(),
+            }));
+            standing = rest;
+        };
+        let moved = standing.iter().filter_map(|(at, change)| match change {
+            Change::Rename { .. } => Some(at.1.clone()),
+            _ => None,
+        });
+        gone.extend(moved);
+        roster = after;
+    }
+    Ok(found)
+}
+
+fn nothing_to_act_on(
+    before: &Roster,
+    so_far: &Roster,
+    gone: &BTreeSet<ProgramId>,
+    over: &MadeOver,
+    at: &At,
+    change: &Change,
+) -> Option<Error> {
+    let (height, name) = (at.0, at.1.as_str());
+    if let Some(id) = change.lands().filter(|id| gone.contains(*id)) {
+        return Some(retired(id));
+    }
+    let found = code_under(so_far, name);
+    let made_over = *over.get(at).unwrap_or(&found);
+    match change {
+        Change::Rename { .. } if !lists(before, name) => Some(not_found(format!(
+            "no program or view {name} is listed at {height}"
+        ))),
+        Change::Rename { to, .. } if lists(before, to) => Some(taken(to)),
+        Change::Remove(_) | Change::SetHook(_) if !so_far.programs.contains_key(name) => {
+            Some(runs_nowhere(name, height))
+        }
+        Change::RemoveView(_) if !so_far.views.contains_key(name) => {
+            Some(not_found(format!("no view {name} is listed at {height}")))
+        }
+        Change::RemoveHook(_) if !so_far.hooks.contains(name) => {
+            Some(not_found(format!("{name} is no hook at {height}")))
+        }
+        Change::Set(_) | Change::Publish { .. } | Change::SetView(_) if made_over != found => {
+            Some(wrong_state(format!(
+                "{name} has {} at {height}, not the {} this change was made over: schedule it again over what is there",
+                named(found),
+                named(made_over)
+            )))
+        }
+        _ => None,
+    }
+}
+
+fn taken(to: &str) -> Error {
+    already_exists(format!(
+        "{to} is listed or has a change waiting: a rename lands on an id nothing takes"
+    ))
+}
+
+fn runs_nowhere(name: &str, height: u64) -> Error {
+    not_found(format!("no program {name} runs at {height}"))
+}
+
+fn broken(ctx: &QueryCtx, before: &Roster, after: &Roster) -> Result<Vec<Broken>, Error> {
+    let twice = after
+        .views
+        .keys()
+        .filter(|name| after.programs.contains_key(*name));
+    let mut found: Vec<Broken> = twice
+        .map(|name| {
+            let name = name.clone();
+            Broken {
+                why: already_exists(format!(
+                    "{name} already names a program or a view: choose a different name or change the existing entry"
+                )),
+                by: Box::new(move |change| change.lands() == Some(name.as_str())),
+            }
+        })
+        .collect();
+    found.extend(unfilled(before, after));
+    found.extend(shrunk(ctx, before, after)?);
+    Ok(found)
+}
+
+fn fills(role: &str, before: &Roster, after: &Roster) -> Box<dyn Fn(&Change) -> bool> {
+    let fillers: Vec<ProgramId> = [before, after]
+        .into_iter()
+        .filter_map(|roster| roster.roles.get(role).cloned())
+        .collect();
+    let role = role.to_owned();
+    Box::new(move |change| {
+        let declares = matches!(change, Change::Publish { roles, .. } if roles.contains(&role));
+        let names_its_filler = fillers
+            .iter()
+            .any(|filler| filler == change.program() || change.lands() == Some(filler.as_str()));
+        declares || names_its_filler
+    })
+}
+
+fn shrunk(ctx: &QueryCtx, before: &Roster, after: &Roster) -> Result<Vec<Broken>, Error> {
+    let mut found = Vec::new();
     for (role, program) in &before.roles {
         if !::program::crosspond::is_protocol_role(role) {
             continue;
@@ -795,14 +1233,17 @@ fn protocols_grow(ctx: &QueryCtx, before: &Roster, after: &Roster) -> Result<(),
         let spoke = spoken_by(ctx, was, role)?;
         let speaks = spoken_by(ctx, is, role)?;
         if !speaks.starts_with(&spoke) {
-            return Err(invalid(format!(
-                "the change leaves {role} speaking {} versions that do not begin with the {} it speaks now: a protocol role's versions only grow, since another network may send any of them",
-                speaks.len(),
-                spoke.len()
-            )));
+            found.push(Broken {
+                why: invalid(format!(
+                    "the change leaves {role} speaking {} versions that do not begin with the {} it speaks now: a protocol role's versions only grow, since another network may send any of them",
+                    speaks.len(),
+                    spoke.len()
+                )),
+                by: fills(role, before, after),
+            });
         }
     }
-    Ok(())
+    Ok(found)
 }
 
 fn spoken_by(
@@ -818,19 +1259,23 @@ fn spoken_by(
     Ok(versions_in(spoken, role))
 }
 
-fn runs_at(ctx: &QueryCtx, code: BlobId, height: u64) -> Result<(), Error> {
-    use ::program::since::SECTION;
-    let Some(section) = ::program::section::read(ctx, code, SECTION)? else {
-        return Ok(());
-    };
-    let needed: u64 = abi::decode(&section).map_err(::program::kernel::error_from)?;
+fn version_at(ctx: &QueryCtx, height: u64) -> Result<u64, Error> {
     let validators = ctx.env().role(abi::role::VALIDATORS)?.clone();
     let asked = valset_contract::Query::ProtocolAt { height };
     let answered: valset_contract::Reply = ctx.query(&validators, &asked)?;
     let valset_contract::Reply::ProtocolAt(active) = answered else {
         return Err(unexpected_reply(&validators, "ProtocolAt", &answered));
     };
-    let running = active.map_or(abi::began::FIRST, |active| active.version);
+    Ok(active.map_or(abi::began::FIRST, |active| active.version))
+}
+
+fn runs_at(ctx: &QueryCtx, code: BlobId, height: u64) -> Result<(), Error> {
+    use ::program::since::SECTION;
+    let Some(section) = ::program::section::read(ctx, code, SECTION)? else {
+        return Ok(());
+    };
+    let needed: u64 = abi::decode(&section).map_err(::program::kernel::error_from)?;
+    let running = version_at(ctx, height)?;
     if running < needed {
         return Err(wrong_state(format!(
             "this code needs protocol {needed}, and block {height} runs protocol {running}: the validators vote protocol {needed} first"
@@ -839,22 +1284,24 @@ fn runs_at(ctx: &QueryCtx, code: BlobId, height: u64) -> Result<(), Error> {
     Ok(())
 }
 
-fn fillable(roster: &Roster) -> Result<(), Error> {
-    if let Some(role) = table(&roster.roles).unfilled() {
-        return Err(invalid(format!(
+fn unfilled(before: &Roster, after: &Roster) -> Vec<Broken> {
+    let unfilled = table(&after.roles).unfilled().map(|role| Broken {
+        why: invalid(format!(
             "the change leaves the {role} role, which the kernel calls, unfilled: assign a running program to that role"
-        )));
-    }
-    let unlisted = roster
+        )),
+        by: fills(role, before, after),
+    });
+    let unlisted = after
         .roles
         .iter()
-        .find(|(_, program)| !roster.programs.contains_key(*program));
-    if let Some((role, program)) = unlisted {
-        return Err(invalid(format!(
-            "the {role} role names {program}, which no entry runs: publish that program or choose a running program for the role"
-        )));
-    }
-    Ok(())
+        .filter(|(_, program)| !after.programs.contains_key(*program))
+        .map(|(role, program)| Broken {
+            why: invalid(format!(
+                "the {role} role names {program}, which no entry runs: publish that program or choose a running program for the role"
+            )),
+            by: fills(role, before, after),
+        });
+    unfilled.into_iter().chain(unlisted).collect()
 }
 
 fn table(roles: &BTreeMap<String, ProgramId>) -> Roles {
@@ -875,17 +1322,49 @@ pub(crate) fn to_land(
     let table = SCHEDULE.key(&());
     let listing = page.listing(ctx, table.clone())?;
     let mut scan = listing.scan_ahead(&table);
-    let unlanded = SCHEDULE.key(&ctx.env().height.saturating_add(1));
-    scan.start = scan.start.max(unlanded);
+    let first = match some_wait(ctx)? {
+        true => 0,
+        false => ctx.env().height.saturating_add(1),
+    };
+    scan.start = scan.start.max(SCHEDULE.key(&first));
     let rows = SCHEDULE.scan(ctx, scan)?;
     Ok(listing.reply(rows.into_iter().map(|row| (SCHEDULE.key(&row.0), row))))
 }
 
-fn due(ctx: &QueryCtx, height: u64) -> Result<Vec<(At, Change)>, Error> {
-    SCHEDULE.scan(ctx, SCHEDULE.below(&(height + 1)))
+fn taken_in(ctx: &QueryCtx) -> Result<u64, Error> {
+    Ok(FOLDED.get(ctx)?.unwrap_or(0))
 }
 
+fn some_wait(ctx: &QueryCtx) -> Result<bool, Error> {
+    let earliest = SCHEDULE.scan(ctx, SCHEDULE.prefix_of(&()).limit(1))?;
+    match earliest.first() {
+        Some((at, _)) => Ok(at.0 <= taken_in(ctx)?),
+        None => Ok(false),
+    }
+}
+
+fn scheduled_by(ctx: &QueryCtx, height: u64) -> Result<Schedule, Error> {
+    let due = SCHEDULE.scan(ctx, SCHEDULE.below(&(height + 1)))?;
+    Ok(due.into_iter().collect())
+}
+
+// The changes in force by a height: one still scheduled at a height taken in waits, so it counts
+// only for a height to come.
+fn due(ctx: &QueryCtx, height: u64) -> Result<Schedule, Error> {
+    let mut due = scheduled_by(ctx, height)?;
+    let some_may_wait = height <= ctx.env().height && !due.is_empty();
+    if some_may_wait {
+        let taken = taken_in(ctx)?;
+        due.retain(|at, _| at.0 > taken);
+    }
+    Ok(due)
+}
+
+// A change that waits lands at the next height the kernel can, so at whichever it asks of.
 pub(crate) fn lands(ctx: &QueryCtx, height: u64) -> Result<Option<u64>, Error> {
+    if some_wait(ctx)? {
+        return Ok(Some(height));
+    }
     let mut first = SCHEDULE.prefix_of(&()).limit(1);
     first.start = SCHEDULE.key(&height);
     let rows = SCHEDULE.scan(ctx, first)?;
@@ -1040,20 +1519,17 @@ fn apply(roster: &mut Roster, change: Change) {
     }
 }
 
-fn applied(ctx: &QueryCtx, due: impl IntoIterator<Item = (At, Change)>) -> Result<Roster, Error> {
-    let mut roster = stored(ctx)?;
-    for (_, change) in due {
-        apply(&mut roster, change);
+fn with(mut roster: Roster, changes: &Schedule) -> Roster {
+    for (_, change) in in_order(changes) {
+        apply(&mut roster, change.clone());
     }
-    Ok(roster)
+    roster
 }
 
 pub(crate) fn roster(ctx: &QueryCtx, height: u64, overruled: &[At]) -> Result<Roster, Error> {
-    let due = due(ctx, height)?;
-    applied(
-        ctx,
-        due.into_iter().filter(|(at, _)| !overruled.contains(at)),
-    )
+    let mut due = due(ctx, height)?;
+    due.retain(|at, _| !overruled.contains(at));
+    Ok(with(stored(ctx)?, &due))
 }
 
 /// The roster at a height: the stored rows as they stand, or with the changes due by then applied.
@@ -1069,21 +1545,40 @@ pub(crate) enum Listed {
 
 impl Listed {
     pub(crate) fn at(ctx: &QueryCtx, height: u64) -> Result<Listed, Error> {
-        let due = due(ctx, height)?;
+        Listed::with(ctx, due(ctx, height)?)
+    }
+
+    /// The roster the kernel is to bring about by a height: what waits is in it, and what comes
+    /// behind that is not yet.
+    pub(crate) fn wanted(ctx: &QueryCtx, height: u64) -> Result<Listed, Error> {
+        let due = scheduled_by(ctx, height)?;
         if due.is_empty() {
             return Ok(Listed::Stored);
         }
-        let renamed = due
+        let before = stored(ctx)?;
+        let (next, _) = in_turn(&before.roles, &due, taken_in(ctx)?);
+        Ok(Listed::applied(before, &next))
+    }
+
+    fn with(ctx: &QueryCtx, due: Schedule) -> Result<Listed, Error> {
+        if due.is_empty() {
+            return Ok(Listed::Stored);
+        }
+        Ok(Listed::applied(stored(ctx)?, &due))
+    }
+
+    fn applied(before: Roster, changes: &Schedule) -> Listed {
+        let renamed = changes
             .iter()
             .filter_map(|(at, change)| match change {
                 Change::Rename { to, .. } => Some((at.1.clone(), to.clone())),
                 _ => None,
             })
             .collect();
-        Ok(Listed::Applied {
-            roster: applied(ctx, due)?,
+        Listed::Applied {
+            roster: with(before, changes),
             renamed,
-        })
+        }
     }
 
     pub(crate) fn programs(&self, ctx: &QueryCtx) -> Result<Vec<Entry>, Error> {
@@ -1100,7 +1595,7 @@ impl Listed {
         }
     }
 
-    fn hooks(&self, ctx: &QueryCtx) -> Result<Vec<ProgramId>, Error> {
+    pub(crate) fn hooks(&self, ctx: &QueryCtx) -> Result<Vec<ProgramId>, Error> {
         match self {
             Listed::Stored => {
                 let hooks: BTreeSet<ProgramId> = HOOKS.all(ctx)?.into_iter().collect();
@@ -1110,7 +1605,7 @@ impl Listed {
         }
     }
 
-    fn roles(&self, ctx: &QueryCtx) -> Result<Roles, Error> {
+    pub(crate) fn roles(&self, ctx: &QueryCtx) -> Result<Roles, Error> {
         match self {
             Listed::Stored => Ok(table(&ROLES.all(ctx)?.into_iter().collect())),
             Listed::Applied { roster, .. } => Ok(table(&roster.roles)),
@@ -1132,6 +1627,18 @@ impl Listed {
             }
             Listed::Applied { roster, .. } => lists(roster, id),
         }
+    }
+
+    pub(crate) fn renames(
+        &self,
+        ctx: &QueryCtx,
+        height: u64,
+    ) -> Result<Vec<(ProgramId, ProgramId)>, Error> {
+        let renames = through_later_hops(&self.hops(ctx, height)?);
+        Ok(renames
+            .into_iter()
+            .filter(|rename| self.still_holds(ctx, rename))
+            .collect())
     }
 
     fn still_holds(&self, ctx: &QueryCtx, (from, to): &(ProgramId, ProgramId)) -> bool {
@@ -1192,12 +1699,7 @@ pub(crate) fn renames_at(
     ctx: &QueryCtx,
     height: u64,
 ) -> Result<Vec<(ProgramId, ProgramId)>, Error> {
-    let listed = Listed::at(ctx, height)?;
-    let renames = through_later_hops(&listed.hops(ctx, height)?);
-    Ok(renames
-        .into_iter()
-        .filter(|rename| listed.still_holds(ctx, rename))
-        .collect())
+    Listed::at(ctx, height)?.renames(ctx, height)
 }
 
 pub(crate) fn program_at(

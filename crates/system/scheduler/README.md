@@ -5,9 +5,21 @@ target, payload }`) or for a moment of the block clock (`ScheduleAt { time, targ
 payload }`, ms since the epoch, run in the first block at or past it), each answered with
 the entry id; only the program that scheduled an entry cancels it, and only before it
 runs. A length a person feels, such as how long a ring lasts, is a moment: how many
-blocks it takes is each network's own. scheduler lists what is due (`Due`), and keeps each run's
-receipt, which the kernel hands it (`Ran`) after it runs the entry at the end of its
-block as the program that scheduled it (`Cause::Scheduled`)
+blocks it takes is each network's own. The kernel asks what is due (`Due`) at the end of each
+block, runs each entry as the program that scheduled it (`Cause::Scheduled`) and hands back
+the run's receipt (`Ran`).
+
+The kernel's `Due { height }` is answered with every entry due by that height that has not run,
+oldest first, then with those whose time the block has reached, a page of `store::LISTED` at a time
+when it gives no limit. So an entry whose block the kernel could not serve, or that was scheduled
+while no program filled the role, runs at the end of the next block that can. Anyone else's
+`Due { height }` lists the entries of that one height, with those whose time came when it is the
+asking block's, so asking height by height names each entry once.
+
+A run that applied leaves nothing here. One that was refused keeps its entry with its receipt. A
+network that ran an older scheduler still holds its applied entries, and entries whose block was
+missed: each entry scheduled looks through a few of them, the applied ones go, and the missed ones,
+too old to run now, end as refused, told to whoever asked to hear.
 
 With `ScheduleTold { when, target, payload, told }` the program that scheduled a run hears at once
 that it was refused: `told`, the start of an op of its own, followed by `RunRefused { entry, refusal }`.
