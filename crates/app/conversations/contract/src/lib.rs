@@ -52,7 +52,7 @@ pub use mls_groups::{AccountPool, Group, Leaf, PoolUpload, account_device, crede
 pub use moved::{Held, Moved};
 pub use names::Name;
 pub use parent::{ACTIVITY, activity_id, parent_activity};
-pub use previews::{author_name, first_line, message_label, message_preview};
+pub use previews::{author_name, first_line, message_label, message_preview, naming_mentions};
 pub use queries::text_search_after;
 pub use quoted::this_chain;
 pub use read::ReadPosition;

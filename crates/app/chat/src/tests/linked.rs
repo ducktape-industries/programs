@@ -605,6 +605,39 @@ fn a_post_from_the_peer_reaches_whoever_listens_to_the_channel_here() {
 }
 
 #[test]
+fn a_notice_names_whom_a_message_mentions_on_either_network() {
+    let chain = chain();
+    let arriving = PeerWrite::Post {
+        message_id: "b1".into(),
+        blocks: vec![Block::Paragraph(vec![
+            naming(2, "<@2>"),
+            Span::plain(" ask "),
+            naming(FOREIGN | 19, "@19@there"),
+        ])],
+        thread: None,
+    };
+    afar(&chain, CHIEF, &from_peer(arriving)).unwrap();
+    let asked = attribution::Query::ChangesTo {
+        recipient: 2,
+        page: Paged::default(),
+    };
+    let attribution::Reply::Changes(page) = chain.query(attribution::PROGRAM, &asked).unwrap()
+    else {
+        panic!("ChangesTo answers changes");
+    };
+    let told = (page.items.iter())
+        .find(|change| change.reason == Reason::Mention)
+        .expect("Bo is told of the mention");
+    let asked = attribution::Query::Worded { seq: told.seq };
+    let attribution::Reply::Worded(Some(worded)) =
+        chain.query(attribution::PROGRAM, &asked).unwrap()
+    else {
+        panic!("Worded answers the notice");
+    };
+    assert_eq!(worded.words.unwrap().body, "chief: @Bo ask @there/dev");
+}
+
+#[test]
 fn only_whoever_may_rename_a_channel_links_it_and_only_to_an_open_link() {
     let chain = chain();
     let by_bo = chain.submit(signed(BO), crate::PROGRAM, &link("quiet", LINK));

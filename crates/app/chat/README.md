@@ -32,7 +32,8 @@ deletes their own message with conversations' `Delete`.
 
 `LinkPreviews` and `LinkPreview` answer chat's own links for the reader: `[room]` as the room's
 `#name`, and `[room, seq]` as a message of the room, at the top level or in a thread, worded as
-conversations words any message (`message_label`, `message_preview`: room, author, first line).
+conversations words any message (`message_label`, `message_preview`: room, author, first line,
+whom it mentions by name).
 Chat answers the room itself and reads the message with conversations' `Quotes` through its `As`,
 naming the reader, so a direct room's message answers its peers where conversations' params list
 chat as a proxy, and reads as chat's own account (null) where they do not. A missing, deleted or

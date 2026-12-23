@@ -553,8 +553,9 @@ one. A network that seats no program there is told nothing.
 
 A message's notice reads in the words conversations gives it (`worded.rs`, `Words { change }`, answered
 to the role alone and only while its recipient may read the place): the conversation's name, then who
-said it and its first line, each account it mentions by its name, or what it was told for where it
-has no text. It opens the message by its
+said it and its first line, or what it was told for where it has no text. An account it mentions
+reads as `@<name>`, and one of another network as `@<network>/<name>` (`naming_mentions`): the words
+come from whom each mention's mark names, never from the text it was typed or delivered as. It opens the message by its
 link here, is filed under the resource's program and item, and names the place it was said in as this
 program's links spell it, so a reader that opens the place can take its notices down.
 
@@ -661,7 +662,7 @@ the link_previews contract every program shares (`store::labels`).
 Each path is the decoded tail of a link addressed to this program, read as in Links; a seq
 names a message of the resource at whichever part it sits. A message's label is
 `<place> · <author>: <first line>`, its place named as `PlaceLabel` names it (else
-`<kind> <id>`). Paths are sorted and
+`<kind> <id>`) and whom it mentions named as in its notice. Paths are sorted and
 deduplicated; an omitted limit returns one reference, and `next` resumes the same batch.
 A missing or unsupported target returns no label. Labels are plain text for the current
 reader, not content to copy into a post. Queries are available to anyone.
@@ -670,5 +671,5 @@ Chat accepts `[channel, seq]` message paths and applies the same reader checks a
 `LinkPreview { path, lines }` returns `LinkPreview(Option<program::preview::Preview>)`: what a
 reader shows of one link to this program when it previews it, under the same reader checks. A
 message gives its place (named as its label names it) and author as the title and at most
-`lines` of its first lines as words; a conversation its place's name; null for a missing,
-deleted or unreadable target.
+`lines` of its first lines as words, whom they mention named as in its notice; a conversation its
+place's name; null for a missing, deleted or unreadable target.

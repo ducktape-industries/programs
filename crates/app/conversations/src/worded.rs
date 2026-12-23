@@ -1,7 +1,7 @@
 //! The words of a message's notice, as the notifications role hands them to the one it concerns:
 //! its conversation's name, who said it and its first line, else the reason it was told for.
 use ::program::{Error, QueryCtx, unexpected_reply};
-use identity_contract::{self as role, CallsAccount as _};
+use identity_contract as role;
 use notifications_contract::{Change, Filed, Reason, Words, for_the_seat};
 
 use crate::attributed::{CHANNEL, DIRECT, HERE, MESSAGE, THREAD, WATCH};
@@ -69,18 +69,9 @@ fn said(ctx: &QueryCtx, row: &MsgRow) -> Result<Option<Said>, Error> {
     };
     let text = match row.notice() {
         Some(notice) => notice.detail.clone(),
-        None => text(ctx, row)?,
+        None => crate::plain_text(&crate::naming_mentions(ctx, &row.blocks)?),
     };
     Ok(Some(Said { by, text }))
-}
-
-fn text(ctx: &QueryCtx, row: &MsgRow) -> Result<String, Error> {
-    let mut text = row.text.clone();
-    for number in crate::mentions::marked_accounts(&row.blocks) {
-        let name = ctx.called(number)?;
-        text = text.replace(&format!("<@{number}>"), &format!("@{name}"));
-    }
-    Ok(text)
 }
 
 pub(crate) fn body(reason: &Reason, said: Option<&Said>) -> String {

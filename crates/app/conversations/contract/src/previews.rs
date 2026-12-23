@@ -1,10 +1,14 @@
-use crate::{MsgRow, Principal};
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::{AccountNumber, Block, Mark, MsgRow, Principal, Span};
 use ::program::preview::{Preview, PreviewBody, first_lines};
 use ::program::{Error, QueryCtx};
+use identity_contract::CallsAccount as _;
 
 pub fn message_label(ctx: &QueryCtx, place: &str, row: &MsgRow) -> Result<String, Error> {
     let author = author_name(ctx, &row.author)?;
-    Ok(format!("{place} · {author}: {}", first_line(row)))
+    let first = line_of(&naming_mentions(ctx, opening(row))?);
+    Ok(format!("{place} · {author}: {first}"))
 }
 
 pub fn message_preview(
@@ -14,8 +18,7 @@ pub fn message_preview(
     lines: u64,
 ) -> Result<Preview, Error> {
     let author = author_name(ctx, &row.author)?;
-    let blocks: Vec<String> = row
-        .blocks
+    let blocks: Vec<String> = naming_mentions(ctx, &row.blocks)?
         .iter()
         .map(|block| crate::plain_text(std::slice::from_ref(block)))
         .collect();
@@ -28,13 +31,55 @@ pub fn message_preview(
 }
 
 pub fn first_line(row: &MsgRow) -> String {
-    let body = crate::plain_text(
-        row.blocks
-            .first()
-            .map(std::slice::from_ref)
-            .unwrap_or_default(),
-    );
+    line_of(opening(row))
+}
+
+fn opening(row: &MsgRow) -> &[Block] {
+    row.blocks
+        .first()
+        .map(std::slice::from_ref)
+        .unwrap_or_default()
+}
+
+fn line_of(blocks: &[Block]) -> String {
+    let body = crate::plain_text(blocks);
     body.lines().next().unwrap_or_default().to_owned()
+}
+
+pub fn naming_mentions(ctx: &QueryCtx, blocks: &[Block]) -> Result<Vec<Block>, Error> {
+    let mentioned: BTreeSet<AccountNumber> = crate::attributed::mentioned(blocks).collect();
+    let names = (mentioned.into_iter())
+        .map(|number| Ok((number, name_of(ctx, number)?)))
+        .collect::<Result<BTreeMap<_, _>, Error>>()?;
+    let mut named = |spans: Vec<Span>| -> Vec<Span> {
+        (spans.into_iter())
+            .map(|span| naming(span, &names))
+            .collect()
+    };
+    Ok((blocks.iter())
+        .map(|block| block.clone().respanned(&mut named))
+        .collect())
+}
+
+fn naming(span: Span, names: &BTreeMap<AccountNumber, String>) -> Span {
+    let mentioned = span.marks.iter().find_map(|mark| match mark {
+        Mark::Mention(Principal::Account(number)) => names.get(number),
+        _ => None,
+    });
+    match mentioned {
+        Some(name) => Span {
+            text: format!("@{name}"),
+            marks: span.marks,
+        },
+        None => span,
+    }
+}
+
+fn name_of(ctx: &QueryCtx, number: AccountNumber) -> Result<String, Error> {
+    match crate::foreign_handle(ctx, number)? {
+        Some(handle) => Ok(handle),
+        None => ctx.called(number),
+    }
 }
 
 pub fn author_name(ctx: &QueryCtx, author: &Principal) -> Result<String, Error> {

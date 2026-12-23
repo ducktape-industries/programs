@@ -41,6 +41,39 @@ fn link_previews_are_reader_scoped_and_bounded() {
 }
 
 #[test]
+fn a_linked_message_names_whom_it_mentions() {
+    use ::program::preview::PreviewBody;
+    let mut talk = private_and_public();
+    talk.ok(
+        &ADA,
+        post(GENERAL, "tagged", "<@2> look\n\nthen <@3>", None),
+    );
+    let tagged = path(GENERAL, Some("2"));
+    let reader = talk.env(signer(&CY), None);
+    let labels = conformance::labels::read::<crate::Conversations>(
+        &talk.store,
+        reader,
+        std::slice::from_ref(&tagged),
+        1,
+    );
+    let label = labels.into_iter().find_map(|(_, label)| label).unwrap();
+    assert!(label.ends_with(": @user2 look"), "{label}");
+    let ctx = talk.store.query(talk.env(signer(&CY), None));
+    let asked = Query::LinkPreview {
+        path: tagged,
+        lines: 2,
+    };
+    let Reply::LinkPreview(Some(preview)) = crate::Conversations::query(&ctx, asked).unwrap()
+    else {
+        panic!("preview")
+    };
+    assert_eq!(
+        preview.body,
+        PreviewBody::Words("@user2 look\nthen @user3".into())
+    );
+}
+
+#[test]
 fn a_link_preview_shows_a_readable_message_by_its_first_lines_and_nothing_else() {
     use ::program::preview::PreviewBody;
     let talk = private_and_public();
