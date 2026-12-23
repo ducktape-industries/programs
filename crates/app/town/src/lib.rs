@@ -2,6 +2,7 @@
 //! program/view types. Chain state only declares the room and player grants.
 mod handler;
 
+use ::program::requires::Requires;
 use program::{Error, ExecCtx, Program, QueryCtx};
 pub use town_contract::*;
 
@@ -14,6 +15,17 @@ impl Program for Town {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+
+    const REQUIRES: Requires = Requires {
+        programs: &[
+            "ducktape-industries/sessions",
+            "ducktape-industries/chat",
+            "ducktape-industries/files",
+            "ducktape-industries/harness",
+            "ducktape-industries/compute",
+        ],
+        halo: None,
+    };
 
     fn tools() -> program::tools::Tools {
         program::tools::Tools::of::<Op, Query>()

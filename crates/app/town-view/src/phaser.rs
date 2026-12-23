@@ -376,17 +376,9 @@ impl Town {
                 self.runtime.phaser.sent = text;
             }
         }
-        // Host-owned artifact loading/socket injection is tech's integration
-        // boundary. The page is produced from the adjacent web/ sources.
-        let Some(url) = ducklink::mint(
-            &self.runtime.session.chain_id,
-            "blobs",
-            &[include_str!(concat!(env!("OUT_DIR"), "/page-blob.txt")).trim()],
-        ) else {
-            return div()
-                .size_full()
-                .child("Connecting to Town…")
-                .into_any_element();
+        let url = match self.runtime.page.url(&self.runtime.session.chain_id) {
+            Ok(url) => url,
+            Err(why) => return div().size_full().child(why).into_any_element(),
         };
         if self.runtime.phaser.page_url != url {
             let bridge = &mut self.runtime.phaser;

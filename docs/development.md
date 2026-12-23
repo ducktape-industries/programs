@@ -186,8 +186,8 @@ from (`ducktape.source`, which the programs role's `Sources` reads back), as eac
 program behind it is, `forge.params`, a
 `founding.toml` that `ducktape init` reads once its network, time, key and
 address are filled, and `catalog.toml`: every program and view a network may run, founded with it
-or added later from the app (`crates/sdk/founding/catalog.toml`, each with its title, line, needs and,
-written in, its code file, params and roles), every one it offers packed beside the founded ones.
+or added later from the app (`crates/sdk/founding/catalog.toml`, each with its title and line and,
+written in, its code file, params, roles and the needs its own code states), every one it offers packed beside the founded ones.
 A pack always names the commit it was built from: once everything is built,
 `tools/source-commit.sh` reads it from git, and where git sees a change in the checkout it lists
 the change and the pack fails, as `make wasm-program`'s does. So commit before packing. The wasm
@@ -215,7 +215,8 @@ the page and hand back the address it returns to or the pasted code, seals what 
 model node with model's `sign_in::request`, has that node make the account over its
 `<model>/sign-in` lane (`Lane`) and adds it to the pool as the founder. The first choice, in sight
 however many providers follow it, is `later`: the procedure then opens the first rooms and ends, with no team and no greeting; the
-model stays placed, so an account can be added at any time. Every question the procedure asks a
+model stays placed, so an account can be added at any time, and Agents then sets up the same team
+in one press (`crates/sdk/starting-team`, which the procedure and that page both send). Every question the procedure asks a
 founder must have such a way on: the first of a provider's ways leads back to the providers, and a
 key or a page answered `back` does too. A way's `terms` are told where it is chosen and again on the
 question that takes its key or opens its page. With an account it waits until a

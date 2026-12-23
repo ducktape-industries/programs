@@ -25,7 +25,7 @@ fn tags(query: &Query, reply: &Reply) -> Tags {
     }
 }
 
-pub(crate) fn hooks() -> Hooks {
+pub(crate) fn hooks(handing: bool) -> Hooks {
     let (kind, id) = (String::new(), String::new());
     Hooks {
         discussable: tags(
@@ -45,7 +45,7 @@ pub(crate) fn hooks() -> Hooks {
         )),
         told: Some(told_tag()),
         link: Some(tags(&Query::Link { tail: vec![] }, &Reply::Link(None))),
-        hand: Some(Hand {
+        hand: handing.then(|| Hand {
             held: tags(
                 &Query::Held { limit: 0 },
                 &Reply::Held(Held {
@@ -140,11 +140,9 @@ pub(crate) fn naming_tags() -> Tags {
     )
 }
 
-pub(crate) fn register(ctx: &ExecCtx) {
-    send(
-        ctx,
-        &conversations_contract::Op::Register { hooks: hooks() },
-    );
+pub(crate) fn register(ctx: &ExecCtx) -> Result<(), Error> {
+    let hooks = hooks(crate::held::holds_history(ctx)?);
+    send(ctx, &conversations_contract::Op::Register { hooks });
     let hearing = hearing_tags();
     send(
         ctx,
@@ -157,6 +155,7 @@ pub(crate) fn register(ctx: &ExecCtx) {
     );
     let naming = naming_tags();
     send(ctx, &conversations_contract::Op::RegisterNaming { naming });
+    Ok(())
 }
 
 pub(crate) fn in_room(
@@ -193,7 +192,7 @@ pub(crate) fn nameable(
 }
 
 pub(crate) fn discuss(ctx: &ExecCtx) -> Result<(), Error> {
-    register(ctx);
+    register(ctx)?;
     if crate::held::holds_history(ctx)? {
         let offer = ownership_contract::Op::Offer {
             to: CONVERSATIONS.into(),

@@ -1,4 +1,4 @@
-//! The desktop tools: a screenshot sealed to the opener key model's params name, bound to the call's
+//! The desktop tools: a screenshot sealed to model's opener key, bound to the call's
 //! program, agent and node, put as a blob in a bundle of its own whose custody the call releases on
 //! every end of it, and the mouse and keyboard.
 use abi::role::halo::{
@@ -191,7 +191,7 @@ async fn opener(ctx: &Ctx) -> Result<[u8; 32], Refused> {
         model_contract::Reply::Opener(Some(key)) => Ok(key),
         model_contract::Reply::Opener(None) => Err(Refused::new(
             503,
-            "model's params name no opener key yet, so a screenshot has no one to be sealed to",
+            "no node runs model yet, so a screenshot has no one to be sealed to: place model on a node",
         )),
         _ => Err(Refused::new(
             500,

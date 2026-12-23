@@ -1,7 +1,6 @@
-//! Tools written as files: a TOML file in `tools/` of an agent's home or in `/shared/tools/`
-//! names its input and the queries, ops, egress service calls and workspace tool calls it sends, `$`
-//! naming the input and earlier steps' results; checked against the live schemas when it, or what
-//! runs, changes (`folder`), and again as a call runs it.
+//! Tools written as files, an agent's own, shared or brought in a running program's code: TOML that
+//! names an input and the queries, ops, service and workspace calls it sends, `$` naming earlier
+//! results; checked as it or what runs changes (`folder`, `brought`) and as a call runs it.
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{
@@ -14,16 +13,18 @@ use serde_json::{Map, Value, json};
 use store::PageRequest;
 
 use super::{Run, Seat, Write, object};
-use crate::PART;
 use crate::agents::read;
 use crate::calls::refusal;
 use crate::pictures::{self, Format, Picture};
-use crate::schema::{Interface, Keeps, schema_of};
+use crate::schema::{self, Interface, Keeps, schema_of};
 use crate::state::Streamed;
+use crate::{PART, ToolSource};
 
+mod brought;
 mod flow;
 mod folder;
 
+pub(crate) use brought::{BROUGHT, Brought};
 pub(crate) use folder::FOLDERS;
 use folder::ToolRead;
 
@@ -523,7 +524,16 @@ fn checked(
 ) -> Result<FileTool, String> {
     let (_, bytes) = read(ctx.query_ctx(), path, at).map_err(|error| refusal(&error))?;
     let text = String::from_utf8(bytes).map_err(|_| "the file is no UTF-8 text".to_owned())?;
-    let written = parsed(&text)?;
+    made(ctx, stem, &text, schemas)
+}
+
+fn made(
+    ctx: &dyn Keeps,
+    stem: &str,
+    text: &str,
+    schemas: &mut Schemas,
+) -> Result<FileTool, String> {
+    let written = parsed(text)?;
     named(stem, &written.name)?;
     for (field, wanted) in &written.input {
         if !ident(field) {
@@ -822,12 +832,10 @@ fn listed(ctx: &QueryCtx, folder: &str, at: BlobId) -> Result<Vec<(String, Strin
     }
 }
 
-// a tool file as a model is told of it, and the snapshot its folder stands at
 pub(crate) struct Offered {
     pub name: String,
     pub description: String,
-    pub path: String,
-    pub snapshot: BlobId,
+    pub source: ToolSource,
     pub schema: Value,
 }
 
@@ -838,8 +846,29 @@ pub(crate) struct Loaded {
     pub problems: Vec<String>,
 }
 
-// every tool file `agent` gets, its own first: a file of its own takes the place of a shared one
-// of the same name
+impl Loaded {
+    fn offer(&mut self, name: String, read: ToolRead, source: ToolSource) {
+        let told = match read {
+            ToolRead::Offered {
+                description,
+                schema,
+            } => serde_json::from_str(&schema)
+                .map(|schema| (description, schema))
+                .map_err(|error| error.to_string()),
+            ToolRead::LeftOut { why } => Err(why),
+        };
+        match told {
+            Ok((description, schema)) => self.tools.push(Offered {
+                name,
+                description,
+                source,
+                schema,
+            }),
+            Err(why) => self.problems.push(format!("tool {name}: {why}")),
+        }
+    }
+}
+
 pub(crate) fn load(ctx: &dyn Keeps, agent: AccountNumber, roster: &[(String, BlobId)]) -> Loaded {
     let mut loaded = Loaded::default();
     let mut seen = BTreeSet::new();
@@ -858,31 +887,36 @@ pub(crate) fn load(ctx: &dyn Keeps, agent: AccountNumber, roster: &[(String, Blo
             }
         };
         for file in files {
-            let name = file.stem;
-            if !seen.insert(name.clone()) {
+            if !seen.insert(file.stem.clone()) {
                 loaded.shadowed.push(file.path);
                 continue;
             }
-            let offered = match file.read {
-                ToolRead::Offered {
-                    description,
-                    schema,
-                } => serde_json::from_str(&schema)
-                    .map(|schema| (description, schema))
-                    .map_err(|error| error.to_string()),
-                ToolRead::LeftOut { why } => Err(why),
+            let source = ToolSource::File {
+                path: file.path,
+                snapshot,
             };
-            match offered {
-                Ok((description, schema)) => loaded.tools.push(Offered {
-                    name,
-                    description,
-                    path: file.path,
-                    snapshot,
-                    schema,
-                }),
-                Err(why) => loaded.problems.push(format!("tool {name}: {why}")),
-            }
+            loaded.offer(file.stem, file.read, source);
         }
+    }
+    let brings = match brought::read(ctx, roster) {
+        Ok(brings) => brings,
+        Err(error) => {
+            loaded.problems.push(refusal(&error));
+            Brought::default()
+        }
+    };
+    loaded.problems.extend(brings.problems);
+    for tool in brings.tools {
+        if !seen.insert(tool.name.clone()) {
+            let shadowed = format!("{} of {}", tool.name, tool.program);
+            loaded.shadowed.push(shadowed);
+            continue;
+        }
+        let source = ToolSource::Program {
+            program: tool.program,
+            code: tool.code,
+        };
+        loaded.offer(tool.name, tool.read, source);
     }
     loaded.tools.sort_by(|a, b| a.name.cmp(&b.name));
     loaded
@@ -893,7 +927,6 @@ pub(crate) fn left_out(problems: &[String]) -> Option<String> {
     (!problems.is_empty()).then(|| format!("- File tools left out: {}", problems.join("; ")))
 }
 
-// the file tool `name` is for `agent`, as its file reads now; a file that no longer loads says why
 pub(crate) fn resolve(
     ctx: &dyn Keeps,
     agent: AccountNumber,
@@ -929,7 +962,14 @@ pub(crate) fn resolve(
                 .map_err(|problem| format!("tool {name}: {problem}"));
         }
     }
-    Ok(None)
+    let roster = schema::roster(ctx.query_ctx()).map_err(|error| refusal(&error))?;
+    let brings = brought::read(ctx, &roster).map_err(|error| refusal(&error))?;
+    let Some(tool) = brings.tools.into_iter().find(|tool| tool.name == name) else {
+        return Ok(None);
+    };
+    made(ctx, name, &tool.text, &mut schemas)
+        .map(Some)
+        .map_err(|problem| format!("tool {name}: {problem}"))
 }
 
 struct Walk {

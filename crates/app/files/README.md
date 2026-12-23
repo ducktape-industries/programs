@@ -192,7 +192,9 @@ machine account its read policy names, runs files' placement
 one run at a time writes its device's state. It follows the rows its registration rests on (the
 account its key acts as and its device record in identity, its KeyPackages in files) and
 publishes what is missing when it is placed and whenever one of them changes, never on a block's
-arrival. A reader's search arrives as a stream on the lane `files/search` (view method
+arrival. A reader's search arrives as a stream on the lane `ducktape-industries/files/search`
+(`files_contract::SEARCH_LANE`, which files opens itself as it is founded or added; on a network
+already running the placement sends files' `OpenLanes` as it loads, unless halo lists it) (view method
 `lane.call`, through the reader's own node): the placement checks the request's signature is
 by a key acting as a reader of the folder, follows and indexes the folder, and writes back a
 page of hits sealed to the reader's device, or Failed with why when a step fails. Nothing of a

@@ -78,7 +78,7 @@ impl Language {
 /// What the speech program has billed, as the view shows it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Spent {
-    pub owner: u64,
+    pub manages: bool,
     pub budget_cents: Option<u64>,
     pub billed_seconds: u64,
 }
@@ -167,7 +167,7 @@ pub struct Voice {
     #[serde(skip)]
     replies_followed: Option<Task<()>>,
     #[serde(skip)]
-    spent_followed: Option<view::Standing>,
+    spent_followed: Option<Task<()>>,
     #[serde(skip)]
     words: Option<Track<Fragment>>,
     #[serde(skip)]
@@ -216,6 +216,22 @@ impl View for Voice {
         .detach();
         self.follow_spent(cx);
     }
+}
+
+async fn spent(host: Host, account: Option<u64>) -> Result<Spent, Error> {
+    let manages = match account {
+        Some(account) => {
+            host.query(speech_contract::ask::Manages { account })
+                .await?
+        }
+        None => false,
+    };
+    let spent = host.query(speech_contract::ask::Spent).await?;
+    Ok(Spent {
+        manages,
+        budget_cents: spent.budget_cents,
+        billed_seconds: spent.billed_seconds,
+    })
 }
 
 pub fn route_parts(route: &str) -> (Option<String>, Option<String>) {
@@ -277,7 +293,10 @@ pub fn clock(billed_ms: u64) -> String {
 
 impl Voice {
     fn signed_in(&mut self, session: HostSessionInfo, cx: &mut Context<Self>) {
-        self.account = session.account;
+        let before = std::mem::replace(&mut self.account, session.account);
+        if before != self.account {
+            self.follow_spent(cx);
+        }
         self.chain = session.chain_id;
         self.read_rooms(cx);
         self.read_name(cx);
@@ -471,15 +490,11 @@ impl Voice {
     }
 
     fn follow_spent(&mut self, cx: &mut Context<Self>) {
-        let spent = cx.watch(
-            speech_contract::ask::Spending,
-            |view: &mut Self, spent, cx| match spent {
+        let spent = cx.keep(
+            |view, reading| spent(reading.host(), view.account),
+            |view, spent, cx| match spent {
                 Ok(spent) => {
-                    view.spent = Some(Spent {
-                        owner: spent.owner,
-                        budget_cents: spent.budget_cents,
-                        billed_seconds: spent.billed_seconds,
-                    });
+                    view.spent = Some(spent);
                     cx.notify();
                 }
                 Err(refusal) => cx.log_refused("speech's spending", &refusal),
@@ -489,8 +504,7 @@ impl Voice {
     }
 
     pub fn owns_budget(&self) -> bool {
-        let owner = self.spent.as_ref().map(|spent| spent.owner);
-        owner.is_some_and(|owner| self.account == Some(owner))
+        self.spent.as_ref().is_some_and(|spent| spent.manages)
     }
 
     pub fn call_cents(&self) -> f64 {

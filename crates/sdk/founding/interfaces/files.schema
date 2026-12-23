@@ -1041,6 +1041,11 @@
               24,
               "SetFileLimit",
               "Op__SetFileLimit"
+            ],
+            [
+              25,
+              "OpenLanes",
+              "Op__OpenLanes"
             ]
           ]
         }
@@ -1207,6 +1212,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__OpenLanes",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

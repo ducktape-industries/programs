@@ -917,7 +917,8 @@ anchor, and preserve drafts on failed submission.
 ## The forge_* tools
 
 forge answers the forge_* agent tools itself. Their tool files are `crates/app/forge/tools/*.toml`
-(`forge::tool::FILES`), written to `/shared/tools` with each deploy, and each sends one of:
+(`forge::tool::FILES`, its `Program::TOOL_FILES`): they come with its code, so harness offers them
+wherever forge runs, and each sends one of:
 
 - `Query::Tool(ToolQuery)`: repos, log, tree, read, find, grep, changes, change, with the tool's
   own arguments (a branch, a full ref or a commit id as text; the head branch where it is

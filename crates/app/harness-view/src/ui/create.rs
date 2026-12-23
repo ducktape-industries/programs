@@ -5,16 +5,12 @@ use view::design;
 use view::design::Ladder;
 use view::design::{size, space};
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful};
+use view::{Div, FontWeight};
 
-use super::providers::providers;
-use super::{back, caption, thinking_picker};
+use super::model_pick::{Asked, Ids, Named, Part, Picked, parts};
+use super::{back, caption};
 use crate::Agents;
-use crate::create::{
-    Answers, CREATE_INTRO, Changers, Draft, EDIT_INTRO, PROVIDER_PICK_HINT, VENDOR_HINT,
-    off_the_list, proposed_path,
-};
-use harness_contract::Thinking;
+use crate::create::{Answers, CREATE_INTRO, Changers, Draft, EDIT_INTRO, proposed_path};
 
 pub(super) fn render(
     view: &Agents,
@@ -174,22 +170,8 @@ fn fields(
         theme,
     ))
     .when(!draft.again, |form| {
-        form.child(model(view, cx, theme, ladder))
-            .child(labelled(
-                "Thinking",
-                "How hard the model thinks before it answers.",
-                div().flex().child(thinking_picker(
-                    "create-thinking",
-                    draft.thinking,
-                    ladder,
-                    theme,
-                    cx.processor(|view: &mut Agents, thinking: Option<Thinking>, _, cx| {
-                        view.draft.thinking = thinking;
-                        cx.notify();
-                    }),
-                )),
-                theme,
-            ))
+        let answers = answers_with(view, cx, theme, ladder);
+        form.children(answers.map(|part| labelled(part.label, part.hint, part.held, theme)))
             .child(
                 div().flex().flex_wrap().gap(space::LG).child(
                     labelled(
@@ -226,115 +208,27 @@ fn fields(
     })
 }
 
-fn model(
+pub(crate) fn answers_with(
     view: &Agents,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
-) -> impl IntoElement + use<> {
+) -> [Part; 3] {
     let draft = &view.draft;
-    let set = |view: &mut Agents, provider: String, cx: &mut Context<Agents>| {
-        view.pick_provider(provider, cx);
+    let asked = Asked {
+        ids: Ids {
+            provider: "create-provider",
+            model: "create-model",
+            thinking: "create-thinking",
+        },
+        provider: draft.provider.as_deref(),
+        model: Named::Typed(&draft.vendor),
+        thinking: draft.thinking,
     };
-    let picked = draft.provider.as_deref();
-    let providers = providers(view, picked, "create-provider", set, cx, theme, ladder);
-    let offered = offered(view, cx, theme, ladder);
-    div()
-        .flex()
-        .flex_col()
-        .gap(space::LG)
-        .child(labelled(
-            "Model",
-            VENDOR_HINT,
-            div()
-                .flex()
-                .flex_col()
-                .gap(space::XS)
-                .child(
-                    input(Input::new("create-model", &draft.vendor, "Model"), theme)
-                        .placeholder("claude-opus-5-5"),
-                )
-                .children(offered),
-            theme,
-        ))
-        .child(labelled("Provider", PROVIDER_PICK_HINT, providers, theme))
-}
-
-pub(crate) fn offered(
-    view: &Agents,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<AnyElement> {
-    let picked = view.draft.provider.as_deref()?;
-    let offered = view
-        .models
-        .ready()
-        .filter(|offered| offered.provider == picked)?;
-    if offered.models.is_empty() {
-        return None;
-    }
-    let typed = view.draft.vendor.text();
-    let rows: Vec<_> = offered
-        .models
-        .iter()
-        .map(|model| {
-            let id = model.id.clone();
-            let choose = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-                view.draft.vendor = TextField::new(id.clone());
-                cx.notify();
-            });
-            pickable(
-                format!("create-model-{}", model.id),
-                typed == model.id,
-                theme,
-            )
-            .on_click(choose)
-            .child(
-                design::mono(model.id.clone())
-                    .text_type(ladder.small)
-                    .font_weight(FontWeight::MEDIUM),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_type(ladder.caption)
-                    .text_color(theme.muted)
-                    .child(model.name.clone()),
-            )
-        })
-        .collect();
-    let list = div()
-        .flex()
-        .flex_col()
-        .gap(space::XS)
-        .child(caption(off_the_list(picked), theme))
-        .children(rows);
-    Some(list.into_any_element())
-}
-
-pub(super) fn pickable(id: String, picked: bool, theme: &Theme) -> Stateful<Div> {
-    let theme = *theme;
-    div()
-        .id(SharedString::from(id))
-        .flex()
-        .items_center()
-        .gap(space::LG)
-        .px(space::SM)
-        .py(space::XS)
-        .border_1()
-        .border_color(if picked {
-            theme.foreground
-        } else {
-            theme.border
-        })
-        .cursor_pointer()
-        .hover(move |style| style.bg(theme.surface))
-        .role(Role::Button)
-        .aria_toggled(picked.into())
-        .focusable()
+    let set = |view: &mut Agents, picked: Picked, cx: &mut Context<Agents>| {
+        view.pick_for_draft(picked, cx);
+    };
+    parts(view, &asked, set, cx, theme, ladder)
 }
 
 fn answers(

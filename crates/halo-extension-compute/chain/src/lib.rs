@@ -6,12 +6,13 @@ mod migrate;
 mod tests;
 
 use ::program::kernel::error_from;
+use ::program::requires::{Halo, Requires};
 use ::program::tools::Tools;
 use ::program::{
     Awaiting, BlobId, Ctx, Error, ExecCtx, Program, ProgramId, QueryCtx, invalid, not_found,
     unauthorized, wrong_state,
 };
-use abi::role::halo::MAX_PAGE;
+use abi::role::halo::{Capability, MAX_PAGE};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
 use halo_queue::claimed_owner;
@@ -47,6 +48,15 @@ impl Program for Compute {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+
+    const REQUIRES: Requires = Requires {
+        programs: &[files_contract::PROGRAM, ownership_contract::PROGRAM],
+        halo: Some(Halo {
+            grants: &[Capability::Process, Capability::Submit],
+            targets: &["blobs"],
+            optional: &[],
+        }),
+    };
 
     const TABLES: &'static [::program::schema::Table] = &[
         OFFERS.table(),

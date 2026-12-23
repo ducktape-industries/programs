@@ -1,0 +1,508 @@
+//! A network founded from the pack stands from its first block with no op sent by hand: the default
+//! set, and each program the catalog offers beside only what its code says it needs.
+
+use std::collections::BTreeSet;
+
+use abi::kernel::identity::Ask::RegisterProgram;
+use abi::kernel::{Ask, programs::Entry};
+use borsh::BorshSerialize;
+use program::{Ask as Question, HashKind, Interface, MockChain, Origin, Roles};
+
+include!(concat!(env!("OUT_DIR"), "/seats.rs"));
+
+const ALWAYS: [&str; 6] = ["programs", "valset", "identity", "blobs", "awaits", "halo"];
+const NODE: [u8; 32] = [7; 32];
+const FOUNDER: &[u8] = b"the founder's key";
+
+struct Offer {
+    id: String,
+    params: String,
+    roles: Vec<String>,
+    needs: Vec<String>,
+    founded: bool,
+}
+
+impl Offer {
+    fn built(&self) -> &str {
+        self.id
+            .rsplit_once('/')
+            .map_or(self.id.as_str(), |(_, name)| name)
+    }
+}
+
+fn words(entry: &toml::Table, key: &str) -> Vec<String> {
+    let listed = entry[key].as_array().unwrap().iter();
+    listed.map(|word| word.as_str().unwrap().into()).collect()
+}
+
+fn offers() -> Vec<Offer> {
+    let founding: toml::Table = founding::FOUNDING.parse().unwrap();
+    let founded: BTreeSet<&str> = (founding["programs"].as_array().unwrap().iter())
+        .map(|program| program["id"].as_str().unwrap())
+        .collect();
+    let catalog: toml::Table = founding::offered(None).unwrap().parse().unwrap();
+    let programs = catalog["programs"].as_array().unwrap().iter();
+    programs
+        .map(|entry| entry.as_table().unwrap())
+        .filter(|entry| !entry.contains_key("view"))
+        .map(|entry| {
+            let id = entry["id"].as_str().unwrap();
+            Offer {
+                id: id.into(),
+                params: entry
+                    .get("params")
+                    .map(|file| file.as_str().unwrap().into())
+                    .unwrap_or_default(),
+                roles: words(entry, "roles"),
+                needs: words(entry, "needs"),
+                founded: founded.contains(id),
+            }
+        })
+        .collect()
+}
+
+struct Raw(Vec<u8>);
+
+impl BorshSerialize for Raw {
+    fn serialize<W: borsh::io::Write>(&self, writer: &mut W) -> borsh::io::Result<()> {
+        writer.write_all(&self.0)
+    }
+}
+
+fn roles(picked: &[&Offer]) -> Roles {
+    let fills = |offer: &&Offer| {
+        let id = offer.id.clone();
+        let filled = offer.roles.clone().into_iter();
+        filled.map(move |role| (role, id.clone()))
+    };
+    picked.iter().flat_map(fills).collect()
+}
+
+fn params(offer: &Offer, picked: &[&Offer]) -> Raw {
+    let bytes = match offer.params.as_str() {
+        "halo.params" => abi::encode(&founding::halo_genesis(&founding::stated(None).unwrap())),
+        "forge.params" => abi::encode(&founding::forge_bounds()),
+        "files.params" => abi::encode(&founding::files_roots()),
+        "conversations.params" => abi::encode(&founding::conversations_proxies()),
+        "crosspond.params" => {
+            abi::encode(&founding::anchors::founding(founding::FOUNDING, "").unwrap())
+        }
+        "" => match offer.built() {
+            "programs" => abi::encode(&programs::Genesis {
+                programs: (picked.iter())
+                    .map(|offer| Entry {
+                        program: offer.id.clone(),
+                        code: program::blob_id(HashKind::Sha256, "program", offer.id.as_bytes())
+                            .unwrap(),
+                        params: Vec::new(),
+                    })
+                    .collect(),
+                views: Vec::new(),
+                hooks: Vec::new(),
+                roles: roles(picked),
+                namespaces: Vec::new(),
+            }),
+            "valset" => abi::encode(&valset::Genesis {
+                validators: vec![valset::Member {
+                    key: NODE.to_vec(),
+                    address: None,
+                    halo: "node.example.org:9100".into(),
+                }],
+                member_cap: 8,
+                queries: valset::QueryPolicy::Signed,
+            }),
+            _ => Vec::new(),
+        },
+        other => panic!(
+            "{} asks for {other}, which this test does not make",
+            offer.id
+        ),
+    };
+    Raw(bytes)
+}
+
+fn start(chain: &mut MockChain, offer: &Offer, picked: &[&Offer]) {
+    seat(chain, offer.built(), &offer.id);
+    chain
+        .init(&offer.id, &params(offer, picked))
+        .unwrap_or_else(|refusal| panic!("{} refuses to start: {refusal:?}", offer.id));
+}
+
+fn register(chain: &MockChain, offer: &Offer) {
+    let program = offer.id.clone();
+    chain
+        .kernel(
+            identity::PROGRAM,
+            Ask::Identity(RegisterProgram { program }),
+        )
+        .unwrap();
+}
+
+fn founded(picked: &[&Offer]) -> MockChain {
+    let mut chain = MockChain::founded(roles(picked));
+    chain.at(0, 0);
+    let first = |offer: &&&Offer| {
+        ["programs", "valset", "identity", "blobs", "access"].contains(&offer.built())
+    };
+    for offer in picked.iter().filter(first) {
+        start(&mut chain, offer, picked);
+    }
+    for offer in picked.iter().filter(first) {
+        register(&chain, offer);
+    }
+    for offer in picked.iter().filter(|offer| !first(offer)) {
+        register(&chain, offer);
+        start(&mut chain, offer, picked);
+    }
+    chain.at(1, 1000);
+    chain
+}
+
+fn beside<'a>(offers: &'a [Offer], picked: &str) -> Vec<&'a Offer> {
+    let mut wanted: BTreeSet<&str> = ALWAYS.into_iter().chain([picked]).collect();
+    loop {
+        let needed: Vec<&str> = (offers.iter())
+            .filter(|offer| wanted.contains(offer.id.as_str()))
+            .flat_map(|offer| offer.needs.iter().map(String::as_str))
+            .collect();
+        let before = wanted.len();
+        wanted.extend(needed);
+        if wanted.len() == before {
+            break;
+        }
+    }
+    (offers.iter())
+        .filter(|offer| wanted.contains(offer.id.as_str()))
+        .collect()
+}
+
+fn lanes(chain: &MockChain) -> Vec<String> {
+    let halo::Reply::Lanes(lanes) = chain.query(halo::PROGRAM, &halo::Query::Lanes).unwrap() else {
+        panic!("Lanes answers lanes")
+    };
+    lanes.into_iter().map(|lane| lane.name).collect()
+}
+
+fn answered_on(program: &str) -> Vec<String> {
+    let named = |lane: &str| format!("{program}/{lane}");
+    match program {
+        files::PROGRAM => vec![files::SEARCH_LANE.into()],
+        model::PROGRAM => vec![named("login"), named("sign-in")],
+        secrets::PROGRAM => vec![secrets::lane::LANE.into()],
+        connect::PROGRAM => vec![connect::LANE.into()],
+        crosspond::PROGRAM => vec![crosspond::RELAY_LANE.into()],
+        _ => Vec::new(),
+    }
+}
+
+fn stands(chain: &MockChain, picked: &[&Offer]) {
+    let open = lanes(chain);
+    for offer in picked {
+        for lane in answered_on(&offer.id) {
+            assert!(
+                open.contains(&lane),
+                "{} answers on {lane}: {open:?}",
+                offer.id
+            );
+        }
+        let asked = founding::requires(offer.built()).and_then(|stated| stated.halo);
+        let granted = halo::Query::Grants {
+            program: offer.id.clone(),
+        };
+        let halo::Reply::Grants(granted) = chain.query(halo::PROGRAM, &granted).unwrap() else {
+            panic!("Grants answers grants")
+        };
+        let asked = asked.map(|halo| halo::Grants {
+            grants: halo.grants,
+            targets: halo.targets,
+        });
+        assert_eq!(
+            granted, asked,
+            "{}'s node code runs with what it states",
+            offer.id
+        );
+    }
+}
+
+#[test]
+fn the_default_set_stands_from_its_first_block() {
+    let offers = offers();
+    let picked: Vec<&Offer> = offers.iter().filter(|offer| offer.founded).collect();
+    stands(&founded(&picked), &picked);
+}
+
+#[test]
+fn each_program_stands_beside_only_what_its_code_says_it_needs() {
+    let offers = offers();
+    for offer in &offers {
+        let picked = beside(&offers, &offer.id);
+        stands(&founded(&picked), &picked);
+    }
+}
+
+#[test]
+fn what_an_older_network_sent_by_hand_changes_nothing_on_a_new_one() {
+    let offers = offers();
+    let every: Vec<&Offer> = offers.iter().collect();
+    let chain = founded(&every);
+    let kept = |program: &str| chain.host(program).borrow().state.clone();
+    let watched = [
+        conversations::PROGRAM,
+        hierarchy::PROGRAM,
+        attribution::PROGRAM,
+        forge::PROGRAM,
+        halo::PROGRAM,
+    ];
+    let before = watched.map(kept);
+    let again = |program: &str, op: Vec<u8>| {
+        chain
+            .submit_raw(Origin::Signed(NODE.to_vec()), program, op)
+            .unwrap_or_else(|refusal| panic!("{program}: {refusal:?}"));
+    };
+    again(secrets::PROGRAM, abi::encode(&secrets::Op::Register));
+    again(quickchat::PROGRAM, abi::encode(&quickchat::Op::Register));
+    again(harness::PROGRAM, abi::encode(&harness::Op::Register));
+    again(files::PROGRAM, abi::encode(&files::Op::OpenLanes));
+    again(connect::PROGRAM, abi::encode(&connect::Op::OpenLanes));
+    again(model::PROGRAM, abi::encode(&model::Op::OpenLanes));
+    for (program, (before, after)) in watched.iter().zip(before.iter().zip(watched.map(kept))) {
+        assert_eq!(*before, after, "{program} held it all from the first block");
+    }
+}
+
+fn account(chain: &MockChain) -> u64 {
+    let create = identity::Op::Create {
+        name: "Mina".into(),
+        scheme: program::Scheme::Ed25519,
+    };
+    let made = chain
+        .submit(Origin::Signed(FOUNDER.to_vec()), identity::PROGRAM, &create)
+        .unwrap();
+    abi::decode(&made).unwrap()
+}
+
+fn owns_the_node(chain: &MockChain, founder: u64) {
+    let register = halo::Op::Register { owner: founder };
+    chain
+        .submit(Origin::Signed(NODE.to_vec()), halo::PROGRAM, &register)
+        .unwrap();
+    let claim = halo::Op::Claim {
+        node: NODE.to_vec(),
+    };
+    chain
+        .submit(Origin::Signed(FOUNDER.to_vec()), halo::PROGRAM, &claim)
+        .unwrap();
+}
+
+fn hosting(chain: &MockChain, program: &str) {
+    let place = halo::Op::PlaceOn {
+        node: NODE.to_vec(),
+        program: program.into(),
+        folder: None,
+    };
+    chain
+        .submit(Origin::Signed(FOUNDER.to_vec()), halo::PROGRAM, &place)
+        .unwrap();
+}
+
+struct Asking<'a>(&'a MockChain);
+
+impl starting_team::Reader for Asking<'_> {
+    async fn asked<A: Question + 'static>(&self, ask: A) -> Result<A::Reply, String> {
+        let program = <A::Program as Interface>::NAME;
+        let query: <A::Program as Interface>::Query = ask.into();
+        let reply = self.0.query(program, &query);
+        let reply = reply.map_err(|refusal| format!("{program}: {refusal:?}"))?;
+        A::answer(reply).ok_or_else(|| format!("{program} answers {query:?} with something else"))
+    }
+}
+
+fn asked<A: Question + 'static>(chain: &MockChain, ask: A) -> A::Reply {
+    let asking = Asking(chain);
+    let answer = starting_team::Reader::asked(&asking, ask);
+    futures::executor::block_on(answer).unwrap()
+}
+
+#[test]
+fn a_network_founded_without_a_team_takes_it_later_as_one_bulk() {
+    let offers = offers();
+    let picked: Vec<&Offer> = offers.iter().filter(|offer| offer.founded).collect();
+    let chain = founded(&picked);
+    let founder = account(&chain);
+    let by_founder = Origin::Signed(FOUNDER.to_vec());
+    let model = starting_team::Model {
+        provider: "anthropic".into(),
+        id: "claude-opus-5-5".into(),
+        thinking: None,
+    };
+    let setting = starting_team::Setting {
+        network: "pond",
+        founder,
+        key: FOUNDER,
+        model: &model,
+        nodes: &[],
+        introduction: None,
+    };
+    let reader = Asking(&chain);
+    let planned = starting_team::plan(&reader, &setting);
+    let plan = futures::executor::block_on(planned).unwrap();
+    let chunks = starting_team::chunks(&plan.files).into_iter();
+    let chunks = chunks.map(|bytes| chain.put_blob(files::CHUNK, bytes).unwrap());
+    let mut outputs = Vec::new();
+    for step in plan.steps(chunks.collect()).unwrap() {
+        let payload = abi::bulk::payload(&step, &outputs).unwrap();
+        let output = chain
+            .submit_raw(by_founder.clone(), step.target.as_str(), payload)
+            .unwrap_or_else(|refusal| panic!("{}: {refusal:?}", step.target));
+        outputs.push(output);
+    }
+    let made = starting_team::made(&outputs).unwrap();
+    for (name, agent) in &made {
+        let setup = asked(&chain, harness::ask::Agent { agent: *agent });
+        let setup = setup.unwrap_or_else(|| panic!("harness runs {name}"));
+        let read = setup.configured.config();
+        assert!(
+            read.is_some(),
+            "{name}'s file reads: {:?}",
+            setup.configured
+        );
+    }
+    let chief = made[0].1;
+    let greeting = starting_team::first_greeting(chief, founder);
+    chain
+        .submit(by_founder, conversations::PROGRAM, &greeting)
+        .unwrap();
+    let channel = starting_team::ONBOARDING.room.to_owned();
+    let place = harness::Place::Channel { channel }.key();
+    let heard = asked(
+        &chain,
+        harness::ask::ThreadAt {
+            agent: chief,
+            place,
+        },
+    );
+    assert!(heard.is_some(), "chief hears it is to greet the founder");
+}
+
+#[test]
+fn who_owns_the_network_manages_each_program_that_has_owners_and_one_added_later() {
+    let offers = offers();
+    let picked: Vec<&Offer> = offers.iter().filter(|offer| offer.founded).collect();
+    let mut chain = founded(&picked);
+    let founder = account(&chain);
+    let by_founder = Origin::Signed(FOUNDER.to_vec());
+    let create = ownership::Op::CreateGroup {
+        name: "Owners".into(),
+        manager: ownership::Party::Account(founder),
+        members: vec![founder],
+    };
+    let made = chain
+        .submit(by_founder.clone(), ownership::PROGRAM, &create)
+        .unwrap();
+    let group: ownership::GroupId = abi::decode(&made).unwrap();
+    let named = valset::Op::Vote(valset::Motion::Role {
+        role: abi::role::OWNERSHIP.into(),
+        op: abi::encode(&ownership::Op::NameOwners { group }),
+    });
+    chain
+        .submit(Origin::Signed(NODE.to_vec()), valset::PROGRAM, &named)
+        .unwrap();
+    assert_eq!(asked(&chain, harness::ask::Owners), Some(group));
+    assert_eq!(asked(&chain, model::ask::Owners), Some(group));
+    assert_eq!(asked(&chain, profile::ask::Owners), Some(group));
+    let later = offers.iter().find(|offer| offer.id == speech::PROGRAM);
+    let later = later.expect("the catalog offers speech");
+    assert!(!later.founded, "speech is added after the founding");
+    register(&chain, later);
+    start(&mut chain, later, &picked);
+    let budget = speech::Op::SetBudget { cents: Some(500) };
+    chain.submit(by_founder, speech::PROGRAM, &budget).unwrap();
+}
+
+#[test]
+fn the_public_web_is_on_from_the_first_block_where_a_node_runs_egress() {
+    let offers = offers();
+    let picked: Vec<&Offer> = offers.iter().filter(|offer| offer.founded).collect();
+    let chain = founded(&picked);
+    let founder = account(&chain);
+    owns_the_node(&chain, founder);
+    hosting(&chain, egress::PROGRAM);
+    let serving = egress::ask::ServingPage {
+        service: egress::HTTP.into(),
+        page: egress::PageRequest::first(1),
+    };
+    assert_eq!(asked(&chain, serving).items, [NODE.to_vec()]);
+}
+
+#[test]
+fn a_model_account_and_a_secret_are_taken_on_a_network_just_founded() {
+    let offers = offers();
+    let picked: Vec<&Offer> = offers.iter().filter(|offer| offer.founded).collect();
+    let chain = founded(&picked);
+    let founder = account(&chain);
+    let by_node = Origin::Signed(NODE.to_vec());
+    let by_founder = Origin::Signed(FOUNDER.to_vec());
+    owns_the_node(&chain, founder);
+    hosting(&chain, model::PROGRAM);
+    hosting(&chain, secrets::PROGRAM);
+    let add = model::Op::Add {
+        node: NODE.to_vec(),
+        name: "work".into(),
+        base: "https://api.anthropic.com".into(),
+        kind: model::Kind::Key,
+        sealed: b"sealed to the node".to_vec(),
+    };
+    chain
+        .submit(by_founder.clone(), model::PROGRAM, &add)
+        .unwrap();
+    let page = model::PageRequest {
+        after: None,
+        limit: None,
+    };
+    let held = model::Query::Status { page };
+    let model::Reply::Status(held) = chain.query(model::PROGRAM, &held).unwrap() else {
+        panic!("Status answers accounts")
+    };
+    assert_eq!(held.items.len(), 1, "the network holds the model account");
+    let create = secrets::Op::Create {
+        name: "deploy".into(),
+        kind: secrets::SecretKind::Value,
+        label: "Deploy token".into(),
+        access: secrets::Access::default(),
+    };
+    chain
+        .submit(by_founder.clone(), secrets::PROGRAM, &create)
+        .unwrap();
+    let secrets::Reply::Vault(Some(vault)) = chain
+        .query(secrets::PROGRAM, &secrets::Query::Vault)
+        .unwrap()
+    else {
+        panic!("a vault runs")
+    };
+    assert_eq!(vault, NODE);
+    let store = secrets::Op::Store {
+        name: "deploy".into(),
+        node: vault,
+        sealed: b"sealed to the vault".to_vec(),
+    };
+    chain.submit(by_founder, secrets::PROGRAM, &store).unwrap();
+    let taken = secrets::Op::Held {
+        secrets: vec![secrets::SecretRef {
+            owner: founder,
+            name: "deploy".into(),
+        }],
+        from: None,
+    };
+    chain.submit(by_node, secrets::PROGRAM, &taken).unwrap();
+    let held = secrets::Query::HeldBy {
+        node: NODE.to_vec(),
+        page: secrets::PageRequest {
+            after: None,
+            limit: None,
+        },
+    };
+    let secrets::Reply::HeldBy(held) = chain.query(secrets::PROGRAM, &held).unwrap() else {
+        panic!("HeldBy answers secrets")
+    };
+    assert_eq!(held.items.len(), 1, "the vault holds the secret");
+}

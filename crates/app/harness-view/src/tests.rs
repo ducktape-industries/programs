@@ -21,6 +21,7 @@ mod revoked;
 mod server_tools;
 mod setup;
 mod stats;
+mod team;
 mod thinking;
 mod tokens;
 mod waits;
@@ -302,6 +303,9 @@ fn post(seq: u64, text: &str) -> Frame {
     )
 }
 
+/// A model as harness last listed it: its provider, id and name.
+type Listed = (&'static str, &'static str, &'static str);
+
 /// The network the fake host answers from. A test changes it before it seats the view,
 /// or through its handle after.
 struct Net {
@@ -319,6 +323,7 @@ struct Net {
     serving: Vec<(String, usize)>,
     // the accounts model's node holds, each added by Ada
     models: Vec<model::Held>,
+    listed: Vec<Listed>,
     answers: Vec<(u64, identity::Ownership)>,
     /// chat's rooms: (channel id, name)
     rooms: Vec<(String, String)>,
@@ -339,8 +344,6 @@ struct Net {
     failing: Vec<harness::FinalError>,
     kept: Vec<harness::ConversationModel>,
     refuses: Option<fn(&harness::Query) -> bool>,
-    // the models harness keeps as each provider's list, by id
-    listed: Vec<&'static str>,
     // who starts any agent's conversations beside its manager
     starters: Vec<u64>,
 }
@@ -486,6 +489,7 @@ impl Default for Net {
             pieces: Vec::new(),
             serving: vec![("anthropic".into(), 1)],
             models: vec![model_account(ANTHROPIC, "team", None)],
+            listed: vec![(ANTHROPIC, "claude-listed", "Claude Listed")],
             answers: vec![(SCOUT, identity::Ownership::Owner)],
             rooms: ["general", "release", "deploys"]
                 .map(|room| (room.to_owned(), room.to_owned()))
@@ -499,7 +503,6 @@ impl Default for Net {
             failing: Vec::new(),
             kept: Vec::new(),
             refuses: None,
-            listed: vec!["claude-listed"],
             starters: Vec::new(),
             runs_no_model: false,
             model_runs_as: model::PROGRAM,
@@ -1035,10 +1038,11 @@ fn seated_before_any_head(net: Net, me: u64, dress: fn(&mut Agents)) -> (TestApp
                 },
             ]),
             harness::Query::ProviderModels { provider, .. } => {
-                let listed = net.listed.iter().map(|id| harness::ProviderModel {
+                let listed = net.listed.iter().filter(|(of, ..)| *of == provider);
+                let listed = listed.map(|(_, id, name)| harness::ProviderModel {
                     provider: provider.clone(),
                     id: (*id).into(),
-                    name: (*id).into(),
+                    name: (*name).into(),
                 });
                 harness::Reply::ProviderModels(page(listed.collect()))
             }
@@ -1176,6 +1180,10 @@ fn seated_before_any_head(net: Net, me: u64, dress: fn(&mut Agents)) -> (TestApp
         Ok(match query {
             chat::Query::Channels { .. } => {
                 chat::Reply::Channels(page(net.rooms.iter().map(room).collect()))
+            }
+            chat::Query::Channel { channel_id } => {
+                let open = net.rooms.iter().find(|(id, _)| *id == channel_id);
+                chat::Reply::Channel(open.map(room))
             }
             chat::Query::Names { ids } => chat::Reply::Names(
                 net.rooms

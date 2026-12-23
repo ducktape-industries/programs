@@ -1,5 +1,6 @@
 //! The program: one match over every op and one over every query, each handed to its rule; at
 //! init it registers its hooks with conversations and turns threads off there.
+use ::program::requires::Requires;
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
@@ -14,6 +15,11 @@ impl Program for Quickchat {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+
+    const REQUIRES: Requires = Requires {
+        programs: &[conversations_contract::PROGRAM, harness_contract::PROGRAM],
+        halo: None,
+    };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
     fn tools() -> Tools {

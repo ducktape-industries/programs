@@ -1,5 +1,6 @@
 mod directory;
 mod navigation;
+mod page;
 mod phaser;
 mod resident;
 mod resident_seats;
@@ -20,6 +21,7 @@ use view::{AnimationFrame, AnimationFrameRequest};
 
 #[derive(Default)]
 struct Runtime {
+    page: page::Page,
     phaser: phaser::Bridge,
     residents: Vec<village_ui::Resident>,
     proximity: village::Proximity,
@@ -115,6 +117,7 @@ impl Town {
             self.runtime.controller = None;
             self.runtime.poses.clear();
             self.runtime.failed = false;
+            self.runtime.page = page::Page::Unasked;
         }
         self.runtime.session = session;
         if !self.runtime.session.connected {
@@ -129,6 +132,7 @@ impl Town {
         } else {
             self.open_watch(cx);
         }
+        self.hold_page(cx);
         self.follow_village(cx);
         cx.notify();
     }

@@ -6,6 +6,7 @@ use view::design::Kind;
 use view::prelude::*;
 use view::{Div, Stateful};
 
+use crate::web::{self, State};
 use crate::{Nodes, voting, words};
 use view::design::Ladder;
 
@@ -15,7 +16,15 @@ pub(crate) fn confirm(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<Stateful<Div>> {
-    let motion = view.voting.confirming.as_ref()?;
+    let asked = &view.voting.confirming;
+    if asked.is_empty() {
+        return None;
+    }
+    let asked = asked.iter().map(|motion| {
+        div()
+            .font_weight(view::FontWeight::MEDIUM)
+            .child(view.voting.words(motion))
+    });
     let yes = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.confirm(cx));
     let no = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.hold(cx));
     Some(
@@ -36,11 +45,7 @@ pub(crate) fn confirm(
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .child(
-                        div()
-                            .font_weight(view::FontWeight::MEDIUM)
-                            .child(view.voting.words(motion)),
-                    )
+                    .children(asked)
                     .child(
                         div()
                             .text_size(design::text::SECONDARY)
@@ -117,6 +122,7 @@ pub(crate) fn sections(
             .py(design::space::MD)
             .child(pending(view, cx, theme, ladder))
             .child(scheduled(view, cx, theme, ladder))
+            .children(web_access(view, cx, theme, ladder))
             .child(quiet(
                 "nodes-change-elsewhere",
                 words::CHANGE_ELSEWHERE,
@@ -168,7 +174,7 @@ fn pending(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladder
                 let press = open.then(|| {
                     let motion = pending.motion.clone();
                     let vote = cx.listener(move |view: &mut Nodes, _: &ClickEvent, _, cx| {
-                        view.press(motion.clone(), cx)
+                        view.press(vec![motion.clone()], cx)
                     });
                     design::button(
                         ElementId::Name(format!("nodes-motion-vote-{index}").into()),
@@ -232,7 +238,7 @@ fn scheduled(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladd
                             theme,
                         );
                         let press = cx.listener(move |view: &mut Nodes, _: &ClickEvent, _, cx| {
-                            view.press(motion.clone(), cx)
+                            view.press(vec![motion.clone()], cx)
                         });
                         row.child(
                             design::button(
@@ -268,6 +274,55 @@ fn scheduled(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladd
         .flex_col()
         .child(head("nodes-scheduled", words::SCHEDULED, "", ladder, theme))
         .children(lines)
+}
+
+fn web_access(
+    view: &Nodes,
+    cx: &mut Context<Nodes>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<Div> {
+    let voting = &view.voting;
+    web::runs(voting.entries())?;
+    let shown: AnyElement = match &*voting.web {
+        Loadable::Ready(now) | Loadable::Reloading(now, _) => {
+            let (state, means, press) = match now.state {
+                State::On => (words::ON, words::WEB_IS_ON, words::TURN_OFF),
+                State::NeedsNode => (words::NEEDS_NODE, words::WEB_NEEDS_NODE, words::TURN_OFF),
+                State::Off => (words::OFF, words::WEB_IS_OFF, words::TURN_ON),
+                State::NeedsUpdate => (words::OFF, words::WEB_NEEDS_UPDATE, words::TURN_ON),
+            };
+            let turn = now.turn.clone();
+            let turns = !turn.is_empty();
+            let turn = cx.listener(move |view: &mut Nodes, _: &ClickEvent, _, cx| {
+                view.press(turn.clone(), cx)
+            });
+            let turn = design::button("nodes-web-turn", press, ladder, theme, turn)
+                .kind(Kind::Outline)
+                .small()
+                .enabled(voting.pressable());
+            line("nodes-web-state", means.to_owned(), state.to_owned(), theme)
+                .children(turns.then_some(turn))
+                .into_any_element()
+        }
+        Loadable::Failed(refusal) => quiet("nodes-web-refused", design::sentence(refusal), theme),
+        Loadable::Idle | Loadable::Loading(_) => {
+            design::waiting("nodes-web-loading", words::READING_WEB, theme)
+                .px_2()
+                .py_1()
+                .into_any_element()
+        }
+    };
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .child(head("nodes-web", words::WEB, "", ladder, theme))
+            .child(shown)
+            .child(quiet("nodes-web-services", words::WEB_SERVICES, theme))
+            .child(quiet("nodes-web-computers", words::WEB_COMPUTERS, theme))
+            .child(quiet("nodes-web-agents", words::WEB_AGENTS, theme)),
+    )
 }
 
 fn head(

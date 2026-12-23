@@ -27,6 +27,7 @@ digest = hashlib.sha256(data).hexdigest()
 name = 'town-' + digest[:16] + '.html'
 blob = hashlib.sha256(b'artifact ' + str(len(data)).encode() + b'\0' + data).hexdigest()
 (out / name).write_bytes(data)
+(out / 'page.html').write_bytes(data)
 (out / 'page-blob.txt').write_text(blob + '\n')
 (out / 'bundle.json').write_text(json.dumps({'file': name, 'sha256': digest, 'bytes': len(data), 'blob': blob, 'kind': 'artifact'}, indent=2)+'\n')
 print('BUNDLE', name, digest, len(data), 'artifact', blob)

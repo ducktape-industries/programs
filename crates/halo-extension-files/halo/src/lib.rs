@@ -1,6 +1,6 @@
 //! The files device a company's node places as files: it publishes its device entry and KeyPackages
-//! as it is placed and as the rows they stand in change, and each search a reader opens on the lane
-//! `files/search` it answers on that stream with a sealed page of hits, or Failed with why.
+//! as it is placed and as the rows they stand in change, and each search a reader opens on files'
+//! search lane it answers on that stream with a sealed page of hits, or Failed with why.
 mod hosted;
 #[cfg(test)]
 mod tests;
@@ -226,7 +226,12 @@ impl Awaiting for FilesHalo {
             key: placement.node,
         };
         match event {
-            Event::Placed { .. } | Event::Unfinished { .. } => followed(&node).await,
+            Event::Placed { .. } => {
+                let opens = &files_contract::Op::OpenLanes;
+                let opened = halo_contract::placed_opens(&node.ctx, &[asking::LANE], opens).await;
+                opened.and(followed(&node).await)
+            }
+            Event::Unfinished { .. } => followed(&node).await,
             Event::Seeded { .. } | Event::Changed { .. } | Event::Unanswered { .. } => {
                 published(&node).await
             }

@@ -87,10 +87,10 @@ the one-time key. The view shows it on the row and keeps the emails it was told 
 secret store (`store.secret_set` under `logins`, apart per network and account), so the row
 shows it from then on without another press. It is never written to chain, to the view's saved
 state or to the public name, and no other account is shown it. Because the lane is named after
-the view's own program, this view rides `model`. A founding lists both lanes (`model/login`,
-`model/sign-in`) and grants model's placed code the lane capability (`crates/sdk/founding`,
-`halo_lanes` and `HALO_GRANTS`); on a network already running anyone opens the ones halo does not
-list yet with model's `OpenLanes`.
+the view's own program, this view rides `model`. model opens both lanes (`<model>/login`,
+`<model>/sign-in`) itself as it is founded or added, and its code states the lane grant its placed
+code needs (`Program::REQUIRES`); on a network already running, a node that places model sends
+model's `OpenLanes` as it loads for the ones halo does not list yet.
 
 ## Files
 

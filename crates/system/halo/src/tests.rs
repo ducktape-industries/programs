@@ -56,6 +56,7 @@ fn chain() -> MockChain {
                 targets: Vec::new(),
             },
         )],
+        optional: vec![("workspace".into(), vec![Capability::Screen])],
     };
     chain.init(PROGRAM, &lanes).unwrap();
     chain
@@ -200,6 +201,13 @@ fn open(name: &str, cap: Class) -> Op {
 fn founding_lists_its_lanes_in_order_from_id_0() {
     let chain = chain();
     assert_eq!(lanes(&chain), founded());
+    let optional = Query::Optional {
+        program: "workspace".into(),
+    };
+    assert_eq!(
+        chain.query::<_, Reply>(PROGRAM, &optional).unwrap(),
+        Reply::Optional(vec![Capability::Screen])
+    );
     let asked = Query::Lane {
         name: "live".into(),
     };
@@ -219,6 +227,7 @@ fn founding_refuses_a_repeated_name() {
             founding("blobs", Class::Client, false),
         ],
         grants: Vec::new(),
+        optional: Vec::new(),
     };
     let refused = chain.init(PROGRAM, &repeated).unwrap_err();
     assert_eq!(refused.code, code::ALREADY_EXISTS);
@@ -741,6 +750,7 @@ fn a_founding_that_hands_over_coordinators_goes_on_from_their_sequence() {
     let genesis = Genesis {
         lanes: vec![founding("blobs", Class::Critical, true)],
         grants: Vec::new(),
+        optional: Vec::new(),
     };
     chain.init(PROGRAM, &(genesis, founded.clone())).unwrap();
     assert_eq!(coordinators(&chain), founded);
@@ -749,6 +759,7 @@ fn a_founding_that_hands_over_coordinators_goes_on_from_their_sequence() {
     let genesis = Genesis {
         lanes: Vec::new(),
         grants: Vec::new(),
+        optional: Vec::new(),
     };
     bare.init(PROGRAM, &genesis).unwrap();
     assert_eq!(coordinators(&bare), Coordinators::default());

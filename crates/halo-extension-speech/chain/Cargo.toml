@@ -10,6 +10,7 @@ license.workspace = true
 speech-contract = { package = "halo-extension-speech-contract", path = "../contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 valset-contract = { path = "../../system/valset/contract" }
+ownership-contract = { path = "../../system/ownership/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 conversations-contract = { path = "../../app/conversations/contract" }
 # the notifications role's interface: each ring is reported there while it rings
@@ -31,6 +32,7 @@ attribution = { path = "../../app/attribution" }
 awaits = { path = "../../system/awaits" }
 halo = { path = "../../system/halo" }
 identity = { path = "../../system/identity" }
+ownership = { path = "../../system/ownership" }
 scheduler = { path = "../../system/scheduler" }
 valset = { path = "../../system/valset" }
 # `conformance::labels`: link_previews read as a view reads it

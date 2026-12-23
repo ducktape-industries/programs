@@ -126,13 +126,48 @@ fn a_blank_name_is_refused() {
 }
 
 #[test]
+fn a_key_and_a_policy_nothing_uses_are_refused_and_change_nothing() {
+    let host = MockHost::default();
+    let made = |kind, access| Op::Create {
+        name: "signer".into(),
+        kind,
+        label: "a signer".into(),
+        access,
+    };
+    let sign = Access {
+        sign: Some(7),
+        ..Access::default()
+    };
+    let inject = Access {
+        inject: Some(7),
+        ..Access::default()
+    };
+    let key = made(SecretKind::Key(Algorithm::Ed25519), Access::default());
+    for unused in [
+        key,
+        made(SecretKind::Value, sign),
+        made(SecretKind::Value, inject),
+    ] {
+        let refused = send(&host, ALICE, unused).unwrap_err();
+        assert_eq!(refused.code, code::INVALID_INPUT);
+    }
+    assert!(names(&host, ALICE).is_empty());
+    create(&host, ALICE, "deploy").unwrap();
+    for access in [sign, inject] {
+        let name = "deploy".to_owned();
+        let refused = send(&host, ALICE, Op::SetAccess { name, access }).unwrap_err();
+        assert_eq!(refused.code, code::INVALID_INPUT);
+    }
+}
+
+#[test]
 fn access_and_label_change_only_the_senders_own_secret() {
     let host = MockHost::default();
     create(&host, ALICE, "deploy").unwrap();
     let access = Access {
         read: Some(7),
         sign: None,
-        inject: Some(9),
+        inject: None,
     };
     let set = Op::SetAccess {
         name: "deploy".into(),

@@ -30,6 +30,10 @@ pub trait Program {
 
     const CROSSPOND: Option<crate::crosspond::Entry> = None;
 
+    const REQUIRES: crate::requires::Requires = crate::requires::Requires::NONE;
+
+    const TOOL_FILES: crate::tools::ToolFiles = &[];
+
     const ANSWERS: Option<crate::answers::Answers<Self::Query, Self::Reply>> = None;
 
     fn tools() -> crate::tools::Tools {

@@ -34,6 +34,8 @@ fn parts(dir: &Path) -> Vec<OsString> {
         ("--records", "chat.records"),
         ("--calls", "chat.calls"),
         ("--guide", "chat.guide"),
+        ("--requires", "chat.requires"),
+        ("--tool-files", "chat.tool-files"),
     ];
     named
         .into_iter()
@@ -86,6 +88,13 @@ fn pack_writes_the_bytes_a_founding_packs_from_the_same_parts() {
     assert_eq!(
         founding::section(&written, founding::GUIDE_SECTION).unwrap(),
         Some(guide)
+    );
+    let requires = founding::section(&written, founding::REQUIRES_SECTION)
+        .unwrap()
+        .expect("chat's code states what it needs");
+    assert_eq!(
+        program::requires::read(&requires).unwrap(),
+        program::requires::of::<chat::Chat>()
     );
     let spoken: program::crosspond::Spoken = abi::decode(
         &founding::section(&written, founding::PROTOCOLS_SECTION)

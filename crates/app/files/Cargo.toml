@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 files-contract = { path = "contract" }
 programs-contract = { path = "../../system/programs/contract" }
+halo-contract = { path = "../../system/halo/contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 access-contract = { path = "../../system/access/contract" }

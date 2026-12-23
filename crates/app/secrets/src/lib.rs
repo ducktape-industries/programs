@@ -106,7 +106,7 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Decline { id } => (format!("Decline ask {id}"), Vec::new()),
         Op::Answer { id, .. } => (format!("Answer ask {id}"), Vec::new()),
         Op::Close { id } => (format!("Close ask {id}"), Vec::new()),
-        Op::Register => ("Register secrets' notices".to_owned(), Vec::new()),
+        Op::Register => ("Register secrets' notices and lane".to_owned(), Vec::new()),
         Op::Unplaced { secrets, .. } => (
             "Lose the values of an unplaced node".to_owned(),
             vec![field("secrets", Value::count(secrets.len() as u64))],

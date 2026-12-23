@@ -91,6 +91,18 @@ fn first_refusal(ran: Vec<Result<(), Error>>) -> Result<(), Error> {
     ran.into_iter().collect()
 }
 
+async fn opened(ctx: &Ctx) -> Result<(), Error> {
+    let lanes = contract::lanes(&ctx.env().program);
+    halo_contract::placed_opens(ctx, &lanes, &contract::Op::OpenLanes).await
+}
+
+async fn taken_up(ctx: &Ctx) -> Result<(), Error> {
+    followed(ctx).await?;
+    let renewed = accounts::renew(ctx).await;
+    accounts::announced(ctx).await?;
+    renewed
+}
+
 async fn followed(ctx: &Ctx) -> Result<(), Error> {
     let placement = hosted::placement(ctx).await?;
     halo_queue::placed_follow_assigned(ctx, &placement.node).await?;
@@ -131,12 +143,11 @@ impl Placed for ModelHalo {
 impl Awaiting for ModelHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
         match event {
-            Event::Placed { .. } | Event::Unfinished { .. } => {
-                followed(&ctx).await?;
-                let renewed = accounts::renew(&ctx).await;
-                accounts::announced(&ctx).await?;
-                renewed
+            Event::Placed { .. } => {
+                let opened = opened(&ctx).await;
+                opened.and(taken_up(&ctx).await)
             }
+            Event::Unfinished { .. } => taken_up(&ctx).await,
             Event::Seeded {
                 id: taking::FOLLOWED,
                 ..

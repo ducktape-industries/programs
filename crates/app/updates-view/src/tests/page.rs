@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use borsh::schema::BorshSchemaContainer;
+use program::requires;
 use program::schema::{CALLS_SECTION, Callee, Calls, Interface};
 use programs::{Change, Holder, NOTICE, Op, PageResponse, Pending, Programs, Scheduled};
 use release::Release;
@@ -28,6 +29,8 @@ const IDENTITY: u8 = 11;
 const NEW_CROSSPOND: u8 = 12;
 const NEW_PROGRAMS: u8 = 13;
 const NEW_CHAT: u8 = 14;
+const NEEDS_RANK: u8 = 15;
+const RANK: &str = "ducktape-industries/rank";
 const CHAT: &str = "ducktape-industries/chat";
 const MESSAGING: &str = "crosspond/messaging";
 
@@ -88,13 +91,25 @@ fn offered(id: &str, title: &str, byte: u8) -> Offered {
 
 fn section(code_asked: &str, name: &str) -> Vec<u8> {
     let runs_the_old = code_asked == code(LIVE);
+    if name == requires::SECTION {
+        let needy = code_asked == code(NEEDS_RANK);
+        return requires::write(&requires::Stated {
+            programs: needy.then(|| RANK.to_owned()).into_iter().collect(),
+            halo: None,
+        });
+    }
     if name != CALLS_SECTION {
         return match runs_the_old {
             true => interface::<old::Op>(),
             false => interface::<new::Op>(),
         };
     }
-    let calls = [(IDENTITY, CROSSPOND), (NEW_PROGRAMS, "identity")];
+    let calls = [
+        (IDENTITY, CROSSPOND),
+        (IDENTITY, RANK),
+        (NEEDS_RANK, RANK),
+        (NEW_PROGRAMS, "identity"),
+    ];
     let calls: Calls = calls
         .into_iter()
         .filter(|(caller, _)| code_asked == code(*caller))
@@ -147,6 +162,7 @@ struct Network {
     waiting: Vec<Pending>,
     programs_rule: Rule,
     runs: Vec<(&'static str, u8)>,
+    accounts_offered: u8,
     crosspond_offered: u8,
     packs_web: bool,
     serves: Serves,
@@ -173,6 +189,7 @@ impl Default for Network {
             waiting: Vec::new(),
             programs_rule: |_, _| Ok(()),
             runs: vec![("identity", 5), (CROSSPOND, 6), ("files", 7)],
+            accounts_offered: IDENTITY,
             crosspond_offered: NEW_CROSSPOND,
             packs_web: false,
             serves: Serves::default(),
@@ -286,12 +303,12 @@ impl Chain {
     }
 }
 
-fn catalog(cx: &TestAppContext, crosspond_offered: u8) {
+fn catalog(cx: &TestAppContext, accounts_offered: u8, crosspond_offered: u8) {
     cx.host().handle::<ChainCatalog>(move |_| {
         Ok(CatalogPage {
             offered: vec![
                 offered("programs", "Programs", NEW_PROGRAMS),
-                offered("identity", "Accounts", IDENTITY),
+                offered("identity", "Accounts", accounts_offered),
                 offered(CROSSPOND, "Crosspond", crosspond_offered),
                 offered("files", "Files", LIVE),
                 Offered {
@@ -443,7 +460,7 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
     let mut cx = TestAppContext::new();
     let chain = Chain::running(&network.runs, network.waiting);
     chain.borrow_mut().serves = network.serves;
-    catalog(&cx, network.crosspond_offered);
+    catalog(&cx, network.accounts_offered, network.crosspond_offered);
     pack(&cx, network.packs_web);
     programs_answer(&cx, network.height, chain.clone());
     valset_answers(
@@ -958,6 +975,19 @@ fn new_code_that_does_not_fit_what_runs_is_refused_with_its_reason_and_offers_no
 }
 
 #[test]
+fn new_code_that_needs_what_the_network_does_not_run_offers_no_update() {
+    let mut cx = network(Network {
+        accounts_offered: NEEDS_RANK,
+        ..Network::default()
+    });
+    press(&mut cx, "updates-check");
+    let why = "Accounts: it calls ducktape-industries/rank, which does not run here";
+    let texts = cx.texts();
+    assert!(texts.iter().any(|text| text.starts_with(why)), "{texts:?}");
+    assert!(cx.find("updates-update").is_none(), "{texts:?}");
+}
+
+#[test]
 fn a_reader_without_a_vote_reads_whose_the_update_is() {
     let mut cx = network(Network {
         voice: false,
@@ -1026,7 +1056,7 @@ fn arrivals() -> Vec<(release::Arrival, bool)> {
 
 fn channels(ring: u64, follows: bool, touch: bool) -> TestAppContext {
     let mut cx = TestAppContext::new();
-    catalog(&cx, NEW_CROSSPOND);
+    catalog(&cx, IDENTITY, NEW_CROSSPOND);
     let runs = [
         ("identity", 5),
         (CROSSPOND, 6),

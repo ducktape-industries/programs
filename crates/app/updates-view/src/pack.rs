@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::BlobId;
+use program::requires;
 use program::schema::{CALLS_SECTION, SECTION, judge};
 use programs_contract::{Change, NOTICE, Op, Scheduled};
 use schedule_view::{Reader, Undone, VOTE_FLOOR, Way, Whose};
@@ -768,16 +769,32 @@ async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &BTreeMap<usize, Whose>
                 continue;
             }
         };
-        for (callee, built_against) in &calls {
-            let Ok(callee) = judge::callee(callee, |role| pack.filled_by(role, set)) else {
+        let stated = codes.section(&app.code, requires::SECTION).await;
+        let needs = match judge::needs(stated, "the new code") {
+            Ok(needs) => needs,
+            Err(why) => {
+                says(None, why);
                 continue;
+            }
+        };
+        let absent = |id: &String| pack.code_beside(id, set).is_none();
+        let lacks_one = needs.iter().flatten().any(absent);
+        for (named, built_against) in &calls {
+            let stops = judge::stops(named, needs.as_deref(), lacks_one);
+            let callee = judge::callee(named, |role| pack.filled_by(role, set));
+            let beside = callee.as_ref().ok();
+            let beside = beside.and_then(|callee| pack.code_beside(callee, set));
+            let runs = match beside {
+                Some(code) => Some(codes.section(code, SECTION).await),
+                None => None,
             };
-            let Some(runs) = pack.code_beside(&callee, set) else {
-                continue;
+            let judged = stops | beside.is_some();
+            let met = match callee {
+                Ok(callee) => judge::meets(&callee, built_against, runs).map(|why| (callee, why)),
+                Err(why) => Some((String::new(), why)),
             };
-            let runs = codes.section(runs, SECTION).await;
-            if let Some(why) = judge::meets(&callee, built_against, Some(runs)) {
-                says(Some(&callee), why);
+            if let Some((callee, why)) = met.filter(|_| judged) {
+                says(beside.map(|_| callee.as_str()), why);
             }
         }
     }

@@ -19,7 +19,7 @@ pub mod versions {
 use abi::role::halo::{Arrived, Event, Heads};
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
 
-pub const LANE: &str = "crosspond/relay";
+pub use crosspond_contract::RELAY_LANE as LANE;
 
 pub struct CrosspondHalo;
 

@@ -377,7 +377,10 @@ fn a_tool_folder_is_checked_again_when_a_programs_code_changes() {
     let mut roster = crate::schema::roster(&ctx).unwrap();
     let loaded = crate::tools::file::load(&ctx, world.agent, &roster);
     let folder = reads.get();
-    assert_eq!(loaded.tools.len(), folder, "{:?}", loaded.problems);
+    let written =
+        |tool: &&crate::tools::file::Offered| matches!(tool.source, ToolSource::File { .. });
+    let written = loaded.tools.iter().filter(written).count();
+    assert_eq!(written, folder, "{:?}", loaded.problems);
     crate::tools::file::load(&ctx, world.agent, &roster);
     assert_eq!(reads.get(), folder);
     let (last, first) = (roster[1].1, &mut roster[0].1);

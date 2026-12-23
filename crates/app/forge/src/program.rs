@@ -2,6 +2,7 @@
 //! query, each handed to its function (`ops.rs`, `changes.rs`,
 //! `queries.rs`, `reads.rs`, `change_queries.rs`).
 
+use ::program::requires::Requires;
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
@@ -32,6 +33,17 @@ impl Program for Forge {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+
+    const TOOL_FILES: ::program::tools::ToolFiles = &crate::tool::FILES;
+
+    const REQUIRES: Requires = Requires {
+        programs: &[
+            conversations_contract::PROGRAM,
+            ownership_contract::PROGRAM,
+            scheduler_contract::PROGRAM,
+        ],
+        halo: None,
+    };
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()

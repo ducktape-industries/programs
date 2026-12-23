@@ -5,7 +5,7 @@
 use ::program::kernel::error_from;
 use ::program::{
     BlobId, Cause, Ctx, Error, ExecCtx, Need, Ownership, Party, QueryCtx, Resource, invalid,
-    not_found, unauthorized, wrong_state,
+    not_found, unauthorized, unexpected_reply, wrong_state,
 };
 use abi::role::halo::{Capability, MAX_PAGE, Placement};
 use programs_contract::renames::ReadRenames as _;
@@ -15,7 +15,7 @@ use store::{PageRequest, PageResponse};
 use crate::state::{Asked, CODED, ELECTED, ENDPOINTS, RESERVED_NODES, RETIRED, SERVERS, SERVICES};
 use crate::{
     AccountNumber, Answer, CROSSPOND, Delivery, Endpoint, Event, HTTP, Op, RELAY, RESERVED,
-    RegisteredService, Request, RequestRow, Servers, ServiceRow, StreamEnd, http,
+    RegisteredService, Request, RequestRow, Servers, ServiceRow, StreamEnd, WEB_OFF, http,
 };
 
 fn service_name(service: &str) -> Result<(), Error> {
@@ -309,8 +309,12 @@ pub(crate) fn set_endpoint(
         false => steered(ctx, &name)?,
     }
     uncoded(ctx, &name)?;
+    let the_web = name == HTTP;
     let Some(mut endpoint) = endpoint else {
         ENDPOINTS.remove(ctx, &name);
+        if the_web {
+            SERVERS.put(ctx, &name, &Servers::Nobody);
+        }
         return Ok(());
     };
     check_parts(ctx, &[endpoint.code])?;
@@ -319,8 +323,36 @@ pub(crate) fn set_endpoint(
     }
     endpoint.needs.sort();
     endpoint.needs.dedup();
+    keep_endpoint(ctx, &name, &endpoint);
+    let web_was_off = Eligible::of(ctx, &name)?.web_is_off();
+    if web_was_off {
+        SERVERS.remove(ctx, &name);
+    }
+    Ok(())
+}
+
+fn keep_endpoint(ctx: &ExecCtx, name: &str, endpoint: &Endpoint) {
+    let name = name.to_owned();
     CODED.insert(ctx, &(abi::encode(&endpoint.code), name.clone()));
-    ENDPOINTS.put(ctx, &name, &endpoint);
+    ENDPOINTS.put(ctx, &name, endpoint);
+}
+
+pub(crate) fn open_web(ctx: &ExecCtx) -> Result<(), Error> {
+    use programs_contract::{Query, Reply};
+    let roster = ctx.env().role(abi::role::PROGRAMS)?.clone();
+    let asked = Query::Program(ctx.env().program.clone());
+    let live = match ctx.query::<Query, Reply>(&roster, &asked)? {
+        Reply::Program {
+            entry: Some(live), ..
+        } => live,
+        other => return Err(unexpected_reply(&roster, "Program", &other)),
+    };
+    let endpoint = Endpoint {
+        code: live.code,
+        needs: vec![Capability::Http],
+        base: None,
+    };
+    keep_endpoint(ctx, HTTP, &endpoint);
     Ok(())
 }
 
@@ -490,7 +522,14 @@ impl Eligible {
         Ok(least.map(|(_, node)| node))
     }
 
+    fn web_is_off(&self) -> bool {
+        self.service == HTTP && self.servers == Some(Servers::Nobody)
+    }
+
     fn unanswered(&self) -> Error {
+        if self.web_is_off() {
+            return not_found(WEB_OFF);
+        }
         let service = &self.service;
         not_found(match (&self.needs, &self.servers) {
             (None, _) => format!(

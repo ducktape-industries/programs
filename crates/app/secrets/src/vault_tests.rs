@@ -77,6 +77,7 @@ impl Program for FakeHalo {
                     .find(|slot| (&slot.0, &slot.1) == (&program, &node))
                     .map(|slot| placement(&slot.0, &slot.1, slot.2)),
             )),
+            Q::Lane { .. } => Ok(R::Lane(None)),
             other => panic!("{other:?}"),
         })
     }
@@ -683,15 +684,19 @@ fn asks_that_waited_before_choices_are_each_asked_once_and_their_old_notice_with
 }
 
 #[test]
-fn register_names_the_label_hook_an_asks_notice_reads() {
+fn register_opens_the_vault_lane_and_names_the_label_hook_an_asks_notice_reads() {
     let host = world();
     by(&host, STRANGER, Op::Register).unwrap();
-    let to = ::program::ProgramId::from(conversations::PROGRAM);
-    let registered: Vec<conversations::Hooks> = host
-        .take_emitted()
-        .into_iter()
-        .filter(|emitted| emitted.message.target == to)
-        .filter_map(|emitted| match abi::decode(&emitted.message.payload) {
+    let emitted = host.take_emissions();
+    let to_halo = (emitted.iter()).find(|sent| sent.target == halo_contract::PROGRAM);
+    let open = halo_contract::Op::Open {
+        name: lane::LANE.into(),
+        cap: halo_contract::Class::Client,
+    };
+    assert_eq!(to_halo.unwrap().payload, abi::encode(&open));
+    let registered: Vec<conversations::Hooks> = (emitted.iter())
+        .filter(|sent| sent.target == conversations::PROGRAM)
+        .filter_map(|sent| match abi::decode(&sent.payload) {
             Ok(conversations::Op::Register { hooks }) => Some(hooks),
             _ => None,
         })

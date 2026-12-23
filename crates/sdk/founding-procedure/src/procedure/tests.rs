@@ -59,6 +59,8 @@ struct Chain {
     rooms: Vec<String>,
     relinked: Vec<u64>,
     policies: Vec<ownership::Policy>,
+    groups: Vec<Vec<u64>>,
+    owners: Option<u64>,
     halos: Vec<crosspond::Relay>,
     introduction: Option<crosspond::Introduction>,
     welcome: welcome::Welcome,
@@ -177,6 +179,20 @@ fn page<T>(items: Vec<T>) -> identity::PageResponse<T> {
         height: 0,
         items,
         next: None,
+    }
+}
+
+fn opened(channel_id: String) -> chat::ChannelInfo {
+    chat::ChannelInfo {
+        channel: chat::ChannelRow {
+            name: channel_id.clone(),
+            id: channel_id,
+            created_at: 0,
+            post_policy: chat::PostPolicy::Open,
+            owner: chat::Principal::Account(FOUNDER_ACCOUNT),
+            archived: false,
+        },
+        meta: BTreeMap::new(),
     }
 }
 
@@ -394,7 +410,10 @@ impl Fake {
                     other => panic!("unexpected egress query {other:?}"),
                 })
             }
-            "ownership" => abi::encode(&ownership::Reply::Policies(page(chain.policies.clone()))),
+            "ownership" => abi::encode(&match decoded(query) {
+                ownership::Query::Owners => ownership::Reply::Owners(chain.owners),
+                _ => ownership::Reply::Policies(page(chain.policies.clone())),
+            }),
             "programs" => {
                 let programs_contract::Query::Program(id) = decoded(query) else {
                     panic!("programs is asked another query than Program");
@@ -414,24 +433,13 @@ impl Fake {
                 });
                 abi::encode(&programs_contract::Reply::Program { height: 0, entry })
             }
-            chat::PROGRAM => {
-                let chat::Query::Channel { channel_id } = decoded(query) else {
-                    panic!("chat is asked another query than Channel");
-                };
-                let open = chain.rooms.contains(&channel_id);
-                let channel = open.then(|| chat::ChannelInfo {
-                    channel: chat::ChannelRow {
-                        id: channel_id.clone(),
-                        name: channel_id,
-                        created_at: 0,
-                        post_policy: chat::PostPolicy::Open,
-                        owner: program::Principal::Account(FOUNDER_ACCOUNT),
-                        archived: false,
-                    },
-                    meta: Default::default(),
-                });
-                abi::encode(&chat::Reply::Channel(channel))
-            }
+            chat::PROGRAM => match decoded(query) {
+                chat::Query::Channel { channel_id } => {
+                    let open = chain.rooms.contains(&channel_id);
+                    abi::encode(&chat::Reply::Channel(open.then(|| opened(channel_id))))
+                }
+                other => panic!("chat is asked {other:?}"),
+            },
             files::PROGRAM => abi::encode(&match decoded::<files::Query>(query) {
                 files::Query::Stat { .. } => files::Reply::Stat {
                     snapshot: None,
@@ -507,6 +515,13 @@ impl Fake {
                     chain.agents.push((name, number, FOUNDER_ACCOUNT));
                     abi::encode(&number)
                 }
+                identity::Op::SetManager { account, manager } => {
+                    let held = chain.agents.iter_mut();
+                    for (_, _, by) in held.filter(|(_, number, _)| *number == account) {
+                        assert_eq!(std::mem::replace(by, manager), FOUNDER_ACCOUNT);
+                    }
+                    Vec::new()
+                }
                 identity::Op::AddKey { .. } => {
                     chain.voter_keyed = true;
                     Vec::new()
@@ -537,6 +552,12 @@ impl Fake {
                         }
                         other => panic!("unexpected crosspond vote {other:?}"),
                     },
+                    abi::role::OWNERSHIP => {
+                        let ownership::Op::NameOwners { group } = decoded(&op) else {
+                            panic!("the vote sends ownership another op than NameOwners");
+                        };
+                        assert!(chain.owners.replace(group).is_none());
+                    }
                     _ => {
                         let halo::Op::PlaceOn { program, .. } = decoded(&op) else {
                             panic!("the vote carries another op than PlaceOn");
@@ -594,6 +615,13 @@ impl Fake {
                         switched_to: None,
                     });
                     abi::encode(&id)
+                }
+                ownership::Op::CreateGroup {
+                    manager, members, ..
+                } => {
+                    assert_eq!(manager, ownership::Party::Account(FOUNDER_ACCOUNT));
+                    chain.groups.push(members);
+                    abi::encode(&(chain.groups.len() as u64))
                 }
                 ownership::Op::Relink { policy, .. } => {
                     chain.relinked.push(policy);
@@ -802,10 +830,7 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
     let parts =
         |step: &Step| -> Vec<String> { step.parts.iter().map(|part| part.title.clone()).collect() };
     assert_eq!(parts(&shown[0])[0], "Creating the network");
-    assert!(parts(&shown[1]).contains(&{
-        let rooms = super::team::rooms();
-        format!("Setting up prompts, tools and {rooms}")
-    }));
+    assert!(parts(&shown[1]).contains(&"Setting up chief, tech, reviewer".to_owned()));
     let writing = format!("chief is writing in #{}", super::team::room());
     assert_eq!(parts(&shown[2]), [writing]);
     let mut every_part = shown.iter().flat_map(|step| &step.parts);
@@ -835,6 +860,14 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
             .contains(&model::PROGRAM.to_owned())
     );
     assert!(fake.chain.borrow().placed.contains(&"crosspond".to_owned()));
+    assert!(
+        fake.chain
+            .borrow()
+            .placed
+            .contains(&super::SECRETS.to_owned())
+    );
+    assert_eq!(fake.chain.borrow().groups, [vec![FOUNDER_ACCOUNT]]);
+    assert_eq!(fake.chain.borrow().owners, Some(1));
     {
         let chain = fake.chain.borrow();
         assert!(chain.placed.contains(&egress_contract::PROGRAM.to_owned()));
@@ -889,20 +922,37 @@ fn a_new_network_is_named_founded_and_set_up_with_each_op_its_program_reads() {
 #[test]
 fn a_pack_that_names_a_network_prepares_its_introduction_for_the_founder_to_approve() {
     let fake = Fake {
-        running: Some(vec!["ducktape-industries/approvals"]),
+        running: Some(vec![crosspond::PROGRAM, "ducktape-industries/approvals"]),
         ..Fake::default()
     };
     let to = ([10; 32], "https://node.example.org");
-    let mut batch = super::call::Batch::default();
-    let introduced = super::network::introduce(&fake, to, 21, FOUNDER_ACCOUNT, &mut batch);
-    assert!(futures::executor::block_on(introduced).unwrap().is_some());
-    futures::executor::block_on(batch.send(&fake)).unwrap();
+    let model = starting_team::Model {
+        provider: "anthropic".into(),
+        id: "claude-opus-5-5".into(),
+        thinking: None,
+    };
+    let setting = starting_team::Setting {
+        network: "pond",
+        founder: FOUNDER_ACCOUNT,
+        key: &FOUNDER,
+        model: &model,
+        nodes: &[],
+        introduction: Some(starting_team::Introduced {
+            network: to.0,
+            origin: to.1,
+        }),
+    };
+    let made = super::team::set_up(&fake, &setting);
+    let team = futures::executor::block_on(made).unwrap();
     let chain = fake.chain.borrow();
     let introduction = chain.introduction.as_ref().unwrap();
     assert_eq!(introduction.discovery, crosspond::Discovery::Offered);
     let invitation = &introduction.invitation;
     assert_eq!((invitation.network, invitation.origin.as_str()), to);
-    assert_eq!((invitation.asker, invitation.signer), (21, FOUNDER_ACCOUNT));
+    assert_eq!(
+        (invitation.asker, invitation.signer),
+        (team.members[0].account, FOUNDER_ACCOUNT)
+    );
 }
 
 fn new() -> Opened {
@@ -951,13 +1001,12 @@ fn what_no_answer_separates_is_one_frame() {
     run(&fake, new()).unwrap();
     let asked = [
         "the voting agent, whose number the node's consent names",
-        "the vote, the halo programs, the links and the catalog",
+        "the vote, the halo programs, the links, the network's owners and the catalog",
         "the model pool's usage",
         "the provider's models",
-        "the agents, whose numbers their files and policy name",
+        "the team: its agents, files, writers, scripts, managers, rooms and introduction",
         "the agents' workspace on this node",
         "whose calls it takes, under the number the placement got, and the tools in each home",
-        "the team's other files, writers, scripts, managers, rooms and introduction",
         "the notice",
     ];
     assert_eq!(*fake.frames.borrow(), asked.len());
@@ -1054,8 +1103,8 @@ fn a_founder_with_no_model_account_picks_later_and_the_network_opens_without_a_t
     assert_eq!(stages, ["The network", "Your team"]);
     assert!(shown.iter().all(|step| step.progress == Progress::Done));
     assert!(shown[1].about.contains("without agents"));
-    let opened = 1 + super::pack::ONBOARDING.rooms.len();
-    assert_eq!(ops(&fake, chat::PROGRAM).len(), opened);
+    let rooms: Vec<&str> = starting_team::rooms().collect();
+    assert_eq!(fake.chain.borrow().rooms, rooms);
     assert!(ops(&fake, model::PROGRAM).is_empty());
     assert!(ops(&fake, "ducktape-industries/conversations").is_empty());
     let chain = fake.chain.borrow();
@@ -1260,6 +1309,17 @@ fn what_is_set_up_follows_what_the_chain_runs() {
     assert!(!chain.placed.contains(&"crosspond".to_owned()));
     assert_eq!(chain.agents.len(), 1 + super::team::names().len());
     assert!(chain.catalog.is_none());
+    assert!(chain.owners.is_none());
+}
+
+#[test]
+fn owners_named_before_a_restart_are_named_no_more() {
+    let fake = Fake::default();
+    fake.chain.borrow_mut().owners = Some(9);
+    run(&fake, new()).unwrap();
+    let chain = fake.chain.borrow();
+    assert!(chain.groups.is_empty());
+    assert_eq!(chain.owners, Some(9));
 }
 
 #[test]
@@ -1329,43 +1389,4 @@ fn continue_after_a_full_pool_stops_again_and_retry_reads_usage_again() {
         ["ducktape-industries/model AskUsage"]
     );
     assert_eq!(fake.chain.borrow().welcome, welcome::Welcome::Posted);
-}
-
-#[test]
-fn the_founders_rooms_reach_tech_and_chief_hears_only_what_is_said_to_it() {
-    let members: Vec<super::team::Member> = super::team::names()
-        .into_iter()
-        .zip(20..)
-        .map(|(name, account)| super::team::Member {
-            name: name.to_owned(),
-            account,
-            manager: FOUNDER_ACCOUNT,
-        })
-        .collect();
-    let model = super::models::Selected {
-        provider: "anthropic".into(),
-        id: "claude-sonnet-5-5".into(),
-    };
-    let at = super::team::Where {
-        network: "mynet",
-        node: &HALO,
-        read: &[],
-        folder: false,
-    };
-    let files = super::team::files(&members, &model, &at);
-    let listens = |name: &str| {
-        let path = format!("/shared/agents/{name}/agent.md");
-        let (_, bytes) = files.iter().find(|(written, _)| *written == path).unwrap();
-        let Ok(config) = harness::config::Config::parse(bytes) else {
-            panic!("{path} reads as an agent's configuration");
-        };
-        config.listen
-    };
-    let rooms: Vec<String> = std::iter::once(super::team::room())
-        .chain(super::pack::ONBOARDING.rooms.iter().copied())
-        .map(str::to_owned)
-        .collect();
-    assert_eq!(listens("tech"), rooms);
-    assert!(listens("chief").is_empty());
-    assert!(listens("reviewer").is_empty());
 }

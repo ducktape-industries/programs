@@ -84,7 +84,7 @@ fn founded(trust: bool) -> MockChain {
         false => Vec::new(),
     };
     let endpoints = vec![JEV.to_owned()];
-    listed(&chain, Config { labels, endpoints });
+    listed(&chain, abi::encode(&Config { labels, endpoints }));
     for node in [NODE, UNPLACED] {
         let register = halo::Op::Register { owner };
         chain
@@ -443,17 +443,14 @@ fn ruled(chain: &MockChain, node: &[u8], labels: &[&str]) {
     chain.submit(by_the_vote, halo::PROGRAM, &rule).unwrap();
 }
 
-fn listed(chain: &MockChain, config: Config) {
+fn listed(chain: &MockChain, params: Vec<u8>) {
     let entry = |program: &str, params: Vec<u8>| programs::Entry {
         program: program.into(),
         code: chain.put_blob(programs::CODE_KIND, module()).unwrap(),
         params,
     };
     let genesis = programs::Genesis {
-        programs: vec![
-            entry(PROGRAM, abi::encode(&config)),
-            entry("valset", Vec::new()),
-        ],
+        programs: vec![entry(PROGRAM, params), entry("valset", Vec::new())],
         views: Vec::new(),
         hooks: Vec::new(),
         roles: ::program::Roles::default(),
@@ -807,6 +804,30 @@ fn a_ranker_calls_only_an_endpoint_ranks_params_name() {
     assert_eq!(refused.code, code::INVALID_INPUT);
     assert!(refused.message.contains(JEV), "{}", refused.message);
     assert!(pool(&chain).is_empty());
+}
+
+#[test]
+fn a_rank_added_with_no_params_takes_a_ranker_at_jevs_own_endpoint() {
+    let chain = world();
+    let added = |url: &str| {
+        let add = Op::Add {
+            node: NODE.to_vec(),
+            name: "jev".into(),
+            url: url.into(),
+            model: "jev-latest".into(),
+            sealed: vec![1, 2, 3],
+        };
+        chain.submit(Origin::Signed(OTHER_KEY.to_vec()), PROGRAM, &add)
+    };
+    listed(&chain, Vec::new());
+    let refused = added(JEV).unwrap_err();
+    assert!(
+        refused.message.contains(JEV_ENDPOINT),
+        "{}",
+        refused.message
+    );
+    added(JEV_ENDPOINT).unwrap();
+    assert_eq!(pool(&chain).len(), 1);
 }
 
 #[test]

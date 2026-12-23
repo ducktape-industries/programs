@@ -1,13 +1,14 @@
 //! Apps: the first-party apps the connected node's catalog offers beside what this network runs, and
 //! adding one (its code put from the node's archive, then each name scheduled by its holder or the
-//! validators' vote) (README).
+//! validators' vote), with the part of it that runs on a node (README).
+use futures::future::try_join_all;
+use hosting_view::{Hosted, Press, stopped};
 use programs_contract::{Change, NOTICE};
 use schedule_view::{Reader, VOTE_FLOOR, Way, Whose};
 use serde::{Deserialize, Serialize};
 use view::methods::catalog::{CatalogCode, CatalogPut, Offered};
 use view::methods::{HostSession, OpCatalogPut, Session};
 use view::prelude::*;
-use vote_view::RoleVote;
 
 #[cfg(test)]
 mod tests;
@@ -27,6 +28,7 @@ pub struct Shelf {
     pub offered: Vec<Offered>,
     pub running: Vec<String>,
     pub landing: Vec<(String, u64)>,
+    pub on_no_node: Vec<String>,
     pub voice: bool,
     pub plan: Option<Plan>,
 }
@@ -34,6 +36,7 @@ pub struct Shelf {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Plan {
     pub id: String,
+    pub code: String,
     pub adds: Vec<(String, Whose)>,
     pub refused: Option<String>,
 }
@@ -52,6 +55,18 @@ pub struct Apps {
     adding: Option<String>,
     #[serde(skip)]
     problem: Option<String>,
+    #[serde(skip)]
+    hosted: Reread<Part>,
+    #[serde(skip)]
+    pressing: Option<Task<()>>,
+    #[serde(skip)]
+    press_problem: Option<String>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Part {
+    program: String,
+    hosted: Option<Hosted>,
 }
 
 impl View for Apps {
@@ -65,6 +80,7 @@ impl View for Apps {
         Capability::Program,
         Capability::Op,
         Capability::Host,
+        Capability::Blob,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
@@ -80,12 +96,52 @@ impl View for Apps {
 
 impl Apps {
     fn reread(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
+        cx.reread_then(
             self,
             |view| &mut view.shelf,
-            |view, cx| read_shelf(cx.host(), view.reader.clone(), view.selected.clone()),
+            |view, reading| read_shelf(reading.host(), view.reader.clone(), view.selected.clone()),
             Self::reread,
+            Self::read_part,
         );
+    }
+
+    fn read_part(&mut self, cx: &mut Context<Self>) {
+        let Some((program, code)) = self.shelf.ready().and_then(Shelf::planned) else {
+            return;
+        };
+        cx.reread(
+            self,
+            |view| &mut view.hosted,
+            |view, reading| {
+                let read =
+                    hosting_view::read(reading.host(), view.reader.clone(), program.clone(), code);
+                async move {
+                    let hosted = read.await?;
+                    Ok(Part { program, hosted })
+                }
+            },
+            Self::read_part,
+        );
+    }
+
+    fn part(&self, program: &str) -> Option<&Hosted> {
+        let part = self.hosted.ready()?;
+        part.hosted.as_ref().filter(|_| part.program == program)
+    }
+
+    fn press(&mut self, press: Press, cx: &mut Context<Self>) {
+        let Some((program, _)) = self.shelf.ready().and_then(Shelf::planned) else {
+            return;
+        };
+        self.press_problem = None;
+        let sent = hosting_view::send(cx.host(), program, press);
+        self.pressing = Some(cx.land(sent, |view, answer, cx| {
+            view.pressing = None;
+            view.press_problem = answer.unwrap_or_else(|refusal| Some(design::sentence(&refusal)));
+            cx.notify();
+            view.reread(cx);
+        }));
+        cx.notify();
     }
 
     fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
@@ -99,6 +155,7 @@ impl Apps {
     fn select(&mut self, id: String, cx: &mut Context<Self>) {
         self.opened = true;
         self.problem = None;
+        self.press_problem = None;
         if self.selected.as_ref() != Some(&id) {
             self.selected = Some(id);
             self.reread(cx);
@@ -137,10 +194,14 @@ impl Apps {
         self.adding = Some(plan.id.clone());
         self.problem = None;
         let host = cx.host();
-        let codes = plan
-            .adds
-            .iter()
+        let apps: Vec<&Offered> = (plan.adds.iter())
             .filter_map(|(id, _)| shelf.offered.iter().find(|app| &app.id == id))
+            .collect();
+        let voted: Vec<(String, String)> = (apps.iter())
+            .filter(|app| shelf.voice && !app.view)
+            .map(|app| (app.id.clone(), app.code.clone()))
+            .collect();
+        let codes = (apps.iter())
             .map(|app| CatalogCode {
                 code: app.code.clone(),
                 len: app.code_len,
@@ -148,11 +209,15 @@ impl Apps {
             .collect();
         let work = async move {
             host.ask::<OpCatalogPut>(CatalogPut { codes }).await?;
+            for (program, code) in voted {
+                let rows = hosting_view::rows(&host, &program, &code).await?;
+                if let Some(why) = hosting_view::allow(&host, &rows).await {
+                    return Ok(Some(why));
+                }
+            }
             for (change, way) in steps {
-                match schedule_view::send(&host, op(change, way), way).await {
-                    Ok(RoleVote::Applied) => {}
-                    Ok(waiting) => return Ok(Some(waiting.message())),
-                    Err(problem) => return Ok(Some(problem)),
+                if let Some(why) = stopped(schedule_view::send(&host, op(change, way), way).await) {
+                    return Ok(Some(why));
                 }
             }
             Ok(None)
@@ -168,6 +233,14 @@ impl Apps {
         })
         .detach();
         cx.notify();
+    }
+}
+
+impl Shelf {
+    fn planned(&self) -> Option<(String, String)> {
+        let plan = self.plan.as_ref()?;
+        let app = self.offered.iter().find(|app| app.id == plan.id)?;
+        (!app.view).then(|| (plan.id.clone(), plan.code.clone()))
     }
 }
 
@@ -226,6 +299,10 @@ fn steps(offered: &[Offered], plan: &Plan) -> Result<Vec<(Change, Way)>, String>
 async fn read_shelf(host: Host, reader: Reader, selected: Option<String>) -> Result<Shelf, Error> {
     let offered = schedule_view::offered(&host).await?;
     let (height, programs, views) = host.query(programs_contract::ask::Roster).await?;
+    let live: Vec<(String, String)> = (programs.iter())
+        .map(|entry| (entry.program.clone(), schedule_view::code_id(&entry.code)))
+        .collect();
+    let on_no_node = on_no_node(&host, &live).await?;
     let running: Vec<String> = programs
         .into_iter()
         .map(|entry| entry.program)
@@ -269,16 +346,55 @@ async fn read_shelf(host: Host, reader: Reader, selected: Option<String>) -> Res
                 }
             }
         }
-        plan = Some(Plan { id, adds, refused });
+        let runs = live.into_iter().find(|(program, _)| *program == id);
+        let offers = || offered.iter().find(|app| app.id == id);
+        let code = match runs {
+            Some((_, code)) => code,
+            None => offers().map(|app| app.code.clone()).unwrap_or_default(),
+        };
+        plan = Some(Plan {
+            id,
+            code,
+            adds,
+            refused,
+        });
     }
     Ok(Shelf {
         height,
         offered,
         running,
         landing,
+        on_no_node,
         voice,
         plan,
     })
+}
+
+async fn on_no_node(host: &Host, live: &[(String, String)]) -> Result<Vec<String>, Error> {
+    let mut rows = Vec::new();
+    let mut after = None;
+    loop {
+        let (_, page, next) = host
+            .query(halo_contract::ask::GrantsOf { after, limit: None })
+            .await?;
+        rows.extend(page.into_iter().map(|row| row.program));
+        match next {
+            Some(next) => after = Some(next),
+            None => break,
+        }
+    }
+    rows.retain(|program| live.iter().any(|(runs, _)| runs == program));
+    let slots = rows.into_iter().map(|program| async move {
+        let asked = halo_contract::ask::SlotsOf {
+            program: program.clone(),
+            after: None,
+            limit: Some(1),
+        };
+        let (_, slots, _) = host.query(asked).await?;
+        Ok(slots.is_empty().then_some(program))
+    });
+    let read: Result<Vec<Option<String>>, Error> = try_join_all(slots).await;
+    Ok(read?.into_iter().flatten().collect())
 }
 
 export_view!(Apps);

@@ -192,6 +192,18 @@ fn an_agent_whose_file_names_no_provider_opens_its_setup_to_pick_one() {
 }
 
 #[test]
+fn a_setup_picks_another_model_from_its_providers_list() {
+    let (mut cx, _) = seated(pinned(), EDDY);
+    files_take(&cx);
+    open_setup(&mut cx);
+    cx.simulate_click("setup-model-claude-listed");
+    cx.simulate_click("setup-save");
+    cx.run_until_parked();
+    let written = "+++\nmodel = \"claude-listed\"\nmax_tokens = 4096\nprovider = \"anthropic\"\n+++\n\nYou are Scout.\n\n  Kept as it is.\n";
+    assert_eq!(commits(&cx), [commit_of(&path_of(EDDY, "Scout"), written)]);
+}
+
+#[test]
 fn a_save_whose_snapshot_was_pruned_reads_the_file_the_head_names() {
     const HEAD: BlobId = BlobId::Sha256([0x0d; 32]);
     const CHUNK: BlobId = BlobId::Sha256([0x0e; 32]);

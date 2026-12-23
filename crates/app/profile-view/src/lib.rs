@@ -27,6 +27,7 @@ pub struct Editor {
 #[derive(PartialEq)]
 enum Access {
     Unsupported,
+    Unowned,
     ReadOnly,
     Membership {
         group: profile_contract::GroupId,
@@ -189,10 +190,10 @@ async fn access(host: Host, account: Option<u64>) -> Result<Access, Error> {
     if !supported {
         return Ok(Access::Unsupported);
     }
-    let Some(account) = account else {
-        return Ok(Access::ReadOnly);
-    };
     let Some(group) = host.query(profile_contract::ask::Owners).await? else {
+        return Ok(Access::Unowned);
+    };
+    let Some(account) = account else {
         return Ok(Access::ReadOnly);
     };
     let member = host

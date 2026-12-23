@@ -1,12 +1,11 @@
-# The programs a founder picks from: each by its network id, with a title, one line, the programs
-# it needs (each one it or the view riding it reads, asks or links to, unless it first asks programs
-# whether that one runs, as `view::Running` does for whatever a view offers, or carries on where its
-# read is refused; picking it brings them, leaving one out leaves out what needs it) and, for one
-# founding.toml does not found, the roles it fills and its params file. founding.toml's programs are
-# the default pick, and their roles and params are founding.toml's. A founding founds them, and a
-# later add sets them, in this order: each after what its init calls. A program whose params only a
-# network can name (speech: its service and owner) is not offered. An id with no owner (no `/`) is
-# offered only if founding.toml founds it: programs refuses a new one later.
+# The programs a founder picks from: each by its network id, with a title, one line and, for one
+# founding.toml does not found, the roles it fills and its params file. What a program needs is its
+# own code's to state (Program::REQUIRES in crates/sdk/program/src/requires.rs), never this file's:
+# picking one brings what it needs, leaving one out leaves out what needs it. A view offered alone
+# has no code to state it, so `needs` here names what it reads. founding.toml's
+# programs are the default pick, and their roles and params are founding.toml's. A founding founds
+# them, and a later add sets them, in this order: each after what its init calls. An id with no
+# owner (no `/`) is offered only if founding.toml founds it: programs refuses a new one later.
 
 [[programs]]
 id = "programs"
@@ -46,7 +45,7 @@ summary = "ops run at a later block"
 [[programs]]
 id = "access"
 title = "Access"
-summary = "read and write lists, in force once the validators' vote gives it the access role"
+summary = "who may write each key"
 
 [[programs]]
 id = "ownership"
@@ -62,19 +61,16 @@ summary = "the one tree of folders and filed resources the sidebar's Workspace s
 id = "ducktape-industries/conversations"
 title = "Conversations"
 summary = "the messages, threads and reactions of every room and resource"
-needs = ["ducktape-industries/attribution", "ducktape-industries/files", "ownership"]
 
 [[programs]]
 id = "ducktape-industries/chat"
 title = "Chat"
 summary = "rooms and threads"
-needs = ["ducktape-industries/conversations", "ownership", "ducktape-industries/hierarchy"]
 
 [[programs]]
 id = "ducktape-industries/forge"
 title = "Forge"
 summary = "git repositories and changes"
-needs = ["ducktape-industries/conversations", "ownership", "scheduler"]
 
 [[programs]]
 id = "ducktape-industries/activity"
@@ -85,19 +81,16 @@ summary = "each account's frames"
 id = "ducktape-industries/files"
 title = "Files"
 summary = "shared folders"
-needs = ["scheduler", "ownership"]
 
 [[programs]]
 id = "ducktape-industries/egress"
 title = "Egress"
 summary = "calls to the world outside"
-needs = ["scheduler", "ownership"]
 
 [[programs]]
 id = "ducktape-industries/compute"
 title = "Compute"
 summary = "confined runs on members' machines, each claimed by a node that offers it"
-needs = ["ownership"]
 
 [[programs]]
 id = "ducktape-industries/model"
@@ -108,7 +101,6 @@ summary = "model calls answered by the nodes that hold a provider's accounts"
 id = "ducktape-industries/workspace"
 title = "Workspace"
 summary = "agents' tools run on a member's computer by its node's workspace placement"
-needs = ["ducktape-industries/harness", "scheduler"]
 
 [[programs]]
 id = "crosspond"
@@ -124,20 +116,28 @@ summary = "who each thing relates to"
 id = "ducktape-industries/push"
 title = "Phone notices"
 summary = "notices and calls on phones whose app is closed, once the network has a push route"
-needs = ["ducktape-industries/attribution", "ducktape-industries/egress"]
 
 [[programs]]
 id = "ducktape-industries/approvals"
 title = "Approvals"
 summary = "asks people to sign one op, sent as them when they approve"
-needs = ["ducktape-industries/attribution"]
 
 [[programs]]
 id = "ducktape-industries/release"
 title = "Releases"
 summary = "publishes program, view and core releases in channels, and takes the channels it follows"
-needs = ["crosspond", "ducktape-industries/attribution", "scheduler"]
 roles = ["crosspond/release"]
+
+[[programs]]
+id = "ducktape-industries/connect"
+title = "Outside agents"
+summary = "Claude, ChatGPT and other products work here as agents you approve"
+
+[[programs]]
+id = "ducktape-industries/forge-sync"
+title = "Repository mirrors"
+summary = "copies of a linked network's repositories, kept in step in this forge"
+roles = ["crosspond/forge-sync"]
 
 [[programs]]
 id = "ducktape-industries/subscriptions"
@@ -148,28 +148,21 @@ summary = "hands every program subscribed to an address what its own program ann
 id = "ducktape-industries/wake"
 title = "Wake"
 summary = "wakes an account on an event"
-needs = [
-    "ducktape-industries/attribution",
-    "ducktape-industries/conversations",
-    "scheduler",
-    "ducktape-industries/egress",
-]
 
 [[programs]]
 id = "ducktape-industries/harness"
 title = "Agents"
 summary = "runs agents and their turns"
-needs = [
-    "ducktape-industries/chat",
-    "ducktape-industries/conversations",
-    "ducktape-industries/files",
-    "ducktape-industries/wake",
-    "ducktape-industries/attribution",
-    "ducktape-industries/model",
-    "scheduler",
-    "ducktape-industries/egress",
-    "ownership",
-]
+
+[[programs]]
+id = "ducktape-industries/speech"
+title = "Voice"
+summary = "talk with an agent by voice"
+
+[[programs]]
+id = "ducktape-industries/rank"
+title = "Ranking"
+summary = "picks the relevant few out of many, for agents that search"
 
 [[programs]]
 id = "ducktape-industries/secrets"
@@ -186,40 +179,26 @@ roles = ["sessions"]
 id = "ducktape-industries/arena"
 title = "Pulse Arena"
 summary = "dodge volleys and score knockouts in a shared live arena"
-needs = ["ducktape-industries/sessions"]
 
 [[programs]]
 id = "ducktape-industries/town"
 title = "Town"
 summary = "a field members walk together"
-needs = [
-    "ducktape-industries/sessions",
-    "ducktape-industries/chat",
-    "ducktape-industries/files",
-    "ducktape-industries/harness",
-]
 
 [[programs]]
 id = "ducktape-industries/task"
 title = "Tasks"
 summary = "each piece of work, its NOW, its steps and its conversation"
-needs = [
-    "ducktape-industries/conversations",
-    "ducktape-industries/harness",
-    "ducktape-industries/hierarchy",
-]
 
 [[programs]]
 id = "ducktape-industries/quickchat"
 title = "Quickchat"
 summary = "a light conversation with an agent, named by the agent"
-needs = ["ducktape-industries/conversations", "ducktape-industries/harness"]
 
 [[programs]]
 id = "ducktape-industries/sidebar"
 title = "Sidebar"
 summary = "the app's sidebar: what you opened and what was pushed to you"
-needs = ["ducktape-industries/hierarchy"]
 
 [[programs]]
 id = "explorer"
@@ -249,13 +228,11 @@ needs = ["ducktape-industries/files"]
 id = "ducktape-industries/pages"
 title = "Pages"
 summary = "pages of blocks, edited together"
-needs = ["ducktape-industries/conversations", "ownership", "ducktape-industries/hierarchy"]
 
 [[programs]]
 id = "ducktape-industries/profile"
 title = "Network profile"
 summary = "the network's own logo and introduction, read the same way on every network"
-needs = ["ownership", "blobs"]
 
 [[programs]]
 id = "ducktape-industries/sketch"

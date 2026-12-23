@@ -52,7 +52,21 @@ refused range leaves facts-derived history available and shows processing as una
 
 For a reader whose key votes, the motions that wait (each with Vote) and the scheduled changes
 (each with Propose cancel) follow History. A vote that would enact asks first; its outcome shows on
-the screen it was pressed on. A role vote shows the operation’s own result, including a refusal even when the vote passed. A protocol vote names either the first import and earliest
+the screen it was pressed on. Web access follows them where the network runs egress, beside the
+three ways to the web it does not switch (a service someone registered, a computer an agent works on,
+and the server tools in an agent's own setup):
+
+- On where a node serves `http` now (egress `ServingPage`), and one button votes its `Endpoint` away;
+- Needs a node where the endpoint is named, `Servers` is not `Nobody` and halo offers egress `http`,
+  but no node serves it;
+- Off otherwise. The button votes what egress's running code states and halo's row lacks
+  (`hosting_view::row`), then the endpoint where it is not named, with the code egress runs now. An
+  endpoint alone turns nothing on where halo offers egress no `http`, as on a network founded before
+  egress stated it. Where the running code does not state `http` either, there is no button: egress
+  is updated first.
+
+It is read again when egress writes who serves, when halo's rows or slots move and after a vote. A
+press that takes several votes asks once, naming each, and sends them in order. A role vote shows the operation’s own result, including a refusal even when the vote passed. A protocol vote names either the first import and earliest
 requested block or the old and new versions and exact activation block. Before a vote,
 the row and confirmation show the full founding identity, epoch length, historical
 activation heights and both responder assignments. Nodes reads the open `Ballots`.

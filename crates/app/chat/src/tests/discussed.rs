@@ -230,7 +230,7 @@ fn chat_registers_its_hooks_with_conversations_as_it_is_founded() {
     let ctx = chat.next(&Principal::Root);
     <crate::Chat as ::program::Program>::init(&ctx, &[]).unwrap();
     let register = conversations::Op::Register {
-        hooks: crate::discussed::hooks(),
+        hooks: crate::discussed::hooks(true),
     };
     let hearing = conversations::Op::RegisterHearing {
         hearing: crate::discussed::hearing_tags(),
@@ -249,7 +249,7 @@ fn discuss_tells_conversations_the_hooks_chat_answers() {
     let mut chat = Chat::default();
     chat.ok(&ADA, Op::Discuss);
     let register = conversations::Op::Register {
-        hooks: crate::discussed::hooks(),
+        hooks: crate::discussed::hooks(true),
     };
     let hearing = conversations::Op::RegisterHearing {
         hearing: crate::discussed::hearing_tags(),
@@ -261,7 +261,7 @@ fn discuss_tells_conversations_the_hooks_chat_answers() {
         naming: crate::discussed::naming_tags(),
     };
     assert_eq!(chat.sent(), vec![register, hearing, members, naming]);
-    let hooks = crate::discussed::hooks();
+    let hooks = crate::discussed::hooks(true);
     let discussable = Query::Discussable {
         kind: String::new(),
         id: String::new(),

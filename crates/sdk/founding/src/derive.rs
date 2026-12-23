@@ -23,6 +23,8 @@ pub struct Crates {
     pub manifests: Vec<PathBuf>,
     pub guides: BTreeMap<String, PathBuf>,
     pub homes: BTreeMap<String, PathBuf>,
+    pub views: BTreeMap<String, PathBuf>,
+    pub asks_first: BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Default)]
@@ -123,6 +125,19 @@ impl Crates {
         if ships != Some(true) {
             return Ok(());
         }
+        self.views.insert(name.clone(), manifest.to_path_buf());
+        let asks_first = ducktape
+            .and_then(|ducktape| ducktape.get("asks_first"))
+            .and_then(Value::as_array);
+        for program in asks_first.into_iter().flatten() {
+            let program = program
+                .as_str()
+                .ok_or_else(|| at("asks_first lists a non-string".to_owned()))?;
+            self.asks_first
+                .entry(name.clone())
+                .or_default()
+                .push(program.to_owned());
+        }
         match rides {
             Some(program) => {
                 self.rides.insert(name.clone(), program.to_owned());
@@ -176,6 +191,73 @@ pub fn calls(
     workspace: &str,
     workspace_dir: &Path,
 ) -> Result<BTreeMap<String, Vec<String>>, String> {
+    linked(crates, &crates.homes, workspace, workspace_dir)
+}
+
+pub fn reads(
+    crates: &Crates,
+    workspace: &str,
+    workspace_dir: &Path,
+) -> Result<BTreeMap<String, Vec<String>>, String> {
+    linked(crates, &crates.views, workspace, workspace_dir)
+}
+
+pub fn founded_views(founding: &str) -> Result<Vec<String>, String> {
+    let table: Table = toml::from_str(founding).map_err(|why| format!("founding.toml: {why}"))?;
+    let views = table.get("views").and_then(Value::as_array);
+    let code = |view: &Value| {
+        Some(
+            view.get("code")?
+                .as_str()?
+                .strip_suffix(".wasm")?
+                .to_owned(),
+        )
+    };
+    views
+        .into_iter()
+        .flatten()
+        .map(|view| code(view).map(|code| code.replace('_', "-")))
+        .collect::<Option<_>>()
+        .ok_or_else(|| "founding.toml: a [[views]] entry names no .wasm code".to_owned())
+}
+
+pub fn reads_the_absent(
+    crates: &Crates,
+    reads: &BTreeMap<String, Vec<String>>,
+    founded: &[String],
+    views: &[String],
+) -> Option<String> {
+    let none = Vec::new();
+    let shown = |view: &String| {
+        let rides = crates.rides.get(view);
+        views.contains(view) || rides.is_some_and(|program| founded.contains(program))
+    };
+    for (view, asked) in &crates.asks_first {
+        let read = reads.get(view).unwrap_or(&none);
+        if let Some(program) = asked.iter().find(|program| !read.contains(program)) {
+            return Some(format!(
+                "{view} says it asks for {program} first (asks_first), which it does not read"
+            ));
+        }
+    }
+    for (view, read) in reads.iter().filter(|(view, _)| shown(view)) {
+        let asked = crates.asks_first.get(view).unwrap_or(&none);
+        let absent = |program: &&String| !founded.contains(program) && !asked.contains(program);
+        if let Some(program) = read.iter().find(absent) {
+            return Some(format!(
+                "founding.toml founds what {view} draws but not {program}, which {view} reads: found it, or have the view offer that part only where the roster lists {program} and say so in its asks_first"
+            ));
+        }
+    }
+    None
+}
+
+fn linked(
+    crates: &Crates,
+    readers: &BTreeMap<String, PathBuf>,
+    workspace: &str,
+    workspace_dir: &Path,
+) -> Result<BTreeMap<String, Vec<String>>, String> {
     let shared: Table =
         toml::from_str(workspace).map_err(|why| format!("the workspace's Cargo.toml: {why}"))?;
     let shared = shared
@@ -192,7 +274,7 @@ pub fn calls(
         }
     }
     let mut calls = BTreeMap::new();
-    for (name, manifest) in &crates.homes {
+    for (name, manifest) in readers {
         let home = manifest.parent().unwrap_or(Path::new("."));
         let spoken = contract(home).join("Cargo.toml");
         let mut called = BTreeSet::new();
@@ -547,6 +629,28 @@ pub fn interfaces(programs: &[String]) -> String {
     )
 }
 
+pub fn seats(crates: &Crates) -> Result<String, String> {
+    let mut arms = String::new();
+    for (program, manifest) in &crates.homes {
+        let wasm = manifest.with_file_name("program").join("src/lib.rs");
+        let exports =
+            fs::read_to_string(&wasm).map_err(|why| format!("{}: {why}", wasm.display()))?;
+        let seat = match exports.contains("export_awaiting!") {
+            true => "seat_awaiting",
+            false => "seat",
+        };
+        let line = format!(
+            "        {program:?} => chain.{seat}::<{}::{}>(id),\n",
+            module(program),
+            title(program)
+        );
+        arms.push_str(&line);
+    }
+    Ok(format!(
+        "fn seat(chain: &mut program::MockChain, program: &str, id: &str) {{\n    match program {{\n{arms}        _ => panic!(\"no crate here builds {{program}}\"),\n    }};\n}}\n"
+    ))
+}
+
 pub fn called(calls: &BTreeMap<String, Vec<String>>) -> String {
     let arms: String = calls
         .iter()
@@ -661,6 +765,54 @@ mod tests {
         assert_eq!(calls.len(), 2, "base and lone call nothing");
         let written = called(&calls);
         assert!(written.contains("\"chat\" => &[\"base\", \"lone\", ],"));
+    }
+
+    #[test]
+    fn a_founded_view_reads_no_absent_program_it_does_not_say_it_asks_for_first() {
+        let root = tree();
+        let path = root.path();
+        let refusal = |asks_first: &str| {
+            let links =
+                "[dependencies]\nchat = { path = \"../chat\" }\nlone = { path = \"../lone\" }\n";
+            let view = format!("{links}{RIDES_CHAT}{asks_first}");
+            write(path, "app/chat-view", "chat-view", &view);
+            let crates = read(path).unwrap();
+            let reads = reads(&crates, "", path).unwrap();
+            let founded = founded(FOUNDING).unwrap();
+            reads_the_absent(&crates, &reads, &founded, &[])
+        };
+        let unsaid = refusal("").unwrap();
+        assert!(
+            unsaid.contains("not lone, which chat-view reads"),
+            "{unsaid}"
+        );
+        assert_eq!(refusal("asks_first = [\"lone\"]\n"), None);
+        let stale = refusal("asks_first = [\"lone\", \"base\"]\n").unwrap();
+        assert!(stale.contains("which it does not read"), "{stale}");
+    }
+
+    #[test]
+    fn a_program_is_seated_as_its_wasm_exports_it() {
+        let root = tree();
+        for (at, export) in [
+            ("system/base", "export!"),
+            ("app/chat", "export_awaiting!"),
+            ("app/lone", "export!"),
+        ] {
+            let src = root.path().join(at).join("program/src");
+            fs::create_dir_all(&src).unwrap();
+            fs::write(src.join("lib.rs"), export).unwrap();
+        }
+        let seats = seats(&read(root.path()).unwrap()).unwrap();
+        assert!(seats.contains("\"chat\" => chain.seat_awaiting::<chat::Chat>(id),"));
+        assert!(seats.contains("\"base\" => chain.seat::<base::Base>(id),"));
+    }
+
+    #[test]
+    fn a_founded_view_is_known_by_its_crate() {
+        let founding = "[[views]]\nname = \"o/lens\"\ncode = \"a_lens_view.wasm\"\n";
+        assert_eq!(founded_views(founding).unwrap(), ["a-lens-view"]);
+        assert!(founded_views("[[views]]\nname = \"o/lens\"\n").is_err());
     }
 
     #[test]

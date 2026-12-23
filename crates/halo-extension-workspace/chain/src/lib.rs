@@ -5,6 +5,7 @@
 mod tests;
 
 use ::program::kernel::error_from;
+use ::program::requires::{Halo, Requires};
 use ::program::tools::Tools;
 use ::program::{
     Awaiting, Ctx, Error, ExecCtx, Program, ProgramId, QueryCtx, not_found, unauthorized,
@@ -29,6 +30,15 @@ impl Program for Workspace {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+
+    const REQUIRES: Requires = Requires {
+        programs: &["ducktape-industries/harness", scheduler_contract::PROGRAM],
+        halo: Some(Halo {
+            grants: &[Capability::Workdir, Capability::Submit, Capability::Shell],
+            targets: &["blobs"],
+            optional: &[Capability::Screen, Capability::Input],
+        }),
+    };
 
     const TABLES: &'static [::program::schema::Table] = &[
         ROUTED.table(),

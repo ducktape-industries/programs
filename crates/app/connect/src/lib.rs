@@ -64,6 +64,7 @@ pub fn describe(op: &Op) -> describe::Description {
             "Let a connection's door read as its agent".to_owned(),
             Vec::new(),
         ),
+        Op::OpenLanes => ("Open connect's door lane".to_owned(), Vec::new()),
     };
     describe::Description { title, fields }
 }

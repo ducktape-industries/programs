@@ -17,6 +17,7 @@ use commonware_cryptography::{Hasher as _, Sha256};
 use commonware_runtime::{Runner as _, Supervisor as _, deterministic};
 pub(super) use crosspond_rig::seat_keys;
 use crosspond_rig::{certificate, halo as rig};
+use halo_contract as halo;
 use node::{Block, Settled as Sealed};
 use store::Item;
 use valset::{Genesis, Member, Valset};
@@ -252,6 +253,12 @@ pub(super) fn chain_with(roles: Roles) -> MockChain {
     chain
 }
 
+pub(super) fn alone() -> MockHost {
+    let host = MockHost::default();
+    host.sibling::<rig::Halo>(halo::PROGRAM, &MockHost::default());
+    host
+}
+
 pub(super) fn seated(roles: Roles) -> MockChain {
     let mut chain = MockChain::founded(roles);
     chain.seat::<::identity::Identity>(::identity::PROGRAM);
@@ -262,7 +269,7 @@ pub(super) fn seated(roles: Roles) -> MockChain {
     crosspond.borrow_mut().verifier = Some(Box::new(verify));
     chain.seat::<Board>(BOARD);
     chain.seat_awaiting::<Parker>(PARKER);
-    chain.seat::<rig::Halo>(halo_contract::PROGRAM);
+    chain.seat::<rig::Halo>(halo::PROGRAM);
     chain.seat_awaiting::<Silent>(SILENT);
     let members = [ADA, BO].map(|key| Member {
         key: key.to_vec(),

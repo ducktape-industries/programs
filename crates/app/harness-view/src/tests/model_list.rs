@@ -41,11 +41,12 @@ fn each_pick_of_a_provider_asks_it_for_its_models_and_draws_the_ones_it_adds() {
             cx.texts()
         );
         assert!(
-            cx.has_text(&crate::create::off_the_list(ANTHROPIC)),
+            cx.has_text(&crate::ui::model_pick::off_the_list(ANTHROPIC)),
             "{:?}",
             cx.texts()
         );
-        net.borrow_mut().listed.push("claude-released");
+        let released = (ANTHROPIC, "claude-released", "Claude Released");
+        net.borrow_mut().listed.push(released);
         node.moved();
         cx.run_until_parked();
         assert!(

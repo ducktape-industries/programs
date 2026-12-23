@@ -1,16 +1,15 @@
 //! The create and edit form, one page: its fields full width, the model named and its provider a
 //! pick from model's accounts, thinking and whom it answers as segments, then its one verb. The
 //! title row's caption says what a create sends, confirmed once and kept all or none.
-use harness_contract::Thinking;
 use view::Div;
 use view::design::{Ladder, space};
 use view::prelude::*;
 
 use super::parts::scroller;
 use crate::Agents;
-use crate::create::{Answers, Changers, PROVIDER_PICK_HINT, VENDOR_HINT, proposed_path};
-use crate::ui::providers::providers;
-use crate::ui::thinking_picker;
+use crate::create::{Answers, Changers, proposed_path};
+use crate::ui::create::answers_with;
+use crate::ui::setup::answering;
 
 pub(super) fn page(
     view: &Agents,
@@ -102,72 +101,17 @@ fn fields(
         .caption("Read at each model call. Only you may change it."),
     )
     .when(!draft.again, |form| {
-        let set = |view: &mut Agents, provider: String, cx: &mut Context<Agents>| {
-            view.pick_provider(provider, cx);
-        };
-        let picked = draft.provider.as_deref();
-        let providers = providers(view, picked, "create-provider", set, cx, theme, ladder);
-        let offered = crate::ui::create::offered(view, cx, theme, ladder);
-        form.child(
-            design::field(
-                Input::new("create-model", &draft.vendor, "Model").placeholder("claude-opus-5-5"),
-                ladder,
-                theme,
-            )
-            .label("Model")
-            .caption(VENDOR_HINT),
-        )
-        .children(offered)
-        .child(labelled(
-            "Provider",
-            div()
-                .flex()
-                .flex_col()
-                .gap(space::XS)
-                .child(providers)
-                .child(
-                    div()
-                        .text_type(ladder.caption)
-                        .text_color(theme.muted)
-                        .child(PROVIDER_PICK_HINT),
-                ),
-            theme,
-            ladder,
-        ))
-        .child(labelled(
-            "Thinking",
-            div()
-                .flex()
-                .flex_col()
-                .gap(space::XS)
-                .child(thinking_picker(
-                    "create-thinking",
-                    draft.thinking,
+        let answers = answers_with(view, cx, theme, ladder);
+        form.children(answers.map(|part| answering(part, theme, ladder)))
+            .child(
+                design::field(
+                    Input::new("create-max-tokens", &draft.max_tokens, "Max output tokens")
+                        .placeholder("4096"),
                     ladder,
                     theme,
-                    cx.processor(|view: &mut Agents, thinking: Option<Thinking>, _, cx| {
-                        view.draft.thinking = thinking;
-                        cx.notify();
-                    }),
-                ))
-                .child(
-                    div()
-                        .text_type(ladder.caption)
-                        .text_color(theme.muted)
-                        .child("Auto is the model's default."),
-                ),
-            theme,
-            ladder,
-        ))
-        .child(
-            design::field(
-                Input::new("create-max-tokens", &draft.max_tokens, "Max output tokens")
-                    .placeholder("4096"),
-                ladder,
-                theme,
+                )
+                .label("Max output tokens"),
             )
-            .label("Max output tokens"),
-        )
     })
     .child(
         design::field(

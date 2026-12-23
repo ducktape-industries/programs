@@ -64,7 +64,7 @@ fn chain_roles() -> Roles {
 
 fn code(chain: &MockChain, build: u8) -> Code {
     let interface = ::program::schema::interface::<Release>();
-    let mut body = module_declaring(&interface, Some(Vec::new()));
+    let mut body = module_declaring(&interface, Some(Vec::new()), None);
     custom(&mut body, "build", &[build]);
     let len = body.len() as u64;
     let blob = chain.put_blob(programs::CODE_KIND, body).unwrap();

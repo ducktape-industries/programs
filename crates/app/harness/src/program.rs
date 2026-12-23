@@ -1,6 +1,7 @@
 //! The program: every op and query handed to its function. An attribution may start a thread's
 //! loop, which awaits the model and each tool call. At its init harness registers with
 //! attribution for every change about an account whose script calls harness.
+use ::program::requires::Requires;
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx};
 
@@ -30,6 +31,21 @@ impl Program for Harness {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+
+    const REQUIRES: Requires = Requires {
+        programs: &[
+            chat_contract::PROGRAM,
+            conversations_contract::PROGRAM,
+            files_contract::PROGRAM,
+            wake_contract::PROGRAM,
+            "ducktape-industries/attribution",
+            model_contract::PROGRAM,
+            scheduler_contract::PROGRAM,
+            egress_contract::PROGRAM,
+            ownership_contract::PROGRAM,
+        ],
+        halo: None,
+    };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
     fn tools() -> Tools {
@@ -148,7 +164,7 @@ impl Program for Harness {
                 Ok(Reply::FinalErrors(crate::failures::every(ctx, &page)?))
             }
             Query::Extensions => Ok(Reply::Extensions(crate::extensions::extensions(ctx)?)),
-            Query::Owners => Ok(Reply::Owners(crate::gate::owners(ctx)?)),
+            Query::Owners => Ok(Reply::Owners(::ownership_contract::network_owners(ctx)?)),
             Query::Inherited { thread } => Ok(Reply::Inherited(
                 crate::state::INHERITED_THROUGH
                     .get(ctx, &thread)?
@@ -548,7 +564,10 @@ impl Awaiting for Harness {
                 sealed,
             } => crate::gateways::ask(&ctx, thread, gateway, sealed).await,
             Op::SetExtensions { extensions } => crate::extensions::set(&ctx, extensions),
-            Op::SetOwners { group } => crate::gate::set_owners(&ctx, group),
+            Op::SetOwners { .. } => Err(Error::new(
+                ::program::code::UNSUPPORTED,
+                "harness refuses SetOwners: the validators' vote names the group that owns the network with ownership's NameOwners",
+            )),
             Op::Revise {
                 path,
                 source,

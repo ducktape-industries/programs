@@ -51,11 +51,19 @@ impl Admitted {
     }
 }
 
-pub(crate) fn seed(ctx: &ExecCtx, grants: Vec<(String, Grants)>) -> Result<(), Error> {
+pub(crate) fn seed(
+    ctx: &ExecCtx,
+    grants: Vec<(String, Grants)>,
+    optional: Vec<(String, Vec<Capability>)>,
+) {
     for (program, row) in grants {
         GRANTS.put(ctx, &program, &ordered(row));
     }
-    Ok(())
+    for (program, mut offered) in optional {
+        offered.sort();
+        offered.dedup();
+        OPTIONAL.put(ctx, &program, &offered);
+    }
 }
 
 pub(crate) fn set_grants(

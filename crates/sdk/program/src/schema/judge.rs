@@ -5,6 +5,7 @@ use borsh::BorshDeserialize;
 use borsh::schema::BorshSchemaContainer;
 
 use super::{CALLS_SECTION, Callee, Calls, SECTION, diff};
+use crate::requires;
 
 #[cfg(test)]
 mod tests;
@@ -64,6 +65,21 @@ pub fn callee(
         Callee::Program(name) => Ok(name.clone()),
         Callee::Role(role) => filled_by(role)
             .ok_or_else(|| format!("it calls the role {role}, which no program fills here")),
+    }
+}
+
+pub fn needs(read: Read, whose: &str) -> Result<Option<Vec<String>>, String> {
+    let section = read.map_err(|message| format!("{whose} could not be read: {message}"))?;
+    let stated = section.map(|section| requires::read(&section)).transpose();
+    let stated = stated.map_err(|refusal| refusal.message)?;
+    Ok(stated.map(|stated| stated.programs))
+}
+
+pub fn stops(callee: &Callee, needs: Option<&[String]>, lacks_one: bool) -> bool {
+    match (callee, needs) {
+        (_, None) => true,
+        (Callee::Program(name), Some(needs)) => needs.contains(name),
+        (Callee::Role(_), Some(_)) => lacks_one,
     }
 }
 

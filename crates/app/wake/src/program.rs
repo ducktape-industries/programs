@@ -1,5 +1,6 @@
 //! The program: every op and query handed to its rule. An op that schedules, cancels or asks egress
 //! awaits it; attribution's refusal to hear an end is kept on the wake (`rules::replied`).
+use ::program::requires::Requires;
 use ::program::tools::Tools;
 use ::program::{
     Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, unauthorized,
@@ -18,6 +19,16 @@ impl Program for Wake {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+
+    const REQUIRES: Requires = Requires {
+        programs: &[
+            "ducktape-industries/attribution",
+            conversations_contract::PROGRAM,
+            scheduler_contract::PROGRAM,
+            egress_contract::PROGRAM,
+        ],
+        halo: None,
+    };
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()

@@ -1,14 +1,21 @@
+use halo::Capability;
+use halo_contract::Contract as Halo;
 use programs::{Holder, Programs};
 use schedule_view::{PAGE, adds as change};
 use valset::{Motion, Valset};
 use view::methods::catalog::{CatalogCode, CatalogPage, CatalogPut, Offered};
-use view::methods::{ChainCatalog, HostSession, OpCatalogPut, Session, Submit};
+use view::methods::{
+    BlobSection, ChainCatalog, ChainStatus, HostSession, NodeStatus, OpCatalogPut, Sectioned,
+    Session, Submit,
+};
 use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
 
 use super::*;
+use ::program::requires;
 
 const KEY: &str = "ab";
+const HERE: [u8; 32] = [0xa1; 32];
 
 fn offered(id: &str, needs: &[&str], roles: &[&str], view: bool) -> Offered {
     Offered {
@@ -107,15 +114,346 @@ fn node(cx: &TestAppContext, voices: bool, namespace: Option<Holder>) {
                 true => vec![vec![9; 32]],
                 false => Vec::new(),
             }),
+            valset::Query::Motions { .. } => valset::Reply::Motions {
+                needed: 1,
+                page: valset::PageResponse {
+                    height: 10,
+                    items: Vec::new(),
+                    next: None,
+                },
+            },
             other => panic!("unexpected query: {other:?}"),
         })
     });
+    hosting(cx, Hosting::default());
+    cx.host()
+        .handle::<BlobSection>(|_| Ok(Some(Sectioned { section: None })));
+    cx.host().handle::<ChainStatus>(|_| {
+        Ok(NodeStatus {
+            identity: HERE.to_vec(),
+            ..NodeStatus::default()
+        })
+    });
+    cx.host()
+        .handle::<Submit<Halo>>(|_| Ok(view::testing::applied(Vec::new())));
     cx.host()
         .handle::<Submit<Programs>>(|_| Ok(view::testing::applied(Vec::new())));
     cx.host()
         .handle::<Submit<Valset>>(|_| Ok(view::testing::applied(Vec::new())));
     cx.host()
         .handle::<ChainTx>(|_| Ok(Some(vote_result(Outcome::Applied { output: vec![] }))));
+}
+
+#[derive(Clone, Default)]
+struct Hosting {
+    chat: Option<Vec<Capability>>,
+    wake: Option<Vec<Capability>>,
+    takes: Vec<Capability>,
+    chain_places: bool,
+    slot: Option<Vec<u64>>,
+}
+
+fn hosting(cx: &TestAppContext, hosting: Hosting) {
+    let node = halo::Node {
+        key: HERE.to_vec(),
+        owner: Some(21),
+        asks: None,
+        since: 1,
+    };
+    let slot = halo::Placement {
+        id: 4,
+        node: HERE.to_vec(),
+        program: "chat".into(),
+        code: abi::BlobId::Sha256([1; 32]),
+        grants: Vec::new(),
+        folder: None,
+        by: 21,
+        since: 2,
+    };
+    let row = move |program: &str| {
+        let grants = match program {
+            "chat" => hosting.chat.clone()?,
+            "ducktape-industries/wake" => hosting.wake.clone()?,
+            _ => return None,
+        };
+        Some(halo::Grants {
+            grants,
+            targets: vec!["blobs".into()],
+        })
+    };
+    let on_a_slot = hosting.slot.is_some();
+    let slots = move |program: &str| {
+        let placed = on_a_slot && program == "chat";
+        placed.then(|| slot.clone())
+    };
+    cx.host().handle::<Asked<halo::Contract>>(move |query| {
+        use halo::{Query, Reply};
+        Ok(match query {
+            Query::Grants { program } => Reply::Grants(row(&program)),
+            Query::Optional { .. } => Reply::Optional(Vec::new()),
+            Query::GrantsOf { .. } => Reply::GrantsOf {
+                height: 10,
+                grants: (row("chat").into_iter())
+                    .map(|grants| halo::ProgramGrants {
+                        program: "chat".into(),
+                        grants,
+                    })
+                    .collect(),
+                next: None,
+            },
+            Query::SlotsOf { program, .. } => Reply::SlotsOf {
+                height: 10,
+                placements: slots(&program).into_iter().collect(),
+                next: None,
+            },
+            Query::SlotOf { program, .. } => Reply::SlotOf(slots(&program)),
+            Query::NodesOf { owner, .. } => Reply::Nodes {
+                height: 10,
+                nodes: (owner == 21).then(|| node.clone()).into_iter().collect(),
+                next: None,
+            },
+            Query::Hosting { .. } => Reply::Hosting(Some(halo::Hosting {
+                node: node.clone(),
+                chain_places: hosting.chain_places,
+                allowed: hosting.takes.clone(),
+                takes: hosting.takes.clone(),
+            })),
+            Query::Terms { .. } => Reply::Terms(Some(halo::Terms {
+                callers: hosting.slot.clone(),
+                ..halo::Terms::default()
+            })),
+            other => panic!("unexpected query: {other:?}"),
+        })
+    });
+}
+
+fn chat_on_a_node(voices: bool, on: Hosting, touch: bool) -> TestAppContext {
+    let mut cx = opened(voices, Some(Holder::Account(21)), false);
+    hosting(&cx, on);
+    cx.simulate_touch(touch);
+    cx.simulate_click("app-chat");
+    cx.run_until_parked();
+    cx
+}
+
+fn press_id() -> String {
+    format!("on-node-{}", abi::hex(&HERE))
+}
+
+const CALLS_OUT: [Capability; 2] = [Capability::Http, Capability::Submit];
+
+#[test]
+fn an_app_on_no_node_says_what_it_asks_there_and_its_reader_runs_it_on_theirs() {
+    for touch in [false, true] {
+        let on = Hosting {
+            chat: Some(CALLS_OUT.to_vec()),
+            takes: CALLS_OUT.to_vec(),
+            ..Hosting::default()
+        };
+        let mut cx = chat_on_a_node(false, on, touch);
+        for line in [
+            "Needs a node",
+            "On a node",
+            "Call out to the web",
+            "Write to the network, signed as that node",
+            "a1a1 · this app's node",
+            "Run it on your node",
+        ] {
+            assert!(cx.has_text(line), "{line}: {:?}", cx.texts());
+        }
+        cx.simulate_click(&press_id());
+        cx.run_until_parked();
+        let place = halo::Op::PlaceOn {
+            node: HERE.to_vec(),
+            program: "chat".into(),
+            folder: None,
+        };
+        assert_eq!(cx.host().requests::<Submit<Halo>>(), vec![place]);
+        assert!(cx.host().requests::<Submit<Valset>>().is_empty());
+    }
+}
+
+#[test]
+fn a_founder_places_an_app_by_the_vote_so_everyone_here_may_call_it() {
+    let on = Hosting {
+        chat: Some(CALLS_OUT.to_vec()),
+        takes: CALLS_OUT.to_vec(),
+        chain_places: true,
+        ..Hosting::default()
+    };
+    let mut cx = chat_on_a_node(true, on, false);
+    cx.simulate_click(&press_id());
+    cx.run_until_parked();
+    let place = halo::Op::PlaceOn {
+        node: HERE.to_vec(),
+        program: "chat".into(),
+        folder: None,
+    };
+    let voted = valset::Op::Vote(Motion::Role {
+        role: abi::role::HALO.into(),
+        op: abi::encode(&place),
+    });
+    assert_eq!(cx.host().requests::<Submit<Valset>>(), vec![voted]);
+    assert!(cx.host().requests::<Submit<Halo>>().is_empty());
+}
+
+#[test]
+fn an_app_on_the_readers_node_is_stopped_there() {
+    let on = Hosting {
+        chat: Some(CALLS_OUT.to_vec()),
+        takes: CALLS_OUT.to_vec(),
+        slot: Some(vec![21]),
+        ..Hosting::default()
+    };
+    let mut cx = chat_on_a_node(false, on, false);
+    assert!(cx.has_text("Your node · a1a1 · this app's node"));
+    assert!(
+        (cx.texts().iter()).any(|text| text.starts_with("Only you may use it there")),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(!cx.has_text("Needs a node"), "{:?}", cx.texts());
+    cx.simulate_click(&press_id());
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<Submit<Halo>>(),
+        vec![halo::Op::Unplace { id: 4 }]
+    );
+}
+
+#[test]
+fn an_app_that_asks_for_what_the_node_does_not_take_has_no_button() {
+    let on = Hosting {
+        chat: Some(vec![Capability::Submit, Capability::Screen]),
+        takes: CALLS_OUT.to_vec(),
+        ..Hosting::default()
+    };
+    let cx = chat_on_a_node(false, on, false);
+    let refused = "Your node does not allow this app to see the screen.";
+    assert!(cx.has_text(refused), "{:?}", cx.texts());
+    assert!(cx.find(&press_id()).is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn an_app_that_runs_any_command_is_stopped_from_here_and_never_started() {
+    let commands = vec![Capability::Submit, Capability::Shell];
+    let on = |slot| Hosting {
+        chat: Some(commands.clone()),
+        takes: commands.clone(),
+        chain_places: true,
+        slot,
+        ..Hosting::default()
+    };
+    let why = "It can run any command on the computer it is on, so it is never opened to everyone from here.";
+    for votes in [false, true] {
+        let cx = chat_on_a_node(votes, on(None), false);
+        assert!(cx.has_text(why), "{:?}", cx.texts());
+        assert!(cx.find(&press_id()).is_none(), "{:?}", cx.texts());
+    }
+    let mut cx = chat_on_a_node(true, on(Some(vec![21])), false);
+    assert!(!cx.has_text(why), "{:?}", cx.texts());
+    cx.simulate_click(&press_id());
+    cx.run_until_parked();
+    let stopped = vec![halo::Op::Unplace { id: 4 }];
+    assert_eq!(cx.host().requests::<Submit<Halo>>(), stopped);
+}
+
+fn states_calling_out_and_the_screen(cx: &TestAppContext) {
+    let stated = requires::Stated {
+        programs: Vec::new(),
+        halo: Some(requires::StatedHalo {
+            grants: CALLS_OUT.to_vec(),
+            targets: vec!["blobs".into()],
+            optional: vec![Capability::Screen],
+        }),
+    };
+    cx.host().handle::<BlobSection>(move |asked| {
+        assert_eq!(asked.name, requires::SECTION);
+        Ok(Some(Sectioned {
+            section: Some(requires::write(&stated)),
+        }))
+    });
+}
+
+fn voted_to_add_wake(on: Hosting) -> Vec<valset::Op> {
+    let mut cx = opened(true, Some(Holder::Account(21)), false);
+    hosting(&cx, on);
+    states_calling_out_and_the_screen(&cx);
+    cx.simulate_click("app-ducktape-industries/wake");
+    cx.run_until_parked();
+    cx.simulate_click("apps-add");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<Submit<Programs>>().len(), 1);
+    cx.host().requests::<Submit<Valset>>()
+}
+
+fn rows_voted(program: &str) -> [valset::Op; 2] {
+    let rows = [
+        halo::Op::Grants {
+            program: program.to_owned(),
+            grants: Some(halo::Grants {
+                grants: CALLS_OUT.to_vec(),
+                targets: vec!["blobs".into()],
+            }),
+        },
+        halo::Op::Optional {
+            program: program.to_owned(),
+            grants: vec![Capability::Screen],
+        },
+    ];
+    rows.map(|row| valset::Op::Vote(hosting_view::motion(&row)))
+}
+
+#[test]
+fn an_app_that_runs_is_allowed_from_here_what_its_code_states_and_the_network_lacks() {
+    let rows = rows_voted("chat");
+    let before = Some(CALLS_OUT.to_vec());
+    let cases = [
+        (
+            None,
+            "The validators' vote has not allowed it on a node here yet.",
+            &rows[..],
+        ),
+        (
+            before,
+            "The validators' vote has not allowed all of this here yet.",
+            &rows[1..],
+        ),
+    ];
+    for (chat, why, voted) in cases {
+        let on = Hosting {
+            chat,
+            takes: CALLS_OUT.to_vec(),
+            ..Hosting::default()
+        };
+        for votes in [false, true] {
+            let mut cx = opened(votes, Some(Holder::Account(21)), false);
+            hosting(&cx, on.clone());
+            states_calling_out_and_the_screen(&cx);
+            cx.simulate_click("app-chat");
+            cx.run_until_parked();
+            let screen = "See the screen, only where its owner also allows it";
+            assert!(cx.has_text(screen), "{:?}", cx.texts());
+            assert!(cx.has_text(why), "{:?}", cx.texts());
+            assert_eq!(cx.find("on-node-allow").is_some(), votes);
+            if votes {
+                cx.simulate_click("on-node-allow");
+                cx.run_until_parked();
+                assert_eq!(cx.host().requests::<Submit<Valset>>(), voted);
+            }
+        }
+    }
+}
+
+#[test]
+fn an_app_added_is_first_voted_each_row_its_code_states_that_the_network_lacks() {
+    let voted = rows_voted("ducktape-industries/wake");
+    assert_eq!(voted_to_add_wake(Hosting::default()), voted);
+    let granted = Hosting {
+        wake: Some(CALLS_OUT.to_vec()),
+        ..Hosting::default()
+    };
+    assert_eq!(voted_to_add_wake(granted), voted[1..]);
 }
 
 fn vote_result(change: Outcome) -> Located {

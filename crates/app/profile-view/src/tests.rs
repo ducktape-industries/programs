@@ -172,6 +172,31 @@ fn removing_does_not_upload_and_neither_guests_nor_unknown_names_get_controls() 
 }
 
 #[test]
+fn a_network_with_no_owners_named_says_who_names_them() {
+    let mut cx = opened(true, true);
+    cx.host().handle::<Query<Profile>>(|query| {
+        Ok(match query {
+            profile::Query::Kinds => profile::Reply::Kinds(vec![(
+                LOGO.into(),
+                profile::Kind::Blob {
+                    media: "image/".into(),
+                },
+            )]),
+            profile::Query::Owners => profile::Reply::Owners(None),
+            profile::Query::Entries { .. } => entries(None),
+            other => panic!("{other:?}"),
+        })
+    });
+    cx.host().stream::<Changes<Profile>>().send(None);
+    cx.run_until_parked();
+    assert!(cx.find("change").is_none());
+    assert!(cx.has_text(
+        "Nobody may change the logo yet: this network has named no owners. Its validators' vote \
+         names them."
+    ));
+}
+
+#[test]
 fn leaving_the_seat_or_cancelling_drops_the_pending_upload() {
     for leave in [true, false] {
         let mut cx = opened(true, true);

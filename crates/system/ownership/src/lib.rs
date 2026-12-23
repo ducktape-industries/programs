@@ -121,6 +121,10 @@ pub fn describe(op: &Op) -> describe::Description {
             let prefix = field("prefix", Value::count(deliver.len() as u64));
             (title.into(), vec![prefix])
         }
+        Op::NameOwners { group } => (
+            "Name the group that owns this network".into(),
+            vec![field("group", Value::text(format!("#{group}")))],
+        ),
         Op::Migrate { height, rows } => {
             let (table, first, last) = match rows {
                 Rows::Records { first, last } => {

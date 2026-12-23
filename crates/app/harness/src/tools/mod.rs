@@ -321,8 +321,6 @@ pub(crate) fn undetached(input: &str) -> String {
     }
 }
 
-// every tool `agent` gets and where it is read from, the shared tool files its own take the place
-// of, and why each tool file left out does not load
 pub(crate) fn of_agent(ctx: &QueryCtx, agent: AccountNumber) -> Result<crate::AgentTools, Error> {
     if crate::agents::profile(ctx, agent)?.is_none() {
         return Err(::program::not_found(format!("no account {agent}")));
@@ -335,10 +333,7 @@ pub(crate) fn of_agent(ctx: &QueryCtx, agent: AccountNumber) -> Result<crate::Ag
     });
     let written = loaded.tools.iter().map(|tool| crate::AgentTool {
         name: tool.name.clone(),
-        source: crate::ToolSource::File {
-            path: tool.path.clone(),
-            snapshot: tool.snapshot,
-        },
+        source: tool.source.clone(),
     });
     Ok(crate::AgentTools {
         tools: native.chain(written).collect(),

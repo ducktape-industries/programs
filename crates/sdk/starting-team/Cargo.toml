@@ -1,0 +1,27 @@
+[package]
+name = "starting-team"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[build-dependencies]
+toml = "0.9"
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+chat-contract = { path = "../../app/chat/contract" }
+conversations-contract = { path = "../../app/conversations/contract" }
+crosspond-contract = { path = "../../system/crosspond/contract" }
+egress-contract = { path = "../../app/egress/contract" }
+files-contract = { path = "../../app/files/contract" }
+harness-contract = { path = "../../app/harness/contract" }
+identity-contract = { path = "../../system/identity/contract" }
+ownership-contract = { path = "../../system/ownership/contract" }
+program = { path = "../program" }
+programs-contract = { path = "../../system/programs/contract" }
+valset-contract = { path = "../../system/valset/contract" }
+
+[dev-dependencies]
+files = { path = "../../app/files" }

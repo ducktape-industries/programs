@@ -153,6 +153,8 @@ pub enum Op {
         resource: String,
         key: Vec<u8>,
     } = 8,
+    #[tool_op(description = "Anyone opens the halo lane connect's door answers on (`<connect>/mcp`), unless halo lists it already. connect opens it as a network founds or adds it, and a node that places connect sends this as it loads where halo lists none.", example = crate::examples::open_lanes)]
+    OpenLanes = 9,
 }
 
 #[derive(

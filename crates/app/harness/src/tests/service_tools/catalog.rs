@@ -8,7 +8,7 @@ fn the_shared_catalog_tool_reads_offers_before_any_workspace_is_running() {
     answered_by_the_node(chain, name);
     let tool = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../sdk/founding-procedure/src/procedure/app_catalog.toml"
+        "/../../sdk/starting-team/src/app_catalog.toml"
     ));
     commit(chain, ADA, "/shared/tools/app_catalog.toml", tool);
     let thread = world.opened("m1", "What can I add?", Some(WINDOW));

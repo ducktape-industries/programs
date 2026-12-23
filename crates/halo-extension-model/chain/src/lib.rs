@@ -10,12 +10,13 @@ mod tests;
 mod ways;
 
 use ::program::kernel::{Range, error_from};
+use ::program::requires::{Halo, Requires};
 use ::program::tools::Tools;
 use ::program::{
     Awaiting, Cause, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, already_exists,
     decoded, invalid, not_found, unauthorized, wrong_state,
 };
-use abi::role::halo::MAX_PAGE;
+use abi::role::halo::{Capability as Grant, MAX_PAGE};
 pub use attempts::{ASSIGNMENTS, Assignment, AttemptState};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
@@ -90,8 +91,8 @@ const USAGE: Map<Key, LastRead> = Map::new("usage/");
 const COUNTS: Map<Key, Counts> = Map::new("counts/");
 pub const USAGE_ASKED: Item<u64> = Item::new("usage-asked");
 pub const OPENERS: Map<Vec<u8>, SealedOpener> = Map::new("opener/");
+pub const OPENER: Item<[u8; 32]> = Item::new("opener-key");
 const ORDER: Map<String, Vec<String>> = Map::new("order/");
-const OWNERS: Item<u64> = Item::new("owners");
 pub const ARRIVED: Set<(String, u64)> = Set::new("arrived/");
 pub const RETURNED: Set<(String, String, u64)> = Set::new("returned/");
 pub const ARRIVED_FOR: Set<(String, u8, u64)> = Set::new("arrived_for/");
@@ -156,6 +157,15 @@ impl Program for Model {
     type Query = Query;
     type Reply = Reply;
 
+    const REQUIRES: Requires = Requires {
+        programs: &[ownership_contract::PROGRAM, scheduler_contract::PROGRAM],
+        halo: Some(Halo {
+            grants: &[Grant::Http, Grant::Lane, Grant::Secrets, Grant::Submit],
+            targets: &[],
+            optional: &[],
+        }),
+    };
+
     const TABLES: &'static [::program::schema::Table] = &[
         ACCOUNTS.table(),
         ON_NODE.table(),
@@ -172,7 +182,6 @@ impl Program for Model {
         USAGE_ASKED.table(),
         OPENERS.table(),
         ORDER.table(),
-        OWNERS.table(),
         ARRIVED.table(),
         RETURNED.table(),
         LAST_NUMBER.table(),
@@ -186,8 +195,13 @@ impl Program for Model {
         ARRIVED_FOR.table(),
         RETURNED_FOR.table(),
         REQUIREMENTS.table(),
+        OPENER.table(),
         RENEWALS.table(),
     ];
+
+    fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        open_lanes(ctx)
+    }
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
@@ -232,9 +246,9 @@ impl Program for Model {
     Usage(ctx, request) => usage_of(ctx, &request.page),
     Limits(ctx, request) => limits_of(ctx, &request.page),
     Answerers(ctx, request) => answerers(ctx, &request.page),
-    Opener(ctx, _) => Ok(config(ctx)?.opener),
+    Opener(ctx, _) => opener_key(ctx),
     Order(ctx, request) => Ok(names(&ordered(ctx, &request.provider)?)),
-    Owners(ctx, _) => OWNERS.get(ctx),
+    Owners(ctx, _) => ownership_contract::network_owners(ctx),
     Calls(ctx, request) => halo_queue::pending_calls(ctx, &request.node, &request.page),
     Queued(ctx, request) => halo_queue::queued(ctx, &request.page),
     Ways(ctx, request) => ways::ways(ctx, &request.page),
@@ -288,7 +302,7 @@ impl Awaiting for Model {
                 register(&ctx, node, [addition], Existing::Reject(&label)).map(drop)
             }
             Op::Label { account, label } => status::rename(&ctx, account, &label),
-            Op::OpenLanes => open_lanes(&ctx).await,
+            Op::OpenLanes => open_lanes(&ctx),
             Op::AddMany { node, accounts } => {
                 let results = register(&ctx, node, accounts, Existing::Keep)?;
                 ctx.set_return_data(abi::encode(&results));
@@ -396,7 +410,10 @@ impl Awaiting for Model {
             }
             Op::Opener { node, key, sealed } => opener(&ctx, node, key, sealed),
             Op::Order { provider, name, at } => reorder(&ctx, (provider, name), at),
-            Op::SetOwners { group } => set_owners(&ctx, group),
+            Op::SetOwners { .. } => Err(Error::new(
+                ::program::code::UNSUPPORTED,
+                "model refuses SetOwners: the validators' vote names the group that owns the network with ownership's NameOwners",
+            )),
             Op::Unroutable { provider } => unroutable(&ctx, &provider).await,
             Op::Renews { account, at } => renewals::said(&ctx, account, at).await,
             Op::Renew { account, at } => renewals::due(&ctx, account, at),
@@ -417,11 +434,37 @@ pub fn config(ctx: &QueryCtx) -> Result<Config, Error> {
     }
 }
 
+pub fn opener_key(ctx: &QueryCtx) -> Result<Option<[u8; 32]>, Error> {
+    match config(ctx)?.opener {
+        Some(voted) => Ok(Some(voted)),
+        None => OPENER.get(ctx),
+    }
+}
+
+fn undrawn(ctx: &QueryCtx) -> Result<bool, Error> {
+    if config(ctx)?.opener.is_some() {
+        return Ok(false);
+    }
+    let Some(drawn) = OPENER.get(ctx)? else {
+        return Ok(true);
+    };
+    for (node, row) in OPENERS.all(ctx)? {
+        let held = row.key == drawn && halo_queue::placed_on(ctx, &node)?.is_some();
+        if held {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 fn opener(ctx: &ExecCtx, node: Vec<u8>, key: [u8; 32], sealed: Vec<u8>) -> Result<(), Error> {
-    let Some(named) = config(ctx)?.opener else {
-        return Err(wrong_state(
-            "model's params name no opener key: the validators' vote sets one",
-        ));
+    let signer = ctx.env().signer()?;
+    let draws = signer.as_slice() == node.as_slice() && undrawn(ctx)?;
+    let named = match draws {
+        true => key,
+        false => opener_key(ctx)?.ok_or_else(|| {
+            wrong_state("no opener key is drawn yet: the first node model runs on draws it")
+        })?,
     };
     if key != named {
         return Err(wrong_state(format!(
@@ -439,15 +482,18 @@ fn opener(ctx: &ExecCtx, node: Vec<u8>, key: [u8; 32], sealed: Vec<u8>) -> Resul
             abi::hex(&node)
         )));
     }
-    let signer = ctx.env().signer()?;
     let from_a_model_node =
         signer.as_slice() != node.as_slice() && halo_queue::placed_on(ctx, &signer)?.is_some();
     let its_owner = ctx.sender_account().ok() == Some(halo_queue::owner_of(ctx, &node)?);
-    if !from_a_model_node && !its_owner {
+    let may_give = draws || from_a_model_node || its_owner;
+    if !may_give {
         return Err(unauthorized(format!(
             "only another node model is placed on, or node {}'s owner, gives it the opener",
             abi::hex(&node)
         )));
+    }
+    if draws {
+        OPENER.put(ctx, &key);
     }
     OPENERS.put(ctx, &node, &SealedOpener { key, sealed });
     Ok(())
@@ -476,37 +522,10 @@ fn still_its(ctx: &ExecCtx, events: Vec<Event>) -> Result<Option<Vec<Event>>, Er
     Ok((sent == 0 || !kept.is_empty()).then_some(kept))
 }
 
-fn set_owners(ctx: &ExecCtx, group: u64) -> Result<(), Error> {
-    programs_contract::by_the_vote_or_the_names_holder(ctx, "names model's owners group")?;
-    let guardian = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let asked = ownership_contract::Query::Group { id: group };
-    match ctx.query::<ownership_contract::Query, ownership_contract::Reply>(&guardian, &asked)? {
-        ownership_contract::Reply::Group(Some(_)) => {}
-        ownership_contract::Reply::Group(None) => {
-            return Err(not_found(format!("ownership has no group {group}")));
-        }
-        other => return Err(::program::unexpected_reply(&guardian, "Group", &other)),
-    }
-    OWNERS.put(ctx, &group);
-    Ok(())
-}
-
-async fn open_lanes(ctx: &Ctx) -> Result<(), Error> {
-    let halo = ctx.env().role(abi::role::HALO)?.clone();
+fn open_lanes(ctx: &ExecCtx) -> Result<(), Error> {
     let program = ctx.env().program.clone();
-    for name in [login::lane(&program), sign_in::lane(&program)] {
-        let listed = halo_contract::Query::Lane { name: name.clone() };
-        match ctx.query(halo.clone(), &listed)? {
-            halo_contract::Reply::Lane(Some(_)) => {}
-            halo_contract::Reply::Lane(None) => {
-                let open = halo_contract::Op::Open {
-                    name,
-                    cap: halo_contract::Class::Client,
-                };
-                ctx.call_raw(halo.clone(), abi::encode(&open)).await?;
-            }
-            other => return Err(::program::unexpected_reply(&halo, "Lane", &other)),
-        }
+    for lane in contract::lanes(&program) {
+        halo_contract::open_lane(ctx, &lane, halo_contract::Class::Client)?;
     }
     Ok(())
 }
@@ -671,9 +690,9 @@ fn reorder(ctx: &ExecCtx, key: Key, at: u64) -> Result<(), Error> {
     if ACCOUNTS.get(ctx, &key)?.is_none() {
         return Err(not_found(format!("no {} account {}", key.0, key.1)));
     }
-    let Some(group) = OWNERS.get(ctx)? else {
+    let Some(group) = ownership_contract::network_owners(ctx)? else {
         return Err(wrong_state(
-            "no owners group is named: SetOwners names the group that orders model's accounts",
+            "no owners group is named: ownership's NameOwners names the network's, whose members order model's accounts",
         ));
     };
     let sender = ctx.sender_account()?;

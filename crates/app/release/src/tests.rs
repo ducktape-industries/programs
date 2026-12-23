@@ -1,6 +1,7 @@
 //! release over a `MockHost` whose programs, crosspond, blobs and identity roles answer as scripted:
 //! publishing, the follow handshake, and an arrived release from Announced to its end, its code
 //! judged against the live code's interface.
+use ::program::requires;
 use std::cell::{Cell, RefCell};
 
 use ::program::section::{CUSTOM, MODULE};
@@ -42,6 +43,8 @@ const BREAKS: BlobId = BlobId::Sha256([5; 32]);
 const CALLS_GONE: BlobId = BlobId::Sha256([4; 32]);
 const CALLS_NEWER_CHAT: BlobId = BlobId::Sha256([3; 32]);
 const UNCALLED: BlobId = BlobId::Sha256([2; 32]);
+const NEEDS_GONE: BlobId = BlobId::Sha256([13; 32]);
+const DOES_WITHOUT_GONE: BlobId = BlobId::Sha256([14; 32]);
 const GONE: &str = "ducktape-industries/gone";
 const BOARD_ROLE: &str = "board";
 const PUBLISHED: BlobId = BlobId::Sha256([10; 32]);
@@ -216,6 +219,7 @@ fn custom(out: &mut Vec<u8>, name: &str, payload: &[u8]) {
 fn module_declaring(
     interface: &borsh::schema::BorshSchemaContainer,
     calls: Option<Vec<(Callee, &borsh::schema::BorshSchemaContainer)>>,
+    needs: Option<&str>,
 ) -> Vec<u8> {
     let mut out = MODULE.to_vec();
     custom(
@@ -233,6 +237,13 @@ fn module_declaring(
             ::program::schema::CALLS_SECTION,
             &abi::encode(&calls),
         );
+    }
+    if let Some(needed) = needs {
+        let stated = requires::Stated {
+            programs: vec![needed.to_owned()],
+            halo: None,
+        };
+        custom(&mut out, requires::SECTION, &requires::write(&stated));
     }
     out
 }
@@ -262,18 +273,22 @@ fn scripted(host: &MockHost) {
         let theirs = ::program::schema::interface::<programs::Programs>();
         let program = |name: &str| Callee::Program(name.into());
         let role = Callee::Role(BOARD_ROLE.into());
-        let release = module_declaring(&ours, Some(vec![(role.clone(), &ours)]));
-        let other = module_declaring(&theirs, Some(Vec::new()));
+        let release = module_declaring(&ours, Some(vec![(role.clone(), &ours)]), None);
+        let other = module_declaring(&theirs, Some(Vec::new()), None);
         let gone = vec![(program(GONE), &ours), (Callee::Role("gone".into()), &ours)];
-        let calls_gone = module_declaring(&ours, Some(gone));
-        let calls_newer = module_declaring(&ours, Some(vec![(program(CHAT), &theirs)]));
-        let calls_role = module_declaring(&ours, Some(vec![(role, &theirs)]));
-        let uncalled = module_declaring(&ours, None);
+        let calls_gone = module_declaring(&ours, Some(gone.clone()), None);
+        let needs_gone = module_declaring(&ours, Some(gone.clone()), Some(GONE));
+        let does_without = module_declaring(&ours, Some(gone), Some(CHAT));
+        let calls_newer = module_declaring(&ours, Some(vec![(program(CHAT), &theirs)]), None);
+        let calls_role = module_declaring(&ours, Some(vec![(role, &theirs)]), None);
+        let uncalled = module_declaring(&ours, None, None);
         let bodies = [
             (LIVE, &release),
             (NEW, &release),
             (BREAKS, &other),
             (CALLS_GONE, &calls_gone),
+            (NEEDS_GONE, &needs_gone),
+            (DOES_WITHOUT_GONE, &does_without),
             (CALLS_NEWER_CHAT, &calls_newer),
             (UNCALLED, &uncalled),
             (CALLS_NEWER_BOARD_ROLE, &calls_role),
@@ -962,6 +977,8 @@ fn a_release_calling_what_runs_nowhere_here_or_naming_no_calls_is_held_for_revie
     for (code, wanted) in [
         (CALLS_GONE, GONE),
         (CALLS_GONE, unfilled),
+        (NEEDS_GONE, GONE),
+        (NEEDS_GONE, unfilled),
         (UNCALLED, "ducktape.calls"),
     ] {
         let host = host();
@@ -979,6 +996,20 @@ fn a_release_calling_what_runs_nowhere_here_or_naming_no_calls_is_held_for_revie
         assert!(why.contains(wanted), "{why}");
         assert!(sent_to(&host.take_emitted(), "programs").is_empty());
     }
+}
+
+#[test]
+fn a_release_that_can_do_without_what_runs_nowhere_here_is_set() {
+    let host = host();
+    follow(&host, STABLE, true);
+    arrive(
+        &host,
+        &peer(THEIRS),
+        released(STABLE, chat(DOES_WITHOUT_GONE, Params::Kept)),
+    )
+    .unwrap();
+    fetched_as(&host, DOES_WITHOUT_GONE);
+    assert_eq!(arrival(&host, 1).state, State::Held);
 }
 
 #[test]

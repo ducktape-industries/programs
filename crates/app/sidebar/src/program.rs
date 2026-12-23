@@ -1,5 +1,6 @@
 //! The program: it refuses every op, since it keeps nothing, and answers its one query with nothing.
 
+use ::program::requires::Requires;
 use ::program::{Error, ExecCtx, Program, QueryCtx, invalid};
 
 use crate::{Op, PROGRAM, Query, Reply};
@@ -11,6 +12,15 @@ impl Program for Sidebar {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+
+    const REQUIRES: Requires = Requires {
+        programs: &[
+            "ducktape-industries/attribution",
+            "ducktape-industries/conversations",
+            "ducktape-industries/hierarchy",
+        ],
+        halo: None,
+    };
 
     fn execute(_: &ExecCtx, (): Op) -> Result<(), Error> {
         Err(invalid(

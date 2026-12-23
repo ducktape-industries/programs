@@ -13,6 +13,7 @@ mod traffic;
 mod ui;
 mod voting;
 mod watch;
+mod web;
 mod words;
 
 use queries::Node;
@@ -103,6 +104,7 @@ impl View for Nodes {
         Capability::Program,
         Capability::Op,
         Capability::Host,
+        Capability::Blob,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
 
@@ -260,9 +262,9 @@ impl Nodes {
     }
 
     pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
-        match self.voting.confirming.is_some() {
-            true => self.voting.confirming = None,
-            false => self.close_page(),
+        match self.voting.confirming.is_empty() {
+            true => self.close_page(),
+            false => self.voting.confirming.clear(),
         }
         cx.notify();
     }

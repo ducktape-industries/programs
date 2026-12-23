@@ -1,6 +1,8 @@
 //! The vault's own decisions: where a value is kept, which asks it delivers, and which follow
 //! writes it acts on.
-use abi::role::halo::{Event, Seeding};
+use abi::role::halo::{Class, Event, Lane, PLACEMENT, Placement, QUERY, SUBMIT, Seeding};
+use program::MockHost;
+use secrets::lane::LANE;
 use secrets::{AskRow, AskState, For, To};
 
 use crate::{deliverable, file_of, gone, written};
@@ -69,4 +71,54 @@ fn a_follow_event_names_the_rows_it_wrote_and_the_rows_it_removed() {
     };
     assert_eq!(written(&seeded, 1), vec![b"row".to_vec()]);
     assert!(gone(&seeded, 1).is_empty());
+}
+
+fn listed(name: &str) -> Lane {
+    Lane {
+        name: name.into(),
+        id: 3,
+        cap: Class::Client,
+        enabled: true,
+        pinned: false,
+        since: 1,
+    }
+}
+
+fn placement() -> Placement {
+    Placement {
+        id: 4,
+        node: vec![1; 32],
+        program: secrets::PROGRAM.into(),
+        code: abi::BlobId::Sha256([2; 32]),
+        grants: Vec::new(),
+        folder: None,
+        by: 1,
+        since: 1,
+    }
+}
+
+fn sent_on_loading(lane: Option<Lane>) -> Vec<Vec<u8>> {
+    let placed = Event::Placed { id: 4 };
+    let (ran, calls) = MockHost::default().run_placed::<crate::Vault>(&placed, |call| {
+        Ok(match call.target.as_str() {
+            PLACEMENT => abi::encode(&placement()),
+            QUERY => abi::encode(&halo_contract::Reply::Lane(lane.clone())),
+            _ => Vec::new(),
+        })
+    });
+    ran.unwrap();
+    (calls.into_iter())
+        .filter(|call| call.target == SUBMIT)
+        .map(|call| call.payload)
+        .collect()
+}
+
+#[test]
+fn a_vault_that_loads_where_halo_lists_no_vault_lane_has_secrets_open_it() {
+    let register = (
+        secrets::PROGRAM.to_owned(),
+        abi::encode(&secrets::Op::Register),
+    );
+    assert_eq!(sent_on_loading(None), [abi::encode(&register)]);
+    assert!(sent_on_loading(Some(listed(LANE))).is_empty());
 }

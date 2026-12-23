@@ -38,6 +38,7 @@ pub(crate) struct Roster {
     pub rooms: Rooms,
     // the newest head's time, in milliseconds: now, as the chain tells it
     pub now: u64,
+    pub model_ready: bool,
 }
 
 #[derive(PartialEq)]
@@ -143,6 +144,7 @@ pub(crate) async fn roster(host: Host, rooms: Rooms, now: u64) -> Result<Roster,
     });
     let cards = futures::future::try_join_all(cards).await?;
     let agents: Vec<Card> = cards.into_iter().flatten().collect();
+    let model_ready = !agents.is_empty() || model_ready(&host).await?;
     let spoken = agents
         .iter()
         .flat_map(|card| card.newest.iter().chain(&card.asking));
@@ -165,7 +167,13 @@ pub(crate) async fn roster(host: Host, rooms: Rooms, now: u64) -> Result<Roster,
             .collect(),
         rooms,
         now,
+        model_ready,
     })
+}
+
+async fn model_ready(host: &Host) -> Result<bool, Error> {
+    let providers = providers(host.clone()).await?;
+    Ok(providers.iter().any(|held| held.serving > 0))
 }
 
 async fn drawn(
@@ -256,7 +264,7 @@ async fn config_file(host: &Host, path: &str, at: Option<BlobId>) -> Result<Opti
     }))
 }
 
-async fn held_accounts(host: &Host) -> Result<Vec<model_contract::Held>, Error> {
+pub(crate) async fn held_accounts(host: &Host) -> Result<Vec<model_contract::Held>, Error> {
     let pool = |after| model_contract::ask::Accounts { page: page(after) };
     let read = host.query_all(pool).await;
     match read {

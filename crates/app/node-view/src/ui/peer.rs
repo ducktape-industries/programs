@@ -144,7 +144,7 @@ pub(super) fn motions(
         .into_iter()
         .map(|(name, label, motion)| {
             let press = cx.listener(move |view: &mut Nodes, _: &ClickEvent, _, cx| {
-                view.press(motion.clone(), cx)
+                view.press(vec![motion.clone()], cx)
             });
             design::button(format!("nodes-{name}"), label, ladder, theme, press)
                 .kind(Kind::Outline)

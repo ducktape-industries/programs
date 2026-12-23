@@ -1,6 +1,8 @@
 //! The program: one match over every op and one over every query, each handed to its rule.
+use ::program::requires::{Halo, Requires};
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
+use abi::role::halo::Capability;
 
 use crate::asks::{answer, approve, ask, ask_row, asks, asks_of, close, decline, index_choices};
 use crate::noticed::{label, register};
@@ -19,14 +21,28 @@ impl Program for Secrets {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+
+    const REQUIRES: Requires = Requires {
+        programs: &[
+            conversations_contract::PROGRAM,
+            "ducktape-industries/attribution",
+            approvals_contract::PROGRAM,
+            ownership_contract::PROGRAM,
+        ],
+        halo: Some(Halo {
+            grants: &[Capability::Lane, Capability::Secrets, Capability::Submit],
+            targets: &[],
+            optional: &[],
+        }),
+    };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
     }
 
-    fn init(_ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
-        Ok(())
+    fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        register(ctx)
     }
 
     fn reply(_ctx: &ExecCtx, _id: &MessageId, _outcome: &Outcome) -> Result<(), Error> {
@@ -65,10 +81,7 @@ impl Program for Secrets {
             Op::Decline { id } => decline(ctx, id),
             Op::Answer { id, sealed } => answer(ctx, id, sealed),
             Op::Close { id } => close(ctx, id),
-            Op::Register => {
-                register(ctx);
-                Ok(())
-            }
+            Op::Register => register(ctx),
             Op::Unplaced { node, secrets } => unplaced(ctx, node, secrets),
             Op::IndexChoices { page } => index_choices(ctx, &page),
         }

@@ -46,6 +46,7 @@ pub(super) fn render(
 
 fn head(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> view::Div {
     let create = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.start_create(cx));
+    let offers_its_own = (view.roster.ready()).is_some_and(|roster| roster.agents.is_empty());
     div()
         .flex()
         .flex_wrap()
@@ -69,7 +70,7 @@ fn head(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
                 .flex()
                 .items_center()
                 .gap(space::LG)
-                .children(view.me.map(|_| {
+                .children(view.me.filter(|_| !offers_its_own).map(|_| {
                     design::button("agents-create", "Create an agent…", ladder, theme, create)
                         .kind(design::Kind::Primary)
                 })),
@@ -87,22 +88,7 @@ fn rows(
         return div().into_any_element();
     };
     if roster.agents.is_empty() {
-        let create = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.start_create(cx));
-        return design::empty_state(
-            "agents-empty",
-            "bot",
-            "No agents yet",
-            "Harness runs no agent on this network. A manager creates one here; people then talk to it in chat.",
-            ladder,
-            theme,
-        )
-        .children(view.me.map(|_| {
-            div().mt(space::SM).flex().child(
-                design::button("agents-empty-create", "Create an agent…", ladder, theme, create)
-                    .kind(design::Kind::Primary),
-            )
-        }))
-        .into_any_element();
+        return super::team::empty(view, roster, cx, theme, ladder);
     }
     let Groups {
         mine,

@@ -1,9 +1,9 @@
 //! The program: init opens the door's lane once, then one match over every op and one over every
 //! query, each handed to its rule.
+use ::program::requires::{Halo, Requires};
 use ::program::tools::Tools;
-use ::program::{
-    Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx, Reply as Wanted, unexpected_reply,
-};
+use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx};
+use abi::role::halo::Capability;
 use halo_contract::Class;
 
 use crate::rules::{
@@ -14,11 +14,32 @@ use crate::{LANE, Op, PROGRAM, Query, Reply, TokenView};
 
 pub struct Connect;
 
+fn open_lanes(ctx: &ExecCtx) -> Result<(), Error> {
+    halo_contract::open_lane(ctx, LANE, Class::Client)
+}
+
 impl Program for Connect {
     const NAME: &'static str = PROGRAM;
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+
+    const REQUIRES: Requires = Requires {
+        programs: &[
+            approvals_contract::PROGRAM,
+            "ducktape-industries/attribution",
+        ],
+        halo: Some(Halo {
+            grants: &[
+                Capability::Http,
+                Capability::Lane,
+                Capability::Secrets,
+                Capability::Submit,
+            ],
+            targets: &[],
+            optional: &[],
+        }),
+    };
     const TABLES: &'static [::program::schema::Table] = TABLES;
 
     fn tools() -> Tools {
@@ -26,22 +47,7 @@ impl Program for Connect {
     }
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
-        let halo = ctx.env().role(abi::role::HALO)?.clone();
-        let asked = halo_contract::Query::Lane {
-            name: LANE.to_owned(),
-        };
-        match ctx.query(halo.clone(), &asked)? {
-            halo_contract::Reply::Lane(Some(_)) => Ok(()),
-            halo_contract::Reply::Lane(None) => {
-                let open = halo_contract::Op::Open {
-                    name: LANE.to_owned(),
-                    cap: Class::Client,
-                };
-                ctx.emit(halo, &open, Wanted::None);
-                Ok(())
-            }
-            other => Err(unexpected_reply(&halo, "Lane", &other)),
-        }
+        open_lanes(ctx)
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
@@ -85,6 +91,7 @@ impl Awaiting for Connect {
                 resource,
                 key,
             } => reader(ctx, token, resource, key).await,
+            Op::OpenLanes => open_lanes(&ctx),
         }
     }
 }

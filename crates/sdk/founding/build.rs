@@ -1,5 +1,6 @@
-//! Writes founding's program lists (`lists.rs`, which lib.rs includes) and its schema and calls
-//! tables (`interfaces.rs`, which schema.rs includes) from the crates' own folders: src/derive.rs.
+//! Writes founding's program lists (`lists.rs`, which lib.rs includes), its schema and calls tables
+//! (`interfaces.rs`, which schema.rs includes) and how each program sits on a mock chain (`seats.rs`,
+//! which tests/first_block.rs includes) from the crates' own folders: src/derive.rs.
 
 #[path = "src/catalog.rs"]
 mod catalog;
@@ -42,7 +43,13 @@ fn run() -> Result<(), String> {
     }
     let lists = derive::lists(&found, &founded)?;
     let catalog = text(&here.join("catalog.toml"))?;
-    catalog::written(&catalog, &text(&here.join("founding.toml"))?, true)?;
+    let unstated = catalog::Needs::new();
+    catalog::written(
+        &catalog,
+        &text(&here.join("founding.toml"))?,
+        true,
+        &unstated,
+    )?;
     let offers = catalog::offers(&catalog)?;
     let unbuilt = offers.iter().find(|offer| {
         let built_here = offer.view.is_none() && offer.packed.is_none();
@@ -58,10 +65,17 @@ fn run() -> Result<(), String> {
     let lists = derive::rust(&lists) + &derive::contracts(&found, &crates)?;
     fs::write(out.join("lists.rs"), lists).map_err(|why| format!("lists.rs: {why}"))?;
     let calls = derive::calls(&found, &text(&workspace.join("Cargo.toml"))?, &workspace)?;
+    let reads = derive::reads(&found, &text(&workspace.join("Cargo.toml"))?, &workspace)?;
+    let views = derive::founded_views(&text(&here.join("founding.toml"))?)?;
+    if let Some(why) = derive::reads_the_absent(&found, &reads, &founded, &views) {
+        return Err(why);
+    }
     let interfaces =
         derive::interfaces(&programs) + &derive::guides(&found.guides) + &derive::called(&calls);
     fs::write(out.join("interfaces.rs"), interfaces)
         .map_err(|why| format!("interfaces.rs: {why}"))?;
+    fs::write(out.join("seats.rs"), derive::seats(&found)?)
+        .map_err(|why| format!("seats.rs: {why}"))?;
     for folder in [&crates, &examples] {
         println!("cargo::rerun-if-changed={}", folder.display());
     }

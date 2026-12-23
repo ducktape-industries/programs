@@ -9,7 +9,7 @@ use identity_contract::{self as identity, PageRequest};
 use valset_contract::{self as valset, web};
 
 use super::call::{self, Batch};
-use super::{Runs, catalog};
+use super::{Runs, SECRETS, catalog, owners};
 use crate::port::{Port, Refused};
 
 pub const IDENTITY: &str = identity::PROGRAM;
@@ -105,6 +105,7 @@ async fn agent(port: &impl Port, manager: u64, name: &str) -> Result<u64, Refuse
 pub async fn start(
     port: &impl Port,
     node: &[u8],
+    founder: u64,
     voter: Option<identity::Op>,
     runs: &Runs,
 ) -> Result<(), Refused> {
@@ -115,6 +116,7 @@ pub async fn start(
     let hosted: Vec<&str> = [
         (runs.model, model_contract::PROGRAM),
         (runs.crosspond, crosspond::PROGRAM),
+        (runs.secrets, SECRETS),
         (runs.catalog.is_some(), egress_contract::PROGRAM),
     ]
     .into_iter()
@@ -124,6 +126,9 @@ pub async fn start(
     votes.extend(serve(port, &mut batch).await?);
     if runs.crosspond {
         votes.extend(link(port, node, &mut batch).await?);
+    }
+    if runs.ownership {
+        votes.extend(owners::name(port, founder, &mut batch).await?);
     }
     if let Some(code) = runs.catalog {
         catalog::connect(port, node, code, &mut batch).await?;
@@ -172,12 +177,26 @@ pub fn counted(outputs: &[Vec<u8>], votes: &[Vote]) -> Result<(), Refused> {
     Ok(())
 }
 
-fn voted<O: borsh::BorshSerialize>(batch: &mut Batch, role: &str, op: &O, about: String) -> Vote {
-    let motion = valset::Motion::Role {
+fn vote<O: borsh::BorshSerialize>(role: &str, op: &O) -> valset::Op {
+    valset::Op::Vote(valset::Motion::Role {
         role: role.to_owned(),
         op: abi::encode(op),
-    };
-    let step = batch.add(VALSET, &valset::Op::Vote(motion));
+    })
+}
+
+fn voted<O: borsh::BorshSerialize>(batch: &mut Batch, role: &str, op: &O, about: String) -> Vote {
+    let step = batch.add(VALSET, &vote(role, op));
+    Vote { step, about }
+}
+
+pub fn voted_naming<O: borsh::BorshSerialize>(
+    batch: &mut Batch,
+    made: usize,
+    role: &str,
+    op: impl Fn(u64) -> O,
+    about: String,
+) -> Vote {
+    let step = batch.add_naming(made, VALSET, |made| vote(role, &op(made)));
     Vote { step, about }
 }
 
@@ -280,48 +299,6 @@ async fn link(port: &impl Port, node: &[u8], batch: &mut Batch) -> Result<Option
     halos.sort_by(|one, other| one.key.cmp(&other.key));
     let named = crosspond::Op::Halos { halos };
     Ok(Some(configure_link(batch, &named)))
-}
-
-pub async fn introduce(
-    port: &impl Port,
-    (network, origin): ([u8; 32], &str),
-    asker: u64,
-    signer: u64,
-    batch: &mut Batch,
-) -> Result<Option<Vote>, Refused> {
-    if super::entry(port, "ducktape-industries/approvals")
-        .await?
-        .is_none()
-    {
-        return Ok(None);
-    }
-    let current: crosspond::Reply =
-        call::query(port, crosspond::PROGRAM, &crosspond::Query::Introduction).await?;
-    match current {
-        crosspond::Reply::Introduction(Some(_)) => return Ok(None),
-        crosspond::Reply::Introduction(None) => {}
-        _ => return Err("crosspond did not answer Introduction".to_owned()),
-    }
-    let to = crosspond::Query::To {
-        network,
-        after: None,
-        limit: Some(1),
-    };
-    let prior: crosspond::Reply = call::query(port, crosspond::PROGRAM, &to).await?;
-    let crosspond::Reply::Linked { links, .. } = prior else {
-        return Err("crosspond did not answer To".to_owned());
-    };
-    if !links.is_empty() {
-        return Ok(None);
-    }
-    let invitation = crosspond::Invitation {
-        network,
-        origin: origin.to_owned(),
-        asker,
-        signer,
-    };
-    let introduce = crosspond::Op::Introduce { invitation };
-    Ok(Some(configure_link(batch, &introduce)))
 }
 
 fn configure_link(batch: &mut Batch, op: &crosspond::Op) -> Vote {

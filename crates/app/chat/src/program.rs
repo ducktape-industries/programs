@@ -1,5 +1,6 @@
 //! The program: the signer resolved to its principal, then every op and every query, each handed
 //! to its function in `ops.rs`, `queries.rs`, `linked.rs` or `discussed.rs`.
+use ::program::requires::Requires;
 use std::collections::BTreeMap;
 
 use ::program::crosspond::Entry;
@@ -30,6 +31,15 @@ impl Program for Chat {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+
+    const REQUIRES: Requires = Requires {
+        programs: &[
+            conversations_contract::PROGRAM,
+            ownership_contract::PROGRAM,
+            hierarchy_contract::PROGRAM,
+        ],
+        halo: None,
+    };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
     const CROSSPOND: Option<Entry> = Some(Entry {
         speaks: &[(
@@ -42,7 +52,8 @@ impl Program for Chat {
     });
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
-        crate::discussed::register(ctx);
+        crate::discussed::register(ctx)?;
+        crate::workspace::registers_all(ctx);
         crate::opened::noted_from_the_start(ctx);
         Ok(())
     }

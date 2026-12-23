@@ -741,14 +741,14 @@ fn accounts_are_asked_in_the_order_added_and_the_owners_group_alone_moves_them()
     assert_eq!(pending(&chain, NODE), [(1, "b".to_owned())]);
     let unnamed = move_as(&chain, OWNER_KEY, "a", 0).unwrap_err();
     assert_eq!(unnamed.code, code::WRONG_STATE, "{}", unnamed.message);
+    let which_vote = unnamed.message.contains("NameOwners");
+    assert!(which_vote, "{}", unnamed.message);
     let vote = Origin::Program("valset".into());
     let set = Op::SetOwners { group };
-    let by_a_user = Origin::Signed(OWNER_KEY.to_vec());
-    assert!(chain.submit(by_a_user, PROGRAM, &set).is_err());
-    let missing = Op::SetOwners { group: group + 1 };
-    let refused = chain.submit(vote.clone(), PROGRAM, &missing).unwrap_err();
-    assert_eq!(refused.code, code::NOT_FOUND);
-    chain.submit(vote, PROGRAM, &set).unwrap();
+    let retired = chain.submit(vote.clone(), PROGRAM, &set).unwrap_err();
+    assert_eq!(retired.code, code::UNSUPPORTED, "{}", retired.message);
+    let named = ownership::Op::NameOwners { group };
+    chain.submit(vote, ownership::PROGRAM, &named).unwrap();
     let named: Reply = chain.query(PROGRAM, &Query::Owners).unwrap();
     assert_eq!(named, Reply::Owners(Some(group)));
     let its_adder = move_as(&chain, OTHER_KEY, "a", 0).unwrap_err();
@@ -1454,8 +1454,8 @@ fn a_reorder_by_the_owners_group_sends_the_next_call_to_the_new_first() {
     let mut chain = chain();
     let group = owners_group(&mut chain);
     let vote = Origin::Program("valset".into());
-    let named = Op::SetOwners { group };
-    chain.submit(vote, PROGRAM, &named).unwrap();
+    let named = ownership::Op::NameOwners { group };
+    chain.submit(vote, ownership::PROGRAM, &named).unwrap();
     say(&chain, OWNER_KEY, NODE, "a");
     say(&chain, OWNER_KEY, OTHER, "b");
     ask(&chain, HARNESS, None);
@@ -1841,6 +1841,49 @@ fn with_no_opener_named_no_node_is_given_one() {
     let refused = give(&chain, OWNER_KEY, NODE).unwrap_err();
     assert_eq!(refused.code, ::program::code::WRONG_STATE);
     assert_eq!(given(&chain, NODE), None);
+}
+
+fn draw(chain: &MockChain, node: [u8; 32], key: [u8; 32]) -> Result<(), ::program::Error> {
+    let op = Op::Opener {
+        node: node.to_vec(),
+        key,
+        sealed: b"sealed to the node".to_vec(),
+    };
+    chain
+        .submit(Origin::Signed(node.to_vec()), PROGRAM, &op)
+        .map(drop)
+}
+
+#[test]
+fn the_first_model_node_draws_the_opener_and_no_other_draws_while_a_model_node_holds_it() {
+    let chain = chain();
+    draw(&chain, NODE, OPENER).unwrap();
+    assert_eq!(opener_of(&chain), Some(OPENER));
+    assert_eq!(given(&chain, NODE).unwrap().key, OPENER);
+    let refused = draw(&chain, OTHER, [9; 32]).unwrap_err();
+    assert_eq!(refused.code, ::program::code::WRONG_STATE);
+    let refused = draw(&chain, OTHER, OPENER).unwrap_err();
+    assert_eq!(refused.code, ::program::code::UNAUTHORIZED);
+    give(&chain, &NODE, OTHER).unwrap();
+    unplaced(&chain, OTHER);
+    assert_eq!(opener_of(&chain), Some(OPENER));
+}
+
+#[test]
+fn a_node_draws_a_new_opener_once_no_model_node_holds_the_drawn_one() {
+    let chain = chain();
+    draw(&chain, OTHER, OPENER).unwrap();
+    unplaced(&chain, OTHER);
+    let refused = draw(&chain, OTHER, [9; 32]).unwrap_err();
+    assert_eq!(refused.code, ::program::code::WRONG_STATE);
+    draw(&chain, NODE, [9; 32]).unwrap();
+    assert_eq!(opener_of(&chain), Some([9; 32]));
+    unplaced(&chain, NODE);
+    placed_by_the_vote(&chain, &OTHER);
+    assert_eq!(given(&chain, OTHER).unwrap().key, OPENER);
+    draw(&chain, OTHER, [8; 32]).unwrap();
+    assert_eq!(opener_of(&chain), Some([8; 32]));
+    assert_eq!(given(&chain, OTHER).unwrap().key, [8; 32]);
 }
 
 fn answerers(chain: &MockChain) -> Vec<Vec<u8>> {

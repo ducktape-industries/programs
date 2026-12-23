@@ -30,9 +30,10 @@ fn programs_and_all_it_calls_fill_only_roles_an_older_programs_takes() {
     let mut first = BTreeSet::new();
     let mut next = vec![programs::PROGRAM.to_owned()];
     while let Some(id) = next.pop() {
-        let Some(offer) = offered.iter().find(|offer| offer.id == id) else {
+        let is_offered = offered.iter().any(|offer| offer.id == id);
+        if !is_offered {
             continue;
-        };
+        }
         if !first.insert(id.clone()) {
             continue;
         }
@@ -40,7 +41,7 @@ fn programs_and_all_it_calls_fill_only_roles_an_older_programs_takes() {
         founding::write_schemas(written.path(), &[name]).unwrap();
         let calls = fs::read(written.path().join(format!("{name}.calls"))).unwrap();
         let calls: Calls = abi::decode(&calls).unwrap();
-        next.extend(offer.needs.iter().cloned());
+        next.extend(founding::requires(name).unwrap().programs);
         next.extend(calls.into_iter().filter_map(|(callee, _)| match callee {
             Callee::Program(id) => Some(id),
             Callee::Role(role) => {

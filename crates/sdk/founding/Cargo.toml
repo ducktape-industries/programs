@@ -10,7 +10,9 @@ toml = "0.9"
 
 [dev-dependencies]
 identity-contract = { path = "../../system/identity/contract" }
+futures = { workspace = true }
 gitcore = { path = "../../lib/gitcore" }
+starting-team = { path = "../starting-team" }
 tempfile = { workspace = true }
 toml = "0.9"
 

@@ -1,6 +1,6 @@
-//! The opener key's secret: kept once model's row for this node holds it sealed to this node and it
-//! is the key that row names, sealed on to each other node halo places model on and model's accounts
-//! sit on that holds none for that key, and the screenshots sealed to that key opened with it.
+//! The opener key's secret, held only as the key model names now: drawn while no node model runs on
+//! holds it, kept once model's row for this node holds it sealed here, sealed on to each other model
+//! node with accounts that lacks it, and the screenshots sealed to that key opened with it.
 use abi::role::halo::{FollowAsk, MAX_PAGE, QUERY, QueryAsk};
 use contract::Op;
 use ed25519_dalek::SigningKey;
@@ -80,6 +80,10 @@ pub(crate) async fn runs_as(ctx: &Ctx, name: &str) -> Result<Option<String>, Err
     Ok(entry.map(|entry| entry.program))
 }
 
+pub(crate) fn current(held: Option<[u8; 32]>, named: Option<[u8; 32]>) -> Option<[u8; 32]> {
+    held.filter(|seed| Some(key_of(seed)) == named)
+}
+
 pub(crate) fn seed_of(key: [u8; 32], opened: &[u8]) -> Option<[u8; 32]> {
     let seed = opened.try_into().ok()?;
     (key_of(&seed) == key).then_some(seed)
@@ -121,19 +125,21 @@ pub(crate) async fn given(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {
     hosted::hold(ctx).await?;
     let openers = Range::prefix(model::OPENERS.prefix());
     let given = model::OPENERS.rows_of(ctx, &ctx.env().program, openers)?;
-    let mut held = seed(ctx).await?;
+    let named = named(ctx).await?;
+    let mut held = current(seed(ctx).await?, named);
     let mut ran = Vec::new();
-    let mine = given.iter().find(|(at, _)| at.as_slice() == me);
-    match mine {
-        Some((_, row)) if held.map(|seed| key_of(&seed)) != Some(row.key) => {
-            match kept(ctx, row).await {
-                Ok(seed) => held = seed.or(held),
-                Err(error) => ran.push(Err(error)),
-            }
+    let mine = (given.iter()).find(|(at, row)| at.as_slice() == me && Some(row.key) == named);
+    if let (None, Some((_, row))) = (held, mine) {
+        match kept(ctx, row).await {
+            Ok(seed) => held = seed,
+            Err(error) => ran.push(Err(error)),
         }
-        _ => {}
     }
     let Some(seed) = held else {
+        let first = ran.is_empty() && undrawn(ctx, named, &given).await?;
+        if first {
+            return drawn(ctx, me).await;
+        }
         return ran.into_iter().collect();
     };
     let key = key_of(&seed);
@@ -150,10 +156,6 @@ pub(crate) async fn given(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {
     if lacking.is_empty() {
         return ran.into_iter().collect();
     }
-    let superseded = named(ctx).await? != Some(key);
-    if superseded {
-        return ran.into_iter().collect();
-    }
     let halo = halo_program(ctx).await?;
     let plain = abi::encode(&(ctx.env().program.clone(), seed.to_vec()));
     for node in lacking {
@@ -164,6 +166,38 @@ pub(crate) async fn given(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {
         }
     }
     ran.into_iter().collect()
+}
+
+async fn undrawn(
+    ctx: &Ctx,
+    named: Option<[u8; 32]>,
+    given: &[(Vec<u8>, SealedOpener)],
+) -> Result<bool, Error> {
+    let Some(named) = named else {
+        return Ok(true);
+    };
+    let holders: Vec<&Vec<u8>> = (given.iter())
+        .filter(|(_, row)| row.key == named)
+        .map(|(node, _)| node)
+        .collect();
+    if holders.is_empty() {
+        return Ok(false);
+    }
+    let halo = halo_program(ctx).await?;
+    for node in holders {
+        if placed(ctx, &halo, node).await? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+async fn drawn(ctx: &Ctx, me: &[u8]) -> Result<(), Error> {
+    let drawn = hosted::random(ctx, 32).await?;
+    let seed: [u8; 32] = (drawn.as_slice().try_into())
+        .map_err(|_| wrong_state(format!("{} random bytes came, not 32", drawn.len())))?;
+    let plain = abi::encode(&(ctx.env().program.clone(), seed.to_vec()));
+    passed(ctx, me.to_vec(), key_of(&seed), &plain).await
 }
 
 async fn halo_program(ctx: &Ctx) -> Result<String, Error> {

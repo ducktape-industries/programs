@@ -1,15 +1,11 @@
-//! One registered catalog endpoint assigned to the founding halo, and the team's shared reader.
+//! The one catalog endpoint, registered and assigned to the founding halo, which the team's shared
+//! tool file reads.
 use egress_contract::{self as egress, Op, PROGRAM};
 
 use super::call::{self, Batch};
 use crate::port::{Port, Refused};
 
-const SERVICE: &str = "app-catalog";
-const TOOL: &[u8] = include_bytes!("app_catalog.toml");
-
-pub fn tool() -> (String, Vec<u8>) {
-    ("/shared/tools/app_catalog.toml".to_owned(), TOOL.to_vec())
-}
+const SERVICE: &str = starting_team::CATALOG_SERVICE;
 
 pub async fn connect(
     port: &impl Port,

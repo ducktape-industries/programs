@@ -15,6 +15,8 @@ use abi::Refusal;
 use identity_contract as identity;
 use valset_contract as validators;
 
+use crosspond_contract::RELAY_LANE;
+
 use crate::Holder;
 use crate::admit::{Admitted, Held, Joining, admitted, hex, named, paired_already, pinned};
 use crate::hosts;
@@ -34,6 +36,7 @@ use crate::{
 };
 
 pub(crate) fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
+    halo_contract::open_lane(ctx, RELAY_LANE, halo_contract::Class::Client)?;
     match ctx.env().height {
         0 => found(ctx, params),
         _ => published(ctx, params),

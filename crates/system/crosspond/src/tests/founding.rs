@@ -39,7 +39,7 @@ fn anchor() -> Anchor {
 
 #[test]
 fn at_founding_crosspond_takes_its_networks_genesis_digest_as_its_id_and_keeps_its_name_and_time() {
-    let host = MockHost::default();
+    let host = alone();
     Crosspond::init(&host.exec(env_at(0)), &[]).unwrap();
     let genesis = Block::genesis(b"sealpond", FOUNDED).digest();
     assert_eq!(home(&host, env_at(0)), Some(genesis.0));
@@ -53,8 +53,27 @@ fn at_founding_crosspond_takes_its_networks_genesis_digest_as_its_id_and_keeps_i
 }
 
 #[test]
+fn crosspond_opens_its_relay_lane_as_it_starts_and_leaves_one_already_open() {
+    let host = alone();
+    Crosspond::init(&host.exec(env_at(0)), &[]).unwrap();
+    let asked: Vec<halo::Op> = (host.take_emitted().into_iter())
+        .filter(|emitted| emitted.message.target == halo::PROGRAM)
+        .map(|emitted| abi::decode(&emitted.message.payload).unwrap())
+        .collect();
+    let open = halo::Op::Open {
+        name: crosspond_contract::RELAY_LANE.into(),
+        cap: halo::Class::Client,
+    };
+    assert_eq!(asked, vec![open]);
+    let chain = chain();
+    assert_eq!(rig::lanes(&chain).len(), 1);
+    chain.init(PROGRAM, &HERE).unwrap();
+    assert_eq!(rig::lanes(&chain).len(), 1);
+}
+
+#[test]
 fn the_genesis_query_answers_the_name_time_and_epoch_length_founding_kept() {
-    let host = MockHost::default();
+    let host = alone();
     let ctx = host.query(env_at(0));
     assert_eq!(genesis(&ctx).unwrap(), None);
     let founding = Founding {
@@ -73,14 +92,14 @@ fn the_genesis_query_answers_the_name_time_and_epoch_length_founding_kept() {
 
 #[test]
 fn at_founding_params_that_are_no_founding_are_refused() {
-    let host = MockHost::default();
+    let host = alone();
     let refused = Crosspond::init(&host.exec(env_at(0)), &[1, 2, 3]).unwrap_err();
     assert_eq!(refused.code, code::INVALID_INPUT);
 }
 
 #[test]
 fn at_founding_each_anchored_link_opens_with_no_peer_its_relays_and_its_ports() {
-    let host = MockHost::default();
+    let host = alone();
     let founding = Founding {
         epoch_length: Some(64),
         links: vec![anchor()],
@@ -108,7 +127,7 @@ fn at_founding_each_anchored_link_opens_with_no_peer_its_relays_and_its_ports() 
 
 #[test]
 fn published_after_founding_crosspond_takes_its_id_from_its_params() {
-    let host = MockHost::default();
+    let host = alone();
     let refused = Crosspond::init(&host.exec(env_at(5)), &[]).unwrap_err();
     assert_eq!(refused.code, code::INVALID_INPUT);
     let refused = Crosspond::init(&host.exec(env_at(5)), &[1, 2, 3]).unwrap_err();
@@ -138,7 +157,7 @@ fn held_at(height: u64) -> Env {
 
 #[test]
 fn at_founding_an_offered_link_is_kept_and_opens_nothing() {
-    let host = MockHost::default();
+    let host = alone();
     founded_offering(&host);
     let ctx = host.query(env_at(0));
     assert_eq!(LINKS.get(&ctx, &1).unwrap(), None);
@@ -148,7 +167,7 @@ fn at_founding_an_offered_link_is_kept_and_opens_nothing() {
 
 #[test]
 fn link_opens_an_offered_link_as_founding_opens_an_anchored_one_and_not_twice_while_open() {
-    let host = MockHost::default();
+    let host = alone();
     founded_offering(&host);
     open_offered(&host.exec(held_at(5)), THERE).unwrap();
     let ctx = host.query(env_at(5));
@@ -165,7 +184,7 @@ fn link_opens_an_offered_link_as_founding_opens_an_anchored_one_and_not_twice_wh
 
 #[test]
 fn after_its_link_closes_an_offered_link_opens_again_as_a_new_link() {
-    let host = MockHost::default();
+    let host = alone();
     founded_offering(&host);
     open_offered(&host.exec(held_at(5)), THERE).unwrap();
     close(&host.exec(held_at(6)), 1).unwrap();
@@ -178,7 +197,7 @@ fn after_its_link_closes_an_offered_link_opens_again_as_a_new_link() {
 
 #[test]
 fn link_to_a_network_no_offer_names_is_not_found() {
-    let host = MockHost::default();
+    let host = alone();
     founded_offering(&host);
     let refused = open_offered(&host.exec(held_at(5)), HERE).unwrap_err();
     assert_eq!(refused.code, code::NOT_FOUND);

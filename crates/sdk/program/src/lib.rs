@@ -14,6 +14,7 @@ pub mod preview;
 mod program;
 mod reading;
 pub mod refuse;
+pub mod requires;
 pub mod schema;
 pub mod section;
 pub mod source;

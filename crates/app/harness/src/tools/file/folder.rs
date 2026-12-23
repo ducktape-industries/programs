@@ -3,7 +3,7 @@
 use ::program::{BlobId, Error, unexpected_reply};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-use super::{Keeps, Schemas, checked, listed};
+use super::{FileTool, Keeps, Schemas, checked, listed};
 
 pub(crate) const FOLDERS: store::Map<String, ToolFolder> = store::Map::new("tool-folder/");
 
@@ -27,6 +27,18 @@ pub struct ToolFile {
 pub enum ToolRead {
     Offered { description: String, schema: String },
     LeftOut { why: String },
+}
+
+impl ToolRead {
+    pub(super) fn of(checked: Result<FileTool, String>) -> ToolRead {
+        match checked {
+            Ok(tool) => ToolRead::Offered {
+                schema: crate::tools::offered(tool.schema(), tool.answer).to_string(),
+                description: tool.description,
+            },
+            Err(why) => ToolRead::LeftOut { why },
+        }
+    }
 }
 
 // the folder's tool files and the snapshot they stand at; none where the folder is not there
@@ -57,13 +69,8 @@ pub(super) fn read(
     let files: Vec<ToolFile> = listed(ctx.query_ctx(), folder, snapshot)?
         .into_iter()
         .map(|(stem, path)| {
-            let read = match checked(ctx, &stem, &path, Some(snapshot), &mut schemas) {
-                Ok(tool) => ToolRead::Offered {
-                    schema: crate::tools::offered(tool.schema(), tool.answer).to_string(),
-                    description: tool.description,
-                },
-                Err(why) => ToolRead::LeftOut { why },
-            };
+            let read = checked(ctx, &stem, &path, Some(snapshot), &mut schemas);
+            let read = ToolRead::of(read);
             ToolFile { stem, path, read }
         })
         .collect();

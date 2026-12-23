@@ -21,6 +21,10 @@ pub use status::AccountStatus;
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/model";
+
+pub fn lanes(program: &str) -> [String; 2] {
+    [login::lane(program), sign_in::lane(program)]
+}
 pub const LIMITED: &str = "model_limited";
 pub const REFUSED: &str = "model_refused";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -194,19 +198,19 @@ pub enum Op {
     Withdraw { delivery: Delivery },
     #[tool_op(description = "Anyone, for a node halo says holds model's placement no more: up to limit of the calls still named to it go to another unlimited ready account (or wait for one while an account is being checked), or, once one sent events or with none ready, end lost by their node. Refused while the node holds the placement, whose calls end by what it sends. It also does, for every provider, what Unroutable does once the node left, whether or not a call is still named to it.", example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 },
-    #[tool_op(description = "Give a node model is placed on the secret of the opener key, sealed to that node's key: a node model is placed on sends it with its own key, or the node's owner does. Refused unless key is the opener key model's params name now; the node keeps the secret only if it is that key's.", example = crate::examples::opener)]
+    #[tool_op(description = "Give a node model is placed on the secret of the opener key, sealed to that node's key: another node model is placed on sends it with its own key, or the node's owner does. Refused unless key is the opener key now; the node keeps the secret only if it is that key's. While no node model runs on holds an opener key and the validators' vote names none, a node model is placed on gives itself one it drew, which is the opener key from then on.", example = crate::examples::opener)]
     Opener {
         node: Vec<u8>,
         key: [u8; 32],
         sealed: Vec<u8>,
     },
-    #[tool_op(description = "Move an account to a place in its provider's order, 0 the first: a member of the owners group SetOwners names alone, refused while none is named. model asks a provider's accounts in that order, each added at its end and keeping its place when added again; a place past the end is the end.", example = crate::examples::order)]
+    #[tool_op(description = "Move an account to a place in its provider's order, 0 the first: a member of the owners group (Owners) alone, refused while none is named. model asks a provider's accounts in that order, each added at its end and keeping its place when added again; a place past the end is the end.", example = crate::examples::order)]
     Order {
         provider: String,
         name: String,
         at: u64,
     },
-    #[tool_op(description = "Name the ownership group whose members alone order model's accounts (Order): the validators' vote or the holder of model's name. Refused unless ownership holds the group.", example = crate::examples::set_owners)]
+    #[tool_op(description = "Refused: the group that owns the network is ownership's one fact (its NameOwners, the validators' vote), and model asks it.", example = crate::examples::set_owners)]
     SetOwners { group: u64 },
     #[tool_op(description = "The program that asked a call waits on it again from this run, naming it by the delivery it asked for: the call answers this op as it would have answered Request, however it ends, and a run that waited on it before is answered that it was rejoined. Refused when no open call, or more than one, is delivered so. A call answered whole is named only when it was asked with Named; one asked with Whole is named by nothing.", example = crate::examples::rejoin)]
     Rejoin { delivery: Delivery },
@@ -242,7 +246,7 @@ pub enum Op {
         body: Vec<BlobId>,
         delivery: Delivery,
     },
-    #[tool_op(description = "Anyone opens model's own halo lanes that halo does not list yet (`<model>/login`, which tells a registrant its login, and `<model>/sign-in`, where a node makes an account from a key or a plan sign-in's code), each at class client. A lane already listed is left as it is.", example = crate::examples::open_lanes)]
+    #[tool_op(description = "Anyone opens model's own halo lanes that halo does not list yet (`<model>/login`, which tells a registrant its login, and `<model>/sign-in`, where a node makes an account from a key or a plan sign-in's code), each at class client. A lane already listed is left as it is. model opens them as a network founds or adds it, and a node that places model sends this as it loads where halo lacks one.", example = crate::examples::open_lanes)]
     OpenLanes,
     #[tool_op(description = "Anyone: model names Lost to halo as the op it hears each node that stops running it by. model's placed code sends it when it loads and halo names no such op for model yet.", example = crate::examples::hear)]
     Hear,
@@ -345,13 +349,13 @@ pub enum Query {
     #[tool_query(description = "The calls named to a node and not answered yet, a page at a time: what its placement answers.", example = crate::asks::calls)]
     Calls { node: Vec<u8>, page: PageRequest },
     #[ask(Reply::Opener(Option<[u8; 32]>))]
-    #[tool_query(description = "The opener key model's params name, set by the validators' vote: a picture meant for model is sealed to it, and only the nodes model is placed on hold its secret; null while the params name none.", example = crate::asks::opener)]
+    #[tool_query(description = "The opener key: a picture meant for model is sealed to it, and only the nodes model is placed on hold its secret. The first node model runs on draws it, unless the validators' vote names one in model's params, which wins; null until one is drawn.", example = crate::asks::opener)]
     Opener,
     #[ask(Reply::Order(Vec<String>))]
     #[tool_query(description = "A provider's account names in the order model asks them: the order Order sets, each added at its end, then any it does not list, by name; at most the one page a call's pick reads.", example = crate::asks::order)]
     Order { provider: String },
     #[ask(Reply::Owners(Option<u64>))]
-    #[tool_query(description = "The ownership group SetOwners named, whose members alone order model's accounts; null while none is named.", example = crate::asks::owners)]
+    #[tool_query(description = "The ownership group whose members alone order model's accounts: the network's owners (ownership's Owners); null while ownership names none.", example = crate::asks::owners)]
     Owners,
     #[ask(Reply::Availability(crate::Availability))]
     #[tool_query(description = "How many accounts can answer now; otherwise the opening or usage wait, earliest reset in Unix milliseconds (null if unknown), failure or empty pool. Known uses the last reading. Refresh requests a fresh check of logins: on NeedsUsage send AskUsage once and query with After that height, waiting on model writes while still needed.", example = crate::asks::availability)]

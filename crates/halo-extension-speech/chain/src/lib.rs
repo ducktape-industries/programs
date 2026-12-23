@@ -50,7 +50,7 @@ pub const AGENT: &str = "{agent}";
 
 pub const RESPONSE_EVENTS: &[&str] = &["response.output_item.done"];
 
-/// `init`'s params: the service's name, the keys' owner, and a setup of the network's own, or empty for `FIRST_SETUP`.
+/// `init`'s params, when a network names any: the service's name, the keys' owner, and a setup of its own, or empty for `FIRST_SETUP`.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Config {
     pub service: String,

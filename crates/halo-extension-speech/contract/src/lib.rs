@@ -21,10 +21,10 @@ pub const HANG_UP: &str = "hang_up";
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Lets a person talk with an agent by voice, live. Voice sessions with a full-duplex voice model whose backend is an agent: open hands the app's WebRTC offer, sealed to a node the owner names, to that node's placement, which opens the session and seals its answer to the app; ring calls a person back."
+    "Lets a person talk with an agent by voice, live. Voice sessions with a full-duplex voice model whose backend is an agent: open hands the app's WebRTC offer, sealed to a node its owners name, to that node's placement, which opens the session and seals its answer to the app; ring calls a person back."
 )]
 pub enum Op {
-    #[tool_op(description = "Open a voice session under an id you choose: offer is your WebRTC offer sealed to node, one Serving names, for this program; the node opens it, creates the session with the setup the program holds, naming the agent it talks with, and the program's data-channel events, and the session's row keeps its answer sealed to to (a 32-byte X25519 key of yours) or the refusal. room is the chat place the session talks in, with the account it talks to there, who may close it too. answers names the ring this session answers, which must ring you. The owner, or an account SetOpeners names; anyone while the owner names no openers.", example = crate::examples::open)]
+    #[tool_op(description = "Open a voice session under an id you choose: offer is your WebRTC offer sealed to node, one Serving names, for this program; the node opens it, creates the session with the setup the program holds, naming the agent it talks with, and the program's data-channel events, and the session's row keeps its answer sealed to to (a 32-byte X25519 key of yours) or the refusal. room is the chat place the session talks in, with the account it talks to there, who may close it too. answers names the ring this session answers, which must ring you. Speech's owners, or an account SetOpeners names; anyone while they name no openers.", example = crate::examples::open)]
     Open {
         session: String,
         room: String,
@@ -45,17 +45,17 @@ pub enum Op {
     },
     #[tool_op(description = "Decline a ring that rings you. The person rung.", example = crate::examples::decline)]
     Decline { ring: String },
-    #[tool_op(description = "Replace the session setup: a JSON object the service takes as the session's config (model, instructions, voice, delegation); the program sets client itself, and writes the name of the agent a session talks with wherever a text says {agent}. A function the setup declares hands the agent an ask, with question, intent and opinion, and one named hang_up ends the call. The owner alone.", example = crate::examples::set_setup)]
+    #[tool_op(description = "Replace the session setup: a JSON object the service takes as the session's config (model, instructions, voice, delegation); the program sets client itself, and writes the name of the agent a session talks with wherever a text says {agent}. A function the setup declares hands the agent an ask, with question, intent and opinion, and one named hang_up ends the call. Speech's owners alone.", example = crate::examples::set_setup)]
     SetSetup { setup: String },
     #[tool_op(description = "Mark a ring still unanswered 45 seconds after it rang as run out. This program's own scheduled run alone, which Ring books.", example = crate::examples::expire)]
     Expire { ring: String },
     #[tool_op(description = "Record a session's billed audio seconds as the service last reported them (its cumulative usage), replacing what was recorded for it before; the program keeps the total over every session. The person who opened it.", example = crate::examples::bill)]
     Bill { session: String, seconds: u64 },
-    #[tool_op(description = "Set the budget, in cents, that spending is shown against (what the owner put on the service's account), or clear it with null. The owner alone.", example = crate::examples::set_budget)]
+    #[tool_op(description = "Set the budget, in cents, that spending is shown against (what was put on the service's account), or clear it with null. Speech's owners alone.", example = crate::examples::set_budget)]
     SetBudget { cents: Option<u64> },
-    #[tool_op(description = "Name the accounts, beside the owner, that may open a session, replacing the list; an empty list leaves the owner alone. The owner alone.", example = crate::examples::set_openers)]
+    #[tool_op(description = "Name the accounts, beside speech's owners, that may open a session, replacing the list; an empty list leaves the owners alone. Speech's owners alone.", example = crate::examples::set_openers)]
     SetOpeners { accounts: Vec<AccountNumber> },
-    #[tool_op(description = "Name a node that opens sessions, with the url sessions are created at and the service's key sealed to that node for this program, replacing what it had; null names it no more. The owner alone.", example = crate::examples::serve)]
+    #[tool_op(description = "Name a node that opens sessions, with the url sessions are created at and the service's key sealed to that node for this program, replacing what it had; null names it no more. Speech's owners alone.", example = crate::examples::serve)]
     Serve {
         node: Vec<u8>,
         endpoint: Option<Endpoint>,
@@ -123,6 +123,12 @@ pub struct Spending {
     pub billed_seconds: u64,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Spent {
+    pub budget_cents: Option<u64>,
+    pub billed_seconds: u64,
+}
+
 /// A ring's answer: a session opened for it, declined, or run out unanswered.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum RingAnswer {
@@ -182,10 +188,10 @@ pub enum Query {
     #[tool_query(description = "The session setup the program sends with each offer, before it sets client.", example = crate::examples::setup)]
     Setup,
     #[ask(Reply::Spending(Spending))]
-    #[tool_query(description = "The budget's owner, the budget in cents (null when unset), and the billed audio seconds recorded over every session.", example = crate::examples::spending)]
+    #[tool_query(description = "On a network that named one account to manage speech as it started: that account, the budget in cents (null when unset), and the billed audio seconds recorded over every session. Refused where no account was named: ask Spent.", example = crate::examples::spending)]
     Spending,
     #[ask(Reply::Openers(Option<Vec<AccountNumber>>))]
-    #[tool_query(description = "The accounts beside the owner that may open a session, or null while the owner names none and anyone may.", example = crate::examples::openers)]
+    #[tool_query(description = "The accounts beside speech's owners that may open a session, or null while they name none and anyone may.", example = crate::examples::openers)]
     Openers,
     #[ask(Reply::Serving(PageResponse<Served>))]
     #[tool_query(description = "The nodes that open sessions, each with the url it creates them at and the key sealed to it, a page at a time: an offer is sealed to one of them.", example = crate::examples::serving)]
@@ -207,6 +213,12 @@ pub enum Query {
     Words {
         change: Box<notifications_contract::Reported>,
     },
+    #[ask(Reply::Spent(Spent))]
+    #[tool_query(description = "The budget in cents (null when unset) and the billed audio seconds recorded over every session.", example = crate::examples::spent)]
+    Spent,
+    #[ask(Reply::Manages(bool))]
+    #[tool_query(description = "Whether an account manages speech: the account named as it started or, where none was, a member of the network's owners (ownership's Owners).", example = crate::examples::manages)]
+    Manages { account: AccountNumber },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -223,6 +235,8 @@ pub enum Reply {
     Discussable(Option<conversations_contract::Access>),
     Label(Option<conversations_contract::Label>),
     Words(Option<Box<notifications_contract::Words>>),
+    Spent(Spent),
+    Manages(bool),
 }
 
 #[test]

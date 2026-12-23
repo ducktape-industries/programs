@@ -16,6 +16,8 @@ connect = { path = "../../app/connect" }
 # whom the door's own reader key reads as
 identity-contract = { path = "../../system/identity/contract" }
 approvals-contract = { path = "../../app/approvals/contract" }
+# whether halo lists the door's lane, and connect's op that opens it
+halo-contract = { path = "../../system/halo/contract" }
 program = { path = "../../sdk/program" }
 # the code each program runs, whose sections network_schema reads
 programs-contract = { path = "../../system/programs/contract" }

@@ -28,6 +28,10 @@ pub(crate) fn create(
     if name.1.is_empty() {
         return Err(invalid("a secret needs a name"));
     }
+    if let SecretKind::Key(_) = kind {
+        return Err(unused("a key that only signs"));
+    }
+    delivered_alone(&access)?;
     if SECRETS.has(ctx, &name) {
         return Err(already_exists(format!(
             "account {} already has a secret named {:?}",
@@ -44,7 +48,22 @@ pub(crate) fn create(
     Ok(())
 }
 
+fn delivered_alone(access: &Access) -> Result<(), Error> {
+    match (access.sign, access.inject) {
+        (None, None) => Ok(()),
+        (Some(_), _) => Err(unused("a sign policy")),
+        (None, Some(_)) => Err(unused("an inject policy")),
+    }
+}
+
+fn unused(what: &str) -> Error {
+    invalid(format!(
+        "nothing on this network uses {what}: a secret is a value delivered to a person's device, by its read policy"
+    ))
+}
+
 pub(crate) fn set_access(ctx: &ExecCtx, name: Name, access: Access) -> Result<(), Error> {
+    delivered_alone(&access)?;
     let mut row = stored(ctx, &name)?;
     if row.access == access {
         return Ok(());

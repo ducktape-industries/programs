@@ -1,0 +1,39 @@
+# hosting-view
+
+The part of an app that runs on a node, for a view that offers it, as Apps does: what it asks for there, where it runs, and running it on a node of the reader's or stopping it.
+
+`read` asks halo, for one program:
+
+- its grants row (`Grants`) and what a node's owner may add (`Optional`), beside what the code it
+  runs states (`Program::REQUIRES`, its `ducktape.requires` section, read with `blob.section`). A
+  founding seeds a row for every program it offers; a network founded before the code stated it has
+  no row, or one that lacks something. The section shows the row as it is once completed, says the
+  validators' vote has not allowed it, or all of it, yet, and gives a reader who votes one button
+  (`Press::Allow`) that votes what is missing. That starts nothing. A program with neither a row nor
+  a statement has no part on a node, and `read` answers `None`;
+- the nodes it runs on (`SlotsOf`), and for each node the reader owns (`NodesOf`) whether it runs
+  there (`SlotOf`), who may call it there (`Terms`) and which grants the node does not take
+  (`Hosting`).
+
+`send` does what the reader pressed. `Press::Run` places it. Where the node lets the chain place on it and the reader's voices alone pass a vote
+(valset `Voices`, `Motions`), it goes as valset `Vote(Role { halo, PlaceOn })`, as a founding places,
+so anyone may call it. Otherwise it goes as the owner's own `PlaceOn`, and halo's rule for an owner's
+placement holds: only the owner may call it there, until the vote opens it. `Press::Stop` is the
+owner's `Unplace`.
+
+An app whose grants hold the shell (workspace) is never started from here, whatever the reader's
+node takes: a slot placed by the vote answers every caller, and one that runs any command would hand
+the computer to everyone. The section says so in place of the button; stopping it stays.
+
+A node that does not take a grant the app needs gets no button: the section names what it does not
+take, which its owner's `Allow` changes.
+
+`rows` are the votes an app needs before its code can run on a node of this network: halo `Grants`
+and `Optional`, each only where halo's row lacks something the code states, with what is missing
+added to what the row held. So a network founded without the row gets it whole, one whose row is
+from before the code needed a grant gets that grant, and one voted while the other still waited is
+sent on the next try. An app whose code states nothing needs none. apps-view sends them before the
+change that adds the app; a view that updates one sends them before the update. No Set completes a
+row, so a view that shows what a running program's grants let a person do reads `row` (what halo
+keeps, and what the code states and halo lacks) and votes the missing part from there, as Nodes does
+for egress's `http`.

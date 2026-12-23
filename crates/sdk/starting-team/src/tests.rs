@@ -1,0 +1,196 @@
+use abi::BlobId;
+use abi::bulk;
+
+use super::*;
+
+const CHIEF: u64 = 20;
+const TEAM: u64 = 7;
+const INTRODUCED: Introduced<'static> = Introduced {
+    network: [9; 32],
+    origin: "https://node.example.org",
+};
+
+fn planned() -> Plan<'static> {
+    let model = Model {
+        provider: "anthropic".into(),
+        id: "claude-opus-5-5".into(),
+        thinking: None,
+    };
+    let nodes = [Node {
+        key: vec![3; 32],
+        reads: Some(Vec::new()),
+        workspace: false,
+    }];
+    let setting = Setting {
+        network: "pond",
+        founder: 4,
+        key: &[1; 32],
+        model: &model,
+        nodes: &nodes,
+        introduction: None,
+    };
+    Plan {
+        founder: 4,
+        files: files_of(&setting),
+        rooms: rooms().collect(),
+        introduction: None,
+    }
+}
+
+fn steps(plan: &Plan<'_>) -> Vec<Step> {
+    let ids = (0..chunks(&plan.files).len()).map(|nth| BlobId::Sha256([nth as u8; 32]));
+    plan.steps(ids.collect()).unwrap()
+}
+
+fn run(steps: &[Step]) -> Vec<(String, Vec<u8>)> {
+    let mut outputs: Vec<Vec<u8>> = Vec::new();
+    let mut ran = Vec::new();
+    for step in steps {
+        let payload = bulk::payload(step, &outputs).unwrap();
+        let created = outputs.len() as u64;
+        let output = match step.target.as_str() {
+            identity::PROGRAM => match abi::decode(&payload).unwrap() {
+                identity::Op::CreateAgent { .. } => abi::encode(&(CHIEF + created)),
+                _ => Vec::new(),
+            },
+            ownership::PROGRAM => match abi::decode(&payload).unwrap() {
+                ownership::Op::Create { .. } => abi::encode(&TEAM),
+                _ => Vec::new(),
+            },
+            _ => Vec::new(),
+        };
+        outputs.push(output);
+        ran.push((step.target.clone(), payload));
+    }
+    let team = made(&outputs).unwrap();
+    assert_eq!(team[0], ("chief", CHIEF));
+    assert_eq!(team.len(), ONBOARDING.members.len());
+    ran
+}
+
+fn ops<O: borsh::BorshDeserialize>(ran: &[(String, Vec<u8>)], program: &str) -> Vec<O> {
+    ran.iter()
+        .filter(|(target, _)| target == program)
+        .map(|(_, payload)| abi::decode(payload).unwrap())
+        .collect()
+}
+
+#[test]
+fn chief_manages_every_member_and_itself_with_the_numbers_the_bulk_answers() {
+    let ran = run(&steps(&planned()));
+    let handed: Vec<(u64, u64)> = ops(&ran, identity::PROGRAM)
+        .into_iter()
+        .filter_map(|op| match op {
+            identity::Op::SetManager { account, manager } => Some((account, manager)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        handed,
+        [(CHIEF + 2, CHIEF), (CHIEF + 1, CHIEF), (CHIEF, CHIEF)]
+    );
+}
+
+#[test]
+fn every_file_of_the_team_is_chiefs_to_write() {
+    let plan = planned();
+    let ran = run(&steps(&plan));
+    let owned: Vec<ownership::Op> = ops(&ran, ownership::PROGRAM);
+    let written = Writers::Listed(vec![Party::Account(CHIEF)]);
+    assert!(matches!(&owned[0], ownership::Op::Create { write, .. } if *write == written));
+    let linked: Vec<_> = owned[1..]
+        .iter()
+        .map(|op| match op {
+            ownership::Op::Relink { key, policy, .. } => (key.clone(), *policy),
+            other => panic!("only relinks follow the policy: {other:?}"),
+        })
+        .collect();
+    let guarded = plan.files.iter().map(|(path, _)| files::guard_key(path));
+    assert_eq!(linked, guarded.map(|key| (key, TEAM)).collect::<Vec<_>>());
+}
+
+#[test]
+fn chief_asks_for_the_introduction_its_founder_signs() {
+    let alone = run(&steps(&planned()));
+    assert!(ops::<valset::Op>(&alone, valset::PROGRAM).is_empty());
+    let introducing = Plan {
+        introduction: Some(INTRODUCED),
+        ..planned()
+    };
+    let ran = run(&steps(&introducing));
+    let voted: Vec<valset::Op> = ops(&ran, valset::PROGRAM);
+    let [valset::Op::Vote(valset::Motion::Role { op, .. })] = voted.as_slice() else {
+        panic!("one vote on crosspond's op: {voted:?}");
+    };
+    let crosspond::Op::Introduce { invitation } = abi::decode(op).unwrap() else {
+        panic!("the vote introduces");
+    };
+    assert_eq!(
+        (invitation.network, invitation.asker, invitation.signer),
+        (INTRODUCED.network, CHIEF, 4)
+    );
+}
+
+#[test]
+fn the_first_rooms_reach_tech_and_chief_hears_only_what_is_said_to_it() {
+    let plan = planned();
+    let listens = |name: &str| {
+        let path = configuration_path(name);
+        let (_, bytes) = plan.files.iter().find(|(at, _)| *at == path).unwrap();
+        let Ok(config) = Config::parse(bytes) else {
+            panic!("{path} reads as an agent's configuration");
+        };
+        config.listen
+    };
+    assert_eq!(listens("tech"), rooms().collect::<Vec<_>>());
+    assert!(listens("chief").is_empty());
+    assert!(listens("reviewer").is_empty());
+}
+
+#[test]
+fn each_member_starts_with_the_providers_own_web_tools() {
+    let plan = planned();
+    for member in ONBOARDING.members {
+        let path = configuration_path(member.name);
+        let (_, bytes) = plan.files.iter().find(|(at, _)| *at == path).unwrap();
+        let config = Config::parse(bytes).unwrap_or_else(|_| panic!("{path} reads"));
+        assert_eq!(config.server_tools, ServerTool::ALL, "{}", member.name);
+    }
+}
+
+#[test]
+fn every_step_of_a_tool_over_the_folder_names_a_node_that_takes_it() {
+    let tools: Vec<(String, Vec<u8>)> = working_tools("/home/tech-21").collect();
+    assert_eq!(tools.len(), ONBOARDING.tools.len());
+    for (path, bytes) in tools {
+        assert!(path.starts_with("/home/tech-21/tools/"), "{path}");
+        let text = std::str::from_utf8(&bytes).unwrap();
+        assert!(text.contains(STEP_ON_A_NODE), "{path}");
+        assert_eq!(
+            text.matches(STEP).count(),
+            text.matches(STEP_ON_A_NODE).count(),
+            "{path}"
+        );
+    }
+}
+
+#[test]
+fn the_bulk_that_makes_the_team_writes_in_no_home_since_no_member_has_a_number_yet() {
+    let planned = planned().files;
+    assert!(!planned.iter().any(|(path, _)| path.starts_with("/home/")));
+}
+
+#[test]
+fn a_file_first_written_on_a_resume_is_chiefs_to_write_too() {
+    let files: Vec<(String, Vec<u8>)> = working_tools("/home/chief").collect();
+    let ids = (0..chunks(&files).len()).map(|nth| BlobId::Sha256([nth as u8; 32]));
+    let unguarded = vec!["/home/chief/tools/bash.toml".to_owned()];
+    let steps = rewriting(&files, ids.collect(), None, &unguarded, TEAM).unwrap();
+    let sent: Vec<(String, Vec<u8>)> = (steps.into_iter())
+        .map(|step| (step.target, step.payload))
+        .collect();
+    let guards: Vec<files::Op> = ops(&sent, files::PROGRAM);
+    assert!(matches!(&guards[1..], [files::Op::Guard { path }] if *path == unguarded[0]));
+    let linked: Vec<ownership::Op> = ops(&sent, ownership::PROGRAM);
+    assert_eq!(linked, [relinked(&unguarded[0], TEAM)]);
+}

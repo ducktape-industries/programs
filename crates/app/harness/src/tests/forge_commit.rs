@@ -7,7 +7,7 @@ use ::program::{Ownership, Party};
 use forge::{Bounds, CommitInfo, Revision, TreeInfo};
 
 use super::*;
-use crate::schema::tests::{code_with, listed};
+use crate::schema::tests::{code_with, forge_code, listed};
 
 const TIME_MS: u64 = 1_760_000_000_000;
 
@@ -53,7 +53,7 @@ pub(super) fn registered(chain: &MockChain) {
 pub(super) fn tool_files(world: &mut World) {
     world.chain.seat::<programs::Programs>(programs::PROGRAM);
     let codes = [
-        (forge::PROGRAM, code_with(&interface::<forge::Forge>())),
+        (forge::PROGRAM, forge_code()),
         (chat::PROGRAM, code_with(&interface::<chat::Chat>())),
         (
             ::conversations::PROGRAM,
@@ -63,14 +63,68 @@ pub(super) fn tool_files(world: &mut World) {
         (PROGRAM, code_with(&interface::<Harness>())),
     ];
     listed(&world.chain, &codes);
+}
+
+fn tools_of(world: &World) -> crate::AgentTools {
+    let asked = Query::AgentTools { agent: world.agent };
+    let Reply::AgentTools(tools) = world.chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("AgentTools answers AgentTools")
+    };
+    tools
+}
+
+#[test]
+fn forges_tools_come_with_its_code_and_a_shared_file_of_the_name_takes_ones_place() {
+    let world = forged(1000);
+    let source = |tools: &crate::AgentTools, name: &str| {
+        let tool = tools.tools.iter().find(|tool| tool.name == name);
+        tool.map(|tool| tool.source.clone())
+    };
+    let brought = tools_of(&world);
+    assert_eq!(brought.problems, Vec::<String>::new());
     for (name, text) in forge::tool::FILES {
-        commit(
-            &world.chain,
-            ADA,
-            &format!("/shared/tools/{name}.toml"),
-            text,
-        );
+        let Some(crate::ToolSource::Program { program, .. }) = source(&brought, name) else {
+            panic!("{name} comes with forge: {brought:?}")
+        };
+        assert_eq!(program, forge::PROGRAM);
+        assert!(!text.is_empty());
     }
+    let (name, text) = forge::tool::FILES[0];
+    let path = format!("/shared/tools/{name}.toml");
+    commit(&world.chain, ADA, &path, text);
+    let written = tools_of(&world);
+    let Some(crate::ToolSource::File { path: read, .. }) = source(&written, name) else {
+        panic!("the shared file takes its place: {written:?}")
+    };
+    assert_eq!(read, path);
+    assert_eq!(written.shadowed, [format!("{name} of {}", forge::PROGRAM)]);
+}
+
+#[test]
+fn what_programs_bring_is_kept_until_a_program_moves() {
+    use crate::tools::file::{BROUGHT, Brought, load};
+    let world = forged(1000);
+    let ctx = world.chain.host(PROGRAM).exec(world.chain.env(PROGRAM));
+    let mut roster = crate::schema::roster(&ctx).unwrap();
+    let marked = Brought {
+        roster: roster.clone(),
+        tools: Vec::new(),
+        problems: vec!["as kept".into()],
+    };
+    BROUGHT.put(&ctx, &marked);
+    assert_eq!(load(&ctx, world.agent, &roster).problems, ["as kept"]);
+    let brings = |roster: &[(String, BlobId)]| {
+        let tools = load(&ctx, world.agent, roster).tools.into_iter();
+        let brought = |source| matches!(source, crate::ToolSource::Program { .. });
+        tools.filter(|tool| brought(tool.source.clone())).count()
+    };
+    let chat = (roster.iter())
+        .position(|(program, _)| program == chat::PROGRAM)
+        .unwrap();
+    roster.remove(chat);
+    assert_eq!(brings(&roster), forge::tool::FILES.len());
+    roster.retain(|(program, _)| program != forge::PROGRAM);
+    assert_eq!(brings(&roster), 0);
 }
 
 fn turn(chain: &MockChain, height: u64, calls: &[(&str, Value)]) {

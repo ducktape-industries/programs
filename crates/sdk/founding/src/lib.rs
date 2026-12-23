@@ -17,7 +17,8 @@ use std::path::Path;
 
 use borsh::BorshDeserialize;
 use borsh::schema::BorshSchemaContainer;
-use halo_contract::{Capability, Class, Founded, Genesis, Grants};
+use halo_contract::{Class, Founded, Genesis, Grants};
+use program::requires::Stated;
 use program::schema::roots;
 use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
 use wasm_encoder::{CustomSection, Encode, Section};
@@ -25,7 +26,7 @@ use wasmparser::{Encoding, Parser, Payload, Validator};
 
 pub use program::schema::diff::{Change, Difference, decoded, differences, protocol, sent};
 pub use program::source::Source;
-pub use schema::{baseline, schema, tools, write_schemas};
+pub use schema::{baseline, requires, schema, tools, write_schemas};
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -40,6 +41,8 @@ pub const FLUSHES_SECTION: &str = "ducktape.flushes";
 pub const PROTOCOLS_SECTION: &str = program::crosspond::SECTION;
 pub const RECORDS_SECTION: &str = program::crosspond::RECORDS_SECTION;
 pub const CALLS_SECTION: &str = program::schema::CALLS_SECTION;
+pub const REQUIRES_SECTION: &str = program::requires::SECTION;
+pub const TOOL_FILES_SECTION: &str = program::tools::FILES_SECTION;
 // The repository this packer is built in, which every program it stamps names.
 pub const REPO: &str = "programs";
 pub const FOUNDING: &str = include_str!("../founding.toml");
@@ -86,117 +89,74 @@ pub fn files_roots() -> Vec<files::paths::Root> {
     ]
 }
 
-/// The lanes halo serves from the first block, given ids in order from 0. blobs' lane is
-/// `Critical`: a node that lags fetches the blobs a block names at that class before it can
-/// apply the block, and it is pinned, so no vote pauses or closes it: a node cut off from
-/// blobs could never apply the block that opened it again. The live relay's lane carries
-/// clients' tracks, so it is served no higher than `Client`, and a vote may pause it.
-pub fn halo_lanes() -> Genesis {
+pub fn halo_genesis(stated: &[(String, Stated)]) -> Genesis {
+    let lane = |name: &str, cap, pinned| Founded {
+        name: name.to_owned(),
+        cap,
+        pinned,
+    };
+    let asked =
+        || (stated.iter()).filter_map(|(id, stated)| Some((id.clone(), stated.halo.clone()?)));
     Genesis {
         lanes: vec![
-            Founded {
-                name: "ducktape/blobs".into(),
-                cap: Class::Critical,
-                pinned: true,
-            },
-            Founded {
-                name: "ducktape/live".into(),
-                cap: Class::Client,
-                pinned: false,
-            },
-            Founded {
-                name: "ducktape/state".into(),
-                cap: Class::Member,
-                pinned: false,
-            },
-            Founded {
-                name: "ducktape/halo".into(),
-                cap: Class::Member,
-                pinned: false,
-            },
-            Founded {
-                name: "crosspond/relay".into(),
-                cap: Class::Client,
-                pinned: false,
-            },
-            Founded {
-                name: "files/search".into(),
-                cap: Class::Client,
-                pinned: false,
-            },
-            Founded {
-                name: "model/login".into(),
-                cap: Class::Client,
-                pinned: false,
-            },
-            Founded {
-                name: "model/sign-in".into(),
-                cap: Class::Client,
-                pinned: false,
-            },
+            lane("ducktape/blobs", Class::Critical, true),
+            lane("ducktape/live", Class::Client, false),
+            lane("ducktape/state", Class::Member, false),
+            lane("ducktape/halo", Class::Member, false),
         ],
-        grants: Vec::new(),
+        grants: asked()
+            .map(|(id, halo)| {
+                let row = Grants {
+                    grants: halo.grants,
+                    targets: halo.targets,
+                };
+                (id, row)
+            })
+            .collect(),
+        optional: asked()
+            .map(|(id, halo)| (id, halo.optional))
+            .filter(|(_, optional)| !optional.is_empty())
+            .collect(),
     }
 }
 
-// Each extension's grants row a founding seeds halo with: the capabilities its node code's hosted
-// calls use, and the other programs its node signature reaches (compute and workspace hand blobs
-// back to the blobs role, files writes its device's identity entry).
-type GrantSpec = (&'static str, &'static [Capability], &'static [&'static str]);
+pub fn stated(outside: Option<&Path>) -> Result<Vec<(String, Stated)>> {
+    let mut stated = Vec::new();
+    for offer in catalog::offers(CATALOG)? {
+        let states = match (&offer.view, &offer.packed, outside) {
+            (None, None, _) => schema::requires(catalog::crate_of(&offer.id)),
+            (None, Some(_), Some(dir)) => {
+                let code = fs::read(dir.join(offer.code()))?;
+                section(&code, REQUIRES_SECTION)?
+                    .map(|section| program::requires::read(&section))
+                    .transpose()
+                    .map_err(|error| format!("{}: {error:?}", offer.id))?
+            }
+            _ => None,
+        };
+        stated.extend(states.map(|states| (offer.id, states)));
+    }
+    Ok(stated)
+}
 
-pub const HALO_GRANTS: &[GrantSpec] = &[
-    (
-        compute::PROGRAM,
-        &[Capability::Process, Capability::Submit],
-        &["blobs"],
-    ),
-    (
-        crosspond::PROGRAM,
-        &[Capability::Lane, Capability::Submit],
-        &[],
-    ),
-    (egress::PROGRAM, &[Capability::Submit], &[]),
-    (
-        files::PROGRAM,
-        &[Capability::Lane, Capability::Secrets, Capability::Submit],
-        &["identity"],
-    ),
-    (
-        model::PROGRAM,
-        &[
-            Capability::Http,
-            Capability::Lane,
-            Capability::Secrets,
-            Capability::Submit,
-        ],
-        &[],
-    ),
-    (
-        push::PROGRAM,
-        &[Capability::Secrets, Capability::Submit],
-        &["blobs"],
-    ),
-    (
-        workspace::PROGRAM,
-        &[Capability::Workdir, Capability::Submit, Capability::Shell],
-        &["blobs"],
-    ),
-];
+fn needs(stated: &[(String, Stated)]) -> catalog::Needs {
+    (stated.iter())
+        .map(|(id, stated)| (id.clone(), stated.programs.clone()))
+        .collect()
+}
+
+pub fn offered(outside: Option<&Path>) -> Result<String> {
+    let needs = needs(&stated(outside)?);
+    Ok(catalog::written(
+        CATALOG,
+        FOUNDING,
+        outside.is_some(),
+        &needs,
+    )?)
+}
 
 pub fn conversations_proxies() -> Vec<abi::ProgramId> {
     vec![harness::PROGRAM.to_owned()]
-}
-
-pub fn halo_grants() -> Vec<(String, Grants)> {
-    (HALO_GRANTS.iter())
-        .map(|(program, grants, targets)| {
-            let row = Grants {
-                grants: grants.to_vec(),
-                targets: targets.iter().map(|target| (*target).to_owned()).collect(),
-            };
-            ((*program).to_owned(), row)
-        })
-        .collect()
 }
 
 pub fn bundle(
@@ -209,8 +169,8 @@ pub fn bundle(
     fs::create_dir_all(out)?;
     let viewed = PROGRAMS.iter().map(|(program, _)| *program);
     let founded: Vec<&str> = viewed.chain(UNVIEWED.iter().copied()).collect();
-    let offered = catalog::offers(CATALOG)?;
-    let unfounded = offered
+    let offers = catalog::offers(CATALOG)?;
+    let unfounded = offers
         .iter()
         .filter(|offer| offer.view.is_none() && offer.packed.is_none())
         .map(|offer| catalog::crate_of(&offer.id))
@@ -221,7 +181,7 @@ pub fn bundle(
         fs::write(out.join(format!("{program}.wasm")), code)?;
     }
     if let Some(dir) = outside {
-        for offer in offered.iter().filter(|offer| offer.packed.is_some()) {
+        for offer in offers.iter().filter(|offer| offer.packed.is_some()) {
             fs::write(out.join(offer.code()), packed_outside(dir, offer)?)?;
         }
     }
@@ -233,10 +193,7 @@ pub fn bundle(
     validate(&procedure)?;
     fs::write(out.join(abi::founding::FILE), procedure)?;
     fs::write(out.join("forge.params"), abi::encode(&forge_bounds()))?;
-    let halo = Genesis {
-        grants: halo_grants(),
-        ..halo_lanes()
-    };
+    let halo = halo_genesis(&stated(outside)?);
     fs::write(out.join("halo.params"), abi::encode(&halo))?;
     fs::write(out.join("files.params"), abi::encode(&files_roots()))?;
     fs::write(
@@ -247,10 +204,7 @@ pub fn bundle(
     let crosspond = anchors::founding(FOUNDING, anchored.as_deref().unwrap_or_default())?;
     fs::write(out.join("crosspond.params"), abi::encode(&crosspond))?;
     fs::write(out.join("founding.toml"), FOUNDING)?;
-    fs::write(
-        out.join("catalog.toml"),
-        catalog::written(CATALOG, FOUNDING, outside.is_some())?,
-    )?;
+    fs::write(out.join("catalog.toml"), offered(outside)?)?;
     agents::bundle(out)?;
     onboarding::bundle(out)?;
     Ok(())
@@ -325,6 +279,8 @@ pub fn pack(
         records: &read(release, program, "records")?,
         calls: Some(&read(release, program, "calls")?),
         guide: &read(release, program, "guide")?,
+        requires: &read(release, program, "requires")?,
+        tool_files: &read(release, program, "tool-files")?,
         source: Some(source),
     })
 }
@@ -351,6 +307,8 @@ pub struct Parts<'a> {
     pub records: &'a [u8],
     pub calls: Option<&'a [u8]>,
     pub guide: &'a [u8],
+    pub requires: &'a [u8],
+    pub tool_files: &'a [u8],
     pub source: Option<&'a Source>,
 }
 
@@ -383,6 +341,14 @@ pub fn pack_parts(parts: &Parts) -> Result<Vec<u8>> {
     let guide_any = !parts.guide.is_empty();
     if guide_any {
         packed = embed_guide(&packed, parts.guide)?;
+    }
+    let requires_any = !parts.requires.is_empty();
+    if requires_any {
+        packed = embed_requires(&packed, parts.requires)?;
+    }
+    let brings_any = !parts.tool_files.is_empty();
+    if brings_any {
+        packed = embed_section(&packed, TOOL_FILES_SECTION, parts.tool_files)?;
     }
     if let Some(source) = parts.source {
         packed = embed_source(&packed, source)?;
@@ -508,6 +474,11 @@ pub fn embed_calls(program: &[u8], calls: &[u8]) -> Result<Vec<u8>> {
 pub fn embed_guide(program: &[u8], guide: &[u8]) -> Result<Vec<u8>> {
     std::str::from_utf8(guide).map_err(|_| "a guide is UTF-8 text")?;
     embed_section(program, GUIDE_SECTION, guide)
+}
+
+pub fn embed_requires(program: &[u8], requires: &[u8]) -> Result<Vec<u8>> {
+    program::requires::read(requires).map_err(|refusal| format!("{refusal:?}"))?;
+    embed_section(program, REQUIRES_SECTION, requires)
 }
 
 // Stamps `program` as built from `source`: a full commit id, never a branch or a short id.

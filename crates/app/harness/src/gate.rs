@@ -2,13 +2,13 @@
 //! what harness runs, or, once claimed, whom the row's policy admits. What each op needs of the
 //! access program where one fills that role, and who owns each key there.
 use ::program::{
-    Error, ExecCtx, Need, Ownership, Party, Principal, QueryCtx, Resource, code, not_found,
-    unauthorized, unexpected_reply,
+    Error, ExecCtx, Need, Ownership, Party, Principal, QueryCtx, Resource, code, unauthorized,
+    unexpected_reply,
 };
 use identity_contract::{AccountNumber, Kind};
 
 use crate::agents::harnessed_agent;
-use crate::state::{CONVERSATIONS, OWNERS, THREADS};
+use crate::state::{CONVERSATIONS, THREADS};
 use crate::{Op, ThreadRow};
 
 pub fn agent_key(agent: AccountNumber) -> String {
@@ -74,31 +74,20 @@ fn unclaimed(
 ) -> Result<(), Error> {
     let its_own = account == agent || manager(ctx, agent, opened_under)? == Some(account);
     let admitted = its_own || (act == Act::Run && of_the_owners(ctx, account, agent)?);
-    match admitted {
-        true => Ok(()),
-        false => Err(unauthorized(format!(
-            "account {account} may not act on agent {agent}'s conversations: the agent, its manager or whom the manager's policy lists once it claims them (ClaimConversations) may"
-        ))),
+    if admitted {
+        return Ok(());
     }
-}
-
-pub(crate) fn set_owners(ctx: &ExecCtx, group: ownership_contract::GroupId) -> Result<(), Error> {
-    crate::network_context::by_the_vote_or_the_names_holder(ctx, "names the owners group")?;
-    let guardian = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let asked = ownership_contract::Query::Group { id: group };
-    match ctx.query::<ownership_contract::Query, ownership_contract::Reply>(&guardian, &asked)? {
-        ownership_contract::Reply::Group(Some(_)) => {}
-        ownership_contract::Reply::Group(None) => {
-            return Err(not_found(format!("ownership has no group {group}")));
-        }
-        other => return Err(unexpected_reply(&guardian, "Group", &other)),
-    }
-    OWNERS.put(ctx, &group);
-    Ok(())
-}
-
-pub(crate) fn owners(ctx: &QueryCtx) -> Result<Option<ownership_contract::GroupId>, Error> {
-    OWNERS.get(ctx)
+    let refused = format!(
+        "account {account} may not act on agent {agent}'s conversations: the agent, its manager or whom the manager's policy lists once it claims them (ClaimConversations) may"
+    );
+    Err(unauthorized(
+        match ownership_contract::network_owners(ctx)? {
+            Some(_) => refused,
+            None => format!(
+                "{refused}; this network names no owners group either, which the validators' vote does with ownership's NameOwners"
+            ),
+        },
+    ))
 }
 
 pub(crate) fn admits(ctx: &QueryCtx, account: AccountNumber, row: &ThreadRow) -> Result<(), Error> {
@@ -357,7 +346,7 @@ fn of_the_owners(
     account: AccountNumber,
     agent: AccountNumber,
 ) -> Result<bool, Error> {
-    let Some(group) = OWNERS.get(ctx)? else {
+    let Some(group) = ownership_contract::network_owners(ctx)? else {
         return Ok(false);
     };
     match kind(ctx, agent)? {

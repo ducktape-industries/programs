@@ -56,6 +56,25 @@ pub(crate) fn described_code(schema: &BorshSchemaContainer, tools: &Tools) -> Ve
     module(&[(SECTION, &encoded), (::program::tools::SECTION, &told)])
 }
 
+pub(crate) fn tooled_code(
+    schema: &BorshSchemaContainer,
+    files: ::program::tools::ToolFiles,
+) -> Vec<u8> {
+    let encoded = borsh::to_vec(schema).unwrap();
+    let files = borsh::to_vec(files).unwrap();
+    module(&[
+        (SECTION, &encoded),
+        (::program::tools::FILES_SECTION, &files),
+    ])
+}
+
+pub(crate) fn forge_code() -> Vec<u8> {
+    tooled_code(
+        &::program::schema::interface::<forge::Forge>(),
+        <forge::Forge as ::program::Program>::TOOL_FILES,
+    )
+}
+
 pub(crate) fn listed(chain: &MockChain, codes: &[(&str, Vec<u8>)]) {
     let unnamed = (crate::tests::HALO_PLACED.iter())
         .filter(|placed| !codes.iter().any(|(program, _)| program == *placed))

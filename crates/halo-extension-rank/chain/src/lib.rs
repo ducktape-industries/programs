@@ -5,12 +5,13 @@
 mod tests;
 
 use ::program::kernel::error_from;
+use ::program::requires::{Halo, Requires};
 use ::program::tools::Tools;
 use ::program::{
     Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx, already_exists, decoded, invalid, not_found,
     unauthorized, wrong_state,
 };
-use abi::role::halo::MAX_PAGE;
+use abi::role::halo::{Capability, MAX_PAGE};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
 use halo_queue::claimed_owner;
@@ -50,6 +51,15 @@ impl Program for Rank {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+
+    const REQUIRES: Requires = Requires {
+        programs: &[],
+        halo: Some(Halo {
+            grants: &[Capability::Http, Capability::Secrets, Capability::Submit],
+            targets: &[],
+            optional: &[],
+        }),
+    };
 
     const TABLES: &'static [::program::schema::Table] = &[
         OFFERS.table(),
@@ -148,8 +158,8 @@ fn config(ctx: &QueryCtx) -> Result<Config, Error> {
     match ctx.query::<::programs_contract::Query, ::programs_contract::Reply>(programs, &asked)? {
         ::programs_contract::Reply::Program {
             entry: Some(entry), ..
-        } => decoded(PROGRAM, "Config", &entry.params),
-        ::programs_contract::Reply::Program { entry: None, .. } => Ok(Config::default()),
+        } if !entry.params.is_empty() => decoded(PROGRAM, "Config", &entry.params),
+        ::programs_contract::Reply::Program { .. } => Ok(Config::default()),
         _ => Err(wrong_state("programs answered Program with another reply")),
     }
 }

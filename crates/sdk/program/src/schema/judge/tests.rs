@@ -1,6 +1,7 @@
 use borsh::BorshSerialize;
 
-use super::{breaks, callee, calls, meets};
+use super::{breaks, callee, calls, meets, needs, stops};
+use crate::requires::{self, Stated};
 use crate::schema::{Callee, Calls};
 
 #[test]
@@ -77,4 +78,36 @@ fn a_callee_that_does_not_run_or_an_unreadable_built_against_interface_is_a_find
         meets("identity", &garbage, Some(Ok(None))).as_deref(),
         Some("the interface of identity it was built against is no interface")
     );
+}
+
+#[test]
+fn what_code_needs_is_read_from_its_requires_section_and_none_where_it_carries_none() {
+    let stated = Stated {
+        programs: vec!["ducktape-industries/files".to_owned()],
+        halo: None,
+    };
+    let read = |stated: &Stated| needs(Ok(Some(requires::write(stated))), "the new code");
+    assert_eq!(read(&stated), Ok(Some(stated.programs.clone())));
+    assert_eq!(read(&Stated::default()), Ok(Some(Vec::new())));
+    assert_eq!(needs(Ok(None), "the new code"), Ok(None));
+    assert_eq!(
+        needs(Err("gone".to_owned()), "the new code"),
+        Err("the new code could not be read: gone".to_owned())
+    );
+}
+
+#[test]
+fn an_absent_callee_stops_code_that_needs_it_or_states_no_needs() {
+    let files = "ducktape-industries/files".to_owned();
+    let rank = Callee::Program("ducktape-industries/rank".to_owned());
+    let named = Callee::Program(files.clone());
+    let role = Callee::Role("push".to_owned());
+    let needs = Some(std::slice::from_ref(&files));
+    for callee in [&rank, &named, &role] {
+        assert!(stops(callee, None, false));
+    }
+    assert!(stops(&named, needs, true));
+    assert!(!stops(&rank, needs, true));
+    assert!(stops(&role, needs, true));
+    assert!(!stops(&role, needs, false));
 }

@@ -43,6 +43,14 @@ two panes with Stats first. Choosing an agent opens its details. Back or pressin
 the docked list returns home. On phones each is a tab. Explicit links and restored details keep their
 destination.
 
+## A network with no agents
+
+While harness runs no agent, the list, and on a phone the Work page too, offers "Set up the team":
+chief, tech and reviewer with the founding's own files and rooms, sent as one bulk
+(`crates/sdk/starting-team`), then the notice that calls chief to greet. It is offered where a model
+account is ready; else the page leads to Models. If agents appeared meanwhile, the press goes back to
+the list. "Create an agent…" stays beside it.
+
 ## What it follows
 
 Every screen stands the questions it is drawn from and reads again when one of their answers moves
@@ -77,9 +85,10 @@ the numbers in it and one question for each row drawn:
 The accounts agents are served with are the `model` program's, and they are shown and changed
 in its own view, Models (`crates/app/model-view`). This view only reads them:
 `src/read.rs` counts each provider's accounts and how many are ready now, and
-`src/ui/providers.rs` offers those providers where an agent's setup picks one.
+`src/ui/model_pick.rs` is the one picker of what an agent answers with, a provider, one of its
+models and how hard it thinks: a new agent, an agent's Setup and the first team all draw it.
 
-Picking a provider in the create form draws the models harness keeps for it and sends
-`ListModels`, so the provider is asked as someone chooses, every time; the form's question about
-the kept list stands, so the models it changed redraw it. The list only fills the Model field, which
-takes any name.
+The picker draws the models harness keeps for its provider and sends `ListModels` once as it opens
+on one and at every pick of one, so the provider is asked as someone chooses; its question about
+the kept list stands, so the models that changed redraw it. In the create form the list only fills
+the Model field, which takes any name.

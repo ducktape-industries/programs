@@ -73,6 +73,7 @@ roles = ["chat", "crosspond/messaging"]
 [[programs]]
 id = "ducktape-industries/forge"
 code = "forge.wasm"
+roles = ["forge"]
 params = "forge.params"
 
 [[programs]]

@@ -1,6 +1,6 @@
 use super::*;
 use approvals_contract::{Answer as Decision, Answered, Approval, State, Target};
-use halo_contract::{self as halo, Capability};
+use halo_contract::Capability;
 
 const SIGNER: u64 = 12;
 const RELAY: &[u8] = &[0x34; 32];
@@ -41,6 +41,10 @@ impl Program for Permissions {
             since: 1,
         };
         match query {
+            halo::Query::Lane { name } => {
+                let listed = rig::lane(name, halo::Class::Client);
+                Ok(halo::Reply::Lane(Some(listed)))
+            }
             halo::Query::SlotOf { program, node } if program == PROGRAM => {
                 Ok(halo::Reply::SlotOf((node == RELAY).then_some(slot)))
             }

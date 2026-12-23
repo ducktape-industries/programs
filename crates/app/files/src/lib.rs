@@ -117,6 +117,7 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::RotateFolderKey { path, .. } => (format!("Replace the key of {path}"), Vec::new()),
         Op::CommitFolder { path, .. } => (format!("Commit the group of {path}"), Vec::new()),
         Op::Sweep { .. } => ("Sweep (nothing is swept)".to_owned(), Vec::new()),
+        Op::OpenLanes => ("Open files' search lane".to_owned(), Vec::new()),
         Op::Rejoin { path } => (format!("Rejoin {path}"), Vec::new()),
         Op::IndexExtensions { .. } => ("Index the head's file extensions".to_owned(), Vec::new()),
         Op::SealedCommit {

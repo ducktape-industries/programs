@@ -20,6 +20,10 @@ identity-contract = { path = "../../system/identity/contract" }
 programs-contract = { path = "../../system/programs/contract" }
 valset-contract = { path = "../../system/valset/contract" }
 halo-contract = { path = "../../system/halo/contract" }
+# whether the public web is on, and the votes that switch it
+egress-contract = { path = "../egress/contract" }
+hosting-view = { path = "../../sdk/hosting-view" }
+schedule-view = { path = "../../sdk/schedule-view" }
 serde.workspace = true
 futures.workspace = true
 
@@ -27,6 +31,8 @@ futures.workspace = true
 identity = { path = "../../system/identity" }
 programs = { path = "../../system/programs" }
 valset = { path = "../../system/valset" }
+# the section a program's code states what it needs in
+program = { path = "../../sdk/program" }
 # `examples/live.rs`: the view in the real app over the fake node
 rig = { path = "../../sdk/rig" }
 serde_json.workspace = true

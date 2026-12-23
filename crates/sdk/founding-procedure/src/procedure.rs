@@ -5,6 +5,7 @@ mod catalog;
 mod folder;
 mod models;
 mod network;
+mod owners;
 mod pack;
 mod setup;
 mod team;
@@ -24,7 +25,9 @@ use crate::port::{Port, Refused};
 const CROSSPOND: &str = crosspond_contract::PROGRAM;
 const EGRESS: &str = egress_contract::PROGRAM;
 const HARNESS: &str = harness_contract::PROGRAM;
+const OWNERSHIP: &str = ownership_contract::PROGRAM;
 const PROGRAMS: &str = "programs";
+const SECRETS: &str = "ducktape-industries/secrets";
 
 struct Stages<'a, P> {
     port: &'a P,
@@ -122,6 +125,8 @@ pub async fn found(port: Driven, opened: Opened) -> Result<(), Stop> {
 struct Runs {
     model: bool,
     crosspond: bool,
+    secrets: bool,
+    ownership: bool,
     team: bool,
     catalog: Option<BlobId>,
 }
@@ -141,6 +146,8 @@ async fn runs(port: &impl Port) -> Result<Runs, Refused> {
     Ok(Runs {
         model: entry(port, MODEL).await?.is_some(),
         crosspond: entry(port, CROSSPOND).await?.is_some(),
+        secrets: entry(port, SECRETS).await?.is_some(),
+        ownership: entry(port, OWNERSHIP).await?.is_some(),
         team,
         catalog,
     })
@@ -174,7 +181,7 @@ pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Sto
     stages
         .run(
             "Starting what the network runs on",
-            network::start(port, &genesis.halo, voter, &runs),
+            network::start(port, &genesis.halo, number, voter, &runs),
         )
         .await?;
     if !runs.team {
@@ -200,42 +207,41 @@ pub(crate) async fn founding(port: &impl Port, opened: Opened) -> Result<(), Sto
             folder::wanted(port, &genesis.halo),
         )
         .await?;
-    let caption = format!("Creating {}", team::names().join(", "));
-    let members = stages.run(caption, team::accounts(port, number)).await?;
-    let mut tools = Vec::new();
+    let nodes = [starting_team::Node {
+        key: genesis.halo.clone(),
+        reads: Some(genesis.read.clone()),
+        workspace: folder,
+    }];
+    let model = starting_team::Model {
+        provider: model.provider,
+        id: model.id,
+        thinking: None,
+    };
+    let setting = starting_team::Setting {
+        network: &named.network,
+        founder: number,
+        key: &key.founder,
+        model: &model,
+        nodes: &nodes,
+        introduction: pack::INTRODUCTION
+            .map(|(network, origin)| starting_team::Introduced { network, origin }),
+    };
+    let caption = format!("Setting up {}", team::names().join(", "));
+    let team = stages.run(caption, team::set_up(port, &setting)).await?;
     if folder {
-        tools = stages
+        stages
             .run(
                 "Making each agent a folder on this node",
-                folder::give(port, &genesis.halo, &members),
+                folder::give(port, &genesis.halo, &team),
             )
             .await
             .map_err(Stop::Recover)?;
     }
-    let at = team::Where {
-        network: &named.network,
-        node: &genesis.halo,
-        read: &genesis.read,
-        folder,
-    };
-    let mut wanted = team::files(&members, &model, &at);
-    wanted.extend(tools);
-    if runs.catalog.is_some() {
-        wanted.push(catalog::tool());
-    }
-    let Some(chief) = members.first() else {
+    let Some(chief) = team.members.first() else {
         return Err(Stop::Failed(
             "The pack's onboarding names no team.".to_owned(),
         ));
     };
-    let introduced = pack::INTRODUCTION.filter(|_| runs.crosspond);
-    let set_up = team::set_up(port, number, &members, &wanted, introduced);
-    stages
-        .run(
-            format!("Setting up prompts, tools and {}", team::rooms()),
-            set_up,
-        )
-        .await?;
     stages.complete();
     let welcome = team::greet(port, number, chief, &action);
     stages

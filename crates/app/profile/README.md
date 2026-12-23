@@ -1,6 +1,6 @@
 # profile
 
-`ducktape-industries/profile` is a network's own profile: named entries, each a text or a blob the program holds, such as the network's logo. Every ducktape network founds it under the same id (`crates/sdk/founding/founding.toml`), so an app reads any network's logo the way it reads its own. The validators' vote names the ownership group whose members write it; anyone reads it.
+`ducktape-industries/profile` is a network's own profile: named entries, each a text or a blob the program holds, such as the network's logo. Every ducktape network founds it under the same id (`crates/sdk/founding/founding.toml`), so an app reads any network's logo the way it reads its own. The members of the network's owners group (ownership's `Owners`) write it; anyone reads it.
 
 ## The network mark
 
@@ -29,11 +29,10 @@ The profile carries no version number. What keeps every app and every network re
 ## Tables
 
 - `e/` (name) → `Entry { value, set_by, height }`: the value, the account that set it and its block.
-- `owners` → the ownership group whose members write the profile.
 
 ## Ops
 
-- `SetOwners { group }`, the validators' vote: names the owners group. The vote reaches the profile only through the role `profile` it fills, as valset's `Role` motion: founding binds the role, and a running network binds it with `Change::Publish`, which only the vote sends. A group ownership does not hold is refused. Until the vote names one, no one writes the profile.
+- `SetOwners { group }`: refused. The group that owns the network is ownership's one fact, named by the validators' vote with ownership's `NameOwners`, and the profile asks it at each write. While ownership names none, no one writes the profile, and the refusal says which vote is missing.
 - `Set { name, value }`, a member of the owners group: sets one entry. A name the profile does not take, or a value not of its kind, is refused. A blob value names a blob the network holds, which the profile holds on the entry's line, letting go of the blob that line held; a blob the network does not hold is refused.
 - `Clear { name }`, a member of the owners group: removes one entry and lets go of the blob on its line. A name the profile does not take is refused, and an entry with no value writes nothing.
 
@@ -41,7 +40,7 @@ The profile carries no version number. What keeps every app and every network re
 
 - `Entries { names }`: each asked name with its entry, in the order asked; null for none.
 - `Names { page }`: a page of the names that hold a value, in name order.
-- `Owners`: the owners group, or null.
+- `Owners`: the owners group that writes the profile now, or null.
 - `Kinds`: every name the profile takes and its kind, in the order they were added.
 
 ## Blob lines

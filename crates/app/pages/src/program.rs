@@ -1,5 +1,6 @@
 //! The program: every op acts as the account the host resolved, and every op and query is handed
 //! to its rule.
+use ::program::requires::Requires;
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 
@@ -25,6 +26,15 @@ impl Program for Pages {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+
+    const REQUIRES: Requires = Requires {
+        programs: &[
+            conversations_contract::PROGRAM,
+            ownership_contract::PROGRAM,
+            hierarchy_contract::PROGRAM,
+        ],
+        halo: None,
+    };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
     fn tools() -> Tools {
@@ -34,6 +44,7 @@ impl Program for Pages {
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         crate::state::KEEPERS.founded(ctx);
         crate::kept::keep(ctx);
+        crate::workspace::registers_all(ctx);
         crate::discussed::register(ctx)
     }
 

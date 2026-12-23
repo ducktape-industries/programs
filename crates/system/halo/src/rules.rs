@@ -17,7 +17,8 @@ pub(crate) fn init(ctx: &ExecCtx, genesis: Genesis) -> Result<(), Error> {
     for Founded { name, cap, pinned } in genesis.lanes {
         list(ctx, name, cap, pinned, 0)?;
     }
-    crate::placements::seed(ctx, genesis.grants)
+    crate::placements::seed(ctx, genesis.grants, genesis.optional);
+    Ok(())
 }
 
 pub(crate) fn admit_lane_writer(ctx: &ExecCtx, name: &str) -> Result<(), Error> {

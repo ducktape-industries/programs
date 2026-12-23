@@ -597,8 +597,6 @@ pub(crate) fn manual(
          only ends a message wait (from its reactor, or mentions_me).\n\
          - Rules: a chat room's rules (its rules meta) reach you ahead of the first message you \
          hear from it, and again when they change; follow them there.\n\
-         - Forge: forge_commit commits files to a git repository and pushes them as account \
-         {number}, creating the repository if it does not exist.\n\
          - Programs: network_schema lists the programs that run, a program's ops and queries, \
          and one of them with an example to edit; network_query asks a program a query and \
          network_call sends it an op as account {number}.\n\

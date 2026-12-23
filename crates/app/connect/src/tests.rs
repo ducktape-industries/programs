@@ -692,9 +692,10 @@ fn the_tags_only_append() {
         crate::examples::disconnect(),
         crate::examples::revoke(),
         crate::examples::reader(),
+        crate::examples::open_lanes(),
     ];
     let tags: Vec<u8> = ops.iter().map(|op| abi::encode(op)[0]).collect();
-    assert_eq!(tags, [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    assert_eq!(tags, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
     let queries = [
         crate::examples::client(),
         crate::examples::request_of(),

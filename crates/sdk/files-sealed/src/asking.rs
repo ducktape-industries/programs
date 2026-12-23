@@ -8,7 +8,7 @@ use seal::{BodyContext, WrapContext};
 use crate::fault;
 use crate::index::Hit;
 
-pub const LANE: &str = "files/search";
+pub use files_contract::SEARCH_LANE as LANE;
 pub const PURPOSE: &str = "files-search/v1";
 pub const QUERY: &str = "files-search/query/v1";
 pub const HITS: &str = "files-search/hits/v1";

@@ -6,7 +6,7 @@ license.workspace = true
 
 # The files device a company's node places (as files): its identity entry and KeyPackages, the
 # company folders it holds a leaf in followed and indexed, and the searches readers open on the lane
-# files/search answered sealed to them.
+# ducktape-industries/files/search answered sealed to them.
 
 [dependencies]
 abi = { workspace = true }
@@ -14,6 +14,8 @@ borsh = { workspace = true }
 error = { path = "../../sdk/error" }
 files-contract = { path = "../../app/files/contract" }
 files-sealed = { path = "../../sdk/files-sealed" }
+# whether halo lists the search lane, and files' op that opens it
+halo-contract = { path = "../../system/halo/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 halo-queue = { path = "../../lib/halo-queue" }
 mls-groups = { path = "../../lib/mls-groups" }

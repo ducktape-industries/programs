@@ -13,8 +13,9 @@ use store::{Item, Map, Set};
 use crate::{
     AGENT, Asked, CLIENT_EVENTS, Config, Created, Endpoint, FIRST_SETUP, Listed, Op, PROGRAM,
     PageRequest, PageResponse, RECIPIENT, RESPONSE_EVENTS, RING_MS, Ring, RingAnswer, SEALED,
-    SERVER_EVENTS, Served, Session, Spending, Standing, seconds,
+    SERVER_EVENTS, Served, Session, Spending, Spent, Standing, seconds,
 };
+use ownership_contract::GroupId;
 
 pub(crate) const CONFIG: Item<Config> = Item::new("config");
 pub(crate) const SETUP: Item<String> = Item::new("setup");
@@ -90,12 +91,6 @@ pub(crate) fn session_of(setup: &str, agent: &str) -> Result<String, Error> {
 
 fn now(ctx: &QueryCtx) -> u64 {
     seconds(ctx.env().time)
-}
-
-fn config(ctx: &QueryCtx) -> Result<Config, Error> {
-    CONFIG
-        .get(ctx)?
-        .ok_or_else(|| wrong_state("speech was never initialised with its service and owner"))
 }
 
 fn agent(ctx: &QueryCtx, with: AccountNumber) -> Result<String, Error> {
@@ -410,25 +405,59 @@ pub(crate) fn bill(ctx: &Ctx, session: String, seconds: u64) -> Result<(), Error
     Ok(())
 }
 
-fn owners_own(ctx: &Ctx, what: &str) -> Result<(), Error> {
-    let owner = config(ctx)?.owner;
-    match ctx.sender_account()? == owner {
-        true => Ok(()),
-        false => Err(unauthorized(format!(
-            "speech's {what} is its owner's, account {owner}, to set"
-        ))),
+enum Managers {
+    Group(GroupId),
+    Account(AccountNumber),
+}
+
+fn managers(ctx: &QueryCtx) -> Result<Option<Managers>, Error> {
+    if let Some(config) = CONFIG.get(ctx)? {
+        return Ok(Some(Managers::Account(config.owner)));
     }
+    let group = ownership_contract::network_owners(ctx)?;
+    Ok(group.map(Managers::Group))
+}
+
+pub(crate) fn manages(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
+    match managers(ctx)? {
+        Some(Managers::Group(group)) => {
+            let ownership = ctx.env().role(abi::role::OWNERSHIP)?.clone();
+            let asked = ownership_contract::Query::InGroup { group, account };
+            match ctx.query::<_, ownership_contract::Reply>(&ownership, &asked)? {
+                ownership_contract::Reply::InGroup(member) => Ok(member),
+                other => Err(unexpected_reply(&ownership, "InGroup", &other)),
+            }
+        }
+        Some(Managers::Account(owner)) => Ok(account == owner),
+        None => Ok(false),
+    }
+}
+
+fn owners_own(ctx: &Ctx, what: &str) -> Result<(), Error> {
+    if manages(ctx, ctx.sender_account()?)? {
+        return Ok(());
+    }
+    Err(match managers(ctx)? {
+        Some(Managers::Group(group)) => unauthorized(format!(
+            "speech's {what} is set by a member of the network's owners, group {group}"
+        )),
+        Some(Managers::Account(owner)) => unauthorized(format!(
+            "speech's {what} is its owner's, account {owner}, to set"
+        )),
+        None => wrong_state(format!(
+            "speech's {what} is the network's owners' to set, and none are named yet: ownership's NameOwners names their group"
+        )),
+    })
 }
 
 fn may_open(ctx: &Ctx, by: AccountNumber) -> Result<(), Error> {
     let Some(openers) = OPENERS.get(ctx)? else {
         return Ok(());
     };
-    let owner = config(ctx)?.owner;
-    match by == owner || openers.contains(&by) {
+    match openers.contains(&by) || manages(ctx, by)? {
         true => Ok(()),
         false => Err(unauthorized(format!(
-            "account {by} may not open a speech session: its owner, account {owner}, names who may"
+            "account {by} may not open a speech session: speech's owners name who may"
         ))),
     }
 }
@@ -447,11 +476,24 @@ pub(crate) fn set_budget(ctx: &Ctx, cents: Option<u64>) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn spending(ctx: &QueryCtx) -> Result<Spending, Error> {
-    Ok(Spending {
-        owner: config(ctx)?.owner,
+pub(crate) fn spent(ctx: &QueryCtx) -> Result<Spent, Error> {
+    Ok(Spent {
         budget_cents: BUDGET.get(ctx)?.flatten(),
         billed_seconds: BILLED_TOTAL.get(ctx)?.unwrap_or_default(),
+    })
+}
+
+pub(crate) fn spending(ctx: &QueryCtx) -> Result<Spending, Error> {
+    let config = CONFIG.get(ctx)?.ok_or_else(|| {
+        wrong_state(
+            "speech has no owner account here: Spent answers what was spent, Manages who may manage it",
+        )
+    })?;
+    let spent = spent(ctx)?;
+    Ok(Spending {
+        owner: config.owner,
+        budget_cents: spent.budget_cents,
+        billed_seconds: spent.billed_seconds,
     })
 }
 

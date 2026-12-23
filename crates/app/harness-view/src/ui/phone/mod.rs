@@ -31,6 +31,7 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
         ),
         Screen::Usage(id) => (thread::usage(view, id, cx, &theme, ladder), None),
         Screen::Create => (create::page(view, cx, &theme, ladder), None),
+        Screen::Team => (agents::team(view, cx, &theme, ladder), None),
     };
     let sheet = crate::policies::sheet(view, cx, ladder, &theme)
         .or_else(|| crate::ui::payload::sheet(view, cx, &theme, ladder))

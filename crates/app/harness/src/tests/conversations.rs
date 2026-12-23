@@ -360,11 +360,10 @@ fn a_member_of_the_owners_group_the_vote_names_closes_binds_or_starts_an_agents_
     assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
 
     let set = Op::SetOwners { group };
-    assert!(chain.submit(signed(BO), PROGRAM, &set).is_err());
-    let missing = Op::SetOwners { group: group + 1 };
-    let refused = chain.submit(vote(), PROGRAM, &missing).unwrap_err();
-    assert_eq!(refused.code, code::NOT_FOUND);
-    chain.submit(vote(), PROGRAM, &set).unwrap();
+    let retired = chain.submit(vote(), PROGRAM, &set).unwrap_err();
+    assert_eq!(retired.code, code::UNSUPPORTED, "{}", retired.message);
+    let named = ownership::Op::NameOwners { group };
+    chain.submit(vote(), ownership::PROGRAM, &named).unwrap();
     let Reply::Owners(named) = chain.query(PROGRAM, &Query::Owners).unwrap() else {
         panic!("Owners answers as Owners")
     };
@@ -1233,6 +1232,8 @@ fn where_no_program_fills_the_access_role_a_stranger_acts_on_no_agents_conversat
     let its_program = Origin::Program(chat::PROGRAM.into());
     let refused = chain.submit(its_program, PROGRAM, &for_bo).unwrap_err();
     assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
+    let which_vote = refused.message.contains("NameOwners");
+    assert!(which_vote, "{}", refused.message);
     assert!(!thread_row(chain, a).closed);
     assert_eq!(current(chain, agent), Some(canonical));
     assert!(may_start(&world, world.ada));
@@ -1246,14 +1247,13 @@ fn where_no_program_fills_the_access_role_a_stranger_acts_on_no_agents_conversat
     let made = chain
         .submit(signed(ADA), ownership::PROGRAM, &owners)
         .unwrap();
-    let group = abi::decode(&made).unwrap();
-    chain
-        .submit(vote(), PROGRAM, &Op::SetOwners { group })
-        .unwrap();
+    let group: ownership::GroupId = abi::decode(&made).unwrap();
+    let network = ownership::Op::NameOwners { group };
+    chain.submit(vote(), ownership::PROGRAM, &network).unwrap();
     chain
         .submit(signed(BO), PROGRAM, &Op::Close { thread: a })
         .unwrap();
-    assert!(thread_row(chain, a).closed, "the owners group closes it");
+    assert!(thread_row(chain, a).closed, "the network's owners close it");
     assert!(may_start(&world, world.bo));
 }
 

@@ -7,6 +7,7 @@ use view::prelude::*;
 use harness_contract::{AgentSetup, BlobId, Config, Configured, ServerTool, Thinking};
 
 use crate::create::{base_of, write_file};
+use crate::ui::model_pick::Picked;
 use crate::{Agents, read};
 
 #[derive(Default, Serialize, Deserialize)]
@@ -35,8 +36,7 @@ pub(crate) struct SetupDraft {
 pub(crate) enum Press {
     Open(Box<AgentSetup>),
     Close,
-    Provider(String),
-    Thinking(Option<Thinking>),
+    Pick(Picked),
     Tool(ServerTool),
     Listen(String),
     Save,
@@ -46,6 +46,7 @@ pub(crate) enum Press {
 pub(crate) enum Then {
     Stay,
     Opened,
+    Asks,
     Write(Config, String),
     Done,
 }
@@ -61,8 +62,12 @@ impl SetupDraft {
                 return Then::Opened;
             }
             Press::Close => *self = SetupDraft::default(),
-            Press::Provider(provider) => self.provider = Some(provider),
-            Press::Thinking(thinking) => self.thinking = thinking,
+            Press::Pick(Picked::Provider(provider)) => {
+                self.provider = Some(provider);
+                return Then::Asks;
+            }
+            Press::Pick(Picked::Model(model)) => self.vendor = TextField::new(model),
+            Press::Pick(Picked::Thinking(thinking)) => self.thinking = thinking,
             Press::Tool(tool) => toggle(&mut self.server_tools, tool),
             Press::Listen(channel) => toggle(&mut self.listen, channel),
             Press::Save => match (self.config(), self.provider.clone()) {
@@ -173,7 +178,8 @@ impl Agents {
         match self.setup_draft.press(press) {
             Then::Stay => {}
             Then::Opened => {
-                self.read_providers(cx);
+                self.listing = None;
+                self.read_pick(cx);
                 let named = read::every_room(cx.host(), self.rooms.clone());
                 cx.land(named, |_, named, cx| match named {
                     Ok(()) => cx.notify(),
@@ -181,6 +187,7 @@ impl Agents {
                 })
                 .detach();
             }
+            Then::Asks => self.pick_provider(cx),
             Then::Write(config, provider) => {
                 let draft = &self.setup_draft;
                 let (path, at) = (draft.path.clone(), draft.snapshot);

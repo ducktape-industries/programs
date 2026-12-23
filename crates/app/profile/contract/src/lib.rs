@@ -51,10 +51,10 @@ pub struct Entry {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "How the network presents itself to any app, its logo and bio; read or change them here. A network's own profile: named entries (logo, an image blob; bio, a text) that every ducktape network answers the same way, so any app reads any network's logo. The members of the owners group the validators' vote names write it; anyone reads it. Its shapes only ever grow: a new kind of information is a new name, never a new shape."
+    "How the network presents itself to any app, its logo and bio; read or change them here. A network's own profile: named entries (logo, an image blob; bio, a text) that every ducktape network answers the same way, so any app reads any network's logo. The members of the network's owners group write it; anyone reads it. Its shapes only ever grow: a new kind of information is a new name, never a new shape."
 )]
 pub enum Op {
-    #[tool_op(description = "Name the ownership group whose members write the profile. The validators' vote alone; a group ownership does not hold is refused.", example = crate::examples::set_owners)]
+    #[tool_op(description = "Refused: the group that owns the network is ownership's one fact (its NameOwners, the validators' vote), and the profile asks it.", example = crate::examples::set_owners)]
     SetOwners { group: GroupId },
     #[tool_op(description = "Set one entry: a name the profile takes (kinds lists them) and a value of its kind. A blob value names a blob the network holds, which the profile then holds on that entry's line, letting go of the one it replaces. A member of the owners group alone; a name the profile does not take, a value of another kind and a blob the network does not hold are refused.", example = crate::examples::set)]
     Set { name: String, value: Value },
@@ -82,7 +82,7 @@ pub enum Query {
     #[tool_query(description = "A page of the names that hold a value, in name order.", example = crate::examples::names)]
     Names { page: PageRequest },
     #[ask(Reply::Owners(Option<GroupId>))]
-    #[tool_query(description = "The ownership group whose members write the profile; null until the validators' vote names one.", example = crate::examples::owners)]
+    #[tool_query(description = "The ownership group whose members write the profile: the network's owners (ownership's Owners); null while ownership names none.", example = crate::examples::owners)]
     Owners,
     #[ask(Reply::Kinds(Vec<(String, Kind)>))]
     #[tool_query(description = "Every name this network's profile takes and the kind of value each takes, in the order they were added.", example = crate::examples::kinds)]

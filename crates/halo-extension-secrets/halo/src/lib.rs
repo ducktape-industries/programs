@@ -333,7 +333,11 @@ impl Awaiting for Vault {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
         let me = placement(&ctx).await?.node;
         match &event {
-            Event::Placed { .. } | Event::Unfinished { .. } => placed(&ctx, &me).await,
+            Event::Placed { .. } => {
+                let opened = halo_contract::placed_opens(&ctx, &[LANE], &Op::Register).await;
+                opened.and(placed(&ctx, &me).await)
+            }
+            Event::Unfinished { .. } => placed(&ctx, &me).await,
             Event::Lane {
                 lane,
                 arrived: Arrived::Opened { stream, from, .. },

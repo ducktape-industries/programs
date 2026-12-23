@@ -13,7 +13,7 @@ use identity_contract::{Contract as Identity, Ownership, Party, Script};
 use policy_view::link;
 
 use crate::read::{self, Detail};
-use crate::{Agents, Screen, applied};
+use crate::{Agents, Screen, applied, landed};
 
 #[derive(Default, Serialize, Deserialize)]
 pub(crate) struct Draft {
@@ -95,15 +95,8 @@ struct Made {
     me: u64,
 }
 
-pub(crate) const VENDOR_HINT: &str = "The model as its vendor names it, like claude-opus-5-5.";
-pub(crate) const PROVIDER_PICK_HINT: &str =
-    "The provider whose accounts answer it: Models lists each one's.";
 pub(crate) const CREATE_INTRO: &str = "A new account you manage, handed to harness.";
 pub(crate) const EDIT_INTRO: &str = "Saving writes the configuration file's system prompt and keeps its front matter, which the agent's Setup edits; the next model call reads it.";
-
-pub(crate) fn off_the_list(provider: &str) -> String {
-    format!("The models {provider} lists. You can also type one that isn’t here.")
-}
 
 pub(crate) fn proposed_path(name: &str) -> String {
     let slug: String = name
@@ -587,35 +580,30 @@ impl Agents {
         creating: bool,
         cx: &mut Context<Self>,
     ) {
-        let sent = match answer {
-            Ok(Ok(Some(sent))) => Ok(sent),
-            Ok(Ok(None)) => return self.finish(self.draft.created, cx),
-            Ok(Err(problem)) => return self.refused(problem, cx),
-            Err(unsent) => Err(unsent),
+        let doubted = match creating {
+            true => " Look for the account before you create another.",
+            false => "",
         };
-        if let Ok(Bulked::Applied { outputs, .. }) = &sent {
-            let agent = match self.draft.created {
-                Some(agent) => Ok(agent),
-                None => outputs
-                    .first()
-                    .ok_or_else(|| "No account number came back.".to_owned())
-                    .and_then(|output| {
-                        view::methods::decode::<u64>(output)
-                            .map_err(|error| format!("No account number came back: {error}"))
-                    }),
-            };
-            return match agent {
-                Ok(agent) => self.finish(Some(agent), cx),
-                Err(problem) => self.refused(problem, cx),
-            };
+        let outputs = match answer {
+            Ok(Ok(Some(sent))) => landed(Ok(sent), doubted),
+            Ok(Ok(None)) => return self.finish(self.draft.created, cx),
+            Ok(Err(problem)) => Err(problem),
+            Err(unsent) => landed(Err(unsent), doubted),
+        };
+        let agent = outputs.and_then(|outputs| match self.draft.created {
+            Some(agent) => Ok(agent),
+            None => outputs
+                .first()
+                .ok_or_else(|| "No account number came back.".to_owned())
+                .and_then(|output| {
+                    view::methods::decode::<u64>(output)
+                        .map_err(|error| format!("No account number came back: {error}"))
+                }),
+        });
+        match agent {
+            Ok(agent) => self.finish(Some(agent), cx),
+            Err(problem) => self.refused(problem, cx),
         }
-        let in_doubt = matches!(sent, Ok(Bulked::InDoubt { .. }));
-        let mut problem = design::failure(&sent.map(Bulked::submitted))
-            .expect("only a landed bulk has no failure");
-        if creating && in_doubt {
-            problem.push_str(" Look for the account before you create another.");
-        }
-        self.refused(problem, cx);
     }
 
     fn finish(&mut self, agent: Option<u64>, cx: &mut Context<Self>) {

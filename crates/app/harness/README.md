@@ -36,7 +36,9 @@ a Set changes it with no hand edit (a conversation already open is told the chan
 lines, as its system prompt is kept until its next summary), and a Set that changes no
 declaration leaves the prompt, and its cache, as it was.
 
-The forge_* tools are forge's: its tool files (`crates/app/forge/tools`, in `/shared/tools`)
+A program brings its own agent tools with its code (`Program::TOOL_FILES`, its
+`ducktape.tool-files` section): harness offers them to every agent while that program runs, so
+nobody writes them into files on a new network. The forge_* tools are forge's that way, and
 send forge's `Tool` query and op, and forge's README says what they answer.
 
 `post` writes at a conversations address, `at` (a resource and the parts inside it; a chat
@@ -286,7 +288,7 @@ as it was written, read by nothing.
 Each model call goes to program `ducktape-industries/model` as a `Request` for the conversation's provider, naming
 no account (`prefer` is `None`). model gives the call to the
 provider's first ready account in model's order for it (each account added at its end,
-moved by model's `Order`, which the owners group model's `SetOwners` names alone sends), so
+moved by model's `Order`, which the owners group model's `Owners` answers alone sends), so
 calls stay on one account
 until its provider limits it and the pool never splits between two, and assigns it to that account's node
 in the same op. With none ready but a login a node is still matching, the call waits in model's queue
@@ -656,10 +658,11 @@ a user's is the user. Every key harness names defaults to its owner alone. A lis
 `harness::conversation_key(agent)` or `harness::thread_key(thread)` in that program takes the
 default's place, naming whom besides the owner these admit. The agent's own ops always pass there,
 and so do a member's of the owners group on a program agent's keys other than a kept one
-(`threads/<n>/kept`), whatever a list says. The validators' vote, or an account holding the name
-harness runs under (programs `Owner`), names that group with `SetOwners { group }`, an ownership
-group ownership holds; `Owners` reads it for anyone. harness keeps only the group's id and asks
-ownership's `InGroup` whether the sender (for `BindFor`, its `account`) is in it at each op. Until a group is named, none passes. Its manager may also claim its
+(`threads/<n>/kept`), whatever a list says. That group is the network's owners (ownership's `Owners`, which the
+validators' vote names with `NameOwners`): harness keeps none of its own and asks ownership's
+`InGroup` whether the sender (for `BindFor`, its `account`) is in it at each op.
+`SetOwners` is refused. While ownership names none, none passes, and the refusal says which vote is
+missing. `Owners` reads the group for anyone. Its manager may also claim its
 conversations (`ClaimConversations { agent }`): the ownership role then records the row
 as theirs (kind `harness.agent-conversation`), and its policy decides each later
 `ForkThread`, and each `NewThread`, `OpenExternal`, `Close`, `CloseBound`, `CloseQuiet`, `Renew`,
@@ -1023,8 +1026,8 @@ summary is asked with no instruction and the provider's default applies (Codex: 
 `adapt::SUMMARIZE`; Claude: Anthropic's own, which `compaction.instructions` replaces whole).
 No prompt reads a `compaction.md`, so writing one sends no conversation a new prompt.
 Beside its own tools, harness offers an agent each tool file
-in `/shared/tools/` and in `tools/` of its home, the folder files' `Homes` answers for
-its account (`docs/tool-files.md`): TOML
+in `/shared/tools/`, in `tools/` of its home, the folder files' `Homes` answers for its
+account, and in the code of each program that runs (`docs/tool-files.md`): TOML
 naming its input, scoped boolean branches, finite-list iteration, and the queries and ops
 it sends as the agent in their programs' own
 shapes, checked against the live schemas whenever its folder or what runs changes, before the

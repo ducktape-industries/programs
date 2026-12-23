@@ -1,4 +1,5 @@
 //! The program: every op and every query, each handed to its rule.
+use ::program::requires::Requires;
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 
@@ -16,6 +17,11 @@ impl Program for Approvals {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+
+    const REQUIRES: Requires = Requires {
+        programs: &["ducktape-industries/attribution"],
+        halo: None,
+    };
 
     const TABLES: &'static [::program::schema::Table] = &[
         APPROVALS.table(),

@@ -17,6 +17,7 @@ use abi::{
 };
 use sha2::Digest as _;
 
+use crate::awaiting::{Answer, Awaiting, Step, resume, start};
 use crate::{
     AccountNumber, Cause, Env, Error, ExecCtx, FrameId, Order, Origin, Principal, Program,
     ProgramId, QueryCtx, Range, Roles, Ticket, code,
@@ -235,6 +236,27 @@ impl MockHost {
     /// An execute's context over this host.
     pub fn exec(&self, env: Env) -> ExecCtx {
         ExecCtx::over(self.clone(), env)
+    }
+
+    pub fn run_placed<A: Awaiting>(
+        &self,
+        event: &impl borsh::BorshSerialize,
+        mut answer: impl FnMut(&Called) -> Answer,
+    ) -> (Result<(), Error>, Vec<Called>) {
+        let env = MockHost::env(A::NAME);
+        let mut step = start::<A>(self.exec(env.clone()), &abi::encode(event));
+        let mut calls = Vec::new();
+        let mut answered = 0;
+        loop {
+            calls.extend(self.take_calls());
+            let parked = match step {
+                Step::Done(done) => return (done, calls),
+                Step::Parked(parked) => parked,
+            };
+            let call: &Called = &calls[answered];
+            answered += 1;
+            step = resume(parked, env.clone(), call.ticket, answer(call));
+        }
     }
 
     /// A query's context over this host.

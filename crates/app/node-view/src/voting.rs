@@ -16,6 +16,7 @@ use view::prelude::*;
 
 use crate::Nodes;
 use crate::queries::{self, Motions, Names, Node, Schedule};
+use crate::web::{self, Web};
 
 #[derive(Default)]
 pub(crate) struct Voting {
@@ -25,7 +26,8 @@ pub(crate) struct Voting {
     pub(crate) motions: Reread<Motions>,
     pub(crate) roster: Reread<Vec<Entry>>,
     pub(crate) scheduled: Reread<Schedule>,
-    pub(crate) confirming: Option<Motion>,
+    pub(crate) web: Reread<Web>,
+    pub(crate) confirming: Vec<Motion>,
     pub(crate) busy: bool,
     pub(crate) outcome: Option<Result<String, String>>,
     pub(crate) pressed_on: Option<Vec<u8>>,
@@ -81,7 +83,7 @@ impl Nodes {
         let signer = design::unhex(&session.signer).filter(|key| !key.is_empty());
         if signer != self.voting.signer {
             self.voting.voices.clear();
-            self.voting.confirming = None;
+            self.voting.confirming.clear();
             self.voting.signer = signer;
             self.read_voices(cx);
         }
@@ -146,11 +148,24 @@ impl Nodes {
     }
 
     fn read_roster(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
+        cx.reread_then(
             self,
             |view| &mut view.voting.roster,
             |_, reading| queries::roster(reading.host()),
             Self::read_roster,
+            Self::read_web,
+        );
+    }
+
+    pub(crate) fn read_web(&mut self, cx: &mut Context<Self>) {
+        let Some(live) = web::runs(self.voting.entries()).cloned() else {
+            return;
+        };
+        cx.reread(
+            self,
+            |view| &mut view.voting.web,
+            move |_, reading| web::read(reading.host(), live),
+            Self::read_web,
         );
     }
 
@@ -163,45 +178,42 @@ impl Nodes {
         );
     }
 
-    pub(crate) fn press(&mut self, motion: Motion, cx: &mut Context<Self>) {
+    pub(crate) fn press(&mut self, motions: Vec<Motion>, cx: &mut Context<Self>) {
         if !self.voting.pressable() {
             return;
         }
-        match self.voting.enacts(&motion) {
-            true => self.voting.confirming = Some(motion),
-            false => self.vote(motion, cx),
+        match motions.iter().any(|motion| self.voting.enacts(motion)) {
+            true => self.voting.confirming = motions,
+            false => self.vote(motions, cx),
         }
         cx.notify();
     }
 
     pub(crate) fn confirm(&mut self, cx: &mut Context<Self>) {
-        if let Some(motion) = self.voting.confirming.take() {
-            self.vote(motion, cx);
-        }
+        let motions = std::mem::take(&mut self.voting.confirming);
+        self.vote(motions, cx);
         cx.notify();
     }
 
     pub(crate) fn hold(&mut self, cx: &mut Context<Self>) {
-        self.voting.confirming = None;
+        self.voting.confirming.clear();
         cx.notify();
     }
 
-    fn vote(&mut self, motion: Motion, cx: &mut Context<Self>) {
+    fn vote(&mut self, motions: Vec<Motion>, cx: &mut Context<Self>) {
         self.voting.busy = true;
         self.voting.outcome = None;
         self.voting.pressed_on = self.open();
-        let role = matches!(motion, Motion::Role { .. });
         let host = cx.host();
-        let ask = host.ask::<Submit<Valset>>(Op::Vote(motion));
         let outcome = async move {
-            let answer = ask.await;
-            Ok(if role {
-                vote_view::submitted(&host, answer)
-                    .await
-                    .map(|vote| vote.message())
-            } else {
-                said(answer)
-            })
+            let mut last = Ok(String::new());
+            for motion in motions {
+                last = cast(&host, motion).await;
+                if last.is_err() {
+                    break;
+                }
+            }
+            Ok(last)
         };
         cx.land(outcome, |view, answer, cx| {
             view.voting.busy = false;
@@ -216,6 +228,18 @@ impl Nodes {
     pub(crate) fn dismiss_outcome(&mut self, cx: &mut Context<Self>) {
         self.voting.outcome = None;
         cx.notify();
+    }
+}
+
+async fn cast(host: &Host, motion: Motion) -> Result<String, String> {
+    let role = matches!(motion, Motion::Role { .. });
+    let answer = host.ask::<Submit<Valset>>(Op::Vote(motion)).await;
+    match role {
+        true => {
+            let vote = vote_view::submitted(host, answer).await?;
+            Ok(vote.message())
+        }
+        false => said(answer),
     }
 }
 
@@ -269,6 +293,12 @@ pub(crate) fn named(names: &Names, account: u64) -> String {
         .get(&account)
         .cloned()
         .unwrap_or_else(|| format!("account {account}"))
+}
+
+fn asks_to(grants: &[halo::Capability]) -> String {
+    let each = grants.iter().map(|grant| hosting_view::asks_to(*grant));
+    let each: Vec<String> = each.map(str::to_lowercase).collect();
+    each.join(", ")
 }
 
 fn holder_words(holder: &programs_contract::Holder) -> String {
@@ -368,15 +398,20 @@ pub(crate) fn words(motion: &Motion, roster: &[Entry]) -> String {
                 format!("Take away {program}'s optional halo grants")
             }
             Ok(halo::Op::Optional { program, grants }) => {
-                format!("Let nodes that accept them grant {program} {grants:?}")
+                let more = asks_to(&grants);
+                format!("Let {program}, on a node whose owner also allows it, {more}")
             }
             Ok(halo::Op::Grants {
                 program,
                 grants: Some(row),
-            }) => format!(
-                "Let {program} run on nodes with {:?}, submitting to {:?} beside itself",
-                row.grants, row.targets
-            ),
+            }) => {
+                let does = asks_to(&row.grants);
+                let targets = match row.targets.is_empty() {
+                    true => String::new(),
+                    false => format!("; it writes to {} beside itself", row.targets.join(", ")),
+                };
+                format!("Let {program} run on nodes and there {does}{targets}")
+            }
             Ok(halo::Op::Grants {
                 program,
                 grants: None,
@@ -395,6 +430,7 @@ pub(crate) fn words(motion: &Motion, roster: &[Entry]) -> String {
             }
             Err(_) => "A lane change this screen can't read".into(),
         },
+        Motion::Role { role, op } if role == abi::role::EGRESS => web::motion_words(op),
         Motion::Role { role, .. } => format!("An op for the {role} role"),
         Motion::Queries { policy } => queries_words(*policy).into(),
         Motion::ImportProtocol(proposal) => format!(

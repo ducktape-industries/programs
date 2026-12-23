@@ -29,7 +29,10 @@ fn landing(shelf: &Shelf, app: &str) -> Option<u64> {
 
 fn state(shelf: &Shelf, app: &str) -> (&'static str, Tone) {
     if running(shelf, app) {
-        return ("Running", Tone::Good);
+        return match shelf.on_no_node.iter().any(|name| name == app) {
+            true => ("Needs a node", Tone::Warning),
+            false => ("Running", Tone::Good),
+        };
     }
     match landing(shelf, app) {
         Some(_) => ("Adding", Tone::Warning),
@@ -460,6 +463,15 @@ fn detail(
                 .child("About"),
         )
         .child(div().text_type(ladder.secondary).child(app.summary.clone()));
+    let on_a_node = view.part(&app.id).map(|hosted| {
+        let shown = hosting_view::Shown {
+            title: &app.title,
+            running: running(shelf, &app.id),
+            busy: view.pressing.is_some(),
+            problem: view.press_problem.as_deref(),
+        };
+        hosting_view::section(hosted, &shown, ladder, theme, cx, Apps::press)
+    });
     div()
         .id("apps-detail")
         .flex()
@@ -469,6 +481,7 @@ fn detail(
         .overflow_y_scroll()
         .child(top)
         .child(about)
+        .children(on_a_node)
         .child(adding_section(view, shelf, app, ladder, theme, cx))
 }
 

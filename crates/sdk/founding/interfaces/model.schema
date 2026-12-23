@@ -4011,10 +4011,6 @@
                 "Vec<String>"
               ],
               [
-                "owners",
-                "u64"
-              ],
-              [
                 "arrived/",
                 "()"
               ],
@@ -4065,6 +4061,10 @@
               [
                 "requirements/",
                 "Capability"
+              ],
+              [
+                "opener-key",
+                "[u8; 32]"
               ],
               [
                 "renewal/",

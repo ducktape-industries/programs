@@ -7,7 +7,7 @@ use borsh::schema::{BorshSchemaContainer, Definition, Fields};
 use programs::Programs;
 
 use super::*;
-use crate::schema::tests::{code_with, described_code, listed, module};
+use crate::schema::tests::{code_with, described_code, forge_code, listed, module};
 
 fn schemed() -> World {
     schemed_with(code_with(&interface::<files::Files>()))
@@ -567,8 +567,7 @@ fn branch_oids(chain: &MockChain, branch: &str) -> Vec<String> {
 fn a_forge_merge_reads_back_as_the_reply_forges_schema_names_for_it() {
     let mut world = super::forge_commit::forged(10_000);
     world.chain.seat::<Programs>(programs::PROGRAM);
-    let forge_code = code_with(&interface::<forge::Forge>());
-    listed(&world.chain, &[(forge::PROGRAM, forge_code)]);
+    listed(&world.chain, &[(forge::PROGRAM, forge_code())]);
     let chain = &world.chain;
     let thread = world.opened("m1", "merge a branch", Some(WINDOW));
     let commit = |id: &'static str, branch: &str| {

@@ -40,7 +40,7 @@ pub(crate) fn render(view: &mut Nodes, touch: bool, cx: &mut Context<Nodes>) -> 
             .child(desktop(view, ladder, &theme, cx))
             .into_any_element(),
     };
-    let back = (touch && (pages.depth() > 0 || view.voting.confirming.is_some()))
+    let back = (touch && (pages.depth() > 0 || !view.voting.confirming.is_empty()))
         .then(|| cx.listener(|view: &mut Nodes, _: &BackEvent, _, cx| view.back(cx)));
     div()
         .id("nodes")
@@ -118,7 +118,7 @@ fn door(
     }
     let button = |open: bool, cx: &mut Context<Nodes>| {
         let press = cx.listener(move |view: &mut Nodes, _: &ClickEvent, _, cx| {
-            view.press(Motion::Door { open }, cx)
+            view.press(vec![Motion::Door { open }], cx)
         });
         let id = if open {
             "nodes-door-open"

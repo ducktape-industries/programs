@@ -846,6 +846,8 @@ pub struct TrustPeriod {
 
 pub const PROGRAM: &str = "crosspond";
 
+pub const RELAY_LANE: &str = "crosspond/relay";
+
 pub fn delegated_from(ctx: &program::ExecCtx, port: &str) -> Result<LinkId, program::Error> {
     let env = ctx.env();
     let crosspond = env.role(abi::role::CROSSPOND)?;
@@ -867,7 +869,7 @@ pub fn delegated_from(ctx: &program::ExecCtx, port: &str) -> Result<LinkId, prog
 }
 
 pub mod ask {
-    use crate::{Contract, LinkId, Query, Reply};
+    use crate::{Contract, LinkId, NetworkId, Query, Reply};
 
     #[derive(Debug)]
     pub struct Link {
@@ -886,6 +888,54 @@ pub mod ask {
         fn answer(reply: Reply) -> Option<Option<crate::Link>> {
             match reply {
                 Reply::Link(row) => Some(row),
+                _ => None,
+            }
+        }
+    }
+
+    #[derive(Debug)]
+    pub struct Introduction;
+
+    impl From<Introduction> for Query {
+        fn from(_: Introduction) -> Query {
+            Query::Introduction
+        }
+    }
+
+    impl ::program::Ask for Introduction {
+        type Program = Contract;
+        type Reply = Option<crate::Introduction>;
+        fn answer(reply: Reply) -> Option<Option<crate::Introduction>> {
+            match reply {
+                Reply::Introduction(row) => Some(row),
+                _ => None,
+            }
+        }
+    }
+
+    #[derive(Debug)]
+    pub struct To {
+        pub network: NetworkId,
+        pub after: Option<LinkId>,
+        pub limit: Option<u32>,
+    }
+
+    impl From<To> for Query {
+        fn from(asked: To) -> Query {
+            Query::To {
+                network: asked.network,
+                after: asked.after,
+                limit: asked.limit,
+            }
+        }
+    }
+
+    impl ::program::Ask for To {
+        type Program = Contract;
+        type Reply = (Vec<LinkId>, Option<LinkId>);
+        fn answer(reply: Reply) -> Option<(Vec<LinkId>, Option<LinkId>)> {
+            match reply {
+                Reply::Linked { links, next } => Some((links, next)),
                 _ => None,
             }
         }

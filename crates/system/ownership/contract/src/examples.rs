@@ -157,6 +157,14 @@ pub(crate) fn watching() -> Query {
     }
 }
 
+pub(crate) fn name_owners() -> Op {
+    Op::NameOwners { group: GROUP }
+}
+
+pub(crate) fn owners() -> Query {
+    Query::Owners
+}
+
 pub(crate) fn group() -> Query {
     Query::Group { id: GROUP }
 }

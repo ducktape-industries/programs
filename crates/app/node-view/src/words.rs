@@ -59,6 +59,26 @@ pub(crate) const SCHEDULED: &str = "Scheduled changes";
 pub(crate) const READING_SCHEDULE: &str = "Reading the schedule";
 pub(crate) const NO_CHANGE: &str = "No change is scheduled.";
 pub(crate) const PROPOSE_CANCEL: &str = "Propose cancel";
+pub(crate) const WEB: &str = "Web access";
+pub(crate) const READING_WEB: &str = "Reading web access";
+pub(crate) const ON: &str = "On";
+pub(crate) const OFF: &str = "Off";
+pub(crate) const WEB_IS_ON: &str = "Agents here can open public web addresses.";
+pub(crate) const WEB_IS_OFF: &str = "Agents here can’t open public web addresses.";
+pub(crate) const NEEDS_NODE: &str = "Needs a node";
+pub(crate) const WEB_NEEDS_NODE: &str = "Web access is on, but no node here answers for it yet.";
+pub(crate) const WEB_NEEDS_UPDATE: &str = "egress, which opens web addresses for agents here, is too old for this. Update it in Updates first.";
+pub(crate) const TURN_ON: &str = "Turn on";
+pub(crate) const TURN_OFF: &str = "Turn off";
+pub(crate) const WEB_TURNS_ON: &str =
+    "Turn web access on: agents here can open public web addresses";
+pub(crate) const WEB_TURNS_OFF: &str = "Turn web access off: agents here can’t open public web addresses. Services someone registered still reach the web; taking a node’s web permission away stops them on that node";
+pub(crate) const WEB_SERVICES: &str = "Services someone registered still reach the web; taking a node’s web permission away stops them on that node.";
+pub(crate) const WEB_COMPUTERS: &str =
+    "Commands an agent runs on a computer still reach the web through that computer.";
+pub(crate) const WEB_AGENTS: &str =
+    "An agent’s own web search is separate: open the agent in Agents, then Setup, Server tools.";
+pub(crate) const EGRESS_CHANGE: &str = "A change to the services agents reach outside the network";
 pub(crate) const CHANGE_ELSEWHERE: &str = "Change a program in Explorer, Programs.";
 pub(crate) const ENACTS_NOW: &str =
     "Your vote reaches the quorum: this happens now, and a vote can't be taken back.";

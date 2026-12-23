@@ -14,7 +14,7 @@ person back. Shapes: `src/lib.rs`; checks: `src/rules.rs`; the placed code:
 
 | Op | Who may call it |
 |---|---|
-| `Open { session, room, with, node, offer, to, answers }` | `Config::owner`, or an account `SetOpeners` names; anyone while the owner names none; with `answers`, only the account that ring rings, while it rings. `with` must be an agent (identity names it a program account of the agent category): a session never talks with a person. `offer` is an age file (a plain offer is refused), `node` one `Serving` names, `to` a 32-byte X25519 key |
+| `Open { session, room, with, node, offer, to, answers }` | speech's owners, or an account `SetOpeners` names; anyone while they name none; with `answers`, only the account that ring rings, while it rings. `with` must be an agent (identity names it a program account of the agent category): a session never talks with a person. `offer` is an age file (a plain offer is refused), `node` one `Serving` names, `to` a 32-byte X25519 key |
 | `Close { session }` | the account that opened the session, or the account it talks with (`with`) |
 | `Ring { ring, to, room, reason }` | an agent, as `Open` names one: a person's ring could not be answered |
 
@@ -24,20 +24,22 @@ An ask has no deadline: a session is `Connecting` until its node answers, someon
 who may closes it, or its node leaves speech's placements. Closing it while it
 connects takes the ask back, so an answer that lands after is refused.
 | `Decline { ring }` | the account the ring rings, while it rings |
-| `SetSetup { setup }` | `Config::owner` alone |
+| `SetSetup { setup }` | speech's owners |
 | `Expire { ring }` | speech's own scheduled run, which `Ring` books |
 | `Bill { session, seconds }` | the account that opened the session |
-| `SetBudget { cents }` | `Config::owner` alone |
-| `SetOpeners { accounts }` | `Config::owner` alone: names the accounts beside the owner that may `Open`, replacing the list; `Openers` reads it |
-| `Serve { node, endpoint }` | `Config::owner` alone: names a node that opens sessions, with the url they are created at and the service's key sealed to that node for speech; `null` names it no more |
+| `SetBudget { cents }` | speech's owners |
+| `SetOpeners { accounts }` | speech's owners: names the accounts beside them that may `Open`, replacing the list; `Openers` reads it |
+| `Serve { node, endpoint }` | speech's owners: names a node that opens sessions, with the url they are created at and the service's key sealed to that node for speech; `null` names it no more |
 | `Relay { node, asked }` | speech's own call from `Open` alone |
 | `Answer { id, answer }` | the node the ask was handed to, a block after it was |
 | `Lapse { id }` | speech's own scheduled run, for an ask made while asks still had a wait |
 | `Lost { node, limit }` | anyone; halo has it run when a node stops running speech: that node's open asks end `queue_node_lost` |
 | `Hear` | anyone: names `Lost` to halo, as speech's placed code does when it loads |
 
-speech checks each of these itself against `Config::owner` from `init`; nothing
-else gates them. An open session spends on the service's API key, which is why
+speech checks each of these itself; nothing else gates them. Its owners are the one
+account `Config::owner` named from `init`, else the network's owners (ownership's `Owners`), whom
+the vote names there; a network founds speech with no params, and `Manages` answers whether an
+account is one of them. An open session spends on the service's API key, which is why
 opening has a list.
 
 Every query is answered for anyone.
@@ -46,7 +48,7 @@ Every query is answered for anyone.
 
 `Open` calls speech's own `Relay`, which hands the node an `Asked`: the
 session's id, its setup, the sealed offer, `to`, and the node's `Endpoint`. The
-setup is a JSON object (model, instructions, voice, delegation), the owner's or the
+setup is a JSON object (model, instructions, voice, delegation), its owners' or the
 first one (The setup, below); the program replaces its `client` with its own `data_channel` lists
 (`CLIENT_EVENTS`, `SERVER_EVENTS`, and `RESPONSE_EVENTS` as `response.event`
 selectors, each `{type: "response.event", response_event: <nested type>}` as
@@ -64,8 +66,8 @@ A session row from before the cut may read `Open` with a plain answer.
 
 ## The setup
 
-`Query::Setup` is the one setup, and `SetSetup`, the owner's, its one writer. Until the owner
-sets one, or a network brings its own in `Config::setup`, it is `FIRST_SETUP`
+`Query::Setup` is the one setup, and `SetSetup`, its owners', its one writer. Until they
+set one, or a network brings its own in `Config::setup`, it is `FIRST_SETUP`
 (`src/first_setup.json`), which names no agent, no voice and no language: a name, a voice id or a
 manner of speaking belongs to a network, never to this crate or to a view.
 
@@ -76,7 +78,7 @@ in the fields `question`, `intent` and `opinion`, whatever its name.
 
 ## Spending
 
-The service bills a Live session by its audio seconds. The app reports a session's cumulative seconds as the service last told them (`session.usage.updated`, then `session.closed`) with `Bill`, which replaces what it recorded for that session, so a later report never counts twice. The program keeps the total over every session. `SetBudget` records what the owner put on the service's account, in cents. `Spending` answers the owner, the budget and the billed seconds, which a view turns into money at the service's rate. It counts only sessions opened through speech: the service's account may spend elsewhere too.
+The service bills a Live session by its audio seconds. The app reports a session's cumulative seconds as the service last told them (`session.usage.updated`, then `session.closed`) with `Bill`, which replaces what it recorded for that session, so a later report never counts twice. The program keeps the total over every session. `SetBudget` records what its owners put on the service's account, in cents. `Spent` answers the budget and the billed seconds, which a view turns into money at the service's rate, and `Manages { account }` whether an account may set them. `Spending`, which names one owner account, answers only where `Config` named one. It counts only sessions opened through speech: the service's account may spend elsewhere too.
 
 ## Rings
 

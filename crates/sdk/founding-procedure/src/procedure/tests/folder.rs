@@ -1,6 +1,6 @@
-//! The folder question: a yes places workspace for the team's calls alone and writes each member's
-//! tools, a no or a computer that cannot host one leaves both out, and a resume asks no more. The
-//! fake node tells what its computer can do only with halo's next write, as a new node does.
+//! The folder question: a yes places workspace for the team's calls alone, a no or a computer that
+//! cannot host one places nothing, and a resume asks no more. The fake node tells what its computer
+//! can do only with halo's next write, as a new node does.
 use super::*;
 use crate::procedure::{folder, team};
 
@@ -23,7 +23,7 @@ fn callers(fake: &Fake) -> Option<Vec<u64>> {
 
 fn holds_every_tool(fake: &Fake, home: &str) -> bool {
     let chain = fake.chain.borrow();
-    let mut tools = crate::procedure::pack::ONBOARDING.tools.iter();
+    let mut tools = starting_team::ONBOARDING.tools.iter();
     tools.all(|(tool, _)| {
         let path = format!("{home}/tools/{tool}.toml");
         chain.written.contains(&path)
@@ -109,16 +109,5 @@ fn a_member_named_as_the_founder_gets_its_tools_in_a_home_of_its_own() {
     let (_, tech, _) = agents.find(|(name, ..)| name == "tech").unwrap();
     for home in ["/home/chief".to_owned(), format!("/home/tech-{tech}")] {
         assert!(holds_every_tool(&fake, &home), "{home}");
-    }
-}
-
-#[test]
-fn every_step_of_a_tool_over_the_folder_names_a_node_that_takes_it() {
-    for (path, text) in folder::tools(&["/home/chief".to_owned()]) {
-        let text = String::from_utf8(text).unwrap();
-        let steps = text.matches("[[step]]").count();
-        let placed = text.matches("[[step]]\nworkspace = {}\n").count();
-        assert!(steps > 0, "{path}");
-        assert_eq!(placed, steps, "{path}");
     }
 }

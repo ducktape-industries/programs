@@ -1,7 +1,9 @@
 //! The program: every op acts as the account the host resolved, and every op and
 //! query is handed to its function in `ops.rs`, `commit.rs` or `queries.rs`.
+use ::program::requires::{Halo, Requires};
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
+use abi::role::halo::Capability;
 
 use crate::commit::commit;
 use crate::queries;
@@ -9,11 +11,28 @@ use crate::{Op, Query, Reply};
 
 pub struct Files;
 
+fn open_lanes(ctx: &ExecCtx) -> Result<(), Error> {
+    halo_contract::open_lane(ctx, crate::SEARCH_LANE, halo_contract::Class::Client)
+}
+
 impl Program for Files {
     const NAME: &'static str = crate::PROGRAM;
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+
+    const REQUIRES: Requires = Requires {
+        programs: &[scheduler_contract::PROGRAM, ownership_contract::PROGRAM],
+        halo: Some(Halo {
+            grants: &[Capability::Lane, Capability::Secrets, Capability::Submit],
+            targets: &["identity"],
+            optional: &[],
+        }),
+    };
+
+    fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        open_lanes(ctx)
+    }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         if let Op::Watch { deliver } = op {
@@ -32,6 +51,9 @@ impl Program for Files {
         } = op
         {
             return crate::watchers::migrate(ctx, height, first, last);
+        }
+        if let Op::OpenLanes = op {
+            return open_lanes(ctx);
         }
         let writer = ctx.sender()?;
         match op {
@@ -57,6 +79,7 @@ impl Program for Files {
             Op::HoldHead { .. } => Ok(()),
             Op::IndexExtensions { .. } => Ok(()),
             Op::Migrate { .. } => Ok(()),
+            Op::OpenLanes => Ok(()),
             Op::PublishPersonal {
                 path,
                 epoch,

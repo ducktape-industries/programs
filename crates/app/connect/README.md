@@ -49,7 +49,7 @@ Tokens are random bytes the node draws; the chain keeps their SHA-256 only, and 
 
 ## The door
 
-The node code (`crates/halo-extension-connect/halo`) answers plain HTTP on halo's door for lane `ducktape-industries/connect/mcp`, which `init` opens when it is not open yet. Paths are under `https://<host>/v1/lane/ducktape-industries/connect/mcp/http`, which is the OAuth issuer:
+The node code (`crates/halo-extension-connect/halo`) answers plain HTTP on halo's door for lane `ducktape-industries/connect/mcp`, which connect opens as it starts, or the node code as it loads (`OpenLanes`) where halo lists none. Paths are under `https://<host>/v1/lane/ducktape-industries/connect/mcp/http`, which is the OAuth issuer:
 
 - `GET /.well-known/oauth-protected-resource` (and with `/mcp` after it): the resource `<issuer>/mcp` and its authorization server.
 - `GET /.well-known/oauth-authorization-server` and `/.well-known/openid-configuration`: the endpoints below, S256 PKCE, public clients, client metadata documents.
@@ -61,7 +61,7 @@ The node code (`crates/halo-extension-connect/halo`) answers plain HTTP on halo'
 
 ## Serving it
 
-A person places connect on a node of their own, the one they connect at, with the grants `Submit` (its ops land as the node), `Lane` (the door), `Secrets` (fresh randomness, and the keys its door reads with) and `Http` (client metadata documents). Cloud agent products need the door at a public HTTPS address, such as a tunnel to the node; a tunnel that passes `X-Forwarded-Host` and `X-Forwarded-Proto` names the public address. A connection belongs to the node that took it and to that address, so moving connect to another node, or to a new address, makes clients connect again. A client that looks for OAuth metadata by RFC 8414's path insertion (`https://<host>/.well-known/oauth-authorization-server/v1/lane/...`) asks outside the door, so mapping that path to the door is the tunnel's job.
+A person runs connect on a node of their own, the one they connect at: Apps has the button (its On a node section). No view shows the address to add in the product or sends `Disconnect` yet. Its code states the grants it needs there (`Program::REQUIRES`): `Submit` (its ops land as the node), `Lane` (the door), `Secrets` (fresh randomness, and the keys its door reads with) and `Http` (client metadata documents). Cloud agent products need the door at a public HTTPS address, such as a tunnel to the node; a tunnel that passes `X-Forwarded-Host` and `X-Forwarded-Proto` names the public address. A connection belongs to the node that took it and to that address, so moving connect to another node, or to a new address, makes clients connect again. A client that looks for OAuth metadata by RFC 8414's path insertion (`https://<host>/.well-known/oauth-authorization-server/v1/lane/...`) asks outside the door, so mapping that path to the door is the tunnel's job.
 
 ## Not handled
 

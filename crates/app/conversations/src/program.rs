@@ -1,5 +1,6 @@
 //! The program: the signer resolved to its principal, then every op and every query, each
 //! handed to its function; an address is turned into its resource's root key here and nowhere else.
+use ::program::requires::Requires;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, invalid};
 
 use crate::listen::{
@@ -48,6 +49,16 @@ impl Program for Conversations {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+
+    const REQUIRES: Requires = Requires {
+        programs: &[
+            "ducktape-industries/attribution",
+            files_contract::PROGRAM,
+            ownership_contract::PROGRAM,
+            scheduler_contract::PROGRAM,
+        ],
+        halo: None,
+    };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
     const FLUSHES: &'static [&'static str] = &[
         "Post",

@@ -1,8 +1,10 @@
 //! The program: every op and every query, each handed to its rule.
+use ::program::requires::{Halo, Requires};
 use ::program::tools::Tools;
 #[cfg(feature = "light")]
 use ::program::{Awaiting, Ctx, ExecCtx, MessageId, Outcome};
 use ::program::{Error, Program, QueryCtx};
+use abi::role::halo::Capability;
 
 #[cfg(feature = "light")]
 use crate::admit::Joining;
@@ -29,6 +31,15 @@ impl Program for Crosspond {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+
+    const REQUIRES: Requires = Requires {
+        programs: &[],
+        halo: Some(Halo {
+            grants: &[Capability::Lane, Capability::Submit],
+            targets: &[],
+            optional: &[],
+        }),
+    };
 
     fn tools() -> Tools {
         Tools::of::<crate::tools::Ops, crate::tools::Queries>()

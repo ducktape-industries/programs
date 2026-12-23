@@ -25,6 +25,17 @@ that runs already is updated from the Updates page (crates/app/updates-view/READ
 If a role vote is still gathering votes, the operation was refused or its result cannot be
 confirmed, the page says so and stops before scheduling the next app.
 
+## An app's part on a node
+
+An app whose code runs partly on nodes states what it asks for there (`Program::REQUIRES`, packed as
+`ducktape.requires`). The picked app shows that in plain words, where it runs, and one button for
+each node of the reader's that takes it (`crates/sdk/hosting-view`). A running app halo has a grants
+row for and that runs on no node reads "Needs a node" on the shelf. A founding seeds halo's grants
+for every app its catalog offers. On a network founded before that the row is missing, so adding the
+app first sends halo's `Grants` and `Optional` to the validators' vote, read from the code just put,
+and only then schedules the app. An app that runs already with no row, or with one that lacks what
+its code states, says so, and a reader who votes allows it there with one button.
+
 A holder read the node refuses (a programs without `Namespace`) shows under Adding, not over the
 shelf.
 

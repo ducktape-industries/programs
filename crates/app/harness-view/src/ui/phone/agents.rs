@@ -1,5 +1,5 @@
 //! The root: the reader's agents, the rest of the network's, then the revoked in a closed fold,
-//! each a row with its state and what it is doing; then the create form.
+//! each a row with its state and what it is doing; then the create form. The first team's page.
 use view::design::{Ladder, Orientation};
 use view::prelude::*;
 
@@ -32,6 +32,20 @@ pub(super) fn page(
         .into_any_element()
 }
 
+pub(super) fn team(
+    view: &Agents,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let caption = network(&view.chain).to_owned();
+    let body = crate::ui::team::body(view, cx, theme, ladder).p(design::space::BLOCK);
+    super::page("team-page", crate::team::TITLE, view, cx, theme, ladder)
+        .caption(caption)
+        .child(scroller("team-scroll").child(body))
+        .into_any_element()
+}
+
 pub(super) fn stats(
     view: &Agents,
     cx: &mut Context<Agents>,
@@ -61,12 +75,17 @@ pub(super) fn work(
     ladder: &Ladder,
 ) -> AnyElement {
     let caption = network(&view.chain).to_owned();
+    let nobody = (view.roster.ready()).filter(|roster| roster.agents.is_empty());
+    let body = match nobody {
+        Some(roster) => crate::ui::team::empty(view, roster, cx, theme, ladder),
+        None => crate::ui::work::page(view, cx, theme, ladder),
+    };
     super::page("agents-work-page", "Agents", view, cx, theme, ladder)
         .caption(caption)
         .child(
             scroller("agents-work-list")
                 .child(tabs(view, cx, theme, ladder))
-                .child(crate::ui::work::page(view, cx, theme, ladder)),
+                .child(body),
         )
         .into_any_element()
 }
@@ -141,23 +160,7 @@ fn rows(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
         return div().into_any_element();
     };
     if roster.agents.is_empty() {
-        let create = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.start_create(cx));
-        return design::empty_state(
-            "agents-empty",
-            "bot",
-            "No agents yet",
-            "Harness runs no agent on this network. A manager creates one here; people then talk to it in chat.",
-            ladder,
-            theme,
-        )
-        .children(view.me.map(|_| {
-            div().mt(design::space::SM).child(
-                design::button("agents-empty-create", "Create an agent", ladder, theme, create)
-                    .kind(design::Kind::Outline)
-                    .small(),
-            )
-        }))
-        .into_any_element();
+        return crate::ui::team::empty(view, roster, cx, theme, ladder);
     }
     let Groups {
         mine,

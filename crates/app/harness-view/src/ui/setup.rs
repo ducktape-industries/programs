@@ -1,15 +1,14 @@
 //! The front-matter editor both trees draw where an agent's setup shows: the model, its provider
 //! from harness's routes, thinking, max output and wait, the server tools, the rooms it hears every message of
 //! (a finder adds more), and compact_at, then Cancel and Save.
-use harness_contract::{ServerTool, Thinking};
+use harness_contract::ServerTool;
 use view::Div;
 use view::design::{Ladder, space};
 use view::prelude::*;
 
-use super::providers::providers;
-use super::{pick, thinking_picker};
+use super::model_pick::{Asked, Ids, Named, Part, Picked, parts};
+use super::pick;
 use crate::Agents;
-use crate::create::{PROVIDER_PICK_HINT, VENDOR_HINT};
 use crate::setup::Press;
 
 fn pressing(
@@ -33,6 +32,14 @@ fn labelled(label: &'static str, held: impl IntoElement, theme: &Theme, ladder: 
         .child(held)
 }
 
+pub(crate) fn answering(part: Part, theme: &Theme, ladder: &Ladder) -> Div {
+    let hint = div()
+        .text_type(ladder.caption)
+        .text_color(theme.muted)
+        .child(part.hint);
+    labelled(part.label, part.held, theme, ladder).child(hint)
+}
+
 pub(crate) fn editor(
     view: &Agents,
     cx: &mut Context<Agents>,
@@ -40,19 +47,6 @@ pub(crate) fn editor(
     ladder: &Ladder,
 ) -> Div {
     let draft = &view.setup_draft;
-    let thinking = thinking_picker(
-        "setup-thinking",
-        draft.thinking,
-        ladder,
-        theme,
-        cx.processor(|view: &mut Agents, thinking: Option<Thinking>, _, cx| {
-            view.press_setup(Press::Thinking(thinking), cx)
-        }),
-    );
-    let thinking = match ladder.touch {
-        true => div().flex().flex_col().child(thinking),
-        false => div().flex().child(thinking),
-    };
     let tools: Vec<_> = ServerTool::ALL
         .iter()
         .map(|tool| {
@@ -92,40 +86,26 @@ pub(crate) fn editor(
         pressing(Press::Close, cx),
     )
     .kind(design::Kind::Quiet);
-    let set = |view: &mut Agents, provider: String, cx: &mut Context<Agents>| {
-        view.press_setup(Press::Provider(provider), cx)
+    let set = |view: &mut Agents, picked: Picked, cx: &mut Context<Agents>| {
+        view.press_setup(Press::Pick(picked), cx)
     };
-    let picked = draft.provider.as_deref();
-    let providers = providers(view, picked, "setup-provider", set, cx, theme, ladder);
+    let asked = Asked {
+        ids: Ids {
+            provider: "setup-provider",
+            model: "setup-model",
+            thinking: "setup-thinking",
+        },
+        provider: draft.provider.as_deref(),
+        model: Named::Typed(&draft.vendor),
+        thinking: draft.thinking,
+    };
+    let answers = parts(view, &asked, set, cx, theme, ladder);
     let rooms = rooms(view, cx, theme, ladder);
     div()
         .flex()
         .flex_col()
         .gap(space::LG)
-        .child(number(
-            "setup-model",
-            &draft.vendor,
-            "Model",
-            VENDOR_HINT,
-            "claude-opus-5-5",
-        ))
-        .child(labelled(
-            "Provider",
-            div()
-                .flex()
-                .flex_col()
-                .gap(space::XS)
-                .child(providers)
-                .child(
-                    div()
-                        .text_type(ladder.caption)
-                        .text_color(theme.muted)
-                        .child(PROVIDER_PICK_HINT),
-                ),
-            theme,
-            ladder,
-        ))
-        .child(labelled("Thinking", thinking, theme, ladder))
+        .children(answers.map(|part| answering(part, theme, ladder)))
         .child(number(
             "setup-max-tokens",
             &draft.max_tokens,

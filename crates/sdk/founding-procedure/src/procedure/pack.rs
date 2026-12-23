@@ -1,22 +1,4 @@
-//! What the pack founds and seeds a new network with, baked in as the pack held it at build: the
-//! programs and views founding.toml founds, and the team with its prompts, rooms and tools.
+//! What the pack founds a new network with, baked in as the pack held it at build: the programs and
+//! views founding.toml founds, and the network whoever publishes the pack introduces, if any.
 
 include!(concat!(env!("OUT_DIR"), "/pack.rs"));
-
-/// The team a new network starts with, the room its first member greets in and the rooms it opens.
-pub struct Onboarding {
-    pub room: &'static str,
-    pub rooms: &'static [&'static str],
-    pub max_tokens: u32,
-    pub members: &'static [Seeded],
-    pub tools: &'static [(&'static str, &'static str)],
-}
-
-/// A member as the onboarding seeds it: its name, its prompt, its rooms and whether it keeps a
-/// single conversation.
-pub struct Seeded {
-    pub name: &'static str,
-    pub prompt: &'static str,
-    pub listen: &'static [&'static str],
-    pub single_conversation: bool,
-}

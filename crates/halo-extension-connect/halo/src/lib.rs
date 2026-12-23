@@ -39,20 +39,27 @@ impl Placed for Door {
 
 impl Awaiting for Door {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
-        let Event::Lane {
-            lane,
-            arrived: Arrived::Http { stream, asked },
-        } = event
-        else {
-            return Ok(());
-        };
-        if lane != LANE {
-            return Ok(());
+        match event {
+            Event::Placed { .. } => {
+                halo_contract::placed_opens(&ctx, &[LANE], &connect::Op::OpenLanes).await
+            }
+            Event::Lane {
+                lane,
+                arrived: Arrived::Http { stream, asked },
+            } if lane == LANE => {
+                let body = wire::body(&ctx, stream).await?;
+                let door = Asked::of(&asked, body);
+                let answer = served(&ctx, &door).await;
+                wire::answer(&ctx, stream, answer).await
+            }
+            Event::Head { .. }
+            | Event::Unfinished { .. }
+            | Event::Lane { .. }
+            | Event::Seeded { .. }
+            | Event::Changed { .. }
+            | Event::Cut { .. }
+            | Event::Unanswered { .. } => Ok(()),
         }
-        let body = wire::body(&ctx, stream).await?;
-        let door = Asked::of(&asked, body);
-        let answer = served(&ctx, &door).await;
-        wire::answer(&ctx, stream, answer).await
     }
 }
 

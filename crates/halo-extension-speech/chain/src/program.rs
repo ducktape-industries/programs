@@ -1,10 +1,13 @@
-//! The program: init keeps the service, owner and any setup it brings; every op and query goes to `rules.rs`.
+//! The program: init keeps the service, owner and setup a network names, if it names any; every op and query goes to `rules.rs`.
+use ::program::requires::{Halo, Requires};
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx, decoded};
+use abi::role::halo::Capability;
 
 use crate::rules::{
     self, OPENERS, Opening, RINGS, SESSIONS, answered, bill, close, decline, expire, hear, lost,
-    open, relay, ring, ringing, serve, serving, set_budget, set_openers, set_setup, spending,
+    manages, open, relay, ring, ringing, serve, serving, set_budget, set_openers, set_setup,
+    spending, spent,
 };
 use crate::{Config, Op, PROGRAM, Query, Reply};
 
@@ -16,13 +19,29 @@ impl Program for Speech {
     type Query = Query;
     type Reply = Reply;
 
+    const REQUIRES: Requires = Requires {
+        programs: &[
+            conversations_contract::PROGRAM,
+            "ducktape-industries/attribution",
+            scheduler_contract::PROGRAM,
+            ownership_contract::PROGRAM,
+        ],
+        halo: Some(Halo {
+            grants: &[Capability::Http, Capability::Secrets, Capability::Submit],
+            targets: &[],
+            optional: &[],
+        }),
+    };
+
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
     }
 
     fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
-        let config: Config = decoded(PROGRAM, "Config", params)?;
-        rules::init(ctx, config)?;
+        if !params.is_empty() {
+            let config: Config = decoded(PROGRAM, "Config", params)?;
+            rules::init(ctx, config)?;
+        }
         crate::told::discuss(ctx);
         Ok(())
     }
@@ -34,6 +53,8 @@ impl Program for Speech {
             Query::Ringing { account, page } => Reply::Rings(ringing(ctx, account, &page)?),
             Query::Setup => Reply::Setup(rules::setup(ctx)?),
             Query::Spending => Reply::Spending(spending(ctx)?),
+            Query::Spent => Reply::Spent(spent(ctx)?),
+            Query::Manages { account } => Reply::Manages(manages(ctx, account)?),
             Query::Openers => Reply::Openers(OPENERS.get(ctx)?),
             Query::Serving { page } => Reply::Serving(serving(ctx, &page)?),
             Query::Pending { node, page } => {

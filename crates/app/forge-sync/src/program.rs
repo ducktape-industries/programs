@@ -1,7 +1,9 @@
 //! The program: each op and query handed to its rule, and the forge-sync protocol's entry, through
 //! which a linked network asks this forge's repositories, refs and packs and tells the packs it built.
+use ::program::requires::{Halo, Requires};
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
+use abi::role::halo::Capability;
 use forge_sync_protocol::{Answer, Code, ForgeSyncPeer, RefsPage, RepoIs};
 use protocol::{Peer, Speaks};
 
@@ -63,6 +65,19 @@ impl Program for ForgeSync {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+
+    const REQUIRES: Requires = Requires {
+        programs: &[
+            forge_contract::PROGRAM,
+            crosspond_contract::PROGRAM,
+            scheduler_contract::PROGRAM,
+        ],
+        halo: Some(Halo {
+            grants: &[Capability::Submit],
+            targets: &["blobs"],
+            optional: &[],
+        }),
+    };
 
     const TABLES: &'static [::program::schema::Table] = &[
         MIRRORS.table(),

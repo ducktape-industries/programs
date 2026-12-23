@@ -62,9 +62,10 @@ pub fn hooks() -> Hooks {
     }
 }
 
-pub(crate) fn register(ctx: &ExecCtx) {
+pub(crate) fn register(ctx: &ExecCtx) -> Result<(), Error> {
     let op = conversations_contract::Op::Register { hooks: hooks() };
     ctx.emit(conversations_contract::PROGRAM, &op, ::program::Reply::None);
+    halo_contract::open_lane(ctx, crate::lane::LANE, halo_contract::Class::Client)
 }
 
 pub(crate) fn name_of(ctx: &QueryCtx, number: AccountNumber) -> Result<String, Error> {

@@ -1,0 +1,20 @@
+[package]
+name = "hosting-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+abi.workspace = true
+view = { path = "../view" }
+# who reads, and the voices the reader's key has
+schedule-view = { path = "../schedule-view" }
+vote-view = { path = "../vote-view" }
+# the section a program's code states what it needs in
+program = { path = "../program" }
+halo-contract = { path = "../../system/halo/contract" }
+valset-contract = { path = "../../system/valset/contract" }
+
+[dev-dependencies]
+halo = { path = "../../system/halo" }

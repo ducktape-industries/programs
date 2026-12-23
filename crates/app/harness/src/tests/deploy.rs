@@ -1,6 +1,6 @@
 use super::forge_tools::{answered, head, refusal, seeded, turn, world};
 use super::*;
-use crate::schema::tests::{code_with, module};
+use crate::schema::tests::{code_with, forge_code, module};
 use ::program::schema::interface;
 use ::program::source::{SECTION, Source};
 
@@ -81,7 +81,7 @@ fn fixture() -> (World, u64, String, String, String, BlobId) {
         (chat::PROGRAM, code_with(&interface::<chat::Chat>())),
         (files::PROGRAM, code_with(&interface::<files::Files>())),
         (PROGRAM, code_with(&interface::<Harness>())),
-        (forge::PROGRAM, code_with(&interface::<forge::Forge>())),
+        (forge::PROGRAM, forge_code()),
         (egress::PROGRAM, code_with(&interface::<Egress>())),
         ("worker", module(&[])),
         ("valset", code_with(&interface::<Validators>())),

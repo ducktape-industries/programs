@@ -46,7 +46,7 @@ fn definitions(files: &[tools::file::Offered]) -> Vec<Value> {
     let written = files.iter().map(|tool| {
         json!({
             "name": tool.name,
-            "description": format!("{} (tool file {})", tool.description, tool.path),
+            "description": format!("{} ({})", tool.description, tool.source.words()),
             "input_schema": tool.schema,
             "eager_input_streaming": true,
         })

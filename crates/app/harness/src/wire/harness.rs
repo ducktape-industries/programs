@@ -46,7 +46,7 @@ pub(crate) fn header(header: &Header) -> String {
     let written = header.file_tools.iter().map(|tool| {
         json!({
             "name": tool.name,
-            "description": format!("{} (tool file {})", tool.description, tool.path),
+            "description": format!("{} ({})", tool.description, tool.source.words()),
             "schema": tool.schema,
         })
     });

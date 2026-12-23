@@ -29,6 +29,7 @@ model-wire = { path = "../../lib/model-wire" }
 ownership-contract = { path = "../../system/ownership/contract" }
 program = { path = "../program" }
 programs-contract = { path = "../../system/programs/contract" }
+starting-team = { path = "../starting-team" }
 valset-contract = { path = "../../system/valset/contract" }
 
 [dev-dependencies]

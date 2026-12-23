@@ -25,6 +25,10 @@ policy-view = { path = "../../sdk/policy-view" }
 program = { path = "../../sdk/program" }
 chat-contract = { path = "../chat/contract" }
 conversations-contract = { path = "../conversations/contract" }
+# the first team: its files and its one bulk, as the founding sends them
+starting-team = { path = "../../sdk/starting-team" }
+# a provider's models in the order a person picks from
+model-wire = { path = "../../lib/model-wire" }
 # mints the `duck://<chain>/<program>/<place>` link "Open in chat" opens
 ducklink = { path = "../../sdk/ducklink" }
 serde.workspace = true

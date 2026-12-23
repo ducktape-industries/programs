@@ -42,6 +42,10 @@ pub(crate) fn register_opened(
     Ok(())
 }
 
+pub(crate) fn registers_all(ctx: &ExecCtx) {
+    hierarchy_contract::tell_the_workspace(ctx, &Op::RegistersAll);
+}
+
 pub(crate) fn register_existing(ctx: &ExecCtx, list: PageRequest) -> Result<(), Error> {
     let walked = TASKS.range(ctx, &list)?;
     let resources = (walked.items.iter())
@@ -49,7 +53,7 @@ pub(crate) fn register_existing(ctx: &ExecCtx, list: PageRequest) -> Result<(), 
         .collect::<Result<Vec<_>, Error>>()?;
     tell(ctx, resources);
     if walked.next.is_none() {
-        hierarchy_contract::tell_the_workspace(ctx, &Op::RegistersAll);
+        registers_all(ctx);
     }
     ctx.set_return_data(abi::encode(&walked.next));
     Ok(())

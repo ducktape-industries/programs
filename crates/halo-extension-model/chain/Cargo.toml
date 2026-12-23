@@ -24,11 +24,11 @@ store = { path = "../../sdk/store" }
 
 [dev-dependencies]
 ownership = { path = "../../system/ownership" }
-programs = { path = "../../system/programs" }
 blob = { workspace = true }
 identity-contract = { path = "../../system/identity/contract" }
 access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }
 halo = { path = "../../system/halo" }
 identity = { path = "../../system/identity" }
+programs = { path = "../../system/programs" }
 scheduler = { path = "../../system/scheduler" }

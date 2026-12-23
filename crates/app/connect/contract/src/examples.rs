@@ -87,6 +87,10 @@ pub fn reader() -> Op {
     }
 }
 
+pub fn open_lanes() -> Op {
+    Op::OpenLanes
+}
+
 pub fn client() -> Query {
     Query::Client { id: CLIENT.into() }
 }

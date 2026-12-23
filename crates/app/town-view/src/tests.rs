@@ -1,5 +1,6 @@
 use super::*;
 use std::{cell::Cell, rc::Rc};
+use view::methods::{BlobBody, OpPut, Putting};
 use view::testing::{FakeHost, TestAppContext};
 pub(super) fn session(account: u64) -> Session {
     Session {
@@ -36,6 +37,14 @@ pub(super) fn prepare_host(host: &FakeHost) {
             kinds: Vec::new(),
         })
     });
+    host.handle::<Query<blobs::Blobs>>(|_| {
+        Ok(blobs::Reply::Held(Some(blobs::Holding {
+            bundle: 1,
+            len: 1,
+            kind: "artifact".into(),
+            since: 1,
+        })))
+    });
     // Session-only fixtures explicitly refuse the independent directory; an
     // unhandled typed query is a harness error, not a simulated empty village.
     host.refuse::<Query<identity::Identity>>(
@@ -53,6 +62,63 @@ pub(super) fn prepare_host(host: &FakeHost) {
         })
     });
 }
+fn on_a_network_with_no_page() -> TestAppContext {
+    let mut cx = TestAppContext::new();
+    prepare_host(&cx.host());
+    cx.host()
+        .handle::<Query<blobs::Blobs>>(|_| Ok(blobs::Reply::Held(None)));
+    let _ = cx.host().stream::<OpPut>();
+    cx.open::<Town>();
+    cx.host().stream::<HostVisible>().send(true);
+    cx
+}
+
+#[test]
+fn a_network_that_holds_no_page_is_given_this_views_once() {
+    let mut cx = on_a_network_with_no_page();
+    cx.host().stream::<HostSession>().send(session(98));
+    cx.run_until_parked();
+    let asked = cx.host().requests::<OpPut>();
+    let [put] = &asked[..] else {
+        panic!("one put: {}", asked.len());
+    };
+    let [page] = &put.blobs[..] else {
+        panic!("one page: {}", put.blobs.len());
+    };
+    assert_eq!(page.kind, "artifact");
+    let BlobBody::Bytes(bytes) = &page.body else {
+        panic!("the view carries the page");
+    };
+    assert!(bytes.starts_with(b"<!doctype html>"));
+    assert!(cx.has_text("Connecting to Town…"));
+    cx.host()
+        .stream::<OpPut>()
+        .send(Putting::Held(vec![[7; 32]]));
+    cx.run_until_parked();
+    assert!(!cx.has_text("Connecting to Town…"));
+    cx.host().stream::<HostSession>().send(session(98));
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<OpPut>().len(), 1);
+}
+
+#[test]
+fn someone_signed_out_is_told_why_there_is_no_page_yet() {
+    let mut cx = on_a_network_with_no_page();
+    cx.host().stream::<HostSession>().send(Session {
+        account: None,
+        ..session(98)
+    });
+    cx.run_until_parked();
+    assert!(cx.host().requests::<OpPut>().is_empty());
+    assert!(cx.has_text(
+        "Town's page could not be opened: this network does not hold it yet. Sign in, and Town \
+         puts it there."
+    ));
+    cx.host().stream::<HostSession>().send(session(98));
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<OpPut>().len(), 1);
+}
+
 /// Seat agents at chosen feet, as assemble_village seats the live roster.
 pub(super) fn residents_at(cx: &mut TestAppContext, town: &Entity<Town>, at: &[(u64, i32, i32)]) {
     cx.update(town, |this, _, cx| {

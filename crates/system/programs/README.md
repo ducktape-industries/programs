@@ -285,6 +285,18 @@ their `Cargo.toml`s), by the one role it fills (`catalog.toml` and
 that program's interface at the commit it was built from. release judges an arrived release against
 the code each of those runs (release README).
 
+It writes `<program>.requires` too, packed as the `ducktape.requires` section
+(`pack --requires`): what the program needs of a network at its first block, stated in
+`Program::REQUIRES` (`crates/sdk/program/src/requires.rs`). Those are the programs it cannot run
+without, and for node code the grants, reachable programs and optional grants halo's row holds. No
+list elsewhere repeats them: the catalog a founding packs, the grants it seeds and the votes an
+older network is asked for are all read from there. A program needs nothing sent by hand after
+its first block: it opens its own lanes and registers its own hooks in `init`. A `Set` over
+running code runs no `init`, so a lane that code newly needs is opened by the placed code that serves
+it, as it loads ([halo](../halo/README.md)). `<program>.tool-files`,
+packed as `ducktape.tool-files` (`pack --tool-files`), are the agent tools it brings
+([tool-files.md](../../../docs/tool-files.md)).
+
 harness's `network_schema` reads both sections of the code a program runs.
 With no program it lists every program that runs with its `about`; with a
 program, its index (each op and query by name with its description); with an
@@ -1073,7 +1085,7 @@ lines on a card of its own and signs nothing until they approve. The app
 knows no op of yours: an op you do not mark, or a program with no `warning/`,
 goes as any other op does. Match every op, with no `_` arm, so a new one is
 decided when it is written. `identity` is the one to read
-(`crates/system/identity/src/warning.rs`), and
+(`crates/system/identity/contract/src/warning.rs`), and
 [describe's README](../../sdk/describe/README.md) has the module's contract.
 
 ## 8. Native tests
@@ -1215,9 +1227,13 @@ To add poll to it:
    `params = …` if `init` takes any). poll fills no role, so its entry names no `roles`; a program that
    fills one names it there (`roles = ["scheduler"]`). The founding packs
    into it the view that rides it, poll-view.
-   poll is offered in `catalog.toml` too (title, line, needs), at the same place in
+   poll is offered in `catalog.toml` too (title and line), at the same place in
    both files, after every program its `init` calls: the build refuses a founding
    out of the catalog's order or one that leaves out a program a founded one needs.
+   What poll needs is its own `Program::REQUIRES`, never this file's. A program its view reads
+   but that a network may not run is offered only where the roster lists it, and named in the
+   view's `asks_first` (`[package.metadata.ducktape]`); the build refuses a founded view that
+   reads an absent program without saying so.
 2. qa's `founding.toml`: the same entry with `code = "@PROGRAMS@/poll.wasm"`.
    `kit up NAME` founds a fresh network with the program admitted at
    genesis and its account registered with identity.

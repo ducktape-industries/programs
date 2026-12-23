@@ -13,6 +13,7 @@ view = { path = "../../sdk/view" }
 serde.workspace = true
 town-contract = { path = "../town/contract" }
 town-session-client = { path = "../town-session-client" }
+blobs-contract = { path = "../../system/blobs/contract" }
 chat-contract = { path = "../chat/contract" }
 ducklink = { path = "../../sdk/ducklink" }
 harness-contract = { path = "../harness/contract" }
@@ -21,6 +22,8 @@ files-contract = { path = "../files/contract" }
 file-reads = { path = "../../lib/file-reads" }
 ownership-contract = { path = "../../system/ownership/contract" }
 serde_json.workspace = true
+# the blob town's own page is held as
+abi.workspace = true
 
 [package.metadata.ducktape]
 ships = true
@@ -28,6 +31,7 @@ rides = "town"
 
 [dev-dependencies]
 town = { path = "../town" }
+blobs = { path = "../../system/blobs" }
 chat = { path = "../chat" }
 harness = { path = "../harness" }
 identity = { path = "../../system/identity" }

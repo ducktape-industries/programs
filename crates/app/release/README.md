@@ -85,10 +85,15 @@ stateDiagram-v2
   - against each program it calls: its code's `ducktape.calls` section names each, by the role
     it fills or else by its name, with the interface it was built against (founding writes it from
     the crate's links). release finds a role's program in this network's role table, so a network
-    that fills the role with another program judges against that one, and holds the release when
-    the role is unfilled, the program runs nowhere here or, by `diff::called`, it meets it otherwise: an op or
+    that fills the role with another program judges against that one, and holds the release when,
+    by `diff::called`, it meets one that runs here otherwise: an op or
     query it sends that the callee reads otherwise, or a reply the callee writes that it does not
-    read. Code that carries no `ducktape.calls` section is held too, since what it calls is
+    read. A callee that runs nowhere here, or a role nothing fills, holds the release only where
+    its code needs it (`judge::stops`): its `ducktape.requires` section names the programs it cannot
+    run without, so harness, which calls rank and does not need it, is Set on a network without rank.
+    That section names programs, not roles, so an unfilled role holds it where one of those programs
+    does not run here. Code that carries no `ducktape.requires` section is held for any callee absent,
+    and code that carries no `ducktape.calls` section is held too, since what it calls is
     unknown. The deploy check's rulings and its relief for replies only new requests get are a
     reviewer's to apply, so release holds what they would pass.
   Both are judged against the code that will run at the height a Set sent now lands

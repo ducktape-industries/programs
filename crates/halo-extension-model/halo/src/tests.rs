@@ -755,6 +755,16 @@ fn a_sealed_opener_is_kept_only_as_the_seed_of_the_key_its_row_names() {
 }
 
 #[test]
+fn a_seed_kept_from_before_another_key_was_drawn_is_not_the_opener_now() {
+    let seed = [11; 32];
+    let named = Some(opening::key_of(&seed));
+    assert_eq!(opening::current(Some(seed), named), Some(seed));
+    assert_eq!(opening::current(Some(seed), Some([1; 32])), None);
+    assert_eq!(opening::current(Some(seed), None), None);
+    assert_eq!(opening::current(None, named), None);
+}
+
+#[test]
 fn the_secret_goes_on_to_each_other_node_whose_row_names_another_key_or_none() {
     let key = [1; 32];
     let (me, holds, stale, none) = (vec![9; 32], vec![2; 32], vec![3; 32], vec![4; 32]);
@@ -1055,4 +1065,47 @@ fn an_access_token_bound_to_the_proof_key_lapses_the_grant_with_why() {
     let bearer = br#"{"access_token":"new","expires_in":3599,"token_type":"Bearer"}"#;
     let renewed = accounts::renewed(&grant(true), bearer, 1_000).unwrap();
     assert_eq!((renewed.access.as_str(), renewed.refused), ("new", None));
+}
+
+fn listed(name: &str) -> abi::role::halo::Lane {
+    abi::role::halo::Lane {
+        name: name.into(),
+        id: 3,
+        cap: abi::role::halo::Class::Client,
+        enabled: true,
+        pinned: false,
+        since: 1,
+    }
+}
+
+fn sent_on_loading(open: &[&str]) -> Vec<Vec<u8>> {
+    use abi::role::halo::{Event, QUERY, QueryAsk, SUBMIT};
+    let placed = Event::Placed { id: 4 };
+    let (_, calls) = program::MockHost::default().run_placed::<crate::ModelHalo>(&placed, |call| {
+        if call.target != QUERY {
+            return Err(program::invalid("only the lanes are asked about here"));
+        }
+        let ask: QueryAsk = abi::decode(&call.payload).unwrap();
+        let halo_contract::Query::Lane { name } = abi::decode(&ask.query).unwrap() else {
+            panic!("the lanes are asked about first");
+        };
+        let lane = open.contains(&name.as_str()).then(|| listed(&name));
+        Ok(abi::encode(&halo_contract::Reply::Lane(lane)))
+    });
+    (calls.into_iter())
+        .filter(|call| call.target == SUBMIT)
+        .map(|call| call.payload)
+        .collect()
+}
+
+#[test]
+fn a_node_that_loads_model_where_halo_lacks_one_of_its_lanes_has_model_open_it() {
+    let [login, sign_in] = contract::lanes(contract::PROGRAM);
+    let open = [abi::encode(&(
+        contract::PROGRAM.to_owned(),
+        abi::encode(&Op::OpenLanes),
+    ))];
+    assert_eq!(sent_on_loading(&[]), open);
+    assert_eq!(sent_on_loading(&[&login]), open);
+    assert!(sent_on_loading(&[&login, &sign_in]).is_empty());
 }

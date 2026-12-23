@@ -1167,6 +1167,58 @@ fn a_relay_asked_as_events_is_refused() {
 }
 
 #[test]
+fn a_network_with_the_web_off_says_how_it_is_turned_on_and_the_vote_turns_it_on_so() {
+    let chain = founded(MockHost::roles());
+    let fetch = || ask(&chain, http_request(HTTP, MESSAGES, Vec::new()));
+    fetch();
+    let refused = answers(&chain).remove(0).unwrap_err();
+    assert_eq!(
+        (refused.code.as_str(), refused.message.as_str()),
+        (code::NOT_FOUND, crate::WEB_OFF)
+    );
+    register_node(&chain, ADA);
+    place(&chain, ADA, vec![Capability::Submit, Capability::Http]);
+    let open = endpoint_needing(&chain, HTTP, vec![Capability::Http]);
+    let vote = Origin::Program(MockHost::role(abi::role::VALIDATORS));
+    chain.submit(vote, PROGRAM, &open).unwrap();
+    fetch();
+    assert_eq!(assigned(&chain, ADA).len(), 1);
+}
+
+#[test]
+fn a_new_network_has_the_web_and_its_vote_turns_it_off_and_on_again() {
+    let chain = founded(MockHost::roles());
+    chain.init(PROGRAM, &()).unwrap();
+    register_node(&chain, ADA);
+    place(&chain, ADA, vec![Capability::Submit, Capability::Http]);
+    let fetch = || ask(&chain, http_request(HTTP, MESSAGES, Vec::new()));
+    fetch();
+    assert_eq!(assigned(&chain, ADA).len(), 1);
+    let asked = Query::Endpoint {
+        service: HTTP.into(),
+    };
+    let Reply::Endpoint(Some(opened)) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("http has its endpoint from the first block")
+    };
+    let switch = |endpoint: Option<Endpoint>| {
+        let vote = Origin::Program(MockHost::role(abi::role::VALIDATORS));
+        let op = Op::Endpoint {
+            service: HTTP.into(),
+            endpoint,
+        };
+        chain.submit(vote, PROGRAM, &op).unwrap();
+    };
+    switch(None);
+    assert!(serving(&chain, HTTP).is_empty());
+    fetch();
+    let refused = answers(&chain).remove(0).unwrap_err();
+    assert_eq!(refused.message, crate::WEB_OFF);
+    switch(Some(opened));
+    fetch();
+    assert_eq!(assigned(&chain, ADA).len(), 2);
+}
+
+#[test]
 fn an_event_from_another_program_is_refused() {
     let chain = chain();
     let forged = Ask::Heard(Event {

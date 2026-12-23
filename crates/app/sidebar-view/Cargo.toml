@@ -47,4 +47,5 @@ view = { path = "../../sdk/view", features = ["scenario"] }
 [package.metadata.ducktape]
 ships = true
 rides = "sidebar"
+asks_first = ["quickchat"]
 host_random = true

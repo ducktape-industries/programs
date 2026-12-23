@@ -28,6 +28,7 @@ fn founded() -> MockChain {
     let genesis = Genesis {
         lanes: Vec::new(),
         grants: Vec::new(),
+        optional: Vec::new(),
     };
     chain.init(PROGRAM, &genesis).unwrap();
     chain

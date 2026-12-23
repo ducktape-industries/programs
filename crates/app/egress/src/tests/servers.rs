@@ -236,6 +236,51 @@ fn by_the_vote(chain: &MockChain, op: &Op) {
 }
 
 #[test]
+fn turning_the_web_off_stops_the_nodes_the_vote_chose_and_turning_it_on_gives_them_back() {
+    let chain = founded(MockHost::roles());
+    for key in [ADA, BO] {
+        register_node(&chain, key);
+        place(&chain, key, vec![Capability::Http]);
+    }
+    only(&chain, HTTP, BO);
+    assert_eq!(serving(&chain, HTTP), [BO.to_vec()]);
+    let off = Op::Endpoint {
+        service: HTTP.into(),
+        endpoint: None,
+    };
+    by_the_vote(&chain, &off);
+    assert!(serving(&chain, HTTP).is_empty());
+    let on = endpoint_needing(&chain, HTTP, vec![Capability::Http]);
+    by_the_vote(&chain, &on);
+    assert_eq!(serving(&chain, HTTP), [BO.to_vec()]);
+}
+
+#[test]
+fn a_registered_service_outlives_the_web_and_stops_on_a_node_whose_owner_takes_http_back() {
+    let chain = policed_chain();
+    let endpoint = endpoint_needing(&chain, SERVICE, vec![Capability::Http]);
+    submit(&chain, OWNER, &endpoint).unwrap();
+    choose(&chain, Servers::Anyone).unwrap();
+    register_node(&chain, ADA);
+    place(&chain, ADA, vec![Capability::Http]);
+    let off = Op::Endpoint {
+        service: HTTP.into(),
+        endpoint: None,
+    };
+    by_the_vote(&chain, &off);
+    assert!(serving(&chain, HTTP).is_empty());
+    assert_eq!(serving(&chain, SERVICE), [ADA.to_vec()]);
+    let allow = halo::Op::Allow {
+        node: ADA.to_vec(),
+        grants: vec![Capability::Submit],
+    };
+    chain
+        .submit(Origin::Signed(OWNER.to_vec()), halo::PROGRAM, &allow)
+        .unwrap();
+    assert!(serving(&chain, SERVICE).is_empty());
+}
+
+#[test]
 fn a_service_no_one_chose_servers_for_is_answered_by_any_node_with_its_endpoints_grants() {
     let chain = founded(MockHost::roles());
     let unchosen = |service: &str| {

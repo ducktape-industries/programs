@@ -57,9 +57,11 @@ fn open_row(query: speech::Query) -> speech::Reply {
 }
 
 fn open_row_billed(query: speech::Query, this_call_billed: u64) -> speech::Reply {
-    if let speech::Query::Spending = query {
-        return speech::Reply::Spending(speech::Spending {
-            owner: ME,
+    if let speech::Query::Manages { account } = query {
+        return speech::Reply::Manages(account == ME);
+    }
+    if let speech::Query::Spent = query {
+        return speech::Reply::Spent(speech::Spent {
             budget_cents: Some(1000),
             billed_seconds: 600 + this_call_billed,
         });

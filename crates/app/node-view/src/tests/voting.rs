@@ -4,10 +4,13 @@
 //! each; the words for each motion.
 use super::*;
 use crate::voting::{said, words};
+use abi::role::halo::Capability as Grant;
+use egress_contract as egress;
 use halo_contract as halo;
+use program::requires;
 use programs::{Change, Entry, Programs, Scheduled};
 use valset::{Motion, Op, Pending, Voted};
-use view::methods::{HostSession, Session, Submit, Submitted};
+use view::methods::{BlobSection, HostSession, Sectioned, Session, Submit, Submitted};
 
 const CODE: [u8; 32] = [0x7e; 32];
 const NOW: [u8; 32] = [0x11; 32];
@@ -21,7 +24,11 @@ fn entry(program: &str, code: [u8; 32]) -> Entry {
 }
 
 fn roster() -> Vec<Entry> {
-    vec![entry("chat", NOW), entry("valset", NOW)]
+    vec![
+        entry("chat", NOW),
+        entry(egress::PROGRAM, NOW),
+        entry("valset", NOW),
+    ]
 }
 
 fn set_valset(height: u64) -> Motion {
@@ -58,12 +65,27 @@ pub(super) fn sheet_view(
     sheet_over(cx, signer, needed, pending, scheduled)
 }
 
+fn sheet_with_web(cx: TestAppContext, now: WebNow) -> (TestAppContext, Entity<Nodes>) {
+    sheet_showing(cx, &THIS, 1, Vec::new(), Vec::new(), now)
+}
+
 fn sheet_over(
+    cx: TestAppContext,
+    signer: &[u8],
+    needed: u64,
+    pending: Vec<Pending>,
+    scheduled: Vec<programs::Pending>,
+) -> (TestAppContext, Entity<Nodes>) {
+    sheet_showing(cx, signer, needed, pending, scheduled, FOUNDED)
+}
+
+fn sheet_showing(
     mut cx: TestAppContext,
     signer: &[u8],
     needed: u64,
     pending: Vec<Pending>,
     scheduled: Vec<programs::Pending>,
+    web: WebNow,
 ) -> (TestAppContext, Entity<Nodes>) {
     let members = vec![
         membership(&RESIDENT, "10.0.0.9:4000", valset::Role::Resident),
@@ -127,6 +149,7 @@ fn sheet_over(
             ..Located::default()
         }))
     });
+    web_is(&cx, web);
     let session = cx.host().stream::<HostSession>();
     let nodes = cx.open::<Nodes>();
     session.send(Session {
@@ -138,6 +161,97 @@ fn sheet_over(
     });
     cx.run_until_parked();
     (cx, nodes)
+}
+
+#[derive(Clone)]
+struct WebNow {
+    served: bool,
+    endpoint: bool,
+    servers: Option<egress::Servers>,
+    offered: bool,
+    states: bool,
+}
+
+const FOUNDED: WebNow = WebNow {
+    served: true,
+    endpoint: true,
+    servers: Some(egress::Servers::Anyone),
+    offered: true,
+    states: true,
+};
+
+const TURNED_OFF: WebNow = WebNow {
+    served: false,
+    endpoint: false,
+    servers: Some(egress::Servers::Nobody),
+    offered: true,
+    states: true,
+};
+
+fn web_is(cx: &TestAppContext, now: WebNow) {
+    let WebNow {
+        served,
+        endpoint,
+        servers,
+        offered,
+        states,
+    } = now;
+    cx.host()
+        .handle::<Query<egress::Contract>>(move |query| match query {
+            egress::Query::ServingPage { service, .. } => {
+                assert_eq!(service, egress::HTTP);
+                let keys = served.then(|| THIS.to_vec()).into_iter().collect();
+                Ok(egress::Reply::ServingPage(page(keys)))
+            }
+            egress::Query::Endpoint { service } => {
+                assert_eq!(service, egress::HTTP);
+                Ok(egress::Reply::Endpoint(endpoint.then(answered)))
+            }
+            egress::Query::Servers { service } => {
+                assert_eq!(service, egress::HTTP);
+                Ok(egress::Reply::Servers(servers.clone()))
+            }
+            other => panic!("unexpected query: {other:?}"),
+        });
+    cx.host()
+        .handle::<Query<halo::Contract>>(move |query| match query {
+            halo::Query::Grants { program } => {
+                assert_eq!(program, egress::PROGRAM);
+                Ok(halo::Reply::Grants(Some(halo::Grants {
+                    grants: vec![Grant::Submit],
+                    targets: Vec::new(),
+                })))
+            }
+            halo::Query::Optional { program } => {
+                assert_eq!(program, egress::PROGRAM);
+                let http = offered.then_some(Grant::Http);
+                Ok(halo::Reply::Optional(http.into_iter().collect()))
+            }
+            other => panic!("unexpected query: {other:?}"),
+        });
+    cx.host().handle::<BlobSection>(move |asked| {
+        assert_eq!(asked.name, requires::SECTION);
+        assert_eq!(asked.id, format!("sha256:{}", abi::hex(&NOW)));
+        let stated = requires::Stated {
+            programs: Vec::new(),
+            halo: Some(requires::StatedHalo {
+                grants: vec![Grant::Submit],
+                targets: Vec::new(),
+                optional: vec![Grant::Http],
+            }),
+        };
+        Ok(Some(Sectioned {
+            section: states.then(|| requires::write(&stated)),
+        }))
+    });
+}
+
+fn answered() -> egress::Endpoint {
+    egress::Endpoint {
+        code: abi::BlobId::Sha256(NOW),
+        needs: vec![Grant::Http],
+        base: None,
+    }
 }
 
 pub(super) fn submitted(cx: &TestAppContext) -> Vec<Op> {
@@ -226,7 +340,12 @@ fn a_refused_operator_read_marks_every_row_and_keeps_the_list() {
 #[test]
 fn a_reader_who_does_not_vote_gets_no_controls() {
     let cx = sheet(&RESIDENT, 2, Vec::new(), Vec::new());
-    for id in ["nodes-door", "nodes-motions", "nodes-scheduled"] {
+    for id in [
+        "nodes-door",
+        "nodes-motions",
+        "nodes-scheduled",
+        "nodes-web",
+    ] {
         assert!(cx.find(id).is_none(), "{id}");
     }
     assert!(cx.host().requests::<Query<Programs>>().is_empty());
@@ -708,6 +827,150 @@ fn a_vote_says_what_it_came_to() {
                 .into()
         )
     );
+}
+
+fn switched(endpoint: Option<egress::Endpoint>) -> Op {
+    let op = egress::Op::Endpoint {
+        service: egress::HTTP.into(),
+        endpoint,
+    };
+    Op::Vote(Motion::Role {
+        role: abi::role::EGRESS.into(),
+        op: abi::encode(&op),
+    })
+}
+
+fn offers_http() -> Op {
+    let op = halo::Op::Optional {
+        program: egress::PROGRAM.into(),
+        grants: vec![Grant::Http],
+    };
+    Op::Vote(Motion::Role {
+        role: abi::role::HALO.into(),
+        op: abi::encode(&op),
+    })
+}
+
+const IS_OFF: [&str; 3] = [
+    "Agents here can’t open public web addresses.",
+    "Off",
+    "Turn on",
+];
+
+#[test]
+fn a_voter_turns_web_access_off_and_on_again_from_the_networks_pane() {
+    let mut cx = sheet(&THIS, 1, Vec::new(), Vec::new());
+    assert_eq!(
+        texts_of(&cx, "nodes-web-state"),
+        [
+            "Agents here can open public web addresses.",
+            "On",
+            "Turn off"
+        ]
+    );
+    let still = "Services someone registered still reach the web; taking a node’s web permission away stops them on that node";
+    assert!(shows(&cx, still), "{:?}", cx.texts());
+    assert!(shows(&cx, "through that computer"), "{:?}", cx.texts());
+    assert!(shows(&cx, "Setup, Server tools"), "{:?}", cx.texts());
+    click(&mut cx, "nodes-web-turn");
+    assert!(submitted(&cx).is_empty());
+    let off = "Turn web access off: agents here can’t open public web addresses";
+    assert!(cx.has_text(&format!("{off}. {still}")), "{:?}", cx.texts());
+    web_is(&cx, TURNED_OFF);
+    click(&mut cx, "nodes-confirm-yes");
+    assert_eq!(submitted(&cx), [switched(None)]);
+    assert_eq!(texts_of(&cx, "nodes-web-state"), IS_OFF);
+    click(&mut cx, "nodes-web-turn");
+    click(&mut cx, "nodes-confirm-yes");
+    assert_eq!(submitted(&cx)[1..], [switched(Some(answered()))]);
+}
+
+fn turned_on_from(now: WebNow) -> Vec<Op> {
+    let mut cx = TestAppContext::new();
+    node(&mut cx);
+    let (mut cx, _) = sheet_with_web(cx, now);
+    assert_eq!(texts_of(&cx, "nodes-web-state"), IS_OFF);
+    click(&mut cx, "nodes-web-turn");
+    assert!(submitted(&cx).is_empty());
+    click(&mut cx, "nodes-confirm-yes");
+    submitted(&cx)
+}
+
+#[test]
+fn turning_the_web_on_first_votes_egress_the_grant_its_code_states_and_halo_does_not_offer() {
+    let unoffered = WebNow {
+        offered: false,
+        ..TURNED_OFF
+    };
+    let both = [offers_http(), switched(Some(answered()))];
+    assert_eq!(turned_on_from(unoffered), both);
+    let endpoint_alone = WebNow {
+        served: false,
+        offered: false,
+        ..FOUNDED
+    };
+    assert_eq!(turned_on_from(endpoint_alone), [offers_http()]);
+}
+
+#[test]
+fn a_network_whose_chosen_list_answers_nothing_is_off_until_the_endpoint_is_named() {
+    let old_list = WebNow {
+        servers: None,
+        ..TURNED_OFF
+    };
+    assert_eq!(turned_on_from(old_list), [switched(Some(answered()))]);
+}
+
+#[test]
+fn the_votes_that_turn_the_web_on_say_what_each_one_allows() {
+    let mut cx = TestAppContext::new();
+    node(&mut cx);
+    let unoffered = WebNow {
+        offered: false,
+        ..TURNED_OFF
+    };
+    let (mut cx, _) = sheet_with_web(cx, unoffered);
+    click(&mut cx, "nodes-web-turn");
+    let asked = texts_of(&cx, "nodes-confirm");
+    let allows =
+        "Let ducktape-industries/egress, on a node whose owner also allows it, call out to the web";
+    let names = "Turn web access on: agents here can open public web addresses";
+    assert_eq!(asked[..2], [allows, names]);
+}
+
+#[test]
+fn a_web_that_is_on_with_no_node_to_answer_says_so_until_one_serves_it() {
+    let mut cx = TestAppContext::new();
+    node(&mut cx);
+    let unserved = WebNow {
+        served: false,
+        ..FOUNDED
+    };
+    let (mut cx, _) = sheet_with_web(cx, unserved);
+    let waits = [
+        "Web access is on, but no node here answers for it yet.",
+        "Needs a node",
+        "Turn off",
+    ];
+    assert_eq!(texts_of(&cx, "nodes-web-state"), waits);
+    web_is(&cx, FOUNDED);
+    cx.host().stand::<egress::Contract>().moved();
+    cx.run_until_parked();
+    assert_eq!(texts_of(&cx, "nodes-web-state")[1], "On");
+}
+
+#[test]
+fn an_egress_from_before_the_switch_is_to_be_updated_first() {
+    let mut cx = TestAppContext::new();
+    node(&mut cx);
+    let older = WebNow {
+        offered: false,
+        states: false,
+        ..TURNED_OFF
+    };
+    let (cx, _) = sheet_with_web(cx, older);
+    assert!(shows(&cx, "Update it in Updates first"), "{:?}", cx.texts());
+    assert!(cx.find("nodes-web-turn").is_none(), "{:?}", cx.texts());
 }
 
 mod protocol;

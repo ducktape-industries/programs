@@ -28,6 +28,7 @@ pub(crate) const MOVED: Map<ProgramId, ProgramId> = Map::new("moved/");
 const OFFERS: Set<(ProgramId, ProgramId)> = Set::new("offer/");
 const NEXT_GROUP: Item<GroupId> = Item::new("next-group");
 const EDITS: Item<u64> = Item::new("edits");
+pub(crate) const OWNERS: Item<GroupId> = Item::new("owners");
 // the programs told when a key of theirs is handed over, each with the bytes its messages open with
 const WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("watcher/");
 // the policies a program owns or lists, and the defaults scoped to a program
@@ -1130,6 +1131,17 @@ fn member_added(ctx: &ExecCtx, id: GroupId, account: AccountNumber) -> Result<()
         return Err(not_found(format!("there is no account {account}")));
     }
     MEMBERS.insert(ctx, &(id, account));
+    Ok(())
+}
+
+pub(crate) fn name_owners(ctx: &ExecCtx, id: GroupId) -> Result<(), Error> {
+    if me(ctx)? != Party::Vote {
+        return Err(unauthorized(
+            "the group that owns this network is named by the validators' vote",
+        ));
+    }
+    group(ctx, id)?;
+    OWNERS.put(ctx, &id);
     Ok(())
 }
 

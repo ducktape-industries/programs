@@ -1,30 +1,13 @@
-//! What each op checks, then writes: the vote names the owners group, its members set and clear
+//! What each op checks, then writes: the members of the group that owns the network set and clear
 //! entries of the names and kinds the profile takes, and each blob entry holds its blob on its line.
-use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized, unexpected_reply};
-use ownership_contract::{Query as OwnershipQuery, Reply as OwnershipReply};
+use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, unexpected_reply};
+use ownership_contract::{Query as OwnershipQuery, Reply as OwnershipReply, network_owners};
 
-use crate::state::{ENTRIES, OWNERS};
-use crate::{
-    AccountNumber, Entry, GroupId, Kind, PageRequest, PageResponse, Value, kind_of, kinds,
-};
+use crate::state::ENTRIES;
+use crate::{AccountNumber, Entry, Kind, PageRequest, PageResponse, Value, kind_of, kinds};
 
 pub(crate) fn blob_line(name: &str) -> Vec<u8> {
     [name.as_bytes(), &[0]].concat()
-}
-
-pub(crate) fn set_owners(ctx: &ExecCtx, group: GroupId) -> Result<(), Error> {
-    ctx.env().authority()?;
-    let ownership = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let asked = OwnershipQuery::Group { id: group };
-    match ctx.query::<OwnershipQuery, OwnershipReply>(&ownership, &asked)? {
-        OwnershipReply::Group(Some(_)) => {}
-        OwnershipReply::Group(None) => {
-            return Err(not_found(format!("ownership has no group {group}")));
-        }
-        other => return Err(unexpected_reply(&ownership, "Group", &other)),
-    }
-    OWNERS.put(ctx, &group);
-    Ok(())
 }
 
 pub(crate) fn set(ctx: &ExecCtx, name: String, value: Value) -> Result<(), Error> {
@@ -76,10 +59,6 @@ pub(crate) fn named(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<S
     Ok(ENTRIES.range(ctx, page)?.map(|(name, _)| name))
 }
 
-pub(crate) fn owners(ctx: &QueryCtx) -> Result<Option<GroupId>, Error> {
-    OWNERS.get(ctx)
-}
-
 fn taken(name: &str) -> Result<Kind, Error> {
     kind_of(name).ok_or_else(|| {
         let taken: Vec<&str> = kinds().iter().map(|(known, _)| *known).collect();
@@ -92,9 +71,9 @@ fn taken(name: &str) -> Result<Kind, Error> {
 
 fn a_member_of_the_owners(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
     let account = ctx.sender_account()?;
-    let Some(group) = OWNERS.get(ctx)? else {
+    let Some(group) = network_owners(ctx)? else {
         return Err(unauthorized(
-            "the profile has no owners group yet: the validators' vote names it with set_owners",
+            "this network has no owners group yet: the validators' vote names it with ownership's NameOwners",
         ));
     };
     let ownership = ctx.env().role(abi::role::OWNERSHIP)?.clone();

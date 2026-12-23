@@ -1,6 +1,6 @@
 //! Agents: harness's agents and how each worked: what they work on (`work`), what each was asked
-//! and answered (`record`), a transcript (`timeline`), an agent's setup, who may act (`policies`);
-//! `read` reads, `ui` draws, and `look` is what sets the views built on this apart.
+//! and answered (`record`), a transcript (`timeline`), an agent's setup, the first team (`team`),
+//! who may act (`policies`); `read` reads, `ui` draws, `look` sets apart the views built on this.
 mod context;
 mod create;
 mod entries;
@@ -12,6 +12,7 @@ mod record;
 mod results;
 mod setup;
 mod stats;
+mod team;
 mod timeline;
 mod tokens;
 mod turns;
@@ -25,7 +26,7 @@ use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
-use view::methods::{ClipboardWrite, HostShowing, Submitted};
+use view::methods::{Bulked, ClipboardWrite, HostShowing, Submitted};
 use view::prelude::*;
 
 use create::Draft;
@@ -34,6 +35,7 @@ use identity_contract::Contract as Identity;
 pub use look::Look;
 use read::{Detail, Drafted, Parts, Roster, Shown, Transcript};
 use setup::SetupDraft;
+use ui::model_pick::Picked;
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Agents {
@@ -50,6 +52,8 @@ pub struct Agents {
     desktop: bool,
     draft: Draft,
     #[serde(default)]
+    team: team::State,
+    #[serde(default)]
     setup_draft: SetupDraft,
     arming: Option<Arm>,
     #[serde(default)]
@@ -62,6 +66,8 @@ pub struct Agents {
     payload: Option<ui::payload::Opened>,
     #[serde(skip)]
     me: Option<u64>,
+    #[serde(skip)]
+    signer: Vec<u8>,
     #[serde(skip)]
     chain: String,
     #[serde(skip)]
@@ -84,6 +90,8 @@ pub struct Agents {
     providers: Reread<Vec<read::Provided>>,
     #[serde(skip)]
     models: Reread<read::Offered>,
+    #[serde(skip)]
+    listing: Option<String>,
     #[serde(skip)]
     notice: Option<String>,
     #[serde(skip)]
@@ -159,6 +167,7 @@ pub(crate) enum Screen {
     )]
     List,
     Create,
+    Team,
     Agent(u64),
     Thread(u64),
     Part(u64, Part),
@@ -246,6 +255,21 @@ pub(crate) fn applied(answer: Result<Submitted, Error>) -> Result<Vec<u8>, Strin
     }
 }
 
+pub(crate) fn landed(answer: Result<Bulked, Error>, doubted: &str) -> Result<Vec<Vec<u8>>, String> {
+    match answer {
+        Ok(Bulked::Applied { outputs, .. }) => Ok(outputs),
+        answer => {
+            let in_doubt = matches!(answer, Ok(Bulked::InDoubt { .. }));
+            let mut problem = design::failure(&answer.map(Bulked::submitted))
+                .expect("only a landed bulk has no failure");
+            if in_doubt {
+                problem.push_str(doubted);
+            }
+            Err(problem)
+        }
+    }
+}
+
 pub(crate) fn thread_state(thread: &ThreadRow) -> State {
     match !thread.closed && thread.asking != Asking::Idle {
         true => State::Working,
@@ -305,6 +329,7 @@ impl View for Agents {
         }
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => {
+                view.signer = design::unhex(&session.signer).unwrap_or_default();
                 if (view.me, &view.chain) != (session.account, &session.chain_id) {
                     let reader = view.me != session.account;
                     if view.chain != session.chain_id {
@@ -461,27 +486,6 @@ impl Agents {
         );
     }
 
-    fn read_providers(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
-            self,
-            |view| &mut view.providers,
-            |_, reading| read::providers(reading.host()),
-            Self::read_providers,
-        );
-    }
-
-    fn read_models(&mut self, cx: &mut Context<Self>) {
-        let Some(provider) = self.draft.provider.clone() else {
-            return;
-        };
-        cx.reread(
-            self,
-            |view| &mut view.models,
-            move |_, reading| read::models(reading.host(), provider),
-            Self::read_models,
-        );
-    }
-
     fn shown_of(&self, agent: u64) -> Shown {
         match self.shown.agent == agent {
             true => Shown {
@@ -524,11 +528,11 @@ impl Agents {
                 self.read_stats(cx);
                 self.read_tokens(cx);
             }
-            Screen::Create => {
-                self.read_models(cx);
-                self.read_providers(cx);
-            }
+            Screen::Create | Screen::Team => self.read_pick(cx),
             Screen::Agent(agent) | Screen::Part(agent, _) => {
+                if self.setup_draft.agent.is_some() {
+                    self.read_pick(cx);
+                }
                 self.read_detail(agent, cx);
                 self.read_usage(cx);
             }
@@ -804,6 +808,7 @@ impl Agents {
             *self.rows.borrow_mut() = None;
         }
         self.payload = None;
+        self.listing = None;
         self.screen = screen;
         self.arming = None;
         self.menu = None;
@@ -816,7 +821,9 @@ impl Agents {
 
     pub(crate) fn parent(&self) -> Screen {
         match self.screen {
-            Screen::List | Screen::Agent(_) | Screen::Stats | Screen::Work => Screen::List,
+            Screen::List | Screen::Agent(_) | Screen::Stats | Screen::Team | Screen::Work => {
+                Screen::List
+            }
             Screen::Subject => Screen::Work,
             Screen::Create => match (self.draft.again, self.draft.created) {
                 (true, Some(agent)) => Screen::Agent(agent),
@@ -856,7 +863,7 @@ impl Agents {
     pub(crate) fn depth(&self) -> usize {
         match self.screen {
             Screen::List | Screen::Stats | Screen::Work => 0,
-            Screen::Agent(_) | Screen::Subject => 1,
+            Screen::Agent(_) | Screen::Team | Screen::Subject => 1,
             Screen::Create => match self.draft.again {
                 true => 2,
                 false => 1,
@@ -1059,9 +1066,54 @@ impl Agents {
         }));
     }
 
-    pub(crate) fn pick_provider(&mut self, provider: String, cx: &mut Context<Self>) {
-        self.draft.provider = Some(provider.clone());
-        self.list_models(provider, cx);
+    pub(crate) fn read_pick(&mut self, cx: &mut Context<Self>) {
+        cx.reread_then(
+            self,
+            |view| &mut view.providers,
+            |_, reading| read::providers(reading.host()),
+            Self::read_pick,
+            Self::read_models,
+        );
+    }
+
+    fn picked_provider(&self) -> Option<String> {
+        match self.active_screen() {
+            Screen::Create => self.draft.provider.clone(),
+            Screen::Team => self.team_provider(),
+            _ => self.setup_draft.provider.clone(),
+        }
+    }
+
+    pub(crate) fn pick_provider(&mut self, cx: &mut Context<Self>) {
+        self.listing = None;
+        self.read_models(cx);
+    }
+
+    pub(crate) fn read_models(&mut self, cx: &mut Context<Self>) {
+        let Some(provider) = self.picked_provider() else {
+            return;
+        };
+        if self.listing.as_ref() != Some(&provider) {
+            self.listing = Some(provider.clone());
+            self.list_models(provider.clone(), cx);
+        }
+        cx.reread(
+            self,
+            |view| &mut view.models,
+            move |_, reading| read::models(reading.host(), provider),
+            Self::read_models,
+        );
+    }
+
+    pub(crate) fn pick_for_draft(&mut self, picked: Picked, cx: &mut Context<Self>) {
+        match picked {
+            Picked::Provider(provider) => {
+                self.draft.provider = Some(provider);
+                self.pick_provider(cx);
+            }
+            Picked::Model(model) => self.draft.vendor = TextField::new(model),
+            Picked::Thinking(thinking) => self.draft.thinking = thinking,
+        }
         cx.notify();
     }
 
@@ -1286,6 +1338,7 @@ impl Agents {
             Screen::List => String::new(),
             Screen::Create if self.draft.again => format!("Edit {}", self.draft.name.text()),
             Screen::Create => "Create an agent".to_owned(),
+            Screen::Team => team::TITLE.to_owned(),
             Screen::Stats => "Stats".to_owned(),
             Screen::Work => "Work".to_owned(),
             Screen::Subject => self.subject_title(),

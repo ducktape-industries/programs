@@ -17,6 +17,8 @@ pub use text_reads::grep::Fold;
 
 pub const PROGRAM: &str = "ducktape-industries/files";
 
+pub const SEARCH_LANE: &str = "ducktape-industries/files/search";
+
 pub const OWN_FOLDER: &str = "files";
 
 pub fn group_id(chain_id: &[u8], folder: &str) -> Vec<u8> {
@@ -146,6 +148,8 @@ pub enum Op {
     },
     #[tool_op(description = "Set the most bytes a new file holds on this network, or lift the limit with null; a founding sets none. From then on a commit that puts a larger file, sealed or not, is refused whole, naming the file's path, its size and the limit. A larger file already here stays: it reads, moves, and may be put again at its path with the same bytes. The validators' vote or an account holding files' name (programs Owner). FileLimit answers it.", example = examples::set_file_limit)]
     SetFileLimit { bytes: Option<u64> },
+    #[tool_op(description = "Anyone opens the halo lane a company folder's node answers a search on (`<files>/search`), unless halo lists it already. files opens it as a network founds or adds it, and a node that places files sends this as it loads where halo lists none.", example = examples::open_lanes)]
+    OpenLanes,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -667,7 +671,8 @@ fn op_variants_only_append() {
             "RotateFolderKey",
             "PublishPersonal",
             "SealProgramPersonal",
-            "SetFileLimit"
+            "SetFileLimit",
+            "OpenLanes"
         ]
     );
 }

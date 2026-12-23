@@ -1,5 +1,6 @@
 //! The program: every op and query handed to its rule, and the release protocol's entry, through
 //! which a linked network's release follows a channel and tells its releases.
+use ::program::requires::Requires;
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use protocol::{Peer, Speaks};
@@ -43,6 +44,15 @@ impl Program for Release {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+
+    const REQUIRES: Requires = Requires {
+        programs: &[
+            crosspond_contract::PROGRAM,
+            "ducktape-industries/attribution",
+            scheduler_contract::PROGRAM,
+        ],
+        halo: None,
+    };
 
     const TABLES: &'static [::program::schema::Table] = &[
         NEXT_IN.table(),

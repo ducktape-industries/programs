@@ -1776,6 +1776,16 @@
               11,
               "Words",
               "Query__Words"
+            ],
+            [
+              12,
+              "Spent",
+              "Query__Spent"
+            ],
+            [
+              13,
+              "Manages",
+              "Query__Manages"
             ]
           ]
         }
@@ -1826,6 +1836,21 @@
           "fields": {
             "unnamed_fields": [
               "LinkPreviews"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Manages",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ]
             ]
           }
         }
@@ -1932,6 +1957,14 @@
     ],
     [
       "Query__Spending",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Spent",
       {
         "struct": {
           "fields": "empty"
@@ -2058,6 +2091,16 @@
               11,
               "Words",
               "Reply__Words"
+            ],
+            [
+              12,
+              "Spent",
+              "Reply__Spent"
+            ],
+            [
+              13,
+              "Manages",
+              "Reply__Manages"
             ]
           ]
         }
@@ -2094,6 +2137,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<(Vec<String>, Option<String>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Manages",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "bool"
             ]
           }
         }
@@ -2190,6 +2245,18 @@
           "fields": {
             "unnamed_fields": [
               "Spending"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Spent",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Spent"
             ]
           }
         }
@@ -2413,6 +2480,25 @@
                 "owner",
                 "u64"
               ],
+              [
+                "budget_cents",
+                "Option<u64>"
+              ],
+              [
+                "billed_seconds",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Spent",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
               [
                 "budget_cents",
                 "Option<u64>"

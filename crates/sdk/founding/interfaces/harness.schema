@@ -1296,6 +1296,60 @@
       }
     ],
     [
+      "Brought",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "roster",
+                "Vec<(String, BlobId)>"
+              ],
+              [
+                "tools",
+                "Vec<BroughtTool>"
+              ],
+              [
+                "problems",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BroughtTool",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "code",
+                "BlobId"
+              ],
+              [
+                "read",
+                "ToolRead"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "BudgetFacts",
       {
         "struct": {
@@ -14811,10 +14865,6 @@
                 "Vec<Extension>"
               ],
               [
-                "owners",
-                "u64"
-              ],
-              [
                 "sealed-answer/",
                 "SealedAnswer"
               ],
@@ -15189,6 +15239,10 @@
               [
                 "tool-folder/",
                 "ToolFolder"
+              ],
+              [
+                "brought-tools",
+                "Brought"
               ],
               [
                 "network-list",
@@ -16050,6 +16104,11 @@
               1,
               "File",
               "ToolSource__File"
+            ],
+            [
+              2,
+              "Program",
+              "ToolSource__Program"
             ]
           ]
         }
@@ -16079,6 +16138,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ToolSource__Program",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "code",
+                "BlobId"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -17630,6 +17708,19 @@
       {
         "sequence": {
           "elements": "BoundConversation",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<BroughtTool>",
+      {
+        "sequence": {
+          "elements": "BroughtTool",
           "length_range": {
             "end": 4294967295,
             "start": 0

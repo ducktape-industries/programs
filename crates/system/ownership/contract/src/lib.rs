@@ -9,7 +9,7 @@ use access_contract::Party as Lister;
 pub use adopt::{adopt, owner_of, rule_of, writers_of};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use owners::{acts_for, recorded_owner, watch};
-use program::{AccountNumber, ProgramId};
+use program::{AccountNumber, Error, ProgramId, QueryCtx, code, unexpected_reply};
 pub use rules::acting_account;
 use std::fmt;
 use store::{Map, Set};
@@ -194,6 +194,8 @@ pub enum Op {
     },
     #[tool_op(description = "From a program, in its own message as its own account: be told each time one of its owned keys is handed to another owner (Transfer), as a message of deliver followed by the borsh of a KeyEvent. The event names the key; whose it is now is Record's to say. A refusal of that message never undoes the transfer. An empty deliver stops it.", example = crate::examples::watch)]
     Watch { deliver: Vec<u8> },
+    #[tool_op(description = "Name the group whose members own this network, in place of the one named before. The programs its owners manage go by this group: harness, model and profile always, and speech where its params name no account. Refused for a group that does not exist. The validators' vote alone.", example = crate::examples::name_owners)]
+    NameOwners { group: GroupId },
 }
 
 // What ownership tells a program that watches its own keys, after the bytes its `Watch` named.
@@ -283,6 +285,9 @@ pub enum Query {
     #[ask(Reply::Watching(Option<Vec<u8>>))]
     #[tool_query(description = "The bytes that open each message by which ownership tells program that a key of its was handed over, as the program's own Watch set them; null for a program that does not watch.", example = crate::examples::watching)]
     Watching { program: ProgramId },
+    #[ask(Reply::Owners(Option<GroupId>))]
+    #[tool_query(description = "The group whose members own this network, as the validators' vote named it (NameOwners); null while none is named.", example = crate::examples::owners)]
+    Owners,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -300,6 +305,19 @@ pub enum Reply {
     Admits(bool),
     Revision(Option<u64>),
     Watching(Option<Vec<u8>>),
+    Owners(Option<GroupId>),
+}
+
+pub fn network_owners(ctx: &QueryCtx) -> Result<Option<GroupId>, Error> {
+    let Some(guardian) = ctx.env().role(abi::role::OWNERSHIP).ok().cloned() else {
+        return Ok(None);
+    };
+    match ctx.query::<Query, Reply>(&guardian, &Query::Owners) {
+        Ok(Reply::Owners(group)) => Ok(group),
+        Ok(other) => Err(unexpected_reply(&guardian, "Owners", &other)),
+        Err(unseated) if unseated.code == code::UNKNOWN_PROGRAM => Ok(None),
+        Err(failed) => Err(failed),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -406,7 +424,8 @@ fn op_variants_only_append() {
             "Offer",
             "Withdraw",
             "Take",
-            "Watch"
+            "Watch",
+            "NameOwners"
         ]
     );
 }

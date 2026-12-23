@@ -1,8 +1,9 @@
 //! The program: one match over every op and one over every query, each handed to its rule.
+use ::program::requires::Requires;
 use ::program::tools::Tools;
-use ::program::{Error, ExecCtx, Program, QueryCtx};
+use ::program::{Error, ExecCtx, Program, QueryCtx, code};
 
-use crate::rules::{clear, entries, named, owners, set, set_owners};
+use crate::rules::{clear, entries, named, set};
 use crate::{Op, PROGRAM, Query, Reply, kinds};
 
 pub struct Profile;
@@ -12,6 +13,11 @@ impl Program for Profile {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+
+    const REQUIRES: Requires = Requires {
+        programs: &[ownership_contract::PROGRAM, "blobs"],
+        halo: None,
+    };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
     fn tools() -> Tools {
@@ -20,7 +26,10 @@ impl Program for Profile {
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         match op {
-            Op::SetOwners { group } => set_owners(ctx, group),
+            Op::SetOwners { .. } => Err(Error::new(
+                code::UNSUPPORTED,
+                "profile refuses SetOwners: the validators' vote names the group that owns the network with ownership's NameOwners",
+            )),
             Op::Set { name, value } => set(ctx, name, value),
             Op::Clear { name } => clear(ctx, name),
         }
@@ -30,7 +39,7 @@ impl Program for Profile {
         Ok(match query {
             Query::Entries { names } => Reply::Entries(entries(ctx, names)?),
             Query::Names { page } => Reply::Names(named(ctx, &page)?),
-            Query::Owners => Reply::Owners(owners(ctx)?),
+            Query::Owners => Reply::Owners(ownership_contract::network_owners(ctx)?),
             Query::Kinds => Reply::Kinds(
                 kinds()
                     .into_iter()

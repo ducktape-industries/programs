@@ -17,14 +17,20 @@ abi.workspace = true
 view = { path = "../../sdk/view" }
 # whose a name is to change, and sending changes that way
 schedule-view = { path = "../../sdk/schedule-view" }
-vote-view = { path = "../../sdk/vote-view" }
+# the part of an app that runs on a node, and which running ones run on none
+hosting-view = { path = "../../sdk/hosting-view" }
+halo-contract = { path = "../../system/halo/contract" }
+futures.workspace = true
 programs-contract = { path = "../../system/programs/contract" }
 serde.workspace = true
 
 [dev-dependencies]
+halo = { path = "../../system/halo" }
 programs = { path = "../../system/programs" }
 # the program a fake host answers for: votes and voices
 valset = { path = "../../system/valset" }
+# the section a program's code states what it needs in
+program = { path = "../../sdk/program" }
 
 [package.metadata.ducktape]
 ships = true

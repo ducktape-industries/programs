@@ -124,11 +124,9 @@ at = "halo.example.org:9100"
         assert_eq!(packed.epoch_length, Some(64));
         assert!(packed.links.is_empty());
         assert!(packed.offered.is_empty());
-        let grants = crate::HALO_GRANTS
-            .iter()
-            .find(|(program, ..)| *program == crosspond::PROGRAM)
-            .unwrap();
-        assert!(!grants.1.contains(&crate::Capability::Http));
+        let stated = crate::schema::requires(crosspond::PROGRAM).unwrap();
+        let halo = stated.halo.unwrap();
+        assert!(!halo.grants.contains(&halo::Capability::Http));
     }
 
     #[test]

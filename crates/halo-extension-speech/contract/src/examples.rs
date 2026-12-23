@@ -128,6 +128,14 @@ pub(crate) fn openers() -> Query {
     Query::Openers
 }
 
+pub(crate) fn spent() -> Query {
+    Query::Spent
+}
+
+pub(crate) fn manages() -> Query {
+    Query::Manages { account: 18 }
+}
+
 pub(crate) fn spending() -> Query {
     Query::Spending
 }

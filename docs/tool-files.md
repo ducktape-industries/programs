@@ -20,6 +20,11 @@ that agent, so it adds no power.
   agent's own takes the place of the shared one. `/home/<agent>` is the home files keeps for the
   account, which files' `Homes` answers and a rename leaves as it is.
 
+- In a program's own code (`Program::TOOL_FILES`): every agent's, while that program runs. This is
+  how a program brings the tools it is used with, such as forge's `forge_*`: they come and change
+  with its code, and nobody writes them on a new network. A file of the name in either folder takes
+  the place of the program's.
+
 Only `*.toml` files directly in those folders are read. A file removed is a tool gone on the next
 call.
 
@@ -176,21 +181,25 @@ and each must come out a string; an absent optional input in a label fails the c
 It answers as a service step does: whole (an HTTP response read the same way, images and `keep`
 included), or with `stream = true` on the last step as a service stream, its events taken from
 `ducktape-industries/workspace` alone.
-A screenshot answers a blob the node put, sealed to the opener key model's params name and bound to
+A screenshot answers a blob the node put, sealed to model's opener key and bound to
 the program, agent and node the call came from: harness holds it for the conversation without
 reading it, beside the agent and the node the whole answer names, and the model node that answers opens it and shows
 it to the model with the result only where those match; and `as` holds `{blob, size, width, height, display}`. A step that takes a
-screenshot neither keeps nor streams it. While model's params name no opener key, a screenshot is
+screenshot neither keeps nor streams it. Until a node runs model there is no opener key, and a screenshot is
 refused.
 
-The opener key is one ed25519 key the validators' vote names in model's params, and its secret
+The opener key is one ed25519 key. The first node model is placed on draws it and records its
+public half with its own node key, so no person holds the secret and no vote is needed; when no
+node model runs on holds the key named now, the next one draws another, also a node that comes back
+holding an earlier key. The secret
 lives only on the nodes model is placed on: a node keeps the secret model's row for it carries only
 when it is that key's, and each node holding it seals it on only to the other nodes halo places
 model on now and model's accounts sit on. So whoever may place model on a node can read every screenshot taken while that node holds the
-secret. Taking a node off model does not take the secret back: the vote names a new key, and a
-screenshot sealed to the old one reaches the model as words, to be taken again. No node holds a new
-key's secret until one is given it, so the first node gets the secret by hand each time the vote
-names a key, and until then every screenshot reaches the model as words: the validators make the key pair on a trusted machine, seal its 32-byte seed
+secret. Taking a node off model does not take the secret back. The validators' vote may name a new key in
+model's params, which wins over the drawn one, and a
+screenshot sealed to the old one reaches the model as words, to be taken again. No node holds a
+voted key's secret until one is given it, so the first node gets that secret by hand, and until
+then every screenshot reaches the model as words: the validators make the key pair on a trusted machine, seal its 32-byte seed
 with the program's name (`abi::encode(&("ducktape-industries/model", seed))`) to that node's key as an age file, send
 model `Opener { node, key, sealed }` as the node's owner, and delete the pair; the nodes pass it on
 from there.

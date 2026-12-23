@@ -440,6 +440,7 @@ fn work_held_by_several_accounts_waits_on_a_person_when_one_of_them_is() {
         avatars: Default::default(),
         rooms: Default::default(),
         now: NOW,
+        model_ready: true,
     };
     let shelved = |accounts: &[u64]| {
         let on = On::Accounts(accounts.to_vec());

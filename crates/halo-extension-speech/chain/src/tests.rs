@@ -78,6 +78,7 @@ fn world_with(setup: &str) -> World {
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
     chain.seat::<access::Access>("access");
+    chain.seat::<ownership::Ownership>(ownership::PROGRAM);
     chain.seat::<halo::Halo>(halo::PROGRAM);
     chain.seat::<conversations::Conversations>(conversations::PROGRAM);
     chain.seat_awaiting::<Speech>(PROGRAM);
@@ -760,6 +761,48 @@ fn the_setup_owner_sets_the_budget_and_spending_names_them() {
     assert_eq!(spent(&world).budget_cents, Some(1000));
     world.send(EDDY, &budget(None)).unwrap();
     assert_eq!(spent(&world).budget_cents, None);
+}
+
+fn group_of(world: &World, members: Vec<AccountNumber>) -> u64 {
+    let create = ownership::Op::CreateGroup {
+        name: "owners".into(),
+        manager: ownership_contract::Party::Account(world.eddy),
+        members,
+    };
+    let made = (world.chain)
+        .submit(Origin::Signed(EDDY.to_vec()), ownership::PROGRAM, &create)
+        .unwrap();
+    abi::decode(&made).unwrap()
+}
+
+#[test]
+fn speech_no_account_was_named_for_is_managed_by_the_networks_owners() {
+    let mut world = world();
+    world.chain.seat_awaiting::<Speech>(PROGRAM);
+    world.chain.init(PROGRAM, &()).unwrap();
+    let budget = Op::SetBudget { cents: Some(500) };
+    assert_eq!(
+        world.send(EDDY, &budget).unwrap_err().code,
+        code::WRONG_STATE
+    );
+    let old = world.chain.query::<_, Reply>(PROGRAM, &Query::Spending);
+    assert_eq!(old.unwrap_err().code, code::WRONG_STATE);
+    let owners = ownership::Op::NameOwners {
+        group: group_of(&world, vec![world.chief]),
+    };
+    let vote = Origin::Program("valset".into());
+    (world.chain)
+        .submit(vote, ownership::PROGRAM, &owners)
+        .unwrap();
+    assert_eq!(
+        world.send(EDDY, &budget).unwrap_err().code,
+        code::UNAUTHORIZED
+    );
+    world.send(CHIEF, &budget).unwrap();
+    let Reply::Spent(spent) = world.chain.query(PROGRAM, &Query::Spent).unwrap() else {
+        panic!("Spent answers Spent");
+    };
+    assert_eq!(spent.budget_cents, Some(500));
 }
 
 #[test]

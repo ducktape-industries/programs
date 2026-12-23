@@ -15,6 +15,7 @@ pub const OWNED: [&str; 1] = [<state::Service as store::Kind>::KIND];
 
 pub const CATALOG_BASE: &str = "catalog:";
 pub const HTTP: &str = "http";
+pub const WEB_OFF: &str = "the public web is off on this network, so service http reaches nothing: the validators' vote turns it on with egress Endpoint for service http, naming egress's own live code, needs [http] and no base; a node then answers it where halo grants its egress placement http";
 pub const RELAY: &str = "relay";
 pub const CROSSPOND: &str = "crosspond";
 pub const RESERVED: [&str; 3] = [HTTP, RELAY, CROSSPOND];

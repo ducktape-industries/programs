@@ -68,7 +68,9 @@ The `protocol` crate writes the entry.
 query and reply. founding packs `Calls`, each program a code calls with the interface it was built
 against, as the `ducktape.calls` section (`CALLS_SECTION`): a `Callee::Role` where the program
 fills a role (a network may fill it with another program that honours the contract), else a
-`Callee::Program` by name. `schema::diff` compares two
+`Callee::Program` by name. What of that a code cannot run without is its `Program::REQUIRES`, packed
+as the `ducktape.requires` section of every program, an empty one where it needs nothing:
+`schema::judge` lets code go live beside an absent callee it does not need (`stops`). `schema::diff` compares two
 interfaces. `differences`, `decoded` and `sent` say
 where a new interface reads old bytes otherwise (founding's `schema-diff` prints them), `called`
 what a caller built against one meets in the other (`sent`'s Breaking and `decoded`'s unread), and

@@ -6,8 +6,8 @@ use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::kernel;
 
 use crate::rules::{
-    self, adopted_now, create, edit, id_now, party_now, relink, retire, scope_now, set_default,
-    switch, transfer, writers_now,
+    self, OWNERS, adopted_now, create, edit, id_now, party_now, relink, retire, scope_now,
+    set_default, switch, transfer, writers_now,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -69,6 +69,7 @@ impl Program for Ownership {
             Op::Withdraw { to } => rules::withdraw(ctx, id_now(ctx, &to)?),
             Op::Take { from, keys } => rules::take(ctx, id_now(ctx, &from)?, keys),
             Op::Watch { deliver } => rules::watch(ctx, deliver),
+            Op::NameOwners { group } => rules::name_owners(ctx, group),
         }
     }
 
@@ -121,6 +122,7 @@ impl Program for Ownership {
             Query::Watching { program } => {
                 Reply::Watching(rules::watching(ctx, &id_now(ctx, &program)?)?)
             }
+            Query::Owners => Reply::Owners(OWNERS.get(ctx)?),
         })
     }
 }

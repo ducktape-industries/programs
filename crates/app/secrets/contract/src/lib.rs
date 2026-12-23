@@ -21,16 +21,13 @@ pub enum Algorithm {
     Rsa4096,
 }
 
-/// What a secret holds: a value read back whole, or a key that only signs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum SecretKind {
     /// A value: a password, a token, a file.
     Value,
-    /// A private key that never leaves the vault.
     Key(Algorithm),
 }
 
-/// The ownership policy each permission follows; none means the owner alone.
 #[derive(
     Clone, Copy, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema,
 )]
@@ -133,19 +130,19 @@ pub struct AskEntry {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Where credentials live so they can be used without anyone seeing them: API keys, tokens, signing keys. Use it to store one, say who may read, sign or inject with it, and have it delivered to a person's device. The refs of secrets (secret/<owner>/<name>), the ownership policy ids each names for read, sign and inject, where each value is held, and the asks a person's device makes for one, which one judge rules. No value comes here in the clear: the vault, this program's halo code, keeps the values and answers each approved delivery sealed to the device that asked. An owner's ops act on a secret of the sender's own; the vault's and an asking key's are signed by that key."
+    "Where a person keeps a credential, an API key, a token or a password, and has it delivered to a device of theirs or of someone they let read it. Use it to store one, say who may read it and ask for one on a device. It holds the refs of secrets (secret/<owner>/<name>), the ownership policy id each names for reading, where each value is held, and the asks a person's device makes for one, which one judge rules. No value comes here in the clear: the vault, this program's halo code, keeps the values and answers each approved delivery sealed to the device that asked. No program is handed a value, and nothing signs with one. An owner's ops act on a secret of the sender's own; the vault's and an asking key's are signed by that key."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "Make a secret of yours: a Value, or a Key of an algorithm that only signs. Access names the ownership policy each of read, sign and inject follows (null: you alone); only read is judged today, since no op signs with a key or injects a value. Its row is claimed as yours (kind secrets.secret), and who may write its value in the vault is that row's own ownership policy. A blank name, or one you already hold, is refused.", example = crate::examples::create)]
+    #[tool_op(description = "Make a secret of yours, a Value. Access names the ownership policy reading it follows (null: you alone). Nothing signs with a secret or injects one, so a Key kind and a sign or inject policy are refused. Its row is claimed as yours (kind secrets.secret), and who may write its value in the vault is that row's own ownership policy. A blank name, or one you already hold, is refused.", example = crate::examples::create)]
     Create {
         name: String,
         kind: SecretKind,
         label: String,
         access: Access,
     } = 0,
-    #[tool_op(description = "Set which ownership policy each of read, sign and inject follows for one of your secrets (null: you alone). Writes nothing when it is unchanged.", example = crate::examples::set_access)]
+    #[tool_op(description = "Set which ownership policy reading one of your secrets follows (null: you alone). A sign or inject policy is refused, since nothing uses either. Writes nothing when it is unchanged.", example = crate::examples::set_access)]
     SetAccess { name: String, access: Access } = 1,
     #[tool_op(description = "Rename the label people see for one of your secrets.", example = crate::examples::relabel)]
     Relabel { name: String, label: String } = 2,
@@ -189,7 +186,7 @@ pub enum Op {
     Answer { id: u64, sealed: Vec<u8> } = 13,
     #[tool_op(description = "The key that asked closes its ask: it took the answer, or stopped asking.", example = crate::examples::close)]
     Close { id: u64 } = 14,
-    #[tool_op(description = "Register secrets' label hook with conversations, so an ask waiting for its owner reaches them as a notice that opens it. Anyone.", example = crate::examples::register)]
+    #[tool_op(description = "Register secrets' label hook with conversations, so an ask waiting for its owner reaches them as a notice that opens it, and open the halo lane one vault hands its values to the next on (`<secrets>/vault`) unless halo lists it already. Anyone. secrets does both as a network founds or adds it, and a node that places secrets sends this as it loads where halo lists no such lane.", example = crate::examples::register)]
     Register = 15,
     #[tool_op(description = "The values a node held are gone once halo places no secrets slot on it: anyone sends a page of the secrets HeldBy lists for it, and each one it still holds is no longer held, so every open ask of it waits for its owner to put it in again. Refused while halo places a secrets slot on the node.", example = crate::examples::unplaced)]
     Unplaced {

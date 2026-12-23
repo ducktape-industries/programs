@@ -5,11 +5,12 @@ mod agent;
 mod context;
 mod create;
 mod list;
+pub(crate) mod model_pick;
 pub(crate) mod payload;
 pub(crate) mod phone;
-pub(crate) mod providers;
 mod setup;
 pub(crate) mod stats;
+mod team;
 mod thread;
 mod timeline;
 pub(crate) mod tokens;
@@ -110,6 +111,7 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
         Screen::Work => work::page(view, cx, &theme, ladder),
         Screen::Subject => work::subject(view, cx, &theme, ladder),
         Screen::Create => create::render(view, cx, &theme, ladder),
+        Screen::Team => team::render(view, cx, &theme, ladder),
         Screen::Agent(agent) | Screen::Part(agent, _) => {
             agent::render(view, agent, cx, &theme, ladder)
         }

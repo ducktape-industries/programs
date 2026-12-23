@@ -428,6 +428,10 @@ pub fn folder_grant() -> Query {
     }
 }
 
+pub fn open_lanes() -> Op {
+    Op::OpenLanes
+}
+
 pub fn publish_personal() -> Op {
     Op::PublishPersonal {
         path: PRIVATE.into(),

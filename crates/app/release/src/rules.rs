@@ -1,5 +1,6 @@
 //! Each op's rule: publishing and sending a channel's releases, following another network's
 //! channels, and walking each arrived release from Announced to its end.
+use ::program::requires;
 use ::program::schema::{CALLS_SECTION, SECTION as SCHEMA_SECTION, judge};
 use ::program::{
     AccountNumber, Error, ExecCtx, MessageId, Outcome, QueryCtx, Reply as Wanted, invalid, is_name,
@@ -1018,33 +1019,45 @@ fn review(
         judge::breaks(live_interface, released_interface, "the released code")
             .into_iter()
             .collect();
-    found.extend(callees(ctx, landing, code.blob));
+    found.extend(callees(ctx, landing, code.blob)?);
     Ok(match found.is_empty() {
         true => None,
         false => Some((found.join("; "), over)),
     })
 }
 
-fn callees(ctx: &QueryCtx, landing: &Landing, code: crate::BlobId) -> Vec<String> {
+fn callees(ctx: &QueryCtx, landing: &Landing, code: crate::BlobId) -> Result<Vec<String>, Error> {
     let calls = match judge::calls(section(ctx, code, CALLS_SECTION), "the released code") {
         Ok(calls) => calls,
-        Err(why) => return vec![why],
+        Err(why) => return Ok(vec![why]),
     };
+    let needs = match judge::needs(section(ctx, code, requires::SECTION), "the released code") {
+        Ok(needs) => needs,
+        Err(why) => return Ok(vec![why]),
+    };
+    let mut lacks_one = false;
+    for need in needs.iter().flatten() {
+        lacks_one |= landing.program(&runs_as(ctx, need)?).is_none();
+    }
     let mut found = Vec::new();
-    for (callee, built_against) in &calls {
+    for (named, built_against) in &calls {
+        let stops = judge::stops(named, needs.as_deref(), lacks_one);
         let filled_by = |role: &str| ctx.env().roles.get(role).map(ToString::to_string);
-        let callee = match judge::callee(callee, filled_by) {
+        let callee = match judge::callee(named, filled_by) {
             Ok(callee) => callee,
             Err(why) => {
-                found.push(why);
+                found.extend(stops.then_some(why));
                 continue;
             }
         };
         let runs = landing.program(&callee);
-        let runs = runs.map(|entry| section(ctx, entry.code, SCHEMA_SECTION));
-        found.extend(judge::meets(&callee, built_against, runs));
+        let judged = stops | runs.is_some();
+        if judged {
+            let runs = runs.map(|entry| section(ctx, entry.code, SCHEMA_SECTION));
+            found.extend(judge::meets(&callee, built_against, runs));
+        }
     }
-    found
+    Ok(found)
 }
 
 fn section(ctx: &QueryCtx, code: crate::BlobId, name: &str) -> judge::Read {

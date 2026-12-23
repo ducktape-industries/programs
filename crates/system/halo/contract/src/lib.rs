@@ -7,12 +7,52 @@ pub use abi::role::halo::{
     Capability, Class, Coordinator, Coordinators, Grants, Lane, LaneId, MAX_NAME, MAX_PAGE,
     Placement, PlacementId, Slot,
 };
+use abi::role::halo::{QUERY, QueryAsk, SUBMIT};
 use abi::{AccountNumber, BlobId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use placements::slots_key;
+use program::{Ctx, Error, ExecCtx, Reply as Wanted, decoded, unexpected_reply};
 pub use tables::{HEARS, NODES, PLACED_FOR, TERMS};
 
 pub const PROGRAM: &str = "halo";
+
+pub fn open_lane(ctx: &ExecCtx, name: &str, cap: Class) -> Result<(), Error> {
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    let name = name.to_owned();
+    match ctx.query(halo.clone(), &Query::Lane { name: name.clone() })? {
+        Reply::Lane(Some(_)) => {}
+        Reply::Lane(None) => {
+            ctx.emit(halo, &Op::Open { name, cap }, Wanted::None);
+        }
+        other => return Err(unexpected_reply(&halo, "Lane", &other)),
+    }
+    Ok(())
+}
+
+pub async fn placed_opens(
+    ctx: &Ctx,
+    lanes: &[impl AsRef<str>],
+    open: &impl BorshSerialize,
+) -> Result<(), Error> {
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    for lane in lanes {
+        let name = lane.as_ref().to_owned();
+        let asked = QueryAsk {
+            program: halo.clone(),
+            query: abi::encode(&Query::Lane { name }),
+        };
+        let listed = ctx.call_raw(QUERY, abi::encode(&asked)).await?;
+        match decoded::<Reply>(&halo, "Reply", &listed)? {
+            Reply::Lane(Some(_)) => {}
+            Reply::Lane(None) => {
+                let sent = (ctx.env().program.clone(), abi::encode(open));
+                return ctx.call_raw(SUBMIT, abi::encode(&sent)).await.map(drop);
+            }
+            other => return Err(unexpected_reply(&halo, "Lane", &other)),
+        }
+    }
+    Ok(())
+}
 
 /// A halo listed by its own key: a peer hint, never a seat.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -322,6 +362,7 @@ pub struct Founded {
 pub struct Genesis {
     pub lanes: Vec<Founded>,
     pub grants: Vec<(String, Grants)>,
+    pub optional: Vec<(String, Vec<Capability>)>,
 }
 
 fn policy_text(policy: &Option<u64>) -> describe::Value {

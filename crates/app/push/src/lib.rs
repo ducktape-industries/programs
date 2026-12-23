@@ -7,10 +7,12 @@ mod send;
 #[cfg(test)]
 mod tests;
 
+use abi::role::halo::Capability;
 use crosspond_contract as crosspond;
 pub use description::describe;
 use devices::{DEVICES, ORDER};
 pub use halo::PushHalo;
+use program::requires::{Halo, Requires};
 use program::tools::Tools;
 use program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx, unexpected_reply};
 pub use push_contract::*;
@@ -28,6 +30,16 @@ impl Program for Push {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+
+    const REQUIRES: Requires = Requires {
+        programs: &["ducktape-industries/attribution", egress_contract::PROGRAM],
+        halo: Some(Halo {
+            grants: &[Capability::Secrets, Capability::Submit],
+            targets: &["blobs"],
+            optional: &[],
+        }),
+    };
+
     const TABLES: &'static [program::schema::Table] = &[
         ROUTE.table(),
         PEERS.table(),

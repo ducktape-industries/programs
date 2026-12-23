@@ -453,13 +453,17 @@ name = "apps-view"
 version = "0.1.0"
 dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=b36d35b946c6d3b2b6dc0d4828b4e59d4d7b25be)",
+ "futures",
+ "halo",
+ "halo-contract",
+ "hosting-view",
+ "program 0.1.0",
  "programs",
  "programs-contract",
  "schedule-view",
  "serde",
  "valset",
  "view",
- "vote-view",
 ]
 
 [[package]]
@@ -3551,6 +3555,7 @@ dependencies = [
  "describe",
  "ducklink",
  "files-contract",
+ "halo-contract",
  "hierarchy",
  "hierarchy-contract",
  "identity-contract",
@@ -3938,6 +3943,7 @@ dependencies = [
  "files",
  "forge",
  "forge-sync",
+ "futures",
  "gitcore",
  "halo",
  "halo-contract",
@@ -3964,6 +3970,7 @@ dependencies = [
  "sidebar",
  "sketch",
  "speech",
+ "starting-team",
  "subscriptions",
  "task",
  "tempfile",
@@ -4007,6 +4014,7 @@ dependencies = [
  "program 0.1.0",
  "programs-contract",
  "serde_json",
+ "starting-team",
  "toml 0.9.12+spec-1.1.0",
  "valset-contract 0.1.0",
 ]
@@ -4437,6 +4445,7 @@ dependencies = [
  "borsh",
  "borsh-json",
  "connect",
+ "halo-contract",
  "identity-contract",
  "program 0.1.0",
  "programs-contract",
@@ -4494,6 +4503,7 @@ dependencies = [
  "files",
  "files-contract",
  "files-sealed",
+ "halo-contract",
  "halo-queue",
  "identity",
  "identity-contract",
@@ -4823,6 +4833,7 @@ dependencies = [
  "identity",
  "identity-contract",
  "model",
+ "model-wire",
  "ownership",
  "ownership-contract",
  "policy-view",
@@ -4830,7 +4841,8 @@ dependencies = [
  "programs",
  "serde",
  "serde_json",
- "store",
+ "starting-team",
+ "store 0.1.0",
  "view",
  "working-view",
 ]
@@ -5027,6 +5039,20 @@ dependencies = [
  "thiserror 2.0.20",
  "tracing",
  "valset-contract 0.1.0 (git+duck://duckpond-725bcad1/forge/programs?rev=e2f1f7474b70a3bab27603f10a9d6a66e2a0556e)",
+]
+
+[[package]]
+name = "hosting-view"
+version = "0.1.0"
+dependencies = [
+ "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=b36d35b946c6d3b2b6dc0d4828b4e59d4d7b25be)",
+ "halo",
+ "halo-contract",
+ "program 0.1.0",
+ "schedule-view",
+ "valset-contract 0.1.0",
+ "view",
+ "vote-view",
 ]
 
 [[package]]
@@ -6621,13 +6647,17 @@ name = "node-view"
 version = "0.1.0"
 dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=b36d35b946c6d3b2b6dc0d4828b4e59d4d7b25be)",
+ "egress-contract",
  "futures",
  "halo-contract",
+ "hosting-view",
  "identity",
  "identity-contract",
+ "program 0.1.0",
  "programs",
  "programs-contract",
  "rig",
+ "schedule-view",
  "serde",
  "serde_json",
  "valset",
@@ -9550,6 +9580,8 @@ dependencies = [
  "identity",
  "identity-contract",
  "notifications-contract",
+ "ownership",
+ "ownership-contract",
  "program 0.1.0",
  "scheduler",
  "scheduler-contract",
@@ -9661,6 +9693,27 @@ dependencies = [
  "libc",
  "psm",
  "windows-sys",
+]
+
+[[package]]
+name = "starting-team"
+version = "0.1.0"
+dependencies = [
+ "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=b36d35b946c6d3b2b6dc0d4828b4e59d4d7b25be)",
+ "borsh",
+ "chat-contract",
+ "conversations-contract",
+ "crosspond-contract",
+ "egress-contract",
+ "files",
+ "files-contract",
+ "harness-contract",
+ "identity-contract",
+ "ownership-contract",
+ "program 0.1.0",
+ "programs-contract",
+ "toml 0.9.12+spec-1.1.0",
+ "valset-contract 0.1.0",
 ]
 
 [[package]]
@@ -10365,6 +10418,9 @@ dependencies = [
 name = "town-view"
 version = "0.1.0"
 dependencies = [
+ "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=b36d35b946c6d3b2b6dc0d4828b4e59d4d7b25be)",
+ "blobs",
+ "blobs-contract",
  "chat",
  "chat-contract",
  "ducklink",

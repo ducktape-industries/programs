@@ -146,8 +146,8 @@ whose resources go in, not secrecy: a node that reads the chain's blocks reads i
 ## Its role
 
 The program fills the `hierarchy` role (`hierarchy::ROLE`). A founding founds it in that role
-(`crates/sdk/founding/founding.toml`): chat, pages, task and the sidebar read it, so the founding
-catalog names it among their needs. On a network founded without it, the validators' vote gives it
+(`crates/sdk/founding/founding.toml`): chat, pages, task and the sidebar read it, so each states it
+among its needs (`Program::REQUIRES`). On a network founded without it, the validators' vote gives it
 the role by publishing it with that role. A program that registers, ends or files resources of its
 own reaches it through `ctx.env().role(hierarchy::ROLE)`, never by its id, and its messages file as
 that program's own account, as any account's ops do. task registers a task opened under a parent

@@ -97,6 +97,14 @@ impl Batch {
         added
     }
 
+    pub fn extend(&mut self, steps: Vec<bulk::Step>) {
+        let before = self.steps.len() as u32;
+        self.steps.extend(steps.into_iter().map(|mut step| {
+            step.fills.iter_mut().for_each(|fill| fill.step += before);
+            step
+        }));
+    }
+
     pub async fn send(self, port: &impl Port) -> Result<Vec<Vec<u8>>, Refused> {
         if self.steps.is_empty() {
             return Ok(Vec::new());

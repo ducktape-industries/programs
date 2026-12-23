@@ -1,6 +1,7 @@
 //! The program: one match over every op and one over every query, each handed to its rule; at
 //! init it registers its hooks with conversations, subscribes to every task's own conversation and
 //! keeps the numbering it has; a Tell's answer is the only reply it reads (`waits.rs`).
+use ::program::requires::Requires;
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
@@ -24,6 +25,15 @@ impl Program for Task {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+
+    const REQUIRES: Requires = Requires {
+        programs: &[
+            conversations_contract::PROGRAM,
+            harness_contract::PROGRAM,
+            hierarchy_contract::PROGRAM,
+        ],
+        halo: None,
+    };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
     fn tools() -> Tools {
@@ -36,6 +46,7 @@ impl Program for Task {
         subscribe(ctx);
         crate::state::KEEPERS.founded(ctx);
         crate::kept::keep(ctx);
+        crate::filed::registers_all(ctx);
         Ok(())
     }
 

@@ -73,6 +73,24 @@ fn a_group_the_vote_manages_changes_only_by_the_vote() {
 }
 
 #[test]
+fn the_vote_alone_names_the_group_that_owns_the_network_and_may_name_another() {
+    let chain = chain();
+    let first = owners(&chain, vec![1]);
+    let second = owners(&chain, vec![2]);
+    assert_eq!(ask(&chain, Query::Owners), Reply::Owners(None));
+    let named = |group| Op::NameOwners { group };
+    let by_a_member = act(&chain, "ada", &named(first)).unwrap_err();
+    assert_eq!(by_a_member.code, code::UNAUTHORIZED);
+    let missing = vote(&chain, &named(second + 1)).unwrap_err();
+    assert_eq!(missing.code, code::NOT_FOUND);
+    assert_eq!(ask(&chain, Query::Owners), Reply::Owners(None));
+    for group in [first, second] {
+        vote(&chain, &named(group)).unwrap();
+        assert_eq!(ask(&chain, Query::Owners), Reply::Owners(Some(group)));
+    }
+}
+
+#[test]
 fn a_group_owns_a_row_its_accounts_manage_and_its_policy_lets_another_group_write() {
     let chain = chain();
     let owners = owners(&chain, vec![1]);

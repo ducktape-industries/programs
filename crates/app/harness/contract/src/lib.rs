@@ -86,7 +86,7 @@ pub mod op {
     #[borsh(use_discriminant = true)]
     #[repr(u8)]
     pub enum Op {
-        #[tool_op(description = "Close a conversation, canonical or bound to a place (OpenThread); it stays readable. The agent itself always may; otherwise its manager, for a program agent a member of the owners group SetOwners names, or, where a program fills the access role, whom the conversation's write list there names; and once its manager claims the agent's conversations (ClaimConversations), only whom that row's policy admits. Closing one already closed is refused as wrong_state, whoever asks.", example = examples::close)]
+        #[tool_op(description = "Close a conversation, canonical or bound to a place (OpenThread); it stays readable. The agent itself always may; otherwise its manager, for a program agent a member of the owners group (Owners), or, where a program fills the access role, whom the conversation's write list there names; and once its manager claims the agent's conversations (ClaimConversations), only whom that row's policy admits. Closing one already closed is refused as wrong_state, whoever asks.", example = examples::close)]
         Close { thread: u64 },
         #[tool_op(
             description = "From attribution only: a change about an agent, such as a mention, a direct message or a reply in its thread, which reaches its conversation when the agent's list allows the author."
@@ -96,7 +96,7 @@ pub mod op {
             description = "From the program bound to the egress role only: one event of a model's streamed reply for a conversation waiting on it."
         )]
         Streamed { thread: u64, event: Event } = 4,
-        #[tool_op(description = "Start a fresh conversation for an agent, which becomes its current one. The agent itself always may; otherwise its manager, for a program agent a member of the owners group SetOwners names, or, where a program fills the access role, whom the agent's conversation list there names; and once its manager claims the agent's conversations (ClaimConversations), only whom that row's policy admits. Refused while it has a current one if its configuration says single_conversation: Renew starts that one afresh. Returns the conversation's id.", returns = u64, example = examples::new_thread)]
+        #[tool_op(description = "Start a fresh conversation for an agent, which becomes its current one. The agent itself always may; otherwise its manager, for a program agent a member of the owners group (Owners), or, where a program fills the access role, whom the agent's conversation list there names; and once its manager claims the agent's conversations (ClaimConversations), only whom that row's policy admits. Refused while it has a current one if its configuration says single_conversation: Renew starts that one afresh. Returns the conversation's id.", returns = u64, example = examples::new_thread)]
         NewThread { agent: AccountNumber },
         #[tool_op(description = "Start a conversation that begins from the agent's current one (its frames, summary included), which becomes current. Who may is as for NewThread, but that once its manager claims the agent's conversations (ClaimConversations) that row's policy decides the agent's own fork too. Refused for an agent whose configuration says single_conversation. Returns the conversation's id.", returns = u64, example = examples::fork_thread)]
         ForkThread { agent: AccountNumber },
@@ -313,7 +313,7 @@ pub mod op {
             place: Place,
         } = 77,
         #[tool_op(
-            description = "Name the network's owners group: an ownership group whose members, as ownership's InGroup answers at each op, close, renew, bind and start a program agent's conversations (Close, Renew, Bind, BindFor's account, NewThread, ForkThread, OpenExternal) as its manager does, whatever a list at its keys says; a kept conversation's Record and Ask stay its owner's. Until one is named, no group does. The validators' vote, or an account holding the name harness runs under in programs (programs Owner). Refused as not_found for a group ownership does not hold."
+            description = "Refused: the group that owns the network is ownership's one fact (its NameOwners, the validators' vote), and harness asks it."
         )]
         SetOwners {
             group: ::ownership_contract::GroupId,
@@ -1326,6 +1326,17 @@ pub struct ToolInfo {
 pub enum ToolSource {
     Native,
     File { path: String, snapshot: BlobId },
+    Program { program: String, code: BlobId },
+}
+
+impl ToolSource {
+    pub fn words(&self) -> String {
+        match self {
+            ToolSource::Native => "harness's own".to_owned(),
+            ToolSource::File { path, .. } => format!("tool file {path}"),
+            ToolSource::Program { program, .. } => format!("from {program}"),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1597,7 +1608,7 @@ pub enum Query {
     #[tool_query(description = "What will wake a conversation again (an unseen input harness will ask the model with, not a result of a turn that ended on a wait, a turn, open calls, a call in flight, a retry, a settle window, a wait, a stream, a booking, an agent it handed the turn to by a tag, whose answer hands it back); none means nothing will.", example = examples::wakes)]
     Wakes { thread: u64 },
     #[ask(Reply::AgentTools(AgentTools))]
-    #[tool_query(description = "Every tool an agent gets on its next model call, each with where it comes from (harness's own, or a tool file's path and the snapshot it was read at), the shared tool files one of its own takes the place of, and why each tool file left out does not load.", example = examples::agent_tools)]
+    #[tool_query(description = "Every tool an agent gets on its next model call, each with where it comes from (harness's own, a tool file's path and the snapshot it was read at, or a program that runs and the code it brings the tool with), the tool files another of the same name takes the place of (the agent's own first, then a shared one, then a program's), and why each tool file left out does not load.", example = examples::agent_tools)]
     AgentTools { agent: AccountNumber },
     #[ask(Reply::Cards(PageResponse<AgentCard>))]
     #[tool_query(description = "Every agent harness runs, as a list of agents draws each: its setup without the system prompt, how many conversations it has open and closed, when one last moved, its newest and each open one asking with their topics, and how many accounts model holds ready for its provider.", example = examples::cards)]
@@ -1833,7 +1844,7 @@ pub enum Query {
     },
     #[ask(Reply::Owners(Option<::ownership_contract::GroupId>))]
     #[tool_query(
-        description = "The ownership group SetOwners named as the network's owners group, or null while none is. Anyone may."
+        description = "The ownership group whose members, as ownership's InGroup answers at each op, close, renew, bind and start a program agent's conversations (Close, Renew, Bind, BindFor's account, NewThread, ForkThread, OpenExternal) as its manager does, whatever a list at its keys says; a kept conversation's Record and Ask stay its owner's. It is the network's owners (ownership's Owners); null while ownership names none. Anyone may."
     )]
     Owners,
     #[ask(Reply::AgentCard(Option<Box<AgentCard>>))]

@@ -36,3 +36,4 @@ borsh.workspace = true
 [package.metadata.ducktape]
 ships = true
 rides = "updates"
+asks_first = ["release"]

@@ -1,6 +1,6 @@
 //! How a provider's models are shown to a person: each family its naming knows by its latest
 //! release first (`Opus 4.1`), in the catalog's order, then every other model as the provider
-//! named it. A provider's naming lives with its ways in its adapter's module.
+//! named it, and what a new team starts on. A provider's naming lives with its ways in its adapter.
 use std::collections::BTreeMap;
 
 use crate::sign_in::{Naming, OFFERINGS, offering};
@@ -52,6 +52,16 @@ pub fn release(naming: &Naming, text: &str) -> Option<(&'static str, Vec<u64>)> 
 fn known(model: &Model) -> Option<(&'static str, Vec<u64>)> {
     let naming = offering(model.provider)?.naming.as_ref()?;
     release(naming, model.id).or_else(|| release(naming, model.name))
+}
+
+pub fn starts_on<'a>(ready: &[&'a str]) -> Option<&'a str> {
+    let is_ready = |word: &str| ready.iter().copied().find(|provider| *provider == word);
+    let known = (OFFERINGS.iter()).find_map(|offering| is_ready(offering.provider.word()));
+    known.or_else(|| ready.first().copied())
+}
+
+pub fn newest<'a>(models: &[Model<'a>]) -> Option<Model<'a>> {
+    shown(models).first().map(|row| row.model)
 }
 
 pub fn shown<'a>(models: &[Model<'a>]) -> Vec<Shown<'a>> {

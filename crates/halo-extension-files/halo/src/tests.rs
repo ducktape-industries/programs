@@ -1,10 +1,11 @@
 //! The files placement's own choices: who a search is signed by and read for, how much of a
 //! stream it reads, what the stream is answered, and the halo secret names its keys are kept under.
+use abi::role::halo::{Class, Event, Lane, PLACEMENT, Placement, QUERY, SUBMIT};
 use abi::{BLOCK_BYTES, Scheme};
 use files_sealed::asking::{self, Answer, PURPOSE, Request, Sealed};
 use identity::{Account, Card, Control, Key};
-use program::unauthorized;
 use program::view_sign::statement;
+use program::{MockHost, unauthorized};
 
 use crate::{answer, following, past_a_block, reading, secret_name, signer};
 
@@ -132,6 +133,56 @@ fn a_secret_name_is_one_the_halo_keeps_and_tells_names_apart() {
     let distinct: std::collections::BTreeSet<&String> = kept.iter().collect();
     assert_eq!(distinct.len(), names.len());
     assert_eq!(secret_name(names[0]), kept[0]);
+}
+
+fn listed(name: &str) -> Lane {
+    Lane {
+        name: name.into(),
+        id: 3,
+        cap: Class::Client,
+        enabled: true,
+        pinned: false,
+        since: 1,
+    }
+}
+
+fn placement() -> Placement {
+    Placement {
+        id: 4,
+        node: vec![1; 32],
+        program: files::PROGRAM.into(),
+        code: abi::BlobId::Sha256([2; 32]),
+        grants: Vec::new(),
+        folder: None,
+        by: 1,
+        since: 1,
+    }
+}
+
+fn sent_on_loading(lane: Option<Lane>) -> Vec<Vec<u8>> {
+    let placed = Event::Placed { id: 4 };
+    let (ran, calls) = MockHost::default().run_placed::<crate::FilesHalo>(&placed, |call| {
+        Ok(match call.target.as_str() {
+            PLACEMENT => abi::encode(&placement()),
+            QUERY => abi::encode(&halo_contract::Reply::Lane(lane.clone())),
+            _ => Vec::new(),
+        })
+    });
+    ran.unwrap();
+    (calls.into_iter())
+        .filter(|call| call.target == SUBMIT)
+        .map(|call| call.payload)
+        .collect()
+}
+
+#[test]
+fn a_node_that_loads_files_where_halo_lists_no_search_lane_has_files_open_it() {
+    let open = (
+        files::PROGRAM.to_owned(),
+        abi::encode(&files::Op::OpenLanes),
+    );
+    assert_eq!(sent_on_loading(None), [abi::encode(&open)]);
+    assert!(sent_on_loading(Some(listed(asking::LANE))).is_empty());
 }
 
 #[test]

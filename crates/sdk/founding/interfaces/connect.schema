@@ -270,6 +270,11 @@
               8,
               "Reader",
               "Op__Reader"
+            ],
+            [
+              9,
+              "OpenLanes",
+              "Op__OpenLanes"
             ]
           ]
         }
@@ -341,6 +346,14 @@
               "Issuing"
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__OpenLanes",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

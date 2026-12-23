@@ -1,6 +1,8 @@
 //! The door's own decisions: forms and links read and written, the address a
 //! request names, the confirm code, and an answer framed as halo's door reads it.
-use abi::role::halo::{HttpAnswer, HttpAsked};
+use abi::role::halo::{Class, Event, HttpAnswer, HttpAsked, Lane, QUERY, SUBMIT};
+use connect::LANE;
+use program::MockHost;
 use serde_json::json;
 
 use crate::oauth::{confirm_code, drawn, sent_back};
@@ -100,4 +102,40 @@ fn an_answer_is_framed_as_the_door_reads_it() {
     let named: Vec<&str> = head.headers.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(named, ["content-type", "cache-control"]);
     assert_eq!(&bytes[4 + length..], br#"{"ok":true}"#);
+}
+
+fn listed(name: &str) -> Lane {
+    Lane {
+        name: name.into(),
+        id: 3,
+        cap: Class::Client,
+        enabled: true,
+        pinned: false,
+        since: 1,
+    }
+}
+
+fn sent_on_loading(lane: Option<Lane>) -> Vec<Vec<u8>> {
+    let placed = Event::Placed { id: 4 };
+    let (ran, calls) = MockHost::default().run_placed::<crate::Door>(&placed, |call| {
+        Ok(match call.target.as_str() {
+            QUERY => abi::encode(&halo_contract::Reply::Lane(lane.clone())),
+            _ => Vec::new(),
+        })
+    });
+    ran.unwrap();
+    (calls.into_iter())
+        .filter(|call| call.target == SUBMIT)
+        .map(|call| call.payload)
+        .collect()
+}
+
+#[test]
+fn a_door_that_loads_where_halo_lists_no_lane_for_it_has_connect_open_one() {
+    let open = (
+        connect::PROGRAM.to_owned(),
+        abi::encode(&connect::Op::OpenLanes),
+    );
+    assert_eq!(sent_on_loading(None), [abi::encode(&open)]);
+    assert!(sent_on_loading(Some(listed(LANE))).is_empty());
 }

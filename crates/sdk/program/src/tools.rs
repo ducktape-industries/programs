@@ -7,6 +7,9 @@ use crate::schema::Return;
 
 pub const SECTION: &str = "ducktape.tools";
 pub const GUIDE_SECTION: &str = "ducktape.guide";
+pub const FILES_SECTION: &str = "ducktape.tool-files";
+
+pub type ToolFiles = &'static [(&'static str, &'static str)];
 
 // One variant as `#[tool_op(..)]` or `#[tool_query(..)]` tells it: its description (empty where
 // left out), an example as the borsh of a value of it, and for a query the `Reply` variant

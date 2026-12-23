@@ -90,4 +90,5 @@ harness = false
 [package.metadata.ducktape]
 ships = true
 rides = "chat"
+asks_first = ["huddle"]
 host_random = true

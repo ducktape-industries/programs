@@ -20,8 +20,31 @@ is no copy to bring back in step. `ServingPage` answers that same reading. What 
 own: who registered a service, who may answer it, its endpoint and its open requests.
 
 A node answers a service by its endpoint, so a service that names none is answered by no node and a
-request to it is refused at once. `http` alone needs none: its requests name their own url, and a
-node answers them with the `http` grant.
+request to it is refused at once. `http` alone needs none where the vote chose who answers it: its
+requests name their own url, and a node answers them with the `http` grant.
+
+## The public web
+
+A new network has the public web from its first block: egress names `http`'s endpoint as it starts
+(its own live code, needs `[http]`, no base), and its code states `http` among the grants a node may
+hand it (`Program::REQUIRES`, optional, since a node whose owner keeps `http` back still serves the
+rest). Each node egress is placed on with that grant then answers `http`.
+
+The validators' vote turns it off with `Endpoint { service: http, endpoint: null }`, whoever was
+chosen to answer it, and a request to `http` is then refused with the words of
+`egress_contract::WEB_OFF`. The same vote naming the endpoint again turns it on: a standing `Assign`
+list still decides who answers it, else every node placed with the grant does. The Nodes view has the
+switch (`node-view`), for whoever votes. A network that ran egress before it stated this keeps what
+it had, since a program starts once: where no vote chose who answers `http`, the web is off there
+until halo's `Optional` (or `Grants`) names `http` for egress and that vote names the endpoint. The
+switch sends both, the first read from what egress's running code states.
+
+Turning it off stops `http` alone. A service someone registered has an endpoint and servers of its
+own, so it still reaches the web it names: any account may register one, and closing them all with
+`http` would also stop the model accounts and push that go out that way. What stops them on a node is
+its owner taking `http` back from egress there, since the node refuses every outside call of a
+program without that grant. A command an agent runs on a node uses that computer's network, and a
+provider's own web tools (`server_tools` in an agent's configuration) run at the provider.
 
 ## Reading a node's release catalog
 

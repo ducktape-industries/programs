@@ -1,11 +1,13 @@
 //! The program: every op and every query, each handed to its rule.
+use ::program::requires::{Halo, Requires};
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, invalid};
+use abi::role::halo::Capability;
 
 use crate::rules::{
     answer, assign, assigned, coded, end_stream, endpoint, events, expire, hear, lost, migrate,
-    register, request, request_row, sender, servers, service, services, serving, set_endpoint,
-    set_servers, unregister,
+    open_web, register, request, request_row, sender, servers, service, services, serving,
+    set_endpoint, set_servers, unregister,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -16,6 +18,19 @@ impl Program for Egress {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+
+    const REQUIRES: Requires = Requires {
+        programs: &[scheduler_contract::PROGRAM, ownership_contract::PROGRAM],
+        halo: Some(Halo {
+            grants: &[Capability::Submit],
+            targets: &[],
+            optional: &[Capability::Http],
+        }),
+    };
+
+    fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        open_web(ctx)
+    }
 
     fn tools() -> Tools {
         Tools::of::<crate::tools::Ops, Query>()

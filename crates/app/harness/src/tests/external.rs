@@ -299,11 +299,11 @@ fn the_owners_group_speaks_for_no_agent() {
     let made = chain
         .submit(signed(ADA), ownership::PROGRAM, &owners)
         .unwrap();
-    let named = Op::SetOwners {
+    let named = ownership::Op::NameOwners {
         group: abi::decode(&made).unwrap(),
     };
     let vote = Origin::Program(::program::MockHost::role(abi::role::VALIDATORS));
-    chain.submit(vote, PROGRAM, &named).unwrap();
+    chain.submit(vote, ownership::PROGRAM, &named).unwrap();
     let forged = record(&world, BO, thread, 0, vec![notice("forged")], None).unwrap_err();
     assert_eq!(forged.code, code::UNAUTHORIZED, "{}", forged.message);
 }

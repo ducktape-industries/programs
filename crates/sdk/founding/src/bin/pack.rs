@@ -1,6 +1,6 @@
-//! `pack --code WASM --describe WASM --schema FILE --tools FILE --flushes FILE [--warning WASM]
-//! [--view WASM] [--protocols FILE] [--records FILE] [--calls FILE] [--guide FILE] [--commit ID --repo NAME] OUT`: one
-//! program's code with every section a founding embeds, for a program built outside this repository (`tools/pack.sh`), and its code id.
+//! `pack --code WASM --describe WASM --schema FILE --tools FILE --flushes FILE [--warning WASM] [--view WASM]
+//! [--protocols FILE] [--records FILE] [--calls FILE] [--guide FILE] [--requires FILE] [--tool-files FILE]
+//! [--commit ID --repo NAME] OUT`: one program's code with every section a founding embeds, for a program built outside this repository (`tools/pack.sh`), and its code id.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -8,7 +8,7 @@ use std::process::ExitCode;
 
 use founding::{Parts, Source};
 
-const USAGE: &str = "usage: pack --code WASM --describe WASM --schema FILE --tools FILE --flushes FILE [--warning WASM] [--view WASM] [--protocols FILE] [--records FILE] [--calls FILE] [--guide FILE] [--commit ID --repo NAME] OUT";
+const USAGE: &str = "usage: pack --code WASM --describe WASM --schema FILE --tools FILE --flushes FILE [--warning WASM] [--view WASM] [--protocols FILE] [--records FILE] [--calls FILE] [--guide FILE] [--requires FILE] [--tool-files FILE] [--commit ID --repo NAME] OUT";
 
 fn main() -> ExitCode {
     let args: Result<Vec<String>, _> = std::env::args_os()
@@ -56,6 +56,16 @@ fn run(args: &[String]) -> founding::Result<()> {
         .map(|path| read(&path))
         .transpose()?
         .unwrap_or_default();
+    let requires = flags
+        .remove("requires")
+        .map(|path| read(&path))
+        .transpose()?
+        .unwrap_or_default();
+    let tool_files = flags
+        .remove("tool-files")
+        .map(|path| read(&path))
+        .transpose()?
+        .unwrap_or_default();
     let source = match (flags.remove("commit"), flags.remove("repo")) {
         (Some(commit), Some(repo)) => Some(Source { repo, commit }),
         (None, None) => None,
@@ -76,6 +86,8 @@ fn run(args: &[String]) -> founding::Result<()> {
         records: &records,
         calls: calls.as_deref(),
         guide: &guide,
+        requires: &requires,
+        tool_files: &tool_files,
         source: source.as_ref(),
     })?;
     let id = founding::code_id(&packed)?;

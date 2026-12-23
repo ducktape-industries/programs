@@ -1,7 +1,7 @@
-//! profile over a MockHost with a fake ownership role: who names the owners group and who writes,
+//! profile over a MockHost with a fake ownership role: whose group owns the profile and who writes,
 //! the names and kinds an entry takes, the line each blob entry holds its blob on, and the bytes
 //! each shape encodes to, pinned so no live shape changes in place.
-use ::program::{Blob, BlobId, Env, Error, MockHost, Party, Program, ProgramId, code};
+use ::program::{Blob, BlobId, Env, Error, MockHost, Program, ProgramId, code};
 
 use crate::rules::blob_line;
 use crate::*;
@@ -20,28 +20,26 @@ fn env() -> Env {
     }
 }
 
-fn owners_group(id: u64) -> ownership_contract::Group {
-    ownership_contract::Group {
-        id,
-        name: "owners".into(),
-        manager: Party::Account(ORTHORY).into(),
-    }
+fn host() -> MockHost {
+    host_of(None)
 }
 
-fn host() -> MockHost {
+fn host_of(network_owners: Option<u64>) -> MockHost {
     let host = MockHost::default();
     host.borrow_mut().siblings.insert(
         MockHost::role(abi::role::OWNERSHIP),
-        Box::new(|_: Env, request: &[u8]| {
+        Box::new(move |_: Env, request: &[u8]| {
             let reply = match abi::decode::<ownership_contract::Query>(request).unwrap() {
-                ownership_contract::Query::Group { id } => {
-                    ownership_contract::Reply::Group((id == OWNERS_GROUP).then(|| owners_group(id)))
+                ownership_contract::Query::Owners => {
+                    ownership_contract::Reply::Owners(network_owners)
                 }
                 ownership_contract::Query::InGroup { group, account } => {
                     let listed = [ORTHORY, EDDY].contains(&account);
                     ownership_contract::Reply::InGroup(group == OWNERS_GROUP && listed)
                 }
-                other => panic!("profile asks ownership only Group and InGroup, not {other:?}"),
+                other => {
+                    panic!("profile asks ownership only Owners and InGroup, not {other:?}")
+                }
             };
             Ok(abi::encode(&reply))
         }),
@@ -64,16 +62,6 @@ fn send(host: &MockHost, account: u64, op: Op) -> Result<(), Error> {
 fn vote(host: &MockHost, op: Op) -> Result<(), Error> {
     let env = env().from_program(MockHost::role(abi::role::VALIDATORS), None);
     host.attempt(|| Profile::execute(&host.exec(env), op))
-}
-
-fn owned(host: &MockHost) {
-    vote(
-        host,
-        Op::SetOwners {
-            group: OWNERS_GROUP,
-        },
-    )
-    .unwrap();
 }
 
 fn set(host: &MockHost, account: u64, name: &str, value: Value) -> Result<(), Error> {
@@ -136,21 +124,19 @@ fn string(text: &str) -> Vec<u8> {
 }
 
 #[test]
-fn the_vote_alone_names_the_owners_group_and_only_one_ownership_holds() {
+fn the_vote_names_the_profile_no_group_of_its_own() {
     let host = host();
-    let by_a_person = send(
-        &host,
-        ORTHORY,
-        Op::SetOwners {
-            group: OWNERS_GROUP,
-        },
+    let set = Op::SetOwners {
+        group: OWNERS_GROUP,
+    };
+    let refusal = vote(&host, set).unwrap_err();
+    assert_eq!(refusal.code, code::UNSUPPORTED);
+    assert!(
+        refusal.message.contains("NameOwners"),
+        "{}",
+        refusal.message
     );
-    assert_eq!(by_a_person.unwrap_err().code, code::UNAUTHORIZED);
     assert_eq!(ask(&host, Query::Owners), Reply::Owners(None));
-    let unknown_group = vote(&host, Op::SetOwners { group: 99 });
-    assert_eq!(unknown_group.unwrap_err().code, code::NOT_FOUND);
-    owned(&host);
-    assert_eq!(ask(&host, Query::Owners), Reply::Owners(Some(OWNERS_GROUP)));
 }
 
 #[test]
@@ -158,13 +144,26 @@ fn no_one_writes_the_profile_before_the_vote_names_its_owners() {
     let host = host();
     let refusal = set(&host, ORTHORY, "bio", text("A pond of ducks")).unwrap_err();
     assert_eq!(refusal.code, code::UNAUTHORIZED);
+    assert!(
+        refusal.message.contains("NameOwners"),
+        "{}",
+        refusal.message
+    );
     assert_eq!(entries(&host, &["bio"]), [("bio".to_owned(), None)]);
 }
 
 #[test]
+fn the_networks_owners_write_a_profile_no_one_was_named_for() {
+    let host = host_of(Some(OWNERS_GROUP));
+    assert_eq!(ask(&host, Query::Owners), Reply::Owners(Some(OWNERS_GROUP)));
+    set(&host, EDDY, "bio", text("A pond of ducks")).unwrap();
+    let refusal = set(&host, TECH, "bio", text("A pond")).unwrap_err();
+    assert_eq!(refusal.code, code::UNAUTHORIZED);
+}
+
+#[test]
 fn a_member_of_the_owners_sets_and_clears_an_entry_and_no_one_else_does() {
-    let host = host();
-    owned(&host);
+    let host = host_of(Some(OWNERS_GROUP));
     let refusal = set(&host, TECH, "bio", text("A pond")).unwrap_err();
     assert_eq!(refusal.code, code::UNAUTHORIZED);
     set(&host, EDDY, "bio", text("A pond of ducks")).unwrap();
@@ -188,8 +187,7 @@ fn a_member_of_the_owners_sets_and_clears_an_entry_and_no_one_else_does() {
 
 #[test]
 fn a_name_the_profile_does_not_take_and_a_value_of_another_kind_are_refused() {
-    let host = host();
-    owned(&host);
+    let host = host_of(Some(OWNERS_GROUP));
     for name in ["Logo", "logo ", "banner", ""] {
         let set_refused = set(&host, EDDY, name, image(LOGO)).unwrap_err();
         assert_eq!(set_refused.code, code::INVALID_INPUT);
@@ -215,8 +213,7 @@ fn a_name_the_profile_does_not_take_and_a_value_of_another_kind_are_refused() {
 
 #[test]
 fn a_logo_is_held_on_its_own_line_replaced_in_place_and_let_go_alone_when_cleared() {
-    let host = host();
-    owned(&host);
+    let host = host_of(Some(OWNERS_GROUP));
     set(&host, EDDY, "logo", image(LOGO)).unwrap();
     assert_eq!(line_holds(&host, "logo"), Some(LOGO));
     set(&host, EDDY, "logo", image(OTHER_LOGO)).unwrap();
@@ -230,8 +227,7 @@ fn a_logo_is_held_on_its_own_line_replaced_in_place_and_let_go_alone_when_cleare
 
 #[test]
 fn a_blob_the_network_does_not_hold_is_refused_and_writes_nothing() {
-    let host = host();
-    owned(&host);
+    let host = host_of(Some(OWNERS_GROUP));
     let unheld = BlobId::Sha256([9; 32]);
     let refusal = set(&host, EDDY, "logo", image(unheld)).unwrap_err();
     assert_eq!(refusal.code, code::NOT_FOUND);
@@ -240,8 +236,7 @@ fn a_blob_the_network_does_not_hold_is_refused_and_writes_nothing() {
 
 #[test]
 fn entries_answer_in_the_order_asked_with_null_for_unset_and_unknown_names() {
-    let host = host();
-    owned(&host);
+    let host = host_of(Some(OWNERS_GROUP));
     set(&host, ORTHORY, "logo", image(LOGO)).unwrap();
     let answered = entries(&host, &["banner", "logo", "bio", "logo"]);
     let names: Vec<&str> = answered.iter().map(|(name, _)| name.as_str()).collect();
@@ -252,8 +247,7 @@ fn entries_answer_in_the_order_asked_with_null_for_unset_and_unknown_names() {
 
 #[test]
 fn names_page_the_entries_that_hold_a_value_in_name_order() {
-    let host = host();
-    owned(&host);
+    let host = host_of(Some(OWNERS_GROUP));
     set(&host, EDDY, "logo", image(LOGO)).unwrap();
     set(&host, EDDY, "bio", text("A pond of ducks")).unwrap();
     let first = names_page(&host, None);

@@ -1,5 +1,6 @@
 //! Pulse Arena: one public court. Only the sessions role names its leader;
 //! the same session call runs in live play and in settlement.
+use ::program::requires::Requires;
 use abi::session::{Call, Event, INPUT_TRACKS, STATE_TRACK, Session};
 pub use arena_contract::*;
 use game::{Control, Round};
@@ -13,6 +14,11 @@ impl Program for Arena {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+
+    const REQUIRES: Requires = Requires {
+        programs: &["ducktape-industries/sessions"],
+        halo: None,
+    };
 
     fn tools() -> program::tools::Tools {
         program::tools::Tools::of::<Op, Query>()

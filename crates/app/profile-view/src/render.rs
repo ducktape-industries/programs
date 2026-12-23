@@ -93,6 +93,12 @@ impl Render for Editor {
             }
             Edit::Idle | Edit::Uploading { .. } => {}
         }
+        if *access == Access::Unowned {
+            return page.child(design::quiet(
+                "Nobody may change the logo yet: this network has named no owners. Its validators' vote names them.",
+                &theme,
+            ));
+        }
         if !matches!(access, Access::Membership { member: true, .. }) {
             return page.child(design::quiet(
                 "Only the network’s owners can change the logo.",

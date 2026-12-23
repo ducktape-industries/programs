@@ -1,6 +1,6 @@
 //! A working value of each secrets op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use crate::{Access, Algorithm, For, Op, PageRequest, Query, SecretKind, SecretRef, To};
+use crate::{Access, For, Op, PageRequest, Query, SecretKind, SecretRef, To};
 
 fn first_page() -> PageRequest {
     PageRequest {
@@ -11,12 +11,12 @@ fn first_page() -> PageRequest {
 
 pub(crate) fn create() -> Op {
     Op::Create {
-        name: "apple-developer-id".into(),
-        kind: SecretKind::Key(Algorithm::Rsa2048),
-        label: "Developer ID Application".into(),
+        name: "deploy-token".into(),
+        kind: SecretKind::Value,
+        label: "Deploy token".into(),
         access: Access {
-            read: None,
-            sign: Some(121),
+            read: Some(121),
+            sign: None,
             inject: None,
         },
     }

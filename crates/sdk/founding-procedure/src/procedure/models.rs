@@ -14,7 +14,7 @@ const LATER: &str = "later";
 const BACK: &str = "back";
 const BACK_ON: &str = "To choose again, answer “back”.";
 const LATER_ON: &str =
-    "Add a model account in Models, then make agents in Agents, whenever you like.";
+    "Add a model account in Models, then set up the team in Agents, whenever you like.";
 
 pub(super) fn without_agents() -> String {
     format!("The network opens without agents. {LATER_ON}")

@@ -1,6 +1,6 @@
-//! The rank extension's words: a question asked over items, one network pool of rankers anyone adds
-//! to a node rank runs on with its key sealed to that node, the ask a node is handed, and the items
-//! it scores most relevant.
+//! The rank extension's words: a question over items, one pool of rankers anyone adds to a node rank
+//! runs on, the ask a node is handed and the items it scores. rank's params, where a network states
+//! any, are its Config: the labels a slot carries to be asked, and every url a ranker may call.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub use halo_queue::{Answer, Delivery, EXPIRED, Row};
@@ -10,10 +10,21 @@ mod examples;
 
 pub const PROGRAM: &str = "ducktape-industries/rank";
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub const JEV_ENDPOINT: &str = "https://api.typesafe.ai/v1/systemone";
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Config {
     pub labels: Vec<String>,
     pub endpoints: Vec<String>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Config {
+            labels: Vec::new(),
+            endpoints: vec![JEV_ENDPOINT.to_owned()],
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -96,7 +107,7 @@ pub enum Op {
     Answer { id: u64, answer: Answer } = 2,
     #[tool_op(description = "rank's own scheduled run alone: an ask whose program named a wait and that is unanswered when it runs out expires, refusing its program.", example = crate::examples::expire)]
     Expire { id: u64 },
-    #[tool_op(description = "Anyone adds a ranker to a node rank is placed on, or adds one they added again, which replaces it and may move it to another node: its name, the jev url it calls (one of the endpoints rank's params name), the model it asks and its key sealed to the node's key. What is sealed is the JSON {ranker, owner, url, key}: the name and url of this op, the number of the account sending it, and the key. The node refuses a seal that names another ranker, account or url, so bytes copied from someone else's ranker add nothing. It is picked once the node says it ready.", example = crate::examples::add)]
+    #[tool_op(description = "Anyone adds a ranker to a node rank is placed on, or adds one they added again, which replaces it and may move it to another node: its name, the jev url it calls (one of the endpoints rank's params name, or jev's own https://api.typesafe.ai/v1/systemone on a network whose rank states no params), the model it asks and its key sealed to the node's key. What is sealed is the JSON {ranker, owner, url, key}: the name and url of this op, the number of the account sending it, and the key. The node refuses a seal that names another ranker, account or url, so bytes copied from someone else's ranker add nothing. It is picked once the node says it ready.", example = crate::examples::add)]
     Add {
         node: Vec<u8>,
         name: String,

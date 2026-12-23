@@ -251,6 +251,11 @@
               19,
               "Watch",
               "Op__Watch"
+            ],
+            [
+              20,
+              "NameOwners",
+              "Op__NameOwners"
             ]
           ]
         }
@@ -429,6 +434,21 @@
               [
                 "to_key",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__NameOwners",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "group",
+                "u64"
               ]
             ]
           }
@@ -1096,6 +1116,11 @@
               13,
               "Watching",
               "Query__Watching"
+            ],
+            [
+              14,
+              "Owners",
+              "Query__Owners"
             ]
           ]
         }
@@ -1257,6 +1282,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Query__Owners",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -1436,6 +1469,11 @@
               12,
               "Watching",
               "Reply__Watching"
+            ],
+            [
+              13,
+              "Owners",
+              "Reply__Owners"
             ]
           ]
         }
@@ -1527,6 +1565,18 @@
     ],
     [
       "Reply__Open",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Owners",
       {
         "struct": {
           "fields": {

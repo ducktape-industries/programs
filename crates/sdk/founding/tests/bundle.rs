@@ -214,8 +214,10 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
     assert!(roots.is_namespace_root(&home));
     let params = fs::read(out.path().join("halo.params")).unwrap();
     let lanes = abi::decode::<halo::Genesis>(&params).unwrap();
-    assert_eq!(lanes.lanes, founding::halo_lanes().lanes);
-    assert_eq!(lanes.grants, founding::halo_grants());
+    assert_eq!(
+        lanes,
+        founding::halo_genesis(&founding::stated(None).unwrap())
+    );
     let catalog = halo::Grants {
         grants: vec![halo::Capability::Submit],
         targets: vec![],
@@ -245,11 +247,7 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
             ("ducktape/blobs", true),
             ("ducktape/live", false),
             ("ducktape/state", false),
-            ("ducktape/halo", false),
-            ("crosspond/relay", false),
-            ("files/search", false),
-            ("model/login", false),
-            ("model/sign-in", false)
+            ("ducktape/halo", false)
         ]
     );
     let params = fs::read(out.path().join("crosspond.params")).unwrap();
