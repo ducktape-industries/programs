@@ -68,7 +68,7 @@ pub use picker::{
 };
 pub use progress::{
     DONE, DOT_STEP_MS, FAILED, LOADING_CIRCLE, breathing, done_icon, dots, dots_after, dots_toned,
-    spinner, spinner_after, spinner_toned, top_bar, unconfirmed, waiting,
+    spinner, spinner_after, spinner_sized, spinner_toned, top_bar, unconfirmed, waiting,
 };
 pub use side_pane::SidePane;
 pub use timeline::{UNDER_NAME, reply_box, timeline_body, timeline_event, timeline_head};

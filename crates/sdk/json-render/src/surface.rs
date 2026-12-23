@@ -71,15 +71,7 @@ impl Surfaces {
     }
 
     pub fn unread(&self, key: &str, source: &str) -> Option<String> {
-        let spec = self.get(key).hydrate(source);
-        let root = spec.root.as_ref();
-        let stands = root.is_some_and(|root| spec.elements.contains_key(root));
-        if spec.complete & stands {
-            return None;
-        }
-        let issues = json_render_spec::check(source).into_iter();
-        let why = issues.map(|issue| issue.message).next();
-        Some(why.unwrap_or_else(|| "it names no root".to_owned()))
+        self.get(key).unread(source)
     }
 
     pub fn draw<V: View>(
@@ -495,6 +487,18 @@ impl Surface {
         }
         kept.spec = spec.clone();
         spec
+    }
+
+    pub fn unread(&self, source: &str) -> Option<String> {
+        let spec = self.hydrate(source);
+        let root = spec.root.as_ref();
+        let stands = root.is_some_and(|root| spec.elements.contains_key(root));
+        if spec.complete & stands {
+            return None;
+        }
+        let issues = json_render_spec::check(source).into_iter();
+        let why = issues.map(|issue| issue.message).next();
+        Some(why.unwrap_or_else(|| "it names no root".to_owned()))
     }
 
     pub fn state(&self) -> Value {

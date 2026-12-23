@@ -66,7 +66,7 @@ gives each `Issue` the catalog finds in a whole spec, or the one saying why it d
   `onSuccess` runs right after it, and an `op`'s `onSuccess` or `onError` once the host says its
   send landed or did not (`Surface::sent`).
   An `op` settles by what it sends (its program and resolved op), not by where its button sits:
-  a button whose press would send it shows Sending… once approved,
+  a button whose press would send it shows Sending… once approved, the loading circle turning,
   Approved once the host says it sent (a failed send offers it again) and
   Cancelled once cancelled or rejected, instead of offering it again. Such a button sits at the
   right with a Reject beside it, which settles the op Cancelled without asking
@@ -104,6 +104,8 @@ with `duck` beside http, https, mailto and tel). `Metric` keeps its own `statePa
 `detail` beside upstream's `prefix`, `suffix`, `change` and `changeType`. `Icon` takes Lucide's
 PascalCase name and draws the app's Lucide file of that name. A `Rating` draws at most 10 stars
 whatever its `max`, so a number in a spec never sets how many elements a reader's view builds.
+A `Spinner` turns and a `Skeleton` pulses with the design kit's own marks
+(`design::spinner_sized`, `design::pulses`), so a wait a spec draws looks like any other.
 
 What a view cannot do is left out rather than faked: `Image` and `Avatar` draw no picture from a
 `src` URL (a view draws held bytes or network blobs only), a `Grid` keeps its columns at every
@@ -143,5 +145,8 @@ self.surfaces.draw(&key, &source, &ladder, &theme, cx)
 
 where `source` is the spec text so far. The surface keeps the hydrator, the state model, each
 field's text, what is open and the action waiting for approval, between renders. `Surfaces::unread`
-says why a source draws no screen. A view that draws fenced blocks takes both through
-[`fence-view`](../fence-view/README.md), which stands a spec that does not read as its code.
+says why a source draws no screen (it names no root, say, or does not read whole), and a view that
+draws such a source without asking shows the same words in the screen's place. A view that draws
+fenced blocks takes both through [`fence-view`](../fence-view/README.md), which stands a spec that
+does not read as its code. Only the host knows whether more of the text is coming, so it is the host
+that marks that wait: a drawn spec never says it is still drawing.

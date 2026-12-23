@@ -33,7 +33,15 @@ pub fn spinner_toned(
     label: impl Into<SharedString>,
     tone: Hsla,
 ) -> Stateful<Div> {
-    let side = rem(::design::height::ICON);
+    spinner_sized(id, label, rem(::design::height::ICON), tone)
+}
+
+pub fn spinner_sized(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    side: Rems,
+    tone: Hsla,
+) -> Stateful<Div> {
     div()
         .flex_none()
         .size(side)

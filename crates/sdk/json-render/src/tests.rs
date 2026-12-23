@@ -2,6 +2,7 @@ mod compat;
 mod kept;
 mod latest;
 mod layout;
+mod waits;
 
 use std::cell::RefCell;
 use std::rc::Rc;

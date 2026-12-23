@@ -77,14 +77,15 @@ pub fn render<V: 'static>(
     let body = spec
         .root
         .as_deref()
-        .and_then(|root| draw.element(root, &Scope::default(), &mut Vec::new(), false));
+        .and_then(|root| draw.element(root, &Scope::default(), &mut Vec::new(), false))
+        .or_else(|| draw.undrawn(source));
     div()
         .id(format!("{key}-spec"))
         .w_full()
         .flex()
         .flex_col()
         .gap(space::SM)
-        .child(body.unwrap_or_else(|| design::quiet("Drawing…", theme).into_any_element()))
+        .children(body)
         .children(draw.approval())
         .children(draw.notice())
         .into_any_element()
@@ -445,12 +446,21 @@ impl Draw {
         out
     }
 
+    fn undrawn(&self, source: &str) -> Option<AnyElement> {
+        let why = self.surface.unread(source)?;
+        Some(self.wrong(&self.key, why))
+    }
+
     fn issue(&self, id: &str, issues: &[catalog::Issue]) -> AnyElement {
         let said = issues
             .iter()
             .map(|issue| issue.message.as_str())
             .collect::<Vec<_>>()
             .join("; ");
+        self.wrong(id, said)
+    }
+
+    fn wrong(&self, id: &str, said: String) -> AnyElement {
         div()
             .id(format!("{id}-issue"))
             .text_type(self.ladder.caption)
@@ -1129,7 +1139,10 @@ impl Draw {
     }
 
     fn skeleton(&self, id: &str, props: &Map<String, Value>) -> AnyElement {
-        let block = div().id(id.to_owned()).bg(self.theme.surface_raised);
+        let block = div()
+            .id(id.to_owned())
+            .bg(self.theme.surface_raised)
+            .motion(design::pulses());
         let block = match text(props, "width").as_deref().and_then(length) {
             Some(width) => block.w(width),
             None => block.w_full(),
@@ -1152,6 +1165,8 @@ impl Draw {
             _ => self.ladder.icon,
         };
         let label = text(props, "label");
+        let said = label.clone().unwrap_or_else(|| "Loading".to_owned());
+        let circle = design::spinner_sized(format!("{id}-circle"), said, size, self.theme.muted);
         let label_cell = cell_taking_the_room_left(format!("{id}-label"));
         div()
             .id(id.to_owned())
@@ -1159,9 +1174,7 @@ impl Draw {
             .flex()
             .items_center()
             .gap(space::XS)
-            .aria_label(label.clone().unwrap_or_else(|| "Loading".to_owned()))
-            .aria_busy(true)
-            .child(design::icon("loader-circle", size).text_color(self.theme.muted))
+            .child(circle)
             .children(label.map(|label| label_cell.child(self.muted(label))))
             .into_any_element()
     }
@@ -1724,6 +1737,10 @@ impl Draw {
             background,
         )
         .rounded_md();
+        let badge = match settled {
+            Settled::Sending => design::spinner_after(badge, words, &theme),
+            Settled::Approved | Settled::Cancelled => badge,
+        };
         at_right().child(badge).into_any_element()
     }
 
