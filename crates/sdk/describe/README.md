@@ -27,13 +27,24 @@ read in better words (`make wasm-programs`).
 `Value` is a small vocabulary, so a reader (Explorer) can show an account
 as a name, a program as a link, a hash short. It may gain kinds at its end, and
 whoever adds one says how the first kinds put it (`Value::in_first_kinds`, which
-the compiler makes them answer): an op inside an op as a list of its program and
-its bytes, say. `tell` writes each value in the first kinds, which every reader
+the compiler makes them answer): an op inside an op (`Value::Op`, below) as its
+bytes. `tell` writes each value in the first kinds, which every reader
 knows, and beside it as it is, in an `abi::open::Open`, where it holds a later
 one; the wire a view reads it over does the same. So a reader built before a
 kind shows that part as the first kinds put it and the rest as ever: a person
 asked to approve an op never loses the whole of it over one value. `describe`
 answers in the first kinds alone, for its readers refuse any other.
+
+An op that carries one another program runs (a vote on a role's op) gives it as
+`Value::Op`: the bytes and whom they go to. No program words another's op, since
+the program behind a name or a role is replaced while this code stays. Whoever
+runs the modules and answers for them (the app's host, for `program.describe` and
+for the card a person signs on) asks the program that runs the carried op now
+(`Description::carried`) and puts its words in (`Description::unfolded`): its title
+follows this one, its fields take the field's place, one level deep, and an op
+nobody can say stays its bytes. A description is anyone's bytes, so it has one
+carried op asked, its first: any other is shown as its bytes. So no view and no
+card meets a `Value::Op`.
 
 ## What an op takes away
 

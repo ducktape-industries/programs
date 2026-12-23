@@ -14,6 +14,11 @@ Participation still shows: who posts, when, how much, reactions and thread shape
 - A device joins at the epoch whose commit added it and reads from there on. Posts from before it
   joined open on it only through its own account's archive (Your devices and history, below);
   no other account's device opens them.
+- No date shuts a device out: an offer to join ends when its device's key changes or leaves, never
+  because time passed.
+- A conversation none of whose devices can go on is started again and written in at once (Starting
+  again, below). What came before opens on a device that already had it, on the others of its account
+  once that one lets them into its device group, and by the account's recovery words.
 - Whoever holds an account's recovery words opens every post its devices could open while the words
   stood on the account (The recovery words, below), and nothing sealed after they were taken off.
 - A device removed by a commit opens nothing posted after that commit. A device whose key
@@ -52,6 +57,11 @@ one only once none is left. KeyPackages are kept under the MLS key they were mad
 replaces its entry is never added with a stale one. chat-view (through mls-view) keeps 8 one-time ones and a last-resort one, and
 publishes 8 more when chat offers it only its last resort.
 
+A package stands until its device's MLS key changes or its device leaves, and nobody refuses one for
+its age: not the program, not the committer, not the device that joins by it. The program insists
+that a commit add every reader who can be added, so were a device to refuse an old package the
+program still counts, no commit could satisfy both and the room would take no post again.
+
 ## The group
 
 `Group { channel_id }` answers the room's group: `group_id = chat_contract::group_id(chain id, channel)`,
@@ -59,12 +69,15 @@ its epoch, its leaves (device key, account, MLS key, and `added`, the epoch whos
 the leaf, whose Welcome it joins by), whether it is Behind, and the accounts seated since its last
 commit.
 
-- `SealGroup { channel_id }` seals a room for good, or gives a room sealed before MLS its group.
+- `SealGroup { channel_id }` seals a room, for good, or gives a room sealed before MLS its group.
   The device that signs it, a reader's with a live chat entry, becomes leaf 0 at epoch 0. The
   other readers count as seated, so the room is Behind until a commit adds their devices.
 - `Commit { channel_id, commit, welcome }` moves the group to its next epoch. `commit` is an RFC
   9420 PublicMessage at the current epoch from the signing device's own leaf, its path leaf (if
   any) under that device's current chat MLS key, its proposals by value, adds and removes only.
+  A leaf belongs to its account's MLS key: a device that changed its signing key and publishes the
+  same MLS key under the new one commits from the leaf it held and takes it over in that commit.
+  Another device's commit takes such a leaf out and adds the device again.
   Each add is a KeyPackage a reader's device published here; a device whose old leaf the same
   commit removes may be added again in it. After it every leaf is a reader's live device that
   hasn't asked to rejoin (`Rejoin`, below), and every device of an account seated since the last commit that holds
@@ -80,6 +93,39 @@ commit.
   PrivateMessage at the current epoch, from a device that holds a leaf of the group. It is
   refused "commit first" while the room is Behind, so nothing is sealed to a group that still
   holds a gone device.
+
+## Starting again
+
+A group whose every leaf's device is gone, or that a commit no device can follow has broken, is
+started again: `RestartGroup { resource, generation }`, from a live device of a person who reads the
+conversation. In one op the group ends and the next one is founded with that device as leaf 0, the
+other readers counting as seated, so the next commit must add each of them who can be added and
+nobody loses their reading. That device commits and posts by its own leaf and adds its account's
+leaf beside it, so it needs no other device of its account, let in to their device group or not. `generation` names the one being started, so of two devices that press
+at once one starts it and the other is refused, reads the new group and is added to it.
+
+- The first group is generation 0 and its id is `group_id(chain id, place)`. Generation n's place is
+  `<n>//<place>` (`mls_groups::place_at`), so its group id, commits, Welcomes and archive rows never
+  meet an earlier generation's, whose epochs also count from 0. A place never holds `//`.
+- `Group` answers the current one, so a reader that knows no generations stays right. An ended one
+  is kept as it ended: `GroupAt`, `CommitsAt`, `WelcomeAt` and `ArchivedAt` name the generation they
+  read. A device reads the ended ones it was in first, then enters the current one.
+- `ArchiveAt` keeps a row for the generation it names, since a device may still owe the last epochs
+  of one that ended.
+- `Restarts { resource, from, limit }` answers each generation begun with the seq of the newest
+  message before it. conversations-view draws "Started again" above the first message past it.
+- A device whose room has no live leaf left (`Standing::lost`: no device of any leaf's account
+  publishes that leaf's MLS key, and no account holds it as its key) starts it by itself, once for a
+  group while the view runs. An account key replaced by a device that entered with the others asleep
+  counts as gone, though a sleeping one may still hold it: starting again takes nothing from that
+  device, and what it held opens on the others once it wakes. Where some leaf is live the program
+  cannot tell a broken group from a device that is asleep, so a person presses Start again, on a
+  device that is in its account.
+
+identity's device groups had this shape first, with their own generation in the key, and pass
+generation 0 here. files starts another folder beside a lost one instead, or deletes it at a press (`SealFolderBeside`,
+`CloseSealed`, `crates/app/files/README.md`), since each of its files is sealed under its path and
+the group's key, which another group does not have.
 
 `mls-check` (`crates/lib/mls-check`) is how chat reads the bytes: a KeyPackage's suite, leaf key
 and credential; a commit's group, epoch, committer, path leaf, adds and removes; an application
@@ -137,9 +183,14 @@ first departure ends that, and the next commit of each room removes the leaf unt
 the account.
 
 When a device enters an epoch of a room, it keeps the room group's state from before it opens any
-post of that epoch, and sends it beside its reads, never holding a read for it: `Archive {
-resource, epoch, generation, devices_epoch, sealed }`, the state sealed under the current device
-group's archive key of `devices_epoch`. The writer holds a leaf of the room and of its account's
+post of that epoch. The state is written to the view's own store, sealed under a key of this device,
+inside the turn that enters the epoch and before that turn's end saves the member: a view closed at
+any moment has either not entered the epoch or has the state to send. It is sent beside the reads,
+never holding a read for it, as `ArchiveAt { resource, room, epoch, generation, devices_epoch,
+sealed }`, `room` being the generation of the room's group the epoch is of, sealed under the current
+device group's archive key of `devices_epoch`. The device lets the state go in two cases alone: the
+chain took it, or the chain refuses it and the account holds no leaf in that group, which it then
+never will take. The writer holds a leaf of the room and of its account's
 current device group; the first row for (room, account, epoch) stays and a later one is taken
 without writing, since every device of the account enters the same epochs. `Archived` answers an
 account's rows of a room from an epoch to the room's readers. Another device of the account opens
@@ -158,6 +209,11 @@ client that signs keeps the same rows (chat-view is one). Its keys and seals:
 - An archive row's plaintext is `mls_member::Member::snapshot` of the room: borsh of the group id and
   the openmls storage entries keyed by it plus its own leaf's encryption key pair, as openmls 0.9.2's
   memory storage writes them. `mls_member::Past::open` loads it into a fresh openmls provider.
+- What the devices keep on chain for one another (an archive row, a shared secret, the account key)
+  leads with `\xffmls` and a version byte (`mls_member::form`); bytes without them are version 0, the
+  same content as version 1. A device refuses a version it does not know and says to update. Each
+  version ever written keeps a saved example under `crates/lib/mls-member/src/kept`, opened by the
+  tests, so an openmls that writes or reads these otherwise is caught before it ships.
 
 ## Account leaves
 
@@ -278,7 +334,8 @@ chat-view has one MLS member per device, which the app host holds in chat's own 
 turn chat asks for (`key.mls`, `key.mls_turn`; mls-keys' `Hosted`), and it
 publishes its chat entry at a press (`key.sign` needs one). Before each post it commits when the
 room is Behind (identity counted a departure of one of its readers since the room's last commit)
-or owes its first commit, and only then posts: each post of
+or owes its first commit, and only then posts. While a device waits to be let in, the room's header
+says to open Chat on another device and offers Start again: each post of
 a sealed room is one conversations-view hands chat over its frame (`POST`), and chat opens the
 sealed rows that view asks for (`SEALED_OPEN`). A direct
 room with a peer who has no chat entry yet stays open and says so.

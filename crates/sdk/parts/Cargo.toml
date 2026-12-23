@@ -1,0 +1,15 @@
+# What a program's code carries beside it, written from its `Program` impl for `pack` to embed.
+[package]
+name = "parts"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+borsh-json = { workspace = true }
+program = { path = "../program" }
+
+[dev-dependencies]
+serde_json = { workspace = true }

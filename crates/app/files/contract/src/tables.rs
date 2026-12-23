@@ -25,10 +25,12 @@ pub const SWEEPING: Item<Sweeping> = Item::new("sweeping");
 pub const WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("watchers/");
 // each sealed folder (sealed.rs), and the key of each epoch before sealed under the next one's
 pub const SEALED: Map<String, crate::SealedFolder> = Map::new("sealed/");
+pub const BESIDE: Map<String, (String, Vec<u8>)> = Map::new("sealed-beside/");
 pub const FOLDER_UPDATES: Map<(String, u64, String), ()> = Map::new("personal-updates/");
 pub const APPLIED: Map<(String, Vec<u8>, u64), u64> = Map::new("personal-applied/");
 pub const PERSONAL_OF: Map<u64, String> = Map::new("personal-of/");
 pub const PROGRAM_PERSONAL_OF: Map<(u64, String), String> = Map::new("program-personal-of/");
+pub const PERSONAL_BEFORE: Map<(u64, String, String), ()> = Map::new("personal-before/");
 pub const PERSONAL: Map<String, crate::delivery::Personal> = Map::new("personal/");
 pub const ESTABLISHED: Map<String, (crate::delivery::Admission, u64)> =
     Map::new("personal-established/");

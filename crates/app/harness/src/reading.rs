@@ -168,7 +168,7 @@ pub(crate) fn asked_as(
     payload: Vec<u8>,
 ) -> Result<Vec<u8>, Error> {
     let schema = crate::schema::schema_of(ctx, program);
-    let named = schema.is_ok_and(|schema| schema.reads_for);
+    let named = schema.is_ok_and(|schema| ::program::schema::reads_for(&schema.schema));
     Ok(match named {
         true => ::program::reads_for(agent, payload),
         false => payload,

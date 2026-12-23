@@ -7,10 +7,7 @@ use forge::{BlobView, ObjectEntry, ObjectKind, PACK_KIND, StoredEntry};
 use gitcore::Limits;
 use gitcore::pack::{self, Indexed};
 
-const DELTAS: &[u8] = include_bytes!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../lib/gitcore/tests/fixtures/ofs.pack"
-));
+const DELTAS: &[u8] = include_bytes!("fixtures/ofs.pack");
 
 fn packed(diff_bytes: u64) -> (MemorySandbox, Vec<Indexed>) {
     let sandbox = MemorySandbox::default();

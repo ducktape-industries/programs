@@ -24,10 +24,6 @@ struct Memory {
 impl Store for Memory {
     type Turn = ();
 
-    async fn time(&self) -> Result<u64, Error> {
-        Ok(1_800_000_000_000)
-    }
-
     async fn random32(&self) -> Result<[u8; 32], Error> {
         Ok([9; 32])
     }
@@ -44,6 +40,11 @@ impl Store for Memory {
 
     async fn keep(&self, name: &str, value: Vec<u8>) -> Result<(), Error> {
         self.kept.borrow_mut().insert(name.to_owned(), value);
+        Ok(())
+    }
+
+    async fn remove(&self, name: &str) -> Result<(), Error> {
+        self.kept.borrow_mut().remove(name);
         Ok(())
     }
 

@@ -5,6 +5,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use conversations_contract::MsgRow;
+use files_sealed::settings::Shared;
 
 use crate::ui::{badge, button, empty_state};
 use crate::words;
@@ -49,12 +50,46 @@ pub fn render(
     .children(names_unread(chat, theme))
     .children(notice(chat, cx, theme, ladder))
     .children(confirmation(chat, cx, theme, ladder))
+    .children(settings_started_again(chat, cx, theme, ladder))
     .children(super::widget::pinned(chat, cx, theme, ladder))
     .children(
         super::filters::chips(chat, cx, theme, ladder).filter(|_| chat.search.query.is_empty()),
     )
     .children(body)
     .children(strip(chat, cx, theme, ladder))
+}
+
+pub(crate) fn seal_line(
+    chat: &Chat,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<Stateful<Div>> {
+    let line = crate::sealing::header_line(chat)?;
+    let room = chat.room_id();
+    let seal = chat.seals.rooms.get(&room);
+    let restarts = seal.is_some_and(|seal| seal.borrow().restarts());
+    let without = restarts.then(|| div().child(words::SEAL_NOBODY));
+    let start = restarts.then(|| {
+        let press = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
+            chat.start_again(room.clone(), true, cx);
+        });
+        let label = words::SEAL_START_AGAIN;
+        design::button("chat-room-start-again", label, ladder, theme, press)
+            .busy(seal.is_some_and(|seal| seal.borrow().starting))
+    });
+    let line = div()
+        .id("chat-room-seal")
+        .flex()
+        .flex_col()
+        .items_start()
+        .gap(design::space::SM)
+        .text_size(design::text::SECONDARY)
+        .text_color(theme.muted)
+        .child(line)
+        .children(without)
+        .children(start);
+    Some(line)
 }
 
 /// The conversation of room `id` (its thread under `root`), as conversations-view draws it.
@@ -156,7 +191,7 @@ fn confirmation(
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Option<impl IntoElement> {
+) -> Option<AnyElement> {
     if chat.confirmation.is_empty() {
         return None;
     }
@@ -164,32 +199,66 @@ fn confirmation(
         chat.confirmation.clear();
         cx.notify();
     });
-    Some(
-        div()
-            .id("chat-room-confirmation")
-            .motion(view::design::appears())
-            .mx_3()
-            .my_2()
-            .px_2()
-            .h(design::size::CONTROL)
-            .border_1()
-            .border_color(theme.border)
-            .bg(theme.surface)
-            .text_size(design::text::SECONDARY)
-            .text_color(theme.muted)
-            .flex()
-            .items_center()
-            .gap_2()
-            .child(div().flex_1().child(chat.confirmation.clone()))
-            .child(design::icon_button(
-                "chat-room-confirmation-dismiss",
-                design::icon("x", ladder.icon),
-                words::DISMISS,
-                ladder,
-                theme,
-                dismiss,
-            )),
-    )
+    let dismiss = design::icon_button(
+        "chat-room-confirmation-dismiss",
+        design::icon("x", ladder.icon),
+        words::DISMISS,
+        ladder,
+        theme,
+        dismiss,
+    );
+    let said = chat.confirmation.clone();
+    Some(quiet("chat-room-confirmation", said, dismiss, theme))
+}
+
+fn settings_started_again(
+    chat: &Chat,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    if !chat.shared.started_again() {
+        return None;
+    }
+    let dismiss = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+        Shared::heard_started_again(chat, cx);
+    });
+    let dismiss = design::icon_button(
+        "chat-settings-started-again-dismiss",
+        design::icon("x", ladder.icon),
+        words::DISMISS,
+        ladder,
+        theme,
+        dismiss,
+    );
+    let said = words::SETTINGS_STARTED_AGAIN;
+    Some(quiet("chat-settings-started-again", said, dismiss, theme))
+}
+
+fn quiet(
+    id: &'static str,
+    said: impl Into<SharedString>,
+    dismiss: impl IntoElement,
+    theme: &Theme,
+) -> AnyElement {
+    div()
+        .id(id)
+        .motion(view::design::appears())
+        .mx_3()
+        .my_2()
+        .px_2()
+        .min_h(design::size::CONTROL)
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.surface)
+        .text_size(design::text::SECONDARY)
+        .text_color(theme.muted)
+        .flex()
+        .items_center()
+        .gap_2()
+        .child(div().flex_1().min_w_0().child(said.into()))
+        .child(dismiss)
+        .into_any_element()
 }
 
 fn header(
@@ -270,13 +339,7 @@ fn header(
                 .text_color(theme.muted)
                 .child(line)
         });
-    let seal_line = crate::sealing::header_line(chat).map(|line| {
-        div()
-            .id("chat-room-seal")
-            .text_size(design::text::SECONDARY)
-            .text_color(theme.muted)
-            .child(line)
-    });
+    let seal_line = seal_line(chat, cx, theme, ladder);
     let huddle_line = chat.huddles.room.as_ref().map(|placed| {
         div()
             .id("chat-room-huddle-live")

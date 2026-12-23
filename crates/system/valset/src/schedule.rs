@@ -1,18 +1,27 @@
 //! Installing the first protocol and extending it by the validators' existing vote.
+use std::collections::BTreeMap;
+
 use ::program::{Error, ExecCtx, QueryCtx, decoded, invalid, is_name, not_found, wrong_state};
+use abi::version::Version;
 use valset_contract::protocol::{
     Activation, Adoption, CHANGES, CORES, Core, Founding, Import, LATEST, START, Start, Upgrade,
-    after_opening,
+    after_opening, opening,
 };
 
 use crate::{Genesis, Motion, PROGRAM, rules};
 
 pub(crate) fn found(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
-    if let Ok((genesis, founding)) = abi::decode::<(Genesis, Founding)>(params) {
+    let founded =
+        abi::decode::<(Genesis, Founding, BTreeMap<String, Vec<u8>>)>(params).or_else(|_| {
+            abi::decode::<(Genesis, Founding)>(params)
+                .map(|(genesis, founding)| (genesis, founding, BTreeMap::new()))
+        });
+    if let Ok((genesis, founding, settings)) = founded {
         if founding.epoch_length == 0 {
             return Err(invalid("the founding epoch length must be positive"));
         }
         rules::init(ctx, genesis)?;
+        rules::found_on(ctx, &settings)?;
         START.put(ctx, &Start::Created(founding));
         return Ok(());
     }
@@ -27,6 +36,23 @@ pub(crate) fn in_force(ctx: &QueryCtx, height: u64) -> Result<Option<Activation>
             .map(|adoption| adoption.upgrade.previous);
     }
     Ok(version)
+}
+
+pub(crate) fn next_epoch(ctx: &QueryCtx, needed: Version) -> Result<u64, Error> {
+    let Schedule::Recorded { epoch_length, .. } = Schedule::read(ctx)? else {
+        return Err(wrong_state("the ledger has no initial protocol"));
+    };
+    let from = opening(ctx.env().height, epoch_length)
+        .ok_or_else(|| invalid("the epoch must have a representable opening"))?;
+    let closing = in_force(ctx, from.saturating_sub(1))?;
+    let running = closing.map_or(0, |activation| activation.version);
+    let needed = needed as u64;
+    if running < needed {
+        return Err(wrong_state(format!(
+            "this takes protocol {needed}, and this epoch ends on protocol {running}"
+        )));
+    }
+    Ok(from)
 }
 
 pub(crate) enum Schedule {

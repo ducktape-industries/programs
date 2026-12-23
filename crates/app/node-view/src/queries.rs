@@ -7,6 +7,7 @@ use identity_contract::{Account, Control, Life};
 use programs_contract::Entry;
 use serde::{Deserialize, Serialize};
 use valset_contract::{Membership, Motion, PageRequest, Role, ask};
+use view::methods::ProgramDescribe;
 use view::prelude::*;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -125,6 +126,8 @@ fn operator(accounts: &[Account], key: &[u8]) -> Option<String> {
 pub(crate) struct Motions {
     pub(crate) needed: u64,
     pub(crate) waiting: Vec<Waiting>,
+    /// each waiting op for a role, as the program bound to the role says it
+    pub(crate) said: BTreeMap<(String, Vec<u8>), String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -176,9 +179,30 @@ pub(crate) async fn motions(host: Host) -> Result<Motions, Error> {
         motion: row.motion.read(),
         voters: row.voters,
     });
+    let waiting: Vec<_> = waiting.collect();
+    let ops = waiting.iter().filter_map(|row| match &row.motion {
+        Some(Motion::Role { role, op }) => Some((role, op)),
+        _ => None,
+    });
+    let ops: Vec<_> = ops.collect();
+    let roles = match ops.is_empty() {
+        true => abi::Roles::default(),
+        false => host.query(programs_contract::ask::Roles).await?,
+    };
+    let mut said = BTreeMap::new();
+    for (role, op) in ops {
+        let Some(program) = roles.get(role) else {
+            continue;
+        };
+        let asked = host.ask::<ProgramDescribe>((program.clone(), op.clone()));
+        if let Some(carried) = asked.await.ok().flatten() {
+            said.insert((role.clone(), op.clone()), crate::words::carried(&carried));
+        }
+    }
     Ok(Motions {
         needed,
-        waiting: waiting.collect(),
+        waiting,
+        said,
     })
 }
 

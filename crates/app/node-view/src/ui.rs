@@ -118,7 +118,7 @@ fn door(
     }
     let button = |open: bool, cx: &mut Context<Nodes>| {
         let press = cx.listener(move |view: &mut Nodes, _: &ClickEvent, _, cx| {
-            view.press(vec![Motion::Door { open }], cx)
+            view.press(Motion::Door { open }, cx)
         });
         let id = if open {
             "nodes-door-open"

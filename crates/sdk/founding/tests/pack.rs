@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use abi::began::FIRST;
-use borsh_json::parts::{CALLS, DELIVERED, GUIDE, PROTOCOLS, RECORDS, REQUIRES};
+use parts::{CALLS, DELIVERED, GUIDE, PROTOCOLS, RECORDS, REQUIRES};
 use program::crosspond::{Records, Spoken, records_in};
 use program::requires;
 use program::schema::{Callee, Calls};

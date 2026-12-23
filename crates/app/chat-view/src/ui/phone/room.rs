@@ -87,15 +87,12 @@ pub(super) fn screen(
         }))
         .children(parts::room_notice(chat, cx, theme, ladder))
         .children(parts::confirmation(chat, cx, theme, ladder))
+        .children(parts::settings_started_again(chat, cx, theme, ladder))
         .children(crate::ui::widget::line(chat, theme, ladder))
-        .children(crate::sealing::header_line(chat).map(|line| {
-            div()
-                .id("chat-room-seal")
-                .px(design::space::BLOCK)
-                .text_size(design::text::SECONDARY)
-                .text_color(theme.muted)
-                .child(line)
-        }))
+        .children(
+            crate::ui::room::seal_line(chat, cx, theme, ladder)
+                .map(|line| line.px(design::space::BLOCK)),
+        )
         .children(crate::ui::widget::pinned(chat, cx, theme, ladder))
         .children(crate::ui::filters::chips(chat, cx, theme, ladder))
         .child(frame)

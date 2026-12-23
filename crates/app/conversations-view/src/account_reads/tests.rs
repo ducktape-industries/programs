@@ -63,10 +63,11 @@ fn genesis() -> programs_contract::Genesis {
             code: files_contract::BlobId::Sha256([0; 32]),
             params: abi::encode(&vec![homes]),
         }],
-        views: Vec::new(),
+        blobs: Vec::new(),
         hooks: Vec::new(),
         roles: program::Roles::default(),
-        namespaces: Vec::new(),
+        founder: None,
+        params: Vec::new(),
     }
 }
 
@@ -139,6 +140,24 @@ impl World {
             drawn = drawn.wrapping_add(1);
             Ok(vec![drawn; length as usize])
         });
+    }
+
+    fn closes_the_folder_as_no_device_has_its_key(&self) {
+        let asked = files::Query::ProgramPersonalOf {
+            account: ADA,
+            program: PROGRAM.into(),
+        };
+        let folder = match self.chain.query_as(signed(LAPTOP), files::PROGRAM, &asked) {
+            Ok(files::Reply::PersonalFolder(Some(folder))) => folder,
+            other => panic!("the folder: {other:?}"),
+        };
+        let close = files::Op::CloseSealed {
+            path: folder.folder,
+            key: folder.personal.verifier,
+        };
+        (self.chain)
+            .submit(signed(LAPTOP), files::PROGRAM, &close)
+            .expect("its account closes it");
     }
 
     fn record(&self) -> Vec<SealedRead> {
@@ -555,6 +574,31 @@ fn nothing_is_sealed_under_a_key_a_device_that_left_still_holds() {
     laptop.shows_a_room();
     phone.opens();
     assert_eq!(phone.read(), in_order(&[room("general", 8)]));
+}
+
+#[test]
+fn a_row_of_a_folder_that_was_started_again_holds_nothing_up() {
+    let world = World::new();
+    let [mut laptop, mut phone] = world.two_devices_with_the_folders_key();
+    world.departed.set(1);
+    laptop.shows_a_room();
+    laptop.opens();
+    laptop.reads_on(&[room("general", 5)]);
+    laptop.hears();
+    assert_eq!(world.record().len(), 1);
+
+    world.closes_the_folder_as_no_device_has_its_key();
+    phone.shows_a_room();
+    phone.opens();
+    let opened = phone.read();
+    assert!(
+        opened.is_empty(),
+        "no device opens what the lost key sealed"
+    );
+    phone.reads_on(&[room("engineering", 12)]);
+    phone.hears();
+    assert!(phone.owes_nothing());
+    assert_eq!(world.record().len(), 2);
 }
 
 #[test]

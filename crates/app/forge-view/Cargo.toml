@@ -18,7 +18,7 @@ abi.workspace = true
 borsh.workspace = true
 chat-contract = { path = "../chat/contract" }
 conversations-contract = { path = "../conversations/contract", features = ["document"] }
-ducklink = { path = "../../sdk/ducklink" }
+ducklink = { workspace = true }
 forge-contract = { path = "../forge/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
@@ -32,7 +32,7 @@ schema-view = { path = "../../sdk/schema-view" }
 # a Rust file's items: the outline, and where a name is defined
 symbols = { path = "../../sdk/symbols" }
 # an edit's blob, trees, commit and pack, built in the view and pushed
-gitcore = { path = "../../lib/gitcore" }
+gitcore = { workspace = true }
 serde.workspace = true
 serde_json.workspace = true
 

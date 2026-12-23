@@ -17,7 +17,7 @@ serde_json = { workspace = true }
 files-contract = { path = "../files/contract" }
 serde = { workspace = true }
 text-reads = { path = "../../lib/text-reads" }
-gitcore = { path = "../../lib/gitcore" }
+gitcore = { workspace = true }
 # its CI: workflow files, the compute runs it asks for, the block after it queues a check, and
 # where a red check is told; conversations is also each change's own conversation
 toml = { workspace = true }
@@ -27,7 +27,7 @@ chat-contract = { path = "../chat/contract" }
 conversations-contract = { path = "../conversations/contract" }
 # the notifications role's interface: the reviewers a change still asks are reported there
 notifications-contract = { path = "../attribution/contract" }
-ducklink = { path = "../../sdk/ducklink" }
+ducklink = { workspace = true }
 # the subscriptions role's interface: each event announced at its own duck:// path
 subscriptions-contract = { path = "../subscriptions/contract" }
 # `#[derive(program::Ask)]` on `Query`: which tables each question reads

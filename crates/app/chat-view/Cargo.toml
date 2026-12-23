@@ -19,7 +19,7 @@ view = { path = "../../sdk/view" }
 futures.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-ducklink = { path = "../../sdk/ducklink" }
+ducklink = { workspace = true }
 chat-contract = { path = "../chat/contract" }
 conversations-contract = { path = "../conversations/contract", features = ["document"] }
 huddle-contract = { path = "../huddle/contract" }
@@ -47,7 +47,6 @@ gif = "0.14"
 # sealed DMs: device keys, wraps and bodies
 seal = { path = "../../lib/seal" }
 # sealed rooms on MLS: this device's member, on openmls as vendored, its randomness from host.random
-mls-member = { path = "../../lib/mls-member" }
 mls-view = { path = "../../sdk/mls-view", features = ["view"] }
 # the account's device group and the archive its devices keep, so a new device opens earlier posts
 conversations-sealed = { path = "../../sdk/conversations-sealed" }
@@ -63,7 +62,7 @@ fence-view = { path = "../../sdk/fence-view" }
 # by the schema its code carries
 toml.workspace = true
 borsh.workspace = true
-borsh-json = { path = "../../lib/borsh-json" }
+borsh-json = { workspace = true }
 
 [dev-dependencies]
 forge = { path = "../forge" }

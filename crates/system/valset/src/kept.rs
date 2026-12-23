@@ -1,6 +1,8 @@
 //! Every table the program keeps, named in its interface with the row it holds.
 
-use crate::rules::{CAP, DECIDED, DOOR, HALOLESS, MEMBERS, QUERIES, SENT, SPEAKS, SPENT, VOTES};
+use crate::rules::{
+    CAP, DECIDED, DOOR, HALOLESS, MEMBERS, QUERIES, SENT, SPEAKS, SPENDING, SPENT, VOTES,
+};
 use ::program::schema::Table;
 use valset_contract::protocol::{CHANGES, CORES, LATEST, START};
 
@@ -20,4 +22,5 @@ pub(crate) const TABLES: &[Table] = &[
     crate::web::WEB.table(),
     SENT.table(),
     DECIDED.table(),
+    SPENDING.table(),
 ];

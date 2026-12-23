@@ -344,6 +344,7 @@ pub struct Folded {
     pub(crate) stored: conversations_contract::view::Stored,
     pub(crate) facts: Option<crate::origins::Facts>,
     pub(crate) boundary: Option<u64>,
+    pub(crate) restarts: Vec<u64>,
     pub(crate) zone: u64,
     pub(crate) messages: Rc<[ChatMessage]>,
 }
@@ -392,6 +393,10 @@ pub struct Room {
     pub(crate) switches: Reread<Vec<(conversations_contract::Switch, bool)>>,
     #[serde(skip)]
     pub(crate) seal_followed: Option<view::Task<()>>,
+    #[serde(skip)]
+    pub(crate) restarts: Vec<u64>,
+    #[serde(skip)]
+    pub(crate) restarts_followed: Option<view::Task<()>>,
     pub(crate) messages: Loadable<Stamped<Vec<MsgRow>>>,
     #[serde(default)]
     pub(crate) threads: BTreeMap<u64, Thread>,

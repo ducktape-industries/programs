@@ -28,7 +28,8 @@ pub use abi;
 pub use abi::hook;
 pub use abi::kernel::access::{Action, Need, Ownership, Party, Resource};
 pub use abi::{
-    Blob, BlobHeader, BlobId, CryptoOp, CryptoReply, Entry, HashKind, Message, Root, Scheme,
+    Blob, BlobHeader, BlobId, CryptoOp, CryptoReply, Entry, HashKind, Message, Root, Scheme, is_id,
+    is_name,
 };
 pub use awaiting::{Awaiting, Ctx, Placed, all};
 #[cfg(not(target_arch = "wasm32"))]
@@ -46,7 +47,7 @@ pub use mock::{
 pub use program::exports;
 pub use program::{
     Ask, Interface, Program, access, carried, carried_access, carrier_unasked, execute, hook,
-    hooks, is_id, is_name, kernel_answered, kernel_unasked, query, resource, slug,
+    hooks, kernel_answered, kernel_unasked, query, resource, slug,
 };
 pub use program_derive::{Ask, Described, calls};
 #[cfg(not(target_arch = "wasm32"))]

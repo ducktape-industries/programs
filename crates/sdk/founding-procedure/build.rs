@@ -40,7 +40,7 @@ fn founded(out: &mut String) {
     let founding = table(FOUNDING);
     let programs = rows(&founding, "programs").into_iter();
     let programs = programs.map(|row| word(row, "id"));
-    let views = rows(&founding, "views").into_iter();
+    let views = rows(&founding, "blobs").into_iter();
     let views = views.map(|row| word(row, "name"));
     let offered = rows(&catalog, "programs");
     let offered = |id: &&str| offered.iter().any(|row| word(row, "id") == *id);

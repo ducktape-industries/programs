@@ -282,7 +282,8 @@ fn a_new_owned_id_is_refused_the_slug_of_a_bare_id_that_runs() {
     crate::rules::init(
         &store.exec(env(0, Origin::Root)),
         genesis(vec![bare], vec![], vec![]),
-    );
+    )
+    .unwrap();
     let blobs = blobs_role(&store);
     fold_to(&store, 1);
     let code = readable(&store, &blobs, b"wasm");

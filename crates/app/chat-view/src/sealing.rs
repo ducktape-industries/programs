@@ -1,6 +1,6 @@
-//! Sealed rooms on this device, DMs and members-only groups, on MLS: this device's member (`mls`),
-//! its chat entry in identity and KeyPackages in chat, each room's group read on in seq order, and
-//! posts sealed or opened under it; a room sealed before MLS still opens its old posts by its wraps.
+//! Sealed rooms on this device, DMs and members-only groups: which rooms seal and when, this device's
+//! chat entry, and what the room shows of its seal, over conversations-sealed's groups and posts; a
+//! room sealed before MLS still opens its old posts by its wraps.
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -9,15 +9,13 @@ use chat_contract::Principal;
 use conversations_contract::Block;
 use conversations_contract::{Group, Op};
 use conversations_contract::{SealedRow, WrapRow};
-use mls_view::mls_keys::{Ending, Keys};
+use conversations_sealed::{Readers, Sent};
+use mls_view::mls_keys::Keys;
 use mls_view::{is_live, mine_live, publish, ready, targets_of};
 use view::prelude::*;
 
 use crate::Chat;
-use crate::member::{
-    Held, Mls, Rooms, Said, Slot, asked_group, fault, keep_blocks, kept_blocks, post_key, read_on,
-    said_blocks, sent_key,
-};
+use crate::member::{Held, Mls, Rooms, Slot};
 use crate::words;
 
 const PEOPLE: &[identity_contract::DeviceKind] = &[identity_contract::DeviceKind::Person];
@@ -27,28 +25,37 @@ pub(crate) struct RoomSeal {
     pub(crate) slot: Slot,
     pub(crate) channel: String,
     pub(crate) me: u64,
-    pub(crate) mls: bool,
-    pub(crate) joined: bool,
-    pub(crate) owed: bool,
-    pub(crate) owes: bool,
-    pub(crate) within: bool,
+    pub(crate) group: Option<Group>,
+    pub(crate) standing: conversations_sealed::Standing,
+    pub(crate) starting: bool,
     pub(crate) keys: BTreeMap<u64, [u8; 32]>,
-    pub(crate) epoch: Option<u64>,
 }
 
 impl PartialEq for RoomSeal {
     fn eq(&self, other: &RoomSeal) -> bool {
-        let read = |seal: &RoomSeal| {
-            let member = (seal.mls, seal.joined, seal.owed, seal.owes);
-            (seal.me, member, seal.epoch)
-        };
-        self.channel == other.channel && read(self) == read(other) && self.keys == other.keys
+        let read = |seal: &RoomSeal| (seal.me, seal.standing);
+        let same = self.channel == other.channel && read(self) == read(other);
+        same && self.group == other.group && self.keys == other.keys
     }
 }
 
 impl RoomSeal {
     pub(crate) fn waiting(&self) -> bool {
-        self.mls && !self.joined
+        self.group.is_some() && !self.standing.joined
+    }
+
+    fn owes(&self) -> bool {
+        let standing = self.standing;
+        standing.joined && standing.owed && standing.may_commit
+    }
+
+    fn lost(&self) -> Option<Vec<u8>> {
+        let lost = self.standing.lost && self.standing.may_commit;
+        (self.group.as_ref().filter(|_| lost)).map(|group| group.group_id.clone())
+    }
+
+    pub(crate) fn restarts(&self) -> bool {
+        self.waiting() && self.standing.within && self.standing.may_commit
     }
 }
 
@@ -60,6 +67,7 @@ pub(crate) struct Seals {
     // each room's seal revision, moved each time its seal is read again (`Given::seal`)
     pub(crate) moved: BTreeMap<String, u64>,
     pub(crate) tried: BTreeMap<String, Offered>,
+    pub(crate) begun: BTreeSet<Vec<u8>>,
     pub(crate) following: BTreeMap<String, Task<()>>,
     pub(crate) keeping: Option<Task<()>>,
     pub(crate) sealable: BTreeSet<String>,
@@ -112,11 +120,7 @@ pub(crate) enum Unsealed {
 
 async fn keep_devices(host: &Host, slot: &Slot, me: u64, pressed: bool) -> Result<bool, Error> {
     let held = ready(host, slot, me).await?;
-    let moved = async |room: &conversations_contract::Resource| {
-        let channel = crate::place::of_root_key(&room.key());
-        commit(host, &held, &channel, me).await.map(|_| ())
-    };
-    conversations_sealed::keep_account::<Rooms>(host, &held, pressed, moved).await
+    conversations_sealed::keep_account::<Rooms>(host, &held, pressed).await
 }
 
 pub(crate) async fn publish_entry(host: &Host, device: &Device) -> Result<(), Error> {
@@ -124,7 +128,7 @@ pub(crate) async fn publish_entry(host: &Host, device: &Device) -> Result<(), Er
         return Ok(());
     }
     let held = ready(host, &device.slot, device.me).await?;
-    let _publishing = held.local.client.entry.lock().await;
+    let _publishing = held.local.entry.lock().await;
     let live = match device.published {
         None => is_live(host, &device.slot, device.me, &device.signer).await?,
         Some(live) => live,
@@ -193,39 +197,6 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-pub(crate) async fn readers(host: &Host, channel: &str) -> Result<Option<Vec<u64>>, Error> {
-    Ok(read_by(host, channel).await?.0)
-}
-
-async fn read_by(host: &Host, channel: &str) -> Result<(Option<Vec<u64>>, bool), Error> {
-    if let Some((a, b)) = chat_contract::dm_peers(channel) {
-        return Ok((Some(vec![a, b]), false));
-    }
-    let asked = chat_contract::ask::Channel {
-        channel_id: channel.to_owned(),
-    };
-    let Some(info) = host.query(asked).await? else {
-        return Ok((None, false));
-    };
-    let archived = info.channel.archived;
-    if !info.channel.members_only() {
-        return Ok((None, archived));
-    }
-    let seated = crate::queries::members(host.clone(), channel.to_owned()).await?;
-    let seats = seated.into_iter().map(|row| row.principal);
-    let principals = std::iter::once(info.channel.owner).chain(seats);
-    let mut readers = Vec::new();
-    for principal in principals {
-        let Principal::Account(account) = principal else {
-            return Ok((None, archived));
-        };
-        if !readers.contains(&account) {
-            readers.push(account);
-        }
-    }
-    Ok((Some(readers), archived))
-}
-
 async fn people(host: &Host, readers: &[u64], known: Option<bool>) -> Result<bool, Error> {
     if let Some(people) = known {
         return Ok(people);
@@ -251,14 +222,10 @@ async fn read_room(
     known_people: Option<bool>,
 ) -> Result<Read, Error> {
     let held = ready(host, slot, me).await?;
-    let (read, archived) = read_by(host, channel).await?;
-    let accounts = read.clone().unwrap_or_default();
+    let readers = <Rooms as conversations_sealed::Client>::readers(host, channel).await?;
+    let accounts = readers.accounts.clone().unwrap_or_default();
     let targets = targets_of::<Mls>(host, &accounts, PEOPLE).await?;
-    let group = host
-        .query(conversations_contract::ask::Group {
-            resource: crate::place::resource(channel),
-        })
-        .await?;
+    let group = conversations_sealed::group::<Rooms>(host, channel).await?;
     let sealing = host
         .query(conversations_contract::ask::Sealing {
             resources: vec![crate::place::resource(channel)],
@@ -271,8 +238,8 @@ async fn read_room(
             .filter(|account| **account != me)
             .all(|account| targets.get(account).is_some_and(|held| !held.is_empty()));
         let direct = chat_contract::dm_peers(channel).is_some();
-        let all_people = match read {
-            Some(readers) => people(host, &readers, known_people).await?,
+        let all_people = match readers.accounts {
+            Some(accounts) => people(host, &accounts, known_people).await?,
             None => false,
         };
         let mine = mine_live(host, &held, &targets).await?;
@@ -316,148 +283,37 @@ async fn read_room(
         }
         None => BTreeMap::new(),
     };
-    let (joined, owed, owes) = match &group {
-        Some(group) => {
-            let joined = read_on(host, &held, channel, group).await?;
-            let room =
-                conversations_sealed::room_plan::<Rooms>(host, &held, channel, group, &accounts)
-                    .await?;
-            let owed = group.behind || room.owed;
-            let commits = !archived && room.live && accounts.contains(&me);
-            let owes = joined && owed && commits;
-            (joined, owed, owes)
-        }
-        None => (false, false, false),
+    let standing = match &group {
+        Some(group) => read_group(host, &held, channel, group, &readers).await?,
+        None => conversations_sealed::Standing {
+            within: conversations_sealed::emulation::<Rooms>(&held).is_some(),
+            ..Default::default()
+        },
     };
     Ok(Read::Sealed(RoomSeal {
         slot: slot.clone(),
         channel: channel.to_owned(),
         me,
-        mls: group.is_some(),
-        epoch: group.as_ref().map(|group| group.epoch),
-        joined,
-        owed,
-        owes,
-        within: conversations_sealed::emulation::<Rooms>(&held).is_some(),
+        group,
+        standing,
+        starting: false,
         keys,
     }))
 }
 
-fn waited_for(within: bool) -> &'static str {
-    match within {
-        true => words::SEAL_WAITS_FOR_A_MEMBER,
-        false => words::SEAL_WAITS_FOR_A_SEND,
-    }
-}
-
-fn waiting(held: &Held) -> Error {
-    let within = conversations_sealed::emulation::<Rooms>(held).is_some();
-    Error::new("wrong_state", waited_for(within))
-}
-
-async fn commit(host: &Host, held: &Held, channel: &str, me: u64) -> Result<bool, Error> {
-    let mut committed = false;
-    while commit_once(host, held, channel, me).await? {
-        committed = true;
-    }
-    Ok(committed)
-}
-
-async fn commit_once(host: &Host, held: &Held, channel: &str, me: u64) -> Result<bool, Error> {
-    let committing = held.local.client.turn(channel);
-    let _committing = committing.lock().await;
-    let accounts = readers(host, channel).await?.unwrap_or_default();
-    let asked = conversations_contract::ask::Group {
-        resource: crate::place::resource(channel),
-    };
-    let group = host
-        .query(asked)
-        .await?
-        .ok_or_else(|| fault("the room has no group"))?;
-    if !read_on(host, held, channel, &group).await? {
-        return Err(waiting(held));
-    }
-    let room =
-        conversations_sealed::room_plan::<Rooms>(host, held, channel, &group, &accounts).await?;
-    if !group.behind && !room.owed {
-        return Ok(false);
-    }
-    let (plan, rotate) = (room.plan, room.rotate);
-    if !room.live || !accounts.contains(&me) {
-        return Err(Error::new("wrong_state", words::DEVICE_NOT_LIVE));
-    }
-    let (commit, welcome) = {
-        let keys = held.keys(host);
-        let turn = keys.turn().await?;
-        let made = proposed(&keys, held, channel, &plan, rotate).await;
-        turn.end().await?;
-        made?
-    };
-    let epoch = group.epoch;
-    let op = conversations_contract::Op::Commit {
-        resource: crate::place::resource(channel),
-        commit,
-        welcome,
-    };
-    match landed(host, op, channel, |next| next.epoch > epoch).await {
-        Ok(next) => read_on(host, held, channel, &next).await.map(|_| true),
-        Err(refusal) => {
-            if let Some(group) = host.query(asked_group(channel)).await? {
-                read_on(host, held, channel, &group).await?;
-            }
-            Err(refusal)
-        }
-    }
-}
-
-async fn proposed(
-    keys: &impl Keys,
+async fn read_group(
+    host: &Host,
     held: &Held,
     channel: &str,
-    plan: &mls_view::Plan,
-    rotate: Option<[u8; 32]>,
-) -> Result<mls_view::mls_keys::Committed, Error> {
-    let emulation = conversations_sealed::emulation::<Rooms>(held);
-    let (place, adds, removes) = (
-        channel.to_owned(),
-        plan.key_packages(),
-        plan.removes.clone(),
-    );
-    match (keys.shared(place.clone()).await?, emulation) {
-        (false, _) => keys.propose(place, adds, removes).await,
-        (true, Some(emulation)) => {
-            (keys.propose_emulated(place, emulation, rotate, adds, removes)).await
-        }
-        (true, None) => Err(waiting(held)),
-    }
-}
-
-async fn landed(
-    host: &Host,
-    op: Op,
-    channel: &str,
-    done: impl Fn(&Group) -> bool,
-) -> Result<Group, Error> {
-    let shown = async || Ok::<_, Error>(host.query(asked_group(channel)).await?.filter(&done));
-    match host
-        .landed::<::conversations_contract::Contract, _>(op, shown)
-        .await?
-    {
-        Some(group) => Ok(group),
-        None => Err(Error::new("wrong_state", words::SEAL_NOT_LANDED)),
-    }
+    group: &Group,
+    readers: &Readers,
+) -> Result<conversations_sealed::Standing, Error> {
+    conversations_sealed::read::<Rooms>(host, held, channel, group, readers).await
 }
 
 async fn seal_room(host: &Host, slot: &Slot, channel: &str, me: u64) -> Result<(), Error> {
     let held = ready(host, slot, me).await?;
-    let seal = conversations_contract::Op::SealGroup {
-        resource: crate::place::resource(channel),
-    };
-    let land = landed(host, seal, channel, |_| true);
-    match mls_view::seal(host, &held, channel, land).await? {
-        Some(_) => commit(host, &held, channel, me).await.map(|_| ()),
-        None => Ok(()),
-    }
+    conversations_sealed::seal_room::<Rooms>(host, &held, channel).await
 }
 
 pub(crate) async fn person(host: &Host, peer: u64, known: Option<bool>) -> Result<bool, Error> {
@@ -465,7 +321,10 @@ pub(crate) async fn person(host: &Host, peer: u64, known: Option<bool>) -> Resul
 }
 
 async fn is_sealed(host: &Host, channel: &str) -> Result<bool, Error> {
-    if host.query(asked_group(channel)).await?.is_some() {
+    if conversations_sealed::group::<Rooms>(host, channel)
+        .await?
+        .is_some()
+    {
         return Ok(true);
     }
     let sealing = host
@@ -509,134 +368,26 @@ pub(crate) async fn sealed_for_post(
     }
 }
 
-async fn post_mls(
-    host: &Host,
-    seal: &Shared,
-    me: u64,
-    post: (String, String, Vec<Block>, Option<u64>, bool),
-) -> Result<Submitted, Error> {
-    let (channel, message_id, blocks, thread, in_channel) = post;
-    let slot = seal.borrow().slot.clone();
-    let held = ready(host, &slot, me).await?;
-    let sealed_before_mls = !seal.borrow().mls;
-    if sealed_before_mls {
-        seal_room(host, &slot, &channel, me).await?;
+fn unsent(sent: Sent) -> Option<String> {
+    match sent {
+        Sent::Taken => None,
+        Sent::Refused(refusal) | Sent::Unknown(refusal) => said(refusal),
     }
-    let group = host.query(asked_group(&channel)).await?;
-    let behind = group.as_ref().is_none_or(|group| group.behind);
-    let owed = {
-        let seal = seal.borrow();
-        seal.owed || !seal.within
-    };
-    match group {
-        Some(group) if !(behind || owed || sealed_before_mls) => {
-            if !read_on(host, &held, &channel, &group).await? {
-                return Err(waiting(&held));
-            }
-        }
-        _ => {
-            commit(host, &held, &channel, me).await?;
-        }
-    }
-    if conversations_sealed::unbound::<Rooms>(host, &held, &channel).await? {
-        commit(host, &held, &channel, me).await?;
-    }
-    let said = Said {
-        message_id: message_id.clone(),
-        blocks,
-    };
-    let plain = borsh::to_vec(&said).map_err(fault)?;
-    if held.keys(host).shared(channel.clone()).await? {
-        keep_blocks(host, &held, &sent_key(&channel, &message_id), &said.blocks).await?;
-        let post = (channel, message_id, plain, thread, in_channel);
-        return post_as_account(host, &held, post).await;
-    }
-    let message = {
-        let keys = held.keys(host);
-        let turn = keys.turn().await?;
-        let said_now = keys.say(channel.clone(), plain).await;
-        turn.end().await?;
-        let message = said_now?;
-        keep_blocks(host, &held, &sent_key(&channel, &message_id), &said.blocks).await?;
-        message
-    };
-    let op = Op::PostMls {
-        at: crate::place::in_thread(&channel, thread),
-        message_id,
-        message,
-        in_timeline: in_channel,
-    };
-    host.ask::<Submit<::conversations_contract::Contract>>(op)
-        .await
-}
-
-async fn post_as_account(
-    host: &Host,
-    held: &Held,
-    post: (String, String, Vec<u8>, Option<u64>, bool),
-) -> Result<Submitted, Error> {
-    loop {
-        let sent = send_as_account(host, held, &post).await?;
-        let taken = matches!(&sent, Submitted::Refused { refusal, .. }
-            if refusal.message == conversations_contract::GENERATION_TAKEN);
-        if !taken {
-            return Ok(sent);
-        }
-        let channel = &post.0;
-        let group = (host.query(asked_group(channel)).await?)
-            .ok_or_else(|| fault("the room has no group"))?;
-        read_on(host, held, channel, &group).await?;
-    }
-}
-
-async fn send_as_account(
-    host: &Host,
-    held: &Held,
-    post: &(String, String, Vec<u8>, Option<u64>, bool),
-) -> Result<Submitted, Error> {
-    let (channel, message_id, plain, thread, in_channel) = post;
-    let keys = held.keys(host);
-    let sent = {
-        let turn = keys.turn().await?;
-        let sent = keys.say_unconfirmed(channel.clone(), plain.clone()).await;
-        turn.end().await?;
-        sent?
-    };
-    let generation_id =
-        (sent.generation_id).ok_or_else(|| fault("an account leaf's post names no generation"))?;
-    let op = Op::PostAccountMls {
-        at: crate::place::in_thread(channel, *thread),
-        message_id: message_id.clone(),
-        message: sent.message,
-        in_timeline: *in_channel,
-        generation_id,
-    };
-    let posted = host
-        .ask::<Submit<::conversations_contract::Contract>>(op)
-        .await?;
-    if let Submitted::Refused { .. } = posted {
-        return Ok(posted);
-    }
-    let turn = keys.turn().await?;
-    let confirmed = keys
-        .confirm(channel.clone(), sent.epoch, sent.generation)
-        .await;
-    turn.end().await?;
-    confirmed?;
-    Ok(posted)
 }
 
 pub(crate) async fn post(host: &Host, seal: Shared, me: u64, op: Op) -> Option<String> {
-    let (channel_id, message_id, blocks, thread, in_channel) = match op {
+    let post = match op {
         Op::Post {
             at,
             message_id,
             blocks,
             in_timeline,
-        } => {
-            let thread = at.thread();
-            (at.resource.id, message_id, blocks, thread, in_timeline)
-        }
+        } => conversations_sealed::Post {
+            at,
+            message_id,
+            blocks,
+            in_timeline,
+        },
         op => {
             return design::failure(
                 &host
@@ -645,14 +396,24 @@ pub(crate) async fn post(host: &Host, seal: Shared, me: u64, op: Op) -> Option<S
             );
         }
     };
-    if blocks
-        .iter()
-        .any(|block| matches!(block, Block::Attachment(_)))
-    {
+    let attached = |block: &Block| matches!(block, Block::Attachment(_));
+    if post.blocks.iter().any(attached) {
         return Some(words::SEALED_NO_FILES.to_owned());
     }
-    let post = (channel_id, message_id, blocks, thread, in_channel);
-    design::failure(&post_mls(host, &seal, me, post).await)
+    let (slot, channel, owed) = {
+        let seal = seal.borrow();
+        let owed = seal.standing.owed || !seal.standing.within;
+        (seal.slot.clone(), seal.channel.clone(), owed)
+    };
+    let posted = async {
+        let held = ready(host, &slot, me).await?;
+        conversations_sealed::post::<Rooms>(host, &held, &channel, owed, post).await
+    }
+    .await;
+    match posted {
+        Ok(sent) => unsent(sent),
+        Err(refusal) => said(refusal),
+    }
 }
 
 pub(crate) fn header_line(chat: &Chat) -> Option<String> {
@@ -660,7 +421,7 @@ pub(crate) fn header_line(chat: &Chat) -> Option<String> {
     if let Some(seal) = chat.seals.rooms.get(&room.id) {
         let seal = seal.borrow();
         let line = match seal.waiting() {
-            true => waited_for(seal.within),
+            true => conversations_sealed::waited_for::<Rooms>(seal.standing.within),
             false => words::SEALED_LOCK,
         };
         return Some(line.to_owned());
@@ -829,7 +590,7 @@ impl Chat {
         let Some(seal) = opened.and_then(|id| self.seals.rooms.get(id)) else {
             return;
         };
-        let within = seal.borrow().within;
+        let within = seal.borrow().standing.within;
         self.seals.opened = None;
         if !within {
             self.keep_devices(true, cx);
@@ -977,7 +738,7 @@ impl Chat {
             }
             Ok(Read::Sealed(seal)) => {
                 self.seals.sealable.remove(&id);
-                let owes = seal.owes;
+                let (owes, lost) = (seal.owes(), seal.lost());
                 self.seals
                     .rooms
                     .insert(id.clone(), Rc::new(RefCell::new(seal)));
@@ -985,6 +746,8 @@ impl Chat {
                 self.enter_opened(cx);
                 if owes {
                     self.commit_owed(id, cx);
+                } else if lost.is_some_and(|ended| self.seals.begun.insert(ended)) {
+                    self.start_again(id, false, cx);
                 }
             }
             Err(refusal) => {
@@ -1003,13 +766,48 @@ impl Chat {
         cx.spawn(async move |this, cx| {
             let host = cx.host();
             let committed = match ready(&host, &slot, me).await {
-                Ok(held) => commit(&host, &held, &id, me).await,
+                Ok(held) => conversations_sealed::commit::<Rooms>(&host, &held, &id).await,
                 Err(refusal) => Err(refusal),
             };
             let _ = this.update(cx, |chat, cx| match committed {
                 Ok(true) => chat.read_seal(id, cx),
                 Ok(false) => {}
                 Err(refusal) => cx.log_refused("sealing", &refusal),
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn start_again(&mut self, id: String, pressed: bool, cx: &mut Context<Self>) {
+        let Some(seal) = self.seals.rooms.get(&id) else {
+            return;
+        };
+        let (Some(ended), Some(me)) = (seal.borrow().group.clone(), self.my_account()) else {
+            return;
+        };
+        if std::mem::replace(&mut seal.borrow_mut().starting, true) {
+            return;
+        }
+        cx.notify();
+        let slot = self.seals.slot.clone();
+        cx.spawn(async move |this, cx| {
+            let host = cx.host();
+            let started = match ready(&host, &slot, me).await {
+                Ok(held) => conversations_sealed::restart::<Rooms>(&host, &held, &id, &ended).await,
+                Err(refusal) => Err(refusal),
+            };
+            let _ = this.update(cx, |chat, cx| {
+                if let Some(seal) = chat.seals.rooms.get(&id) {
+                    seal.borrow_mut().starting = false;
+                }
+                if let Err(refusal) = started {
+                    cx.log_refused("sealing", &refusal);
+                    if pressed {
+                        chat.notice = said(refusal).unwrap_or_default();
+                        cx.notify();
+                    }
+                }
+                chat.read_seal(id, cx);
             });
         })
         .detach();
@@ -1049,8 +847,6 @@ pub(crate) enum Shown {
     Unopenable(u64),
 }
 
-/// The sealed posts `seqs` as this device opens them, and whether its member is behind the room's
-/// group (read on, then asked again).
 pub(crate) async fn shown(
     host: &Host,
     seal: &Shared,
@@ -1059,86 +855,51 @@ pub(crate) async fn shown(
     let (slot, channel, me, keys, joined) = {
         let seal = seal.borrow();
         let held = (seal.slot.clone(), seal.channel.clone(), seal.me);
-        (held.0, held.1, held.2, seal.keys.clone(), seal.joined)
+        (
+            held.0,
+            held.1,
+            held.2,
+            seal.keys.clone(),
+            seal.standing.joined,
+        )
     };
     let held = ready(host, &slot, me).await?;
-    let mut shown = Vec::new();
-    let mut unkept = Vec::new();
-    for &seq in seqs {
-        match kept_blocks(host, &held, &post_key(&channel, seq)).await? {
-            Some(blocks) if !unopened(&blocks) => shown.push(Shown::Blocks(seq, blocks)),
-            _ => unkept.push(seq),
+    let opened = conversations_sealed::open_posts::<Rooms>(host, &held, &channel, seqs).await?;
+    let closed = |opened: &conversations_sealed::Opened| {
+        !matches!(opened, conversations_sealed::Opened::Blocks(_))
+    };
+    let unopened: Vec<u64> = (opened.iter())
+        .filter(|(_, opened)| closed(opened))
+        .map(|(seq, _)| *seq)
+        .collect();
+    let old = match unopened.is_empty() {
+        true => Vec::new(),
+        false => {
+            let asked = conversations_contract::ask::Sealed {
+                resource: crate::place::resource(&channel),
+                seqs: unopened,
+            };
+            host.query(asked).await?
         }
-    }
-    if unkept.is_empty() {
-        return Ok((shown, false));
-    }
-    let old = host
-        .query(conversations_contract::ask::Sealed {
-            resource: crate::place::resource(&channel),
-            seqs: unkept.clone(),
-        })
-        .await?;
-    let cursor = held.keys(host).cursor(channel.clone()).await?;
-    let recovered = recover(host, &held, &channel, cursor, &unkept, &old).await?;
+    };
     let mut behind = false;
-    for seq in unkept {
-        match old.iter().find(|row| row.seq == seq) {
-            Some(row) => shown.push(match open_row(&keys, &channel, row) {
+    let shown = opened.into_iter().map(|(seq, opened)| {
+        let before_mls = old.iter().find(|row| row.seq == seq);
+        match (opened, before_mls) {
+            (conversations_sealed::Opened::Blocks(blocks), _) => Shown::Blocks(seq, blocks),
+            (_, Some(row)) => match open_row(&keys, &channel, row) {
                 Opened::Blocks(blocks) => Shown::Blocks(seq, blocks),
                 Opened::NoKey => Shown::Later(seq),
                 Opened::Unopenable => Shown::Unopenable(seq),
-            }),
-            None if seq > cursor && joined => {
-                behind = true;
-                shown.push(Shown::Later(seq));
+            },
+            (conversations_sealed::Opened::Later, None) => {
+                behind |= joined;
+                Shown::Later(seq)
             }
-            None if seq > cursor => shown.push(Shown::Later(seq)),
-            None => shown.push(match recovered.get(&seq) {
-                Some(blocks) => Shown::Blocks(seq, blocks.clone()),
-                None => Shown::Unopenable(seq),
-            }),
+            (conversations_sealed::Opened::Unopenable, None) => Shown::Unopenable(seq),
         }
-    }
-    Ok((shown, behind))
-}
-
-fn unopened(blocks: &[Block]) -> bool {
-    matches!(blocks, [block] if *block == Block::paragraph(words::SEALED_UNOPENED))
-}
-
-async fn recover(
-    host: &Host,
-    held: &Held,
-    channel: &str,
-    cursor: u64,
-    unkept: &[u64],
-    old: &[SealedRow],
-) -> Result<BTreeMap<u64, Vec<Block>>, Error> {
-    let lost: Vec<u64> = (unkept.iter().copied())
-        .filter(|seq| *seq <= cursor && !old.iter().any(|row| row.seq == *seq))
-        .collect();
-    let mut recovered = BTreeMap::new();
-    let (Some(&first), Some(&last)) = (lost.first(), lost.last()) else {
-        return Ok(recovered);
-    };
-    let asked = conversations_contract::ask::MlsSealed {
-        resource: crate::place::resource(channel),
-        after: first.saturating_sub(1),
-        limit: u32::try_from(last - first + 1).unwrap_or(u32::MAX),
-    };
-    let rows = host.query(asked).await?;
-    let mut history = conversations_sealed::History::default();
-    for row in rows.iter().filter(|row| lost.contains(&row.seq)) {
-        let opened = history.open::<Rooms>(host, held, channel, row).await?;
-        let blocks = opened.and_then(|(plain, sender)| said_blocks(held, row, &plain, &sender));
-        let Some(blocks) = blocks else {
-            continue;
-        };
-        keep_blocks(host, held, &post_key(channel, row.seq), &blocks).await?;
-        recovered.insert(row.seq, blocks);
-    }
-    Ok(recovered)
+    });
+    Ok((shown.collect(), behind))
 }
 
 #[cfg(test)]

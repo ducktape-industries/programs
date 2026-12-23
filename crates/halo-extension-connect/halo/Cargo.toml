@@ -11,7 +11,7 @@ license.workspace = true
 abi = { workspace = true }
 borsh = { workspace = true }
 # the network tools MCP serves, in the words every harness uses
-borsh-json = { path = "../../lib/borsh-json" }
+borsh-json = { workspace = true }
 connect = { path = "../../app/connect" }
 # whom the door's own reader key reads as
 identity-contract = { path = "../../system/identity/contract" }

@@ -99,6 +99,16 @@ impl Program for Files {
             Op::SealProgramPersonal { path, program, key } => {
                 crate::sealed::personal::create(ctx, path, program, key)
             }
+            Op::CloseSealed { path, key } => crate::sealed::close(ctx, writer, path, key),
+            Op::SealFolderBeside { path, key, to } => {
+                crate::sealed::seal_beside(ctx, path, key, to)
+            }
+            Op::SealPersonalBeside {
+                path,
+                key,
+                to,
+                first,
+            } => crate::sealed::personal::beside(ctx, path, key, to, first),
             Op::RequestFolderKey {
                 path,
                 epoch,
@@ -286,6 +296,23 @@ impl Program for Files {
             Query::ProgramPersonalOf { account, program } => Ok(Reply::PersonalFolder(
                 crate::sealed::personal::of(ctx, account, program)?,
             )),
+            Query::FolderHolders { path, page } => Ok(Reply::FolderHolders(
+                crate::sealed::personal::holders(ctx, &path, &page)?,
+            )),
+            Query::FolderStart { path } => {
+                let folder = crate::sealed::folder_of(&path)?;
+                Ok(Reply::FolderStart(crate::sealed::generation(ctx, &folder)?))
+            }
+            Query::FolderBeside { path } => {
+                Ok(Reply::FolderBeside(crate::sealed::beside(ctx, &path)?))
+            }
+            Query::PersonalBefore {
+                account,
+                program,
+                page,
+            } => Ok(Reply::PersonalFolders(crate::sealed::personal::before(
+                ctx, account, program, &page,
+            )?)),
             Query::FolderRequest {
                 path,
                 epoch,
@@ -312,12 +339,23 @@ impl Program for Files {
             Query::Sealed { path } => Ok(Reply::Sealed(crate::sealed::state(ctx, &path)?)),
             Query::FolderCommits { path, from, limit } => {
                 let folder = crate::sealed::folder_of(&path)?;
-                let commits = crate::sealed::commits(ctx, &folder, from, limit)?;
+                let commits = crate::sealed::commits(
+                    ctx,
+                    &folder,
+                    crate::sealed::generation(ctx, &folder)?,
+                    from,
+                    limit,
+                )?;
                 Ok(Reply::Commits(commits))
             }
             Query::FolderWelcome { path, epoch } => {
                 let folder = crate::sealed::folder_of(&path)?;
-                Ok(Reply::Welcome(crate::sealed::welcome(ctx, &folder, epoch)?))
+                Ok(Reply::Welcome(crate::sealed::welcome(
+                    ctx,
+                    &folder,
+                    crate::sealed::generation(ctx, &folder)?,
+                    epoch,
+                )?))
             }
             Query::KeyPackages { devices } => {
                 Ok(Reply::KeyPackages(crate::sealed::key_packages::<

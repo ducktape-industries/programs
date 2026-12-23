@@ -5,20 +5,10 @@ version = 4
 [[package]]
 name = "abi"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=b4967d78a0473232375396fa2475af3ab4740518#b4967d78a0473232375396fa2475af3ab4740518"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=fa33b9b91091aeef238a2a375ac650c97e48ecf3#fa33b9b91091aeef238a2a375ac650c97e48ecf3"
 dependencies = [
  "borsh",
  "sha2",
-]
-
-[[package]]
-name = "access-contract"
-version = "0.1.0"
-dependencies = [
- "abi",
- "borsh",
- "program",
- "store",
 ]
 
 [[package]]
@@ -71,7 +61,7 @@ checksum = "a1d084b0137aaa901caf9f1e8b21daa6aa24d41cd806e111335541eff9683bd6"
 [[package]]
 name = "blob"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=b4967d78a0473232375396fa2475af3ab4740518#b4967d78a0473232375396fa2475af3ab4740518"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=fa33b9b91091aeef238a2a375ac650c97e48ecf3#fa33b9b91091aeef238a2a375ac650c97e48ecf3"
 dependencies = [
  "abi",
  "borsh",
@@ -116,12 +106,10 @@ dependencies = [
 [[package]]
 name = "borsh-json"
 version = "0.1.0"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=fa33b9b91091aeef238a2a375ac650c97e48ecf3#fa33b9b91091aeef238a2a375ac650c97e48ecf3"
 dependencies = [
  "abi",
  "borsh",
- "design",
- "egress-contract",
- "program",
  "serde_json",
  "sha2",
 ]
@@ -244,15 +232,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "design"
-version = "0.1.0"
-dependencies = [
- "abi",
- "identity-contract",
- "sha2",
-]
-
-[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -278,18 +257,6 @@ name = "dyn-clone"
 version = "1.0.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
-
-[[package]]
-name = "egress-contract"
-version = "0.1.0"
-dependencies = [
- "abi",
- "borsh",
- "identity-contract",
- "ownership-contract",
- "program",
- "store",
-]
 
 [[package]]
 name = "enumn"
@@ -379,6 +346,7 @@ dependencies = [
 [[package]]
 name = "gitcore"
 version = "0.1.0"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=fa33b9b91091aeef238a2a375ac650c97e48ecf3#fa33b9b91091aeef238a2a375ac650c97e48ecf3"
 dependencies = [
  "miniz_oxide",
  "sha1-checked",
@@ -722,18 +690,6 @@ name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
-
-[[package]]
-name = "ownership-contract"
-version = "0.1.0"
-dependencies = [
- "abi",
- "access-contract",
- "borsh",
- "identity-contract",
- "program",
- "store",
-]
 
 [[package]]
 name = "percent-encoding"

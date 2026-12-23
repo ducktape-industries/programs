@@ -4,14 +4,16 @@ use ::program::{
     Error, ExecCtx, Party, QueryCtx, invalid, not_found, unauthorized, unexpected_reply,
     wrong_state,
 };
+use abi::open::Open;
 use identity_contract::{Query, Reply};
 
 use crate::delivery::{
-    Admission, FolderKey, Grant, Personal, REKEY, Recipient, Request, Rotation, State,
+    Admission, FolderKey, Grant, Holder, Personal, REKEY, Recipient, Request, Rotation, State,
 };
 use crate::paths::join;
 use crate::state::{
-    CHAIN, ESTABLISHED, GRANTS, PERSONAL, PERSONAL_OF, PROGRAM_PERSONAL_OF, REQUESTS,
+    CHAIN, ESTABLISHED, FOLDER_UPDATES, GRANTS, PERSONAL, PERSONAL_BEFORE, PERSONAL_OF,
+    PROGRAM_PERSONAL_OF, REQUESTS,
 };
 use crate::{PageRequest, PageResponse};
 
@@ -60,6 +62,71 @@ pub(super) fn admitted(ctx: &ExecCtx, account: u64) -> Result<Admission, Error> 
     }
     let generation = generation(ctx, &signer)?;
     Ok(Admission { signer, generation })
+}
+
+fn acts(ctx: &QueryCtx, account: u64, device: &Admission) -> Result<bool, Error> {
+    let asked = Query::OfKey {
+        key: device.signer.clone(),
+    };
+    let owner = match identity(ctx, asked) {
+        Err(refused) if refused.code == ::program::code::UNAUTHORIZED => return Ok(false),
+        answered => answered?,
+    };
+    Ok(owner == Reply::Number(Some(account))
+        && generation(ctx, &device.signer)? == device.generation)
+}
+
+pub(crate) fn holders(
+    ctx: &QueryCtx,
+    path: &str,
+    page: &PageRequest,
+) -> Result<PageResponse<Open<Holder>>, Error> {
+    let path = super::folder_of(path)?;
+    let state = folder(ctx, &path)?;
+    let (founder, _) = established(ctx, &path)?;
+    let given = GRANTS.range_of(ctx, &(path, state.epoch), page)?;
+    let founder = page.after.is_none().then_some(founder);
+    let given = given.map(|(_, grant)| grant.request.device);
+    let mut items = Vec::with_capacity(given.items.len() + 1);
+    for device in founder.into_iter().chain(given.items) {
+        let acts = acts(ctx, state.account, &device)?;
+        items.push(Holder { device, acts }.into());
+    }
+    Ok(PageResponse {
+        height: given.height,
+        items,
+        next: given.next,
+    })
+}
+
+pub(super) fn owned<'a>(ctx: &ExecCtx, state: &'a Personal) -> Result<&'a Personal, Error> {
+    admitted(ctx, state.account)?;
+    Ok(state)
+}
+
+pub(super) fn forget(ctx: &ExecCtx, path: &str, state: &Personal) -> Result<(), Error> {
+    let folder = path.to_owned();
+    if let Some(of) = Of::naming(ctx, state.account, &folder)? {
+        of.release(ctx);
+    }
+    let before = PERSONAL_BEFORE.prefix_of(&state.account);
+    for (row, ()) in PERSONAL_BEFORE.scan(ctx, before)? {
+        if row.2 == folder {
+            PERSONAL_BEFORE.remove(ctx, &row);
+        }
+    }
+    for (asked, _) in REQUESTS.scan(ctx, REQUESTS.prefix_of(&folder))? {
+        REQUESTS.remove(ctx, &asked);
+    }
+    for (given, _) in GRANTS.scan(ctx, GRANTS.prefix_of(&folder))? {
+        GRANTS.remove(ctx, &given);
+    }
+    for (update, ()) in FOLDER_UPDATES.scan(ctx, FOLDER_UPDATES.prefix_of(&folder))? {
+        FOLDER_UPDATES.remove(ctx, &update);
+    }
+    ESTABLISHED.remove(ctx, &folder);
+    PERSONAL.remove(ctx, &folder);
+    Ok(())
 }
 
 pub(crate) fn folder(ctx: &QueryCtx, path: &str) -> Result<Personal, Error> {
@@ -133,6 +200,23 @@ struct Of {
 }
 
 impl Of {
+    fn naming(ctx: &QueryCtx, account: u64, folder: &str) -> Result<Option<Self>, Error> {
+        if PERSONAL_OF.get(ctx, &account)?.as_deref() == Some(folder) {
+            let program = crate::OWN_FOLDER.into();
+            return Ok(Some(Self { account, program }));
+        }
+        let kept = PROGRAM_PERSONAL_OF.scan(ctx, PROGRAM_PERSONAL_OF.prefix_of(&account))?;
+        let named = kept.into_iter().find(|(_, kept)| kept == folder);
+        Ok(named.map(|((account, program), _)| Self { account, program }))
+    }
+
+    fn release(&self, ctx: &ExecCtx) {
+        match self.program.as_str() {
+            crate::OWN_FOLDER => PERSONAL_OF.remove(ctx, &self.account),
+            _ => PROGRAM_PERSONAL_OF.remove(ctx, &(self.account, self.program.clone())),
+        }
+    }
+
     fn path(&self, ctx: &QueryCtx) -> Result<Option<String>, Error> {
         match self.program.as_str() {
             crate::OWN_FOLDER => PERSONAL_OF.get(ctx, &self.account),
@@ -174,10 +258,7 @@ pub(crate) fn create(
             "this account already has a personal folder for this program",
         ));
     }
-    let changes = vec![crate::Change::Mkdir { path: path.clone() }];
-    super::plain(ctx, &changes)?;
-    crate::commit::commit(ctx, ctx.sender()?, None, String::new(), changes, None)?;
-    crate::guards::guard(ctx, path.clone())?;
+    super::make(ctx, &path)?;
     let segments = super::empty_guarded(ctx, &path)?;
     let path = join(&segments);
     if crate::gate::resource(ctx, &path)?.owner != Some(Party::Account(account)) {
@@ -196,6 +277,45 @@ pub(crate) fn create(
     of.keep(ctx, path.clone());
     establish(ctx, path, state, device)?;
     crate::guards::touch(ctx, &segments)
+}
+
+pub(crate) fn beside(
+    ctx: &ExecCtx,
+    path: String,
+    key: Vec<u8>,
+    to: String,
+    first: FolderKey,
+) -> Result<(), Error> {
+    let path = super::folder_of(&path)?;
+    let state = folder(ctx, &path)?;
+    super::names(&path, &owned(ctx, &state)?.verifier, &key)?;
+    let Some(of) = Of::naming(ctx, state.account, &path)? else {
+        return Err(wrong_state(format!(
+            "another folder was started in place of {path} already"
+        )));
+    };
+    of.release(ctx);
+    PERSONAL_BEFORE.put(ctx, &(state.account, of.program.clone(), path), &());
+    create(ctx, to, of.program, first)
+}
+
+pub(crate) fn before(
+    ctx: &QueryCtx,
+    account: u64,
+    program: String,
+    page: &PageRequest,
+) -> Result<PageResponse<Open<State>>, Error> {
+    let rows = PERSONAL_BEFORE.range_of(ctx, &(account, program), page)?;
+    let mut items = Vec::with_capacity(rows.items.len());
+    for ((_, _, path), ()) in rows.items {
+        let personal = folder(ctx, &path)?;
+        items.push(state(ctx, path, personal)?.into());
+    }
+    Ok(PageResponse {
+        height: rows.height,
+        items,
+        next: rows.next,
+    })
 }
 
 pub(crate) fn request(
@@ -266,8 +386,7 @@ pub(crate) fn deliver(
 pub(crate) fn rotate(ctx: &ExecCtx, path: String, change: Rotation) -> Result<(), Error> {
     let path = super::folder_of(&path)?;
     let mut state = folder(ctx, &path)?;
-    let (founder, _) = established(ctx, &path)?;
-    let device = holder(ctx, &path, &state, &founder)?;
+    let device = admitted(ctx, state.account)?;
     if change.chain.is_empty() {
         return Err(invalid("rotation must carry the preceding folder key"));
     }

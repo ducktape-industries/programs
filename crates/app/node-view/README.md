@@ -68,8 +68,12 @@ and the server tools in an agent's own setup):
   say, so this page is updated first.
 
 It is read again when egress writes who serves, when halo's rows or slots move and after a vote. A
-press that takes several votes asks once, naming each, and sends them in order. A role vote shows the operation’s own result, including a refusal even when the vote passed. A protocol vote names either the first import and earliest
-requested block or the old and new versions and exact activation block. Before a vote,
+press that takes several votes asks once, naming each, and sends them in order. A role vote shows the operation’s own result, including a refusal even when the vote passed.
+A role vote someone opened reads in the words the program filling that role gives its operation
+(`program.describe` over the code it runs), never in words this view was built with; one that program
+cannot word says only which role it is for. A vote the page itself offers keeps the page's words. A
+protocol vote names either the first import and earliest requested block or the old and new versions
+and exact activation block. Before a vote,
 the row and confirmation show the full founding identity, epoch length, historical
 activation heights and both responder assignments. Nodes reads valset `Waiting`, and says it can't read
 a motion of a kind it does not know, with no Vote on that row alone.

@@ -295,6 +295,25 @@ fn marks(
             ladder,
         )
     });
+    let again = message.starts_again.then(|| {
+        let line = separator(
+            format!("chat-again-line-{}", message.id),
+            words::STARTED_AGAIN.into(),
+            false,
+            theme,
+            ladder,
+        );
+        div()
+            .id(format!("chat-again-{}", message.id))
+            .flex()
+            .flex_col()
+            .text_type(ladder.caption)
+            .text_color(theme.muted)
+            .text_center()
+            .child(line)
+            .child(words::STARTED_AGAIN_CAPTION)
+            .into_any_element()
+    });
     let new = (unread == Some(message.seq)).then(|| {
         separator(
             "chat-unread-marker".into(),
@@ -304,7 +323,7 @@ fn marks(
             ladder,
         )
     });
-    day.into_iter().chain(new).collect()
+    day.into_iter().chain(again).chain(new).collect()
 }
 
 fn separator(

@@ -42,7 +42,10 @@ fn identity_answer(roster: &Roster, registry: &Registry, request: &[u8]) -> Resu
 }
 
 fn handset(registry: &Shared, account: u64, key: Vec<u8>) -> Handset {
-    let room = |id: &str| crate::group_id(b"net", &super::key(id));
+    let room = |id: &str| {
+        let (id, generation) = crate::placed(id);
+        crate::group_id(b"net", &crate::place_at(&super::key(id), generation))
+    };
     mls_groups::testing::handset(registry, ROOMS, b"net", room, account, key)
 }
 
@@ -1215,4 +1218,157 @@ fn no_device_enters_a_group_from_outside_it() {
         resource: room(ROOM),
     };
     assert!(matches!(chat.ask(door), Reply::Welcome(None)));
+}
+
+fn restart(generation: u64) -> Op {
+    Op::RestartGroup {
+        resource: room(ROOM),
+        generation,
+    }
+}
+
+fn group_of(chat: &Talk, generation: u64) -> Option<crate::Group> {
+    let asked = Query::GroupAt {
+        resource: room(ROOM),
+        generation,
+    };
+    let Reply::Group(group) = chat.ask(asked) else {
+        panic!("GroupAt answers Group");
+    };
+    group
+}
+
+fn commits_of(chat: &Talk, generation: u64) -> Vec<(u64, Vec<u8>)> {
+    let asked = Query::CommitsAt {
+        resource: room(ROOM),
+        generation,
+        from: 0,
+        limit: 10,
+    };
+    let Reply::Commits(commits) = chat.ask(asked) else {
+        panic!("CommitsAt answers Commits");
+    };
+    commits
+}
+
+fn restarted(chat: &mut Talk, registry: &Shared) -> (Handset, Handset) {
+    let place = crate::place_at(ROOM, 1);
+    let mut ada = handset(registry, 1, phone(1));
+    let mut bo = handset(registry, 2, phone(2));
+    let bos = publish(chat, &bo, &BO);
+    let key = ada.key.clone();
+    chat.from(&ADA, &key, restart(1)).unwrap();
+    ada.found(&place);
+    let (commit, welcome) = ada.add(&[bos]);
+    chat.from(&ADA, &key, commit_in(ROOM, commit, Some(welcome)))
+        .unwrap();
+    ada.merge();
+    bo.join(&welcome_of(chat, ROOM, 0).unwrap());
+    (ada, bo)
+}
+
+#[test]
+fn a_room_whose_people_lost_every_device_starts_again_and_is_read() {
+    let (mut chat, registry) = dm();
+    let (mut ada, _) = joined(&mut chat, &registry);
+    let before = ada.say("before");
+    chat.from(&ADA, &ada.key.clone(), post_mls(ROOM, "m1", before.clone()))
+        .unwrap();
+    let ended = group(&chat, ROOM).unwrap();
+    let ended_commits = commits_of(&chat, 0);
+    registry.borrow_mut().remove(&laptop(1));
+    registry.borrow_mut().remove(&laptop(2));
+
+    let (mut ada, mut bo) = restarted(&mut chat, &registry);
+    let now = group(&chat, ROOM).unwrap();
+    assert_eq!(
+        (now.epoch, now.behind, accounts_of(&now)),
+        (1, false, vec![Some(1), Some(2)])
+    );
+    assert_eq!(crate::generation_of(&now.group_id), 1);
+    let after = ada.say("after");
+    chat.from(&ADA, &ada.key.clone(), post_mls(ROOM, "m2", after))
+        .unwrap();
+    let posts = mls_posts(&chat, ROOM, 0);
+    let [first, second] = posts.as_slice() else {
+        panic!("both posts are listed: {posts:?}");
+    };
+    assert_eq!(first.message, before);
+    assert_eq!(bo.hear(&second.message), Ok(Some(b"after".to_vec())));
+
+    let kept = group_of(&chat, 0).unwrap();
+    assert_eq!((kept.group_id, kept.epoch), (ended.group_id, ended.epoch));
+    assert_eq!(commits_of(&chat, 0), ended_commits);
+    assert_ne!(commits_of(&chat, 1), ended_commits);
+    assert_eq!(group_of(&chat, 1), Some(now));
+    assert_eq!(group_of(&chat, 2), None);
+
+    let restarts = Query::Restarts {
+        resource: room(ROOM),
+        from: 1,
+        limit: 10,
+    };
+    let Reply::Restarts(restarts) = chat.ask(restarts) else {
+        panic!("Restarts answers Restarts");
+    };
+    let begun = crate::Restart {
+        generation: 1,
+        newest: first.seq,
+    };
+    assert_eq!(restarts, vec![begun.into()]);
+}
+
+#[test]
+fn of_two_devices_that_start_a_room_again_one_does_and_only_a_reader_may() {
+    let (mut chat, registry) = dm();
+    joined(&mut chat, &registry);
+    let mine = handset(&registry, 1, phone(1));
+    let theirs = handset(&registry, 2, phone(2));
+    let cy = handset(&registry, 3, laptop(3));
+    let outside = chat.from(&Principal::Account(3), &cy.key, restart(1));
+    assert_eq!(refusal(outside), code::UNAUTHORIZED);
+    chat.from(&ADA, &mine.key, restart(1)).unwrap();
+    let late = chat.from(&BO, &theirs.key, restart(1));
+    assert_eq!(refusal(late), code::WRONG_STATE);
+    assert_eq!(accounts_of(&group(&chat, ROOM).unwrap()), vec![Some(1)]);
+}
+
+#[test]
+fn a_post_of_the_group_that_ended_is_refused_and_its_archive_is_kept_under_it() {
+    let (mut chat, registry) = dm();
+    let (mut ada, _) = joined(&mut chat, &registry);
+    let late = ada.say("late");
+    let key = signature_key(&ada);
+    found_in_identity(&registry, 1, 1, key, &[laptop(1), phone(1)]);
+    restarted(&mut chat, &registry);
+    let posted = chat.from(&ADA, &ada.key.clone(), post_mls(ROOM, "m1", late));
+    assert_eq!(refusal(posted), code::UNAUTHORIZED);
+
+    let archive_at = |room: u64, sealed: Vec<u8>| Op::ArchiveAt {
+        resource: super::room(ROOM),
+        room,
+        epoch: 1,
+        generation: 3,
+        devices_epoch: 1,
+        sealed,
+    };
+    chat.from(&ADA, &laptop(1), archive_at(0, vec![1])).unwrap();
+    chat.from(&ADA, &phone(1), archive(1, 3, 1, vec![2]))
+        .unwrap();
+    let rows = |room: u64| {
+        let asked = Query::ArchivedAt {
+            resource: super::room(ROOM),
+            room,
+            account: 1,
+            from: 0,
+            limit: 10,
+        };
+        let Reply::Archived(rows) = chat.ask(asked) else {
+            panic!("ArchivedAt answers Archived");
+        };
+        rows.into_iter().map(|row| row.sealed).collect::<Vec<_>>()
+    };
+    assert_eq!((rows(0), rows(1)), (vec![vec![1]], vec![vec![2]]));
+    let unstarted = chat.from(&ADA, &phone(1), archive_at(2, vec![3]));
+    assert_eq!(refusal(unstarted), code::WRONG_STATE);
 }

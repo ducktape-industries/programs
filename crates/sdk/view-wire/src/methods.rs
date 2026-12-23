@@ -31,7 +31,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
 use crate::WidgetCommand;
-pub use describe::{Description, Field, Value};
+pub use describe::{Description, Field, To, Value};
 pub use program::{Interface, Program};
 
 pub mod catalog;

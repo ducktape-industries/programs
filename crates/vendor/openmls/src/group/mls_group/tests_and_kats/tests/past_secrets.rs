@@ -157,7 +157,7 @@ fn max_epochs_policy_with_timestamp<Provider: crate::storage::OpenMlsProvider>()
 
     // === Test the `delete_past_epoch_secrets()` API with a timestamp ===
 
-    let start = crate::clock::now();
+    let start = SystemTime::now();
 
     // apply and merge commits to advance the group epoch
     apply_and_merge_commits(4, &alice_provider, &alice_signer, &mut alice_group, policy);
@@ -190,11 +190,11 @@ fn max_epochs_policy_with_timestamp<Provider: crate::storage::OpenMlsProvider>()
         1
     );
 
-    // manually delete all before crate::clock::now()
+    // manually delete all before SystemTime::now()
     alice_group
         .delete_past_epoch_secrets(
             &alice_provider,
-            PastEpochDeletion::before_timestamp(crate::clock::now()),
+            PastEpochDeletion::before_timestamp(SystemTime::now()),
         )
         .expect("error deleting past epoch secrets");
     // assert all past secrets deleted
@@ -315,11 +315,11 @@ fn keep_all_policy_with_timestamp<Provider: crate::storage::OpenMlsProvider>(
         1
     );
 
-    // manually delete all before crate::clock::now()
+    // manually delete all before SystemTime::now()
     alice_group
         .delete_past_epoch_secrets(
             &alice_provider,
-            PastEpochDeletion::before_timestamp(crate::clock::now()),
+            PastEpochDeletion::before_timestamp(SystemTime::now()),
         )
         .expect("error deleting past epoch secrets");
     // assert all past secrets deleted
@@ -662,7 +662,7 @@ fn test_secret_tree_store_migration_next_epoch_timestamp() {
 
     // test deletion of all message secrets before the timestamp
     message_secrets_store
-        .delete_past_epoch_secrets(PastEpochDeletion::before_timestamp(crate::clock::now()));
+        .delete_past_epoch_secrets(PastEpochDeletion::before_timestamp(SystemTime::now()));
     assert_eq!(message_secrets_store.num_past_epoch_trees(), 0);
 }
 
@@ -703,7 +703,7 @@ fn test_secret_tree_store_migration_next_epoch_duration() {
 fn test_secret_tree_store_mixed_delete_by_timestamp() {
     let provider = &Provider::default();
 
-    let timestamp_before = crate::clock::now();
+    let timestamp_before = SystemTime::now();
 
     // Set up a secret tree store with mixed Some and None timestamps
     // NOTE: For completeness, this sequence of epoch tree timestamps is tested.
@@ -717,7 +717,7 @@ fn test_secret_tree_store_mixed_delete_by_timestamp() {
             None,                         //2
             Some(SystemTime::UNIX_EPOCH), //3
             None,                         //4
-            Some(crate::clock::now()),      //5
+            Some(SystemTime::now()),      //5
             None,                         //6
         ],
     );
@@ -753,7 +753,7 @@ fn test_secret_tree_store_mixed_delete_by_duration() {
             None,                         //2
             Some(SystemTime::UNIX_EPOCH), //3
             None,                         //4
-            Some(crate::clock::now()),      //5
+            Some(SystemTime::now()),      //5
             None,                         //6
         ],
     );
@@ -786,7 +786,7 @@ fn test_secret_tree_store() {
     message_secrets_store.add_past_epoch_tree(
         0,
         MessageSecrets::random(ciphersuite, provider.rand(), LeafNodeIndex::new(0))
-            .with_timestamp(crate::clock::now()),
+            .with_timestamp(SystemTime::now()),
         Vec::new(),
     );
 
@@ -798,7 +798,7 @@ fn test_secret_tree_store() {
         message_secrets_store.add_past_epoch_tree(
             i,
             MessageSecrets::random(ciphersuite, provider.rand(), LeafNodeIndex::new(0))
-                .with_timestamp(crate::clock::now()),
+                .with_timestamp(SystemTime::now()),
             Vec::new(),
         );
     }
@@ -828,7 +828,7 @@ fn test_empty_secret_tree_store() {
     message_secrets_store.add_past_epoch_tree(
         0,
         MessageSecrets::random(ciphersuite, provider.rand(), LeafNodeIndex::new(0))
-            .with_timestamp(crate::clock::now()),
+            .with_timestamp(SystemTime::now()),
         Vec::new(),
     );
 

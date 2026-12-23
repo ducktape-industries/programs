@@ -5085,3 +5085,31 @@ fn a_programs_list_follows_its_next_page_as_it_is_scrolled_to_and_a_failed_one_b
     assert!(!cx.has_text("Try again"));
     assert!(cx.find(&format!("more-list-chat-{}", 2 * fits)).is_some());
 }
+
+#[test]
+fn a_desk_that_started_again_says_so_until_the_person_puts_it_away() {
+    use view::methods::StoreChanges;
+    const NOTE: &str = "files-settings/started-again";
+    let mut cx = TestAppContext::new();
+    shared(&cx, &Rc::new(Tree::default()));
+    let store_changes = cx.host().stream::<StoreChanges>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    assert!(cx.find("desk-started-again").is_none());
+
+    cx.host().keep(NOTE, &true);
+    store_changes.send(NOTE.to_string());
+    cx.run_until_parked();
+    assert!(cx.has_text("Your Desk started again"), "{:?}", cx.texts());
+
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    assert!(
+        cx.find("desk-started-again").is_some(),
+        "a sidebar opened later still says it"
+    );
+    cx.simulate_click("desk-started-again-heard");
+    cx.run_until_parked();
+    assert!(cx.find("desk-started-again").is_none());
+    assert_eq!(cx.host().kept::<bool>(NOTE), None);
+}

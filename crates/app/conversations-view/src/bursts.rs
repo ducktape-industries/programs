@@ -55,6 +55,7 @@ fn ranges(chat: &Conversation, pane: Pane, messages: &[ChatMessage]) -> Vec<Rang
                 && next.from == messages[at].from
                 && next.thread == messages[at].thread
                 && unread != Some(next.seq)
+                && !next.starts_again
                 && new_day(messages, end, chat.today).is_none();
             if !joins {
                 break;

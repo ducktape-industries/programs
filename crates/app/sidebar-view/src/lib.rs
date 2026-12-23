@@ -23,6 +23,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use abi::BlobId;
 use borsh::{BorshDeserialize, BorshSerialize};
+use files_sealed::settings::Shared;
 use notifications_contract::{Notice, PageRequest, PageResponse};
 use serde::{Deserialize, Serialize};
 use view::design;
@@ -72,7 +73,7 @@ pub struct Sidebar {
     #[serde(skip)]
     account: Option<u64>,
     #[serde(skip)]
-    shared: files_sealed::settings::Shared,
+    shared: Shared,
     #[serde(skip)]
     shared_seat: Option<Option<files_sealed::settings::Seat>>,
     #[serde(skip)]
@@ -624,6 +625,7 @@ impl Sidebar {
         if the_notifiers_place.as_ref() == Some(&key) {
             return self.reread_shown(key, cx);
         }
+        Shared::reread(self, &key, cx);
         let store = cx.store();
         cx.spawn(async move |this, cx| {
             let kept = match key.as_str() {

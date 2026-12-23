@@ -20,7 +20,7 @@ program = { path = "../../sdk/program" }
 serde_json = { workspace = true }
 store = { path = "../../sdk/store" }
 # each run's end announced at its own duck:// path, compute/run/<id>
-ducklink = { path = "../../sdk/ducklink" }
+ducklink = { workspace = true }
 subscriptions-contract = { path = "../../app/subscriptions/contract" }
 
 [dev-dependencies]

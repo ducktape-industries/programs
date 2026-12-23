@@ -393,10 +393,11 @@ fn listed(chain: &MockChain, build: &[u8]) {
     };
     let genesis = Genesis {
         programs: vec![entry(PROGRAM, code(build)), entry("valset", code(b""))],
-        views: Vec::new(),
+        blobs: Vec::new(),
         hooks: Vec::new(),
         roles: ::program::Roles::default(),
-        namespaces: Vec::new(),
+        founder: None,
+        params: Vec::new(),
     };
     chain.init(programs::PROGRAM, &genesis).unwrap();
 }

@@ -54,10 +54,6 @@ pub(crate) fn named_account(name: &str, number: u64) -> String {
     format!("{name} (#{number})")
 }
 
-pub(crate) fn bytes_of(len: u64, preview: &str) -> String {
-    format!("{len} bytes: {preview}")
-}
-
 pub(crate) fn signed_as(name: &str, account: u64) -> String {
     format!("Signed as you ({name}, #{account})")
 }
@@ -95,6 +91,9 @@ pub(crate) fn is_outcome(line: &str) -> bool {
 }
 
 pub(crate) const TODAY: &str = "Today";
+pub(crate) const STARTED_AGAIN: &str = "Started again";
+pub(crate) const STARTED_AGAIN_CAPTION: &str =
+    "Closed messages above open once a device of yours that had them is back.";
 pub(crate) const YESTERDAY: &str = "Yesterday";
 pub(crate) const NOTICE_MARK: &str = "●";
 pub(crate) const COPY_CODE: &str = "Copy code";

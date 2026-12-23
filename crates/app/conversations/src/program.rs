@@ -201,6 +201,10 @@ impl Program for Conversations {
                 crate::sealed::PEOPLE,
             ),
             Op::SealGroup { resource } => crate::sealed::seal_group(ctx, &sender, &key(&resource)?),
+            Op::RestartGroup {
+                resource,
+                generation,
+            } => crate::sealed::restart_group(ctx, &sender, &key(&resource)?, generation),
             Op::Commit {
                 resource,
                 commit,
@@ -215,9 +219,30 @@ impl Program for Conversations {
                 generation,
                 devices_epoch,
                 sealed,
+            } => {
+                let root_key = key(&resource)?;
+                let room = crate::sealed::generation(ctx, &root_key)?;
+                crate::sealed::archive(
+                    ctx,
+                    &root_key,
+                    room,
+                    epoch,
+                    generation,
+                    devices_epoch,
+                    sealed,
+                )
+            }
+            Op::ArchiveAt {
+                resource,
+                room,
+                epoch,
+                generation,
+                devices_epoch,
+                sealed,
             } => crate::sealed::archive(
                 ctx,
                 &key(&resource)?,
+                room,
                 epoch,
                 generation,
                 devices_epoch,
@@ -770,16 +795,80 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         } => {
             let root_key = key(&resource)?;
             reader.room(ctx, &root_key)?;
+            let at = crate::sealed::generation(ctx, &root_key)?;
             (
-                Reply::Commits(crate::sealed::commits(ctx, &root_key, from, limit)?),
+                Reply::Commits(crate::sealed::commits(ctx, &root_key, at, from, limit)?),
+                vec![],
+            )
+        }
+        Query::GroupAt {
+            resource,
+            generation,
+        } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            (
+                Reply::Group(crate::sealed::group_of(ctx, &root_key, generation)?),
+                vec![],
+            )
+        }
+        Query::CommitsAt {
+            resource,
+            generation,
+            from,
+            limit,
+        } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            let commits = crate::sealed::commits(ctx, &root_key, generation, from, limit)?;
+            (Reply::Commits(commits), vec![])
+        }
+        Query::WelcomeAt {
+            resource,
+            generation,
+            epoch,
+        } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            (
+                Reply::Welcome(crate::sealed::welcome(ctx, &root_key, generation, epoch)?),
+                vec![],
+            )
+        }
+        Query::ArchivedAt {
+            resource,
+            room,
+            account,
+            from,
+            limit,
+        } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            (
+                Reply::Archived(crate::sealed::archived(
+                    ctx, &root_key, room, account, from, limit,
+                )?),
+                vec![],
+            )
+        }
+        Query::Restarts {
+            resource,
+            from,
+            limit,
+        } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            (
+                Reply::Restarts(crate::sealed::restarts(ctx, &root_key, from, limit)?),
                 vec![],
             )
         }
         Query::Welcome { resource, epoch } => {
             let root_key = key(&resource)?;
             reader.room(ctx, &root_key)?;
+            let at = crate::sealed::generation(ctx, &root_key)?;
             (
-                Reply::Welcome(crate::sealed::welcome(ctx, &root_key, epoch)?),
+                Reply::Welcome(crate::sealed::welcome(ctx, &root_key, at, epoch)?),
                 vec![],
             )
         }
@@ -819,7 +908,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         } => {
             let devices = crate::legacy::devices_key(&program, account, generation);
             (
-                Reply::Commits(crate::sealed::commits(ctx, &devices, from, limit)?),
+                Reply::Commits(crate::sealed::commits(ctx, &devices, 0, from, limit)?),
                 vec![],
             )
         }
@@ -831,7 +920,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         } => {
             let devices = crate::legacy::devices_key(&program, account, generation);
             (
-                Reply::Welcome(crate::sealed::welcome(ctx, &devices, epoch)?),
+                Reply::Welcome(crate::sealed::welcome(ctx, &devices, 0, epoch)?),
                 vec![],
             )
         }
@@ -856,9 +945,10 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         } => {
             let root_key = key(&resource)?;
             reader.room(ctx, &root_key)?;
+            let at = crate::sealed::generation(ctx, &root_key)?;
             (
                 Reply::Archived(crate::sealed::archived(
-                    ctx, &root_key, account, from, limit,
+                    ctx, &root_key, at, account, from, limit,
                 )?),
                 vec![],
             )

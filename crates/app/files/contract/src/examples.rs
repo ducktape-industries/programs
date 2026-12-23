@@ -501,3 +501,57 @@ pub fn set_file_limit() -> Op {
 pub fn file_limit() -> Query {
     Query::FileLimit
 }
+
+pub fn close_sealed() -> Op {
+    Op::CloseSealed {
+        path: PRIVATE.into(),
+        key: Vec::new(),
+    }
+}
+
+pub fn folder_holders() -> Query {
+    Query::FolderHolders {
+        path: PRIVATE.into(),
+        page: every(),
+    }
+}
+
+pub fn folder_start() -> Query {
+    Query::FolderStart {
+        path: PRIVATE.into(),
+    }
+}
+
+pub fn seal_folder_beside() -> Op {
+    Op::SealFolderBeside {
+        path: FOLDER.into(),
+        key: Vec::new(),
+        to: format!("{FOLDER}-2"),
+    }
+}
+
+pub fn seal_personal_beside() -> Op {
+    Op::SealPersonalBeside {
+        path: PRIVATE.into(),
+        key: Vec::new(),
+        to: format!("{PRIVATE}-2"),
+        first: crate::delivery::FolderKey {
+            verifier: Vec::new(),
+            proof: Vec::new(),
+        },
+    }
+}
+
+pub fn folder_beside() -> Query {
+    Query::FolderBeside {
+        path: FOLDER.into(),
+    }
+}
+
+pub fn personal_before() -> Query {
+    Query::PersonalBefore {
+        account: 1,
+        program: "ducktape-industries/sidebar".into(),
+        page: every(),
+    }
+}

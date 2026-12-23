@@ -6,8 +6,7 @@
 #                   program implements and a view names it by, `ExecCtx`/
 #                   `QueryCtx`, `export!`, refusals; `MockHost` runs a program
 #                   natively), `store` (optional typed tables and paging over
-#                   program's contexts), `ducklink` (the `duck://`
-#                   grammar), the view contract (`view-wire`,
+#                   program's contexts), the view contract (`view-wire`,
 #                   `view`, `design`, `policy-view`, `markdown`, `json-render`,
 #                   `json-render-spec`, `fence-view`, `schema-view`), `conformance` (the
 #                   role suite a program proves it fills a role with), `rig` (the fake node a
@@ -25,19 +24,17 @@
 #                   contract crates of the programs it speaks to)
 #   crates/halo-extension-*/ an extension each: its `contract`, its program
 #                   (`chain`) and the code its halo placements run (`halo`)
-#   crates/lib/     libraries a program links: gitcore (git objects, packs,
-#                   walks, diffs, the wire's server side), borsh-json (a
-#                   program's values as JSON by the borsh schema it carries),
-#                   model-wire (the harness wire and its provider adapters),
+#   crates/lib/     libraries a program links: model-wire (the harness wire and its provider adapters),
 #                   canvas-files (where a canvas's room lives in files, for
 #                   the canvas view and chat's cards)
 #
 # A view links its program's contract crate, never its code; a view is a cdylib
 # for wasm32-unknown-unknown on `view`. The host that runs the programs
-# (runtime, state, blob, host, node, consensus, the daemon) lives in ducktape,
-# and so does the kernel ABI every program speaks: `abi` below is ducktape's
+# (runtime, state, blob, host, node, consensus, the daemon) lives in core, and
+# so do the crates every reader of a program shares (`borsh-json`, `ducklink`,
+# `gitcore`) and the kernel ABI every program speaks: `abi` below is core's
 # own `crates/kernel/abi` at the rev the host is pinned to, so the host and
-# every program share one abi. `program` is the full program SDK, not the
+# every program share one abi. Core links no crate of this repository. `program` is the full program SDK, not the
 # kernel's small `program` crate.
 
 [workspace]
@@ -76,24 +73,27 @@ gpui = { package = "view-gpui", path = "crates/vendor/view-gpui" }
 
 # ---- the kernel ABI a program and the host share: ducktape's own
 # `crates/kernel/abi`, at the rev the host below is pinned to
-abi = { git = "duck://duckpond-725bcad1/forge/core", rev = "b4967d78a0473232375396fa2475af3ab4740518" }
+abi = { git = "duck://duckpond-725bcad1/forge/core", rev = "fa33b9b91091aeef238a2a375ac650c97e48ecf3" }
+
+# ---- what any reader of a program links too: the codec over the interface a code carries, the
+# `duck://` grammar and git's objects, packs and walks
+borsh-json = { git = "duck://duckpond-725bcad1/forge/core", rev = "fa33b9b91091aeef238a2a375ac650c97e48ecf3" }
+ducklink = { git = "duck://duckpond-725bcad1/forge/core", rev = "fa33b9b91091aeef238a2a375ac650c97e48ecf3" }
+gitcore = { git = "duck://duckpond-725bcad1/forge/core", rev = "fa33b9b91091aeef238a2a375ac650c97e48ecf3" }
 
 # ---- the blobs contract the blobs program records and the programs that read
-# held blobs ask it by; the host programs' tests run on, the key schemes and
-# fixtures other crates' tests use (dev-dependencies only)
-host = { git = "duck://duckpond-725bcad1/forge/core", rev = "b4967d78a0473232375396fa2475af3ab4740518" }
-blob = { git = "duck://duckpond-725bcad1/forge/core", rev = "b4967d78a0473232375396fa2475af3ab4740518" }
-keyscheme = { git = "duck://duckpond-725bcad1/forge/core", rev = "b4967d78a0473232375396fa2475af3ab4740518" }
-light = { git = "duck://duckpond-725bcad1/forge/core", rev = "b4967d78a0473232375396fa2475af3ab4740518", default-features = false }
-node-wire = { git = "duck://duckpond-725bcad1/forge/core", rev = "b4967d78a0473232375396fa2475af3ab4740518" }
-fixture-wasm = { git = "duck://duckpond-725bcad1/forge/core", rev = "b4967d78a0473232375396fa2475af3ab4740518" }
-state = { git = "duck://duckpond-725bcad1/forge/core", rev = "b4967d78a0473232375396fa2475af3ab4740518" }
-node = { git = "duck://duckpond-725bcad1/forge/core", rev = "b4967d78a0473232375396fa2475af3ab4740518" }
-consensus = { git = "duck://duckpond-725bcad1/forge/core", rev = "b4967d78a0473232375396fa2475af3ab4740518" }
+# held blobs ask it by; the key schemes, and the node other crates' tests use
+blob = { git = "duck://duckpond-725bcad1/forge/core", rev = "fa33b9b91091aeef238a2a375ac650c97e48ecf3" }
+keyscheme = { git = "duck://duckpond-725bcad1/forge/core", rev = "fa33b9b91091aeef238a2a375ac650c97e48ecf3" }
+light = { git = "duck://duckpond-725bcad1/forge/core", rev = "fa33b9b91091aeef238a2a375ac650c97e48ecf3", default-features = false }
+state = { git = "duck://duckpond-725bcad1/forge/core", rev = "fa33b9b91091aeef238a2a375ac650c97e48ecf3" }
+node-wire = { git = "duck://duckpond-725bcad1/forge/core", rev = "fa33b9b91091aeef238a2a375ac650c97e48ecf3" }
+node = { git = "duck://duckpond-725bcad1/forge/core", rev = "fa33b9b91091aeef238a2a375ac650c97e48ecf3" }
+consensus = { git = "duck://duckpond-725bcad1/forge/core", rev = "fa33b9b91091aeef238a2a375ac650c97e48ecf3" }
 # ---- the bytes a network's state is committed in, which crosspond checks another network's by
-state-proof = { git = "duck://duckpond-725bcad1/forge/core", rev = "b4967d78a0473232375396fa2475af3ab4740518" }
+state-proof = { git = "duck://duckpond-725bcad1/forge/core", rev = "fa33b9b91091aeef238a2a375ac650c97e48ecf3" }
 # ---- age files and their ASCII armor: chat-view's armored data
-delivery = { git = "duck://duckpond-725bcad1/forge/core", rev = "b4967d78a0473232375396fa2475af3ab4740518" }
+delivery = { git = "duck://duckpond-725bcad1/forge/core", rev = "fa33b9b91091aeef238a2a375ac650c97e48ecf3" }
 
 # ---- external
 commonware-codec = { version = "2026.11.0", default-features = false }
@@ -112,7 +112,7 @@ sha2 = "0.10"
 # seal (crates/lib/seal): HPKE base mode and XChaCha20-Poly1305 bodies for sealed rooms,
 # on the RustCrypto releases the lock already holds
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
-mldsa = { git = "duck://duckpond-725bcad1/forge/core", rev = "b4967d78a0473232375396fa2475af3ab4740518", features = ["signer"] }
+mldsa = { git = "duck://duckpond-725bcad1/forge/core", rev = "fa33b9b91091aeef238a2a375ac650c97e48ecf3", features = ["signer"] }
 ml-kem = { version = "0.3.4", default-features = false }
 x-wing = { version = "0.1.1", default-features = false, features = ["zeroize"] }
 hpke-rs = { version = "0.7", features = ["libcrux"] }
@@ -139,9 +139,6 @@ unicode-normalization = "0.1"
 toml = { version = "1", default-features = false, features = ["std", "parse", "display", "serde"] }
 # A table cell's characters as Unicode's East Asian Width tells full from half width.
 unicode-width = "0.2"
-
-[patch."duck://duckpond-725bcad1/forge/core"]
-store = { path = "crates/sdk/store" }
 
 # proc-macro and build-script crates (serde_derive, async-trait, borsh-derive)
 # are compiled once and then run for every unit below them — unoptimized they
@@ -265,9 +262,10 @@ inherits = "release"
 strip = "debuginfo"
 
 [patch.crates-io]
-# core's state crate builds on its vendored commonware-storage (a snapshot reader of the commitment's
-# nodes), so every build that links it takes the same copy
-commonware-storage = { git = "duck://duckpond-725bcad1/forge/core", rev = "b4967d78a0473232375396fa2475af3ab4740518" }
+# core's state and consensus crates call what core added to its vendored commonware-storage and
+# commonware-consensus (its vendor/README.md), so a build that links them takes the same copies
+commonware-storage = { git = "duck://duckpond-725bcad1/forge/core", rev = "fa33b9b91091aeef238a2a375ac650c97e48ecf3" }
+commonware-consensus = { git = "duck://duckpond-725bcad1/forge/core", rev = "fa33b9b91091aeef238a2a375ac650c97e48ecf3" }
 # fence-view's vendored rusty-mermaid (crates/vendor/rusty-mermaid-*/README.ducktape.md), so
 # rusty-mermaid-diagrams' registry dependencies resolve to the same copies
 rusty-mermaid-core = { path = "crates/vendor/rusty-mermaid-core" }

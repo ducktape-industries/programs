@@ -2,21 +2,27 @@
 // enacts, the last validator kept seated, and no more members than the cap the network was
 // founded with.
 
+use std::collections::BTreeMap;
+
 use ::program::{
     AccountNumber, Error, ExecCtx, Principal, QueryCtx, Reply, Scheme, capacity, code, corrupt,
-    invalid, not_found, unauthorized, unexpected_reply, wrong_state,
+    decoded, invalid, not_found, unauthorized, unexpected_reply, wrong_state,
 };
+use abi::kernel::validators::{LIMITS, Limits};
 use abi::open::Open;
+use abi::version::Version;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::{self as identity, Kind, Standing};
 use store::{Item, Map, PageRequest, PageResponse, Set};
 
 use crate::{
-    Ballot, Decision, Genesis, INVITE_NAMESPACE, Invite, Membership, Motion, Op, Outcome, Pending,
-    QueryPolicy, Role, Voted, Waiting,
+    Ballot, Decision, Genesis, INVITE_NAMESPACE, Invite, Membership, Motion, NextLimits, Op,
+    Outcome, PROGRAM, Pending, QueryPolicy, Role, Setting, Voted, Waiting,
 };
 
 pub(crate) const MEMBERS: Map<Vec<u8>, Membership> = Map::new("m/");
 pub(crate) const CAP: Item<u32> = Item::new("cap");
+pub(crate) const SPENDING: Item<Spending> = Item::new("limits");
 pub(crate) const DOOR: Item<bool> = Item::new("door");
 pub(crate) const QUERIES: Item<QueryPolicy> = Item::new("queries");
 pub(crate) const SPENT: Set<Vec<u8>> = Set::new("spent/");
@@ -25,6 +31,19 @@ pub(crate) const SENT: Map<u64, Motion> = Map::new("sent/");
 pub(crate) const DECIDED: Map<Vec<u8>, Decision> = Map::new("decided/");
 pub(crate) const HALOLESS: Set<Vec<u8>> = Set::new("haloless/");
 pub(crate) const SPEAKS: Map<Vec<u8>, Vec<String>> = Map::new("speaks/");
+
+/// What a run and a block may spend, `next` over `now` from the block it begins at.
+#[derive(Default, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct Spending {
+    pub(crate) now: Option<Limits>,
+    pub(crate) next: Option<NextLimits>,
+}
+
+impl Spending {
+    fn stands(&self) -> Option<Limits> {
+        self.next.map_or(self.now, |next| next.limits)
+    }
+}
 
 type Declarations = Vec<(Vec<u8>, Vec<String>)>;
 const KEY_LEN: usize = 32;
@@ -42,6 +61,14 @@ pub(crate) fn init(ctx: &ExecCtx, genesis: Genesis) -> Result<(), Error> {
         };
         fits(ctx, &membership.key)?;
         MEMBERS.put(ctx, &membership.key, &membership);
+    }
+    Ok(())
+}
+
+pub(crate) fn found_on(ctx: &ExecCtx, settings: &BTreeMap<String, Vec<u8>>) -> Result<(), Error> {
+    if let Some(limits) = settings.get(LIMITS) {
+        let now = decoded::<Option<Limits>>(PROGRAM, "Limits", limits)?;
+        SPENDING.put(ctx, &Spending { now, next: None });
     }
     Ok(())
 }
@@ -544,6 +571,7 @@ fn admissible(ctx: &QueryCtx, motion: &Motion) -> Result<(), Error> {
         }
         Motion::Core(core) => crate::schedule::Schedule::read(ctx)?.binaries(ctx, core),
         Motion::Web { archive } => crate::serving::admits(ctx, archive),
+        Motion::Setting(setting) => moves(ctx, setting),
     }
 }
 
@@ -574,6 +602,13 @@ fn enact(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
         }
         Motion::Core(core) => crate::schedule::hold(ctx, core),
         Motion::Web { archive } => crate::serving::adopt(ctx, archive),
+        Motion::Setting(Setting::Limits(limits)) => {
+            let from = settings_begin(ctx)?;
+            let now = spending(ctx)?.now;
+            let next = Some(NextLimits { limits, from });
+            SPENDING.put(ctx, &Spending { now, next });
+            Ok(())
+        }
     }
 }
 
@@ -663,6 +698,43 @@ fn room(ctx: &QueryCtx) -> Result<(), Error> {
         return Err(capacity(format!(
             "the network is full: it holds at most {cap} members"
         )));
+    }
+    Ok(())
+}
+
+pub(crate) fn spending(ctx: &QueryCtx) -> Result<Spending, Error> {
+    let kept = SPENDING.get(ctx)?.unwrap_or_default();
+    let height = ctx.env().height;
+    let begun = kept.next.filter(|next| next.from <= height);
+    Ok(match begun {
+        Some(next) => Spending {
+            now: next.limits,
+            next: None,
+        },
+        None => kept,
+    })
+}
+
+pub(crate) fn settings(ctx: &QueryCtx) -> Result<BTreeMap<String, Vec<u8>>, Error> {
+    let kept = SPENDING.get(ctx)?;
+    let limits = kept.map(|kept| (LIMITS.to_owned(), abi::encode(&kept.stands())));
+    Ok(limits.into_iter().collect())
+}
+
+fn settings_begin(ctx: &QueryCtx) -> Result<u64, Error> {
+    crate::schedule::next_epoch(ctx, Version::Limits)
+}
+
+fn moves(ctx: &QueryCtx, setting: &Setting) -> Result<(), Error> {
+    let Setting::Limits(limits) = setting;
+    if let Some((name, least)) = limits.and_then(|limits| limits.short()) {
+        return Err(invalid(format!(
+            "{name} is under {least}, the least a vote that raises it again runs on"
+        )));
+    }
+    settings_begin(ctx)?;
+    if spending(ctx)?.stands() == *limits {
+        return Err(wrong_state(format!("{setting:?} already stands")));
     }
     Ok(())
 }

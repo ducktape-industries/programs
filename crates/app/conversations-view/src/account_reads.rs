@@ -31,6 +31,7 @@ pub struct AccountReads {
     owed: Option<ReadsOwed>,
     page: Vec<KeptRead>,
     caught_up: bool,
+    holds_newest_key: bool,
     heard: u64,
     refused_knowing: Option<u64>,
     step: Option<Task<()>>,
@@ -71,11 +72,7 @@ impl AccountReads {
         let Some(seat) = &self.seat else {
             return;
         };
-        let folder = ProgramPersonalOf {
-            account: seat.account,
-            program: PROGRAM.to_owned(),
-        };
-        self.follows_folder = Some(cx.watch(folder, Self::folder_moved));
+        self.follows_folder = Some(cx.watch(folder_of(seat), Self::folder_moved));
         self.owing = Some(
             cx.follow_then::<WatchReadsOwed>((), Self::owed_moved, |reads, _, _| {
                 *reads = Self::default()
@@ -85,14 +82,17 @@ impl AccountReads {
 
     fn folder_moved(&mut self, folder: Result<Option<State>, Error>, cx: &mut Context<Self>) {
         match folder {
-            Ok(folder) => {
-                self.folder = folder;
-                self.keys = None;
-                self.step = None;
-                self.heard(cx);
-            }
+            Ok(folder) => self.stands_on(folder, cx),
             Err(refused) => log(cx, "the folder its key is kept by", &refused),
         }
+    }
+
+    fn stands_on(&mut self, folder: Option<State>, cx: &mut Context<Self>) {
+        self.folder = folder;
+        self.keys = None;
+        self.holds_newest_key = false;
+        self.step = None;
+        self.heard(cx);
     }
 
     fn owed_moved(&mut self, owed: Result<ReadsOwed, Error>, cx: &mut Context<Self>) {
@@ -133,6 +133,7 @@ impl AccountReads {
             Ok(page) => {
                 self.caught_up = page.items.is_empty();
                 self.page = page.items;
+                self.holds_newest_key = false;
                 self.heard(cx);
             }
             Err(refused) => log(cx, "the account's record", &refused),
@@ -222,7 +223,8 @@ impl AccountReads {
                 sealed: read.sealed.clone(),
             };
             let opened = keys.open_row(&row);
-            if opened == Err(Unopened::Newer) {
+            let waits_for_its_key = opened == Err(Unopened::Newer) && !self.holds_newest_key;
+            if waits_for_its_key {
                 break;
             }
             let mark = (opened.ok()).and_then(|said| wire::decode::<ReadMark>(&said).ok());
@@ -237,8 +239,7 @@ impl AccountReads {
         }
         let knew = self.heard;
         let Some(through) = taken else {
-            self.refused_knowing = Some(knew);
-            return;
+            return self.ask_for_the_newest_key(cx);
         };
         let taking = cx.host().ask::<TakeReads>(ReadsTaken { through, marks });
         self.step = Some(cx.land(taking, move |reads, taken, cx| {
@@ -248,6 +249,29 @@ impl AccountReads {
                 Err(refused) => {
                     reads.refused_knowing = Some(knew);
                     log(cx, "taking in the account's reads", &refused);
+                }
+            }
+            reads.go_on(cx);
+        }));
+    }
+
+    fn ask_for_the_newest_key(&mut self, cx: &mut Context<Self>) {
+        let Some(seat) = &self.seat else {
+            return;
+        };
+        let (host, folder, knew) = (cx.host(), folder_of(seat), self.heard);
+        let asking = async move { host.query(folder).await };
+        self.step = Some(cx.land(asking, move |reads, folder, cx| {
+            reads.step = None;
+            match folder {
+                Ok(folder) if folder == reads.folder => {
+                    let nothing_came_since = reads.heard == knew;
+                    reads.holds_newest_key = nothing_came_since;
+                }
+                Ok(folder) => return reads.stands_on(folder, cx),
+                Err(refused) => {
+                    reads.refused_knowing = Some(knew);
+                    log(cx, "the folder its key is kept by", &refused);
                 }
             }
             reads.go_on(cx);
@@ -289,6 +313,13 @@ impl AccountReads {
             }
             reads.go_on(cx);
         }));
+    }
+}
+
+fn folder_of(seat: &Seat) -> ProgramPersonalOf {
+    ProgramPersonalOf {
+        account: seat.account,
+        program: PROGRAM.to_owned(),
     }
 }
 

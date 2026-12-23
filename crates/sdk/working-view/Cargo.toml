@@ -11,7 +11,7 @@ harness-contract = { path = "../../app/harness/contract" }
 # how a linked thing's own program says it stands
 store = { path = "../store" }
 # mints the link of the agent's conversation a mark opens
-ducklink = { path = "../ducklink" }
+ducklink = { workspace = true }
 
 [dev-dependencies]
 harness = { path = "../../app/harness" }

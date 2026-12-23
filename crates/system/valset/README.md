@@ -92,3 +92,22 @@ the archive, and release's ring account asks the validators for the vote; a netw
 release votes for its node's pack's on the Apps page (`crates/app/apps-view`). `web::FILE`
 names the archive in a pack, whose founding procedure casts this vote on a new network. `Motions`
 omits it, as it omits protocol votes; `Ballots` lists it.
+
+## Settings
+
+A number the network runs on is this program's to hold and the validators' to move:
+`Motion::Setting` votes one, in force from the first block of the next epoch, and each has a query
+of its own that answers what is in force, what a vote has coming and from which block. A network
+founded on `abi::version::Version::Limits` or later ends this program's params with the settings it
+founds with, by name, so the answer holds before any vote too.
+
+- `Limits`: the fuel a frame may spend, the memory a run may hold and the fuel a block may spend,
+  voted together so no block runs on half a vote, or none at all: a network runs with limits or
+  without. `Limits { now, next }` answers them. A vote is refused where the epoch it would end runs
+  below `Version::Limits`, so a network never holds limits nothing enforces, and under
+  `Limits::LEAST`: the vote that raises them again has to run on them.
+
+As an epoch closes the kernel asks `Settings` and is told what the next one runs on, as a table of
+names and bytes: a new setting is a new name an older kernel skips. A network upgraded to that
+version has no row, answers an empty table and runs on without limits. `Waiting` alone lists these
+motions.

@@ -375,8 +375,17 @@ pub const SEALED_UNPUBLISHED_CAPTION: &str =
     "Set it up once: your key signs this device's sealed-folder key.";
 pub const SEALED_SET_UP_VERB: &str = "Set up this device";
 pub const PERSONAL_WAITING: &str = "Waiting for the folder key";
-pub const PERSONAL_WAITING_CAPTION: &str =
-    "Open Ducktape on a device that has your personal files.";
+pub const PERSONAL_WAITING_CAPTION: &str = "Open Ducktape on a device that has your personal files. If you no longer have one, remove those devices in Account.";
+pub const PERSONAL_LOST: &str = "None of your devices can open these files any more";
+pub const PERSONAL_LOST_CAPTION: &str = "The devices that held their key are gone. Start a new folder and these files stay here, locked, in case one of those devices comes back.";
+pub const PERSONAL_LOST_DELETE: &str = "Delete them and start again";
+pub const PERSONAL_DELETE: &str = "Delete these files";
+pub const KEEP_AND_START: &str = "Keep files, start a new folder";
+pub const STAYS_LOCKED: &str =
+    "These files stay here, locked, in case a device that held their key comes back.";
+pub const BOTH_OPEN: &str =
+    "Both folders open now, each with its own files. Nothing moves between them by itself.";
+pub const BESIDE_UNSEEN: &str = "The new folder is not there yet";
 pub const SEALED_WAITING: &str = "Waiting for a reader to add this device";
 pub const SEALED_WAITING_CAPTION: &str =
     "Once another reader's device opens this folder, it adds yours.";
@@ -386,6 +395,9 @@ pub const SEALED_ADD_VERB: &str = "Add them";
 pub const SEALED_BEHIND: &str = "A reader or device left";
 pub const SEALED_BEHIND_CAPTION: &str = "Their keys are taken out before anything new is written.";
 pub const SEALED_BEHIND_VERB: &str = "Update readers";
+pub const SEALED_LOST: &str = "No reader's device can open this folder any more";
+pub const SEALED_LOST_CAPTION: &str = "The devices that held its key are gone. Start a new folder for the same people and these files stay here, locked, in case one of those devices comes back.";
+pub const SEALED_DELETE: &str = "Delete this folder";
 pub const SEALED_DONE: &str = "Sealed the folder";
 pub const SEALED_MESSAGE: &str = "A sealed change";
 pub const SEALED_FOLDER_ENTRY: &str = "Folder";
@@ -433,6 +445,18 @@ pub fn sealed_adding(readers: u64) -> String {
 
 pub fn sealing_title(path: &str) -> String {
     format!("Seal {path}")
+}
+
+pub fn open_folder(name: &str) -> String {
+    format!("{OPEN} {name}")
+}
+
+pub fn started_beside(name: &str) -> String {
+    format!("{name} was started while this folder was locked")
+}
+
+pub fn kept_beside(name: &str) -> String {
+    format!("{name} was started in its place")
 }
 
 pub fn seal_role(role: crate::sealing::Role) -> &'static str {

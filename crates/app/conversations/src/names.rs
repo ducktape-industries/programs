@@ -147,13 +147,15 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::Release { resource, .. }
         | Op::Break { resource, .. }
         | Op::SealGroup { resource }
+        | Op::RestartGroup { resource, .. }
         | Op::Commit { resource, .. }
         | Op::Enter { resource, .. }
         | Op::OpenDoor { resource, .. }
         | Op::Rejoin { resource }
         | Op::PrepareLive { resource }
         | Op::Relay { resource, .. }
-        | Op::Archive { resource, .. } => names.resource(resource),
+        | Op::Archive { resource, .. }
+        | Op::ArchiveAt { resource, .. } => names.resource(resource),
         Op::PublishKeyPackages { program, .. }
         | Op::SealDevices { program, .. }
         | Op::CommitDevices { program, .. }
@@ -217,6 +219,11 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::Parts { resource, .. }
         | Query::PartHeads { resource, .. }
         | Query::Archived { resource, .. }
+        | Query::GroupAt { resource, .. }
+        | Query::CommitsAt { resource, .. }
+        | Query::WelcomeAt { resource, .. }
+        | Query::ArchivedAt { resource, .. }
+        | Query::Restarts { resource, .. }
         | Query::HasPosted { resource, .. }
         | Query::Hearing { resource }
         | Query::Hears { resource, .. }
@@ -327,6 +334,7 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::Sealed(_)
         | Reply::Group(_)
         | Reply::Commits(_)
+        | Reply::Restarts(_)
         | Reply::Welcome(_)
         | Reply::KeyPackages(_)
         | Reply::MlsSealed(_)

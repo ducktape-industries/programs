@@ -24,7 +24,8 @@
 //! name rather than passing unseen.
 //!
 //! THE BORSH RULE is the test at the bottom: every variant of every enum a
-//! method's request or reply reaches, read off the exchanges' own bytes.
+//! method's request or reply reaches, read off the exchanges' own bytes. A
+//! borsh body never holds a kind of [`IN_FIRST_KINDS`].
 use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::schema::{Declaration, Definition, Fields};
@@ -33,6 +34,8 @@ use serde_reflection::{ContainerFormat, Format, FormatHolder, Named, Registry, V
 use view_wire::methods::older;
 
 use super::schema::{Definitions, RAW, Shape, shapes, wire};
+
+const IN_FIRST_KINDS: &[(&str, &str)] = &[("Value", "Op")];
 
 fn container<'a>(registry: &'a Registry, name: &str) -> &'a ContainerFormat {
     registry
@@ -278,13 +281,16 @@ fn borsh_variants(
             continue;
         }
         let definition = definition(definitions, &declaration);
-        if let Definition::Enum { variants: each, .. } = definition {
-            variants.extend(
-                each.iter()
-                    .map(|(_, name, _)| (declaration.clone(), name.clone())),
-            );
+        let Definition::Enum { variants: each, .. } = definition else {
+            stack.extend(parts(definition).into_iter().cloned());
+            continue;
+        };
+        for (_, name, carried) in each {
+            if !IN_FIRST_KINDS.contains(&(declaration.as_str(), name.as_str())) {
+                variants.insert((declaration.clone(), name.clone()));
+                stack.push(carried.clone());
+            }
         }
-        stack.extend(parts(definition).into_iter().cloned());
     }
     variants
 }
@@ -379,12 +385,12 @@ fn every_borsh_variant_is_sampled() {
         }
     }
 
-    let gaps: Vec<String> = expected
-        .difference(&taken)
-        .map(|(declaration, variant)| format!("variant {declaration}::{variant}"))
-        .collect();
+    let named = |(declaration, variant): &(String, String)| format!("{declaration}::{variant}");
+    let gaps: Vec<String> = expected.difference(&taken).map(named).collect();
     assert!(
         gaps.is_empty(),
         "the golden methods do not sample: {gaps:#?}"
     );
+    let beyond: Vec<String> = taken.difference(&expected).map(named).collect();
+    assert!(beyond.is_empty(), "a borsh body holds: {beyond:#?}");
 }

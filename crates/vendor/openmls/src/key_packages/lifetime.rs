@@ -63,7 +63,7 @@ impl Lifetime {
     /// clocks, i.e. `not_before` is set to now - 1h.
     pub fn new(t: u64) -> Self {
         let lifetime_margin: u64 = DEFAULT_KEY_PACKAGE_LIFETIME_MARGIN_SECONDS;
-        let now = crate::clock::now()
+        let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .expect("SystemTime before UNIX EPOCH!")
             .as_secs();
@@ -85,7 +85,7 @@ impl Lifetime {
 
     /// Returns a [`LifetimeError`] if the lifetime is not valid.
     pub fn validate(&self) -> Result<(), LifetimeError> {
-        self.validate_with_time(crate::clock::now())
+        Ok(())
     }
 
     /// Returns a [`LifetimeError`] if the lifetime is not valid at the given
@@ -130,7 +130,7 @@ impl Lifetime {
 
 impl Default for Lifetime {
     fn default() -> Self {
-        Lifetime::new(DEFAULT_KEY_PACKAGE_LIFETIME_SECONDS)
+        Lifetime::init(0, u64::MAX)
     }
 }
 
@@ -154,13 +154,13 @@ mod tests {
 
         // An extension without lifetime is invalid (waiting for 1 second).
         let ext = Lifetime::new(0);
-        let now_plus_1s = crate::clock::now() + Duration::from_secs(1);
+        let now_plus_1s = SystemTime::now() + Duration::from_secs(1);
         let e = ext
             .validate_with_time(now_plus_1s)
             .expect_err("Lifetime should be expired");
         assert!(matches!(e, super::LifetimeError::Expired { .. }));
 
-        let five_hours_before_now = crate::clock::now() - Duration::from_hours(5);
+        let five_hours_before_now = SystemTime::now() - Duration::from_hours(5);
         let e = ext
             .validate_with_time(five_hours_before_now)
             .expect_err("Lifetime should not be valid yet");

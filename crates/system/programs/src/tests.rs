@@ -18,7 +18,7 @@ use ::program::{BlobId, Env, HashKind, MockHost, Origin, Program, code};
 use store::PageRequest;
 
 use crate::{
-    CODE_KIND, Change, Entry, Genesis, Holder, Op, Programs, Query, Reply, Scheduled, View,
+    CODE_KIND, Change, Entry, Genesis, Holder, Op, Programs, Query, Reply, Scheduled, Stored, View,
 };
 
 fn env(height: u64, origin: Origin) -> Env {
@@ -136,12 +136,17 @@ fn genesis(programs: Vec<Entry>, views: Vec<View>, hooks: Vec<String>) -> Genesi
     let seats = seats
         .into_iter()
         .map(|program| entry(&program, BlobId::Sha256([3; 32])));
+    let blobs = views.into_iter().map(|view| Stored {
+        name: view.name,
+        blob: view.view,
+    });
     Genesis {
         programs: programs.into_iter().chain(seats).collect(),
-        views,
+        blobs: blobs.collect(),
         hooks,
         roles,
-        namespaces: Vec::new(),
+        founder: None,
+        params: Vec::new(),
     }
 }
 
@@ -167,7 +172,8 @@ fn founded_with_blobs() -> (MockHost, MockHost) {
             }],
             vec!["boot".into()],
         ),
-    );
+    )
+    .unwrap();
     let blobs = blobs_role(&store);
     fold_to(&store, 1);
     (store, blobs)
@@ -652,7 +658,8 @@ fn an_id_lands_only_in_its_one_spelling() {
     crate::rules::init(
         &store.exec(env(0, Origin::Root)),
         genesis(vec![entry("System", code)], vec![], vec![]),
-    );
+    )
+    .unwrap();
     schedule(&store, 5, Change::Remove("System".into())).unwrap();
 }
 

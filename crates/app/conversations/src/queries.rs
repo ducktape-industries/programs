@@ -275,6 +275,7 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::Sealed(_)
         | Reply::Group(_)
         | Reply::Commits(_)
+        | Reply::Restarts(_)
         | Reply::Welcome(_)
         | Reply::KeyPackages(_)
         | Reply::MlsSealed(_)

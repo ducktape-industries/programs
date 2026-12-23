@@ -5,7 +5,7 @@ pub mod mock;
 pub mod renames;
 
 use ::program::{Principal, unauthorized};
-pub use abi::kernel::programs::{Entry, Genesis, Namespace, View};
+pub use abi::kernel::programs::{Entry, Genesis, Stored};
 use abi::{ProgramId, Roles};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use program::source::Source;
@@ -48,6 +48,20 @@ pub fn held_code(ctx: &QueryCtx, code: abi::BlobId) -> Result<(), Error> {
 }
 
 pub const NOTICE: u64 = 60;
+
+// The founding file's params for this program: the namespaces its founder holds from genesis, or
+// the vote where the founding names no founder.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct Founding {
+    pub namespaces: Vec<String>,
+}
+
+// A view: the blob the app draws under `name`. A founding's stored blobs are its views.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct View {
+    pub name: String,
+    pub view: abi::BlobId,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Pending {

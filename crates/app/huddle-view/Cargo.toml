@@ -24,7 +24,7 @@ program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 identity-contract = { path = "../../system/identity/contract" }
 # a ring's link (`duck://<chain>/huddle/call/<id>`)
-ducklink = { path = "../../sdk/ducklink" }
+ducklink = { workspace = true }
 
 [dev-dependencies]
 huddle = { path = "../huddle" }

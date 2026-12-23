@@ -4,11 +4,10 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use abi::open::Open;
-use borsh::schema::BorshSchemaContainer;
 use halo::{Capability, Contract as Halo, Grants};
 use identity::Identity;
 use program::requires::{self, Stated, StatedHalo};
-use program::schema::{CALLS_SECTION, Callee, Calls, Interface};
+use program::schema::{CALLS_SECTION, Callee, Calls};
 use programs::{Change, Holder, NOTICE, Op, PageResponse, Pending, Programs, Scheduled};
 use release::Release;
 use valset::protocol::{Founding, Start};
@@ -71,10 +70,8 @@ enum Answers {
 }
 
 fn interface<O: borsh::BorshSchema>() -> Vec<u8> {
-    borsh::to_vec(&BorshSchemaContainer::for_type::<
-        Interface<O, Asks, Answers, ()>,
-    >())
-    .unwrap()
+    let interface = abi::section::schema::interface::<O, Asks, Answers>("fake", &[], &[]);
+    borsh::to_vec(&interface).unwrap()
 }
 
 fn blob(byte: u8) -> abi::BlobId {

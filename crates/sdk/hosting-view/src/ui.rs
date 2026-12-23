@@ -1,6 +1,6 @@
 //! How a view draws an app's part on a node: what it asks for in plain words, where it runs, and
 //! one button for each node of the reader's that can take it.
-use halo_contract::Capability;
+use halo_contract::{Capability, asks_to};
 use view::design::{Kind, Ladder};
 use view::prelude::*;
 use view::{Div, FontWeight};
@@ -24,21 +24,6 @@ pub struct Shown<'a> {
     pub running: bool,
     pub busy: bool,
     pub problem: Option<&'a str>,
-}
-
-pub fn asks_to(grant: Capability) -> &'static str {
-    match grant {
-        Capability::Http => "Call out to the web",
-        Capability::Secrets => "Keep its keys sealed on that node",
-        Capability::Process => "Run commands in a sandbox there",
-        Capability::Workdir => "Keep a folder of its own",
-        Capability::Submit => "Write to the network, signed as that node",
-        Capability::Lane => "Take connections from other computers",
-        Capability::Shell => "Run any command as the person who opened the app there",
-        Capability::Screen => "See the screen",
-        Capability::Input => "Move the mouse and type",
-        Capability::Other(_) => "Do something this page is too old to name",
-    }
 }
 
 fn if_allowed(grant: Capability) -> String {

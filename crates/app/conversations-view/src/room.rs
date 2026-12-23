@@ -1347,6 +1347,7 @@ impl Conversation {
             |_, _| {},
         );
         self.follow_seal(&id, cx);
+        self.follow_restarts(&id, cx);
         if reads_saved {
             self.read_saved(cx);
         }

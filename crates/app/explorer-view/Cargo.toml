@@ -17,7 +17,7 @@ abi.workspace = true
 view = { path = "../../sdk/view" }
 vote-view = { path = "../../sdk/vote-view" }
 # mints the `duck://<chain>/explorer/…` link a page copies
-ducklink = { path = "../../sdk/ducklink" }
+ducklink = { workspace = true }
 identity-contract = { path = "../../system/identity/contract" }
 programs-contract = { path = "../../system/programs/contract" }
 activity-contract = { path = "../activity/contract" }
@@ -26,7 +26,7 @@ serde.workspace = true
 chat-contract = { path = "../chat/contract" }
 # an op typed or linked in: JSON read by the program's own schema (its
 # code's `ducktape.schema` section), or its bytes as hex or base64
-borsh-json = { path = "../../lib/borsh-json" }
+borsh-json = { workspace = true }
 program = { path = "../../sdk/program" }
 serde_json.workspace = true
 base64.workspace = true

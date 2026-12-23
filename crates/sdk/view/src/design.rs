@@ -1473,6 +1473,8 @@ pub enum Kind {
     /// a secondary action beside the primary one: the window's ground in a
     /// hairline box
     Outline,
+    /// an action that destroys: the danger tone on its soft fill
+    Danger,
 }
 
 /// A button. Disabled keeps it visible, drops the click and says so.
@@ -1733,6 +1735,13 @@ where
                 },
                 theme.foreground,
             ),
+            (Kind::Danger, false) => (
+                Plate {
+                    ground: Some(theme.danger_soft),
+                    ..Default::default()
+                },
+                theme.danger,
+            ),
         };
         let ringed = (plate.ground.is_some()).then(|| match (self.kind, bordered) {
             (_, false) => (theme.primary_foreground, RING),
@@ -1821,6 +1830,7 @@ where
             (Kind::Primary, true, _) => (Some(theme.primary), None, theme.primary_foreground),
             (_, true, true) => (None, Some(theme.foreground), theme.foreground),
             (Kind::Quiet, true, false) => (None, None, theme.muted),
+            (Kind::Danger, true, false) => (Some(theme.danger_soft), None, theme.danger),
             (Kind::Plain | Kind::Outline, true, false) => {
                 (None, Some(theme.border_strong), theme.foreground)
             }

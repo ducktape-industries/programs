@@ -70,6 +70,9 @@ impl crate::Render for Gallery {
             button("outline", "Outline", l, t, none)
                 .kind(Kind::Outline)
                 .into_any_element(),
+            button("danger", "Danger", l, t, none)
+                .kind(Kind::Danger)
+                .into_any_element(),
             button("selected", "Selected", l, t, none)
                 .selected(true)
                 .into_any_element(),

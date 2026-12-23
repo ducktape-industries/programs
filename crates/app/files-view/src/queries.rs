@@ -154,6 +154,8 @@ async fn sealed_file(
             folder: sealed.folder().to_owned(),
             stands: crate::sealing::Stands::Open,
             company: sealed.company(),
+            personal: sealed.personal(),
+            newer: sealed.newer(host).await?,
         }),
     };
     opened.read_doc();

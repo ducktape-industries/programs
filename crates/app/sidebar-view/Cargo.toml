@@ -15,7 +15,7 @@ crate-type = ["cdylib", "rlib"]
 abi.workspace = true
 view = { path = "../../sdk/view" }
 programs-contract = { path = "../../system/programs/contract" }
-ducklink = { path = "../../sdk/ducklink" }
+ducklink = { workspace = true }
 sidebar-contract = { path = "../sidebar/contract" }
 hierarchy-contract = { path = "../hierarchy/contract" }
 notifications-contract = { path = "../attribution/contract" }

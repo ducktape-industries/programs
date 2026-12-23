@@ -224,10 +224,11 @@ fn listed(chain: &MockChain) {
     };
     let genesis = programs::Genesis {
         programs: vec![entry(PROGRAM), entry("valset")],
-        views: Vec::new(),
+        blobs: Vec::new(),
         hooks: Vec::new(),
         roles: ::program::Roles::default(),
-        namespaces: Vec::new(),
+        founder: None,
+        params: Vec::new(),
     };
     chain.init(programs::PROGRAM, &genesis).unwrap();
 }

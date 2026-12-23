@@ -244,13 +244,16 @@ fn unjoined(chat: &Chat, channel: &str) -> crate::sealing::RoomSeal {
         slot: chat.seals.slot.clone(),
         channel: channel.into(),
         me: 7,
-        mls: true,
-        joined: false,
-        owed: false,
-        owes: false,
-        within: false,
+        group: Some(conversations::Group {
+            group_id: Vec::new(),
+            epoch: 0,
+            leaves: Vec::new(),
+            behind: false,
+            seated: Vec::new(),
+        }),
+        standing: Default::default(),
+        starting: false,
         keys: Default::default(),
-        epoch: None,
     }
 }
 

@@ -18,12 +18,12 @@ that link core alongside the SDK use that same revision so their ABI types agree
 ## Crate contracts
 
 - [abi (from the pinned host)](docs/abi.md)
+- `borsh-json`, `ducklink` and `gitcore`: core's, each with its README at the pinned commit
 - [crates/sdk/error](crates/sdk/error/README.md)
 - [crates/sdk/program](crates/sdk/program/README.md)
 - [crates/sdk/store](crates/sdk/store/README.md)
 - [crates/sdk/conformance](crates/sdk/conformance/README.md)
 - [crates/sdk/describe](crates/sdk/describe/README.md)
-- [crates/sdk/ducklink](crates/sdk/ducklink/README.md)
 - [crates/sdk/view-wire](crates/sdk/view-wire/README.md)
 - [crates/sdk/view](crates/sdk/view/README.md)
 - [crates/sdk/view-derive](crates/sdk/view-derive/README.md)
@@ -64,8 +64,6 @@ that link core alongside the SDK use that same revision so their ABI types agree
 - [crates/app/updates](crates/app/updates/README.md)
 - [crates/app/approvals-view](crates/app/approvals-view/README.md)
 - [crates/app/settings-view](crates/app/settings-view/README.md)
-- [crates/lib/gitcore](crates/lib/gitcore/README.md)
-- [crates/lib/borsh-json](crates/lib/borsh-json/README.md)
 
 ## License
 

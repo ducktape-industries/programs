@@ -1,6 +1,7 @@
 //! A sealed folder read on any device: its group followed by mls-view, its epochs' keys
 //! walked back through the chain files keeps, its names and bytes opened and its search index, the
-//! same on a person's device (files-view) and on the company's node (halo-extension-files).
+//! same on a person's device (files-view) and on the company's node (halo-extension-files); what
+//! is written below one, and each change of its readers, is built here too (`writing`).
 pub mod asking;
 pub mod contents;
 pub mod crypt;
@@ -11,6 +12,9 @@ pub mod index;
 #[cfg(any(feature = "personal", test))]
 pub mod personal;
 pub mod settings;
+#[cfg(all(test, feature = "view", feature = "personal"))]
+mod tests;
+mod writing;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -18,13 +22,17 @@ use std::marker::PhantomData;
 
 use error::Error;
 use files_contract::{EntryRow, NodeRow, Op, SealedState, ask};
+use mls_groups::{generation_of, place_at, placed};
 use mls_view::mls_keys::{self, KeptAt, Keys, Names};
 use mls_view::{Device, Group, Program};
 
 use crypt::Folder;
 pub use crypt::{NONCE, SEGMENT, Secret};
 #[cfg(feature = "view")]
-pub use in_view::{keep_sealed, kept_sealed};
+pub use in_view::{Source, keep_sealed, kept_sealed};
+pub use writing::{
+    Plain, WriteHost, beside, close, commit, lost, next_free, seal, sealed_by, waiting,
+};
 
 pub const PAGE: u32 = 200;
 pub const NAME: &str = "sealed-name";
@@ -64,15 +72,17 @@ impl<H: FilesHost> Program for Folders<H> {
     }
 
     async fn group(host: &H, place: &str) -> Result<Option<mls_groups::Group>, Error> {
-        let sealed = state(host, place).await?;
+        let (folder, start) = placed(place);
+        let sealed = state(host, folder).await?;
         Ok(sealed
-            .filter(|sealed| sealed.folder == place)
-            .map(|sealed| sealed.group))
+            .filter(|sealed| sealed.folder == folder)
+            .map(|sealed| sealed.group)
+            .filter(|group| generation_of(&group.group_id) == start))
     }
 
     async fn welcome(host: &H, place: &str, epoch: u64) -> Result<Option<Vec<u8>>, Error> {
         let asked = ask::FolderWelcome {
-            path: place.into(),
+            path: placed(place).0.into(),
             epoch,
         };
         host.query(asked).await
@@ -85,7 +95,7 @@ impl<H: FilesHost> Program for Folders<H> {
         limit: u32,
     ) -> Result<Vec<(u64, Vec<u8>)>, Error> {
         let asked = ask::FolderCommits {
-            path: place.into(),
+            path: placed(place).0.into(),
             from,
             limit,
         };
@@ -115,7 +125,9 @@ impl<H: FilesHost> Program for Folders<H> {
         if held.keys(host).epoch(place.to_owned()).await?.is_some() {
             return Ok(false);
         }
-        let op = Op::Rejoin { path: place.into() };
+        let op = Op::Rejoin {
+            path: placed(place).0.into(),
+        };
         host.submit_files(op).await.map(|_| false)
     }
 
@@ -202,17 +214,22 @@ pub fn folder_of<'a, H: FilesHost>(held: &'a Held<H>, folder: &'a str) -> Folder
     }
 }
 
+pub fn place(sealed: &SealedState) -> String {
+    place_at(&sealed.folder, generation_of(&sealed.group.group_id))
+}
+
 pub async fn folder_key<H: FilesHost>(
     host: &H,
     held: &Held<H>,
-    folder: &str,
+    place: &str,
     epoch: u64,
 ) -> Result<Secret, Error> {
-    if let Some(key) = held.local.borrow().get(&(folder.to_owned(), epoch)) {
+    if let Some(key) = held.local.borrow().get(&(place.to_owned(), epoch)) {
         return Ok(*key);
     }
+    let (folder, _) = placed(place);
     let keys = held.keys(host);
-    let now = (keys.epoch(folder.to_owned()).await?)
+    let now = (keys.epoch(place.to_owned()).await?)
         .ok_or_else(|| fault(format!("this device holds no group for {folder}")))?;
     if epoch > now {
         return Err(fault(format!(
@@ -220,10 +237,8 @@ pub async fn folder_key<H: FilesHost>(
         )));
     }
     let label = crypt::FOLDER_KEY.to_owned();
-    let mut key = crypt_secret(keys.export(folder.to_owned(), label, 32).await?)?;
-    held.local
-        .borrow_mut()
-        .insert((folder.to_owned(), now), key);
+    let mut key = crypt_secret(keys.export(place.to_owned(), label, 32).await?)?;
+    held.local.borrow_mut().insert((place.to_owned(), now), key);
     let mut links = BTreeMap::new();
     let mut from = epoch + 1;
     while from <= now {
@@ -251,7 +266,7 @@ pub async fn folder_key<H: FilesHost>(
                     at + 1
                 ))
             })?;
-        held.local.borrow_mut().insert((folder.to_owned(), at), key);
+        held.local.borrow_mut().insert((place.to_owned(), at), key);
     }
     Ok(key)
 }
@@ -262,13 +277,13 @@ pub struct Named {
     pub entry: EntryRow,
 }
 
-enum Source<'a, H: FilesHost> {
-    Group(&'a Held<H>),
+enum Keyed<'a, H: FilesHost> {
+    Group(&'a Held<H>, String),
     Personal(&'a contents::History),
 }
 
 pub struct Opened<'a, H: FilesHost> {
-    source: Source<'a, H>,
+    keyed: Keyed<'a, H>,
     pub folder: String,
     pub epoch: u64,
     pub key: Secret,
@@ -281,17 +296,18 @@ pub async fn opened<'a, H: FilesHost>(
     sealed: &SealedState,
 ) -> Result<Option<Opened<'a, H>>, Error> {
     let folder = sealed.folder.clone();
-    if !mls_view::follow(host, held, &folder, &sealed.group).await? {
+    let place = place(sealed);
+    if !mls_view::follow(host, held, &place, &sealed.group).await? {
         return Ok(None);
     }
     let epoch = sealed.group.epoch;
-    let key = folder_key(host, held, &folder, epoch).await?;
-    let first = folder_key(host, held, &folder, 0).await?;
+    let key = folder_key(host, held, &place, epoch).await?;
+    let first = folder_key(host, held, &place, 0).await?;
     let names = folder_of(held, &folder)
         .name_key(&first)
         .ok_or_else(|| fault("could not derive the name key"))?;
     Ok(Some(Opened {
-        source: Source::Group(held),
+        keyed: Keyed::Group(held, place),
         folder,
         epoch,
         key,
@@ -301,9 +317,9 @@ pub async fn opened<'a, H: FilesHost>(
 
 impl<H: FilesHost> Opened<'_, H> {
     pub fn crypt(&self) -> Folder<'_> {
-        match self.source {
-            Source::Group(held) => folder_of(held, &self.folder),
-            Source::Personal(history) => Folder {
+        match self.keyed {
+            Keyed::Group(held, _) => folder_of(held, &self.folder),
+            Keyed::Personal(history) => Folder {
                 network: &history.network,
                 path: &self.folder,
             },
@@ -311,9 +327,9 @@ impl<H: FilesHost> Opened<'_, H> {
     }
 
     fn names_at(&self, epoch: u64) -> Option<Secret> {
-        match self.source {
-            Source::Group(_) => Some(self.names),
-            Source::Personal(history) => self.crypt().name_key(history.keys.get(&epoch)?),
+        match self.keyed {
+            Keyed::Group(..) => Some(self.names),
+            Keyed::Personal(history) => self.crypt().name_key(history.keys.get(&epoch)?),
         }
     }
 
@@ -342,16 +358,16 @@ impl<H: FilesHost> Opened<'_, H> {
     }
 
     pub async fn dek(&self, host: &H, named: &Named) -> Result<Secret, Error> {
-        let epoch = epoch_of(&named.entry)
+        let epoch = epoch_of(&named.entry.meta)
             .ok_or_else(|| fault(format!("{} names no epoch", named.entry.path)))?;
         let wrap = named
             .entry
             .meta
             .get(files_contract::sealed::WRAP)
             .ok_or_else(|| fault(format!("{} carries no wrap", named.entry.path)))?;
-        let key = match self.source {
-            Source::Group(held) => folder_key(host, held, &self.folder, epoch).await?,
-            Source::Personal(history) => *history
+        let key = match &self.keyed {
+            Keyed::Group(held, place) => folder_key(host, held, place, epoch).await?,
+            Keyed::Personal(history) => *history
                 .keys
                 .get(&epoch)
                 .ok_or_else(|| fault("no files key at this epoch"))?,
@@ -383,7 +399,7 @@ impl<H: FilesHost> Opened<'_, H> {
         let id_of = |entry: &EntryRow| entry.path.rsplit('/').next().unwrap_or_default().to_owned();
         let named = |entry: &EntryRow, id: &str| {
             let sealed = entry.meta.get(NAME)?;
-            let names = self.names_at(epoch_of(entry)?)?;
+            let names = self.names_at(epoch_of(&entry.meta)?)?;
             crypt.open_name(&names, id, sealed)
         };
         let beside: BTreeMap<String, &EntryRow> =
@@ -445,6 +461,6 @@ impl<H: FilesHost> Opened<'_, H> {
     }
 }
 
-pub fn epoch_of(entry: &EntryRow) -> Option<u64> {
-    entry.meta.get(files_contract::sealed::EPOCH)?.parse().ok()
+pub fn epoch_of(meta: &BTreeMap<String, String>) -> Option<u64> {
+    meta.get(files_contract::sealed::EPOCH)?.parse().ok()
 }

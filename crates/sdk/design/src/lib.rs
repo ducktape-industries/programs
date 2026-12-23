@@ -683,17 +683,7 @@ pub fn fingerprint(key: &[u8]) -> String {
     format!("{} {}", &hex[..4], &hex[4..])
 }
 
-// `abi::hex` read back: `None` for an odd length or a non-hex digit.
-pub fn unhex(text: &str) -> Option<Vec<u8>> {
-    let digit = |byte: u8| (byte as char).to_digit(16).map(|d| d as u8);
-    let text = text.as_bytes();
-    if !text.len().is_multiple_of(2) {
-        return None;
-    }
-    text.chunks(2)
-        .map(|pair| Some(digit(pair[0])? << 4 | digit(pair[1])?))
-        .collect()
-}
+pub use abi::unhex;
 
 // Bytes as a person reads them: a key or hash up to 32 bytes as `short_hex`,
 // else their count and the head and tail `short_hex` keeps, without hexing

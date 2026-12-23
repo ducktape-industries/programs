@@ -1,11 +1,11 @@
 //! A device's MLS member over openmls, for a view whose program keeps MLS groups (mls-groups): its
 //! signature key, its KeyPackages' private keys and each group it holds in one storage, which the
 //! view keeps sealed on the device (`kept`) after each step, its randomness from host.random.
+pub mod form;
 pub mod kept;
 pub mod random;
 
 use std::collections::BTreeMap;
-use std::time::{Duration, UNIX_EPOCH};
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use openmls::component::{ComponentId, ComponentType};
@@ -184,6 +184,7 @@ pub struct Past {
 
 impl Past {
     pub fn open(snapshot: &[u8]) -> Result<Past, Refused> {
+        let snapshot = form::read(snapshot)?;
         let snapshot: Snapshot = borsh::from_slice(snapshot).map_err(refused("snapshot"))?;
         let provider = OpenMlsRustCrypto::default();
         provider
@@ -208,7 +209,7 @@ impl Past {
 
     pub fn hold_share(&mut self, emulation: &[u8], share: &[u8]) -> Result<(), Refused> {
         let state: EmulationEpochState =
-            serde_json::from_slice(share).map_err(refused("emulation epoch share"))?;
+            serde_json::from_slice(form::read(share)?).map_err(refused("emulation epoch share"))?;
         self.provider
             .storage()
             .write_vc_emulation_epoch_state(&EpochId::new(emulation.to_vec()), &state)
@@ -224,10 +225,6 @@ pub enum Heard {
     Said(Vec<u8>, Vec<u8>),
     Moved,
     Removed,
-}
-
-pub fn set_time(ms: u64) {
-    openmls::clock::set_now(UNIX_EPOCH + Duration::from_millis(ms));
 }
 
 pub struct Unconfirmed {
@@ -413,6 +410,7 @@ impl Member {
     }
 
     pub fn adopt(&mut self, place: &str, snapshot: &[u8]) -> Result<(), Refused> {
+        let snapshot = form::read(snapshot)?;
         let snapshot: Snapshot = borsh::from_slice(snapshot).map_err(refused("snapshot"))?;
         if snapshot.group != self.group_id(place).as_slice() {
             return Err(Refused(
@@ -666,7 +664,7 @@ impl Member {
 
     pub fn hold_account_key(&mut self, held: &[u8]) -> Result<[u8; 32], Refused> {
         let signer: SignatureKeyPair =
-            serde_json::from_slice(held).map_err(refused("account key"))?;
+            serde_json::from_slice(form::read(held)?).map_err(refused("account key"))?;
         signer
             .store(self.provider.storage())
             .map_err(refused("account key"))?;

@@ -1,6 +1,6 @@
 //! The program side of MLS groups (RFC 9420) a program keeps beside its own places: leaf tables,
 //! KeyPackages, commits checked by mls-check against identity's device entries, and the standing
-//! of each leaf's account, read from identity and from the departures a group kept at its commit.
+//! of each leaf's account; a place's group ends and another starts after it, its next generation.
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::identity as role;
@@ -31,9 +31,14 @@ pub const ACCOUNT_POOLS: Map<(String, AccountNumber), AccountPool> = Map::new("m
 pub const POOL_UPLOADS: Map<(String, AccountNumber, u64), PoolUpload> =
     Map::new("mls-pool-upload/");
 
+pub const PAST: Map<(String, u64), Group> = Map::new("mls-past-group/");
+
+const GENERATION: &str = "//";
+
 // What a program with MLS groups names beside its own tables.
 pub const TABLES: &[Table] = &[
     GROUPS.table(),
+    PAST.table(),
     DEVICE_GROUPS.table(),
     KEY_PACKAGES.table(),
     DEVICE_KEY_PACKAGES.table(),
@@ -144,6 +149,42 @@ pub fn credential(chain_id: &[u8], account: AccountNumber) -> Vec<u8> {
     abi::encode(&(chain_id.to_vec(), account))
 }
 
+pub fn place_at(place: &str, generation: u64) -> String {
+    match generation {
+        0 => place.to_owned(),
+        generation => format!("{generation}{GENERATION}{place}"),
+    }
+}
+
+pub fn placed(named: &str) -> (&str, u64) {
+    let started_again = named.split_once(GENERATION).and_then(|(count, place)| {
+        let generation = count.parse::<u64>().ok()?;
+        (generation > 0 && place_at(place, generation) == named).then_some((place, generation))
+    });
+    started_again.unwrap_or((named, 0))
+}
+
+pub fn generation_of(group_id: &[u8]) -> u64 {
+    let named = abi::decode::<(Vec<u8>, String)>(group_id).map(|(_, place)| place);
+    let named = named
+        .or_else(|_| abi::decode::<(Vec<u8>, String, String)>(group_id).map(|(_, _, place)| place));
+    named.map_or(0, |place| placed(&place).1)
+}
+
+fn group_id_at(group_id: Vec<u8>, generation: u64) -> Result<Vec<u8>, Error> {
+    if generation == 0 {
+        return Ok(group_id);
+    }
+    if let Ok((chain, place)) = abi::decode::<(Vec<u8>, String)>(&group_id) {
+        return Ok(abi::encode(&(chain, place_at(&place, generation))));
+    }
+    let named = abi::decode::<(Vec<u8>, String, String)>(&group_id);
+    let (chain, program, place) = named.map_err(|_| {
+        invalid("this group's id names no place, so another cannot be started after it")
+    })?;
+    Ok(abi::encode(&(chain, program, place_at(&place, generation))))
+}
+
 pub fn account_device(program: &str, account: AccountNumber) -> Vec<u8> {
     format!("{ACCOUNT_DEVICE}{program}/{account}").into_bytes()
 }
@@ -176,6 +217,22 @@ pub fn acts_for<R: Registry>(ctx: &QueryCtx, leaf: &Leaf, device: &[u8]) -> Resu
     };
     let standing = leaf_of::<R>(ctx, &program, account, device)?;
     Ok(standing.is_some_and(|standing| standing.acts))
+}
+
+fn takes_over<R: Registry>(
+    ctx: &QueryCtx,
+    program: &::program::ProgramId,
+    admits: Admits,
+    group: &Group,
+    leaf: &Leaf,
+    device: &[u8],
+) -> Result<bool, Error> {
+    let seated = (group.leaves.iter().flatten()).any(|held| held.device == device);
+    if seated || account_of(&leaf.device).is_some() {
+        return Ok(false);
+    }
+    let now = entry::<R>(ctx, device, program, admits)?;
+    Ok(now == Some((leaf.account, leaf.mls_signature_key)))
 }
 
 fn accounts_of(group: &Group) -> Vec<AccountNumber> {
@@ -467,6 +524,33 @@ pub fn group_of(ctx: &QueryCtx, key: &str) -> Result<Group, Error> {
     })
 }
 
+pub fn generation(ctx: &QueryCtx, key: &str) -> Result<u64, Error> {
+    let last = PAST.prefix_of(&key.to_owned()).reverse().limit(1);
+    let last = PAST.scan(ctx, last)?.into_iter().next();
+    Ok(last.map_or(0, |((_, ended), _)| ended + 1))
+}
+
+pub fn group_at(ctx: &QueryCtx, key: &str, at: u64) -> Result<Option<Group>, Error> {
+    match PAST.get(ctx, &(key.to_owned(), at))? {
+        Some(ended) => Ok(Some(ended)),
+        None if at == generation(ctx, key)? => group(ctx, key),
+        None => Ok(None),
+    }
+}
+
+pub fn end(ctx: &ExecCtx, key: &str) -> Result<(), Error> {
+    let id = key.to_owned();
+    let ended = group_of(ctx, key)?;
+    let at = generation(ctx, key)?;
+    for leaf in ended.leaves.iter().flatten() {
+        DEVICE_GROUPS.remove(ctx, &(leaf.device.clone(), id.clone()));
+    }
+    DEPARTURES.remove(ctx, &id);
+    GROUPS.remove(ctx, &id);
+    PAST.put(ctx, &(id, at), &ended);
+    Ok(())
+}
+
 pub fn holds_leaf(ctx: &QueryCtx, device: &[u8], key: &str) -> bool {
     DEVICE_GROUPS.has(ctx, &(device.to_vec(), key.to_owned()))
 }
@@ -752,10 +836,34 @@ pub fn found<R: Registry>(
     group_id: Vec<u8>,
     readers: impl FnOnce() -> Result<Vec<AccountNumber>, Error>,
 ) -> Result<Vec<AccountNumber>, Error> {
-    let id = key.to_owned();
-    if GROUPS.has(ctx, &id) {
+    if GROUPS.has(ctx, &key.to_owned()) {
         return Err(wrong_state(format!("{key} is sealed already")));
     }
+    let at = generation(ctx, key)?;
+    let founded = founding::<R>(ctx, key, program, group_id_at(group_id, at)?, readers)?;
+    start::<R>(ctx, key, founded)
+}
+
+pub fn restart<R: Registry>(
+    ctx: &ExecCtx,
+    key: &str,
+    program: &::program::ProgramId,
+    group_id: Vec<u8>,
+    readers: impl FnOnce() -> Result<Vec<AccountNumber>, Error>,
+) -> Result<Vec<AccountNumber>, Error> {
+    let at = generation(ctx, key)? + 1;
+    let founded = founding::<R>(ctx, key, program, group_id_at(group_id, at)?, readers)?;
+    end(ctx, key)?;
+    start::<R>(ctx, key, founded)
+}
+
+fn founding<R: Registry>(
+    ctx: &ExecCtx,
+    key: &str,
+    program: &::program::ProgramId,
+    group_id: Vec<u8>,
+    readers: impl FnOnce() -> Result<Vec<AccountNumber>, Error>,
+) -> Result<(Group, Vec<AccountNumber>), Error> {
     let readers = readers()?;
     let device = ctx.env().signer()?;
     let sealer = ctx.sender_account()?;
@@ -776,7 +884,7 @@ pub fn found<R: Registry>(
         group_id,
         epoch: 0,
         leaves: vec![Some(Leaf {
-            device: device.clone(),
+            device,
             account: sealer,
             mls_signature_key,
             added: 0,
@@ -785,9 +893,20 @@ pub fn found<R: Registry>(
         behind: others,
         seated: Vec::new(),
     };
+    Ok((group, readers))
+}
+
+fn start<R: Registry>(
+    ctx: &ExecCtx,
+    key: &str,
+    (group, readers): (Group, Vec<AccountNumber>),
+) -> Result<Vec<AccountNumber>, Error> {
+    let id = key.to_owned();
     GROUPS.put(ctx, &id, &group);
     keep_departures::<R>(ctx, key, &group)?;
-    DEVICE_GROUPS.insert(ctx, &(device, id));
+    for leaf in group.leaves.into_iter().flatten() {
+        DEVICE_GROUPS.insert(ctx, &(leaf.device, id.clone()));
+    }
     Ok(readers)
 }
 
@@ -889,15 +1008,25 @@ pub fn commit<R: Registry>(
         )));
     }
     let device = ctx.env().signer()?;
-    let committer = group
+    let seated_as = group
         .leaves
         .get(read.committer as usize)
         .cloned()
         .flatten()
         .ok_or_else(|| invalid(format!("leaf {} holds no member", read.committer)))?;
+    let committer = match takes_over::<R>(ctx, program, admits, &group, &seated_as, &device)? {
+        true => Leaf {
+            device: device.clone(),
+            ..seated_as.clone()
+        },
+        false => seated_as.clone(),
+    };
+    if let Some(seat) = group.leaves.get_mut(read.committer as usize) {
+        *seat = Some(committer.clone());
+    }
     if !acts_for::<R>(ctx, &committer, &device)? {
         return Err(unauthorized(format!(
-            "leaf {} is another device's: a commit is framed by its committer's key, or for an account leaf by a device of the account's device group",
+            "leaf {} is another device's: a commit is framed by its committer's key, by the key its account's device now publishes the leaf's MLS key under, or for an account leaf by a device of the account's device group",
             read.committer
         )));
     }
@@ -1007,9 +1136,14 @@ pub fn commit<R: Registry>(
             }
         }
     }
-    COMMITS.put(ctx, &(id.clone(), group.epoch), &bytes);
+    let at = (place_at(key, generation(ctx, key)?), group.epoch);
+    COMMITS.put(ctx, &at, &bytes);
     if let Some(welcome) = welcome {
-        WELCOMES.put(ctx, &(id.clone(), group.epoch), &welcome);
+        WELCOMES.put(ctx, &at, &welcome);
+    }
+    if committer.device != seated_as.device {
+        DEVICE_GROUPS.remove(ctx, &(seated_as.device, id.clone()));
+        DEVICE_GROUPS.insert(ctx, &(committer.device, id.clone()));
     }
     for device in removed {
         DEVICE_GROUPS.remove(ctx, &(device, id.clone()));
@@ -1043,10 +1177,11 @@ pub fn rejoin(ctx: &ExecCtx, key: &str) -> Result<(), Error> {
 pub fn commits(
     ctx: &QueryCtx,
     key: &str,
+    generation: u64,
     from: u64,
     limit: u32,
 ) -> Result<Vec<(u64, Vec<u8>)>, Error> {
-    let id = key.to_owned();
+    let id = place_at(key, generation);
     let mut range = COMMITS.prefix_of(&id);
     range.start = COMMITS.key(&(id, from));
     let range = range.limit(u64::from(limit.max(1)));
@@ -1057,8 +1192,13 @@ pub fn commits(
         .collect())
 }
 
-pub fn welcome(ctx: &QueryCtx, key: &str, epoch: u64) -> Result<Option<Vec<u8>>, Error> {
-    WELCOMES.get(ctx, &(key.to_owned(), epoch))
+pub fn welcome(
+    ctx: &QueryCtx,
+    key: &str,
+    generation: u64,
+    epoch: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    WELCOMES.get(ctx, &(place_at(key, generation), epoch))
 }
 
 pub fn key_packages<R: Registry>(

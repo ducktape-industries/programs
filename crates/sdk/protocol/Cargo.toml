@@ -8,7 +8,7 @@ license.workspace = true
 abi = { workspace = true }
 borsh = { workspace = true }
 # a version's record checked against the bytes sent and answered in it
-borsh-json = { path = "../../lib/borsh-json" }
+borsh-json = { workspace = true }
 crosspond-contract = { path = "../../system/crosspond/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 program = { path = "../program" }

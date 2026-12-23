@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use conversations_contract::frame::{POST, PostAsk, Posted, SEALED_OPEN, SealedOpen, SealedOpened};
-use conversations_contract::{Block, MsgRow, Op};
+use conversations_contract::{Block, MsgRow, Op, Resource, Restart};
 use view::methods::{FrameAsk, FrameAsking};
 use view::prelude::*;
 
@@ -32,6 +32,30 @@ pub(crate) fn sealed_row(row: &MsgRow) -> bool {
         [block] if *block == Block::paragraph(conversations_contract::SEALED)
     );
     !row.deleted && holds_only_the_seal
+}
+
+const PAGE: u32 = 200;
+
+const UNREAD: &str = "a start of this conversation anew that this view cannot read";
+
+async fn restarts(host: Host, resource: Resource) -> Result<Vec<u64>, Error> {
+    let mut started: Vec<Restart> = Vec::new();
+    loop {
+        let asked = conversations_contract::ask::Restarts {
+            resource: resource.clone(),
+            from: started.last().map_or(0, |last| last.generation + 1),
+            limit: PAGE,
+        };
+        let page = host.query(asked).await?;
+        let more = page.len() >= PAGE as usize;
+        for begun in page {
+            let begun = begun.read();
+            started.push(begun.ok_or_else(|| view::host::malformed(UNREAD.to_owned()))?);
+        }
+        if !more {
+            return Ok(started.into_iter().map(|begun| begun.newest).collect());
+        }
+    }
 }
 
 pub(crate) async fn post_by_embedder(host: &Host, op: Op) -> Sent {
@@ -66,6 +90,35 @@ pub(crate) async fn post_by_embedder(host: &Host, op: Op) -> Sent {
 }
 
 impl Conversation {
+    pub(crate) fn follow_restarts(&mut self, place: &str, cx: &mut Context<Self>) {
+        let is_sealed = self.sealed(place);
+        let Some(room) = &mut self.room else { return };
+        let rests = !is_sealed | room.restarts_followed.is_some();
+        if rests {
+            return;
+        }
+        let resource = crate::place::resource(place);
+        let id = room.id.clone();
+        room.restarts_followed = Some(cx.keep(
+            move |_, reading| restarts(reading.host(), resource.clone()),
+            move |chat, read, cx| {
+                let restarts = match read {
+                    Ok(restarts) => restarts,
+                    Err(refusal) => {
+                        return cx.log_refused("where the conversation started again", &refusal);
+                    }
+                };
+                let Some(room) = chat.room.as_mut().filter(|room| room.id == id) else {
+                    return;
+                };
+                if room.restarts != restarts {
+                    room.restarts = restarts;
+                    cx.notify();
+                }
+            },
+        ));
+    }
+
     pub(crate) fn seals_here(&self, place: &str) -> bool {
         self.reads.hears && self.sealed(place)
     }

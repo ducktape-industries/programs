@@ -22,11 +22,11 @@ pub struct Names {
 pub trait Store {
     type Turn;
 
-    async fn time(&self) -> Result<u64, Error>;
     async fn random32(&self) -> Result<[u8; 32], Error>;
     async fn secret(&self, name: &str) -> Result<[u8; 32], Error>;
     async fn kept(&self, name: &str) -> Result<Option<Vec<u8>>, Error>;
     async fn keep(&self, name: &str, value: Vec<u8>) -> Result<(), Error>;
+    async fn remove(&self, name: &str) -> Result<(), Error>;
     async fn shares_turns(&self) -> bool;
     async fn turn(&self, name: &str) -> Result<Self::Turn, Error>;
     fn log(&self, line: &str);
@@ -94,7 +94,6 @@ impl Kept {
         if !mls_member::random::seeded() {
             mls_member::random::seed(store.random32().await?);
         }
-        mls_member::set_time(store.time().await?);
         let shares = store.shares_turns().await;
         let device = match shares {
             true => Some(store.turn(names.state).await?),
@@ -146,7 +145,6 @@ impl Kept {
         if self.shares {
             self.reload(store).await?;
         }
-        mls_member::set_time(store.time().await?);
         self.turns.set(self.turns.get() + 1);
         Ok(device)
     }

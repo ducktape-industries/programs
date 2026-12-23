@@ -14,10 +14,10 @@ program = { path = "../../../sdk/program", features = ["serde"] }
 borsh = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-gitcore = { path = "../../../lib/gitcore" }
+gitcore = { workspace = true }
 compute = { package = "halo-extension-compute-contract", path = "../../../halo-extension-compute/contract" }
 scheduler-contract = { path = "../../../system/scheduler/contract" }
-ducklink = { path = "../../../sdk/ducklink" }
+ducklink = { workspace = true }
 store = { path = "../../../sdk/store" }
 text-reads = { path = "../../../lib/text-reads" }
 conversations-contract = { path = "../../conversations/contract" }

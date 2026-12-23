@@ -9,6 +9,12 @@ pub struct Admission {
     pub generation: u64,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Holder {
+    pub device: Admission,
+    pub acts: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kem {
     MlKem768,

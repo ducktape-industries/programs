@@ -7,7 +7,7 @@ only.
 
 ## The forge role
 
-`forge_contract::ROLE` is `forge`. A program that reaches forge without naming it, such as forge-sync, calls the program the network binds to that role. A network that runs such a program binds the role to its forge by the validators' vote.
+`forge_contract::ROLE` is `forge` (`abi::role::FORGE`). Whatever reaches forge without naming it asks the program the network binds to that role: forge-sync, and core's `ducktape vote`, which holds a program's new code to the lineage of the live one, and `git duck create <name>`. A founding binds it (`crates/sdk/founding/founding.toml`). A network founded before that, or whose git host is another program, binds it by the validators' vote, with a programs `Publish` that names the program's live code and params and `roles: ["forge"]`. While none is bound, forge-sync refuses, `ducktape vote` says the lineage is not checked and leaves it to the vote, and `git duck create` asks for the repository's link.
 
 ## Decisions in one screen
 

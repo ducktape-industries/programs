@@ -8,6 +8,7 @@ pub mod sealed;
 pub mod tables;
 
 pub use ::program::{AccountNumber, BlobId, Ownership, Party, Principal, code};
+use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use std::collections::BTreeMap;
 pub use store::{PageRequest, PageResponse, PageRows};
@@ -25,19 +26,11 @@ pub fn group_id(chain_id: &[u8], folder: &str) -> Vec<u8> {
     abi::encode(&(chain_id.to_vec(), PROGRAM.to_owned(), folder.to_owned()))
 }
 
-pub const CHUNK: &str = "chunk";
+pub use blob::parts::{KIND as CHUNK, Object as FileObj};
 
-pub const CHUNK_SIZE: u64 = 1 << 20;
+pub const CHUNK_SIZE: u64 = blob::parts::SIZE;
 
 pub const FILE: &str = "file";
-
-/// The blob of kind `FILE` a file's id names.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
-pub struct FileObj {
-    pub size: u64,
-    pub chunks: Vec<BlobId>,
-    pub meta: BTreeMap<String, String>,
-}
 
 pub fn chunk_len(size: u64, index: u64) -> u64 {
     let start = index.saturating_mul(CHUNK_SIZE);
@@ -163,6 +156,21 @@ pub enum Op {
     OpenLanes,
     #[tool_op(description = "Let go of what commits took out of the tree. A file or folder a commit removes, replaces or moves away leaves its path at once; the blobs it held there are let go 64 of its lines a commit, and the rest 64 a call of this, which files books for itself a block later until none is left. So what a removal costs a block does not grow with what the folder held, and its bytes leave the network over the blocks after. Anyone may, though nobody needs to: it goes on by itself, and a call by hand does one more page and starts it again where a booked call was refused. Returns whether any is left.", returns = bool, example = examples::sweep_removed)]
     SweepRemoved,
+    #[tool_op(description = "Close a sealed folder: it goes with everything under it, its key records and its group, for good. A personal folder is its account's to close, any other whoever may remove its path. key names the seal being closed, so one sealed since stays: a personal folder's current verifier (PersonalFolder), a group folder's group id (Sealed). Nothing sealed under a key is read without it, so when no device holds a personal folder's key any more (FolderHolders), or no device is left in a folder's group, this is how the place is used again: seal another after it. Returns the new snapshot's id.", returns = BlobId, example = examples::close_sealed)]
+    CloseSealed { path: String, key: Vec<u8> },
+    #[tool_op(description = "Start another folder in place of a sealed group folder no reader's device opens any more, and keep that one whole: to, a free path, is made, guarded and sealed with the same read, recover and audit policies and layout, and FolderBeside names it from then on. Every file and key record of the folder at path stays where it is, and opens again if a device that holds its key comes back; CloseSealed is what deletes them. key names the seal this is done for, the folder's group id (Sealed). Whom the folder's write policy admits, from a reader's device, which becomes leaf 0 of to's group as SealFolder has it; to belongs to them and starts on their default policy, so set who writes it in the same frame (ownership Relink). Refused while the folder started before it is still sealed, so of two people who ask at once one starts it. Returns the new snapshot's id.", returns = BlobId, example = examples::seal_folder_beside)]
+    SealFolderBeside {
+        path: String,
+        key: Vec<u8>,
+        to: String,
+    },
+    #[tool_op(description = "Start another personal folder in place of your account's one at path, and keep that one whole: to, a free path, is created, guarded and sealed as SealProgramPersonal does it, under first, for the same program, so PersonalOf and ProgramPersonalOf answer it from then on, and PersonalBefore answers the one at path. Its files and key records stay where they are: a device that still holds its key opens, writes and hands it over as before; CloseSealed is what deletes it. key names the seal this is done for, the folder's current verifier (PersonalFolder). Refused once another was started in its place, so of two devices that ask at once one starts it. Returns the new snapshot's id.", returns = BlobId, example = examples::seal_personal_beside)]
+    SealPersonalBeside {
+        path: String,
+        key: Vec<u8>,
+        to: String,
+        first: delivery::FolderKey,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -584,6 +592,22 @@ pub enum Query {
     #[ask(Reply::Homes(Vec<Option<String>>))]
     #[tool_query(description = "The home folder of each of accounts, in the order asked: the one recorded as its own, which stays its own whatever the account is named later, or the one it gets with its first write there; null for no such account. Ask this for the path, never build it from a name: names are neither unique nor lasting.", example = examples::homes)]
     Homes { accounts: Vec<u64> },
+    #[ask(Reply::FolderHolders(PageResponse<Open<delivery::Holder>>))]
+    #[tool_query(description = "Each device registration that was given the key of this personal folder's current epoch, and whether it still acts for the account: the one that established the epoch leads the first page, beside its rows, then those it was delivered to. A device that has since changed its signing key finds its earlier registration here, and with it the key it kept under it, which it proves by replacing the key (RotateFolderKey). Where no other registration acts and this device kept no key, no one is left to answer a request for it: close the folder (CloseSealed) and seal another.", example = examples::folder_holders)]
+    FolderHolders { path: String, page: PageRequest },
+    #[ask(Reply::FolderStart(u64))]
+    #[tool_query(description = "Which start of its group a folder at path is on, or would be sealed as: 0 until one sealed there is closed, then one more each time. The group's id names it, so the device that seals reads it first.", example = examples::folder_start)]
+    FolderStart { path: String },
+    #[ask(Reply::FolderBeside(Option<String>))]
+    #[tool_query(description = "The folder started in place of the sealed group folder at path (SealFolderBeside), while it is still sealed as it was started; null where none was, or it is closed. A personal folder's is what PersonalOf or ProgramPersonalOf answers.", example = examples::folder_beside)]
+    FolderBeside { path: String },
+    #[ask(Reply::PersonalFolders(PageResponse<Open<delivery::State>>))]
+    #[tool_query(description = "The personal folders this account kept for program before the one it keeps now, each set aside whole when another was started in its place (SealPersonalBeside), in path order: each one's key epoch and whether a departure requires rotation, as PersonalFolder answers it. No key is returned.", example = examples::personal_before)]
+    PersonalBefore {
+        account: AccountNumber,
+        program: String,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -643,6 +667,10 @@ pub enum Reply {
     Rows(PageRows<EntryRow>),
     LastChange(Option<SnapshotRow>),
     Homes(Vec<Option<String>>),
+    FolderHolders(PageResponse<Open<delivery::Holder>>),
+    FolderStart(u64),
+    FolderBeside(Option<String>),
+    PersonalFolders(PageResponse<Open<delivery::State>>),
 }
 
 /// files as its callers speak to it.
@@ -688,7 +716,10 @@ fn op_variants_only_append() {
             "SealProgramPersonal",
             "SetFileLimit",
             "OpenLanes",
-            "SweepRemoved"
+            "SweepRemoved",
+            "CloseSealed",
+            "SealFolderBeside",
+            "SealPersonalBeside"
         ]
     );
 }

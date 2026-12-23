@@ -321,6 +321,9 @@ pub(crate) const SEAL_WAITS_FOR_A_SEND: &str =
     "🔒 This device hasn't joined this conversation yet. Send a message to join.";
 pub(crate) const SEAL_WAITS_FOR_A_MEMBER: &str =
     "🔒 Waiting for someone in this conversation to open it, then it opens here too.";
+pub(crate) const SEAL_NOBODY: &str = "If nobody can, start it again: you can write at once, and older messages open once a device of yours that had them is back.";
+pub(crate) const SEAL_START_AGAIN: &str = "Start again";
+pub(crate) const SETTINGS_STARTED_AGAIN: &str = "Your chat settings started again. No device of yours could open the old ones, so what only they held is gone.";
 pub(crate) const SEALED_UNOPENED: &str = "🔒 This message doesn't open on this device";
 pub(crate) const CANT_SEAL_YET: &str = "This app can't seal conversations yet: update it first";
 pub(crate) const PEER_CANT_SEAL: &str = "The other person hasn't opened chat on a device that can seal yet. This conversation seals by itself once they do; your message waits here until then.";

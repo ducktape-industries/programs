@@ -42,6 +42,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::WatchPosts { .. }
         | Op::PublishKeyPackages { .. }
         | Op::SealGroup { .. }
+        | Op::RestartGroup { .. }
         | Op::Commit { .. }
         | Op::Enter { .. }
         | Op::OpenDoor { .. }
@@ -66,6 +67,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::SealDevices { .. }
         | Op::CommitDevices { .. }
         | Op::Archive { .. }
+        | Op::ArchiveAt { .. }
         | Op::AccountKey { .. }
         | Op::PublishAccountKeyPackages { .. }
         | Op::RetireTurns { .. }

@@ -521,8 +521,8 @@ async fn proof_of(
     key: &[u8],
     value: &[u8],
 ) -> StateProof {
-    let size = commitment.size().unwrap();
-    let proven = commitment.serving().op_proof(size, key, value).await;
+    let log = commitment.log();
+    let proven = log.op_proof(log.size(), key, value).await;
     let proven = proven
         .unwrap()
         .expect("the state crate committed the write");

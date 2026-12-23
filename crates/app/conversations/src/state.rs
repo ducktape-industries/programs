@@ -65,6 +65,7 @@ pub const ACCOUNT_GENERATIONS: store::Set<(RootKey, u64, Vec<u8>)> =
 pub const ARCHIVE: Map<(RootKey, AccountNumber, u64), ArchiveEntry> = Map::new("archive/");
 pub const DEVICE_GENERATIONS: Map<String, u64> = Map::new("device-generation/");
 pub const ARCHIVE_CHAINS: Map<(String, u64), Vec<u8>> = Map::new("archive-chain/");
+pub const RESTARTS: Map<(RootKey, u64), Seq> = Map::new("restart/");
 pub const EMOJIS: Map<String, Owned<Emoji>> = Map::new("emoji/");
 pub const ATTACHED: Map<(String, [u8; 32], RootKey, Seq), BlobId> = Map::new("attached/");
 pub const SAVED: Set<(AccountNumber, u64, RootKey, Seq)> = Set::new("saved/");
@@ -116,6 +117,7 @@ const OWN: &[Table] = &[
     MLS_BODIES.table(),
     ARCHIVE.table(),
     ARCHIVE_CHAINS.table(),
+    RESTARTS.table(),
     DEVICE_GENERATIONS.table(),
     ACCOUNT_KEYS.table(),
     ACCOUNT_UPLOADS.table(),

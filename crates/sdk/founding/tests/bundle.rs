@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path;
 
 use abi::began::FIRST;
-use borsh_json::parts::SCHEMA;
+use parts::SCHEMA;
 use program::since;
 use wasm_encoder::{CustomSection, Module};
 use wasmparser::{Parser, Payload};
@@ -112,6 +112,13 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
         abi::decode::<forge::Bounds>(&params).unwrap(),
         founding::forge_bounds()
     );
+    let params = fs::read(out.path().join("programs.params")).unwrap();
+    assert_eq!(
+        abi::decode::<programs::Founding>(&params)
+            .unwrap()
+            .namespaces,
+        ["ducktape-industries", "ducktape-labs"]
+    );
     let params = fs::read(out.path().join("files.params")).unwrap();
     let roots = files::paths::Roots::of(&params).unwrap();
     assert_eq!(roots, files::paths::Roots::new(founding::files_roots()));
@@ -167,7 +174,7 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
 
     let text = fs::read_to_string(out.path().join("founding.toml")).unwrap();
     let file: toml::Table = toml::from_str(&text).unwrap();
-    let mut named: Vec<String> = ["programs", "views"]
+    let mut named: Vec<String> = ["programs", "blobs"]
         .iter()
         .flat_map(|list| file[*list].as_array().unwrap())
         .flat_map(|entry| ["code", "params"].map(|key| entry.get(key)))
@@ -337,7 +344,7 @@ fn every_program_and_view_a_pack_holds_names_the_commit_it_was_built_from() {
 
 #[test]
 fn a_network_founded_from_a_pack_says_the_commit_of_every_program() {
-    use programs::{Entry, Provenance, Query, Reply, View};
+    use programs::{Entry, Provenance, Query, Reply, Stored};
     let built = tempfile::tempdir().unwrap();
     let out = tempfile::tempdir().unwrap();
     release(built.path());
@@ -357,7 +364,7 @@ fn a_network_founded_from_a_pack_says_the_commit_of_every_program() {
             .collect()
     };
     let founded = listed("programs", "id");
-    let views = listed("views", "name");
+    let views = listed("blobs", "name");
     let genesis = programs::Genesis {
         programs: founded
             .iter()
@@ -367,13 +374,14 @@ fn a_network_founded_from_a_pack_says_the_commit_of_every_program() {
                 params: Vec::new(),
             })
             .collect(),
-        views: views
+        blobs: views
             .into_iter()
-            .map(|(name, view)| View { name, view })
+            .map(|(name, blob)| Stored { name, blob })
             .collect(),
         hooks: Vec::new(),
         roles: program::Roles::default(),
-        namespaces: Vec::new(),
+        founder: None,
+        params: Vec::new(),
     };
     chain.init(programs::PROGRAM, &genesis).unwrap();
     let asked = chain.query(programs::PROGRAM, &Query::Sources).unwrap();

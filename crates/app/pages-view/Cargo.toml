@@ -26,7 +26,7 @@ canvas-files = { path = "../../lib/canvas-files" }
 abi.workspace = true
 identity-contract = { path = "../../system/identity/contract" }
 # a page's and a comment's `duck://` link
-ducklink = { path = "../../sdk/ducklink" }
+ducklink = { workspace = true }
 # a search's terms and where they stand in a found block's text, as pages cuts them
 words = { path = "../../lib/words" }
 harness-contract = { path = "../harness/contract" }

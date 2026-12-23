@@ -1489,3 +1489,17 @@ fn the_rows_node_code_follows_are_kept_at_the_roles_keys() {
     assert!(crate::TERMS.key(&0u64).starts_with(b"t/"));
     assert!(crate::HEARS.key(&"compute".to_owned()).starts_with(b"e/"));
 }
+
+#[test]
+fn a_vote_on_what_a_program_may_do_on_nodes_says_it_in_words() {
+    use describe::{Value, field};
+    let program = "ducktape-industries/egress".to_owned();
+    let grants = vec![Capability::Http];
+    let said = crate::describe(&Op::Optional { program, grants });
+    let lets = field("lets it", Value::text("call out to the web"));
+    assert_eq!(
+        said.title,
+        "Let ducktape-industries/egress do more on nodes"
+    );
+    assert!(said.fields.contains(&lets), "{said:?}");
+}

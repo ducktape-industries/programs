@@ -13,7 +13,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 view = { path = "../../sdk/view" }
-ducklink = { path = "../../sdk/ducklink" }
+ducklink = { workspace = true }
 speech-contract = { package = "halo-extension-speech-contract", path = "../../halo-extension-speech/contract" }
 chat-contract = { path = "../chat/contract" }
 conversations-contract = { path = "../conversations/contract" }

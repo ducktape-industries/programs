@@ -11,7 +11,7 @@ use std::path::Path;
 use abi::began::FIRST;
 use borsh::BorshDeserialize;
 use borsh::schema::BorshSchemaContainer;
-use borsh_json::parts::{self, Part, Written};
+use parts::{Part, Written};
 use wasm_encoder::{CustomSection, Encode, Section};
 use wasmparser::{Encoding, Parser, Payload, Validator};
 

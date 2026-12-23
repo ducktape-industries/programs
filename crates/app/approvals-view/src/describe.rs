@@ -245,6 +245,7 @@ fn cut(value: &Value) -> bool {
     match value {
         Value::Bytes { len, preview } => *len != preview.len() as u64,
         Value::List(items) => items.iter().any(cut),
+        Value::Op { op, .. } => cut(&Value::bytes(op)),
         Value::Text(_)
         | Value::Account(_)
         | Value::Key(_)
@@ -274,6 +275,7 @@ fn shown(value: &Value, names: &BTreeMap<u64, String>) -> String {
             let items: Vec<String> = items.iter().map(|item| shown(item, names)).collect();
             items.join(", ")
         }
+        Value::Op { op, .. } => shown(&Value::bytes(op), names),
     }
 }
 

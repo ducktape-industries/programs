@@ -2,6 +2,7 @@
 //! and panes' heads, the pulse, the epoch, the vote's labels and captions, and why cells are empty.
 //! What a motion does in words is `voting.rs`'s, a validator's status word `row.rs`'s.
 use programs_contract::Pending as Scheduled;
+use view::methods::Description;
 use view::prelude::*;
 
 use crate::Unheard;
@@ -78,7 +79,6 @@ pub(crate) const WEB_COMPUTERS: &str =
     "Commands an agent runs on a computer still reach the web through that computer.";
 pub(crate) const WEB_AGENTS: &str =
     "An agent’s own web search is separate: open the agent in Agents, then Setup, Server tools.";
-pub(crate) const EGRESS_CHANGE: &str = "A change to the services agents reach outside the network";
 pub(crate) const CHANGE_ELSEWHERE: &str = "Change a program in Explorer, Programs.";
 pub(crate) const ENACTS_NOW: &str =
     "Your vote reaches the quorum: this happens now, and a vote can't be taken back.";
@@ -188,6 +188,15 @@ impl EpochPlace {
             design::plural(self.length - self.into, "block", "blocks")
         )
     }
+}
+
+pub(crate) fn carried(said: &Description) -> String {
+    let fields = said.fields.iter().map(|field| {
+        let value = view::described::text(&field.value);
+        format!("{} {value}", field.label)
+    });
+    let parts: Vec<String> = std::iter::once(said.title.clone()).chain(fields).collect();
+    parts.join(" · ")
 }
 
 pub(crate) fn waiting_caption(voting: &Voting, waiting: &Waiting, needed: u64) -> String {

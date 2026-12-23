@@ -12,14 +12,11 @@ program = { path = "../crates/sdk/program" }
 store = { path = "../crates/sdk/store" }
 describe = { path = "../crates/sdk/describe" }
 view = { path = "../crates/sdk/view" }
-borsh-json = { path = "../crates/lib/borsh-json" }
+parts = { path = "../crates/sdk/parts" }
 tally = { path = "tally" }
 tally-contract = { path = "tally/contract" }
 borsh = { version = "1", default-features = false, features = ["derive", "std", "unstable__schema"] }
 serde = { version = "1", features = ["derive"] }
-
-[patch."duck://duckpond-725bcad1/forge/core"]
-store = { path = "../crates/sdk/store" }
 
 [profile.release]
 opt-level = "z"

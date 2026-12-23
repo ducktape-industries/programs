@@ -28,7 +28,8 @@ fn seated() -> (MockHost, BlobId) {
             }],
             vec!["activity".into()],
         ),
-    );
+    )
+    .unwrap();
     let blobs = blobs_role(&store);
     fold_to(&store, TIP + 1);
     let handed = [
@@ -788,7 +789,7 @@ fn a_program_that_sends_as_other_accounts_changes_by_the_vote_alone() {
         Vec::new(),
     );
     founded.roles = MockHost::roles_with(abi::role::CROSSPOND, "chat");
-    crate::rules::init(&store.exec(env(0, Origin::Root)), founded);
+    crate::rules::init(&store.exec(env(0, Origin::Root)), founded).unwrap();
     let blobs = blobs_role(&store);
     fold_to(&store, TIP + 1);
     let code = readable(&store, &blobs, b"wasm");
@@ -822,7 +823,7 @@ fn the_approvals_role_is_held_like_any_other_role() {
         Vec::new(),
     );
     founded.roles = MockHost::roles_with(abi::role::APPROVALS, "chat");
-    crate::rules::init(&store.exec(env(0, Origin::Root)), founded);
+    crate::rules::init(&store.exec(env(0, Origin::Root)), founded).unwrap();
     let blobs = blobs_role(&store);
     fold_to(&store, TIP + 1);
     let code = readable(&store, &blobs, b"wasm");

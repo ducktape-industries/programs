@@ -32,6 +32,7 @@ pub(super) fn screen(
     page.children(parts::names_notice(chat, theme, ladder))
         .children(parts::room_notice(chat, cx, theme, ladder))
         .children(parts::confirmation(chat, cx, theme, ladder))
+        .children(parts::settings_started_again(chat, cx, theme, ladder))
         .child(crate::ui::room::frame(
             chat,
             "chat-thread-frame",

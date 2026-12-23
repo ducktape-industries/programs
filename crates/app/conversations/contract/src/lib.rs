@@ -25,6 +25,7 @@ mod quoted;
 pub mod read;
 mod refused;
 pub mod reread;
+mod restarts;
 mod saved;
 mod state;
 pub mod text;
@@ -33,6 +34,7 @@ pub mod view;
 pub use ::program::view_sign::VIEW_SIGN;
 pub use ::program::{AccountNumber, BlobId, NetworkId, Principal};
 pub use abi::hex;
+use abi::open::Open;
 pub use access::{
     Access, AccessChanged, Carried, Event, Hand, Hooks, Label, Linked, Posted, Posting, Readers,
     Switch, Tags, Told, Writing, Written,
@@ -51,7 +53,10 @@ pub use message::{
     Block, Citation, CitationSource, EveryBlock, ListMarker, Mark, Notice, RoomMention, Span,
     every_block, list_depths, list_item, parse_message,
 };
-pub use mls_groups::{AccountPool, Group, Leaf, PoolUpload, account_device, credential};
+pub use mls_groups::{
+    AccountPool, Group, Leaf, PoolUpload, account_device, credential, generation_of, place_at,
+    placed,
+};
 pub use moved::{Held, Moved};
 pub use names::Name;
 pub use parent::{ACTIVITY, activity_id, parent_activity};
@@ -61,6 +66,7 @@ pub use quoted::this_chain;
 pub use read::ReadPosition;
 pub use refused::Refused;
 pub use reread::{RowHeld, RowNow, Rows};
+pub use restarts::Restart;
 pub use saved::SavedMessage;
 use serde::{Deserialize, Serialize};
 pub use state::{Authored, MESSAGE_IDS, RootKey, Seq, newest_first};
@@ -303,6 +309,17 @@ pub enum Op {
     IndexThreadLinks { limit: u64 } = 54,
     #[tool_op(description = "From a program, as itself: the tag of its op that hears each write at its resources as a Written. It hears that in place of the Told it registered with Register, and goes on hearing writes that hold a block or are of a kind it was not built for.", example = examples::register_written)]
     RegisterWritten { written: u8 } = 55,
+    #[tool_op(description = "Start a sealed conversation's group again, as the generation after its current one, from a device of a person who reads it: the group so far ends, its commits and posts stay readable to whoever holds their keys, and your device becomes the first leaf of the new one, to which the next commit adds every other reader. For a group no device can follow any more. generation names the one you start, so of two devices that start it at once one does.", example = examples::restart_group)]
+    RestartGroup { resource: Resource, generation: u64 } = 56,
+    #[tool_op(description = "Archive for the generation of the conversation's group that room names: the current one or one that ended, whose last epochs a device may still have to keep. A row at the conversation's current generation is what Archive keeps.", example = examples::archive_at)]
+    ArchiveAt {
+        resource: Resource,
+        room: u64,
+        epoch: u64,
+        generation: u64,
+        devices_epoch: u64,
+        sealed: Vec<u8>,
+    } = 57,
 }
 
 #[derive(
@@ -494,17 +511,17 @@ pub enum Query {
     #[tool_query(description = "The sealed bodies of seqs in a resource.", example = examples::sealed)]
     Sealed { resource: Resource, seqs: Vec<u64> } = 36,
     #[ask(Reply::Group(Option<Group>))]
-    #[tool_query(description = "A sealed conversation's MLS group.", example = examples::group)]
+    #[tool_query(description = "A sealed conversation's MLS group: its current generation, which its group id names (GroupAt answers one that ended).", example = examples::group)]
     Group { resource: Resource } = 37,
     #[ask(Reply::Commits(Vec<(u64, Vec<u8>)>))]
-    #[tool_query(description = "A sealed group's commits from epoch from, at most limit.", example = examples::commits)]
+    #[tool_query(description = "The commits of a sealed conversation's current group from epoch from, at most limit.", example = examples::commits)]
     Commits {
         resource: Resource,
         from: u64,
         limit: u32,
     } = 38,
     #[ask(Reply::Welcome(Option<Vec<u8>>))]
-    #[tool_query(description = "A sealed group's welcome at epoch.", example = examples::welcome)]
+    #[tool_query(description = "The welcome of a sealed conversation's current group at epoch.", example = examples::welcome)]
     Welcome { resource: Resource, epoch: u64 } = 39,
     #[ask(Reply::KeyPackages(Vec<(Vec<u8>, Option<Vec<u8>>)>))]
     #[tool_query(description = "The key packages each of devices published under its entry for program.", example = examples::key_packages)]
@@ -587,7 +604,7 @@ pub enum Query {
         limit: u32,
     } = 54,
     #[ask(Reply::Archived(Vec<ArchiveRow>))]
-    #[tool_query(description = "An account's archive rows of a sealed conversation from epoch from, at most limit, to its readers.", example = examples::archived)]
+    #[tool_query(description = "An account's archive rows of a sealed conversation's current group from epoch from, at most limit, to its readers.", example = examples::archived)]
     Archived {
         resource: Resource,
         account: AccountNumber,
@@ -730,6 +747,40 @@ pub enum Query {
     #[ask(Reply::Refused(Vec<Refused>))]
     #[tool_query(description = "What another program refused of what a message asked of it, the message standing all the same: a refusal with no files is the notifications program's, so the people the message concerns were not told; one naming files is the files program's, so those files the message no longer names are still there. Each says why. Empty where nothing was refused, and once the same ask is taken.", example = examples::refused)]
     Refused { message_id: String } = 86,
+    #[ask(Reply::Group(Option<Group>))]
+    #[tool_query(description = "The MLS group of one generation of a sealed conversation: 0 the first, each RestartGroup starting the next; an ended one as it ended, null for one never started.", example = examples::group_at)]
+    GroupAt { resource: Resource, generation: u64 } = 87,
+    #[ask(Reply::Commits(Vec<(u64, Vec<u8>)>))]
+    #[tool_query(description = "The commits of one generation of a sealed conversation's group from epoch from, at most limit.", example = examples::commits_at)]
+    CommitsAt {
+        resource: Resource,
+        generation: u64,
+        from: u64,
+        limit: u32,
+    } = 88,
+    #[ask(Reply::Welcome(Option<Vec<u8>>))]
+    #[tool_query(description = "The welcome at epoch of one generation of a sealed conversation's group.", example = examples::welcome_at)]
+    WelcomeAt {
+        resource: Resource,
+        generation: u64,
+        epoch: u64,
+    } = 89,
+    #[ask(Reply::Archived(Vec<ArchiveRow>))]
+    #[tool_query(description = "An account's archive rows of one generation of a sealed conversation's group (room) from epoch from, at most limit, to its readers.", example = examples::archived_at)]
+    ArchivedAt {
+        resource: Resource,
+        room: u64,
+        account: AccountNumber,
+        from: u64,
+        limit: u32,
+    } = 90,
+    #[ask(Reply::Restarts(Vec<Open<Restart>>))]
+    #[tool_query(description = "Where a sealed conversation's group was started again, generation from first, at most limit: each generation begun with the seq of the newest message before it. A message past that seq is sealed under that generation or a later one.", example = examples::restarts)]
+    Restarts {
+        resource: Resource,
+        from: u64,
+        limit: u32,
+    } = 91,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -820,6 +871,7 @@ pub enum Reply {
     SpokenAt(Vec<(Resource, u64)>) = 75,
     Words(Option<Box<notifications_contract::Words>>) = 76,
     Refused(Vec<Refused>) = 77,
+    Restarts(Vec<Open<Restart>>) = 78,
 }
 
 #[derive(
@@ -1226,6 +1278,8 @@ fn op_variants_only_append() {
             "IndexSeats",
             "IndexThreadLinks",
             "RegisterWritten",
+            "RestartGroup",
+            "ArchiveAt",
         ]
     );
 }

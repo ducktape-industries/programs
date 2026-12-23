@@ -16,6 +16,7 @@ use crate::{
 
 mod founding;
 mod protocol;
+mod settings;
 mod web;
 
 const NETWORK: &[u8] = b"net";
@@ -1125,51 +1126,51 @@ fn motions_list_what_vote_stored_and_voices_are_the_set_vote_uses() {
 }
 
 #[test]
-fn a_programs_vote_is_described_in_the_programss_words() {
-    let Motion::Role { op, .. } = schedule(9) else {
-        unreachable!()
-    };
-    let programs = programs::describe(&abi::decode(&op).unwrap());
-    let described = crate::describe(&Op::Vote(schedule(9)));
-    assert_eq!(described.title, "Vote · Schedule · chat");
-    assert_eq!(described.fields, programs.fields);
-    let garbage = Op::Vote(Motion::Role {
-        role: abi::role::PROGRAMS.into(),
-        op: b"not an op".to_vec(),
+fn a_vote_on_a_roles_op_carries_it_for_the_program_that_runs_it_to_say() {
+    let close = abi::encode(&halo::Op::Close {
+        name: "chat".into(),
     });
-    let described = crate::describe(&garbage);
-    assert_eq!(described.title, "Vote · programs");
-    assert_eq!(described.fields[0].label, "op");
+    for (role, op) in [
+        (abi::role::HALO, close),
+        (abi::role::PROGRAMS, b"no op of any".to_vec()),
+    ] {
+        let described = crate::describe(&Op::Vote(Motion::Role {
+            role: role.into(),
+            op: op.clone(),
+        }));
+        assert_eq!(described.title, "Vote");
+        let to = describe::To::Role(role.into());
+        assert_eq!(
+            described.fields,
+            [describe::field("op", describe::Value::Op { to, op })]
+        );
+    }
 }
 
 #[test]
-fn a_halo_vote_is_described_in_the_halos_words() {
-    let op = halo::Op::Close {
+fn a_vote_reads_in_the_words_of_the_program_its_role_is_bound_to() {
+    let vote = |role: &str, op: Vec<u8>| {
+        let role = role.into();
+        crate::describe(&Op::Vote(Motion::Role { role, op }))
+    };
+    let close = halo::Op::Close {
         name: "chat".into(),
     };
-    let described = crate::describe(&Op::Vote(Motion::Role {
+    let said = halo::describe(&close);
+    let read = vote(abi::role::HALO, abi::encode(&close)).unfolded(Some(said.clone()));
+    assert_eq!(read.title, "Vote · Close lane · chat");
+    assert_eq!(read.fields, said.fields);
+    let read = crate::describe(&Op::Unvote(Motion::Role {
         role: abi::role::HALO.into(),
-        op: abi::encode(&op),
+        op: abi::encode(&close),
     }));
-    assert_eq!(described.title, "Vote · Close lane · chat");
-    assert_eq!(described.fields, halo::describe(&op).fields);
-    let garbage = Op::Vote(Motion::Role {
-        role: abi::role::HALO.into(),
-        op: b"not an op".to_vec(),
-    });
-    let described = crate::describe(&garbage);
-    assert_eq!(described.title, "Vote · halo");
-    assert_eq!(described.fields[0].label, "op");
-}
-
-#[test]
-fn another_roles_op_is_described_by_the_role_name() {
-    let title = |motion: Motion| crate::describe(&Op::Vote(motion)).title;
-    let other = Motion::Role {
-        role: abi::role::EGRESS.into(),
-        op: vec![1],
-    };
-    assert_eq!(title(other), "Vote · egress");
+    let read = read.unfolded(Some(said.clone()));
+    assert_eq!(read.title, "Take back the vote · Close lane · chat");
+    assert_eq!(read.fields, said.fields);
+    let read = vote(abi::role::EGRESS, vec![1]).unfolded(None);
+    assert_eq!(read.title, "Vote · egress");
+    let bytes = describe::Value::bytes(&[1]);
+    assert_eq!(read.fields, [describe::field("op", bytes)]);
 }
 
 #[test]

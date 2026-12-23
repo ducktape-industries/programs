@@ -12,11 +12,10 @@ abi = { workspace = true }
 describe = { path = "../../sdk/describe" }
 borsh = { workspace = true }
 program = { path = "../../sdk/program" }
-programs-contract = { path = "../programs/contract" }
-halo-contract = { path = "../halo/contract" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+# the programs a Role motion sends to, run beside it
 approvals = { path = "../../app/approvals" }
 programs = { path = "../programs" }
 halo = { path = "../halo" }

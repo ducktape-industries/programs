@@ -16,7 +16,7 @@ parse = ["dep:pulldown-cmark"]
 [dependencies]
 view = { path = "../view" }
 # a relative link's path segments, read as the `duck://` grammar reads them
-ducklink = { path = "../ducklink" }
+ducklink = { workspace = true }
 pulldown-cmark = { workspace = true, optional = true }
 
 # `desktop`'s view test: the document view it opens is serde, as every view is

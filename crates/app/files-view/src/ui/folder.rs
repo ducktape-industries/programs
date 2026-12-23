@@ -91,6 +91,9 @@ fn entries(view: &Files, folder: &Folder, listing: &Listing, cx: Cx, k: &Kit) ->
         .role(Role::Group)
         .aria_label(words::ENTRIES);
     let list = menu::pointed(list, On::Folder(folder.path.clone()), cx);
+    if folder.sealed.as_ref().is_some_and(|seal| seal.shut()) {
+        return list;
+    }
     if folder.entries.is_empty() {
         let detail = words::empty_folder(view.reader.writes(&folder.children()));
         return list.child(design::empty_state(

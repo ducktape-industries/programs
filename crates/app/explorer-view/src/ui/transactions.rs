@@ -1,6 +1,6 @@
 //! The Transactions tab and one transaction.
 use super::*;
-use crate::decode::{amount, clip, preview};
+use crate::decode::{amount, bytes_preview, clip, preview};
 use view::design::Ladder;
 
 // The window's transactions, newest first, or those sent to `program`, followed at the head as
@@ -346,6 +346,7 @@ pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, theme: &Th
         Value::Amount { value, decimals } => mono(amount(*value, *decimals)).into_any_element(),
         Value::Time(millis) => mono(date(*millis)).into_any_element(),
         Value::Bytes { len, preview: head } => mono(preview(*len, head)).into_any_element(),
+        Value::Op { op, .. } => mono(bytes_preview(op)).into_any_element(),
         Value::List(items) => div()
             .flex()
             .flex_wrap()

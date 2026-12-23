@@ -1,79 +1,19 @@
-//! A program's interface as one borsh schema: its op, query and reply, and what each op returns,
-//! under the named fields of [`Interface`]. A founding packs it as the [`SECTION`] custom section,
-//! and as [`CALLS_SECTION`] each program the code calls, by its role or else its name, with the
-//! schema it was built against.
+//! A program's interface as its [`Program`] impl declares it, in the schema any reader of its code
+//! reads (`abi::section::schema`), with the SDK's own mark that `program::query` opens a query asked
+//! for an account ([`crate::reads_for`]); the tables it says it keeps, and the programs it calls.
 use std::collections::BTreeMap;
-use std::marker::PhantomData;
 
 use borsh::BorshSchema;
-use borsh::schema::{BorshSchemaContainer, Declaration, Definition, Fields, add_definition};
+use borsh::schema::{BorshSchemaContainer, Definition, Fields};
+
+pub use abi::section::schema::*;
 
 use crate::{AccountNumber, Program};
 
 pub mod diff;
 pub mod judge;
 
-pub const SECTION: &str = "ducktape.schema";
-pub const CALLS_SECTION: &str = "ducktape.calls";
-
-pub type Calls = Vec<(Callee, Vec<u8>)>;
-
-#[derive(Clone, Debug, PartialEq, Eq, borsh::BorshSerialize, borsh::BorshDeserialize)]
-pub enum Callee {
-    Program(String),
-    Role(String),
-}
-
-#[derive(BorshSchema)]
-pub struct Interface<O, Q, R, T> {
-    pub op: O,
-    pub query: Q,
-    pub reply: R,
-    pub returns: T,
-    pub reads_for: AccountNumber,
-}
-
-#[derive(BorshSchema)]
-pub struct Stateful<O, Q, R, T, S> {
-    pub op: O,
-    pub query: Q,
-    pub reply: R,
-    pub returns: T,
-    pub tables: S,
-    pub reads_for: AccountNumber,
-}
-
-// One op variant and the type its output is the borsh of, as `Tools::returns` lists them.
-#[derive(Clone, Copy, Debug)]
-pub struct Return {
-    pub op: &'static str,
-    pub of: fn(&mut BTreeMap<Declaration, Definition>) -> Declaration,
-}
-
-pub const fn returns<T: BorshSchema>(op: &'static str) -> Return {
-    Return {
-        op,
-        of: declared::<T>,
-    }
-}
-
-fn declared<T: BorshSchema>(definitions: &mut BTreeMap<Declaration, Definition>) -> Declaration {
-    T::add_definitions_recursively(definitions);
-    T::declaration()
-}
-
-#[derive(Clone, Copy)]
-pub struct Table {
-    pub name: &'static str,
-    pub of: fn(&mut BTreeMap<Declaration, Definition>) -> Declaration,
-}
-
-pub const fn table<T: BorshSchema>(name: &'static str) -> Table {
-    Table {
-        name,
-        of: declared::<T>,
-    }
-}
+const READS_FOR: &str = "reads_for";
 
 pub const fn table_at<T: BorshSchema>(prefix: &'static [u8]) -> Table {
     match core::str::from_utf8(prefix) {
@@ -125,76 +65,6 @@ pub fn undeclared<'k>(
     written.find(|key| !of_the_kernel(key) && !declared(key))
 }
 
-#[derive(BorshSchema)]
-pub struct ReadsALongerRow<T>(pub T);
-
-pub const fn longer_table<T: BorshSchema>(name: &'static str) -> Table {
-    Table {
-        name,
-        of: declared::<ReadsALongerRow<T>>,
-    }
-}
-
-// A struct with a field per op variant `P::tools()` says returns, of the type that op returns.
-pub struct Returns<P>(PhantomData<P>);
-
-impl<P: Program> BorshSchema for Returns<P>
-where
-    P::Op: BorshSchema,
-{
-    fn add_definitions_recursively(definitions: &mut BTreeMap<Declaration, Definition>) {
-        returning::<P::Op>(P::NAME, P::tools().returns, definitions);
-    }
-
-    fn declaration() -> Declaration {
-        format!("Returns<{}>", P::Op::declaration())
-    }
-}
-
-// The same, as a contract says it.
-pub struct Returned<C>(PhantomData<C>);
-
-impl<C: crate::Interface> BorshSchema for Returned<C>
-where
-    C::Op: BorshSchema,
-{
-    fn add_definitions_recursively(definitions: &mut BTreeMap<Declaration, Definition>) {
-        returning::<C::Op>(C::NAME, C::RETURNS, definitions);
-    }
-
-    fn declaration() -> Declaration {
-        format!("Returns<{}>", C::Op::declaration())
-    }
-}
-
-fn returning<O: BorshSchema>(
-    program: &str,
-    returns: &[Return],
-    definitions: &mut BTreeMap<Declaration, Definition>,
-) {
-    O::add_definitions_recursively(definitions);
-    let variants = variants(definitions, &O::declaration());
-    let mut fields: Vec<(String, Declaration)> = Vec::new();
-    for Return { op, of } in returns {
-        let named = variants.iter().any(|variant| variant == op);
-        assert!(
-            named,
-            "{program} says what its op {op} returns, and its Op has no variant {op}"
-        );
-        let again = fields.iter().any(|(field, _)| field == op);
-        assert!(!again, "{program} says what its op {op} returns twice");
-        fields.push(((*op).to_owned(), of(definitions)));
-    }
-    let definition = Definition::Struct {
-        fields: Fields::NamedFields(fields),
-    };
-    add_definition(
-        format!("Returns<{}>", O::declaration()),
-        definition,
-        definitions,
-    );
-}
-
 pub struct Called {
     name: &'static str,
     callee: Callee,
@@ -208,8 +78,7 @@ where
     C::Query: BorshSchema,
     C::Reply: BorshSchema,
 {
-    let schema =
-        BorshSchemaContainer::for_type::<Interface<C::Op, C::Query, C::Reply, Returned<C>>>();
+    let schema = marked::<C::Op, C::Query, C::Reply>(C::NAME, C::RETURNS, &[]);
     let callee = match C::ROLE {
         Some(role) => Callee::Role(role.to_owned()),
         None => Callee::Program(C::NAME.to_owned()),
@@ -230,8 +99,7 @@ where
     P::Reply: BorshSchema,
 {
     let program = P::NAME;
-    let answered =
-        BorshSchemaContainer::for_type::<Interface<P::Op, P::Query, P::Reply, Returns<P>>>();
+    let answered = marked::<P::Op, P::Query, P::Reply>(program, P::tools().returns, &[]);
     let answered = borsh::to_vec(&answered).expect("borsh encodes an in-memory value");
     let (own, others): (Vec<_>, Vec<_>) = linked
         .into_iter()
@@ -242,37 +110,6 @@ where
     );
     let named = |called: Called| (called.callee, called.schema);
     Some(others.into_iter().map(named).collect())
-}
-
-pub struct Tables<P>(PhantomData<P>);
-
-impl<P: Program> BorshSchema for Tables<P> {
-    fn add_definitions_recursively(definitions: &mut BTreeMap<Declaration, Definition>) {
-        let mut fields: Vec<(String, Declaration)> = Vec::new();
-        for Table { name, of } in P::TABLES {
-            let program = P::NAME;
-            let again = fields.iter().any(|(field, _)| field == name);
-            assert!(!again, "{program} declares its table {name} twice");
-            fields.push(((*name).to_owned(), of(definitions)));
-        }
-        let definition = Definition::Struct {
-            fields: Fields::NamedFields(fields),
-        };
-        add_definition(Self::declaration(), definition, definitions);
-    }
-
-    fn declaration() -> Declaration {
-        format!("Tables<{}>", P::NAME)
-    }
-}
-
-fn variants(definitions: &BTreeMap<Declaration, Definition>, op: &str) -> Vec<String> {
-    match definitions.get(op) {
-        Some(Definition::Enum { variants, .. }) => {
-            variants.iter().map(|(_, name, _)| name.clone()).collect()
-        }
-        _ => Vec::new(),
-    }
 }
 
 pub fn flushes<P: Program>() -> Vec<u8>
@@ -317,67 +154,38 @@ where
         said(P::TABLES),
         "{program} does not say which tables it keeps: name each in its TABLES, or &[] for none"
     );
-    let keeps_no_tables = P::TABLES.is_empty();
-    if keeps_no_tables {
-        return BorshSchemaContainer::for_type::<Interface<P::Op, P::Query, P::Reply, Returns<P>>>(
-        );
-    }
-    BorshSchemaContainer::for_type::<Stateful<P::Op, P::Query, P::Reply, Returns<P>, Tables<P>>>()
+    marked::<P::Op, P::Query, P::Reply>(program, P::tools().returns, P::TABLES)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Roots<'s> {
-    pub op: &'s str,
-    pub query: &'s str,
-    pub reply: &'s str,
-    // none in a schema packed before its interface named what ops return
-    pub returns: Option<&'s str>,
-    pub tables: Option<&'s str>,
-    // whether the program reads a query one program asks for an account it runs
-    pub reads_for: bool,
-}
-
-pub fn roots(schema: &BorshSchemaContainer) -> Option<Roots<'_>> {
+fn marked<O, Q, R>(program: &str, returning: &[Return], tables: &[Table]) -> BorshSchemaContainer
+where
+    O: BorshSchema,
+    Q: BorshSchema,
+    R: BorshSchema,
+{
+    let mut schema = abi::section::schema::interface::<O, Q, R>(program, returning, tables);
+    let root = schema.declaration().clone();
     let Some(Definition::Struct {
         fields: Fields::NamedFields(fields),
-    }) = schema.get_definition(schema.declaration())
+    }) = schema.get_mut_definition(&root)
     else {
-        return None;
+        unreachable!("an interface's root is a struct of named fields")
     };
-    let field = |name: &str| {
-        fields
-            .iter()
-            .find(|(field, _)| field == name)
-            .map(|(_, declaration)| declaration.as_str())
-    };
-    Some(Roots {
-        op: field("op")?,
-        query: field("query")?,
-        reply: field("reply")?,
-        returns: field("returns"),
-        tables: field("tables"),
-        reads_for: field("reads_for").is_some(),
-    })
+    fields.push((READS_FOR.to_owned(), AccountNumber::declaration()));
+    let mut account = BTreeMap::new();
+    AccountNumber::add_definitions_recursively(&mut account);
+    for (declaration, definition) in account {
+        schema.insert_definition(declaration, definition);
+    }
+    schema
 }
 
-// Each op variant `returns` (a schema's `Roots::returns`) names, with what it returns.
-pub fn returned<'s>(
-    schema: &'s BorshSchemaContainer,
-    returns: &str,
-) -> Option<Vec<(&'s str, &'s str)>> {
-    match schema.get_definition(returns)? {
-        Definition::Struct {
+pub fn reads_for(schema: &BorshSchemaContainer) -> bool {
+    match schema.get_definition(schema.declaration()) {
+        Some(Definition::Struct {
             fields: Fields::NamedFields(fields),
-        } => Some(
-            fields
-                .iter()
-                .map(|(op, declaration)| (op.as_str(), declaration.as_str()))
-                .collect(),
-        ),
-        Definition::Struct {
-            fields: Fields::Empty,
-        } => Some(Vec::new()),
-        _ => None,
+        }) => fields.iter().any(|(field, _)| field == READS_FOR),
+        _ => false,
     }
 }
 
@@ -520,6 +328,15 @@ mod tests {
         fn query(_: &QueryCtx, (): ()) -> Result<far::Reply, Error> {
             Ok(far::Reply::Done)
         }
+    }
+
+    #[test]
+    fn an_interface_marks_that_its_program_opens_a_query_for_an_account() {
+        let marked = interface::<Asked>();
+        assert!(reads_for(&marked));
+        assert_eq!(marked.validate(), Ok(()));
+        let plain = abi::section::schema::interface::<Op, (), near::Reply>("asked", &[], &[]);
+        assert!(!reads_for(&plain));
     }
 
     #[test]

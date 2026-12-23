@@ -38,6 +38,6 @@ conversations = { path = "../../app/conversations" }
 files = { path = "../../app/files" }
 harness = { path = "../../app/harness" }
 model = { path = "../../halo-extension-model/chain" }
-borsh-json = { path = "../../lib/borsh-json" }
+borsh-json = { workspace = true }
 futures = { workspace = true }
 serde_json = { workspace = true }

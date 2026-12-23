@@ -67,10 +67,11 @@ fn each_program_says_where_its_sections_lie_and_a_reader_finds_each_payload_ther
         .collect();
     let genesis = Genesis {
         programs,
-        views: Vec::new(),
+        blobs: Vec::new(),
         hooks: Vec::new(),
         roles: Roles::default(),
-        namespaces: Vec::new(),
+        founder: None,
+        params: Vec::new(),
     };
     chain.init(PROGRAM, &genesis).unwrap();
     let Reply::Sections(page) = chain
@@ -161,10 +162,11 @@ fn sections_pages_and_rejects_truncated_section_bodies() {
             PROGRAM,
             &Genesis {
                 programs,
-                views: Vec::new(),
+                blobs: Vec::new(),
                 hooks: Vec::new(),
                 roles: Roles::default(),
-                namespaces: Vec::new(),
+                founder: None,
+                params: Vec::new(),
             },
         )
         .unwrap();

@@ -123,10 +123,11 @@ fn fixture() -> (World, u64, String, String, String, BlobId) {
             programs::PROGRAM,
             &programs::Genesis {
                 programs: entries,
-                views: Vec::new(),
+                blobs: Vec::new(),
                 hooks: Vec::new(),
                 roles,
-                namespaces: Vec::new(),
+                founder: None,
+                params: Vec::new(),
             },
         )
         .unwrap();

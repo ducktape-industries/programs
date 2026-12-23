@@ -3,7 +3,7 @@
 
 use abi::Roles;
 use program::{BlobId, Error, MockHost, Program, ProgramId};
-use programs_contract::{Entry, Genesis, Query, Reply, View};
+use programs_contract::{Entry, Genesis, Query, Reply, Stored, View};
 
 use crate::{ask, init, same_bytes};
 
@@ -79,10 +79,14 @@ fn founded<F: Fixture>() -> MockHost {
             entry("b", BlobId::Sha256([2; 32])),
             entry("a", BlobId::Sha256([1; 32])),
         ],
-        views: vec![lens()],
+        blobs: vec![Stored {
+            name: lens().name,
+            blob: lens().view,
+        }],
         hooks: vec!["a".into()],
         roles: roles(),
-        namespaces: Vec::new(),
+        founder: None,
+        params: Vec::new(),
     };
     init::<F::Program>(&host, &program(), &genesis);
     host

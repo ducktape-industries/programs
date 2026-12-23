@@ -1,16 +1,17 @@
-//! What protects a path, found before any name below a seal is sent: the account's own folder by
-//! its row, a group's folder asked from the top down, from `clear`, the part of the path already
-//! known to lie in the open. Only a group uses a published MLS member.
+//! What protects a path, found before any name below a seal is sent: the folder the account keeps now
+//! and those set aside before it by their rows, a group's folder asked from the top down, from `clear`,
+//! the part of the path known to lie in the open. Only a group uses a published MLS member.
 use std::rc::Rc;
 
 use files_contract::delivery::State;
 use files_contract::{Layout, SealedState};
 use files_sealed::contents::{self, Contents, History};
 use files_sealed::index::{self, Hit, Index};
+use files_sealed::settings::{Earlier, Seat, before, hold_earlier};
 use futures::lock::Mutex;
 use view::prelude::*;
 
-use super::{Held, Writing, random32};
+use super::{Held, Writing};
 use crate::sealing::{Device, Stands};
 use crate::state::ROOT;
 use crate::words;
@@ -25,6 +26,7 @@ pub(crate) struct UserFiles {
 pub(crate) enum Protection {
     Group(Box<SealedState>),
     Personal(State),
+    Earlier(State, Option<String>),
 }
 
 pub(crate) enum Ready<'a> {
@@ -47,11 +49,17 @@ impl Protection {
         if path == ROOT {
             return Ok(None);
         }
-        if let Some(account) = reader
-            && let Some(state) = host.query(personal_of(account)).await?
-            && super::inside(&state.folder, path)
-        {
-            return Ok(Some(Self::Personal(state)));
+        if let Some(account) = reader {
+            let kept = futures::try_join!(host.query(personal_of(account)), before(host, account));
+            let (now, before) = kept?;
+            let newer = now.as_ref().map(|state| state.folder.clone());
+            if let Some(state) = now.filter(|state| super::inside(&state.folder, path)) {
+                return Ok(Some(Self::Personal(state)));
+            }
+            let mut before = before.into_iter();
+            if let Some(state) = before.find(|state| super::inside(&state.folder, path)) {
+                return Ok(Some(Self::Earlier(state, newer)));
+            }
         }
         Ok(super::over(host, path, clear)
             .await?
@@ -61,7 +69,22 @@ impl Protection {
     pub(crate) fn folder(&self) -> &str {
         match self {
             Self::Group(state) => &state.folder,
-            Self::Personal(state) => &state.folder,
+            Self::Personal(state) | Self::Earlier(state, _) => &state.folder,
+        }
+    }
+
+    pub(crate) fn personal(&self) -> bool {
+        !matches!(self, Self::Group(_))
+    }
+
+    pub(crate) async fn newer(&self, host: &Host) -> Result<Option<String>, Error> {
+        match self {
+            Self::Group(state) => {
+                let path = state.folder.clone();
+                host.query(files_contract::ask::FolderBeside { path }).await
+            }
+            Self::Personal(_) => Ok(None),
+            Self::Earlier(_, newer) => Ok(newer.clone()),
         }
     }
 
@@ -77,7 +100,7 @@ impl Protection {
         let Some(device) = device else {
             return Ok(Ready::Closed(match self {
                 Self::Group(_) => Stands::Unpublished,
-                Self::Personal(_) => Stands::FolderKey,
+                Self::Personal(_) | Self::Earlier(..) => Stands::FolderKey,
             }));
         };
         match self {
@@ -86,7 +109,24 @@ impl Protection {
                 Ok(Ready::Group(state, device, held))
             }
             Self::Personal(state) => personal(host, device, state).await,
+            Self::Earlier(state, _) => earlier(host, device, state).await,
         }
+    }
+}
+
+async fn earlier<'a>(host: &Host, device: &Device, state: &State) -> Result<Ready<'a>, Error> {
+    let seat = Seat {
+        chain: device.chain.clone(),
+        account: device.me,
+        signer: device.signer.clone(),
+    };
+    match hold_earlier(host, seat, state.clone()).await? {
+        Earlier::Held => personal(host, device, state).await,
+        Earlier::Asked => Ok(Ready::Closed(Stands::FolderKey)),
+        Earlier::Lost => Ok(Ready::Closed(Stands::Lost {
+            key: state.personal.verifier.clone(),
+            reads: true,
+        })),
     }
 }
 
@@ -119,27 +159,30 @@ impl Ready<'_> {
     pub(crate) async fn open(&self, host: &Host) -> Result<Result<Writing<'_>, Stands>, Error> {
         match self {
             Self::Closed(stands) => Ok(Err(stands.clone())),
-            Self::Personal(files) => Ok(Ok(Writing(files.history.opened()?))),
+            Self::Personal(files) => Ok(Ok(files.history.opened()?)),
             Self::Group(state, device, held) => {
                 if !super::is_live(host, &device.slot, device.me, &device.signer).await? {
                     return Ok(Err(Stands::Unpublished));
                 }
-                Ok(super::opened(host, held, state)
-                    .await?
-                    .ok_or(Stands::Waiting))
+                if let Some(opened) = files_sealed::opened(host, held, state).await? {
+                    return Ok(Ok(opened));
+                }
+                if !files_sealed::lost(host, state).await? {
+                    return Ok(Err(Stands::Waiting));
+                }
+                let readers = files_sealed::readers(host, &state.folder).await?;
+                Ok(Err(Stands::Lost {
+                    key: state.group.group_id.clone(),
+                    reads: readers.contains(&device.me),
+                }))
             }
         }
     }
 
     pub(crate) async fn writing(&self, host: &Host) -> Result<Writing<'_>, Error> {
-        let writing = self
-            .open(host)
+        self.open(host)
             .await?
-            .map_err(|_| Error::new("wrong_state", words::SEALED_WAITING))?;
-        if matches!(self, Self::Personal(_)) && !mls_member::random::seeded() {
-            mls_member::random::seed(random32(host).await?);
-        }
-        Ok(writing)
+            .map_err(|_| Error::new("wrong_state", words::SEALED_WAITING))
     }
 
     pub(crate) async fn search(&self, host: &Host, asked: &str) -> Result<Vec<Hit>, Error> {
@@ -150,12 +193,12 @@ impl Ready<'_> {
         match self {
             Self::Personal(files) => {
                 let mut index = files.index.lock().await;
-                index.bring_up(host, &*writing).await?;
+                index.bring_up(host, &writing).await?;
                 Ok(index.find(asked))
             }
             Self::Group(state, _, held) => {
                 let mut index = index::load(host, held, &state.folder).await?;
-                if index.bring_up(host, &*writing).await? {
+                if index.bring_up(host, &writing).await? {
                     index::keep(host, held, &state.folder, &index).await?;
                 }
                 Ok(index.find(asked))

@@ -225,12 +225,12 @@ What it wrote in `mine`, in reading order:
 | `tally/src/tests.rs` | its tests (§5) |
 | `tally/README.md` | its guide, which its code carries: what `network_schema` with `guide` answers |
 | `tally/program`, `tally/describe` | its two wasm crates, one line each: `program::export!(tally::Tally);`, the code a node runs, and `describe::export!(tally::Op);`, which turns an op's bytes into what a person reads |
-| `tally/examples/interface.rs` | one line, `borsh_json::interface!(tally::Tally);`, which writes every other part the code carries (§8) |
+| `tally/examples/interface.rs` | one line, `parts::interface!(tally::Tally);`, which writes every other part the code carries (§8) |
 | `tally-view` | its view (§6) |
 
 The workspace's own files are what make its bytes the SDK's bytes. If you bring your own workspace, copy them from a scaffolded one:
 
-- `Cargo.toml` takes every SDK crate from `duck://duckpond-725bcad1/forge/programs` at one `rev`, the commit of the checkout the scaffold ran from. To build against an older SDK, check that commit out in `programs` first. Its `[patch]` table points core's `store` at the same commit, and `[profile.release]` is this repository's. Cargo reads both only from the workspace it builds.
+- `Cargo.toml` takes every SDK crate from `duck://duckpond-725bcad1/forge/programs` at one `rev`, the commit of the checkout the scaffold ran from. To build against an older SDK, check that commit out in `programs` first. Its `[profile.release]` is this repository's, since cargo reads it only from the workspace it builds.
 - `.cargo/config.toml` has cargo fetch `duck://` dependencies with the git command, which runs git-remote-duck. Cargo's own fetcher doesn't.
 - `rust-toolchain.toml` pins the compiler, since the wasm differs between compilers.
 
@@ -585,7 +585,7 @@ impl Program for P {
 impl Interface for Contract { const NAME; type Op; type Query; type Reply; const RETURNS: &'static [Return] = <Op as Described>::RETURNS; }
 program::export!(p::P);         // the whole of its program/ crate
 describe::export!(p::Op);       // the whole of its describe/ crate
-borsh_json::interface!(p::P);   // the whole of its examples/interface.rs
+parts::interface!(p::P);   // the whole of its examples/interface.rs
 
 ctx.sender() -> Result<Principal, Error>
 ctx.sender_account() -> Result<AccountNumber, Error>

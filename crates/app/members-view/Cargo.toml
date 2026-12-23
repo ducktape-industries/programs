@@ -24,7 +24,7 @@ policy-view = { path = "../../sdk/policy-view" }
 serde.workspace = true
 chat-contract = { path = "../chat/contract" }
 # mints the `duck://<chain>/chat/<room>` link Open DM opens
-ducklink = { path = "../../sdk/ducklink" }
+ducklink = { workspace = true }
 # a card's picture, by its blob id
 abi.workspace = true
 

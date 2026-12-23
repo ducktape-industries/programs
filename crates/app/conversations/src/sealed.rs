@@ -4,19 +4,22 @@
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, wrong_state};
-use mls_groups::{AccountPool, Admits, Asked, GROUPS, PoolUpload, Registry, group_of, person};
+use abi::open::Open;
+use mls_groups::{AccountPool, Admits, Asked, GROUPS, PoolUpload, Registry, person};
 
 use crate::legacy::Legacy;
 use crate::state::{
-    ARCHIVE, FOLLOWING, MESSAGE_IDS, MLS_BODIES, ROOM_EPOCHS, SEALED_BODIES, SEALED_READERS, WRAPS,
-    message,
+    ARCHIVE, FOLLOWING, HEADS, MESSAGE_IDS, MLS_BODIES, RESTARTS, ROOM_EPOCHS, SEALED_BODIES,
+    SEALED_READERS, WRAPS, message,
 };
 use crate::{
-    AccountNumber, ArchiveRow, Block, MlsRow, Op, Posting, Principal, Resource, SealedRow, WrapRow,
-    rules,
+    AccountNumber, ArchiveRow, Block, MlsRow, Op, Posting, Principal, Resource, Restart, SealedRow,
+    WrapRow, rules,
 };
 
-pub(crate) use mls_groups::{commits, key_packages, publish_key_packages, rejoin, welcome};
+pub(crate) use mls_groups::{
+    commits, generation, key_packages, publish_key_packages, rejoin, welcome,
+};
 
 pub(crate) const PEOPLE: Admits = Admits::People;
 
@@ -29,8 +32,10 @@ enum Takes<'a> {
 fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
     let (resource, takes) = match op {
         Op::SealGroup { resource }
+        | Op::RestartGroup { resource, .. }
         | Op::Rejoin { resource }
         | Op::Archive { resource, .. }
+        | Op::ArchiveAt { resource, .. }
         | Op::Commit { resource, .. }
         | Op::Enter { resource, .. }
         | Op::OpenDoor { resource, .. }
@@ -180,14 +185,26 @@ pub(crate) fn unseated(ctx: &ExecCtx, root_key: &str, account: AccountNumber) ->
 }
 
 pub(crate) fn seal_group(ctx: &ExecCtx, sender: &Principal, root_key: &str) -> Result<(), Error> {
+    begin(ctx, sender, root_key, Start::First)
+}
+
+enum Start {
+    First,
+    Again,
+}
+
+fn begin(ctx: &ExecCtx, sender: &Principal, root_key: &str, start: Start) -> Result<(), Error> {
     let access = crate::opened::opened(ctx, root_key)?;
     crate::opened::may_post(ctx, root_key, sender)?;
     let group_id = access
         .group
         .unwrap_or_else(|| crate::group_id(&ctx.env().chain_id, root_key));
     let program = owner(root_key)?;
-    let accounts =
-        mls_groups::found::<Legacy>(ctx, root_key, &program, group_id, || people(ctx, root_key))?;
+    let readers = || people(ctx, root_key);
+    let accounts = match start {
+        Start::First => mls_groups::found::<Legacy>(ctx, root_key, &program, group_id, readers),
+        Start::Again => mls_groups::restart::<Legacy>(ctx, root_key, &program, group_id, readers),
+    }?;
     let sealer = ctx.sender_account()?;
     for account in accounts.iter().filter(|account| **account != sealer) {
         mls_groups::seat(ctx, root_key, *account)?;
@@ -198,6 +215,41 @@ pub(crate) fn seal_group(ctx: &ExecCtx, sender: &Principal, root_key: &str) -> R
         }
     }
     crate::live::refresh(ctx, root_key)
+}
+
+pub(crate) fn restart_group(
+    ctx: &ExecCtx,
+    sender: &Principal,
+    root_key: &str,
+    generation: u64,
+) -> Result<(), Error> {
+    let next = mls_groups::generation(ctx, root_key)? + 1;
+    if generation != next {
+        return Err(wrong_state(format!(
+            "{root_key}'s next group is generation {next}, not {generation}: read its group again"
+        )));
+    }
+    let before = crate::seats::of(ctx, root_key)?;
+    begin(ctx, sender, root_key, Start::Again)?;
+    let newest = HEADS.get(ctx, &root_key.to_owned())?.unwrap_or(0);
+    RESTARTS.put(ctx, &(root_key.to_owned(), generation), &newest);
+    crate::seats::committed(ctx, root_key, &before)
+}
+
+pub(crate) fn restarts(
+    ctx: &QueryCtx,
+    root_key: &str,
+    from: u64,
+    limit: u32,
+) -> Result<Vec<Open<Restart>>, Error> {
+    let mut range = RESTARTS.prefix_of(&root_key.to_owned());
+    range.start = RESTARTS.key(&(root_key.to_owned(), from));
+    let range = range.limit(u64::from(limit.max(1)));
+    Ok(RESTARTS
+        .scan(ctx, range)?
+        .into_iter()
+        .map(|((_, generation), newest)| Restart { generation, newest }.into())
+        .collect())
 }
 
 pub(crate) fn commit(
@@ -249,6 +301,17 @@ pub(crate) fn group(ctx: &QueryCtx, root_key: &str) -> Result<Option<mls_groups:
     Ok(Some(group))
 }
 
+pub(crate) fn group_of(
+    ctx: &QueryCtx,
+    root_key: &str,
+    at: u64,
+) -> Result<Option<mls_groups::Group>, Error> {
+    match at == generation(ctx, root_key)? {
+        true => group(ctx, root_key),
+        false => mls_groups::group_at(ctx, root_key, at),
+    }
+}
+
 fn owner(root_key: &str) -> Result<String, Error> {
     program_of(root_key).ok_or_else(|| invalid(format!("{root_key} names no resource")))
 }
@@ -263,7 +326,7 @@ pub(crate) fn post_mls(
     generation_id: Option<Vec<u8>>,
 ) -> Result<(), Error> {
     ctx.sender_account()?;
-    let group = group_of(ctx, &root_key)?;
+    let group = mls_groups::group_of(ctx, &root_key)?;
     if group.behind {
         return Err(wrong_state(format!(
             "commit first: {root_key}'s readers or a device of its group moved since its last commit"
@@ -308,7 +371,8 @@ pub(crate) fn post_mls(
         if generation_id.is_empty() {
             return Err(invalid("an account leaf's post carries its generation id"));
         }
-        let at = (root_key.clone(), group.epoch, generation_id);
+        let room = mls_groups::place_at(&root_key, generation(ctx, &root_key)?);
+        let at = (room, group.epoch, generation_id);
         if crate::state::ACCOUNT_GENERATIONS.has(ctx, &at) {
             return Err(wrong_state(crate::GENERATION_TAKEN));
         }
@@ -470,6 +534,7 @@ pub(crate) fn pool_uploads(
 pub(crate) fn archive(
     ctx: &ExecCtx,
     root_key: &str,
+    at: u64,
     epoch: u64,
     generation: u64,
     devices_epoch: u64,
@@ -478,7 +543,8 @@ pub(crate) fn archive(
     if sealed.is_empty() {
         return Err(invalid("an archive row carries the sealed group state"));
     }
-    let room = group_of(ctx, root_key)?;
+    let room = mls_groups::group_at(ctx, root_key, at)?
+        .ok_or_else(|| wrong_state(format!("{root_key} has had no group of generation {at}")))?;
     let leaf = mls_groups::member::<Legacy>(ctx, root_key, &room)?;
     if epoch > room.epoch {
         return Err(invalid(format!(
@@ -511,7 +577,7 @@ pub(crate) fn archive(
             devices.epoch
         )));
     }
-    let row = (root_key.to_owned(), leaf.account, epoch);
+    let row = (mls_groups::place_at(root_key, at), leaf.account, epoch);
     if !ARCHIVE.has(ctx, &row) {
         ARCHIVE.put(ctx, &row, &(generation, devices_epoch, sealed));
     }
@@ -521,12 +587,14 @@ pub(crate) fn archive(
 pub(crate) fn archived(
     ctx: &QueryCtx,
     root_key: &str,
+    at: u64,
     account: AccountNumber,
     from: u64,
     limit: u32,
 ) -> Result<Vec<ArchiveRow>, Error> {
-    let mut range = ARCHIVE.prefix_of(&(root_key.to_owned(), account));
-    range.start = ARCHIVE.key(&(root_key.to_owned(), account, from));
+    let room = mls_groups::place_at(root_key, at);
+    let mut range = ARCHIVE.prefix_of(&(room.clone(), account));
+    range.start = ARCHIVE.key(&(room, account, from));
     let range = range.limit(u64::from(limit.max(1)));
     Ok(ARCHIVE
         .scan(ctx, range)?

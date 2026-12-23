@@ -356,13 +356,5 @@ async fn send(ctx: &Ctx, session: &Session, arguments: Value) -> Result<Value, S
     let output = hosted::land(ctx, &act)
         .await
         .map_err(|error| format!("rejected {}: {}", error.code, error.message))?;
-    let to_egress = ctx
-        .env()
-        .role(abi::role::EGRESS)
-        .ok()
-        .is_some_and(|bound| *bound == asked.program);
-    Ok(match to_egress && discover::asks_http(&payload) {
-        true => discover::http_answer(&output),
-        false => interface.returned(&asked.program, &payload, &output),
-    })
+    Ok(interface.returned(&asked.program, &payload, &output))
 }

@@ -9,7 +9,8 @@
 //! The chain is founded with the boot set seated (`identity`, `valset`,
 //! `programs`, the owner's kept system-program exception) and a dev
 //! key holding an account through identity's own `Create`; identity checks
-//! a consent's signature as a node does ([`agent`](Network::agent)); every
+//! a consent's signature as a node does ([`agent`](Network::agent),
+//! [`move_key`](Network::move_key)); every
 //! [`submit`](Network::submit) is one block of the archive, and the keys it
 //! wrote are what `program.changes` carries. One entry,
 //! [`answer`](Network::answer), serves both fronts at the view-wire level:
@@ -39,7 +40,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use commonware_cryptography::{Signer as _, ed25519};
 use program::abi;
 use program::{AccountNumber, ExecCtx, MockChain, MockHost, Origin, Program, ProgramId, hook};
-use programs::{Entry, Genesis as Roster, View};
+use programs::{Entry, Genesis as Roster, Stored};
 use valset_contract::{Genesis as Validators, Member};
 use view_wire::methods::{self, Method};
 
@@ -287,32 +288,64 @@ impl Network {
         );
         let key = key_from_seed(seed);
         let public = key.public_key().as_ref().to_vec();
-        let expires_at = now_ms() + 15 * 60 * 1000;
-        let admission = identity::Admission {
-            network: self.0.borrow().chain.env(identity::PROGRAM).chain_id,
-            scheme: abi::Scheme::Ed25519,
-            key: public.clone(),
-            generation: 0,
-            account: number,
-            expires_at,
-        };
-        let proof = key.sign(identity::CONSENT_NAMESPACE, &admission.preimage());
-        let consent = identity::Consent {
-            key: public,
-            account: number,
-            expires_at,
-            proof: proof.as_ref().to_vec(),
-        };
         let add = identity::Op::AddKey {
             scheme: abi::Scheme::Ed25519,
             label: Some(name.to_owned()),
-            consent,
+            consent: self.consent(&key, public, number),
         };
         self.submit(manager, identity::PROGRAM, &add)?;
         let mut state = self.0.borrow_mut();
         state.keys.insert(number, key);
         state.names.insert(name.to_owned(), number);
         Ok(number)
+    }
+
+    fn consent(
+        &self,
+        by: &ed25519::PrivateKey,
+        key: Vec<u8>,
+        account: AccountNumber,
+    ) -> identity::Consent {
+        let expires_at = now_ms() + 15 * 60 * 1000;
+        let admission = identity::Admission {
+            network: self.0.borrow().chain.env(identity::PROGRAM).chain_id,
+            scheme: abi::Scheme::Ed25519,
+            key,
+            generation: 0,
+            account,
+            expires_at,
+        };
+        let proof = by.sign(identity::CONSENT_NAMESPACE, &admission.preimage());
+        identity::Consent {
+            key: by.public_key().as_ref().to_vec(),
+            account,
+            expires_at,
+            proof: proof.as_ref().to_vec(),
+        }
+    }
+
+    pub fn move_key(&self, who: AccountNumber) -> Vec<u8> {
+        let old = self.key_of(who);
+        let seed = digest(&[b"live-moved", &old])[..8].try_into().unwrap();
+        let key = key_from_seed(u64::from_le_bytes(seed));
+        let public = key.public_key().as_ref().to_vec();
+        let held = self.0.borrow().keys[&who].clone();
+        let add = identity::Op::AddKey {
+            scheme: abi::Scheme::Ed25519,
+            label: None,
+            consent: self.consent(&held, public.clone(), who),
+        };
+        let remove = identity::Op::RemoveKey {
+            account: who,
+            key: old.clone(),
+        };
+        for (signer, op) in [(public.clone(), add), (old, remove)] {
+            let signed = Origin::Signed(signer);
+            let ran = self.run(signed, identity::PROGRAM.to_owned(), methods::encode(&op));
+            self.applied(ran).expect("identity moves the account's key");
+        }
+        self.0.borrow_mut().keys.insert(who, key);
+        public
     }
 
     pub fn hold(&self, kind: &str, body: &[u8]) -> Result<abi::BlobId, Error> {
@@ -911,12 +944,12 @@ impl Network {
                 params: state.params.get(name).cloned().unwrap_or_default(),
             })
             .collect();
-        let views = state
+        let blobs = state
             .bare
             .iter()
-            .map(|(name, id, _)| View {
+            .map(|(name, id, _)| Stored {
                 name: name.clone(),
-                view: *id,
+                blob: *id,
             })
             .collect();
         state
@@ -925,10 +958,11 @@ impl Network {
                 programs::PROGRAM,
                 &Roster {
                     programs,
-                    views,
+                    blobs,
                     hooks: state.hooks.iter().map(|hook| hook.name.clone()).collect(),
                     roles: state.chain.env(programs::PROGRAM).roles,
-                    namespaces: Vec::new(),
+                    founder: None,
+                    params: Vec::new(),
                 },
             )
             .expect("the programs role founds with the seated programs");

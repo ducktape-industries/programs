@@ -199,6 +199,12 @@ two builds they end in, then `make new-program` and `make new-view`. `examples` 
 workspaces with a `Cargo.lock` each, so a change that moves core's rev or a dependency they share runs
 `cargo metadata` in both and commits what it writes. The toolchain is pinned in `rust-toolchain.toml`.
 
+The manifests name core at `duck://duckpond-725bcad1/forge/core`. That is the source's name and not the
+only place it is read from. Where that network cannot be reached, any clone of core that holds the pinned
+commit builds this workspace, and `Cargo.lock` stays as it is:
+`git config --global url."<path or address of the clone>".insteadOf duck://duckpond-725bcad1/forge/core`.
+Core takes no crate from another ducktape repository: that one clone and crates.io are enough.
+
 Every wasm artifact is a build output: `make wasm-modules` builds every
 program and every view, and writes every program's schema, under `$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/`;
 nothing built is committed. `make dev` and a view's `--example live` build
@@ -218,7 +224,7 @@ a founding is packed from a build made there, and a Mac's build
 is a development build.
 
 `make wasm-founding` packs a founding, `founding.tar.gz`: each program with its describe module,
-every part its crate writes (`borsh_json::parts::PARTS`: its schema, tools, what it calls and the
+every part its crate writes (`parts::PARTS`: its schema, tools, what it calls and the
 rest), its warning module (`warning`) where it ships one and any view embedded (`founding pack`, over
 `crates/sdk/pack`), stamped with the commit it was built from (`ducktape.source`, which the programs
 role's `Sources` reads back), as each view listed with no program behind it is, `forge.params`, a
@@ -293,8 +299,8 @@ repository names none, so a pack built without it offers nobody. The file is tom
 from its first block, both with `network` (its id), `name`, `epoch_length`, `epoch`, `validators`,
 the `ports` (roles) linked and any `[[….relays]]` (`key`, `at`). The one offer that also names
 `bootstrap`, the origin of a public node there, is the introduction the founding prepares for its
-founder to approve. A founding's
-`namespaces` are held by the founder's key from genesis. A network is founded from one built at a commit on forge
+founder to approve. `programs.params`
+names the namespaces the founder's key holds from genesis. A network is founded from one built at a commit on forge
 `main`; core's `docs/found-a-network.md` walks a founding through every step.
 A local network founds from the same `make wasm-founding`, at whatever commit its checkout is.
 
@@ -314,11 +320,11 @@ A program built outside this repository packs to code the same way:
 checkout of the program's own repository, builds the program (`program/`), its
 describe module (`describe/`), its warning module (`warning/`) where its folder holds one, and any
 view (with its notifier, when the view crate exports one), runs the crate's `interface` example,
-whose whole text is `borsh_json::interface!(poll::Poll);` and which writes every part its code
+whose whole text is `parts::interface!(poll::Poll);` and which writes every part its code
 carries, packs them all with `crates/sdk/pack`, stamps the checkout's HEAD as built from the forge repository `REPO`
 names when git sees no change there, and prints its code id
 (the id the blobs contract gives the code framed as a
-`program` blob, never the file's own sha256). `borsh-json` is a
+`program` blob, never the file's own sha256). `parts` (`crates/sdk/parts`) is a
 dev-dependency of the crate, and its workspace's `[profile.release]` is this one's.
 
 `make dev`'s view gate requires `wasm-tools` and Python 3; view releases also need [Binaryen wasm-opt 132](https://github.com/WebAssembly/binaryen/releases/tag/version_132).

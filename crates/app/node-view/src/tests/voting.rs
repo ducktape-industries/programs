@@ -11,7 +11,10 @@ use halo_contract as halo;
 use program::requires;
 use programs::{Change, Entry, Programs, Scheduled};
 use valset::{Motion, Op, Voted, Waiting};
-use view::methods::{BlobSection, HostSession, Sectioned, Session, Submit, Submitted};
+use view::methods::{
+    BlobSection, Description, Field, HostSession, ProgramDescribe, Sectioned, Session, Submit,
+    Submitted, Value,
+};
 
 const CODE: [u8; 32] = [0x7e; 32];
 const NOW: [u8; 32] = [0x11; 32];
@@ -121,8 +124,22 @@ fn sheet_showing(
             programs::Query::Scheduled { .. } => {
                 programs::Reply::Scheduled(page(scheduled.clone()))
             }
+            programs::Query::Roles => {
+                let bound = [(abi::role::PROGRAMS.to_owned(), "roster".to_owned())];
+                programs::Reply::Roles(bound.into_iter().collect())
+            }
             other => panic!("unexpected query: {other:?}"),
         })
+    });
+    cx.host().handle::<ProgramDescribe>(|(program, op)| {
+        let height = Field {
+            label: "height".into(),
+            value: Value::count(op.len() as u64),
+        };
+        Ok((program == "roster").then(|| Description {
+            title: "Schedule · valset".into(),
+            fields: vec![height],
+        }))
     });
     cx.host().handle::<Submit<Valset>>(move |_| {
         Ok(view::testing::applied(abi::encode(&Voted::Counted {
@@ -386,23 +403,24 @@ fn a_press_that_enacts_says_what_happens_and_asks_once() {
 }
 
 #[test]
-fn a_waiting_motion_reads_decoded_and_is_voted_with_its_own_bytes() {
+fn a_waiting_op_reads_as_the_program_bound_to_its_role_says_it_and_is_voted_as_it_is() {
     let waiting = Waiting {
         motion: Open::of(&set_valset(5000)),
         voters: vec![OTHER.to_vec()],
     };
+    let Motion::Role { op, .. } = set_valset(5000) else {
+        unreachable!()
+    };
+    let said = format!("Schedule · valset · height {}", op.len());
     let mut cx = sheet(&THIS, 2, vec![waiting.clone()], Vec::new());
     let words = texts_of(&cx, "nodes-motion-0");
     assert_eq!(
         words,
-        [
-            "Set valset to code sha256:7e7e7e7e…7e7e at block 5,000 · params unchanged",
-            "1 of 2 · yours has not voted",
-            "Vote"
-        ]
+        [said.as_str(), "1 of 2 · yours has not voted", "Vote"]
     );
     cx.simulate_click("nodes-motion-vote-0");
     cx.run_until_parked();
+    assert!(texts_of(&cx, "nodes-confirm").contains(&said));
     cx.simulate_click("nodes-confirm-yes");
     cx.run_until_parked();
     assert_eq!(submitted(&cx), [Op::Vote(set_valset(5000))]);
@@ -488,9 +506,21 @@ fn a_scheduled_change_tells_no_wait_before_the_status_is_read() {
 
 #[test]
 fn every_motion_reads_in_words() {
-    let roster = roster();
     let key = vec![0xab; 32];
     let cases = [
+        (
+            Motion::Setting(valset::Setting::Limits(Some(valset::Limits {
+                fuel: 2_000_000_000,
+                memory_bytes: 268_435_456,
+                block_fuel: 20_000_000_000,
+            }))),
+            "From the next epoch on, let one frame spend 2,000,000,000 fuel and hold \
+             268,435,456 bytes of memory, and one block spend 20,000,000,000 fuel",
+        ),
+        (
+            Motion::Setting(valset::Setting::Limits(None)),
+            "From the next epoch on, let runs and blocks spend without a limit",
+        ),
         (
             Motion::Upgrade(valset::protocol::Upgrade {
                 previous: valset::protocol::Activation {
@@ -528,175 +558,14 @@ fn every_motion_reads_in_words() {
         ),
         (
             Motion::Role {
-                role: abi::role::PROGRAMS.into(),
-                op: abi::encode(&programs::Op::Cancel {
-                    height: 4300,
-                    program: "chat".into(),
-                }),
-            },
-            "Cancel chat's change at block 4,300",
-        ),
-        (
-            Motion::Role {
-                role: abi::role::PROGRAMS.into(),
-                op: abi::encode(&programs::Op::ScheduleOver {
-                    scheduled: Scheduled {
-                        height: 9,
-                        change: Change::Set(Entry {
-                            params: Vec::new(),
-                            ..entry("chat", CODE)
-                        }),
-                    },
-                    expected: Some(abi::BlobId::Sha256(NOW)),
-                }),
-            },
-            "Set chat to code sha256:7e7e7e7e…7e7e at block 9 · params changed",
-        ),
-        (
-            Motion::Role {
-                role: abi::role::PROGRAMS.into(),
-                op: abi::encode(&programs::Op::ScheduleOver {
-                    scheduled: Scheduled {
-                        height: 9,
-                        change: Change::Set(entry("forge", CODE)),
-                    },
-                    expected: None,
-                }),
-            },
-            "Set forge to code sha256:7e7e7e7e…7e7e at block 9 · a new program",
-        ),
-        (
-            Motion::Role {
-                role: abi::role::PROGRAMS.into(),
-                op: abi::encode(&programs::Op::ScheduleOver {
-                    scheduled: Scheduled {
-                        height: 9,
-                        change: Change::Publish {
-                            entry: entry("access", CODE),
-                            roles: vec![abi::role::ACCESS.into()],
-                        },
-                    },
-                    expected: None,
-                }),
-            },
-            "Publish access at code sha256:7e7e7e7e…7e7e at block 9 · a new program · fills access",
-        ),
-        (
-            Motion::Role {
-                role: abi::role::PROGRAMS.into(),
-                op: abi::encode(&programs::Op::ScheduleOver {
-                    scheduled: Scheduled {
-                        height: 9,
-                        change: Change::Publish {
-                            entry: entry("forge", CODE),
-                            roles: Vec::new(),
-                        },
-                    },
-                    expected: None,
-                }),
-            },
-            "Publish forge at code sha256:7e7e7e7e…7e7e at block 9 · a new program · no role",
-        ),
-        (
-            Motion::Role {
-                role: abi::role::PROGRAMS.into(),
-                op: [
-                    &[0u8][..],
-                    &abi::encode(&Scheduled {
-                        height: 9,
-                        change: Change::Set(entry("chat", CODE)),
-                    }),
-                ]
-                .concat(),
-            },
-            "A plain Schedule the programs role no longer takes",
-        ),
-        (
-            Motion::Role {
-                role: abi::role::PROGRAMS.into(),
-                op: b"not an op".to_vec(),
-            },
-            "A program change this screen can't read",
-        ),
-        (
-            lanes(halo::Op::Open {
-                name: "chat".into(),
-                cap: halo::Class::Member,
-            }),
-            "Open lane chat at class Member",
-        ),
-        (
-            lanes(halo::Op::Set {
-                name: "chat".into(),
-                cap: halo::Class::Client,
-                enabled: true,
-            }),
-            "Serve lane chat at class Client",
-        ),
-        (
-            lanes(halo::Op::Set {
-                name: "chat".into(),
-                cap: halo::Class::Client,
-                enabled: false,
-            }),
-            "Pause lane chat",
-        ),
-        (
-            lanes(halo::Op::Close {
-                name: "chat".into(),
-            }),
-            "Close lane chat",
-        ),
-        (
-            lanes(halo::Op::Unlist {
-                node: vec![0xbe; 32],
-            }),
-            "Take node bebebebe…bebe off the list with its slots",
-        ),
-        (
-            lanes(halo::Op::Coordinators {
-                list: vec![halo::Coordinator {
-                    key: vec![0xbe; 32],
-                    at: "coordinator.example.org:9100".into(),
-                }],
-            }),
-            "Have the network's nodes meet at bebebebe…bebe at coordinator.example.org:9100",
-        ),
-        (
-            lanes(halo::Op::Coordinators { list: Vec::new() }),
-            "Name no coordinators for the network's nodes to meet at",
-        ),
-        (
-            Motion::Role {
-                role: abi::role::HALO.into(),
-                op: b"not an op".to_vec(),
-            },
-            "A lane change this screen can't read",
-        ),
-        (
-            Motion::Role {
                 role: abi::role::EGRESS.into(),
                 op: vec![1, 2],
             },
-            "A change to the services agents reach outside the network",
-        ),
-        (
-            Motion::Role {
-                role: abi::role::OWNERSHIP.into(),
-                op: vec![1, 2],
-            },
-            "An op for the ownership role",
+            "An op for the egress role",
         ),
     ];
     for (motion, said) in cases {
-        assert_eq!(words(&motion, &roster), said);
-    }
-}
-
-fn lanes(op: halo::Op) -> Motion {
-    Motion::Role {
-        role: abi::role::HALO.into(),
-        op: abi::encode(&op),
+        assert_eq!(words(&motion), said);
     }
 }
 

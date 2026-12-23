@@ -20,7 +20,7 @@ notifications-contract = { path = "../../attribution/contract" }
 chat-contract = { path = "../../chat/contract" }
 conversations-contract = { path = "../../conversations/contract" }
 subscriptions-contract = { path = "../../subscriptions/contract" }
-ducklink = { path = "../../../sdk/ducklink" }
+ducklink = { workspace = true }
 model-wire = { path = "../../../lib/model-wire" }
 serde = { workspace = true }
 serde_json = { workspace = true }

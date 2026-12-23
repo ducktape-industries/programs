@@ -11,3 +11,143 @@ mod tools;
 
 pub use halo_contract::*;
 pub use program::Halo;
+
+fn policy_text(policy: &Option<u64>) -> describe::Value {
+    describe::Value::text(match policy {
+        Some(policy) => policy.to_string(),
+        None => "none".to_owned(),
+    })
+}
+
+fn does(grants: &[Capability]) -> describe::Value {
+    let each = grants.iter().map(|grant| asks_to(*grant).to_lowercase());
+    describe::Value::text(each.collect::<Vec<_>>().join("; "))
+}
+
+pub fn describe(op: &Op) -> describe::Description {
+    use describe::{Value, field};
+    let cap = |cap: &Class| field("cap", Value::text(format!("{cap:?}")));
+    let (title, fields) = match op {
+        Op::Open { name, cap: capped } => (format!("Open lane · {name}"), vec![cap(capped)]),
+        Op::Set {
+            name,
+            cap: capped,
+            enabled,
+        } => (
+            format!("Set lane · {name}"),
+            vec![
+                cap(capped),
+                field("served", Value::text(if *enabled { "yes" } else { "no" })),
+            ],
+        ),
+        Op::Close { name } => (format!("Close lane · {name}"), vec![]),
+        Op::Register { owner } => (
+            "Register node".to_owned(),
+            vec![field("asks", Value::text(owner.to_string()))],
+        ),
+        Op::Claim { node } => (
+            "Claim node".to_owned(),
+            vec![field("node", Value::text(abi::hex(node)))],
+        ),
+        Op::Leave => ("Leave as a node".to_owned(), vec![]),
+        Op::PlaceOn { program, node, .. } => (
+            format!("Place · {program}"),
+            vec![field("node", Value::text(abi::hex(node)))],
+        ),
+        Op::Unplace { id } => (format!("Unplace · {id}"), vec![]),
+        Op::Placers { policy } => (
+            "Name the placement ACL (retired)".to_owned(),
+            vec![field("policy", policy_text(policy))],
+        ),
+        Op::Terms { id, terms } => (
+            format!("Terms · placement {id}"),
+            vec![field(
+                "labels",
+                Value::text(match terms {
+                    Some(terms) => terms.labels.join(", "),
+                    None => "cleared".to_owned(),
+                }),
+            )],
+        ),
+        Op::Migrate { limit } => (
+            "Clear what slots and the roster replaced".to_owned(),
+            vec![field("limit", Value::count(u64::from(*limit)))],
+        ),
+        Op::Optional { program, grants } if grants.is_empty() => {
+            (format!("Take away {program}'s optional grants"), vec![])
+        }
+        Op::Optional { program, grants } => (
+            format!("Let {program} do more on nodes"),
+            vec![
+                field("lets it", does(grants)),
+                field("only where", Value::text("the node's owner also allows it")),
+            ],
+        ),
+        Op::Grants {
+            program,
+            grants: None,
+        } => (format!("Take away {program}'s grants"), vec![]),
+        Op::Grants {
+            program,
+            grants: Some(row),
+        } => {
+            let lets = (!row.grants.is_empty()).then(|| field("lets it", does(&row.grants)));
+            let targets = (!row.targets.is_empty())
+                .then(|| field("writes to", Value::text(row.targets.join(", "))));
+            (
+                format!("Let {program} run on nodes"),
+                lets.into_iter().chain(targets).collect(),
+            )
+        }
+        Op::Allow { node, grants } => (
+            "Allow grants on a node".to_owned(),
+            vec![
+                field("node", Value::text(abi::hex(node))),
+                field("grants", Value::text(format!("{grants:?}"))),
+            ],
+        ),
+        Op::Attach { node, attached } => (
+            match attached {
+                true => "Let the chain place on a node".to_owned(),
+                false => "Stop the chain placing on a node".to_owned(),
+            },
+            vec![field("node", Value::text(abi::hex(node)))],
+        ),
+        Op::PlacersOf { program, policy } => (
+            format!("Placers · {program}"),
+            vec![field("policy", policy_text(policy))],
+        ),
+        Op::Unlist { node } => (
+            "Take a node off the list".to_owned(),
+            vec![field("node", Value::text(abi::hex(node)))],
+        ),
+        Op::Coordinators { list } => (
+            "Name the network's coordinators".to_owned(),
+            vec![field(
+                "coordinators",
+                Value::text(match list.is_empty() {
+                    true => "none".to_owned(),
+                    false => list
+                        .iter()
+                        .map(|coordinator| {
+                            format!("{} at {}", abi::hex(&coordinator.key), coordinator.at)
+                        })
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                }),
+            )],
+        ),
+        Op::Hears { lost } => (
+            "Name the op that tells a program a node stopped running it".to_owned(),
+            vec![field("op", Value::count(u64::from(*lost)))],
+        ),
+        Op::Lacks { grants } => (
+            "Say why this computer cannot take a grant".to_owned(),
+            grants
+                .iter()
+                .map(|(grant, why)| field(grant.as_str(), Value::text(why.clone())))
+                .collect(),
+        ),
+    };
+    describe::Description { title, fields }
+}

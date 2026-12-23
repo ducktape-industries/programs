@@ -5,7 +5,7 @@
 # PROGRAM_CRATE's folder holds its program/ and describe/ crates (<name>-program and <name>-describe),
 # as a program crate of this repository does, its warning/ crate (<name>-warning) where its ops can take
 # something away, and an `interface` example that writes every part its code carries
-# (borsh_json::interface!). A crate that supplies getrandom's custom backends says
+# (parts::interface!). A crate that supplies getrandom's custom backends says
 # `host_random = true` under [package.metadata.ducktape]: the program/ crate, or the view's own.
 set -eu
 usage() { echo "usage: tools/pack.sh [--view VIEW_CRATE] PROGRAM_CRATE OUT" >&2; exit 2; }

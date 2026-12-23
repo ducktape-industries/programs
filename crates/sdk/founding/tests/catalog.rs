@@ -20,6 +20,16 @@ fn the_shipped_catalog_offers_every_program_and_view_the_founding_founds() {
 }
 
 #[test]
+fn the_shipped_founding_founds_forge_in_the_role_a_programs_vote_finds_it_by() {
+    let programs = programs();
+    let forge = programs
+        .iter()
+        .find(|program| program["id"].as_str() == Some(forge::PROGRAM))
+        .expect("the shipped catalog offers forge");
+    assert_eq!(forge["roles"][0].as_str(), Some(abi::role::FORGE));
+}
+
+#[test]
 fn the_shipped_founding_founds_the_workspace_tree_in_its_role_for_each_reader_that_needs_it() {
     let programs = programs();
     let offer = |id: &str| {

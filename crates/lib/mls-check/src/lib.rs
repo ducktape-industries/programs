@@ -93,8 +93,6 @@ pub struct Leaf {
 pub struct KeyPackage {
     pub cipher_suite: u16,
     pub leaf: Leaf,
-    pub not_before: u64,
-    pub not_after: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -271,21 +269,16 @@ fn key_package_body(reader: &mut Reader) -> Result<KeyPackage, Refusal> {
     }
     let cipher_suite = reader.u16()?;
     reader.vector()?;
-    let (leaf, lifetime) = leaf_node(reader)?;
+    let (leaf, source) = leaf_node(reader)?;
     reader.vector()?;
     reader.vector()?;
-    let (not_before, not_after) = lifetime.ok_or(Refusal::LeafSource(FROM_UPDATE))?;
-    Ok(KeyPackage {
-        cipher_suite,
-        leaf,
-        not_before,
-        not_after,
-    })
+    if source != FROM_KEY_PACKAGE {
+        return Err(Refusal::LeafSource(source));
+    }
+    Ok(KeyPackage { cipher_suite, leaf })
 }
 
-type Lifetime = Option<(u64, u64)>;
-
-fn leaf_node(reader: &mut Reader) -> Result<(Leaf, Lifetime), Refusal> {
+fn leaf_node(reader: &mut Reader) -> Result<(Leaf, u8), Refusal> {
     reader.vector()?;
     let signature_key = reader.vector()?.to_vec();
     let credential = reader.u16()?;
@@ -296,22 +289,25 @@ fn leaf_node(reader: &mut Reader) -> Result<(Leaf, Lifetime), Refusal> {
     for _ in 0..5 {
         reader.vector()?;
     }
-    let lifetime = match reader.u8()? {
-        FROM_KEY_PACKAGE => Some((reader.u64()?, reader.u64()?)),
-        FROM_UPDATE => None,
+    let source = reader.u8()?;
+    match source {
+        FROM_KEY_PACKAGE => {
+            reader.u64()?;
+            reader.u64()?;
+        }
+        FROM_UPDATE => {}
         FROM_COMMIT => {
             reader.vector()?;
-            None
         }
         other => return Err(Refusal::LeafSource(other)),
-    };
+    }
     reader.vector()?;
     reader.vector()?;
     let leaf = Leaf {
         signature_key,
         identity,
     };
-    Ok((leaf, lifetime))
+    Ok((leaf, source))
 }
 
 #[cfg(test)]

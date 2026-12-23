@@ -20,10 +20,10 @@ pub(crate) fn confirm(
     if asked.is_empty() {
         return None;
     }
-    let asked = asked.iter().map(|motion| {
+    let asked = asked.iter().map(|asked| {
         div()
             .font_weight(view::FontWeight::MEDIUM)
-            .child(view.voting.words(motion))
+            .child(asked.words.clone())
     });
     let yes = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.confirm(cx));
     let no = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.hold(cx));
@@ -176,7 +176,7 @@ fn pending(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladder
                 let open = (waiting.motion.as_ref()).filter(|motion| voting.uncast(motion) > 0);
                 let press = open.cloned().map(|motion| {
                     let vote = cx.listener(move |view: &mut Nodes, _: &ClickEvent, _, cx| {
-                        view.press(vec![motion.clone()], cx)
+                        view.press(motion.clone(), cx)
                     });
                     design::button(
                         ElementId::Name(format!("nodes-motion-vote-{index}").into()),
@@ -231,7 +231,6 @@ fn scheduled(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladd
                     .into_iter()
                     .enumerate()
                     .map(|(index, change)| {
-                        let motion = voting::cancel(change);
                         let caption = words::scheduled_caption(change, schedule, status);
                         let row = line(
                             ElementId::Name(format!("nodes-scheduled-{index}").into()),
@@ -239,8 +238,9 @@ fn scheduled(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladd
                             caption,
                             theme,
                         );
+                        let change = change.clone();
                         let press = cx.listener(move |view: &mut Nodes, _: &ClickEvent, _, cx| {
-                            view.press(vec![motion.clone()], cx)
+                            view.press_cancel(&change, cx)
                         });
                         row.child(
                             design::button(
@@ -298,7 +298,7 @@ fn web_access(
             let turn = now.turn.clone();
             let turns = !turn.is_empty();
             let turn = cx.listener(move |view: &mut Nodes, _: &ClickEvent, _, cx| {
-                view.press(turn.clone(), cx)
+                view.press_asked(turn.clone(), cx)
             });
             let turn = design::button("nodes-web-turn", press, ladder, theme, turn)
                 .kind(Kind::Outline)

@@ -324,3 +324,76 @@ fn a_hostile_section_describes_nothing() {
     let compiled = host::compile(&free, &answering(HI, "i64.const 0x4000000000a")).unwrap();
     assert_eq!(host::run(&free, &compiled, &[]), None);
 }
+
+fn carrying(fields: Vec<Field>) -> Description {
+    Description {
+        title: "Ask".into(),
+        fields,
+    }
+}
+
+fn close(to: To) -> Value {
+    Value::Op { to, op: vec![7] }
+}
+
+#[test]
+fn a_carried_op_is_read_in_its_programs_words_in_the_fields_place() {
+    let asked = carrying(vec![
+        field("why", Value::text("spring")),
+        field("op", close(To::Role("halo".into()))),
+        field("then", close(To::Program("chat".into()))),
+        field("signers", Value::count(2)),
+    ]);
+    assert_eq!(
+        asked.carried(),
+        Some((&To::Role("halo".into()), &[7][..])),
+        "one op is asked for, however many are carried"
+    );
+    let said = Description {
+        title: "Close lane · chat".into(),
+        fields: vec![field("lane", Value::text("chat"))],
+    };
+    let read = asked.unfolded(Some(said));
+    assert_eq!(read.title, "Ask · Close lane · chat");
+    assert_eq!(
+        read.fields,
+        [
+            field("why", Value::text("spring")),
+            field("lane", Value::text("chat")),
+            field("then", Value::bytes(&[7])),
+            field("signers", Value::count(2)),
+        ]
+    );
+}
+
+#[test]
+fn a_reader_that_does_not_know_a_carried_op_shows_its_bytes() {
+    let asked = carrying(vec![field("op", close(To::Role("halo".into())))]);
+    assert_eq!(
+        Description::told(&asked.clone().tell()),
+        Some(asked.clone())
+    );
+    let bytes = carrying(vec![field("op", Value::bytes(&[7]))]);
+    assert_eq!(Description::decode(&abi::encode(&asked)), Some(bytes));
+}
+
+#[test]
+fn an_op_inside_the_words_of_a_carried_one_is_its_bytes() {
+    let to = || To::Program("chat".into());
+    let said = Description {
+        title: "Again".into(),
+        fields: vec![
+            field("op", close(to())),
+            field("ops", Value::List(vec![close(to())])),
+        ],
+    };
+    let read = carrying(vec![field("op", close(to()))]).unfolded(Some(said));
+    assert_eq!(read.title, "Ask · Again");
+    assert_eq!(
+        read.fields,
+        [
+            field("op", Value::bytes(&[7])),
+            field("ops", Value::List(vec![Value::bytes(&[7])])),
+        ]
+    );
+}

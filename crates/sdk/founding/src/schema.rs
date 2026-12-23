@@ -1,10 +1,10 @@
 //! Each program's parts from its crate linked natively: what `schemas RELEASE` writes, and founding's
-//! tests read. The program crates are this repository's; `borsh_json::parts` says what the parts are.
+//! tests read. The program crates are this repository's; `parts` says what the parts are.
 use std::path::Path;
 
 use borsh::BorshSchema;
 use borsh::schema::BorshSchemaContainer;
-use borsh_json::parts::{self, Written};
+use parts::Written;
 use program::Program;
 use program::answers::{self, Routes};
 use program::requires::{self, Stated};

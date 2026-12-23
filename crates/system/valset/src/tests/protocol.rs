@@ -2,7 +2,7 @@ use super::*;
 use crate::protocol::{
     Activation, Adoption, Binary, Core, Founding, History, Import, Platform, Start, Upgrade,
 };
-use crate::rules;
+use crate::{Setting, rules};
 
 fn initial() -> Founding {
     Founding {
@@ -254,8 +254,9 @@ fn a_kept_answer_tells_its_own_kinds_in_a_motions_bytes_and_no_kind_added_since(
         assert_eq!(told(rules::motions(&record, Vec::new())), first);
         assert_eq!(told(rules::ballots(&record, Vec::new())), Some(record));
     }
-    let later = every.len() as u8;
-    assert_eq!(rules::ballots(&[later, 1], Vec::new()), None);
+    let later = abi::encode(&Motion::Setting(Setting::Limits(None)));
+    assert_eq!(usize::from(later[0]), every.len());
+    assert_eq!(told(rules::ballots(&later, Vec::new())), None);
 }
 
 #[test]

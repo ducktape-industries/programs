@@ -8,15 +8,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{AccountNumber, BlobId, Env, Principal, ProgramId, Roles};
 use ::program::{
-    Error, ExecCtx, QueryCtx, already_exists, invalid, not_found, unauthorized, unexpected_reply,
-    wrong_state,
+    Error, ExecCtx, QueryCtx, already_exists, decoded, invalid, not_found, unauthorized,
+    unexpected_reply, wrong_state,
 };
 use store::{Item, KeyCodec, Map, PageRequest, PageResponse, Set};
 
 use crate::{
-    Asked, Built, Change, CodeSection, Entry, Genesis, Holder, Landed, NOTICE, Op, Provenance,
-    Scheduled, SectionLayout, Sectioned, Source, View, as_handed, held_code, holds, role_bound,
-    settled,
+    Asked, Built, Change, CodeSection, Entry, Founding, Genesis, Holder, Landed, NOTICE, Op,
+    Provenance, Scheduled, SectionLayout, Sectioned, Source, View, as_handed, held_code, holds,
+    role_bound, settled,
 };
 use programs_contract::tables::ROLES;
 
@@ -41,13 +41,27 @@ fn newest_first(height: u64) -> u64 {
     u64::MAX - height
 }
 
-pub(crate) fn init(ctx: &ExecCtx, genesis: Genesis) {
+pub(crate) fn init(ctx: &ExecCtx, genesis: Genesis) -> Result<(), Error> {
+    let founding = match genesis.params.is_empty() {
+        true => Founding::default(),
+        false => decoded(crate::PROGRAM, "Founding", &genesis.params)?,
+    };
     for entry in genesis.programs {
         OWNERS.put(ctx, &entry.program, &Holder::Vote);
         PROGRAMS.put(ctx, &entry.program, &entry);
     }
-    for view in genesis.views {
-        OWNERS.put(ctx, &view.name, &Holder::Vote);
+    for stored in genesis.blobs {
+        if OWNERS.get(ctx, &stored.name)?.is_some() {
+            return Err(already_exists(format!(
+                "the founding names {} twice: a program and a view, or two of either, never share a name",
+                stored.name
+            )));
+        }
+        OWNERS.put(ctx, &stored.name, &Holder::Vote);
+        let view = View {
+            name: stored.name,
+            view: stored.blob,
+        };
         VIEWS.put(ctx, &view.name, &view);
     }
     for hook in genesis.hooks {
@@ -56,11 +70,14 @@ pub(crate) fn init(ctx: &ExecCtx, genesis: Genesis) {
     for (role, program) in genesis.roles.iter() {
         ROLES.put(ctx, &role.to_owned(), program);
     }
-    for namespace in genesis.namespaces {
-        let holder = namespace.holder.map_or(Holder::Vote, Holder::Key);
-        NAMESPACES.put(ctx, &namespace.name, &holder);
+    let holder = genesis
+        .founder
+        .map_or(Holder::Vote, |founder| Holder::Key(founder.key));
+    for namespace in founding.namespaces {
+        NAMESPACES.put(ctx, &namespace, &holder);
     }
     FOLDED.put(ctx, &0);
+    Ok(())
 }
 
 fn actor(env: &Env, name: &str) -> Result<Option<AccountNumber>, Error> {

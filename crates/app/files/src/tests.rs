@@ -1,6 +1,5 @@
 //! The program natively over `MockHost`: commits, reads at the head and pruned answers at
 //! older snapshots, chunked files, paging and diffs.
-use crate::objects::{FileObj, spans_of};
 use identity_contract::mock::HostIdentity as _;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -1315,42 +1314,4 @@ fn a_folder_and_an_extension_answer_the_same_until_what_they_hold_moves() {
     assert_eq!(rows(&folder(None)), first, "the page before it stands");
     assert_ne!(rows(&second), rest);
     assert_ne!(rows(&boards), found);
-}
-
-#[test]
-fn a_range_is_the_pieces_of_the_chunks_it_crosses() {
-    let chunk = |n: u8| BlobId::Sha256([n; 32]);
-    let file = FileObj {
-        size: 2 * CHUNK_SIZE + 10,
-        chunks: vec![chunk(1), chunk(2), chunk(3)],
-        meta: BTreeMap::new(),
-    };
-    let piece = |n: u8, from: u64, len: u64| Span {
-        blob: chunk(n),
-        from,
-        len,
-    };
-    assert_eq!(
-        spans_of(&file, CHUNK_SIZE - 4, CHUNK_SIZE + 8),
-        Ok(vec![
-            piece(1, CHUNK_SIZE - 4, 4),
-            piece(2, 0, CHUNK_SIZE),
-            piece(3, 0, 4)
-        ])
-    );
-    assert_eq!(
-        spans_of(&file, 2 * CHUNK_SIZE + 5, 100),
-        Ok(vec![piece(3, 5, 5)]),
-        "a range past the end stops at it"
-    );
-    assert_eq!(spans_of(&file, file.size, 8), Ok(Vec::new()));
-    let short = FileObj {
-        chunks: vec![chunk(1)],
-        ..file
-    };
-    assert_eq!(
-        spans_of(&short, CHUNK_SIZE, 1),
-        Err(1),
-        "a file lacking the chunk a range needs"
-    );
 }

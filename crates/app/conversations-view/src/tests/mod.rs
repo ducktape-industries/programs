@@ -93,6 +93,8 @@ struct Talk {
     busy: Option<conversations::Holder>,
     switches: Rc<RefCell<Vec<(conversations::Switch, bool)>>>,
     refused: Rc<RefCell<Vec<conversations::Refused>>>,
+    // the seq of the newest message before each start of its sealed group anew
+    restarts: Rc<RefCell<Vec<u64>>>,
     crossed: Rc<RefCell<Vec<u64>>>,
     reacted: Rc<RefCell<Vec<conversations::ReactedBy>>>,
     saved: Rc<RefCell<Vec<u64>>>,
@@ -122,6 +124,7 @@ impl Talk {
             busy: None,
             switches: Rc::default(),
             refused: Rc::default(),
+            restarts: Rc::default(),
             crossed: Rc::default(),
             reacted: Rc::default(),
             saved: Rc::default(),
@@ -227,7 +230,27 @@ impl Talk {
                 )
             }
             Query::Access { .. } => Reply::Access(self.access.borrow().clone()),
-            Query::Group { .. } => Reply::Group(None),
+            Query::Group { .. } => {
+                let restarts = self.restarts.borrow();
+                Reply::Group(restarts.last().map(|_| conversations::Group {
+                    group_id: Vec::new(),
+                    epoch: 1,
+                    leaves: Vec::new(),
+                    behind: false,
+                    seated: Vec::new(),
+                }))
+            }
+            Query::Restarts { from, .. } => {
+                let restarts = self.restarts.borrow();
+                let started = (1..).zip(restarts.iter().copied());
+                let started = started
+                    .map(|(generation, newest)| conversations::Restart { generation, newest });
+                Reply::Restarts(
+                    (started.filter(|at| at.generation >= from))
+                        .map(Into::into)
+                        .collect(),
+                )
+            }
             Query::Sealing { resources } => Reply::Sealing(
                 (resources.into_iter())
                     .filter(|resource| self.sealing.borrow().contains(resource))

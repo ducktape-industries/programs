@@ -32,8 +32,7 @@ impl Program for Programs {
     }
 
     fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
-        init(ctx, decoded::<Genesis>(PROGRAM, "Genesis", params)?);
-        Ok(())
+        init(ctx, decoded::<Genesis>(PROGRAM, "Genesis", params)?)
     }
 
     fn reply(_ctx: &ExecCtx, _id: &MessageId, _awaits_answered: &Outcome) -> Result<(), Error> {

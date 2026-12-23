@@ -1,6 +1,6 @@
 //! What egress tells an agent of its ops and queries. Its `Op` meets the egress role's at each tag,
 //! so a marker carries the ops' words and a working value of each; `Query` derives its own.
-use ::program::schema::{Return, returns};
+use ::program::schema::{HttpResponse, Return, returns};
 use ::program::tools::{Described, Tool, example};
 
 use crate::{
@@ -32,7 +32,8 @@ fn op(variant: &'static str, description: &'static str, value: Op) -> Tool {
 }
 
 impl Described for Ops {
-    const RETURNS: &'static [Return] = &[returns::<bool>("Lost")];
+    const RETURNS: &'static [Return] =
+        &[returns::<HttpResponse>("Request"), returns::<bool>("Lost")];
     const ABOUT: &'static str = "The network's one door to the world outside the chain. Nothing on chain reaches the internet by itself: through egress a program, or an agent through harness's network_call, sends an HTTP request to any public http(s) URL or to a registered service, and a node running egress brings the answer back on chain. A new network starts with the public web on; the validators' vote turns it off and on again (the op Servers for service http: nobody, or anyone), and a network from before that has it on only where its vote chose nodes that run egress. ServingPage { service: http } names the nodes that answer it now, none while it is off, and a request refused for that says which op turns it on. Reach for it whenever work needs something only the outside world has: a web page, a feed, a public API, a provider to call, a webhook to post; keep what comes back in files and book a later op to fetch it again. Each request is answered by a node elected among those that run egress with what the service needs, whole or as streamed events, for as long as that takes: it ends early only when its caller withdraws it, its node leaves egress, or a wait its caller named runs out.";
 
     fn tools() -> Vec<Tool> {

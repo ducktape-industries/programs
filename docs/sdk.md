@@ -41,8 +41,8 @@ than writing it twice.
 - `policy-view`: "Who can edit" on an item, one policy's page, and a policy, a party and a scope in words.
 - `ducklink`: the `duck://` link's one grammar (`duck://<chain>/<id>/<tail>`, an `owner/name` id
   written `@<owner>/<name>`), and a path on the reader's own chain (`path`, `on_chain`) for a
-  program, which can't name its chain. Its [README](../crates/sdk/ducklink/README.md) is its
-  contract.
+  program, which can't name its chain. It is core's crate (`crates/ducklink`),
+  and its README there is its contract.
 - `program::is_id` and `program::slug`: a program id's one spelling (a name, or `owner/name`, each
   name `1..=64` of `[a-z0-9_-]`), and the id written as one segment (`/` as `-`) where a channel
   id names its program.

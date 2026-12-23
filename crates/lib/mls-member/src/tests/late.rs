@@ -12,7 +12,6 @@ struct Late {
 }
 
 fn late() -> Late {
-    set_time(1_800_000_000_000);
     let mut laptop = member(1);
     let mut phone = member(1);
     let mut bo = member(2);

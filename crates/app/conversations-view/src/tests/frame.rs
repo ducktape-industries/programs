@@ -470,6 +470,24 @@ fn a_sealed_row_its_embedder_could_not_open_is_asked_again_once_the_seal_moves()
     );
 }
 
+#[test]
+fn a_sealed_conversation_that_started_again_says_so_above_the_first_message_since() {
+    for touch in [false, true] {
+        let talk = Talk::new();
+        talk.restarts.borrow_mut().push(2);
+        let (mut cx, _, _) = open_on(talk, |_| {});
+        if touch {
+            cx.simulate_touch(true);
+            cx.simulate_resize(390., 640.);
+        }
+        cx.run_until_parked();
+        assert!(cx.find("chat-again-m3").is_some(), "{:?}", cx.texts());
+        assert!(cx.find("chat-again-m2").is_none());
+        assert!(cx.has_text(words::STARTED_AGAIN), "{:?}", cx.texts());
+        assert!(cx.has_text(words::STARTED_AGAIN_CAPTION));
+    }
+}
+
 fn hosted_row(key: &str, time: u64) -> Row {
     Row {
         key: key.into(),

@@ -6016,6 +6016,10 @@
                 "Group"
               ],
               [
+                "mls-past-group/",
+                "Group"
+              ],
+              [
                 "mls-device-room/",
                 "()"
               ],

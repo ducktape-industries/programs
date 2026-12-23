@@ -1957,6 +1957,10 @@
           "fields": {
             "named_fields": [
               [
+                "Request",
+                "ducktape.http.response"
+              ],
+              [
                 "Lost",
                 "bool"
               ]
@@ -2494,6 +2498,29 @@
       "bool",
       {
         "primitive": 1
+      }
+    ],
+    [
+      "ducktape.http.response",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "status",
+                "u16"
+              ],
+              [
+                "headers",
+                "Vec<(String, String)>"
+              ],
+              [
+                "body",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
       }
     ],
     [

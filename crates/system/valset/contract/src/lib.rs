@@ -4,7 +4,7 @@ pub mod tools;
 pub mod web;
 
 pub use abi::carrier::valset::{Grant, INVITE_NAMESPACE, Invite, registered_halo};
-pub use abi::kernel::validators::{Genesis, MAX_MEMBERS, Member, QueryPolicy};
+pub use abi::kernel::validators::{Genesis, Limits, MAX_MEMBERS, Member, QueryPolicy};
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use protocol::{Activation, Adoption, Core, Import, Start, Upgrade};
@@ -66,6 +66,21 @@ pub enum Motion {
     Web {
         archive: abi::BlobId,
     },
+    Setting(Setting),
+}
+
+/// What the validators' vote moves of what the network runs on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Setting {
+    /// What a frame, a run and a block may spend, `None` to run without limits.
+    Limits(Option<Limits>),
+}
+
+/// The limits a vote has coming, `None` for none at all, and the block they begin at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct NextLimits {
+    pub limits: Option<Limits>,
+    pub from: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -213,6 +228,9 @@ pub enum Query {
     #[ask(Reply::Waiting { needed: u64, page: PageResponse<Open<Waiting>> })]
     #[tool_query(description = "A page of the motions waiting for votes, whatever their kind, each with the seated validators that voted for it, and how many votes pass one now. Each motion stands in its own bytes, so a reader passes over a kind it does not know and reads the rest. Pages advance over examined votes, so one can be empty with a cursor.", example = crate::tools::waiting)]
     Waiting { page: PageRequest },
+    #[ask(Reply::Limits { now: Option<Limits>, next: Option<NextLimits> })]
+    #[tool_query(description = "What a run and a block may spend: now, the fuel one frame may spend, the memory_bytes one run may hold and the block_fuel one block may spend, or null while the network runs without limits; next, what a vote has coming (its limits, or null for none) and from, the block it begins at, or null while nothing is coming.", example = crate::tools::limits)]
+    Limits,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -238,6 +256,10 @@ pub enum Reply {
     Waiting {
         needed: u64,
         page: PageResponse<Open<Waiting>>,
+    },
+    Limits {
+        now: Option<Limits>,
+        next: Option<NextLimits>,
     },
 }
 

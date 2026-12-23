@@ -98,7 +98,7 @@ def inside(crate, name):
                 target = ROOT / "crates/app" / target.relative_to(EXAMPLES).as_posix().replace("tally", name, 1)
             return f'{crate} = {{ path = "{os.path.relpath(target, manifest.parent)}" }}'
 
-        links = manifest.read_text().replace("borsh-json = { workspace = true }\n", "")
+        links = manifest.read_text().replace("parts = { workspace = true }\n", "")
         manifest.write_text(MEMBER.sub(dependency, links))
 
 

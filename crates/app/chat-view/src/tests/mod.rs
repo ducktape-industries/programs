@@ -42,6 +42,7 @@ mod revoked;
 mod room;
 mod room_menus;
 mod rules;
+mod seals;
 mod search;
 mod seen;
 mod widgets;

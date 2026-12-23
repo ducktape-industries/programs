@@ -94,10 +94,11 @@ pub(crate) fn listed(chain: &MockChain, codes: &[(&str, Vec<u8>)]) {
         .collect();
     let genesis = Genesis {
         programs,
-        views: Vec::new(),
+        blobs: Vec::new(),
         hooks: Vec::new(),
         roles: ::program::Roles::default(),
-        namespaces: Vec::new(),
+        founder: None,
+        params: Vec::new(),
     };
     chain.init(programs::PROGRAM, &genesis).unwrap();
 }

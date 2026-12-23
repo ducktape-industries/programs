@@ -15,7 +15,7 @@ abi = { workspace = true }
 design = { path = "../../sdk/design" }
 hierarchy-contract = { path = "../hierarchy/contract" }
 # where a bare link typed in prose ends (`ducklink::bare_end`)
-ducklink = { path = "../../sdk/ducklink" }
+ducklink = { workspace = true }
 conversations-contract = { path = "../conversations/contract" }
 files-contract = { path = "../files/contract" }
 describe = { path = "../../sdk/describe" }

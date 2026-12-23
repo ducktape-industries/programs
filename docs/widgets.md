@@ -151,4 +151,4 @@ program that list doesn't name, and refuses today's chat-view outright (its mani
 
 The code: `crates/app/chat-view/src/widget.rs` (the file, templates, filters),
 `widget/live.rs` (the data path), `ui/widget.rs` (drawing; `ui/widget/sections.rs`
-a list in parts); the codec is `crates/lib/borsh-json`.
+a list in parts); the codec is core's `borsh-json`.

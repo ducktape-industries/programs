@@ -2,6 +2,7 @@
 //! or Resources, and the menu.
 use std::rc::Rc;
 
+use files_sealed::settings::Shared;
 use view::design::{self, Ladder};
 use view::prelude::*;
 use view::preview::PreviewBody;
@@ -21,6 +22,10 @@ use crate::{
 
 type Menus = Rc<[Option<(String, Target)>]>;
 
+const DESK_STARTED_AGAIN: &str = "Your Desk started again";
+const DESK_STARTED_AGAIN_WHY: &str =
+    "No device of yours could open the old one, so what only it held is gone.";
+
 impl Render for Sidebar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
@@ -32,6 +37,7 @@ impl Render for Sidebar {
             self.fits = fits;
             self.refit(cx);
         }
+        let started_again = self.started_again(&theme, cx);
         let desk = self.desk(&ladder, &theme, cx);
         let head = self.head(&ladder, &theme, cx);
         let body = match self.mode {
@@ -58,6 +64,7 @@ impl Render for Sidebar {
                     view.close_preview(cx);
                 }
             }))
+            .children(started_again)
             .children(desk)
             .child(head)
             .child(body);
@@ -256,6 +263,43 @@ impl Sidebar {
             desk.into_any_element(),
             self.desk_edge(theme, cx).into_any_element(),
         ]
+    }
+
+    fn started_again(&self, theme: &Theme, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        let heard = div()
+            .id("desk-started-again-heard")
+            .flex_none()
+            .cursor_pointer()
+            .text_size(design::text::CAPTION)
+            .text_color(theme.sidebar_foreground)
+            .child("Dismiss")
+            .on_click(cx.listener(|view, _, _, cx| Shared::heard_started_again(view, cx)));
+        let words = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .text_size(design::text::CAPTION)
+            .text_color(theme.sidebar_muted)
+            .child(
+                div()
+                    .text_color(theme.sidebar_foreground)
+                    .child(DESK_STARTED_AGAIN),
+            )
+            .child(DESK_STARTED_AGAIN_WHY);
+        let note = div()
+            .id("desk-started-again")
+            .role(view::Role::Status)
+            .aria_live(view::accesskit::Live::Polite)
+            .flex()
+            .flex_none()
+            .items_start()
+            .gap(design::space::SM)
+            .px(design::space::SM)
+            .py(design::space::XS)
+            .child(words)
+            .child(pressable(heard, "Dismiss this note about Desk"));
+        self.shared.started_again().then_some(note)
     }
 
     fn page(&self, ladder: &Ladder) -> Rems {

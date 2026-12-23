@@ -11,7 +11,7 @@ toml = "0.9"
 [dev-dependencies]
 blob = { workspace = true }
 futures = { workspace = true }
-gitcore = { path = "../../lib/gitcore" }
+gitcore = { workspace = true }
 identity-contract = { path = "../../system/identity/contract" }
 protocol = { path = "../protocol" }
 starting-team = { path = "../starting-team" }
@@ -24,10 +24,11 @@ toml = "0.9"
 toml = "0.9"
 abi = { workspace = true }
 borsh = { workspace = true }
-borsh-json = { path = "../../lib/borsh-json" }
+borsh-json = { workspace = true }
 describe = { path = "../describe" }
 program = { path = "../program" }
 pack = { path = "../pack" }
+parts = { path = "../parts" }
 serde_json = { workspace = true }
 access = { path = "../../system/access" }
 actions = { path = "../../app/actions" }

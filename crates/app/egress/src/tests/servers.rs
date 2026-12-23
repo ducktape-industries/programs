@@ -313,3 +313,18 @@ fn http_alone_is_answered_without_an_endpoint_and_only_with_the_http_grant() {
     assert!(serving(&chain, RELAY).is_empty());
     assert!(serving(&chain, CROSSPOND).is_empty());
 }
+
+#[test]
+fn the_vote_that_turns_the_web_on_or_off_says_what_agents_can_then_do() {
+    use describe::{Value, field};
+    let turned = |servers| {
+        let service = HTTP.to_owned();
+        crate::describe(&Op::Servers { service, servers })
+    };
+    let on = turned(Servers::Anyone);
+    assert_eq!(on.title, "Turn web access on");
+    assert_eq!(on.fields, [field("then", Value::text(crate::TURNED_ON))]);
+    let off = turned(Servers::Nobody);
+    assert_eq!(off.title, "Turn web access off");
+    assert_eq!(off.fields, [field("then", Value::text(crate::TURNED_OFF))]);
+}

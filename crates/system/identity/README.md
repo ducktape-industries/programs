@@ -89,6 +89,11 @@ lost opens them; a device that joins later opens them through the chain. The fir
 under a name stays, across generations, and `SharedSecret { program, account, name }` reads it
 with the generation and epoch that seal it. identity opens none of these.
 
+files keeps a program's settings folder key by grants of its own, sealed with ML-KEM-768, beside
+these groups, whose cipher suite is not post-quantum (task 1808). Both name the same devices, and are
+one once a device group's suite is post-quantum: the folder key then comes from the group and files'
+grants go. Whoever changes the suite here makes that change with it.
+
 A view follows these rows by the tables the contract publishes: `DEVICE_GROUP_GENERATIONS` (a
 founding), `DEVICE_GROUP_CHAINS` (a founding's carry and every commit), `ACCOUNT_MLS_KEYS`,
 `RECOVERY_KEYS` (a recovery key to seal to), `DEVICE_OFFERS` (how many times the account's devices offered KeyPackages for a program, raised by
@@ -106,7 +111,9 @@ set at to the current one, since each of those can open it, and raises the accou
 held a leaf of, and every generation sealed to a recovery key of the account (Recovery keys, below).
 A group it was in is found by the leaf it holds, never by the name on its entry, so one founded
 before its program was renamed is marked too. The devices that stay commit the leaf out
-and set a new account key.
+and set a new account key. A device that changed its signing key and publishes the leaf's MLS key
+under the new one commits from that leaf instead and takes it over (`mls-groups`' commit), so an
+account's only device goes on in its group, with every key it kept.
 
 `AccountLeaves { program, accounts, device }` answers a program in one read for every account it
 seats as a leaf: each one's group generation and epoch, whether it is behind, the account's live

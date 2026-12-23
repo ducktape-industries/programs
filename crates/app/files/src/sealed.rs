@@ -14,12 +14,12 @@ use store::PageRequest;
 
 use crate::objects::At;
 use crate::paths::{change_path, join};
-use crate::state::{CHAIN, GUARDED, HEAD, PERSONAL, SEALED};
+use crate::state::{BESIDE, CHAIN, GUARDED, HEAD, PERSONAL, SEALED};
 use crate::tree::node_at;
 use crate::{Change, Layout, Node, SealedFolder, SealedState};
 
 use mls_groups::{Admits, Asked};
-pub(crate) use mls_groups::{commits, key_packages, publish_key_packages, welcome};
+pub(crate) use mls_groups::{commits, generation, key_packages, publish_key_packages, welcome};
 
 pub(crate) const ANY_FOLDER: Admits = Admits::PeopleAndNodes;
 
@@ -308,6 +308,98 @@ pub(crate) fn commit_folder(
     CHAIN.put(ctx, &(folder.clone(), epoch + 1), &chain);
     let revision = revision(ctx, &sealed)?;
     SEALED.put(ctx, &folder, &SealedFolder { revision, ..sealed });
+    Ok(())
+}
+
+fn names(folder: &str, sealed: &[u8], key: &[u8]) -> Result<(), Error> {
+    match sealed == key {
+        true => Ok(()),
+        false => Err(wrong_state(format!(
+            "{folder} is sealed under another key than the one this names: read it again"
+        ))),
+    }
+}
+
+fn make(ctx: &ExecCtx, path: &str) -> Result<(), Error> {
+    let changes = vec![Change::Mkdir { path: path.into() }];
+    plain(ctx, &changes)?;
+    crate::commit::commit(ctx, ctx.sender()?, None, String::new(), changes, None)?;
+    crate::guards::guard(ctx, path.into())
+}
+
+pub(crate) fn beside(ctx: &QueryCtx, path: &str) -> Result<Option<String>, Error> {
+    let Some((started, group_id)) = BESIDE.get(ctx, &folder_of(path)?)? else {
+        return Ok(None);
+    };
+    if SEALED.get(ctx, &started)?.is_none() {
+        return Ok(None);
+    }
+    let same = mls_groups::group_of(ctx, &started)?.group_id == group_id;
+    Ok(same.then_some(started))
+}
+
+pub(crate) fn seal_beside(
+    ctx: &ExecCtx,
+    path: String,
+    key: Vec<u8>,
+    to: String,
+) -> Result<(), Error> {
+    let (folder, sealed) = sealed_of(ctx, &path)?;
+    names(&folder, &mls_groups::group_of(ctx, &folder)?.group_id, &key)?;
+    if let Some(started) = beside(ctx, &folder)? {
+        return Err(wrong_state(format!(
+            "{started} was started in place of {folder} already"
+        )));
+    }
+    crate::guards::touch(ctx, &change_path(&folder)?)?;
+    let to = folder_of(&to)?;
+    make(ctx, &to)?;
+    let SealedFolder {
+        read,
+        recover,
+        audit,
+        layout,
+        ..
+    } = sealed;
+    seal_folder(ctx, to.clone(), read, recover, audit, layout)?;
+    let started = mls_groups::group_of(ctx, &to)?.group_id;
+    BESIDE.put(ctx, &folder, &(to, started));
+    Ok(())
+}
+
+pub(crate) fn close(
+    ctx: &ExecCtx,
+    writer: Principal,
+    path: String,
+    key: Vec<u8>,
+) -> Result<(), Error> {
+    let folder = folder_of(&path)?;
+    let sealed = at(ctx, &folder)?.ok_or_else(|| {
+        not_found(format!(
+            "{folder} is no sealed folder, or is closed already"
+        ))
+    })?;
+    let named = match &sealed {
+        Seal::Mls(_) => mls_groups::group_of(ctx, &folder)?.group_id,
+        Seal::Personal(personal) => personal::owned(ctx, personal)?.verifier.clone(),
+    };
+    names(&folder, &named, &key)?;
+    let head = HEAD.get(ctx)?.map(|row| row.id);
+    let gone = vec![Change::Remove {
+        path: folder.clone(),
+    }];
+    crate::commit::commit(ctx, writer, head, String::new(), gone, None)?;
+    match sealed {
+        Seal::Mls(_) => {
+            mls_groups::end(ctx, &folder)?;
+            SEALED.remove(ctx, &folder);
+            BESIDE.remove(ctx, &folder);
+        }
+        Seal::Personal(personal) => personal::forget(ctx, &folder, &personal)?,
+    }
+    for (link, _) in CHAIN.scan(ctx, CHAIN.prefix_of(&folder))? {
+        CHAIN.remove(ctx, &link);
+    }
     Ok(())
 }
 

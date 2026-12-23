@@ -30,6 +30,17 @@
       }
     ],
     [
+      "(String, Vec<u8>)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Vec<u8>"
+          ]
+        }
+      }
+    ],
+    [
       "(Vec<String>, Option<String>)",
       {
         "tuple": {
@@ -724,6 +735,25 @@
       }
     ],
     [
+      "Holder",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "device",
+                "Admission"
+              ],
+              [
+                "acts",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Indexed",
       {
         "struct": {
@@ -1201,6 +1231,21 @@
               26,
               "SweepRemoved",
               "Op__SweepRemoved"
+            ],
+            [
+              27,
+              "CloseSealed",
+              "Op__CloseSealed"
+            ],
+            [
+              28,
+              "SealFolderBeside",
+              "Op__SealFolderBeside"
+            ],
+            [
+              29,
+              "SealPersonalBeside",
+              "Op__SealPersonalBeside"
             ]
           ]
         }
@@ -1223,6 +1268,25 @@
               [
                 "limit",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__CloseSealed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "key",
+                "Vec<u8>"
               ]
             ]
           }
@@ -1517,6 +1581,29 @@
       }
     ],
     [
+      "Op__SealFolderBeside",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "to",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__SealPersonal",
       {
         "struct": {
@@ -1528,6 +1615,33 @@
               ],
               [
                 "key",
+                "FolderKey"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SealPersonalBeside",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "to",
+                "String"
+              ],
+              [
+                "first",
                 "FolderKey"
               ]
             ]
@@ -1669,6 +1783,32 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Open<Holder>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<State>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
@@ -2169,6 +2309,52 @@
               [
                 "items",
                 "Vec<Matched>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<Holder>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<Holder>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<State>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<State>>"
               ],
               [
                 "next",
@@ -2846,6 +3032,26 @@
               41,
               "Homes",
               "Query__Homes"
+            ],
+            [
+              42,
+              "FolderHolders",
+              "Query__FolderHolders"
+            ],
+            [
+              43,
+              "FolderStart",
+              "Query__FolderStart"
+            ],
+            [
+              44,
+              "FolderBeside",
+              "Query__FolderBeside"
+            ],
+            [
+              45,
+              "PersonalBefore",
+              "Query__PersonalBefore"
             ]
           ]
         }
@@ -3001,6 +3207,21 @@
       }
     ],
     [
+      "Query__FolderBeside",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__FolderCommits",
       {
         "struct": {
@@ -3047,6 +3268,25 @@
       }
     ],
     [
+      "Query__FolderHolders",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__FolderRequest",
       {
         "struct": {
@@ -3086,6 +3326,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__FolderStart",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
               ]
             ]
           }
@@ -3384,6 +3639,29 @@
               [
                 "device",
                 "Admission"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__PersonalBefore",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -3810,6 +4088,26 @@
               36,
               "Homes",
               "Reply__Homes"
+            ],
+            [
+              37,
+              "FolderHolders",
+              "Reply__FolderHolders"
+            ],
+            [
+              38,
+              "FolderStart",
+              "Reply__FolderStart"
+            ],
+            [
+              39,
+              "FolderBeside",
+              "Reply__FolderBeside"
+            ],
+            [
+              40,
+              "PersonalFolders",
+              "Reply__PersonalFolders"
             ]
           ]
         }
@@ -3900,12 +4198,36 @@
       }
     ],
     [
+      "Reply__FolderBeside",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<String>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__FolderGrant",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
               "Option<Grant>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__FolderHolders",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<Holder>>"
             ]
           }
         }
@@ -3930,6 +4252,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Request>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__FolderStart",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
             ]
           }
         }
@@ -4156,6 +4490,18 @@
       }
     ],
     [
+      "Reply__PersonalFolders",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<State>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__PersonalUpdates",
       {
         "struct": {
@@ -4353,6 +4699,18 @@
               [
                 "SweepRemoved",
                 "bool"
+              ],
+              [
+                "CloseSealed",
+                "BlobId"
+              ],
+              [
+                "SealFolderBeside",
+                "BlobId"
+              ],
+              [
+                "SealPersonalBeside",
+                "BlobId"
               ]
             ]
           }
@@ -4674,6 +5032,10 @@
                 "SealedFolder"
               ],
               [
+                "sealed-beside/",
+                "(String, Vec<u8>)"
+              ],
+              [
                 "personal-updates/",
                 "()"
               ],
@@ -4692,6 +5054,10 @@
               [
                 "personal/",
                 "Personal"
+              ],
+              [
+                "personal-before/",
+                "()"
               ],
               [
                 "personal-established/",
@@ -4755,6 +5121,10 @@
               ],
               [
                 "mls-group/",
+                "Group"
+              ],
+              [
+                "mls-past-group/",
                 "Group"
               ],
               [
@@ -4955,6 +5325,32 @@
       {
         "sequence": {
           "elements": "Matched",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Holder>>",
+      {
+        "sequence": {
+          "elements": "Open<Holder>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<State>>",
+      {
+        "sequence": {
+          "elements": "Open<State>",
           "length_range": {
             "end": 4294967295,
             "start": 0

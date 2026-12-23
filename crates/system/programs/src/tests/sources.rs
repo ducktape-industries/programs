@@ -55,10 +55,11 @@ fn each_program_says_the_commit_its_code_was_built_from() {
         .collect();
     let genesis = Genesis {
         programs,
-        views: Vec::new(),
+        blobs: Vec::new(),
         hooks: Vec::new(),
         roles: Roles::default(),
-        namespaces: Vec::new(),
+        founder: None,
+        params: Vec::new(),
     };
     chain.init(PROGRAM, &genesis).unwrap();
     let Reply::Sources { programs, .. } = chain.query(PROGRAM, &Query::Sources).unwrap() else {

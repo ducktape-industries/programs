@@ -9,7 +9,7 @@ abi = { workspace = true }
 borsh = { workspace = true }
 notifications-contract = { path = "../../attribution/contract" }
 conversations-contract = { path = "../../conversations/contract" }
-ducklink = { path = "../../../sdk/ducklink" }
+ducklink = { workspace = true }
 program = { path = "../../../sdk/program" }
 store = { path = "../../../sdk/store" }
 sha2 = { workspace = true }

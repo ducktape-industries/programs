@@ -167,7 +167,9 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
 - `SEALED_OPEN` (`SealedOpen { at, seqs }`, answered `SealedOpened { rows }`): a sealed place's
   rows, each its blocks, or none while it is not openable yet; an answer that does not read is
   none for every seq asked. A seq answered none is asked again when `seal` moves. The view holds
-  no key.
+  no key. With the seal it reads conversations' `Restarts`, and draws "Started again" above the
+  first message past each place the conversation started again, so a reader sees why the older ones
+  above it do not open.
 - `POST` (`PostAsk { at, message_id, blocks, in_timeline }`, answered `Posted::Taken` or
   `Posted::Refused`): a post the embedder sends, where `posts` is given or the place is sealed;
   the view refuses an edit in a sealed place itself.
@@ -437,6 +439,9 @@ with no pane open, a phone too:
   marks it owes.
 - **A device that left** holds the folder's key until a view replaces it, so nothing is sealed in
   between. A row under the newer key waits until this device has that key.
+- **A folder started again** opens nothing sealed before it. Where files answers the folder as this
+  device has it, a row under a key it does not know is one of those and is passed over; what the
+  record said in it is gone with the key.
 
 ## Tests
 

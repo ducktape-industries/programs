@@ -15,7 +15,7 @@ pub(super) fn phone() -> (TestAppContext, Entity<Chat>) {
     (cx, view)
 }
 
-fn in_general() -> (TestAppContext, Entity<Chat>) {
+pub(super) fn in_general() -> (TestAppContext, Entity<Chat>) {
     let (mut cx, view) = phone();
     cx.simulate_click("chat-rooms-channel-general");
     cx.run_until_parked();

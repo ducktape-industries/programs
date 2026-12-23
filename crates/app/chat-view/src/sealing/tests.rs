@@ -81,17 +81,23 @@ fn a_body_sealed_before_mls_opens_only_with_its_epoch_key_for_its_room_message_a
 
 #[test]
 fn a_room_sealed_before_mls_waits_for_no_key_and_an_mls_room_waits_until_this_device_joined() {
-    let seal = |mls, joined| RoomSeal {
+    let seal = |group: bool, joined| RoomSeal {
         slot: Slot::default(),
         channel: "dm-1-2".into(),
         me: 1,
-        mls,
-        joined,
-        owed: false,
-        owes: false,
-        within: false,
+        group: group.then(|| Group {
+            group_id: Vec::new(),
+            epoch: 0,
+            leaves: Vec::new(),
+            behind: false,
+            seated: Vec::new(),
+        }),
+        standing: conversations_sealed::Standing {
+            joined,
+            ..Default::default()
+        },
+        starting: false,
         keys: BTreeMap::new(),
-        epoch: None,
     };
     assert!(!seal(false, false).waiting());
     assert!(seal(true, false).waiting());

@@ -117,6 +117,13 @@ pub fn describe(op: &Op) -> describe::Description {
             Vec::new(),
         ),
         Op::RotateFolderKey { path, .. } => (format!("Replace the key of {path}"), Vec::new()),
+        Op::SealFolderBeside { path, to, .. } | Op::SealPersonalBeside { path, to, .. } => {
+            (format!("Start {to} and keep {path} locked"), Vec::new())
+        }
+        Op::CloseSealed { path, .. } => (
+            format!("Close the sealed folder {path} and everything in it"),
+            Vec::new(),
+        ),
         Op::CommitFolder { path, .. } => (format!("Commit the group of {path}"), Vec::new()),
         Op::Sweep { .. } => ("Sweep (nothing is swept)".to_owned(), Vec::new()),
         Op::SweepRemoved => (

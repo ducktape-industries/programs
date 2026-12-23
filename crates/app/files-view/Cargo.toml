@@ -22,7 +22,7 @@ ownership-contract = { path = "../../system/ownership/contract" }
 policy-view = { path = "../../sdk/policy-view" }
 identity-contract = { path = "../../system/identity/contract" }
 # a row's `duck://` link
-ducklink = { path = "../../sdk/ducklink" }
+ducklink = { workspace = true }
 # a `.md` file read, drawn and its links followed as forge-view does a repository's
 markdown = { path = "../../sdk/markdown", features = ["parse"] }
 # a `.spec.json` file drawn as the screen it describes, and a document's fenced blocks as the
@@ -32,7 +32,6 @@ fence-view = { path = "../../sdk/fence-view" }
 schema-view = { path = "../../sdk/schema-view" }
 # sealed folders: this device's MLS member; the folder's group, keys, envelopes and index
 # as files-sealed reads them on every device
-mls-member = { path = "../../lib/mls-member" }
 mls-view = { path = "../../sdk/mls-view", features = ["view"] }
 files-sealed = { path = "../../sdk/files-sealed", features = ["view", "personal"] }
 seal = { path = "../../lib/seal" }
@@ -48,6 +47,8 @@ identity = { path = "../../system/identity" }
 rig = { path = "../../sdk/rig" }
 # a screen's frame written for the app's node-less renderer
 serde_json.workspace = true
+# another reader's device in the tests
+mls-member = { path = "../../lib/mls-member" }
 
 [package.metadata.ducktape]
 ships = true

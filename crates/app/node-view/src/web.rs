@@ -1,18 +1,19 @@
 //! The public web's switch, for a reader who votes: whether a node here answers egress's `http`, and
 //! the votes that turn it off, or on with what egress's running code asks halo for (README).
 use abi::role::halo::Capability as Grant;
-use egress_contract::{self as egress, Op, PageRequest, Servers};
+use egress_contract::{self as egress, PageRequest, Servers};
 use hosting_view::Row;
 use programs_contract::Entry;
 use valset_contract::Motion;
 use view::prelude::*;
 
+use crate::voting::{self, Asked};
 use crate::words;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Web {
     pub(crate) state: State,
-    pub(crate) turn: Vec<Motion>,
+    pub(crate) turn: Vec<Asked>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,11 +73,11 @@ impl Found {
             (false, false, false) => State::NeedsUpdate,
         };
         let turn = match state {
-            State::On | State::NeedsNode => vec![switched(Servers::Nobody)],
+            State::On | State::NeedsNode => vec![off()],
             State::Off => {
-                let named = (!self.named).then(|| switched(Servers::Anyone));
+                let named = (!self.named).then(on);
                 let rows = self.row.votes().into_iter();
-                let rows = rows.map(|op| hosting_view::motion(&op));
+                let rows = rows.map(|op| allowed(&op));
                 rows.chain(named).collect()
             }
             State::NeedsUpdate | State::PageTooOld => Vec::new(),
@@ -85,29 +86,31 @@ impl Found {
     }
 }
 
-fn switched(servers: Servers) -> Motion {
-    let op = Op::Servers {
+fn allowed(row: &halo_contract::Op) -> Asked {
+    let motion = hosting_view::motion(row);
+    let words = hosting_view::allows(row).unwrap_or_else(|| voting::words(&motion));
+    Asked { motion, words }
+}
+
+fn on() -> Asked {
+    switched(Servers::Anyone, words::WEB_TURNS_ON)
+}
+
+fn off() -> Asked {
+    switched(Servers::Nobody, words::WEB_TURNS_OFF)
+}
+
+fn switched(servers: Servers, words: &str) -> Asked {
+    let op = egress::Op::Servers {
         service: egress::HTTP.into(),
         servers,
     };
-    Motion::Role {
+    let motion = Motion::Role {
         role: abi::role::EGRESS.into(),
         op: abi::encode(&op),
-    }
-}
-
-pub(crate) fn motion_words(op: &[u8]) -> String {
-    match abi::decode(op) {
-        Ok(Op::Servers { service, servers }) => match (service == egress::HTTP, servers) {
-            (true, Servers::Nobody) => words::WEB_TURNS_OFF.to_owned(),
-            (true, Servers::Anyone) => words::WEB_TURNS_ON.to_owned(),
-            _ => format!("Choose which nodes answer service {service}"),
-        },
-        Ok(Op::Endpoint {
-            service,
-            endpoint: None,
-        }) => format!("Clear where service {service} is answered"),
-        Ok(Op::Endpoint { service, .. }) => format!("Name where service {service} is answered"),
-        _ => words::EGRESS_CHANGE.to_owned(),
+    };
+    Asked {
+        motion,
+        words: words.to_owned(),
     }
 }

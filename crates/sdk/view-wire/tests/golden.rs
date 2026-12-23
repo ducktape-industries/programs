@@ -1924,6 +1924,28 @@ fn every_method() -> Vec<Sampled> {
             }),
         ),
         exchange::<ProgramDescribe>(("chat".into(), vec![3]), None),
+        exchange::<ProgramDescribe>(
+            ("valset".into(), vec![4]),
+            Some(Description {
+                title: "Vote · halo".into(),
+                fields: vec![
+                    Field {
+                        label: "op".into(),
+                        value: Value::Op {
+                            to: methods::To::Role("halo".into()),
+                            op: vec![1, 2],
+                        },
+                    },
+                    Field {
+                        label: "then".into(),
+                        value: Value::Op {
+                            to: methods::To::Program("chat".into()),
+                            op: vec![3],
+                        },
+                    },
+                ],
+            }),
+        ),
         exchange::<LivePublishTrack>(
             LivePublish {
                 track: live_track("presence/3"),

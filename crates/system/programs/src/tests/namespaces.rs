@@ -2,6 +2,7 @@
 // one on, and a founding's namespace held by its founder's key.
 
 use ::program::{AccountNumber, Error, Scheme};
+use abi::kernel::identity::Founder;
 
 use super::*;
 use crate::NOTICE;
@@ -13,15 +14,18 @@ const BEN: AccountNumber = 8;
 const FOUNDER: [u8; 32] = [4; 32];
 const LAPTOP: [u8; 32] = [5; 32];
 
-fn founded(namespaces: Vec<programs_contract::Namespace>) -> (MockHost, BlobId) {
+fn founded(founder: Option<Founder>, namespaces: &[&str]) -> (MockHost, BlobId) {
     let store = MockHost::default();
     let mut genesis = genesis(
         vec![entry("chat", BlobId::Sha256([1; 32]))],
         Vec::new(),
         Vec::new(),
     );
-    genesis.namespaces = namespaces;
-    crate::rules::init(&store.exec(env(0, Origin::Root)), genesis);
+    genesis.founder = founder;
+    genesis.params = abi::encode(&crate::Founding {
+        namespaces: namespaces.iter().map(|name| (*name).to_owned()).collect(),
+    });
+    crate::rules::init(&store.exec(env(0, Origin::Root)), genesis).unwrap();
     let blobs = blobs_role(&store);
     fold_to(&store, TIP + 1);
     let code = readable(&store, &blobs, b"wasm");
@@ -94,7 +98,7 @@ fn holder_of_namespace(store: &MockHost, namespace: &str) -> Option<Holder> {
 
 #[test]
 fn a_new_name_under_a_held_namespace_is_made_by_its_holder_alone_and_held_by_it() {
-    let (store, code) = founded(Vec::new());
+    let (store, code) = founded(None, &[]);
     run(&store, vote(), hand("lab", Holder::Accounts(vec![ADA]))).unwrap();
     assert_eq!(
         refused(&store, by(BEN), set("lab/game", code)),
@@ -111,7 +115,7 @@ fn a_new_name_under_a_held_namespace_is_made_by_its_holder_alone_and_held_by_it(
 
 #[test]
 fn a_namespace_nobody_holds_is_handed_out_by_the_vote_alone_and_then_by_its_holder() {
-    let (store, _) = founded(Vec::new());
+    let (store, _) = founded(None, &[]);
     assert_eq!(holder_of_namespace(&store, "lab"), None);
     assert_eq!(
         refused(&store, by(BEN), hand("lab", Holder::Account(BEN))),
@@ -131,7 +135,7 @@ fn a_namespace_nobody_holds_is_handed_out_by_the_vote_alone_and_then_by_its_hold
 
 #[test]
 fn a_namespace_is_an_owner_without_a_slash() {
-    let (store, _) = founded(Vec::new());
+    let (store, _) = founded(None, &[]);
     assert_eq!(
         refused(&store, vote(), hand("lab/game", Holder::Vote)),
         code::INVALID_INPUT
@@ -144,40 +148,57 @@ fn a_namespace_is_an_owner_without_a_slash() {
 
 #[test]
 fn a_foundings_namespace_is_held_by_its_founders_key_once_the_founder_has_an_account() {
-    let founder = programs_contract::Namespace {
-        name: "lab".into(),
-        holder: Some(FOUNDER.to_vec()),
+    let founder = Founder {
+        scheme: Scheme::Ed25519,
+        key: FOUNDER.to_vec(),
     };
-    let voted = programs_contract::Namespace {
-        name: "labs".into(),
-        holder: None,
-    };
-    let (store, code) = founded(vec![founder, voted]);
+    let (store, code) = founded(Some(founder), &["lab"]);
     let identity = identified(&store);
     assert_eq!(
         holder_of_namespace(&store, "lab"),
         Some(Holder::Key(FOUNDER.to_vec()))
     );
-    assert_eq!(holder_of_namespace(&store, "labs"), Some(Holder::Vote));
     assert_eq!(
         refused(&store, by(ADA), set("lab/game", code)),
         code::UNAUTHORIZED
     );
     let account = created(&identity, &FOUNDER);
     run(&store, by(account), set("lab/game", code)).unwrap();
+}
+
+#[test]
+fn a_founding_with_no_founder_leaves_its_namespaces_to_the_vote() {
+    let (store, code) = founded(None, &["lab"]);
+    assert_eq!(holder_of_namespace(&store, "lab"), Some(Holder::Vote));
     assert_eq!(
-        refused(&store, by(account), set("labs/game", code)),
+        refused(&store, by(ADA), set("lab/game", code)),
         code::UNAUTHORIZED
     );
 }
 
 #[test]
+fn a_founding_that_names_a_program_and_a_view_alike_is_refused() {
+    let store = MockHost::default();
+    let twice = genesis(
+        vec![entry("chat", BlobId::Sha256([1; 32]))],
+        vec![View {
+            name: "chat".into(),
+            view: BlobId::Sha256([2; 32]),
+        }],
+        Vec::new(),
+    );
+    let refused =
+        store.refused(|| crate::rules::init(&store.exec(env(0, Origin::Root)), twice.clone()));
+    assert_eq!(refused.code, code::ALREADY_EXISTS);
+}
+
+#[test]
 fn a_founder_who_replaces_their_first_key_still_holds_what_was_given_to_it() {
-    let lab = programs_contract::Namespace {
-        name: "lab".into(),
-        holder: Some(FOUNDER.to_vec()),
+    let key = Founder {
+        scheme: Scheme::Ed25519,
+        key: FOUNDER.to_vec(),
     };
-    let (store, code) = founded(vec![lab]);
+    let (store, code) = founded(Some(key), &["lab"]);
     let identity = identified(&store);
     identity.borrow_mut().verifier = Some(Box::new(|_, _, namespace, message, signature| {
         signature == [namespace, message].concat()
@@ -228,7 +249,7 @@ fn a_founder_who_replaces_their_first_key_still_holds_what_was_given_to_it() {
 
 #[test]
 fn a_rename_lands_under_a_held_namespace_only_by_its_holder() {
-    let (store, code) = founded(Vec::new());
+    let (store, code) = founded(None, &[]);
     run(&store, vote(), hand("lab", Holder::Accounts(vec![ADA]))).unwrap();
     run(&store, by(BEN), set("ben/game", code)).unwrap();
     let rename = |to: &str| Op::ScheduleOverIn {

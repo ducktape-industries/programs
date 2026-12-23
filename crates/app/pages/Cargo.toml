@@ -15,7 +15,7 @@ ownership-contract = { path = "../../system/ownership/contract" }
 describe = { path = "../../sdk/describe" }
 hierarchy-contract = { path = "../hierarchy/contract" }
 # the link an edit entry gives the run it opens (`pages/<page>/run/<n>`)
-ducklink = { path = "../../sdk/ducklink" }
+ducklink = { workspace = true }
 # the name a markdown mention shows: the mentioned account's card
 identity-contract = { path = "../../system/identity/contract" }
 program = { path = "../../sdk/program" }

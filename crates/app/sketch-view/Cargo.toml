@@ -11,7 +11,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 abi = { workspace = true }
 view = { path = "../../sdk/view" }
-ducklink = { path = "../../sdk/ducklink" }
+ducklink = { workspace = true }
 sketch-contract = { path = "../sketch/contract" }
 quickchat-ask = { path = "../../lib/quickchat-ask" }
 quickchat-contract = { path = "../quickchat/contract" }

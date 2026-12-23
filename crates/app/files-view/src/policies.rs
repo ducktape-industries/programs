@@ -1,7 +1,8 @@
 //! Who writes the path on screen: its nearest guard (files' `Guarded`), whose policy ownership
 //! keeps (through `policy_view::item`), Guard for the path's owner where it keeps none of its own,
-//! and the writers a new path's form picked, set on its own guard once the path is made.
-use ownership_contract::Writers;
+//! and the writers a new path's form picked, set on its own guard once the path is made. A folder
+//! started in place of a lost one takes that one's writers in the frame that seals it.
+use ownership_contract::{Party, Writers};
 use policy_view::{Editing, Item, item, link};
 use view::design::Ladder;
 use view::methods::{Bulked, OpBulk, Submitted};
@@ -26,6 +27,57 @@ pub(crate) fn guard_item(path: &str) -> Item {
     }
 }
 
+async fn carried(host: &Host, folder: &str, me: Party) -> Result<Writers, Error> {
+    let governs = ownership_contract::ask::Effective {
+        program: files_contract::PROGRAM.to_owned(),
+        key: files_contract::guard_key(folder),
+    };
+    let Some(policy) = host.query(governs).await? else {
+        return Ok(Writers::Owner);
+    };
+    let others = match policy.write {
+        write if policy.owner == me => return Ok(write),
+        Writers::Anyone => return Ok(Writers::Anyone),
+        Writers::Owner => Vec::new(),
+        Writers::Listed(parties) => parties,
+    };
+    let writers = std::iter::once(policy.owner).chain(others);
+    Ok(Writers::Listed(
+        writers.filter(|party| *party != me).collect(),
+    ))
+}
+
+pub(crate) async fn seal_beside(
+    host: &Host,
+    me: u64,
+    folder: &str,
+    key: Vec<u8>,
+    to: &str,
+) -> Result<files_contract::SealedState, Error> {
+    let me = Party::Account(me);
+    let write = carried(host, folder, me.clone()).await?;
+    let op = files_contract::Op::SealFolderBeside {
+        path: folder.to_owned(),
+        key,
+        to: to.to_owned(),
+    };
+    let mut steps = vec![link::step::<files_contract::Contract>(&op)];
+    steps.extend(link::access_step(host, files_contract::PROGRAM, to, &write).await?);
+    let first = steps.len() as u32;
+    steps.extend(link::link(host, guard_item(to), me, write, first).await?);
+    let until = match host.ask::<OpBulk>(steps).await.map(Bulked::submitted)? {
+        Submitted::Applied { until, .. } | Submitted::InDoubt { until, .. } => until,
+        Submitted::Refused { refusal, .. } => return Err(refusal),
+    };
+    let sealed = async || {
+        let state = crate::sealed::state(host, to).await?;
+        Ok(state.filter(|state| state.folder == to))
+    };
+    host.landed_by(files_contract::PROGRAM, until, sealed)
+        .await?
+        .ok_or_else(|| Error::new("wrong_state", words::BESIDE_UNSEEN))
+}
+
 pub(crate) async fn with_its_list(
     host: Host,
     account: Option<u64>,
@@ -39,7 +91,7 @@ pub(crate) async fn with_its_list(
     steps.extend(link::access_step(&host, files_contract::PROGRAM, &path, &write).await?);
     let guard = files_contract::Op::Guard { path: path.clone() };
     steps.push(link::step::<files_contract::Contract>(&guard));
-    let owner = ownership_contract::Party::Account(account);
+    let owner = Party::Account(account);
     let first = steps.len() as u32;
     steps.extend(link::link(&host, guard_item(&path), owner, write, first).await?);
     host.ask::<OpBulk>(steps).await.map(Bulked::submitted)
@@ -62,7 +114,7 @@ impl Files {
 
     pub(crate) fn settle_policy(&mut self, cx: &mut Context<Self>) {
         let held = self.shown_guard().and_then(|(_, guard)| guard.at.clone());
-        let reader = self.reader.account.map(ownership_contract::Party::Account);
+        let reader = self.reader.account.map(Party::Account);
         match held {
             Some(at) => item::hold(self, path_policy, guard_item(&at), reader, cx),
             None => item::let_go(self, path_policy),

@@ -55,6 +55,7 @@ impl Conversation {
         room.access.rest();
         room.switches.rest();
         room.seal_followed = None;
+        room.restarts_followed = None;
         room.saved = Reread::default();
         room.busy = Reread::default();
         for thread in room.threads.values_mut() {

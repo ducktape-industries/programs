@@ -743,3 +743,164 @@ fn an_account_no_person_holds_seals_no_folder_from_a_person_device() {
         "a person-kind device is a person's"
     );
 }
+
+#[test]
+fn a_device_that_changed_its_signing_key_takes_its_leaf_over_by_a_commit_and_writes_on() {
+    let (mut folder, mut ada, _, _) = joined();
+    let registry = folder.registry.clone();
+    let moved = vec![11; 32];
+    let mut device = registry.borrow().devices[&ada.key].clone();
+    device.key.clone_from(&moved);
+    registry.borrow_mut().remove(&ada.key);
+    registry.borrow_mut().devices.insert(moved.clone(), device);
+    let another = vec![12; 32];
+    mls_groups::testing::handset(&registry, PROGRAM, b"net", group_of, 1, another.clone());
+
+    let commit = ada.update();
+    let held = folder.run(1, &another, commit_folder(commit.clone(), None, 8));
+    assert_eq!(
+        refusal(held),
+        code::UNAUTHORIZED,
+        "a device of the account that publishes another MLS key"
+    );
+    folder
+        .run(1, &moved, commit_folder(commit, None, 8))
+        .unwrap();
+    ada.merge();
+    let state = folder.state();
+    assert_eq!((state.group.epoch, state.behind.clone()), (2, None));
+    let seats = state.group.leaves.iter().flatten();
+    let seats: Vec<&[u8]> = seats.map(|leaf| leaf.device.as_slice()).collect();
+    assert_eq!(seats, [moved.as_slice(), laptop(2).as_slice()]);
+    let file = folder.sealed_put(2, ID, Some("00"));
+    folder.run(1, &moved, write(2, vec![file])).unwrap();
+}
+
+#[test]
+fn a_folder_no_device_of_which_is_left_is_closed_and_its_path_sealed_again_as_the_next_start() {
+    let (mut folder, ada, bo, read) = joined();
+    let file = folder.sealed_put(1, ID, Some("00"));
+    folder
+        .run(2, &bo.key.clone(), write(1, vec![file]))
+        .unwrap();
+    let sealed = folder.state().group.group_id;
+    let start = |folder: &Folder| {
+        folder.ask(Query::FolderStart {
+            path: FOLDER.into(),
+        })
+    };
+    assert_eq!(start(&folder), Reply::FolderStart(0));
+    let close = |key: Vec<u8>| Op::CloseSealed {
+        path: FOLDER.into(),
+        key,
+    };
+    let key = ada.key.clone();
+    let held = folder.run(1, &key, close(b"another".to_vec()));
+    assert_eq!(refusal(held), code::WRONG_STATE, "another seal's key");
+    folder.run(1, &key, close(sealed.clone())).unwrap();
+    assert_eq!(start(&folder), Reply::FolderStart(1));
+    let asked = Query::Sealed {
+        path: FOLDER.into(),
+    };
+    assert_eq!(folder.ask(asked), Reply::Sealed(None));
+    let held = folder.run(1, &key, close(sealed.clone()));
+    assert_eq!(refusal(held), code::NOT_FOUND, "closed already");
+
+    folder
+        .run(1, &key, mkdir_at_head(&folder.host, FOLDER))
+        .unwrap();
+    let guard = Op::Guard {
+        path: FOLDER.into(),
+    };
+    folder.run(1, &key, guard).unwrap();
+    let mine = folder.policy("mine", Writers::Owner);
+    folder.run(1, &key, seal(FOLDER, read, mine)).unwrap();
+    let again = folder.state().group;
+    assert_ne!(again.group_id, sealed);
+    assert_eq!(mls_groups::generation_of(&again.group_id), 1);
+    assert_eq!((again.epoch, again.leaves.len()), (0, 1));
+    let links = Query::Chain {
+        path: FOLDER.into(),
+        from: 0,
+        limit: 10,
+    };
+    let commits = Query::FolderCommits {
+        path: FOLDER.into(),
+        from: 0,
+        limit: 10,
+    };
+    let welcome = Query::FolderWelcome {
+        path: FOLDER.into(),
+        epoch: 0,
+    };
+    assert_eq!(folder.ask(links), Reply::Chain(Vec::new()));
+    assert_eq!(folder.ask(commits), Reply::Commits(Vec::new()));
+    assert_eq!(folder.ask(welcome), Reply::Welcome(None));
+}
+
+fn mkdir_at_head(host: &MockHost, path: &str) -> Op {
+    Op::Commit {
+        base: head(host),
+        message: "again".into(),
+        changes: vec![Change::Mkdir { path: path.into() }],
+    }
+}
+
+#[test]
+fn a_lost_folder_stays_whole_beside_the_one_a_writer_starts_for_its_readers() {
+    let (mut folder, ada, bo, _) = joined();
+    let was = folder.state();
+    let start = |key: Vec<u8>, to: &str| Op::SealFolderBeside {
+        path: FOLDER.into(),
+        key,
+        to: to.into(),
+    };
+    let started = |folder: &Folder| {
+        folder.ask(Query::FolderBeside {
+            path: FOLDER.into(),
+        })
+    };
+    let sealed = |folder: &Folder, path: &str| {
+        let Reply::Sealed(Some(state)) = folder.ask(Query::Sealed { path: path.into() }) else {
+            panic!("{path} is sealed");
+        };
+        state
+    };
+    const NEXT: &str = "/shared/company-2";
+    const THIRD: &str = "/shared/company-3";
+    let (key, group) = (ada.key.clone(), was.group.group_id.clone());
+    assert_eq!(started(&folder), Reply::FolderBeside(None));
+    let held = folder.run(1, &key, start(b"another".to_vec(), NEXT));
+    assert_eq!(refusal(held), code::WRONG_STATE, "another seal's key");
+    folder.run(1, &key, start(group.clone(), NEXT)).unwrap();
+    assert_eq!(started(&folder), Reply::FolderBeside(Some(NEXT.into())));
+    let next = sealed(&folder, NEXT);
+    let policies = |state: &SealedState| {
+        let sealed = &state.sealed;
+        let layout = sealed.layout.clone();
+        (sealed.read, sealed.recover, sealed.audit, layout)
+    };
+    assert_eq!(policies(&next), policies(&was));
+    assert_eq!((next.group.epoch, next.group.leaves.len()), (0, 1));
+    let held = folder.run(1, &key, start(group.clone(), THIRD));
+    assert_eq!(
+        refusal(held),
+        code::WRONG_STATE,
+        "one press starts one folder"
+    );
+
+    assert_eq!(folder.state().group, was.group, "the lost one is as it was");
+    let file = folder.sealed_put(1, ID, Some("00"));
+    folder
+        .run(2, &bo.key.clone(), write(1, vec![file]))
+        .expect("a device that still holds its key writes in it");
+
+    let close = Op::CloseSealed {
+        path: NEXT.into(),
+        key: next.group.group_id,
+    };
+    folder.run(1, &key, close).unwrap();
+    assert_eq!(started(&folder), Reply::FolderBeside(None));
+    folder.run(1, &key, start(group, THIRD)).unwrap();
+    assert_eq!(started(&folder), Reply::FolderBeside(Some(THIRD.into())));
+}

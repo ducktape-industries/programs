@@ -168,6 +168,12 @@ A direct room between two people, or a members-only channel of people, can be se
   is kept at `mls/sent/<room>/<message id>`. A row this device cannot open (posted before it
   joined) is answered with a line saying so; a row whose epoch it has not read yet is answered as
   not openable yet. Rows of a room sealed before MLS open from `Sealed` with this device's `Wraps`.
+- **Starting again.** While this device waits to be let in, the room's header says to open Chat on
+  another device, and offers Start again to whoever may write there (`ui::room::seal_line`, on a
+  desktop and a phone): `RestartGroup`, then the commit that adds every other reader. Where no leaf
+  of the group is a live device any more it starts by itself, once for each group while the view
+  runs. A start that is refused says why at the press. The protocol:
+  [docs/sealed-rooms.md](../../../docs/sealed-rooms.md#starting-again).
 - **Posting.** conversations-view hands chat each post of a room it posts in (`Given::posts`,
   `POST`), and refuses an edit in a sealed room itself. chat commits when the room is Behind (a key
   or a device entry of one of its readers left in identity, counted there in the block it left)

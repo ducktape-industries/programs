@@ -5,7 +5,7 @@ use abi::role::halo::{HOLD, PLACEMENT, Placement, QUERY, QueryAsk, SECRETS, SUBM
 use borsh::BorshDeserialize;
 use error::Error;
 use files_sealed::FilesHost;
-use mls_view::{Device, Status, Store, fault};
+use mls_view::{Device, Store, fault};
 use program::kernel::error_from;
 use program::{Ask, Ctx, Interface};
 use sha2::{Digest, Sha256};
@@ -46,10 +46,6 @@ impl Node {
 impl Store for Node {
     type Turn = ();
 
-    async fn time(&self) -> Result<u64, Error> {
-        Ok(self.ctx.env().time)
-    }
-
     async fn random32(&self) -> Result<[u8; 32], Error> {
         let drawn: Vec<u8> = self.secrets(SecretAsk::Random { len: 32 }).await?;
         drawn
@@ -78,6 +74,15 @@ impl Store for Node {
             .map(drop)
     }
 
+    async fn remove(&self, name: &str) -> Result<(), Error> {
+        let name = secret_name(name);
+        let ask = SecretAsk::Remove { name };
+        self.ctx
+            .call_raw(SECRETS, abi::encode(&ask))
+            .await
+            .map(drop)
+    }
+
     async fn shares_turns(&self) -> bool {
         false
     }
@@ -94,14 +99,9 @@ impl Store for Node {
 impl Device for Node {
     const KIND: identity_contract::DeviceKind = identity_contract::DeviceKind::Node;
 
-    async fn status(&self) -> Result<Status, Error> {
-        let env = self.ctx.env();
-        let chain_id = String::from_utf8(env.chain_id.clone())
-            .map_err(|_| fault("this network's id is not text"))?;
-        Ok(Status {
-            time: env.time,
-            chain_id,
-        })
+    async fn chain_id(&self) -> Result<String, Error> {
+        String::from_utf8(self.ctx.env().chain_id.clone())
+            .map_err(|_| fault("this network's id is not text"))
     }
 
     async fn sign(&self, purpose: &str, message: Vec<u8>) -> Result<Vec<u8>, Error> {

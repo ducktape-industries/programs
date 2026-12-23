@@ -1,6 +1,6 @@
 //! The part of an app that runs on a node, as a view shows it: what it asks for there, the nodes it
 //! runs on, and running it on a node of the reader's or stopping it (README).
-use halo_contract::{Capability, Contract as Halo, Grants, PlacementId};
+use halo_contract::{Capability, Contract as Halo, Grants, PlacementId, asks_to};
 use program::requires::{self, StatedHalo};
 use schedule_view::Reader;
 use valset_contract::{Contract as Valset, Motion, PageRequest};
@@ -12,7 +12,7 @@ use vote_view::RoleVote;
 mod tests;
 mod ui;
 
-pub use ui::{ON_A_NODE, Shown, asked, asks_to, section, short};
+pub use ui::{ON_A_NODE, Shown, asked, section, short};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hosted {
@@ -256,6 +256,34 @@ fn joined<T: PartialEq>(held: &mut Vec<T>, stated: Vec<T>) -> bool {
         }
     }
     held.len() > before
+}
+
+// What a vote for one of a row's ops lets the program do.
+pub fn allows(op: &halo_contract::Op) -> Option<String> {
+    let does = |grants: &[Capability]| {
+        let each = grants.iter().map(|grant| asks_to(*grant).to_lowercase());
+        each.collect::<Vec<_>>().join(", ")
+    };
+    match op {
+        halo_contract::Op::Optional { program, grants } => Some(format!(
+            "Let {program}, on a node whose owner also allows it, {}",
+            does(grants)
+        )),
+        halo_contract::Op::Grants {
+            program,
+            grants: Some(row),
+        } => {
+            let targets = match row.targets.is_empty() {
+                true => String::new(),
+                false => format!("; it writes to {} beside itself", row.targets.join(", ")),
+            };
+            let does = does(&row.grants);
+            Some(format!(
+                "Let {program} run on nodes and there {does}{targets}"
+            ))
+        }
+        _ => None,
+    }
 }
 
 pub fn motion(op: &halo_contract::Op) -> Motion {

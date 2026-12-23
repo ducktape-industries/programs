@@ -197,6 +197,16 @@ pub fn describe(op: &Op) -> Description {
             )],
         ),
         Op::SealGroup { resource } => ("Seal a conversation", vec![resource_field(resource)]),
+        Op::RestartGroup {
+            resource,
+            generation,
+        } => (
+            "Start a sealed conversation's group again",
+            vec![
+                resource_field(resource),
+                field("generation", Value::text(generation.to_string())),
+            ],
+        ),
         Op::Commit { resource, .. } => ("Commit to a sealed group", vec![resource_field(resource)]),
         Op::Enter { resource, .. } => (
             "Enter a sealed group (refused: a device reads by its account's leaf)",
@@ -223,6 +233,9 @@ pub fn describe(op: &Op) -> Description {
             vec![field("program", Value::text(program))],
         ),
         Op::Archive {
+            resource, epoch, ..
+        }
+        | Op::ArchiveAt {
             resource, epoch, ..
         } => (
             "Archive a sealed epoch",

@@ -244,7 +244,7 @@ pub fn reads(
 
 pub fn founded_views(founding: &str) -> Result<Vec<String>, String> {
     let table: Table = toml::from_str(founding).map_err(|why| format!("founding.toml: {why}"))?;
-    let views = table.get("views").and_then(Value::as_array);
+    let views = table.get("blobs").and_then(Value::as_array);
     let code = |view: &Value| {
         Some(
             view.get("code")?
@@ -258,7 +258,7 @@ pub fn founded_views(founding: &str) -> Result<Vec<String>, String> {
         .flatten()
         .map(|view| code(view).map(|code| code.replace('_', "-")))
         .collect::<Option<_>>()
-        .ok_or_else(|| "founding.toml: a [[views]] entry names no .wasm code".to_owned())
+        .ok_or_else(|| "founding.toml: a [[blobs]] entry names no .wasm code".to_owned())
 }
 
 pub fn reads_the_absent(
@@ -756,9 +756,9 @@ mod tests {
 
     #[test]
     fn a_founded_view_is_known_by_its_crate() {
-        let founding = "[[views]]\nname = \"o/lens\"\ncode = \"a_lens_view.wasm\"\n";
+        let founding = "[[blobs]]\nname = \"o/lens\"\ncode = \"a_lens_view.wasm\"\n";
         assert_eq!(founded_views(founding).unwrap(), ["a-lens-view"]);
-        assert!(founded_views("[[views]]\nname = \"o/lens\"\n").is_err());
+        assert!(founded_views("[[blobs]]\nname = \"o/lens\"\n").is_err());
     }
 
     #[test]

@@ -84,6 +84,21 @@ fn params(offer: &Offer, picked: &[&Offer]) -> Raw {
             let stated = founding::stated().unwrap();
             abi::encode(&pack::granted(founding::halo_lanes(), &stated).unwrap())
         }
+        "programs.params" => abi::encode(&programs::Genesis {
+            programs: (picked.iter())
+                .map(|offer| Entry {
+                    program: offer.id.clone(),
+                    code: program::blob_id(HashKind::Sha256, "program", offer.id.as_bytes())
+                        .unwrap(),
+                    params: Vec::new(),
+                })
+                .collect(),
+            blobs: Vec::new(),
+            hooks: Vec::new(),
+            roles: roles(picked),
+            founder: None,
+            params: abi::encode(&founding::programs_founding()),
+        }),
         "forge.params" => abi::encode(&founding::forge_bounds()),
         "files.params" => abi::encode(&founding::files_roots()),
         "conversations.params" => abi::encode(&founding::conversations_proxies()),
@@ -91,20 +106,6 @@ fn params(offer: &Offer, picked: &[&Offer]) -> Raw {
             abi::encode(&founding::anchors::founding(founding::FOUNDING, "").unwrap())
         }
         "" => match offer.built() {
-            "programs" => abi::encode(&programs::Genesis {
-                programs: (picked.iter())
-                    .map(|offer| Entry {
-                        program: offer.id.clone(),
-                        code: program::blob_id(HashKind::Sha256, "program", offer.id.as_bytes())
-                            .unwrap(),
-                        params: Vec::new(),
-                    })
-                    .collect(),
-                views: Vec::new(),
-                hooks: Vec::new(),
-                roles: roles(picked),
-                namespaces: Vec::new(),
-            }),
             "valset" => abi::encode(&valset::Genesis {
                 validators: vec![valset::Member {
                     key: NODE.to_vec(),

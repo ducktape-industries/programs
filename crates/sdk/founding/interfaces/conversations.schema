@@ -2665,6 +2665,16 @@
               55,
               "RegisterWritten",
               "Op__RegisterWritten"
+            ],
+            [
+              56,
+              "RestartGroup",
+              "Op__RestartGroup"
+            ],
+            [
+              57,
+              "ArchiveAt",
+              "Op__ArchiveAt"
             ]
           ]
         }
@@ -2729,6 +2739,41 @@
               [
                 "resource",
                 "Resource"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "generation",
+                "u64"
+              ],
+              [
+                "devices_epoch",
+                "u64"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ArchiveAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "room",
+                "u64"
               ],
               [
                 "epoch",
@@ -3473,6 +3518,25 @@
       }
     ],
     [
+      "Op__RestartGroup",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "generation",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Retell",
       {
         "struct": {
@@ -3681,6 +3745,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Open<Restart>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
@@ -5370,6 +5447,31 @@
               86,
               "Refused",
               "Query__Refused"
+            ],
+            [
+              87,
+              "GroupAt",
+              "Query__GroupAt"
+            ],
+            [
+              88,
+              "CommitsAt",
+              "Query__CommitsAt"
+            ],
+            [
+              89,
+              "WelcomeAt",
+              "Query__WelcomeAt"
+            ],
+            [
+              90,
+              "ArchivedAt",
+              "Query__ArchivedAt"
+            ],
+            [
+              91,
+              "Restarts",
+              "Query__Restarts"
             ]
           ]
         }
@@ -5495,6 +5597,37 @@
               [
                 "resource",
                 "Resource"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "limit",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ArchivedAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "room",
+                "u64"
               ],
               [
                 "account",
@@ -5640,6 +5773,33 @@
               [
                 "resource",
                 "Resource"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "limit",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__CommitsAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "generation",
+                "u64"
               ],
               [
                 "from",
@@ -5816,6 +5976,25 @@
               [
                 "resource",
                 "Resource"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__GroupAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "generation",
+                "u64"
               ]
             ]
           }
@@ -6534,6 +6713,29 @@
       }
     ],
     [
+      "Query__Restarts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "limit",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Roots",
       {
         "struct": {
@@ -6863,6 +7065,29 @@
               [
                 "resource",
                 "Resource"
+              ],
+              [
+                "epoch",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__WelcomeAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "generation",
+                "u64"
               ],
               [
                 "epoch",
@@ -7389,6 +7614,11 @@
               77,
               "Refused",
               "Reply__Refused"
+            ],
+            [
+              78,
+              "Restarts",
+              "Reply__Restarts"
             ]
           ]
         }
@@ -8040,6 +8270,18 @@
       }
     ],
     [
+      "Reply__Restarts",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Open<Restart>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Roots",
       {
         "struct": {
@@ -8274,6 +8516,25 @@
               [
                 "id",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Restart",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "generation",
+                "u64"
+              ],
+              [
+                "newest",
+                "u64"
               ]
             ]
           }
@@ -9042,6 +9303,10 @@
                 "Vec<u8>"
               ],
               [
+                "restart/",
+                "u64"
+              ],
+              [
                 "device-generation/",
                 "u64"
               ],
@@ -9151,6 +9416,10 @@
               ],
               [
                 "mls-group/",
+                "Group"
+              ],
+              [
+                "mls-past-group/",
                 "Group"
               ],
               [
@@ -9578,6 +9847,19 @@
       {
         "sequence": {
           "elements": "MsgRow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Restart>>",
+      {
+        "sequence": {
+          "elements": "Open<Restart>",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -10,7 +10,7 @@ document = ["dep:markdown"]
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }
-ducklink = { path = "../../../sdk/ducklink" }
+ducklink = { workspace = true }
 program = { path = "../../../sdk/program", features = ["serde"] }
 serde = { workspace = true }
 store = { path = "../../../sdk/store" }

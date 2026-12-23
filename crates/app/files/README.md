@@ -276,12 +276,17 @@ The signing registration that established the epoch or received its grant writes
 `SealedCommit` or `PublishPersonal`. Files records that founder and the identity role's `Departed`
 count at establishment. It checks the count in the frame, not a client notice or a sweep. Any
 account departure, even without an MLS entry, closes the epoch to edits, deletes, pending lists
-and deliveries. Re-adding the same signing key does not inherit its grant. A remaining holder
-signs `RotateFolderKey` with both
-old and new folder keys. `Chain` carries separate sealed predecessors for ordinary files and for
+and deliveries. Re-adding the same signing key does not inherit its grant. Any registration of the
+account that still has the current folder key replaces it with `RotateFolderKey`, signed with both
+the old and the new folder key; that proof is the right to it, so a device whose signing key changed
+replaces the key it kept, and writes as the new epoch's founder. `Chain` carries separate sealed predecessors for ordinary files and for
 the root. The Files view opens user files with the ordinary-file key it derives from the key it
-holds for its own folder (`files`). Old copies cannot be recalled. Signing
-in without any surviving folder key does not reset the folder.
+holds for its own folder (`files`). Old copies cannot be recalled.
+
+A program's settings folder keeps this grant-by-grant key (ML-KEM-768, task 1397) while a device
+group in identity seats the same devices by MLS, whose suite is not post-quantum. The two stay apart
+until identity's device groups are post-quantum too, and are then one: the folder key comes from the
+device group and these grants go (`crates/system/identity/README.md`, Device groups).
 
 `PublishPersonal` batches immediate children with a per-registration receipt (`PersonalApplied`).
 Initial writes skip any path ever touched, even if deleted. Replaying a received sequence does not
@@ -290,6 +295,50 @@ snapshot sequence. Finish the cursor pages before passing a sequence shared by m
 The encrypted name and data hide which setting changed, not the account, the folder's program,
 opaque file ids, file sizes, repetition or commit order. Files cannot validate the meaning of a
 sealed payload.
+
+## A sealed folder no device opens
+
+Two ways on, and a third is to leave it as it is. `SealFolderBeside { path, key, to }` and
+`SealPersonalBeside { path, key, to, first }` keep it whole and start another folder at `to`;
+`CloseSealed { path, key }` deletes it. In each, `key` names the seal it is done for (a group
+folder's group id, a personal folder's `verifier`).
+
+The folder kept stays at its own path, sealed as it was, with its files, key records, grants and
+group: a device that comes back with its key opens it, writes in it and hands the key on as before,
+and nothing moves between the two. It is the new one that takes another name, because a path is bound
+into every envelope and into a group's id: at another path the old one would open for nobody.
+
+- *A group folder's.* Whom its write policy admits starts it, from a reader's device: files makes
+  and guards `to`, seals it under the same read, recover and audit policies and layout, and
+  `FolderBeside { path }` answers it, one at a time, while it is sealed as it was started. `to` is
+  its maker's, on their default policy; Files view links it to the old one's writers in the same frame.
+- *A personal folder's.* `PersonalOf` or `ProgramPersonalOf` answers the new one from then on, and
+  `PersonalBefore { account, program, page }` those kept before it, by account, so a client knows
+  a path as its own without asking files about it. A folder that was started in another's place is set
+  aside in turn like any other.
+
+Of two people, or two devices, that press at once one starts the folder and the other is refused.
+
+`CloseSealed` removes the folder with everything in it. Whoever may delete the path may close a group folder; a personal one, its own account alone. Of two
+devices that close it at once one does, and a folder sealed there since is never closed by the
+other. The folder's files, key records, grants, requests and group go in one commit; how far each
+registration's `PublishPersonal` batches ran stays, so its sequence goes on.
+
+`FolderHolders { path, page }` answers each registration that was given the current epoch's key, the
+one that established the epoch first, and whether it still acts for the account. A device reads two
+things there: an earlier registration of its own, under which it still keeps the key, and whether
+another device is left to ask. It leaves its own registration out of the second: one whose store
+was wiped is still on record as having the key. Each answer stands in an `Open`, and one a device
+cannot read counts as another that may hold the key, since what follows from none deletes. `FolderStart { path }` answers the generation the next seal
+at a path takes, which the sealing device builds its group id from (`files::group_id` of the chain and
+`mls_groups::place_at(path, generation)`).
+
+Who closes: files-sealed's `settings` closes and founds again a program's settings folder by itself
+once no other registration `FolderHolders` answers acts and this device kept no key, and publishes what this device had as first values. The account's own
+folder (`files`) holds a person's files, so only their press starts another beside it or deletes it,
+and so for a group folder. A
+lost device whose key still acts for the account counts as holding the folder key until its person
+removes it in Account.
 
 ## Link previews
 

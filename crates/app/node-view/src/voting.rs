@@ -8,9 +8,8 @@
 //! ([`Voting::confirming`]). The words for a motion are here, pure, so
 //! each is a unit test.
 use abi::hex;
-use halo_contract as halo;
 use programs_contract::{Change, Entry, Pending};
-use valset_contract::{Contract as Valset, Motion, Op, Voted};
+use valset_contract::{Contract as Valset, Motion, Op, Setting, Voted};
 use view::methods::Submitted;
 use view::prelude::*;
 
@@ -27,10 +26,16 @@ pub(crate) struct Voting {
     pub(crate) roster: Reread<Vec<Entry>>,
     pub(crate) scheduled: Reread<Schedule>,
     pub(crate) web: Reread<Web>,
-    pub(crate) confirming: Vec<Motion>,
+    pub(crate) confirming: Vec<Asked>,
     pub(crate) busy: bool,
     pub(crate) outcome: Option<Result<String, String>>,
     pub(crate) pressed_on: Option<Vec<u8>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Asked {
+    pub(crate) motion: Motion,
+    pub(crate) words: String,
 }
 
 impl Voting {
@@ -71,7 +76,14 @@ impl Voting {
     }
 
     pub(crate) fn words(&self, motion: &Motion) -> String {
-        words(motion, self.entries())
+        let said = match motion {
+            Motion::Role { role, op } => self
+                .motions
+                .ready()
+                .and_then(|motions| motions.said.get(&(role.clone(), op.clone()))),
+            _ => None,
+        };
+        said.cloned().unwrap_or_else(|| words(motion))
     }
 }
 
@@ -122,7 +134,6 @@ impl Nodes {
                 Ok(voices) => {
                     view.voting.voices = voices;
                     if view.voting.votes() {
-                        view.read_motions(cx);
                         view.read_programs(cx);
                     }
                 }
@@ -133,7 +144,7 @@ impl Nodes {
         self.voting.hearing = Some(hearing);
     }
 
-    pub(crate) fn read_motions(&mut self, cx: &mut Context<Self>) {
+    fn read_motions(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
             |view| &mut view.voting.motions,
@@ -146,6 +157,7 @@ impl Nodes {
         if !self.voting.votes() {
             return;
         }
+        self.read_motions(cx);
         self.read_roster(cx);
         self.read_scheduled(cx);
     }
@@ -181,20 +193,36 @@ impl Nodes {
         );
     }
 
-    pub(crate) fn press(&mut self, motions: Vec<Motion>, cx: &mut Context<Self>) {
+    pub(crate) fn press(&mut self, motion: Motion, cx: &mut Context<Self>) {
+        let words = self.voting.words(&motion);
+        self.press_asked(vec![Asked { motion, words }], cx);
+    }
+
+    pub(crate) fn press_cancel(&mut self, change: &Pending, cx: &mut Context<Self>) {
+        let words = format!(
+            "Cancel {}'s change at block {}",
+            change.change.program(),
+            design::grouped(change.height)
+        );
+        let motion = cancel(change);
+        self.press_asked(vec![Asked { motion, words }], cx);
+    }
+
+    pub(crate) fn press_asked(&mut self, asked: Vec<Asked>, cx: &mut Context<Self>) {
         if !self.voting.pressable() {
             return;
         }
-        match motions.iter().any(|motion| self.voting.enacts(motion)) {
-            true => self.voting.confirming = motions,
-            false => self.vote(motions, cx),
+        let enacts = |asked: &Asked| self.voting.enacts(&asked.motion);
+        match asked.iter().any(enacts) {
+            true => self.voting.confirming = asked,
+            false => self.vote(asked, cx),
         }
         cx.notify();
     }
 
     pub(crate) fn confirm(&mut self, cx: &mut Context<Self>) {
-        let motions = std::mem::take(&mut self.voting.confirming);
-        self.vote(motions, cx);
+        let asked = std::mem::take(&mut self.voting.confirming);
+        self.vote(asked, cx);
         cx.notify();
     }
 
@@ -203,14 +231,14 @@ impl Nodes {
         cx.notify();
     }
 
-    fn vote(&mut self, motions: Vec<Motion>, cx: &mut Context<Self>) {
+    fn vote(&mut self, asked: Vec<Asked>, cx: &mut Context<Self>) {
         self.voting.busy = true;
         self.voting.outcome = None;
         self.voting.pressed_on = self.open();
         let host = cx.host();
         let outcome = async move {
             let mut last = Ok(String::new());
-            for motion in motions {
+            for Asked { motion, .. } in asked {
                 last = cast(&host, motion).await;
                 if last.is_err() {
                     break;
@@ -267,7 +295,7 @@ pub(crate) fn motions_on(node: &Node) -> Vec<(&'static str, &'static str, Motion
     }
 }
 
-pub(crate) fn cancel(pending: &Pending) -> Motion {
+fn cancel(pending: &Pending) -> Motion {
     let op = programs_contract::Op::Cancel {
         height: pending.height,
         program: pending.change.program().to_owned(),
@@ -297,29 +325,7 @@ pub(crate) fn named(names: &Names, account: u64) -> String {
         .unwrap_or_else(|| format!("account {account}"))
 }
 
-fn asks_to(grants: &[halo::Capability]) -> String {
-    let each = grants.iter().map(|grant| hosting_view::asks_to(*grant));
-    let each: Vec<String> = each.map(str::to_lowercase).collect();
-    each.join(", ")
-}
-
-fn holder_words(holder: &programs_contract::Holder) -> String {
-    match holder {
-        programs_contract::Holder::Vote => "the validators' vote".to_owned(),
-        programs_contract::Holder::Account(account) => format!("account {account}"),
-        programs_contract::Holder::Accounts(accounts) => {
-            let listed: Vec<String> = accounts.iter().map(u64::to_string).collect();
-            format!("accounts {}", listed.join(", "))
-        }
-        programs_contract::Holder::Group(group) => format!("group #{group}"),
-        programs_contract::Holder::Key(key) => {
-            let hex: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
-            format!("the account of key {hex}")
-        }
-    }
-}
-
-pub(crate) fn words(motion: &Motion, roster: &[Entry]) -> String {
+pub(crate) fn words(motion: &Motion) -> String {
     match motion {
         Motion::Promote { key } => format!("Promote {} to validator", key_words(key)),
         Motion::Demote { key } => format!("Demote {} to resident", key_words(key)),
@@ -328,111 +334,6 @@ pub(crate) fn words(motion: &Motion, roster: &[Entry]) -> String {
             let door = crate::words::door(*open);
             format!("{}: {}", door.label, door.meaning)
         }
-        Motion::Role { role, op } if role == abi::role::PROGRAMS => match abi::decode(op) {
-            Ok(programs_contract::Op::ScheduleOver { scheduled, .. }) => {
-                scheduled_words(scheduled.height, &scheduled.change, roster)
-            }
-            Ok(programs_contract::Op::ScheduleOverIn { blocks, change, .. }) => {
-                let when = format!("{} blocks after the vote passes", design::grouped(blocks));
-                change_words(&when, &change, roster)
-            }
-            Ok(programs_contract::Op::Cancel { height, program }) => format!(
-                "Cancel {program}'s change at block {}",
-                design::grouped(height)
-            ),
-            Ok(programs_contract::Op::Own { program, holder }) => {
-                format!("Hand {program} to {}", holder_words(&holder))
-            }
-            Ok(programs_contract::Op::OwnNamespace { namespace, holder }) => {
-                format!("Hand namespace {namespace}/ to {}", holder_words(&holder))
-            }
-            Ok(programs_contract::Op::Fold) => {
-                "Take in the program changes that have landed".into()
-            }
-            Err(_) if op.first() == Some(&0) => {
-                "A plain Schedule the programs role no longer takes".into()
-            }
-            Err(_) => "A program change this screen can't read".into(),
-        },
-        Motion::Role { role, op } if role == abi::role::HALO => match abi::decode(op) {
-            Ok(halo::Op::Open { name, cap }) => format!("Open lane {name} at class {cap:?}"),
-            Ok(halo::Op::Set {
-                name,
-                cap,
-                enabled: true,
-            }) => format!("Serve lane {name} at class {cap:?}"),
-            Ok(halo::Op::Set {
-                name,
-                enabled: false,
-                ..
-            }) => format!("Pause lane {name}"),
-            Ok(halo::Op::Close { name }) => format!("Close lane {name}"),
-            Ok(halo::Op::PlaceOn { program, .. }) => format!("Place {program} on a node"),
-            Ok(halo::Op::Unplace { id }) => format!("Take placement {id} away"),
-            Ok(halo::Op::Register { .. } | halo::Op::Leave | halo::Op::Lacks { .. }) => {
-                "A node op only the node's own key makes".into()
-            }
-            Ok(halo::Op::Claim { .. }) => "A claim only the account a node asks makes".into(),
-            Ok(halo::Op::Placers { .. }) => {
-                "Name one placement ACL for every halo program, which halo no longer takes".into()
-            }
-            Ok(halo::Op::PlacersOf {
-                program,
-                policy: Some(policy),
-            }) => format!("Let ownership policy {policy} place {program} on attached nodes"),
-            Ok(halo::Op::PlacersOf {
-                program,
-                policy: None,
-            }) => format!("Leave placing {program} on attached nodes to the vote alone"),
-            Ok(halo::Op::Allow { .. } | halo::Op::Attach { .. }) => {
-                "A node op only the node's owner makes".into()
-            }
-            Ok(halo::Op::Hears { .. }) => "An op only a program makes, for itself".into(),
-            Ok(halo::Op::Unlist { node }) => {
-                format!("Take node {} off the list with its slots", key_words(&node))
-            }
-            Ok(halo::Op::Terms { id, terms: Some(_) }) => {
-                format!("Set the terms of placement {id}")
-            }
-            Ok(halo::Op::Terms { id, terms: None }) => format!("Clear the terms of placement {id}"),
-            Ok(halo::Op::Migrate { limit }) => format!("Move up to {limit} placements to slots"),
-            Ok(halo::Op::Optional { program, grants }) if grants.is_empty() => {
-                format!("Take away {program}'s optional halo grants")
-            }
-            Ok(halo::Op::Optional { program, grants }) => {
-                let more = asks_to(&grants);
-                format!("Let {program}, on a node whose owner also allows it, {more}")
-            }
-            Ok(halo::Op::Grants {
-                program,
-                grants: Some(row),
-            }) => {
-                let does = asks_to(&row.grants);
-                let targets = match row.targets.is_empty() {
-                    true => String::new(),
-                    false => format!("; it writes to {} beside itself", row.targets.join(", ")),
-                };
-                format!("Let {program} run on nodes and there {does}{targets}")
-            }
-            Ok(halo::Op::Grants {
-                program,
-                grants: None,
-            }) => format!("Take away {program}'s halo grants"),
-            Ok(halo::Op::Coordinators { list }) if list.is_empty() => {
-                "Name no coordinators for the network's nodes to meet at".into()
-            }
-            Ok(halo::Op::Coordinators { list }) => {
-                let named: Vec<String> = list
-                    .iter()
-                    .map(|coordinator| {
-                        format!("{} at {}", key_words(&coordinator.key), coordinator.at)
-                    })
-                    .collect();
-                format!("Have the network's nodes meet at {}", named.join(", "))
-            }
-            Err(_) => "A lane change this screen can't read".into(),
-        },
-        Motion::Role { role, op } if role == abi::role::EGRESS => web::motion_words(op),
         Motion::Role { role, .. } => format!("An op for the {role} role"),
         Motion::Queries { policy } => queries_words(*policy).into(),
         Motion::ImportProtocol(proposal) => format!(
@@ -452,6 +353,16 @@ pub(crate) fn words(motion: &Motion, roster: &[Entry]) -> String {
             "Serve web app {} to everyone who opens the network in a browser",
             code_words(archive)
         ),
+        Motion::Setting(Setting::Limits(Some(limits))) => format!(
+            "From the next epoch on, let one frame spend {} fuel and hold {} bytes of memory, \
+             and one block spend {} fuel",
+            design::grouped(limits.fuel),
+            design::grouped(limits.memory_bytes),
+            design::grouped(limits.block_fuel)
+        ),
+        Motion::Setting(Setting::Limits(None)) => {
+            "From the next epoch on, let runs and blocks spend without a limit".to_owned()
+        }
         Motion::Core(core) => {
             let platforms: Vec<&str> = core.platforms.iter().map(|it| it.name.as_str()).collect();
             format!(

@@ -68,28 +68,26 @@ pub fn describe(op: &Op) -> describe::Description {
             "Take an invite back".into(),
             vec![field("nonce", Value::bytes(nonce))],
         ),
-        Op::Vote(motion) => {
-            let (verb, fields) = voted(motion);
-            (format!("Vote · {verb}"), fields)
-        }
-        Op::Unvote(motion) => {
-            let (verb, fields) = voted(motion);
-            (format!("Take back the vote · {verb}"), fields)
-        }
+        Op::Vote(motion) => voted("Vote", motion),
+        Op::Unvote(motion) => voted("Take back the vote", motion),
     };
     describe::Description { title, fields }
 }
 
-fn voted(motion: &Motion) -> (String, Vec<describe::Field>) {
+fn voted(act: &str, motion: &Motion) -> (String, Vec<describe::Field>) {
     use describe::{Value, field};
     let key = |key: &Vec<u8>| vec![field("key", Value::Key(key.clone()))];
-    match motion {
+    let (verb, fields) = match motion {
         Motion::Promote { key: promoted } => ("promote".into(), key(promoted)),
         Motion::Demote { key: demoted } => ("demote".into(), key(demoted)),
         Motion::Remove { key: removed } => ("remove".into(), key(removed)),
         Motion::Door { open: true } => ("open the door".into(), vec![]),
         Motion::Door { open: false } => ("close the door".into(), vec![]),
-        Motion::Role { role, op } => described_op(role, op),
+        Motion::Role { role, op } => {
+            let to = describe::To::Role(role.clone());
+            let op = op.clone();
+            return (act.into(), vec![field("op", Value::Op { to, op })]);
+        }
         Motion::Queries { policy } => (queries_word(*policy).into(), vec![]),
         Motion::ImportProtocol(proposal) => (
             "record protocol history".into(),
@@ -110,6 +108,18 @@ fn voted(motion: &Motion) -> (String, Vec<describe::Field>) {
             "serve this web app".into(),
             vec![field("archive", Value::Hash(archive.digest().to_vec()))],
         ),
+        Motion::Setting(Setting::Limits(Some(limits))) => (
+            "limit what a run and a block may spend".to_owned(),
+            vec![
+                field("fuel for a frame", Value::count(limits.fuel)),
+                field("memory for a run", Value::count(limits.memory_bytes)),
+                field("fuel for a block", Value::count(limits.block_fuel)),
+            ],
+        ),
+        Motion::Setting(Setting::Limits(None)) => (
+            "let runs and blocks spend without a limit".to_owned(),
+            Vec::new(),
+        ),
         Motion::Upgrade(change) => (
             format!("adopt protocol {}", change.next.version),
             vec![
@@ -118,27 +128,13 @@ fn voted(motion: &Motion) -> (String, Vec<describe::Field>) {
                 field("first block", Value::count(change.next.from)),
             ],
         ),
-    }
+    };
+    (format!("{act} · {verb}"), fields)
 }
 
 fn queries_word(policy: QueryPolicy) -> &'static str {
     match policy {
         QueryPolicy::Signed => "answer signed queries only",
         QueryPolicy::Open => "answer unsigned queries too",
-    }
-}
-
-fn described_op(role: &str, op: &[u8]) -> (String, Vec<describe::Field>) {
-    use describe::{Value, field};
-    let described = match role {
-        abi::role::PROGRAMS => abi::decode(op)
-            .ok()
-            .map(|op| programs_contract::describe(&op)),
-        abi::role::HALO => abi::decode(op).ok().map(|op| halo_contract::describe(&op)),
-        _ => None,
-    };
-    match described {
-        Some(described) => (described.title, described.fields),
-        None => (role.to_owned(), vec![field("op", Value::bytes(op))]),
     }
 }

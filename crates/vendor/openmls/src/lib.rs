@@ -146,8 +146,6 @@
 #![cfg(any(target_pointer_width = "32", target_pointer_width = "64",))]
 
 
-pub mod clock;
-
 // === Testing ===
 #[cfg(test)]
 extern crate self as openmls;

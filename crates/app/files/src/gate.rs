@@ -16,6 +16,11 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
             vec![Need::write(path.clone())]
         }
         Op::PublishPersonal { changes, .. } => commit_needs(changes),
+        Op::CloseSealed { path, .. } => vec![Need::delete(path.clone())],
+        Op::SealFolderBeside { path, to, .. } => {
+            vec![Need::write(path.clone()), Need::write(to.clone())]
+        }
+        Op::SealPersonalBeside { to, .. } => vec![Need::write(to.clone())],
         Op::Watch { .. }
         | Op::Guard { .. }
         | Op::Unguard { .. }

@@ -67,7 +67,7 @@ fn test_storage_compatibility() {
         message_secrets_store.add_past_epoch_tree(
             0,
             MessageSecrets::random(ciphersuite, alice_provider.rand(), LeafNodeIndex::new(0))
-                .with_timestamp(crate::clock::now()),
+                .with_timestamp(std::time::SystemTime::now()),
             Vec::new(),
         );
 
@@ -96,7 +96,7 @@ fn test_serialize_deserialize() {
     assert!(deserialized == message_secrets.clone().with_timestamp(None));
 
     // serialize MessageSecrets -> deserialize MessageSecrets
-    let with_timestamp = message_secrets.with_timestamp(crate::clock::now());
+    let with_timestamp = message_secrets.with_timestamp(std::time::SystemTime::now());
     let serialized = serde_json::to_vec(&with_timestamp).expect("error when serializing");
     let deserialized: MessageSecrets =
         serde_json::from_slice(&serialized).expect("error when deserializing");

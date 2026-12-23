@@ -109,6 +109,12 @@ pub fn offered() -> Result<String> {
     )?)
 }
 
+pub fn programs_founding() -> programs::Founding {
+    programs::Founding {
+        namespaces: vec!["ducktape-industries".into(), "ducktape-labs".into()],
+    }
+}
+
 pub fn conversations_proxies() -> Vec<abi::ProgramId> {
     vec![harness::PROGRAM.to_owned()]
 }
@@ -120,6 +126,10 @@ pub fn config(release: &Path, anchors: Option<&Path>, out: &Path) -> Result<()> 
     let procedure = read(release, PROCEDURE)?;
     pack::validate(&procedure)?;
     fs::write(out.join(abi::founding::FILE), procedure)?;
+    fs::write(
+        out.join("programs.params"),
+        abi::encode(&programs_founding()),
+    )?;
     fs::write(out.join("forge.params"), abi::encode(&forge_bounds()))?;
     fs::write(out.join("halo.params"), abi::encode(&halo_lanes()))?;
     fs::write(out.join("files.params"), abi::encode(&files_roots()))?;

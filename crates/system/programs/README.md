@@ -24,8 +24,9 @@ waits for, which its sender may change (the vote, or an account that holds the i
 claim it free), and the renamed id's holder moves onto it. A program that fills a role sending as other accounts
 (`crosspond`) is held by the vote alone: `Own` hands it to no account, and no
 account changes it. A namespace, the owner of
-`owner/name` ids, may be held too (`Query::Namespace`): genesis holds each founding
-`namespaces` entry by the founder's key, else by the vote. A free id under a held namespace
+`owner/name` ids, may be held too (`Query::Namespace`): genesis holds each of the
+founding params' `namespaces` (`Founding`) by the founder's key, else by the vote, and lists
+each blob a founding stores as a view, refusing a name founded twice. A free id under a held namespace
 is set by its namespace's holder alone, which then holds it, and `OwnNamespace { namespace,
 holder }`, sent by its holder or the vote (the vote alone for an unheld one), hands it on.
 Programs that let their
@@ -88,7 +89,7 @@ in reading order:
 | `contract/src/lib.rs` | `poll-contract`, all that whatever speaks to the program links: the types on the wire (`Op`, `Query`, `Reply`, the rows they carry), `PROGRAM`, and `pub struct Contract; impl program::Interface for Contract` (`NAME`, `Op`, `Query`, `Reply`), which a view names the program by (`Query<poll_contract::Contract>`) |
 | `src/lib.rs` | the contract's types again under the program's own name, and `pub struct Poll; impl program::Program for Poll`: its tables and what it calls, one match over every op, one over every query, `access` and `resource` (what each op needs of the access program and who owns a key, section 5), `reply` if it emits with a reply wanted. A program that grows moves this to `src/program.rs` and what each op checks and writes to `src/rules.rs`, as the programs here do |
 | `src/tests.rs` | the program natively over `MockHost` (add a `MockChain` test once it talks to another program) |
-| `examples/interface.rs` | only in a repository of the program's own: `borsh_json::interface!(poll::Poll);`, which writes what its code carries for `tools/pack.sh`. Here founding's `schemas` writes it |
+| `examples/interface.rs` | only in a repository of the program's own: `parts::interface!(poll::Poll);`, which writes what its code carries for `tools/pack.sh`. Here founding's `schemas` writes it |
 | `program/src/lib.rs` | `poll-program`, the program's wasm: its one line, `program::export!(poll::Poll);` |
 | `describe/src/lib.rs` | `poll-describe`, its `ducktape.describe` module: `describe::export!(poll::Op);` (section 7) |
 
@@ -151,7 +152,7 @@ type they carry derive `BorshSchema`, and a type with a hand-written borsh
 encoding writes its schema by hand to match. The crate's name in TitleCase is the program's
 type (`poll::Poll`), which founding's build script finds it by.
 
-**What the code carries beside itself is one list of parts**, `borsh_json::parts::PARTS`: the
+**What the code carries beside itself is one list of parts**, `parts::PARTS`: the
 schema, the tools, the flushes, the protocols and their records, what the program calls and its
 guide. `parts::of::<Poll>(guide)` writes each from the program's type, `make wasm-schemas` as
 `poll.<part>` for every program here and the `interface` example for one built elsewhere, and the
@@ -994,6 +995,11 @@ awaits several calls together and answers their results in order; each
 resumes your frame as its own answer comes. On a `MockChain`, seat
 the awaits program (`chain.seat::<awaits::Awaits>("awaits")`) and the
 awaiting program with `chain.seat_awaiting`.
+
+On a network that runs with limits (valset's `Limits`), a block may have no
+room left for the run an answer resumes. The answer is kept and your frame
+resumes in a later block, the oldest answer first, with `ctx.env()` reading
+that block.
 
 The program bound to the egress role is called this way:
 

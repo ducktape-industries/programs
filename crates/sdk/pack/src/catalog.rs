@@ -203,7 +203,7 @@ pub fn written(
             ));
         }
     }
-    let views = founded(&founding, "views");
+    let views = founded(&founding, "blobs");
     for view in &views {
         let name = named(view, "name").unwrap_or_default();
         if !as_view(&name) {
@@ -311,7 +311,7 @@ pub fn written(
 mod tests {
     use super::{Needs, Offer, left_out, offers, unanswered, written};
 
-    const FOUNDING: &str = "[[programs]]\nid = \"programs\"\ncode = \"programs.wasm\"\nroles = [\"programs\"]\n\n[[programs]]\nid = \"forge\"\ncode = \"forge.wasm\"\nparams = \"forge.params\"\n\n[[views]]\nname = \"lens\"\ncode = \"lens_view.wasm\"\n";
+    const FOUNDING: &str = "[[programs]]\nid = \"programs\"\ncode = \"programs.wasm\"\nroles = [\"programs\"]\n\n[[programs]]\nid = \"forge\"\ncode = \"forge.wasm\"\nparams = \"forge.params\"\n\n[[blobs]]\nname = \"lens\"\ncode = \"lens_view.wasm\"\n";
     const CATALOG: &str = "[[programs]]\nid = \"programs\"\ntitle = \"Programs\"\nsummary = \"s\"\n\n[[programs]]\nid = \"forge\"\ntitle = \"Forge\"\nsummary = \"s\"\n\n[[programs]]\nid = \"o/town\"\ntitle = \"Town\"\nsummary = \"s\"\nroles = [\"town\"]\nparams = \"town.params\"\n\n[[programs]]\nid = \"lens\"\nview = \"lens_view\"\ntitle = \"Lens\"\nsummary = \"s\"\n\n[[programs]]\nid = \"o/game\"\npacked = \"lab\"\nroles = [\"game\"]\ntitle = \"Game\"\nsummary = \"s\"\n";
 
     fn needs() -> Needs {

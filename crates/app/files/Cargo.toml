@@ -15,7 +15,7 @@ abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 # a path's address as the workspace names it
-ducklink = { path = "../../sdk/ducklink" }
+ducklink = { workspace = true }
 # the subscriptions role's interface: each path a commit names announced at its own path
 subscriptions-contract = { path = "../subscriptions/contract" }
 hierarchy-contract = { path = "../hierarchy/contract" }

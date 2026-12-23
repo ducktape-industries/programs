@@ -424,7 +424,7 @@ pub(crate) fn commits(
     limit: u32,
 ) -> Result<Vec<(u64, Vec<u8>)>, Error> {
     let group = device_group_key(program, account, generation);
-    mls_groups::commits(ctx, &group, from, limit)
+    mls_groups::commits(ctx, &group, 0, from, limit)
 }
 
 pub(crate) fn welcome(
@@ -435,7 +435,7 @@ pub(crate) fn welcome(
     epoch: u64,
 ) -> Result<Option<Vec<u8>>, Error> {
     let group = device_group_key(program, account, generation);
-    mls_groups::welcome(ctx, &group, epoch)
+    mls_groups::welcome(ctx, &group, 0, epoch)
 }
 
 pub(crate) fn key_packages(

@@ -1,14 +1,13 @@
-//! Two people's devices in one sealed direct room, over the real identity, conversations and chat:
-//! an approved device enters its account at a press with every other device asleep, hands on what it
-//! held, an account whose key no device can open sets a new one instead of staying shut out, and a
-//! person who lost every device reads on by the words they wrote down.
+//! Two people's devices in one sealed direct room, over the real identity, conversations and chat: a
+//! device enters its account, loses its keys, changes its signing key, is closed at any moment or
+//! comes back by the words its person wrote down, the room starts again, and each still reads on.
 use std::cell::Cell;
 use std::rc::Rc;
 
-use conversations::Address;
+use conversations::{Address, Block};
 use futures::executor::block_on;
 use mls_keys::{Kept, KeptAt, Names};
-use mls_view::{Slot, Status, recovery};
+use mls_view::{Slot, recovery};
 use program::{Ask, Interface, MockChain, MockHost, Origin, Scheme};
 
 use super::*;
@@ -21,6 +20,7 @@ const NAMES: Names = Names {
 const NOW: u64 = 1_800_000_000_000;
 const LAPTOP: &[u8] = &[0xa1; 32];
 const PHONE: &[u8] = &[0xa2; 32];
+const MOVED: &[u8] = &[0xa3; 32];
 const TABLET: &[u8] = &[0xa4; 32];
 const LAPTOP_AGAIN: &[u8] = &[0xa5; 32];
 const PAPER: &[u8] = &[0xa9; 32];
@@ -48,6 +48,7 @@ struct Hand {
     machine: Machine,
     account: u64,
     slot: Slot<Sealed<Rooms>>,
+    sends: Cell<bool>,
 }
 
 fn signed(key: &[u8]) -> Origin {
@@ -56,10 +57,6 @@ fn signed(key: &[u8]) -> Origin {
 
 impl Store for Machine {
     type Turn = ();
-
-    async fn time(&self) -> Result<u64, Error> {
-        Ok(NOW)
-    }
 
     async fn random32(&self) -> Result<[u8; 32], Error> {
         self.draws.set(self.draws.get() + 1);
@@ -85,6 +82,11 @@ impl Store for Machine {
         Ok(())
     }
 
+    async fn remove(&self, name: &str) -> Result<(), Error> {
+        self.kept.borrow_mut().remove(name);
+        Ok(())
+    }
+
     async fn shares_turns(&self) -> bool {
         false
     }
@@ -101,11 +103,8 @@ impl Store for Machine {
 impl Device for Machine {
     const KIND: identity::DeviceKind = identity::DeviceKind::Person;
 
-    async fn status(&self) -> Result<Status, Error> {
-        Ok(Status {
-            time: NOW,
-            chain_id: "net".to_owned(),
-        })
+    async fn chain_id(&self) -> Result<String, Error> {
+        Ok("net".to_owned())
     }
 
     async fn sign(&self, _purpose: &str, message: Vec<u8>) -> Result<Vec<u8>, Error> {
@@ -140,7 +139,13 @@ impl Machine {
 
 impl Client for Rooms {
     const PROGRAM: &'static str = chat::PROGRAM;
-    type Local = ();
+    const WORDS: Words = Words {
+        unopened: "sealed",
+        waits_for_a_send: "waits for a send",
+        waits_for_a_member: "waits for a member",
+        not_live: "not live",
+        not_landed: "not landed",
+    };
     type Host = Machine;
     type Kept = Kept;
     type Keys<'a> = KeptAt<'a, Machine>;
@@ -155,6 +160,26 @@ impl Client for Rooms {
 
     fn resource(place: &str) -> Resource {
         chat::room(place)
+    }
+
+    fn place(resource: &Resource) -> String {
+        resource.id.clone()
+    }
+
+    async fn readers(_host: &Machine, _place: &str) -> Result<Readers, Error> {
+        Ok(Readers {
+            accounts: Some(vec![ADA, BO]),
+            archived: false,
+        })
+    }
+
+    async fn landed<T>(
+        host: &Machine,
+        op: Op,
+        mut shown: impl AsyncFnMut() -> Result<Option<T>, Error>,
+    ) -> Result<Option<T>, Error> {
+        host.send(conversations::PROGRAM, &op)?;
+        shown().await
     }
 
     fn room_group_id(chain: &[u8], place: &str) -> Vec<u8> {
@@ -183,6 +208,26 @@ impl Hand {
             },
             account,
             slot: Slot::default(),
+            sends: Cell::new(true),
+        }
+    }
+
+    fn closed(self) -> Hand {
+        Hand {
+            slot: Slot::default(),
+            sends: Cell::new(true),
+            ..self
+        }
+    }
+
+    fn signs_by(self, key: &'static [u8]) -> Hand {
+        let hand = self.closed();
+        Hand {
+            machine: Machine {
+                key,
+                ..hand.machine
+            },
+            ..hand
         }
     }
 
@@ -205,109 +250,60 @@ impl Hand {
                 mls_view::publish(host, &self.slot, self.account, host.key).await?;
             }
             let held = mls_view::ready(host, &self.slot, self.account).await?;
-            let moved = async |room: &Resource| self.commit(&held, &room.id).await;
-            keep_account::<Rooms>(host, &held, pressed, moved).await
+            keep_account::<Rooms>(host, &held, pressed).await
         })
         .unwrap()
     }
 
-    async fn group(&self) -> Result<Group, Error> {
-        let asked = conversations::ask::Group {
-            resource: chat::room(DM),
-        };
-        let group = self.machine.query(asked).await?;
-        group.ok_or_else(|| fault("the room has no group"))
+    async fn standing(&self, held: &Held<Rooms>) -> Result<(Group, Standing), Error> {
+        let host = &self.machine;
+        let readers = Rooms::readers(host, DM).await?;
+        let group = group::<Rooms>(host, DM).await?;
+        let group = group.ok_or_else(|| fault("the room has no group"))?;
+        let standing = read::<Rooms>(host, held, DM, &group, &readers).await?;
+        Ok((group, standing))
     }
 
-    async fn commit(&self, held: &Held<Rooms>, place: &str) -> Result<(), Error> {
-        let host = &self.machine;
-        loop {
-            let group = self.group().await?;
-            if !mls_view::follow(host, held, place, &group).await? {
-                return Err(fault("the room is not open here"));
-            }
-            let room = room_plan::<Rooms>(host, held, place, &group, &[ADA, BO]).await?;
-            if !group.behind && !room.owed {
-                return Ok(());
-            }
-            let keys = held.keys(host);
-            let (adds, removes) = (room.plan.key_packages(), room.plan.removes.clone());
-            let shared = keys.shared(place.to_owned()).await?;
-            let turn = keys.turn().await?;
-            let made = match (shared, emulation::<Rooms>(held)) {
-                (true, Some(emulation)) => {
-                    let at = place.to_owned();
-                    (keys.propose_emulated(at, emulation, room.rotate, adds, removes)).await
-                }
-                (true, None) => Err(fault("the account leaf has no emulation")),
-                (false, _) => keys.propose(place.to_owned(), adds, removes).await,
-            };
-            turn.end().await?;
-            let (commit, welcome) = made?;
-            let resource = chat::room(place);
-            let op = Op::Commit {
-                resource,
-                commit,
-                welcome,
-            };
-            Rooms::submit(host, op).await.taken()?;
-        }
+    fn lost(&self) -> bool {
+        let held = self.held();
+        let (_, standing) = block_on(self.standing(&held)).unwrap();
+        assert!(standing.may_commit, "a live device may start it again");
+        standing.lost
     }
 
     fn seal(&self) {
+        block_on(seal_room::<Rooms>(&self.machine, &self.held(), DM)).unwrap();
+        self.archive();
+    }
+
+    fn restart(&self) {
         let held = self.held();
         block_on(async {
-            let seal = Op::SealGroup {
-                resource: chat::room(DM),
-            };
-            let land = async { Rooms::submit(&self.machine, seal).await.taken() };
-            mls_view::seal(&self.machine, &held, DM, land).await?;
-            self.commit(&held, DM).await
+            let (ended, _) = self.standing(&held).await?;
+            restart::<Rooms>(&self.machine, &held, DM, &ended).await
         })
         .unwrap();
         self.archive();
     }
 
     fn archive(&self) {
-        block_on(send_archives::<Rooms>(&self.machine, &self.held()));
+        if self.sends.get() {
+            block_on(send_archives::<Rooms>(&self.machine, &self.held()));
+        }
     }
 
     fn say(&self, id: &str) -> Result<(), Error> {
         let held = self.held();
-        let host = &self.machine;
-        let at = Address::of(chat::room(DM));
-        let (message_id, plain) = (id.to_owned(), id.as_bytes().to_vec());
+        let words = Post {
+            at: Address::of(chat::room(DM)),
+            message_id: id.to_owned(),
+            blocks: vec![Block::paragraph(id)],
+            in_timeline: false,
+        };
         block_on(async {
-            self.commit(&held, DM).await?;
-            let keys = held.keys(host);
-            if !keys.shared(DM.to_owned()).await? {
-                let turn = keys.turn().await?;
-                let message = keys.say(DM.to_owned(), plain).await;
-                turn.end().await?;
-                let op = Op::PostMls {
-                    at,
-                    message_id,
-                    message: message?,
-                    in_timeline: false,
-                };
-                return Rooms::submit(host, op).await.taken();
-            }
-            let turn = keys.turn().await?;
-            let said = keys.say_unconfirmed(DM.to_owned(), plain).await;
-            turn.end().await?;
-            let said = said?;
-            let op = Op::PostAccountMls {
-                at,
-                message_id,
-                message: said.message,
-                in_timeline: false,
-                generation_id: said.generation_id.expect("an account leaf names one"),
-            };
-            Rooms::submit(host, op).await.taken()?;
-            let turn = keys.turn().await?;
-            let confirmed = keys.confirm(DM.to_owned(), said.epoch, said.generation);
-            confirmed.await?;
-            turn.end().await
+            let (_, standing) = self.standing(&held).await?;
+            let sent = post::<Rooms>(&self.machine, &held, DM, standing.owed, words).await?;
+            sent.taken()
         })?;
         self.archive();
         Ok(())
@@ -321,20 +317,19 @@ impl Hand {
             after: 0,
             limit: PAGE,
         };
-        let read = block_on(async {
-            let group = self.group().await?;
-            mls_view::follow(host, &held, DM, &group).await?;
-            send_archives::<Rooms>(host, &held).await;
-            let mut history = History::default();
-            let mut read = Vec::new();
-            for row in host.query(asked).await? {
-                let opened = history.open::<Rooms>(host, &held, DM, &row).await?;
-                let plain = opened.map_or(b"sealed".to_vec(), |(plain, _)| plain);
-                read.push(String::from_utf8(plain).unwrap());
-            }
-            Ok::<_, Error>(read)
+        let opened = block_on(async {
+            self.standing(&held).await?;
+            let rows = host.query(asked).await?;
+            let seqs: Vec<u64> = rows.iter().map(|row| row.seq).collect();
+            open_posts::<Rooms>(host, &held, DM, &seqs).await
         });
-        read.unwrap()
+        self.archive();
+        let said = |opened| match opened {
+            Opened::Blocks(blocks) => blocks[0].spans()[0].text.clone(),
+            Opened::Later => "later".to_owned(),
+            Opened::Unopenable => "sealed".to_owned(),
+        };
+        opened.unwrap().into_values().map(said).collect()
     }
 
     fn old_seats(&self) -> usize {
@@ -544,13 +539,8 @@ fn a_press_on_a_device_that_is_in_its_account_founds_nothing() {
     let phone = Hand::new(&chain, ADA, PHONE);
     phone.open_chat();
     laptop.open_chat();
-    let laptop_restarted = Hand {
-        machine: laptop.machine,
-        account: ADA,
-        slot: Slot::default(),
-    };
     assert!(
-        laptop_restarted.press(),
+        laptop.closed().press(),
         "a view that has just started follows its group first"
     );
     assert!(phone.press(), "the Welcome lets it in");
@@ -603,6 +593,21 @@ fn the_devices_left_move_every_seat_to_a_new_key_once_one_is_removed() {
 }
 
 #[test]
+fn an_accounts_only_device_that_changes_its_signing_key_keeps_its_seats_and_every_post() {
+    let (chain, laptop, desk) = talking();
+    approve(&chain, LAPTOP, MOVED);
+    remove(&chain, LAPTOP, LAPTOP);
+    let laptop = laptop.signs_by(MOVED);
+    assert!(laptop.open_chat(), "it takes over the seat its key holds");
+    assert_eq!(laptop.old_seats(), 0);
+    desk.say("still you?").unwrap();
+    laptop.say("the same laptop").unwrap();
+    let all = ["hello", "hi", "still you?", "the same laptop"];
+    assert_eq!(laptop.reads(), all);
+    assert_eq!(desk.reads(), all);
+}
+
+#[test]
 fn an_account_whose_only_device_lost_its_keys_is_seated_again_by_the_peers_next_message() {
     let (chain, laptop, desk) = talking();
     drop(laptop);
@@ -618,6 +623,152 @@ fn an_account_whose_only_device_lost_its_keys_is_seated_again_by_the_peers_next_
         ["sealed", "sealed", "can you read this?", "yes"]
     );
     assert_eq!(desk.reads(), ["hello", "hi", "can you read this?", "yes"]);
+}
+
+#[test]
+fn a_room_whose_people_lost_every_device_starts_again_and_both_read_on() {
+    let (chain, laptop, desk) = talking();
+    drop((laptop, desk));
+    let laptop = new_keys(&chain, ADA, LAPTOP);
+    assert!(laptop.open_chat());
+    assert!(!laptop.lost(), "the peer's leaf is still live");
+    let desk = new_keys(&chain, BO, DESK);
+    assert!(desk.open_chat());
+    assert!(laptop.lost() && desk.lost(), "no leaf of the room is live");
+
+    laptop.restart();
+    assert!(!desk.lost());
+    laptop.say("again").unwrap();
+    desk.say("at last").unwrap();
+    let all = ["sealed", "sealed", "again", "at last"];
+    assert_eq!(laptop.reads(), all);
+    assert_eq!(desk.reads(), all);
+}
+
+#[test]
+fn a_device_whose_accounts_other_device_is_asleep_starts_a_room_again_and_writes_by_itself() {
+    let (chain, laptop, desk) = talking();
+    approve(&chain, LAPTOP, PHONE);
+    let phone = Hand::new(&chain, ADA, PHONE);
+    assert!(!phone.open_chat(), "the laptop has not let it in");
+    assert!(!phone.lost(), "the laptop may only be asleep");
+
+    phone.restart();
+    phone.say("from the phone alone").unwrap();
+    desk.say("I read it").unwrap();
+    let after = ["sealed", "sealed", "from the phone alone", "I read it"];
+    assert_eq!(phone.reads(), after);
+    let all = ["hello", "hi", "from the phone alone", "I read it"];
+    assert_eq!(desk.reads(), all);
+
+    laptop.open_chat();
+    assert_eq!(laptop.reads(), all, "the account's leaf was added beside");
+    laptop.say("awake again").unwrap();
+    assert!(phone.open_chat());
+    let all = [&all[..], &["awake again"]].concat();
+    assert_eq!(phone.reads(), all);
+    assert_eq!(desk.reads(), all);
+}
+
+#[test]
+fn a_room_only_a_sleeping_device_holds_starts_again_and_its_posts_come_back_as_that_one_wakes() {
+    let (chain, laptop, desk) = talking();
+    drop(desk);
+    let desk = new_keys(&chain, BO, DESK);
+    assert!(desk.open_chat());
+    approve(&chain, LAPTOP, PHONE);
+    let phone = Hand::new(&chain, ADA, PHONE);
+    assert!(
+        phone.press(),
+        "it enters its account with the laptop asleep"
+    );
+    assert!(
+        phone.lost() && desk.lost(),
+        "no leaf is on a key that stands"
+    );
+
+    phone.restart();
+    phone.say("again").unwrap();
+    desk.say("at last").unwrap();
+    let after = ["sealed", "sealed", "again", "at last"];
+    assert_eq!(phone.reads(), after);
+    assert_eq!(desk.reads(), after);
+
+    laptop.open_chat();
+    phone.open_chat();
+    assert!(laptop.open_chat());
+    let all = ["hello", "hi", "again", "at last"];
+    assert_eq!(laptop.reads(), all);
+    assert_eq!(phone.reads(), all, "the laptop shared the key it held");
+}
+
+#[test]
+fn of_two_devices_starting_a_room_again_at_once_one_does_and_the_other_reads_on_in_it() {
+    let (chain, laptop, desk) = talking();
+    drop((laptop, desk));
+    let laptop = new_keys(&chain, ADA, LAPTOP);
+    let desk = new_keys(&chain, BO, DESK);
+    assert!(laptop.open_chat() && desk.open_chat());
+    let (held, host) = (desk.held(), &desk.machine);
+    let (ended, _) = block_on(desk.standing(&held)).unwrap();
+    laptop.restart();
+    block_on(restart::<Rooms>(host, &held, DM, &ended)).unwrap();
+    laptop.say("one room").unwrap();
+    desk.say("one room indeed").unwrap();
+    assert_eq!(
+        laptop.reads(),
+        ["sealed", "sealed", "one room", "one room indeed"]
+    );
+}
+
+#[test]
+fn a_device_added_after_a_room_started_again_opens_the_posts_of_both_its_groups() {
+    let (chain, laptop, desk) = talking();
+    laptop.restart();
+    desk.say("after").unwrap();
+    let all = ["hello", "hi", "after"];
+    assert_eq!(laptop.reads(), all);
+    assert_eq!(desk.reads(), all);
+    approve(&chain, LAPTOP, PHONE);
+    let phone = Hand::new(&chain, ADA, PHONE);
+    phone.open_chat();
+    laptop.open_chat();
+    assert!(phone.open_chat());
+    assert_eq!(phone.reads(), all);
+}
+
+#[test]
+fn a_device_that_slept_through_the_end_of_a_group_reads_it_to_its_last_post() {
+    let (_, laptop, desk) = talking();
+    laptop.say("before the end").unwrap();
+    laptop.restart();
+    laptop.say("after it").unwrap();
+    let all = ["hello", "hi", "before the end", "after it"];
+    assert_eq!(desk.reads(), all);
+    desk.say("caught up").unwrap();
+    assert_eq!(laptop.reads()[4], "caught up");
+}
+
+#[test]
+fn an_epoch_entered_before_the_app_was_closed_is_archived_at_the_next_opening() {
+    let chain = network();
+    let laptop = Hand::new(&chain, ADA, LAPTOP);
+    let desk = Hand::new(&chain, BO, DESK);
+    assert!(laptop.open_chat() && desk.open_chat());
+    laptop.sends.set(false);
+    laptop.seal();
+    desk.say("hello").unwrap();
+    laptop.say("hi").unwrap();
+    let laptop = laptop.closed();
+    approve(&chain, LAPTOP, PHONE);
+    let phone = Hand::new(&chain, ADA, PHONE);
+    phone.open_chat();
+    laptop.open_chat();
+    assert!(phone.open_chat());
+    assert_eq!(phone.reads(), ["hello", "hi"]);
+    let kept = laptop.machine.kept.borrow();
+    let waiting = kept.keys().any(|name| name.starts_with("mls/archive/"));
+    assert!(!waiting, "what the chain has is not kept to send");
 }
 
 #[test]

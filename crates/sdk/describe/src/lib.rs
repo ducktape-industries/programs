@@ -111,6 +111,20 @@ pub enum Value {
         preview: Vec<u8>,
     },
     List(#[borsh(deserialize_with = "shallow")] Vec<Value>),
+    /// an op another program runs, and which one
+    Op {
+        to: To,
+        op: Vec<u8>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum To {
+    Program(String),
+    /// the program bound to the role
+    Role(String),
 }
 
 impl Value {
@@ -134,6 +148,7 @@ impl Value {
             | Value::Time(_)
             | Value::Bytes { .. } => self.clone(),
             Value::List(items) => Value::List(items.iter().map(Value::in_first_kinds).collect()),
+            Value::Op { op, .. } => Value::bytes(op),
         }
     }
 
@@ -147,6 +162,14 @@ impl Value {
         Value::Bytes {
             len: bytes.len() as u64,
             preview,
+        }
+    }
+
+    fn plain(self) -> Value {
+        match self {
+            Value::Op { op, .. } => Value::bytes(&op),
+            Value::List(items) => Value::List(items.into_iter().map(Value::plain).collect()),
+            value => value,
         }
     }
 
@@ -253,6 +276,48 @@ impl Description {
     /// [`MAX_DEPTH`] deep.
     pub fn decode(bytes: &[u8]) -> Option<Description> {
         borsh::from_slice(bytes).ok()
+    }
+
+    /// The op it carries: whom it goes to, and its bytes. Of several, the first alone, so reading
+    /// a description runs one more program at most.
+    pub fn carried(&self) -> Option<(&To, &[u8])> {
+        self.fields.iter().find_map(|field| match &field.value {
+            Value::Op { to, op } => Some((to, op.as_slice())),
+            _ => None,
+        })
+    }
+
+    /// This description with the op of [`Description::carried`] in the words `said` holds for it,
+    /// or, where it holds none, as its bytes. No [`Value::Op`] is left in it.
+    pub fn unfolded(self, said: Option<Description>) -> Description {
+        let Description {
+            mut title,
+            mut fields,
+        } = self;
+        let mut each = fields.iter().enumerate();
+        let carried = each.find_map(|(at, field)| match &field.value {
+            Value::Op {
+                to: To::Program(name) | To::Role(name),
+                ..
+            } => Some((at, name.clone())),
+            _ => None,
+        });
+        if let Some((at, name)) = carried {
+            let said = said.unwrap_or_else(|| Description {
+                title: name,
+                fields: vec![fields[at].clone()],
+            });
+            title = format!("{title} · {}", said.title);
+            fields.splice(at..=at, said.fields);
+        }
+        let fields = fields.into_iter().map(|Field { label, value }| Field {
+            label,
+            value: value.plain(),
+        });
+        Description {
+            title,
+            fields: fields.collect(),
+        }
     }
 
     pub fn told(bytes: &[u8]) -> Option<Description> {

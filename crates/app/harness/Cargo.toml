@@ -37,16 +37,16 @@ conversations-contract = { path = "../conversations/contract" }
 subscriptions-contract = { path = "../subscriptions/contract" }
 # whether a post's spec block reads, by the reading the conversations view draws it with
 json-render-spec = { path = "../../sdk/json-render-spec" }
-ducklink = { path = "../../sdk/ducklink" }
+ducklink = { workspace = true }
 files-contract = { path = "../files/contract" }
 forge-contract = { path = "../forge/contract" }
 wake-contract = { path = "../wake/contract" }
 # files_diff's unified patch
-gitcore = { path = "../../lib/gitcore" }
+gitcore = { workspace = true }
 # line ranges, outlines, Rust items and literal search as tools read them
 text-reads = { path = "../../lib/text-reads" }
 # network_query and network_call: JSON to a program's borsh and back
-borsh-json = { path = "../../lib/borsh-json" }
+borsh-json = { workspace = true }
 model-wire = { path = "../../lib/model-wire" }
 # what a model is shown of an image: its bytes as base64
 base64 = { workspace = true }

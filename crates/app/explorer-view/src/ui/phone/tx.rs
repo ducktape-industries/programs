@@ -9,7 +9,7 @@ use view::design::space;
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::decode::{amount, clip, date, preview, short};
+use crate::decode::{amount, bytes_preview, clip, date, preview, short};
 use crate::words;
 use crate::{Cx, Explorer, Note, Route, TxRow};
 
@@ -308,6 +308,7 @@ pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, k: &Look) 
         Value::Amount { value, decimals } => data(amount(*value, *decimals)).into_any_element(),
         Value::Time(millis) => data(date(*millis)).into_any_element(),
         Value::Bytes { len, preview: head } => data(preview(*len, head)).into_any_element(),
+        Value::Op { op, .. } => data(bytes_preview(op)).into_any_element(),
         Value::List(items) => div()
             .flex()
             .flex_wrap()

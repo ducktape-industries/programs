@@ -360,6 +360,7 @@ fn rows(
                     .flex()
                     .flex_col()
                     .children(day.map(|day| day_marker(&id, day, &theme).into_any_element()))
+                    .children(message.starts_again.then(|| again_marker(&id, &theme)))
                     .children(unread.then(|| unread_marker(&theme)))
                     .child(
                         design::item(
@@ -403,7 +404,7 @@ fn rows(
                 Some(thread) => super::below::wrap(chat, seq, &id, row, thread, &theme),
                 None => row,
             };
-            let drawn = marked(&id, row, (day, unread), &theme);
+            let drawn = marked(&id, row, (day, shown.starts_again, unread), &theme);
             let drawn = match group {
                 Some(burst) => super::bursts::row(pane, burst, Some(drawn), cx, &theme, &ladder),
                 None => drawn,
@@ -450,12 +451,13 @@ fn body_of(
 fn marked(
     id: &str,
     row: AnyElement,
-    (day, unread): (Option<String>, bool),
+    (day, again, unread): (Option<String>, bool, bool),
     theme: &Theme,
 ) -> AnyElement {
     let day = day.map(|day| day_marker(id, day, theme).into_any_element());
     let unread = unread.then(|| unread_marker(theme));
-    if day.is_none() && unread.is_none() {
+    let again = again.then(|| again_marker(id, theme));
+    if day.is_none() && again.is_none() && unread.is_none() {
         return row;
     }
     div()
@@ -464,6 +466,7 @@ fn marked(
         .flex()
         .flex_col()
         .children(day)
+        .children(again)
         .children(unread)
         .child(row)
         .into_any_element()
@@ -518,6 +521,28 @@ fn day_marker(id: &str, day: String, theme: &Theme) -> impl IntoElement {
         .child(rule())
         .child(day)
         .child(rule())
+}
+
+fn again_marker(id: &str, theme: &Theme) -> impl IntoElement {
+    let rule = || div().h(px(1.)).flex_1().bg(theme.border);
+    let line = div()
+        .flex()
+        .items_center()
+        .gap_2()
+        .child(rule())
+        .child(words::STARTED_AGAIN)
+        .child(rule());
+    div()
+        .id(format!("chat-again-{id}"))
+        .flex()
+        .flex_col()
+        .px_3()
+        .py_1()
+        .text_size(design::text::CAPTION)
+        .text_color(theme.muted)
+        .text_center()
+        .child(line)
+        .child(words::STARTED_AGAIN_CAPTION)
 }
 
 fn unread_marker(theme: &Theme) -> impl IntoElement {

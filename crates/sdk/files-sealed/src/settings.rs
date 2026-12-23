@@ -2,7 +2,7 @@
 //! accepted, edits not yet sent and the one batch awaiting its receipt.
 use std::collections::{BTreeMap, BTreeSet};
 
-use borsh::{BorshDeserialize, BorshSerialize};
+use borsh::{BorshDeserialize, BorshSerialize, io};
 use error::Error;
 use files_contract::delivery::Admission;
 
@@ -12,7 +12,7 @@ pub mod envelope;
 #[cfg(all(feature = "view", feature = "personal"))]
 mod follow;
 #[cfg(all(feature = "view", feature = "personal"))]
-pub use follow::{Seat, Shared, Sharing};
+pub use follow::{Earlier, Seat, Shared, Sharing, Start, before, hold_earlier};
 #[cfg(any(feature = "personal", test))]
 mod rows;
 #[cfg(any(feature = "personal", test))]
@@ -36,12 +36,38 @@ pub enum Name {
     Children(String),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
     Flag,
     Number,
     Text,
     TextList,
+    Later(u8),
+}
+
+impl BorshSerialize for Kind {
+    fn serialize<W: io::Write>(&self, writer: &mut W) -> io::Result<()> {
+        let tag: u8 = match self {
+            Self::Flag => 0,
+            Self::Number => 1,
+            Self::Text => 2,
+            Self::TextList => 3,
+            Self::Later(tag) => *tag,
+        };
+        tag.serialize(writer)
+    }
+}
+
+impl BorshDeserialize for Kind {
+    fn deserialize_reader<R: io::Read>(reader: &mut R) -> io::Result<Self> {
+        Ok(match u8::deserialize_reader(reader)? {
+            0 => Self::Flag,
+            1 => Self::Number,
+            2 => Self::Text,
+            3 => Self::TextList,
+            tag => Self::Later(tag),
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -105,6 +131,7 @@ impl Kind {
             Self::Number => borsh::from_slice::<u64>(value).is_ok(),
             Self::Text => borsh::from_slice::<String>(value).is_ok(),
             Self::TextList => borsh::from_slice::<Vec<String>>(value).is_ok(),
+            Self::Later(_) => true,
         }
     }
 }
@@ -282,6 +309,19 @@ impl Values {
                 WriteMode::Initial => {}
             }
         }
+    }
+
+    pub fn start_again(&mut self) {
+        if let Some(batch) = self.flight.clone() {
+            self.release(&batch);
+        }
+        for (entry, value) in std::mem::take(&mut self.received) {
+            let known = self.known(&entry);
+            if value.is_some() && !known {
+                self.first.insert(entry, value);
+            }
+        }
+        self.names.clear();
     }
 
     pub fn stage(

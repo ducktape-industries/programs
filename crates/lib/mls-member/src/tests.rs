@@ -12,7 +12,6 @@ fn member(account: u64) -> Member {
 
 #[test]
 fn a_founder_adds_a_device_by_its_key_package_and_both_hear_each_other_after_a_reload() {
-    set_time(1_800_000_000_000);
     let mut ada = member(1);
     let mut bo = member(2);
     ada.found(ROOM).unwrap();
@@ -52,8 +51,26 @@ fn a_founder_adds_a_device_by_its_key_package_and_both_hear_each_other_after_a_r
 }
 
 #[test]
+fn an_offer_whose_dates_have_long_passed_is_taken_and_joined() {
+    let mut founder = member(1);
+    let mut late = member(2);
+    let dated = openmls::prelude::Lifetime::init(1, 2);
+    let bundle = KeyPackage::builder()
+        .leaf_node_capabilities(vc_capabilities())
+        .leaf_node_extensions(vc_extensions().unwrap())
+        .key_package_lifetime(dated)
+        .build(SUITE, &late.provider, &late.signer, late.credential())
+        .unwrap();
+    let package = bundle.key_package().tls_serialize_detached().unwrap();
+    assert_eq!(late.last_resort(&package), Some(false));
+    founder.found("room").unwrap();
+    let (_, welcome) = founder.propose("room", &[package], &[]).unwrap();
+    late.join("room", &welcome.unwrap()).unwrap();
+    assert_eq!(late.epoch("room"), Some(1));
+}
+
+#[test]
 fn a_commit_the_program_refused_is_cleared_and_the_one_it_took_is_heard() {
-    set_time(1_800_000_000_000);
     let mut ada = member(1);
     let mut bo = member(2);
     let mut cy = member(3);
@@ -128,7 +145,6 @@ fn changes_remove_gone_and_rejoining_leaves_and_add_leafless_devices() {
 
 #[test]
 fn a_snapshot_taken_on_entering_an_epoch_opens_its_messages_after_the_device_used_their_keys() {
-    set_time(1_800_000_000_000);
     let mut ada = member(1);
     let mut bo = member(2);
     ada.found(ROOM).unwrap();
@@ -167,7 +183,6 @@ fn a_snapshot_taken_on_entering_an_epoch_opens_its_messages_after_the_device_use
 
 #[test]
 fn a_state_kept_by_the_build_before_virtual_clients_loads_hears_and_speaks() {
-    set_time(1_800_000_000_000);
     let mut ada = Member::load(b"net", 1, group_of, include_bytes!("kept/ada")).unwrap();
     let mut bo = Member::load(b"net", 2, group_of, include_bytes!("kept/bo")).unwrap();
     assert!(matches!(
@@ -185,7 +200,6 @@ const DEVICES: &str = "devices/chat/1/0";
 
 #[test]
 fn two_devices_of_an_account_share_its_leaf_in_a_room_through_their_device_group() {
-    set_time(1_800_000_000_000);
     let mut laptop = member(1);
     let mut phone = member(1);
     let mut bo = member(2);
@@ -312,7 +326,6 @@ mod late;
 
 #[test]
 fn a_refused_commit_drops_the_pending_one_it_cleared_and_an_overtaken_own_commit_keeps_the_group() {
-    set_time(1_800_000_000_000);
     let mut ada = member(1);
     ada.found(ROOM).unwrap();
     ada.advertise(ROOM).unwrap();
@@ -332,4 +345,93 @@ fn a_refused_commit_drops_the_pending_one_it_cleared_and_an_overtaken_own_commit
         Some(0),
         "an own commit that did not land leaves the group where it was"
     );
+}
+
+#[test]
+fn a_form_leads_with_its_version_and_bytes_with_none_are_the_first() {
+    let written = form::write(b"held");
+    assert_eq!(written, b"\xffmls\x01held");
+    assert_eq!(form::read(&written).unwrap(), b"held");
+    assert_eq!(form::read(b"held").unwrap(), b"held");
+    let later = form::read(b"\xffmls\x02held").unwrap_err();
+    assert!(later.0.contains("form 2"), "{later:?}");
+}
+
+#[test]
+fn every_form_ever_written_still_opens() {
+    if std::env::var("FORMS_WRITE").is_ok() {
+        write_forms();
+    }
+    let saved = |name: &str| {
+        let at = format!("{}/src/kept/{name}", env!("CARGO_MANIFEST_DIR"));
+        std::fs::read(&at).unwrap_or_else(|error| panic!("{at}: {error}"))
+    };
+    for version in ["0", "1"] {
+        let mut past = Past::open(&saved(&format!("archive.{version}"))).unwrap();
+        let emulation = past.binding().expect("an account leaf binds its epoch");
+        assert_eq!(emulation, saved("emulation"));
+        past.hold_share(&emulation, &saved(&format!("share.{version}")))
+            .unwrap();
+        assert!(matches!(
+            past.hear(&saved("said")),
+            Ok(Heard::Said(said, _)) if said == b"kept for good"
+        ));
+        let mut device = member(1);
+        let key = (device.hold_account_key(&saved(&format!("account.{version}")))).unwrap();
+        assert_eq!(key.to_vec(), saved("account.public"));
+        let mut other = member(1);
+        other
+            .adopt(ROOM, &saved(&format!("archive.{version}")))
+            .unwrap();
+        assert_eq!(other.epoch(ROOM), Some(2));
+    }
+}
+
+fn write_forms() {
+    let mut laptop = member(1);
+    let mut phone = member(1);
+    let mut bo = member(2);
+    laptop.found(DEVICES).unwrap();
+    let package = phone.key_package(false).unwrap();
+    let (_, welcome) = laptop.propose(DEVICES, &[package], &[]).unwrap();
+    laptop.settle(DEVICES, true).unwrap();
+    phone.join(DEVICES, &welcome.unwrap()).unwrap();
+    let emulation = laptop.emulate(DEVICES).unwrap();
+    phone.emulate(DEVICES).unwrap();
+    let (key, account) = laptop.account_key().unwrap();
+    laptop.hold_account_key(&account).unwrap();
+    phone.hold_account_key(&account).unwrap();
+    let (packages, upload) = laptop.account_key_packages(&key, &emulation, 1).unwrap();
+    phone.retain(DEVICES, &upload).unwrap();
+    bo.found(ROOM).unwrap();
+    let (_, welcome) = bo.propose(ROOM, &packages, &[]).unwrap();
+    bo.settle(ROOM, true).unwrap();
+    let welcome = welcome.unwrap();
+    laptop.join(ROOM, &welcome).unwrap();
+    phone.join(ROOM, &welcome).unwrap();
+    let (commit, _) = laptop
+        .propose_emulated(ROOM, &emulation, None, &[], &[])
+        .unwrap();
+    laptop.settle(ROOM, true).unwrap();
+    phone.hear(ROOM, &commit).unwrap();
+    let archive = phone.snapshot(ROOM).unwrap();
+    let share = phone.share(&emulation).unwrap();
+    let said = laptop.say(ROOM, b"kept for good").unwrap();
+    let out = std::env::var("OUT").unwrap();
+    let kept = format!("{}/src/kept", env!("CARGO_MANIFEST_DIR"));
+    for (name, bytes) in [
+        ("archive.0", archive.clone()),
+        ("archive.1", form::write(&archive)),
+        ("share.0", share.clone()),
+        ("share.1", form::write(&share)),
+        ("account.0", account.clone()),
+        ("account.1", form::write(&account)),
+        ("account.public", key.to_vec()),
+        ("emulation", emulation),
+        ("said", said),
+    ] {
+        for folder in [&out, &kept] {
+            std::fs::write(format!("{folder}/{name}"), &bytes).unwrap();
+        }
+    }
 }

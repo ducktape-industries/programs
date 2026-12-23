@@ -39,6 +39,9 @@ pub struct ChatMessage {
     /// The first served row of its day, so its separator is drawn above it
     /// ([`mark_message_groups`], [`new_day`]).
     pub opens_day: bool,
+    /// The first row posted since its sealed conversation started again, so that is said above it
+    /// ([`mark_message_groups`]).
+    pub starts_again: bool,
     pub initial: String,
     /// the author is an agent: its face wears the agent tint
     pub agent: bool,
@@ -184,6 +187,7 @@ pub fn chat_message(
         thread: row.thread,
         show_author: true,
         opens_day: time.is_some(),
+        starts_again: false,
         initial: design::initial(&names.member(&row.author)),
         agent: agent(names, &row.author),
         badge: names.badge(&row.author),
@@ -306,10 +310,11 @@ pub fn day_label(time: u64, today: Option<u64>) -> String {
 /// Slack-style grouping: a message shows its author header only when it
 /// opens a run. Deleted messages, a post its delivery failed, the unread divider,
 /// another of an agent's conversations, and a quiet longer than [`GROUP_GAP_MS`]
-/// always break a run.
+/// always break a run, as does the start of a sealed conversation anew: each of `restarts` is the
+/// seq of the newest message before one.
 /// A served row whose day differs from the served row above it (or that has
 /// none above) opens its day; pending rows carry no time and open nothing.
-pub fn mark_message_groups(messages: &mut [ChatMessage], boundary: Option<u64>) {
+pub fn mark_message_groups(messages: &mut [ChatMessage], boundary: Option<u64>, restarts: &[u64]) {
     let unread = unread_seq(messages, boundary);
     let mut last_day = None;
     for index in 0..messages.len() {
@@ -317,6 +322,10 @@ pub fn mark_message_groups(messages: &mut [ChatMessage], boundary: Option<u64>) 
         let opens_day = this.time.is_some_and(|time| {
             let day = day_of(time);
             last_day.replace(day) != Some(day)
+        });
+        let starts_again = index.checked_sub(1).is_some_and(|i| {
+            let between = messages[i].seq..this.seq;
+            restarts.iter().any(|newest| between.contains(newest))
         });
         let opens = index.checked_sub(1).is_none_or(|i| {
             let above = &messages[i];
@@ -328,6 +337,7 @@ pub fn mark_message_groups(messages: &mut [ChatMessage], boundary: Option<u64>) 
                 || above.conversation() != this.conversation()
                 || unread == Some(this.seq)
                 || opens_day
+                || starts_again
                 || this
                     .time
                     .zip(above.time)
@@ -335,6 +345,7 @@ pub fn mark_message_groups(messages: &mut [ChatMessage], boundary: Option<u64>) 
         });
         messages[index].show_author = opens;
         messages[index].opens_day = opens_day;
+        messages[index].starts_again = starts_again;
     }
 }
 
@@ -900,19 +911,36 @@ mod tests {
             at(3, 2 * minute),
             at(4, 3 * minute + GROUP_GAP_MS),
         ];
-        mark_message_groups(&mut messages, Some(2));
+        mark_message_groups(&mut messages, Some(2), &[]);
         let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
         assert_eq!(heads, [true, false, true, true]);
 
-        mark_message_groups(&mut messages, None);
+        mark_message_groups(&mut messages, None, &[]);
         let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
         assert_eq!(heads, [true, false, false, true]);
     }
 
     #[test]
+    fn a_run_breaks_where_a_sealed_conversation_started_again() {
+        let mut messages = vec![at(4, 0), at(7, 1), at(9, 2), at(0, 0)];
+        let marked = |messages: &[ChatMessage]| -> Vec<(bool, bool)> {
+            let marks = messages.iter().map(|m| (m.starts_again, m.show_author));
+            marks.collect()
+        };
+        mark_message_groups(&mut messages, None, &[3, 7, 9]);
+        let marks = marked(&messages);
+        assert_eq!(
+            marks,
+            [(false, true), (false, false), (true, true), (false, false)]
+        );
+        mark_message_groups(&mut messages, None, &[8]);
+        assert_eq!(marked(&messages), marks);
+    }
+
+    #[test]
     fn only_acceptance_gives_a_message_its_time() {
         let mut messages = [at(1, 0), at(0, DAY_MS)];
-        mark_message_groups(&mut messages, None);
+        mark_message_groups(&mut messages, None, &[]);
         assert_eq!(messages[0].time, Some(0));
         assert_eq!(messages[1].time, None);
         assert!(messages[0].opens_day);
@@ -923,7 +951,7 @@ mod tests {
     #[test]
     fn a_pending_row_runs_on_under_its_authors_served_row() {
         let mut messages = vec![at(1, 1_790_264_527_000), at(0, 0)];
-        mark_message_groups(&mut messages, None);
+        mark_message_groups(&mut messages, None, &[]);
         let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
         assert_eq!(heads, [true, false]);
     }
@@ -931,11 +959,11 @@ mod tests {
     #[test]
     fn a_failed_post_opens_a_run_and_the_post_after_it_opens_another() {
         let mut messages = vec![at(1, 1_790_264_527_000), at(0, 0), at(0, 0)];
-        mark_message_groups(&mut messages, None);
+        mark_message_groups(&mut messages, None, &[]);
         let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
         assert_eq!(heads, [true, false, false]);
         messages[1].failed = true;
-        mark_message_groups(&mut messages, None);
+        mark_message_groups(&mut messages, None, &[]);
         let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
         assert_eq!(heads, [true, true, true]);
     }

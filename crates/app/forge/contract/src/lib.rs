@@ -21,7 +21,7 @@ pub use told::REVIEW;
 
 pub const PROGRAM: &str = "ducktape-industries/forge";
 
-pub const ROLE: &str = "forge";
+pub const ROLE: &str = abi::role::FORGE;
 
 pub const CHANGE_KIND: &str = "change";
 

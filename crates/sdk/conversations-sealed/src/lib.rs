@@ -1,22 +1,31 @@
-//! A client's side of conversations' sealed conversations over mls-view: each room's group, the
-//! account's device group in identity and its one leaf in each room, the archive its devices keep of
-//! each epoch they enter, from which another device of the account opens a room it never joined, and
-//! what its recovery words open once every device is lost (`recovery`).
+//! A client's side of conversations' sealed conversations over mls-view: each room's group as its
+//! people use it (`room`), the account's device group and its one leaf in each room, the archive
+//! another device opens a room from (`archive`), and what the recovery words open (`recovery`).
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 use std::marker::PhantomData;
 
-use conversations_contract::{AccountSeat, ArchiveRow, Group, Leaf, MlsRow, Op, Resource};
+use conversations_contract::{
+    AccountSeat, Group, Leaf, MlsRow, Op, Resource, generation_of, placed,
+};
 use error::Error;
 use mls_keys::{Ending, Keys, Store};
-use mls_member::{Heard, Past};
+use mls_member::form;
 use mls_view::{Add, Device, Program, Target, fault, refused};
 
+mod archive;
 mod recovery;
+mod room;
 
 #[cfg(test)]
 mod tests;
+
+pub use archive::{History, row_label, send_archives};
+pub use room::{
+    Opened, Post, Readers, Standing, Words, commit, group, named, open_posts, post, read, read_on,
+    restart, seal as seal_room, waited_for,
+};
 
 pub const ARCHIVE_LABEL: &str = "conversations archive";
 const KEY: usize = 32;
@@ -43,7 +52,7 @@ impl Sent {
 
 pub trait Client: 'static {
     const PROGRAM: &'static str;
-    type Local: Default;
+    const WORDS: Words;
     type Host: Device;
     type Kept;
     type Keys<'a>: Keys
@@ -57,19 +66,27 @@ pub trait Client: 'static {
     ) -> impl Future<Output = Result<Self::Kept, Error>>;
     fn keys<'a>(host: &'a Self::Host, kept: &'a Self::Kept) -> Self::Keys<'a>;
     fn resource(place: &str) -> Resource;
+    fn place(resource: &Resource) -> String;
     fn room_group_id(chain: &[u8], place: &str) -> Vec<u8>;
+    fn readers(host: &Self::Host, place: &str) -> impl Future<Output = Result<Readers, Error>>;
     fn submit(host: &Self::Host, op: Op) -> impl Future<Output = Sent>;
+    fn landed<T>(
+        host: &Self::Host,
+        op: Op,
+        shown: impl AsyncFnMut() -> Result<Option<T>, Error>,
+    ) -> impl Future<Output = Result<Option<T>, Error>>;
 }
 
 #[derive(Default)]
-pub struct Local<L> {
-    pub client: L,
+pub struct Local {
     devices: RefCell<Option<(String, u64)>>,
     kept: RefCell<Option<String>>,
     emulation: RefCell<Option<Vec<u8>>>,
+    commits: room::Commits,
+    sending: futures::lock::Mutex<()>,
     recovered: RefCell<Option<Vec<mls_view::recovery::Opened>>>,
-    archives: RefCell<Vec<Op>>,
     pass: futures::lock::Mutex<()>,
+    pub entry: futures::lock::Mutex<()>,
 }
 
 pub struct Sealed<C>(PhantomData<C>);
@@ -86,7 +103,10 @@ enum Place {
         account: u64,
         generation: u64,
     },
-    Room(Resource),
+    Room {
+        resource: Resource,
+        generation: u64,
+    },
 }
 
 fn devices_of(place: &str) -> Option<(String, u64, u64)> {
@@ -104,8 +124,19 @@ fn place_of<C: Client>(place: &str) -> Place {
             account,
             generation,
         },
-        None => Place::Room(C::resource(place)),
+        None => {
+            let (place, generation) = placed(place);
+            Place::Room {
+                resource: C::resource(place),
+                generation,
+            }
+        }
     }
+}
+
+pub(crate) fn named_generation(row: &MlsRow) -> u64 {
+    let read = mls_check::application(&row.message);
+    read.map_or(0, |said| generation_of(&said.group_id))
 }
 
 async fn kept<C: Client>(host: &C::Host, held: &Held<C>) -> Result<String, Error> {
@@ -169,7 +200,7 @@ fn as_group(account: u64, group: identity_contract::DeviceGroup) -> Group {
 
 impl<C: Client> Program for Sealed<C> {
     const PROGRAM: &'static str = C::PROGRAM;
-    type Local = Local<C::Local>;
+    type Local = Local;
     type Host = C::Host;
     type Kept = C::Kept;
     type Keys<'a>
@@ -180,7 +211,7 @@ impl<C: Client> Program for Sealed<C> {
     fn group_id(chain: &[u8], place: &str) -> Vec<u8> {
         match place_of::<C>(place) {
             Place::Devices { .. } => conversations_contract::group_id(chain, place),
-            Place::Room(_) => C::room_group_id(chain, place),
+            Place::Room { .. } => C::room_group_id(chain, place),
         }
     }
 
@@ -199,10 +230,15 @@ impl<C: Client> Program for Sealed<C> {
                 account,
                 generation,
             } => (program, account, generation),
-            Place::Room(resource) => {
-                return host
-                    .query(conversations_contract::ask::Group { resource })
-                    .await;
+            Place::Room {
+                resource,
+                generation,
+            } => {
+                let asked = conversations_contract::ask::GroupAt {
+                    resource,
+                    generation,
+                };
+                return host.query(asked).await;
             }
         };
         if is_kept::<C>(host, account, generation).await? {
@@ -224,8 +260,15 @@ impl<C: Client> Program for Sealed<C> {
                 account,
                 generation,
             } => (program, account, generation),
-            Place::Room(resource) => {
-                let asked = conversations_contract::ask::Welcome { resource, epoch };
+            Place::Room {
+                resource,
+                generation,
+            } => {
+                let asked = conversations_contract::ask::WelcomeAt {
+                    resource,
+                    generation,
+                    epoch,
+                };
                 return host.query(asked).await;
             }
         };
@@ -263,9 +306,13 @@ impl<C: Client> Program for Sealed<C> {
                 account,
                 generation,
             } => (program, account, generation),
-            Place::Room(resource) => {
-                let asked = conversations_contract::ask::Commits {
+            Place::Room {
+                resource,
+                generation,
+            } => {
+                let asked = conversations_contract::ask::CommitsAt {
                     resource,
+                    generation,
                     from,
                     limit,
                 };
@@ -318,7 +365,7 @@ impl<C: Client> Program for Sealed<C> {
         place: &str,
         group: &Group,
     ) -> Result<bool, Error> {
-        let Place::Room(resource) = place_of::<C>(place) else {
+        let Place::Room { .. } = place_of::<C>(place) else {
             return Ok(false);
         };
         let Some((index, ..)) = mls_view::my_leaf(host, held, group).await? else {
@@ -328,7 +375,7 @@ impl<C: Client> Program for Sealed<C> {
             conversations_contract::account_device(&kept::<C>(host, held).await?, held.account);
         let seated = group.leaves.get(index as usize).and_then(Option::as_ref);
         if seated.is_some_and(|leaf| leaf.device == account) {
-            return adopt::<C>(host, held, place, &resource, group.epoch).await;
+            return archive::adopt::<C>(host, held, place, group.epoch).await;
         }
         Ok(false)
     }
@@ -346,73 +393,12 @@ impl<C: Client> Program for Sealed<C> {
         C::submit(host, op).await.taken()
     }
 
-    async fn entered(host: &C::Host, held: &Held<C>, place: &str, epoch: u64) -> Result<(), Error> {
-        let Place::Room(resource) = place_of::<C>(place) else {
-            return Ok(());
-        };
-        if let Err(fault) = keep_archive(host, held, resource, place, epoch).await {
-            host.log(&format!(
-                "archive: {place} at epoch {epoch} is not kept: {fault:?}"
-            ));
+    async fn entered(host: &C::Host, held: &Held<C>, place: &str) -> Result<(), Error> {
+        match place_of::<C>(place) {
+            Place::Room { .. } => archive::keep::<C>(host, held, place).await,
+            Place::Devices { .. } => Ok(()),
         }
-        Ok(())
     }
-}
-
-async fn adopt<C: Client>(
-    host: &C::Host,
-    held: &Held<C>,
-    place: &str,
-    resource: &Resource,
-    to: u64,
-) -> Result<bool, Error> {
-    let keys = held.keys(host);
-    let from = (keys.epoch(place.to_owned()).await?).map_or(0, |mine| mine + 1);
-    let Some(row) = newest_row(host, held, resource, from, to).await? else {
-        return Ok(false);
-    };
-    let Some(key) = key_at::<C>(host, held, row.generation, row.devices_epoch).await? else {
-        return Ok(false);
-    };
-    let label = row_label(resource, held.account, row.epoch);
-    let snapshot =
-        open(&key, &label, &row.sealed).ok_or_else(|| fault("an archive row does not open"))?;
-    keys.adopt(place.to_owned(), snapshot).await?;
-    Ok(true)
-}
-
-async fn newest_row<C: Client>(
-    host: &C::Host,
-    held: &Held<C>,
-    resource: &Resource,
-    from: u64,
-    to: u64,
-) -> Result<Option<ArchiveRow>, Error> {
-    let mut newest = None;
-    let mut at = from;
-    while at <= to {
-        let asked = conversations_contract::ask::Archived {
-            resource: resource.clone(),
-            account: held.account,
-            from: at,
-            limit: PAGE,
-        };
-        let rows = host.query(asked).await?;
-        let Some(last) = rows.last().map(|row| row.epoch) else {
-            break;
-        };
-        newest = rows
-            .into_iter()
-            .rev()
-            .find(|row| row.epoch <= to)
-            .or(newest);
-        at = last + 1;
-    }
-    Ok(newest)
-}
-
-pub fn row_label(resource: &Resource, account: u64, epoch: u64) -> String {
-    format!("archive {} {account} {epoch}", resource.key())
 }
 
 pub fn chain_label(devices: &str, epoch: u64) -> String {
@@ -489,45 +475,6 @@ pub fn carry_open(
     sealed: &[u8],
 ) -> Option<(u64, u64, [u8; KEY])> {
     uncarried(&open(first, &chain_label(devices, 0), sealed)?)
-}
-
-async fn keep_archive<C: Client>(
-    host: &C::Host,
-    held: &Held<C>,
-    resource: Resource,
-    place: &str,
-    epoch: u64,
-) -> Result<(), Error> {
-    let Some((devices, generation)) = held.local.devices.borrow().clone() else {
-        return Ok(());
-    };
-    let keys = held.keys(host);
-    let Some(devices_epoch) = keys.epoch(devices.clone()).await? else {
-        return Ok(());
-    };
-    let key = archive_key(&keys, &devices).await?;
-    let snapshot = keys.snapshot(place.to_owned()).await?;
-    let sealed = seal(&key, &row_label(&resource, held.account, epoch), &snapshot)?;
-    let op = Op::Archive {
-        resource,
-        epoch,
-        generation,
-        devices_epoch,
-        sealed,
-    };
-    held.local.archives.borrow_mut().push(op);
-    Ok(())
-}
-
-pub async fn send_archives<C: Client>(host: &C::Host, held: &Held<C>) {
-    let queued = std::mem::take(&mut *held.local.archives.borrow_mut());
-    for op in queued {
-        match C::submit(host, op.clone()).await {
-            Sent::Taken => {}
-            Sent::Refused(refusal) => host.log(&format!("archive: refused: {refusal:?}")),
-            Sent::Unknown(_) => held.local.archives.borrow_mut().push(op),
-        }
-    }
 }
 
 async fn found<C: Client>(
@@ -671,7 +618,6 @@ pub async fn keep_account<C: Client>(
     host: &C::Host,
     held: &Held<C>,
     pressed: bool,
-    commit: impl AsyncFn(&Resource) -> Result<(), Error>,
 ) -> Result<bool, Error> {
     let entered = || pressed && emulation::<C>(held).is_some();
     if entered() {
@@ -688,7 +634,7 @@ pub async fn keep_account<C: Client>(
         return Ok(false);
     }
     account::<C>(host, held).await?;
-    move_seats::<C>(host, held, commit).await?;
+    move_seats::<C>(host, held).await?;
     send_archives::<C>(host, held).await;
     Ok(true)
 }
@@ -781,7 +727,9 @@ async fn keep<C: Client>(
         return found::<C>(host, held, kept, read.0 + 1).await;
     };
     *held.local.devices.borrow_mut() = Some((place.clone(), generation));
-    let (removes, leafless) = mls_view::changes(&group, targets);
+    let mut seats = targets.clone();
+    mls_view::keep_seat(host, held, &place, &group, &mut seats).await?;
+    let (removes, leafless) = mls_view::changes(&group, &seats);
     let adds = device_packages(host, kept, leafless).await?;
     let keys = held.keys(host);
     let unchanged = adds.is_empty() && removes.is_empty();
@@ -816,33 +764,6 @@ async fn keep<C: Client>(
         mls_view::follow(host, held, &place, &group).await?;
     }
     Ok(true)
-}
-
-#[derive(Default)]
-pub struct History {
-    pasts: BTreeMap<u64, Option<Past>>,
-}
-
-impl History {
-    pub async fn open<C: Client>(
-        &mut self,
-        host: &C::Host,
-        held: &Held<C>,
-        place: &str,
-        row: &MlsRow,
-    ) -> Result<Option<(Vec<u8>, Vec<u8>)>, Error> {
-        let past = match self.pasts.entry(row.epoch) {
-            Entry::Occupied(found) => found.into_mut(),
-            Entry::Vacant(slot) => slot.insert(past::<C>(host, held, place, row.epoch).await?),
-        };
-        let Some(past) = past else {
-            return Ok(None);
-        };
-        match past.hear(&row.message) {
-            Ok(Heard::Said(plain, sender)) => Ok(Some((plain, sender))),
-            _ => Ok(None),
-        }
-    }
 }
 
 async fn chain<C: Client>(
@@ -1015,7 +936,20 @@ async fn opened<C: Client>(
     sealed: &[u8],
 ) -> Result<Option<Vec<u8>>, Error> {
     let key = key_at::<C>(host, held, generation, epoch).await?;
-    Ok(key.and_then(|key| open(&key, label, sealed)))
+    let plain = key.and_then(|key| open(&key, label, sealed));
+    Ok(plain)
+}
+
+async fn opened_form<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    at: (u64, u64),
+    label: &str,
+    sealed: &[u8],
+) -> Result<Option<Vec<u8>>, Error> {
+    let plain = opened::<C>(host, held, at, label, sealed).await?;
+    let read = plain.map(|plain| form::read(&plain).map(<[u8]>::to_vec));
+    read.transpose().map_err(refused)
 }
 
 pub fn emulation<C: Client>(held: &Held<C>) -> Option<Vec<u8>> {
@@ -1025,11 +959,12 @@ pub fn emulation<C: Client>(held: &Held<C>) -> Option<Vec<u8>> {
 pub struct RoomPlan {
     pub plan: mls_view::Plan,
     pub live: bool,
+    pub open: bool,
     pub owed: bool,
     pub rotate: Option<[u8; KEY]>,
 }
 
-pub async fn unbound<C: Client>(
+pub(crate) async fn unbound<C: Client>(
     host: &C::Host,
     held: &Held<C>,
     place: &str,
@@ -1062,7 +997,8 @@ pub async fn room_plan<C: Client>(
     accounts: &[u64],
 ) -> Result<RoomPlan, Error> {
     let kinds = [identity_contract::DeviceKind::Person];
-    let targets = mls_view::targets_of::<Sealed<C>>(host, accounts, &kinds).await?;
+    let mut targets = mls_view::targets_of::<Sealed<C>>(host, accounts, &kinds).await?;
+    mls_view::keep_seat(host, held, place, group, &mut targets).await?;
     let keys = held.keys(host);
     let own = keys.leaf(place.to_owned()).await?;
     let shared = keys.shared(place.to_owned()).await?;
@@ -1072,14 +1008,16 @@ pub async fn room_plan<C: Client>(
     let kept = kept::<C>(host, held).await?;
     let standing = leaf_keys::<C>(host, targets.keys().copied().collect()).await?;
     let device_key = keys.signature_key().await?;
+    let open = opens(group, &targets, &standing);
     for (account, devices) in targets {
         let mine = account == held.account;
         let key = standing.get(&account).copied();
         let moved = moved::<C>(host, &kept, group, account, key, mine && shared).await?;
         if mine {
-            live = match &moved {
-                Some(leaf) => keys.holds_key(leaf.mls_signature_key).await?,
-                None => !shared && holds_any(&keys, &devices).await?,
+            live = match (shared, &moved) {
+                (false, _) => holds_any(&keys, &devices).await?,
+                (true, Some(leaf)) => keys.holds_key(leaf.mls_signature_key).await?,
+                (true, None) => false,
             };
             own_key = moved.as_ref().map(|leaf| leaf.mls_signature_key);
         }
@@ -1112,9 +1050,16 @@ pub async fn room_plan<C: Client>(
     Ok(RoomPlan {
         plan,
         live,
+        open,
         owed,
         rotate,
     })
+}
+
+fn opens(group: &Group, targets: &Targets, accounts: &BTreeMap<u64, [u8; KEY]>) -> bool {
+    let by_account = (group.leaves.iter().flatten())
+        .any(|leaf| accounts.get(&leaf.account) == Some(&leaf.mls_signature_key));
+    by_account || mls_view::still_open(group, targets)
 }
 
 fn seats_kept(
@@ -1243,7 +1188,8 @@ async fn account_key<C: Client>(
     }
     let (public, secret) = keys.account_key().await?;
     let (epoch, archive) = sealing_at::<C>(host, held, devices).await?;
-    let sealed = seal(&archive, &account_key_label(devices, epoch), &secret)?;
+    let label = account_key_label(devices, epoch);
+    let sealed = seal(&archive, &label, &form::write(&secret))?;
     hold_account_key(&keys, secret).await?;
     let op = identity_contract::Op::SetAccountMlsKey {
         program: kept,
@@ -1264,7 +1210,7 @@ async fn key_secret<C: Client>(
 ) -> Result<Option<Vec<u8>>, Error> {
     let devices = devices_place(kept, held.account, row.generation);
     let label = account_key_label(&devices, row.epoch);
-    opened::<C>(host, held, (row.generation, row.epoch), &label, &row.sealed).await
+    opened_form::<C>(host, held, (row.generation, row.epoch), &label, &row.sealed).await
 }
 
 async fn secret_kept_before_identity<C: Client>(
@@ -1283,7 +1229,7 @@ async fn secret_kept_before_identity<C: Client>(
         return Ok(None);
     };
     let label = account_key_label(&row.devices, row.epoch);
-    opened::<C>(host, held, (generation, row.epoch), &label, &row.sealed).await
+    opened_form::<C>(host, held, (generation, row.epoch), &label, &row.sealed).await
 }
 
 async fn hold_seat_key<C: Client>(
@@ -1307,11 +1253,7 @@ async fn hold_seat_key<C: Client>(
     }
 }
 
-async fn move_seats<C: Client>(
-    host: &C::Host,
-    held: &Held<C>,
-    commit: impl AsyncFn(&Resource) -> Result<(), Error>,
-) -> Result<(), Error> {
+async fn move_seats<C: Client>(host: &C::Host, held: &Held<C>) -> Result<(), Error> {
     let mut after = None;
     loop {
         let asked = conversations_contract::ask::OldSeats {
@@ -1327,9 +1269,9 @@ async fn move_seats<C: Client>(
             }
         }
         let movable = |seat: &&AccountSeat| held_keys[&seat.mls_signature_key];
-        let commit = &commit;
         let moves = seats.iter().filter(movable).map(|seat| async move {
-            if let Err(fault) = commit(&seat.resource).await {
+            let place = C::place(&seat.resource);
+            if let Err(fault) = commit::<C>(host, held, &place).await {
                 let room = seat.resource.key();
                 host.log(&format!("account leaf: {room} is not moved: {fault:?}"));
             }
@@ -1366,7 +1308,8 @@ async fn share_secret<C: Client>(
 ) -> Result<(), Error> {
     let name = mls_member::share_name(of).map_err(refused)?;
     let (epoch, archive) = sealing_at::<C>(host, held, devices).await?;
-    let sealed = seal(&archive, &share_label(devices, epoch, &name), secret)?;
+    let label = share_label(devices, epoch, &name);
+    let sealed = seal(&archive, &label, &form::write(secret))?;
     let op = identity_contract::Op::ShareSecret {
         program: kept::<C>(host, held).await?,
         name,
@@ -1465,7 +1408,7 @@ async fn shared_secret<C: Client>(
     let devices = devices_place(&kept, held.account, secret.generation);
     let label = share_label(&devices, secret.epoch, &name);
     let at = (secret.generation, secret.epoch);
-    let opened = opened::<C>(host, held, at, &label, &secret.sealed).await?;
+    let opened = opened_form::<C>(host, held, at, &label, &secret.sealed).await?;
     Ok(opened.map_or(Shared::Unopenable, Shared::Opened))
 }
 
@@ -1583,37 +1526,4 @@ async fn publish_account_packages<C: Client>(
     .await;
     turn.end().await?;
     C::submit(host, made?).await.taken()
-}
-
-async fn past<C: Client>(
-    host: &C::Host,
-    held: &Held<C>,
-    place: &str,
-    epoch: u64,
-) -> Result<Option<Past>, Error> {
-    let resource = C::resource(place);
-    let asked = conversations_contract::ask::Archived {
-        resource: resource.clone(),
-        account: held.account,
-        from: epoch,
-        limit: 1,
-    };
-    let rows = host.query(asked).await?;
-    let Some(row) = rows.into_iter().find(|row| row.epoch == epoch) else {
-        return Ok(None);
-    };
-    let Some(key) = key_at::<C>(host, held, row.generation, row.devices_epoch).await? else {
-        return Ok(None);
-    };
-    let label = row_label(&resource, held.account, epoch);
-    let snapshot =
-        open(&key, &label, &row.sealed).ok_or_else(|| fault("an archive row does not open"))?;
-    let mut past = Past::open(&snapshot).map_err(refused)?;
-    let Some(emulation) = past.binding() else {
-        return Ok(Some(past));
-    };
-    if let Some(state) = shared_state::<C>(host, held, &emulation).await? {
-        past.hold_share(&emulation, &state).map_err(refused)?;
-    }
-    Ok(Some(past))
 }

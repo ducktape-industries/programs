@@ -1,0 +1,320 @@
+//! The archive an account's devices keep of each epoch of a room they enter: written on the device
+//! as the epoch is entered, before anything is heard in it, sent under the device group's archive
+//! key, let go once the chain has it, and opened by a later device of the account.
+use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
+
+use conversations_contract::{ArchiveRow, MlsRow, Op, Resource, place_at, placed};
+use error::Error;
+use mls_keys::{Ending, Keys, Store};
+use mls_member::{Heard, Past, form};
+use mls_view::{Program, fault, refused};
+
+use crate::{
+    Client, Held, PAGE, Sealed, Sent, archive_key, key_at, named_generation, open, seal,
+    shared_state,
+};
+
+const PENDING: &str = "mls/archives";
+
+type Pending = Vec<(String, u64)>;
+
+fn item(named: &str, epoch: u64) -> String {
+    format!("mls/archive/{epoch}/{named}")
+}
+
+fn kept_mark(named: &str) -> String {
+    format!("archived/{named}")
+}
+
+pub fn row_label(resource: &Resource, room: u64, account: u64, epoch: u64) -> String {
+    format!(
+        "archive {} {account} {epoch}",
+        place_at(&resource.key(), room)
+    )
+}
+
+async fn pending<H: Store>(host: &H) -> Result<Pending, Error> {
+    let kept = host.kept(PENDING).await?;
+    let read = kept.map(|bytes| borsh::from_slice(&bytes).map_err(fault));
+    Ok(read.transpose()?.unwrap_or_default())
+}
+
+async fn keep_pending<H: Store>(host: &H, pending: &Pending) -> Result<(), Error> {
+    host.keep(PENDING, borsh::to_vec(pending).map_err(fault)?)
+        .await
+}
+
+pub(crate) async fn keep<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    named: &str,
+) -> Result<(), Error> {
+    let keys = held.keys(host);
+    let Some(epoch) = keys.epoch(named.to_owned()).await? else {
+        return Ok(());
+    };
+    let mark = kept_mark(named);
+    if keys.cursor(mark.clone()).await? > epoch {
+        return Ok(());
+    }
+    let label = item(named, epoch);
+    let snapshot = keys.snapshot(named.to_owned()).await?;
+    let sealed = keys.seal(label.clone(), snapshot).await?;
+    host.keep(&label, sealed).await?;
+    let mut waiting = pending(host).await?;
+    let row = (named.to_owned(), epoch);
+    if !waiting.contains(&row) {
+        waiting.push(row);
+        keep_pending(host, &waiting).await?;
+    }
+    keys.read_to(mark, epoch + 1).await
+}
+
+async fn let_go<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    named: &str,
+    epoch: u64,
+) -> Result<(), Error> {
+    let keys = held.keys(host);
+    let turn = keys.turn().await?;
+    let gone = async {
+        let mut waiting = pending(host).await?;
+        waiting.retain(|(at, of)| at != named || *of != epoch);
+        keep_pending(host, &waiting).await?;
+        host.remove(&item(named, epoch)).await
+    }
+    .await;
+    turn.end().await?;
+    gone
+}
+
+pub async fn send_archives<C: Client>(host: &C::Host, held: &Held<C>) {
+    let _sending = held.local.sending.lock().await;
+    if let Err(fault) = send(host, held).await {
+        host.log(&format!(
+            "archive: the epochs kept here are not sent: {fault:?}"
+        ));
+    }
+}
+
+async fn send<C: Client>(host: &C::Host, held: &Held<C>) -> Result<(), Error> {
+    let waiting = pending(host).await?;
+    if waiting.is_empty() {
+        return Ok(());
+    }
+    let Some((devices, generation)) = held.local.devices.borrow().clone() else {
+        return Ok(());
+    };
+    for (named, epoch) in waiting {
+        let sent = send_one(host, held, (&devices, generation), &named, epoch).await?;
+        if sent {
+            let_go(host, held, &named, epoch).await?;
+        }
+    }
+    Ok(())
+}
+
+async fn send_one<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    (devices, generation): (&str, u64),
+    named: &str,
+    epoch: u64,
+) -> Result<bool, Error> {
+    let keys = held.keys(host);
+    let label = item(named, epoch);
+    let opened = match host.kept(&label).await? {
+        Some(sealed) => keys.open(label, sealed).await?,
+        None => None,
+    };
+    let Some(snapshot) = opened else {
+        host.log(&format!(
+            "archive: {named} at epoch {epoch} does not open under this device's own key"
+        ));
+        return Ok(true);
+    };
+    let turn = keys.turn().await?;
+    let under = async {
+        let Some(at) = keys.epoch(devices.to_owned()).await? else {
+            return Ok(None);
+        };
+        Ok::<_, Error>(Some((at, archive_key(&keys, devices).await?)))
+    }
+    .await;
+    turn.end().await?;
+    let Some((devices_epoch, key)) = under? else {
+        return Ok(false);
+    };
+    let (place, room) = placed(named);
+    let resource = C::resource(place);
+    let label = row_label(&resource, room, held.account, epoch);
+    let op = Op::ArchiveAt {
+        resource: resource.clone(),
+        room,
+        epoch,
+        generation,
+        devices_epoch,
+        sealed: seal(&key, &label, &form::write(&snapshot))?,
+    };
+    let refusal = match C::submit(host, op).await {
+        Sent::Taken => return Ok(true),
+        Sent::Unknown(_) => return Ok(false),
+        Sent::Refused(refusal) => refusal,
+    };
+    let never = never_takes(host, held, named).await?;
+    host.log(&format!(
+        "archive: {named} at epoch {epoch} is refused, {}: {refusal:?}",
+        match never {
+            true => "and let go, as the account has no leaf in that group",
+            false => "and kept to send again",
+        }
+    ));
+    Ok(never)
+}
+
+async fn never_takes<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    named: &str,
+) -> Result<bool, Error> {
+    let group = <Sealed<C> as Program>::group(host, named).await?;
+    let leaves = group.map(|group| group.leaves).unwrap_or_default();
+    Ok(!leaves
+        .iter()
+        .flatten()
+        .any(|leaf| leaf.account == held.account))
+}
+
+async fn opened<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    named: &str,
+    row: &ArchiveRow,
+) -> Result<Option<Vec<u8>>, Error> {
+    let Some(key) = key_at::<C>(host, held, row.generation, row.devices_epoch).await? else {
+        return Ok(None);
+    };
+    let (place, room) = placed(named);
+    let label = row_label(&C::resource(place), room, held.account, row.epoch);
+    let snapshot =
+        open(&key, &label, &row.sealed).ok_or_else(|| fault("an archive row does not open"))?;
+    form::read(&snapshot)
+        .map(|content| Some(content.to_vec()))
+        .map_err(refused)
+}
+
+async fn rows<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    named: &str,
+    from: u64,
+    limit: u32,
+) -> Result<Vec<ArchiveRow>, Error> {
+    let (place, room) = placed(named);
+    let asked = conversations_contract::ask::ArchivedAt {
+        resource: C::resource(place),
+        room,
+        account: held.account,
+        from,
+        limit,
+    };
+    mls_view::Device::query(host, asked).await
+}
+
+pub(crate) async fn adopt<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    named: &str,
+    to: u64,
+) -> Result<bool, Error> {
+    let keys = held.keys(host);
+    let from = (keys.epoch(named.to_owned()).await?).map_or(0, |mine| mine + 1);
+    let Some(row) = newest_row(host, held, named, from, to).await? else {
+        return Ok(false);
+    };
+    let Some(snapshot) = opened(host, held, named, &row).await? else {
+        return Ok(false);
+    };
+    keys.adopt(named.to_owned(), snapshot).await?;
+    Ok(true)
+}
+
+async fn newest_row<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    named: &str,
+    from: u64,
+    to: u64,
+) -> Result<Option<ArchiveRow>, Error> {
+    let mut newest = None;
+    let mut at = from;
+    while at <= to {
+        let page = rows(host, held, named, at, PAGE).await?;
+        let Some(last) = page.last().map(|row| row.epoch) else {
+            break;
+        };
+        newest = page
+            .into_iter()
+            .rev()
+            .find(|row| row.epoch <= to)
+            .or(newest);
+        at = last + 1;
+    }
+    Ok(newest)
+}
+
+#[derive(Default)]
+pub struct History {
+    pasts: BTreeMap<(u64, u64), Option<Past>>,
+}
+
+impl History {
+    pub async fn open<C: Client>(
+        &mut self,
+        host: &C::Host,
+        held: &Held<C>,
+        place: &str,
+        row: &MlsRow,
+    ) -> Result<Option<(Vec<u8>, Vec<u8>)>, Error> {
+        let room = named_generation(row);
+        let past = match self.pasts.entry((room, row.epoch)) {
+            Entry::Occupied(found) => found.into_mut(),
+            Entry::Vacant(slot) => {
+                let named = place_at(place, room);
+                slot.insert(past::<C>(host, held, &named, row.epoch).await?)
+            }
+        };
+        let Some(past) = past else {
+            return Ok(None);
+        };
+        match past.hear(&row.message) {
+            Ok(Heard::Said(plain, sender)) => Ok(Some((plain, sender))),
+            _ => Ok(None),
+        }
+    }
+}
+
+async fn past<C: Client>(
+    host: &C::Host,
+    held: &Held<C>,
+    named: &str,
+    epoch: u64,
+) -> Result<Option<Past>, Error> {
+    let kept = rows(host, held, named, epoch, 1).await?;
+    let Some(row) = kept.into_iter().find(|row| row.epoch == epoch) else {
+        return Ok(None);
+    };
+    let Some(snapshot) = opened(host, held, named, &row).await? else {
+        return Ok(None);
+    };
+    let mut past = Past::open(&snapshot).map_err(refused)?;
+    let Some(emulation) = past.binding() else {
+        return Ok(Some(past));
+    };
+    if let Some(state) = shared_state::<C>(host, held, &emulation).await? {
+        past.hold_share(&emulation, &state).map_err(refused)?;
+    }
+    Ok(Some(past))
+}

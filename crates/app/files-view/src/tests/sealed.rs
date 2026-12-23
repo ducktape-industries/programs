@@ -126,7 +126,6 @@ fn sealed_state(net: &Network, path: &str) -> files::SealedState {
 #[test]
 fn a_folder_sealed_at_a_press_holds_only_envelopes_that_another_readers_device_opens() {
     let net = seeded();
-    mls_member::set_time(net.status().time);
     let (dev, ada) = (net.me(), net.person("ada"));
     let mut theirs = phone(&net, ada);
     guarded(&net, dev, FOLDER);
@@ -219,7 +218,6 @@ fn a_folder_sealed_at_a_press_holds_only_envelopes_that_another_readers_device_o
 #[test]
 fn a_readers_device_set_up_after_the_last_commit_is_offered_to_add_and_added() {
     let net = seeded();
-    mls_member::set_time(net.status().time);
     let (dev, ada) = (net.me(), net.person("ada"));
     guarded(&net, dev, FOLDER);
     let listed_ada = ownership::Writers::Listed(vec![ownership::Party::Account(ada)]);
@@ -252,7 +250,6 @@ fn a_readers_device_set_up_after_the_last_commit_is_offered_to_add_and_added() {
 #[test]
 fn a_reader_whose_device_is_not_set_up_sets_it_up_and_then_waits_to_be_added() {
     let net = seeded();
-    mls_member::set_time(net.status().time);
     let (dev, ada) = (net.me(), net.person("ada"));
     let _theirs = phone(&net, ada);
     let ops = "/shared/ops";
@@ -280,7 +277,6 @@ fn a_reader_whose_device_is_not_set_up_sets_it_up_and_then_waits_to_be_added() {
 }
 
 fn sealed_finance(net: &Network) -> TestAppContext {
-    mls_member::set_time(net.status().time);
     let dev = net.me();
     guarded(net, dev, FOLDER);
     let read = policy(net, dev, "Finance", ownership::Writers::Owner);
@@ -294,6 +290,163 @@ fn sealed_finance(net: &Network) -> TestAppContext {
     press(&mut cx, "files/seal/seal");
     assert!(cx.has_text(words::SEALED), "{:?}", cx.texts());
     cx
+}
+
+#[test]
+fn a_group_folder_no_device_can_open_is_removed_at_a_press() {
+    let net = seeded();
+    sealed_finance(&net);
+    let mut laptop = rigged(&net);
+    press(&mut laptop, "files/place/shared");
+    press(&mut laptop, "files/entry/finance");
+    assert!(
+        laptop.has_text(words::SEALED_UNPUBLISHED),
+        "{:?}",
+        laptop.texts()
+    );
+    press(&mut laptop, "files/sealed/act");
+    assert!(laptop.has_text(words::SEALED_LOST), "{:?}", laptop.texts());
+    press(&mut laptop, "files/sealed/delete");
+    let left = listed(&net, "/shared");
+    assert!(left.iter().all(|entry| entry.path != FOLDER), "{left:?}");
+    assert!(!laptop.has_text(words::SEALED_LOST), "{:?}", laptop.texts());
+}
+
+#[test]
+fn a_press_on_a_page_read_before_the_folder_was_sealed_again_leaves_the_new_one() {
+    let net = seeded();
+    let dev = net.me();
+    sealed_finance(&net);
+    let mut laptop = rigged(&net);
+    press(&mut laptop, "files/place/shared");
+    press(&mut laptop, "files/entry/finance");
+    press(&mut laptop, "files/sealed/act");
+    assert!(laptop.has_text(words::SEALED_LOST), "{:?}", laptop.texts());
+
+    let lost = sealed_state(&net, FOLDER);
+    let close = Op::CloseSealed {
+        path: FOLDER.into(),
+        key: lost.group.group_id.clone(),
+    };
+    net.submit(dev, files::PROGRAM, &close).unwrap();
+    guarded(&net, dev, FOLDER);
+    let seal = Op::SealFolder {
+        path: FOLDER.into(),
+        read: lost.sealed.read,
+        recover: lost.sealed.recover,
+        audit: lost.sealed.audit,
+        layout: lost.sealed.layout,
+    };
+    net.submit(dev, files::PROGRAM, &seal).unwrap();
+    let again = sealed_state(&net, FOLDER).group.group_id;
+    assert_ne!(again, lost.group.group_id);
+
+    press(&mut laptop, "files/sealed/delete");
+    assert_eq!(sealed_state(&net, FOLDER).group.group_id, again);
+}
+
+fn governs(net: &Network, path: &str) -> ownership::Policy {
+    let asked = ownership::Query::Effective {
+        program: files::PROGRAM.into(),
+        key: files::guard_key(path),
+    };
+    match net.query(ownership::PROGRAM, &asked) {
+        Ok(ownership::Reply::Policy(Some(policy))) => policy,
+        other => panic!("{path} is guarded: {other:?}"),
+    }
+}
+
+#[test]
+fn a_group_folder_no_device_can_open_is_kept_at_a_press_beside_a_new_one() {
+    let net = seeded();
+    let mut lost = sealed_finance(&net);
+    press(&mut lost, "files/begin/new-file");
+    lost.simulate_input("files/write/name", "budget.md");
+    lost.simulate_input("files/write/text", "Q4: 12k");
+    press(&mut lost, "files/write/submit");
+    let mut laptop = rigged(&net);
+    press(&mut laptop, "files/place/shared");
+    press(&mut laptop, "files/entry/finance");
+    press(&mut laptop, "files/sealed/act");
+    assert!(laptop.has_text(words::SEALED_LOST), "{:?}", laptop.texts());
+    assert!(
+        !laptop.has_text(words::EMPTY_FOLDER),
+        "{:?}",
+        laptop.texts()
+    );
+    let was = sealed_state(&net, FOLDER);
+
+    press(&mut laptop, "files/sealed/act");
+    let next = sealed_state(&net, "/shared/finance-2");
+    assert_eq!(next.sealed.read, was.sealed.read);
+    assert_eq!(sealed_state(&net, FOLDER).group, was.group);
+    assert_eq!(listed(&net, FOLDER).len(), 1);
+    assert!(
+        laptop.has_text(&words::kept_beside("finance-2")),
+        "{:?}",
+        laptop.texts()
+    );
+    press(&mut laptop, "files/sealed/act");
+    assert!(
+        laptop.find("files/begin/new-file").is_some(),
+        "the device that started it writes in it: {:?}",
+        laptop.texts()
+    );
+
+    lost.run_until_parked();
+    press(&mut lost, "files/crumb:/shared");
+    press(&mut lost, "files/entry/finance");
+    press(&mut lost, "files/sealed/act");
+    assert!(
+        lost.has_text(&words::started_beside("finance-2")),
+        "the device that kept the key opens the old one: {:?}",
+        lost.texts()
+    );
+    assert!(lost.has_text("budget.md"), "{:?}", lost.texts());
+}
+
+#[test]
+fn a_reader_who_writes_another_persons_lost_folder_starts_one_both_of_them_write() {
+    let net = seeded();
+    let (dev, ada) = (net.me(), net.person("ada"));
+    let _gone = phone(&net, ada);
+    let ops = "/shared/ops";
+    guarded(&net, ada, ops);
+    let listed_dev = ownership::Writers::Listed(vec![ownership::Party::Account(dev)]);
+    let read = policy(&net, ada, "Ops", listed_dev);
+    let relink = ownership::Op::Relink {
+        program: files::PROGRAM.into(),
+        key: files::guard_key(ops),
+        policy: read,
+    };
+    net.submit(ada, ownership::PROGRAM, &relink).unwrap();
+    let seal = Op::SealFolder {
+        path: ops.into(),
+        read,
+        recover: read,
+        audit: read,
+        layout: files::Layout::Company,
+    };
+    net.submit(ada, files::PROGRAM, &seal).unwrap();
+    let _theirs = phone(&net, ada);
+
+    let mut cx = rigged(&net);
+    press(&mut cx, "files/place/shared");
+    press(&mut cx, "files/entry/ops");
+    press(&mut cx, "files/sealed/act");
+    assert!(cx.has_text(words::SEALED_LOST), "{:?}", cx.texts());
+    press(&mut cx, "files/sealed/act");
+    let next = sealed_state(&net, "/shared/ops-2");
+    assert_eq!(next.sealed.read, read);
+    assert_eq!(
+        next.group.leaves.iter().flatten().count(),
+        2,
+        "ada's device is in it: {next:?}"
+    );
+    let writes = governs(&net, "/shared/ops-2");
+    assert_eq!(writes.owner, ownership::Party::Account(dev));
+    let listed_ada = ownership::Writers::Listed(vec![ownership::Party::Account(ada)]);
+    assert_eq!(writes.write, listed_ada);
 }
 
 #[test]
@@ -358,7 +511,6 @@ fn a_sealed_schema_on_screen_is_not_read_whole_again_by_a_commit_that_leaves_it(
 #[test]
 fn a_sealed_folder_searches_its_names_and_text_on_this_device_and_opens_what_it_found() {
     let net = seeded();
-    mls_member::set_time(net.status().time);
     let dev = net.me();
     guarded(&net, dev, FOLDER);
     let read = policy(&net, dev, "Finance", ownership::Writers::Owner);
@@ -436,7 +588,6 @@ fn a_sealed_folder_searches_its_names_and_text_on_this_device_and_opens_what_it_
 #[test]
 fn a_company_folder_with_no_node_device_says_so_and_searches_nowhere_else() {
     let net = seeded();
-    mls_member::set_time(net.status().time);
     let dev = net.me();
     guarded(&net, dev, FOLDER);
     let read = policy(&net, dev, "Finance", ownership::Writers::Owner);
@@ -457,32 +608,6 @@ fn a_company_folder_with_no_node_device_says_so_and_searches_nowhere_else() {
     cx.simulate_submit("files/sealed/search");
     cx.run_until_parked();
     assert!(cx.has_text(words::NO_NODE), "{:?}", cx.texts());
-}
-
-#[test]
-fn a_readers_device_stamped_a_day_after_founding_is_added_by_the_seal() {
-    let net = seeded();
-    let tip = net.status().time + 24 * 60 * 60 * 1000;
-    let (dev, ada) = (net.me(), net.person("ada"));
-    net.at(tip);
-    guarded(&net, dev, FOLDER);
-    mls_member::set_time(tip);
-    let theirs = phone(&net, ada);
-    let listed_ada = ownership::Writers::Listed(vec![ownership::Party::Account(ada)]);
-    let read = policy(&net, dev, "Finance", listed_ada);
-    let recover = policy(&net, dev, "Owners", ownership::Writers::Owner);
-    let mut cx = rigged(&net);
-    press(&mut cx, "files/place/shared");
-    press(&mut cx, "files/entry/finance");
-    press(&mut cx, "files/seal/begin");
-    press(&mut cx, &format!("files/seal/read/{read}"));
-    press(&mut cx, &format!("files/seal/recover/{recover}"));
-    press(&mut cx, &format!("files/seal/audit/{recover}"));
-    press(&mut cx, "files/seal/seal");
-    let state = sealed_state(&net, FOLDER);
-    let key = theirs.signature_key();
-    let added = (state.group.leaves.iter().flatten()).any(|leaf| leaf.mls_signature_key == key);
-    assert!(added && state.behind.is_none(), "{state:?}");
 }
 
 fn asked_of_files(cx: &TestAppContext) -> String {

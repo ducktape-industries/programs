@@ -25,6 +25,9 @@ fn served_by(servers: &Servers) -> String {
     }
 }
 
+const TURNED_ON: &str = "agents here can open public web addresses, through every node that runs egress with the web permission, other people's computers among them";
+const TURNED_OFF: &str = "agents here can't open public web addresses; a service someone registered still reaches the web";
+
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let (title, fields) = match op {
@@ -32,6 +35,20 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Assign { service, nodes } => (
             format!("Assign service {service}"),
             vec![field("nodes", Value::count(nodes.len() as u64))],
+        ),
+        Op::Servers {
+            service,
+            servers: Servers::Anyone,
+        } if service == HTTP => (
+            "Turn web access on".to_owned(),
+            vec![field("then", Value::text(TURNED_ON))],
+        ),
+        Op::Servers {
+            service,
+            servers: Servers::Nobody,
+        } if service == HTTP => (
+            "Turn web access off".to_owned(),
+            vec![field("then", Value::text(TURNED_OFF))],
         ),
         Op::Servers { service, servers } => (
             format!("Choose who serves service {service}"),

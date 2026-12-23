@@ -122,10 +122,11 @@ fn founded() -> MockChain {
             .map(|program| runs(program, LIVE))
             .chain([runs(CHAT, code(&chain, 0).blob)])
             .collect(),
-        views: Vec::new(),
+        blobs: Vec::new(),
         hooks: Vec::new(),
         roles,
-        namespaces: Vec::new(),
+        founder: None,
+        params: Vec::new(),
     };
     chain.init("programs", &genesis).unwrap();
     chain.init(CROSSPOND, &HERE_NETWORK).unwrap();

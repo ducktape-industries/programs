@@ -21,15 +21,10 @@ mod tests;
 const PAGE: u32 = 200;
 pub const KEY_PACKAGES: usize = 8;
 
-pub struct Status {
-    pub time: u64,
-    pub chain_id: String,
-}
-
 pub trait Device: Store {
     const KIND: identity_contract::DeviceKind;
 
-    fn status(&self) -> impl Future<Output = Result<Status, Error>>;
+    fn chain_id(&self) -> impl Future<Output = Result<String, Error>>;
     fn sign(&self, purpose: &str, message: Vec<u8>)
     -> impl Future<Output = Result<Vec<u8>, Error>>;
     fn submit(&self, op: identity_contract::Op) -> impl Future<Output = Result<(), Error>>;
@@ -94,7 +89,6 @@ pub trait Program: 'static {
         _host: &Self::Host,
         _held: &Held<Self>,
         _place: &str,
-        _epoch: u64,
     ) -> impl Future<Output = Result<(), Error>>
     where
         Self: Sized,
@@ -179,8 +173,7 @@ pub async fn ready<G: Program>(
     slot: &Slot<G>,
     me: u64,
 ) -> Result<Rc<Held<G>>, Error> {
-    let status = host.status().await?;
-    let chain = network(&status.chain_id).into_bytes();
+    let chain = network(&host.chain_id().await?).into_bytes();
     let mut made = slot.lock().await;
     let here = (made.clone()).filter(|held| held.chain == chain && held.account == me);
     if let Some(held) = here {
@@ -329,6 +322,32 @@ pub async fn mine_live<G: Program>(
     Ok(mine.any(|target| target.mls_signature_key == key))
 }
 
+pub async fn keep_seat<G: Program>(
+    host: &G::Host,
+    held: &Held<G>,
+    place: &str,
+    group: &Group,
+    targets: &mut BTreeMap<u64, Vec<Target>>,
+) -> Result<(), Error> {
+    let own = held.keys(host).leaf(place.to_owned()).await?;
+    let own = own.and_then(|index| group.leaves.get(index as usize));
+    let Some(leaf) = own.and_then(Option::as_ref) else {
+        return Ok(());
+    };
+    let mine = targets.get_mut(&leaf.account).into_iter().flatten();
+    for device in mine.filter(|device| device.mls_signature_key == leaf.mls_signature_key) {
+        device.device.clone_from(&leaf.device);
+    }
+    Ok(())
+}
+
+pub fn still_open(group: &Group, targets: &BTreeMap<u64, Vec<Target>>) -> bool {
+    (group.leaves.iter().flatten()).any(|leaf| {
+        let mut keys = targets.get(&leaf.account).into_iter().flatten();
+        !leaf.rejoining && keys.any(|key| key.mls_signature_key == leaf.mls_signature_key)
+    })
+}
+
 pub fn changes(group: &Group, targets: &BTreeMap<u64, Vec<Target>>) -> (Vec<u32>, Vec<Vec<u8>>) {
     let wanted: Vec<mls_member::Target> = (targets.values().flatten())
         .map(|target| mls_member::Target {
@@ -397,10 +416,7 @@ pub async fn join<G: Program>(
     if !entered {
         return Ok(false);
     }
-    let entered = keys.epoch(place.to_owned()).await?;
-    if let Some(epoch) = entered {
-        G::entered(host, held, place, epoch).await?;
-    }
+    G::entered(host, held, place).await?;
     Ok(true)
 }
 
@@ -436,7 +452,7 @@ pub async fn apply<G: Program>(
                         return fault.map_or(Ok(false), Err);
                     };
                     at = resumed;
-                    G::entered(host, held, place, at).await?;
+                    G::entered(host, held, place).await?;
                     break;
                 }
             };
@@ -444,7 +460,7 @@ pub async fn apply<G: Program>(
                 return Ok(false);
             }
             at += 1;
-            G::entered(host, held, place, at).await?;
+            G::entered(host, held, place).await?;
         }
     }
     Ok(true)

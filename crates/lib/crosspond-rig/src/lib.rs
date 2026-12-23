@@ -156,11 +156,9 @@ impl Network {
             height,
             root: light::roots::root(&programs).0,
         });
-        let size = self.network.serving().size();
-        let OpProof { location, proof } = self
-            .network
-            .serving()
-            .op_proof(size, &seats, &seated)
+        let network = self.network.log();
+        let OpProof { location, proof } = network
+            .op_proof(network.size(), &seats, &seated)
             .await
             .expect("the log is read")
             .expect("the seats just landed");
@@ -189,7 +187,7 @@ impl Network {
     pub async fn proved(&self, asked: Prove) -> Option<(u64, Proved)> {
         let closed = self.closed.as_ref()?;
         let page = Some(NonZeroU64::MIN);
-        let log = self.crosspond.serving();
+        let log = self.crosspond.log();
         let mut rows = Vec::new();
         for row in asked.rows {
             let value = row.value.as_deref();

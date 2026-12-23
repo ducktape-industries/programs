@@ -176,28 +176,6 @@ impl<P: Program> Interface for P {
     type Reply = <P as Program>::Reply;
 }
 
-pub const fn is_name(name: &str) -> bool {
-    let bytes = name.as_bytes();
-    if bytes.is_empty() || bytes.len() > 64 {
-        return false;
-    }
-    let mut i = 0;
-    while i < bytes.len() {
-        if !matches!(bytes[i], b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_') {
-            return false;
-        }
-        i += 1;
-    }
-    true
-}
-
-pub fn is_id(id: &str) -> bool {
-    match id.split_once('/') {
-        Some((owner, name)) => is_name(owner) && is_name(name),
-        None => is_name(id),
-    }
-}
-
 pub fn slug(id: &str) -> String {
     id.replace('/', "-")
 }
@@ -408,29 +386,6 @@ macro_rules! export {
 mod tests {
     use super::*;
     use crate::{MockHost, code};
-
-    #[test]
-    fn a_program_id_has_one_spelling() {
-        assert!(is_name("programs") && is_name("a-b_c9"));
-        for name in ["", "a b", "System", "\u{0441}hat", "chat\u{202e}"] {
-            assert!(!is_name(name), "{name:?}");
-        }
-        assert!(is_name(&"x".repeat(64)) && !is_name(&"x".repeat(65)));
-    }
-
-    #[test]
-    fn an_id_is_a_name_or_an_owner_and_a_name() {
-        for id in ["chat", "ducktape-industries/chat", "a/b"] {
-            assert!(is_id(id), "{id:?}");
-        }
-        for id in [
-            "", "/", "a/", "/a", "a/b/c", "a//b", "A/b", "a/B", "a@1", "o/a@1",
-        ] {
-            assert!(!is_id(id), "{id:?}");
-        }
-        assert!(is_id(&format!("{}/{}", "o".repeat(64), "n".repeat(64))));
-        assert!(!is_id(&format!("{}/n", "o".repeat(65))));
-    }
 
     #[test]
     fn a_slug_writes_the_owners_slash_as_a_dash() {

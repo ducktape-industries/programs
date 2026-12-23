@@ -8,7 +8,7 @@ use files_contract::delivery::State;
 use sha2::{Digest, Sha256};
 
 use crate::crypt::{self, Folder, Secret};
-use crate::{FilesHost, Opened, PAGE, Source, fault};
+use crate::{FilesHost, Keyed, Opened, PAGE, fault};
 
 pub const CHANGED: &str = "files-seal/personal";
 
@@ -136,7 +136,7 @@ impl History {
             .get(&epoch)
             .ok_or_else(|| fault("no current user files key"))?;
         Ok(Opened {
-            source: Source::Personal(self),
+            keyed: Keyed::Personal(self),
             folder: self.state.folder.clone(),
             epoch,
             key,

@@ -17,22 +17,13 @@ pub(crate) const TREE: &str = "tree";
 pub(crate) const SNAPSHOT: &str = "snapshot";
 
 pub(crate) fn spans_of(object: &FileObj, offset: u64, len: u64) -> Result<Vec<Span>, u64> {
-    let end = offset.saturating_add(len).min(object.size);
-    let mut spans = Vec::new();
-    let mut at = offset.min(end);
-    while at < end {
-        let index = at / CHUNK_SIZE;
-        let within = at % CHUNK_SIZE;
-        let take = (end - at).min(CHUNK_SIZE - within);
-        let blob = *object.chunks.get(index as usize).ok_or(index)?;
-        spans.push(Span {
-            blob,
-            from: within,
-            len: take,
-        });
-        at += take;
-    }
-    Ok(spans)
+    let pieces = object.pieces(offset, len)?;
+    let spans = pieces.into_iter().map(|piece| Span {
+        blob: piece.chunk,
+        from: piece.within,
+        len: piece.take,
+    });
+    Ok(spans.collect())
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]

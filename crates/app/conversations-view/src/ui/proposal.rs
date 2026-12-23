@@ -198,27 +198,14 @@ fn reason(why: &str, theme: &Theme, ladder: &Ladder) -> AnyElement {
 
 fn value(shown: &Value, names: &Names) -> String {
     match shown {
-        Value::Text(text) => text.clone(),
         Value::Account(number) => {
             let name = names.author(&Principal::Account(*number));
             words::named_account(&name, *number)
         }
-        Value::Key(bytes) | Value::Hash(bytes) => design::preview(bytes),
-        Value::Program(name) => name.clone(),
-        Value::Amount { value, decimals } => amount(*value, *decimals),
-        Value::Time(millis) => design::day(*millis),
-        Value::Bytes { len, preview } => words::bytes_of(*len, &design::preview(preview)),
         Value::List(items) => {
             let items: Vec<String> = items.iter().map(|item| value(item, names)).collect();
             items.join(", ")
         }
-    }
-}
-
-fn amount(value: u128, decimals: u8) -> String {
-    let width = usize::from(decimals);
-    match 10u128.checked_pow(u32::from(decimals)) {
-        Some(scale) if decimals > 0 => format!("{}.{:0width$}", value / scale, value % scale),
-        _ => value.to_string(),
+        plain => view::described::text(plain),
     }
 }

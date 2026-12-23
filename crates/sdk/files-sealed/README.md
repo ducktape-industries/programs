@@ -36,7 +36,9 @@ generic methods (`store`, `store.secret`, `program.query`, `program.watch`, `op.
   so an edit made offline is sent when the view next opens.
 - **Custody** (`custody::hold`). With no folder, this device founds it. Without the current
   key, it asks Files with a one-use ML-KEM-768 receiving key and adopts the key a holder
-  delivers. Holding it, it delivers to every pending request of the account's other
+  delivers. A device whose signing key changed finds its earlier registration among the folder's
+  holders (files' `FolderHolders`), with the key it kept under it, and replaces the key at once.
+  Holding it, it delivers to every pending request of the account's other
   registrations, and after a departure it replaces the key before anything else. Each step
   answers `Founded`, `Asked`, `Rotated` or `Held`. The folder key and receiving secret stay in
   `store.secret`.
@@ -51,8 +53,26 @@ generic methods (`store`, `store.secret`, `program.query`, `program.watch`, `op.
   epoch and the name. A new key gives a thing a new name, or a device that left would go on telling
   which thing moved by the name it knew. So a record holds a thing once under each key it was sealed
   under, and its reader joins those rows into one; every row still opens through the key chain. A
-  row under a key that replaced the holder's opens as `Unopened::Newer`: read the folder again.
+  row under a key that replaced the holder's opens as `Unopened::Newer`: read the folder again. Where
+  the folder still stands as the holder has it, the row is of one that was closed and started again,
+  which nobody opens: pass over it.
   After a departure (`is_shared_with_the_gone`) seal nothing until a view has replaced the key.
+- **Starting again.** Where no device that still acts for the account was given the current key
+  (files' `FolderHolders`), a settings folder is closed and founded again by this pass, and the values
+  this device had are published as first values. `Shared::started_again` stays true on the device,
+  across openings, until the person has read the view's note (`Shared::heard_started_again`); a view
+  that follows its store hands what changed to `Shared::reread`. The account's own folder holds the person's files,
+  so it waits for a press (`Shared::lost`, `Shared::start_again`): `Start::Beside` keeps it and
+  founds another in its place, `Start::Over` deletes it first. One that was kept is held by
+  `hold_earlier` as its page is read (`before` lists them), so a device that comes back with its key
+  opens it and hands the key to the account's other devices.
+- **Names.** A folder takes the first free name of `Personal`, `Personal-2`, `Personal-3`
+  (`next_free`). `beside` names the one started beside a group folder the same way, counting on from
+  the folder without the number where that one exists: `finance-2` is followed by `finance-3`, and
+  `report-2025` by `report-2025-2`.
+- **What does not open.** One item that does not open, or one request that cannot be answered, stops
+  nothing else: it is passed over and logged with its path, kept in the view's store and tried again
+  at the first pass of each opening. A value of a kind this build does not know is kept as it is.
 - **Following.** A view that implements `Sharing` calls `Shared::open` with its seat. Each
   answer Files pushes that moves what this device must do (the folder's state, a grant for
   this device, a pending request, an update past the last one read) runs one pass: custody,
@@ -63,5 +83,11 @@ generic methods (`store`, `store.secret`, `program.query`, `program.watch`, `op.
 - **Trust.** The boundary is the account: Files checks that a registration of the account
   asks, not which view. Folders apart per program follow from `store.secret` being apart per
   program; they do not isolate views from each other.
-- **Not handled.** A key every holder lost is not recovered: the view keeps this device's
-  values. A pass that fails leaves the values on this device and is tried at the next push.
+- **Not handled.** A key every holder lost is not recovered, and what only the folder held opens
+  again only on a device that still has it. A pass that fails leaves the values on this device and is tried at the next push.
+
+## Writing in a sealed folder
+
+`writing` builds the commits that put, make, move and remove what a sealed folder holds, over
+`WriteHost` (what is asked and sent) and `Plain` (where the bytes come from), so any client that
+writes sealed files keeps the same envelopes. files-view is one; `in_view` is its side.

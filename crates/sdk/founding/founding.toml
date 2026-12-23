@@ -3,7 +3,6 @@ time = 0                      # the genesis block's time, unix milliseconds: `da
 epoch_length = 64
 block_time_ms = 1000
 hooks = ["ducktape-industries/activity"]
-namespaces = ["ducktape-industries", "ducktape-labs"]
 
 [[validators]]
 key = "KEY"                   # this node's key: `ducktape identity`
@@ -13,6 +12,7 @@ halo = "HALO"                 # host:port other members dial it at over QUIC; th
 [[programs]]
 id = "programs"
 code = "programs.wasm"
+params = "programs.params"
 roles = ["programs"]
 
 [[programs]]
@@ -166,7 +166,6 @@ id = "ducktape-industries/profile"
 code = "profile.wasm"
 roles = ["profile"]
 
-[[views]]
+[[blobs]]
 name = "explorer"
 code = "explorer_view.wasm"
-

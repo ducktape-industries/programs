@@ -184,7 +184,7 @@ test:
 ## container, from its crate linked natively) into $(WASM_OUT)/<name>.schema,
 ## what it tells agents of each op and query into $(WASM_OUT)/<name>.tools, and
 ## its crate's README.md, its guide, into $(WASM_OUT)/<name>.guide, and each other part
-## its code carries (borsh_json::parts::PARTS), which the packer reads back whole.
+## its code carries (parts::PARTS), which the packer reads back whole.
 wasm-schemas:
 	@mkdir -p $(WASM_OUT)
 	@$(CARGO) run --locked -p founding --bin schemas -- $(WASM_OUT) $(PROGRAMS)

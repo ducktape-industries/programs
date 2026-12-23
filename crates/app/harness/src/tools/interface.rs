@@ -207,7 +207,7 @@ impl Tool for Call {
         let interface = schema_of(ctx, &args.program)?;
         let op = spoken(&args.op);
         let payload = interface.encode_op(&op).map_err(refused)?;
-        let read = reading(ctx, &args.program, interface, &payload);
+        let read = reading(&args.program, interface, &payload);
         let writes = vec![Write {
             target: args.program,
             payload,
@@ -253,29 +253,14 @@ impl ReadTool for Encode {
     }
 }
 
-// How the output of an op sent to `program` reads: an HTTP answer egress delivers whole as its
-// status, headers and body, any other output as `returned` says.
-pub(crate) fn reading(
-    ctx: &QueryCtx,
-    program: &str,
-    interface: Interface,
-    payload: &[u8],
-) -> Reading {
-    let to_egress = ctx
-        .env()
-        .roles
-        .get(abi::role::EGRESS)
-        .is_some_and(|bound| ctx.same_program(bound, program).is_ok_and(|same| same));
-    if to_egress && discover::asks_http(payload) {
-        return Box::new(|output| Ok(discover::http_answer(output)));
-    }
+pub(crate) fn reading(program: &str, interface: Interface, payload: &[u8]) -> Reading {
     let (program, payload) = (program.to_owned(), payload.to_vec());
     Box::new(move |output| Ok(interface.returned(&program, &payload, output)))
 }
 
 pub(crate) fn answered(ctx: &QueryCtx, program: &str, payload: &[u8], output: &[u8]) -> Value {
-    let read = schema_of(ctx, program)
-        .and_then(|interface| reading(ctx, program, interface, payload)(output));
+    let read =
+        schema_of(ctx, program).and_then(|interface| reading(program, interface, payload)(output));
     match read {
         Ok(value) => value,
         Err(_) if output.is_empty() => json!({ "ok": true }),

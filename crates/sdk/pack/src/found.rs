@@ -8,7 +8,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use borsh::BorshDeserialize;
-use borsh_json::parts;
 use halo_contract::{Genesis, Grants};
 use program::requires::{self, Stated};
 use toml::{Table, Value};

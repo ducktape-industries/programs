@@ -9,10 +9,12 @@ publish = false
 # group, the account's device group and the archive its devices keep of each epoch they enter, for
 # any client that signs (chat-view is one).
 [dependencies]
+borsh.workspace = true
 conversations-contract = { path = "../../app/conversations/contract" }
 error = { path = "../error" }
 futures.workspace = true
 identity-contract = { path = "../../system/identity/contract" }
+mls-check = { path = "../../lib/mls-check" }
 mls-keys = { path = "../mls-keys" }
 mls-member = { path = "../../lib/mls-member" }
 mls-view = { path = "../mls-view" }
@@ -22,7 +24,6 @@ conversations = { path = "../../app/conversations" }
 identity = { path = "../../system/identity" }
 # two people's devices over the real identity, conversations and chat on one `MockChain`
 abi.workspace = true
-borsh.workspace = true
 access = { path = "../../system/access" }
 chat = { path = "../../app/chat" }
 ownership = { path = "../../system/ownership" }

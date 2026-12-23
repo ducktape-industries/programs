@@ -14,7 +14,7 @@ identity-contract = { path = "../../system/identity/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
 program = { path = "../program" }
 # the links a policy's page mints to Members
-ducklink = { path = "../ducklink" }
+ducklink = { workspace = true }
 # an item's key read back as its text
 store = { path = "../store" }
 programs-contract = { path = "../../system/programs/contract" }

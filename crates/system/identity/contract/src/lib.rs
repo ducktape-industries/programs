@@ -9,6 +9,9 @@ mod warning;
 
 use abi::ProgramId;
 pub use abi::carrier::crosspond::LinkId;
+pub use abi::kernel::identity::{
+    Admission, CONSENT_NAMESPACE, Consent, Founder, Founding, Genesis,
+};
 use abi::open::Open;
 pub use abi::{AccountNumber, FOREIGN};
 pub use acting::{account_of, by_itself};
@@ -160,9 +163,6 @@ pub fn agreements_needed_to_remove_a_senior_key(keys_held: usize) -> usize {
         .saturating_sub(1)
         .min(MOST_KEYS_AGREEING_TO_REMOVE_A_SENIOR_KEY)
 }
-
-/// What a key signs to consent to a key joining an account ([`Admission`]).
-pub const CONSENT_NAMESPACE: &[u8] = b"ducktape:identity:consent";
 
 pub const INVITE_NAMESPACE: &[u8] = b"ducktape:identity:invite";
 
@@ -508,32 +508,6 @@ impl Account {
             name: self.card.name.clone(),
             kind: self.kind(),
         }
-    }
-}
-
-/// A key's consent to a new key joining an account: `proof` is `key`'s
-/// signature over the [`Admission`].
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Consent {
-    pub key: Vec<u8>,
-    pub account: AccountNumber,
-    pub expires_at: u64,
-    pub proof: Vec<u8>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
-pub struct Admission {
-    pub network: Vec<u8>,
-    pub scheme: Scheme,
-    pub key: Vec<u8>,
-    pub generation: u64,
-    pub account: AccountNumber,
-    pub expires_at: u64,
-}
-
-impl Admission {
-    pub fn preimage(&self) -> Vec<u8> {
-        abi::encode(self)
     }
 }
 
@@ -1021,28 +995,6 @@ pub enum Reply {
     RecoveryKeys(PageResponse<RecoveryKey>),
     RecoverySeals(PageResponse<RecoverySeal>),
     Crossing(Option<Open<Crossing>>),
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Genesis {
-    pub founder: Founding,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Founding {
-    #[default]
-    Nobody,
-    Key(Founder),
-    Named {
-        founder: Founder,
-        name: String,
-    },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Founder {
-    pub scheme: Scheme,
-    pub key: Vec<u8>,
 }
 
 /// What the identity role says about an account a program is asked to name.

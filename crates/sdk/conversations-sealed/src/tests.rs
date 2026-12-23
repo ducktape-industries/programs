@@ -1,5 +1,5 @@
 use super::*;
-use mls_member::Member;
+use mls_member::{Heard, Member, Past};
 
 mod handover;
 
@@ -15,7 +15,6 @@ fn seeded() {
     if !mls_member::random::seeded() {
         mls_member::random::seed([7; 32]);
     }
-    mls_member::set_time(1_800_000_000_000);
 }
 
 const DEVICES: &str = "devices/chat/1/0";
@@ -72,7 +71,7 @@ fn a_device_added_to_the_device_group_later_opens_posts_from_before_it_joined_it
     let entered = ada.snapshot(ROOM).unwrap();
     let key = archive_of(&ada);
     let resource = Resource::new("chat", "channel", ROOM);
-    let label = row_label(&resource, 1, 1);
+    let label = row_label(&resource, 0, 1, 1);
     let archived = seal(&key, &label, &entered).unwrap();
     let hello = bo.say(ROOM, b"hello").unwrap();
     assert!(matches!(ada.hear(ROOM, &hello), Ok(Heard::Said(..))));
@@ -90,7 +89,7 @@ fn a_device_added_to_the_device_group_later_opens_posts_from_before_it_joined_it
     let links = BTreeMap::from([(1, link)]);
     let reached = walk(DEVICES, top, 1, 0, &links).unwrap();
     let snapshot = open(&reached, &label, &archived).unwrap();
-    assert!(open(&reached, &row_label(&resource, 1, 2), &archived).is_none());
+    assert!(open(&reached, &row_label(&resource, 0, 1, 2), &archived).is_none());
     let mut past = Past::open(&snapshot).unwrap();
     let bo_is = conversations::credential(b"net", 2);
     let ada_is = conversations::credential(b"net", 1);
@@ -100,6 +99,17 @@ fn a_device_added_to_the_device_group_later_opens_posts_from_before_it_joined_it
     assert!(
         matches!(past.hear(&mine), Ok(Heard::Said(said, by)) if said == b"mine" && by == ada_is),
         "the account's own post from the archived device opens too"
+    );
+}
+
+#[test]
+fn a_rooms_first_group_keeps_the_archive_label_it_had_and_a_later_one_names_its_start() {
+    let resource = Resource::new("chat", "channel", ROOM);
+    let first = row_label(&resource, 0, 1, 5);
+    assert_eq!(first, format!("archive {} 1 5", resource.key()));
+    assert_eq!(
+        row_label(&resource, 2, 1, 5),
+        format!("archive 2//{} 1 5", resource.key())
     );
 }
 

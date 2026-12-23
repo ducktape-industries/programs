@@ -13,7 +13,7 @@ blob = { workspace = true }
 borsh = { workspace = true }
 forge-contract = { path = "../../app/forge/contract" }
 forge-sync = { path = "../../app/forge-sync" }
-gitcore = { path = "../../lib/gitcore" }
+gitcore = { workspace = true }
 halo-contract = { path = "../../system/halo/contract" }
 halo-queue = { path = "../../lib/halo-queue" }
 program = { path = "../../sdk/program" }

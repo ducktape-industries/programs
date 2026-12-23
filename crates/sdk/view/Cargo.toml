@@ -23,8 +23,8 @@ program = { path = "../program", features = ["serde"] }
 store = { path = "../store", features = ["json"] }
 # `schema` and `labels`: a program's interface read from its code, and its link labels
 abi = { workspace = true }
-borsh-json = { path = "../../lib/borsh-json" }
-ducklink = { path = "../ducklink" }
+borsh-json = { workspace = true }
+ducklink = { workspace = true }
 programs-contract = { path = "../../system/programs/contract" }
 serde_json = { workspace = true }
 design = { path = "../design" }

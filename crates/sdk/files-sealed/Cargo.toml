@@ -35,3 +35,9 @@ sha2.workspace = true
 files = { path = "../../app/files" }
 mldsa.workspace = true
 rand_chacha.workspace = true
+# a small view of a person's device, over the rig's real files, ownership and identity
+abi.workspace = true
+access = { path = "../../system/access" }
+ownership = { path = "../../system/ownership" }
+serde.workspace = true
+rig = { path = "../rig" }

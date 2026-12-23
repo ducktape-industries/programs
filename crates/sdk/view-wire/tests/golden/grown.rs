@@ -276,7 +276,7 @@ impl methods::Listed for Grown {
             }
         });
         self.unknown::<M::Reply>(|grown, unknown| {
-            if unknown.at.ends_with(ALWAYS_IN_FIRST_KINDS) {
+            if unknown.at.contains(ALWAYS_IN_FIRST_KINDS) {
                 return;
             }
             let read = M::decode_item(&unknown.bytes);
@@ -307,13 +307,17 @@ fn a_reader_built_before_reads_what_every_method_grew_by() {
 fn a_fact_of_a_kind_added_later_reads_as_its_value_in_the_first_kinds() {
     let text = |text: &str| [vec![0xa0 | text.len() as u8], text.as_bytes().to_vec()].concat();
     let value = [vec![0x81, 0x00], text("Friday")].concat();
-    let later = vec![0x81, LATER, 0x91, 0xc0];
-    let fact = list(&[text("due"), value, later]);
-    let reply = list(&[text("Move a task"), list(&[fact])]);
-    let told = ProgramDescribe::decode_reply(&reply).unwrap().unwrap();
+    let unknown = vec![0x81, LATER, 0x91, 0xc0];
+    let to_an_unknown = list(&[unknown.clone(), vec![0xc4, 1, 7]]);
+    let an_op = [vec![0x81, 0x09], to_an_unknown].concat();
     let due = Field {
         label: "due".into(),
         value: Value::text("Friday"),
     };
-    assert_eq!(told.fields, [due]);
+    for later in [unknown, an_op] {
+        let fact = list(&[text("due"), value.clone(), later]);
+        let reply = list(&[text("Move a task"), list(&[fact])]);
+        let told = ProgramDescribe::decode_reply(&reply).unwrap().unwrap();
+        assert_eq!(told.fields, std::slice::from_ref(&due));
+    }
 }

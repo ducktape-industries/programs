@@ -10,10 +10,10 @@ license.workspace = true
 abi = { workspace = true }
 blob = { workspace = true }
 borsh = { workspace = true }
-borsh-json = { path = "../../lib/borsh-json" }
 describe = { path = "../describe" }
 # the row a founding seeds halo with for each program's node code
 halo-contract = { path = "../../system/halo/contract" }
+parts = { path = "../parts" }
 program = { path = "../program" }
 protocol = { path = "../protocol" }
 toml = "0.9"

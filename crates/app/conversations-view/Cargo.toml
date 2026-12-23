@@ -19,7 +19,7 @@ view = { path = "../../sdk/view" }
 futures.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-ducklink = { path = "../../sdk/ducklink" }
+ducklink = { workspace = true }
 chat-contract = { path = "../chat/contract" }
 conversations-contract = { path = "../conversations/contract", features = ["document"] }
 files-contract = { path = "../files/contract" }
@@ -52,7 +52,7 @@ markdown = { path = "../../sdk/markdown" }
 # a `mermaid`, `spec` or `json-render` block drawn as the picture it writes
 fence-view = { path = "../../sdk/fence-view" }
 borsh.workspace = true
-borsh-json = { path = "../../lib/borsh-json" }
+borsh-json = { workspace = true }
 programs-contract = { path = "../../system/programs/contract" }
 
 [dev-dependencies]

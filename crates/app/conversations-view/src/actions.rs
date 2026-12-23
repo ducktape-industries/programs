@@ -261,6 +261,7 @@ impl Conversation {
         let empty = Names::empty();
         let names = self.names.ready().unwrap_or(&empty);
         let boundary = (pane == Pane::Timeline).then_some(self.reads.boundary);
+        let restarts: &[u64] = self.room.as_ref().map_or(&[], |room| &room.restarts);
         let zone = zone();
         let rooms = self.rooms();
         let stored = &self.stored;
@@ -273,6 +274,7 @@ impl Conversation {
             folded.stamps == stamps
                 && folded.held_above == held_above
                 && folded.boundary == boundary
+                && folded.restarts == *restarts
                 && folded.zone == zone
                 && folded.names == *names
                 && folded.rooms == rooms
@@ -323,7 +325,7 @@ impl Conversation {
                 .then(|| self.delivery_for(&message.id, message.thread));
             message.failed = (delivery.flatten()).is_some_and(crate::composer::Waiting::stopped);
         }
-        mark_message_groups(&mut messages, boundary);
+        mark_message_groups(&mut messages, boundary, restarts);
         rows.drain(..context);
         messages.drain(..context);
         let messages: Rc<[ChatMessage]> = messages.into();
@@ -337,6 +339,7 @@ impl Conversation {
             stored: stored.clone(),
             facts: facts.cloned(),
             boundary,
+            restarts: restarts.to_vec(),
             zone,
             messages: messages.clone(),
         });

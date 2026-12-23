@@ -18,7 +18,7 @@ chat-contract = { path = "../chat/contract" }
 conversations-contract = { path = "../conversations/contract" }
 # the room a push's branch is told in
 # a check's log as a path on the reader's chain
-ducklink = { path = "../../sdk/ducklink" }
+ducklink = { workspace = true }
 programs-contract = { path = "../../system/programs/contract" }
 # where forge announces what happened
 subscriptions-contract = { path = "../subscriptions/contract" }
@@ -35,4 +35,4 @@ ownership = { path = "../../system/ownership" }
 scheduler = { path = "../../system/scheduler" }
 # the program the tests seat at the subscriptions role
 subscriptions = { path = "../subscriptions" }
-gitcore = { path = "../../lib/gitcore" }
+gitcore = { workspace = true }

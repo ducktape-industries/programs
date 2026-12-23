@@ -1,22 +1,17 @@
-//! A view as mls-view's device: its store and clock are mls-keys' (`Store`), its seated key signs
+//! A view as mls-view's device: its store is mls-keys' (`Store`), its seated key signs
 //! the device entry and its submits publish it.
 use error::Error;
-use mls_keys::Store;
 use view::methods::{ChainStatus, KeySign, Signing, Submit, Submitted};
 use view::prelude::*;
 
+use crate::Device;
 use crate::recovery::Opened;
-use crate::{Device, Status};
 
 impl Device for Host {
     const KIND: identity_contract::DeviceKind = identity_contract::DeviceKind::Person;
 
-    async fn status(&self) -> Result<Status, Error> {
-        let status = self.ask::<ChainStatus>(()).await?;
-        Ok(Status {
-            time: Store::time(self).await?,
-            chain_id: status.chain_id,
-        })
+    async fn chain_id(&self) -> Result<String, Error> {
+        Ok(self.ask::<ChainStatus>(()).await?.chain_id)
     }
 
     async fn sign(&self, purpose: &str, message: Vec<u8>) -> Result<Vec<u8>, Error> {

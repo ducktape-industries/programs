@@ -21,7 +21,7 @@ harness-contract = { path = "../harness/contract" }
 working-view = { path = "../../sdk/working-view" }
 futures.workspace = true
 # a row opens its task by the task's duck:// link
-ducklink = { path = "../../sdk/ducklink" }
+ducklink = { workspace = true }
 serde.workspace = true
 
 [dev-dependencies]

@@ -42,10 +42,6 @@ struct Fake {
 impl Store for Fake {
     type Turn = ();
 
-    async fn time(&self) -> Result<u64, Error> {
-        Ok(1_800_000_000_000)
-    }
-
     async fn random32(&self) -> Result<[u8; 32], Error> {
         Ok([9; 32])
     }
@@ -62,6 +58,11 @@ impl Store for Fake {
 
     async fn keep(&self, name: &str, value: Vec<u8>) -> Result<(), Error> {
         self.kept.borrow_mut().insert(name.to_owned(), value);
+        Ok(())
+    }
+
+    async fn remove(&self, name: &str) -> Result<(), Error> {
+        self.kept.borrow_mut().remove(name);
         Ok(())
     }
 
@@ -83,7 +84,7 @@ fn unasked() -> Error {
 impl Device for Fake {
     const KIND: identity::DeviceKind = identity::DeviceKind::Person;
 
-    async fn status(&self) -> Result<Status, Error> {
+    async fn chain_id(&self) -> Result<String, Error> {
         Err(unasked())
     }
 
@@ -264,6 +265,51 @@ fn a_commit_removes_each_leaf_no_reader_holds_and_adds_each_readers_device_with_
         "a replaced MLS key and an account that reads no more"
     );
     assert_eq!(leafless, [vec![5], vec![3]]);
+}
+
+#[test]
+fn this_device_keeps_the_leaf_its_mls_key_holds_once_its_signing_key_changed() {
+    let host = Fake::default();
+    let (held, mut group) = founded_with_a_commit_after(&host);
+    group.leaves.push(leaf(2, 1, 2));
+    let key = group.leaves[0].as_ref().map(|leaf| leaf.mls_signature_key);
+    let moved = Target {
+        mls_signature_key: key.unwrap(),
+        ..target(7, 0)
+    };
+    let mut targets = BTreeMap::from([(1, vec![moved, target(8, 2)])]);
+    assert_eq!(changes(&group, &targets).0, [0, 1]);
+    block_on(keep_seat(&host, &held, PLACE, &group, &mut targets)).unwrap();
+    assert_eq!(
+        changes(&group, &targets),
+        (vec![1], vec![vec![8]]),
+        "another device's leaf is taken out and added again"
+    );
+}
+
+#[test]
+fn a_group_opens_while_a_device_of_a_leafs_account_publishes_the_leafs_mls_key() {
+    let mut rejoining = leaf(3, 3, 3);
+    rejoining.as_mut().unwrap().rejoining = true;
+    let group = Group {
+        group_id: vec![],
+        epoch: 3,
+        leaves: vec![leaf(1, 1, 1), None, rejoining],
+        behind: false,
+        seated: vec![],
+    };
+    let held = |targets| still_open(&group, &targets);
+    assert!(held(BTreeMap::from([(1, vec![target(1, 1)])])));
+    assert!(
+        held(BTreeMap::from([(1, vec![target(7, 1)])])),
+        "under another signing key"
+    );
+    assert!(!held(BTreeMap::from([(1, vec![target(1, 9)])])));
+    assert!(!held(BTreeMap::from([(2, vec![target(1, 1)])])));
+    assert!(
+        !held(BTreeMap::from([(3, vec![target(3, 3)])])),
+        "a leaf that asked to rejoin opens nothing"
+    );
 }
 
 #[test]

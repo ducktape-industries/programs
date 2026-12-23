@@ -10,10 +10,13 @@ const SIDEBAR: &str = "sidebar";
 const ID: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const LAPTOP: &[u8] = b"laptop";
 const PHONE: &[u8] = b"phone";
+const MOVED: &[u8] = b"the phone's next key";
 
 struct Devices {
     host: MockHost,
+    laptop: Rc<Cell<bool>>,
     phone: Rc<Cell<Option<u64>>>,
+    moved: Rc<Cell<bool>>,
     departures: Rc<Cell<u64>>,
 }
 
@@ -22,6 +25,10 @@ impl Devices {
         let host = host();
         let phone = Rc::new(Cell::new(Some(1)));
         let registered = phone.clone();
+        let laptop = Rc::new(Cell::new(true));
+        let stands = laptop.clone();
+        let moved = Rc::new(Cell::new(false));
+        let joined = moved.clone();
         let departures = Rc::new(Cell::new(0));
         let count = departures.clone();
         let mut roster = Roster::default();
@@ -44,8 +51,14 @@ impl Devices {
                         };
                         Ok(abi::encode(&Reply::Generation(generation)))
                     }
+                    Query::OfKey { key } if key == LAPTOP && !stands.get() => {
+                        Ok(abi::encode(&Reply::Number(None)))
+                    }
                     Query::OfKey { key } if key == PHONE => {
                         Ok(abi::encode(&Reply::Number(registered.get().map(|_| 1))))
+                    }
+                    Query::OfKey { key } if key == MOVED => {
+                        Ok(abi::encode(&Reply::Number(joined.get().then_some(1))))
                     }
                     _ => identity_role(&roster, request),
                 }
@@ -54,22 +67,12 @@ impl Devices {
         host.borrow_mut().verifier = Some(Box::new(|_, key, _, _, sig| key == sig));
         let devices = Self {
             host,
+            laptop,
             phone,
+            moved,
             departures,
         };
-        devices
-            .run(
-                LAPTOP,
-                Op::SealProgramPersonal {
-                    path: PATH.into(),
-                    program: SIDEBAR.into(),
-                    key: FolderKey {
-                        verifier: vec![1],
-                        proof: vec![1],
-                    },
-                },
-            )
-            .unwrap();
+        devices.run(LAPTOP, founding(1)).unwrap();
         devices
     }
 
@@ -124,6 +127,26 @@ impl Devices {
         }
     }
 
+    fn holders(&self) -> Vec<(Vec<u8>, bool)> {
+        let mut holders = Vec::new();
+        let mut page = PageRequest::first(1);
+        loop {
+            let query = Query::FolderHolders {
+                path: PATH.into(),
+                page: page.clone(),
+            };
+            let Reply::FolderHolders(answered) = ask(&self.host, query).unwrap() else {
+                panic!("FolderHolders answers a page")
+            };
+            let items = answered.items.iter().map(|holder| holder.read().unwrap());
+            holders.extend(items.map(|holder| (holder.device.signer, holder.acts)));
+            match answered.next {
+                Some(after) => page.after = Some(after),
+                None => return holders,
+            }
+        }
+    }
+
     fn state(&self) -> delivery::State {
         let query = Query::PersonalFolder {
             path: format!("{PATH}/{ID}"),
@@ -132,6 +155,24 @@ impl Devices {
             panic!()
         };
         state
+    }
+}
+
+fn founding(verifier: u8) -> Op {
+    Op::SealProgramPersonal {
+        path: PATH.into(),
+        program: SIDEBAR.into(),
+        key: FolderKey {
+            verifier: vec![verifier],
+            proof: vec![verifier],
+        },
+    }
+}
+
+fn close(verifier: u8) -> Op {
+    Op::CloseSealed {
+        path: PATH.into(),
+        key: vec![verifier],
     }
 }
 
@@ -195,7 +236,7 @@ fn publishing_not_opening_exposes_the_key_and_removing_a_device_closes_the_epoch
     assert!(devices.run(LAPTOP, devices.write(0)).is_err());
     let pending = devices.request(Kem::MlKem1024);
     assert!(devices.run(LAPTOP, pending).is_err());
-    assert!(devices.run(PHONE, rotate(1)).is_err());
+    assert!(devices.run(PHONE, rotate(2)).is_err());
     assert!(devices.run(LAPTOP, rotate(2)).is_err());
     devices.run(LAPTOP, rotate(1)).unwrap();
     assert!(!devices.state().rotation_needed);
@@ -343,4 +384,171 @@ fn the_accounts_own_folder_is_the_one_program_files_names() {
         panic!()
     };
     assert_eq!(state.folder, PATH);
+}
+
+#[test]
+fn a_folder_whose_every_key_holder_left_is_closed_by_the_account_and_founded_again() {
+    let devices = Devices::new();
+    devices.run(LAPTOP, devices.write(0)).unwrap();
+    assert_eq!(devices.holders(), [(LAPTOP.to_vec(), true)]);
+    devices.laptop.set(false);
+    devices.departures.set(1);
+    assert_eq!(devices.holders(), [(LAPTOP.to_vec(), false)]);
+    assert!(devices.run(PHONE, rotate(9)).is_err(), "it holds no key");
+
+    let stranger = MockHost::env(PROGRAM).signed(b"stranger".to_vec(), Some(2));
+    let refused = refused(&devices.host, stranger, close(1));
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    assert!(devices.run(PHONE, close(9)).is_err(), "another folder key");
+    devices.run(PHONE, close(1)).unwrap();
+    assert!(devices.run(PHONE, close(1)).is_err(), "closed already");
+    let none = Reply::PersonalFolder(None);
+    assert_eq!(ask(&devices.host, personal_of(SIDEBAR)).unwrap(), none);
+    let asked = Query::Stat {
+        path: PATH.into(),
+        at: None,
+    };
+    let Reply::Stat { entry, .. } = ask(&devices.host, asked).unwrap() else {
+        panic!("Stat answers an entry");
+    };
+    assert_eq!(entry, None, "what no key opens is gone with it");
+
+    devices.run(PHONE, founding(2)).unwrap();
+    assert!(!devices.state().rotation_needed);
+    devices.run(PHONE, devices.write(0)).unwrap();
+}
+
+#[test]
+fn a_device_that_changed_its_signing_key_replaces_the_folder_key_it_still_holds() {
+    let devices = Devices::new();
+    let answer = devices.request(Kem::MlKem768);
+    devices.run(LAPTOP, answer).unwrap();
+    let given = [(LAPTOP.to_vec(), true), (PHONE.to_vec(), true)];
+    assert_eq!(devices.holders(), given);
+
+    devices.moved.set(true);
+    devices.phone.set(None);
+    devices.laptop.set(false);
+    devices.departures.set(2);
+    assert_eq!(devices.holders(), given.map(|(key, _)| (key, false)));
+    assert!(
+        devices.run(MOVED, devices.write(0)).is_err(),
+        "a grant names the registration it was made to"
+    );
+    assert!(devices.run(MOVED, rotate(9)).is_err(), "proving no key");
+    devices.run(MOVED, rotate(1)).unwrap();
+    assert!(!devices.state().rotation_needed);
+    assert_eq!(devices.holders(), [(MOVED.to_vec(), true)]);
+    devices.run(MOVED, devices.write(1)).unwrap();
+}
+
+#[test]
+fn a_key_delivered_before_a_folder_was_closed_admits_no_device_to_the_one_founded_after_it() {
+    let devices = Devices::new();
+    let answer = devices.request(Kem::MlKem768);
+    devices.run(LAPTOP, answer).unwrap();
+    devices.run(PHONE, devices.write(0)).unwrap();
+    devices.run(LAPTOP, rotate(1)).unwrap();
+    devices.run(LAPTOP, close(2)).unwrap();
+    devices.run(LAPTOP, founding(3)).unwrap();
+    let refused = devices.run(PHONE, devices.write(0)).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    let asked = Query::Chain {
+        path: PATH.into(),
+        from: 0,
+        limit: 10,
+    };
+    let links = ask(&devices.host, asked).unwrap();
+    assert_eq!(links, Reply::Chain(Vec::new()), "the old key opens nothing");
+    devices.run(LAPTOP, devices.write(0)).unwrap();
+}
+
+fn beside(path: &str, verifier: u8, to: &str, next: u8) -> Op {
+    Op::SealPersonalBeside {
+        path: path.into(),
+        key: vec![verifier],
+        to: to.into(),
+        first: FolderKey {
+            verifier: vec![next],
+            proof: vec![next],
+        },
+    }
+}
+
+impl Devices {
+    fn before(&self) -> Vec<String> {
+        let mut folders = Vec::new();
+        let mut page = PageRequest::first(1);
+        loop {
+            let query = Query::PersonalBefore {
+                account: 1,
+                program: SIDEBAR.into(),
+                page: page.clone(),
+            };
+            let Reply::PersonalFolders(answered) = ask(&self.host, query).unwrap() else {
+                panic!("PersonalBefore answers a page")
+            };
+            folders.extend((answered.items.iter()).map(|state| state.read().unwrap().folder));
+            match answered.next {
+                Some(after) => page.after = Some(after),
+                None => return folders,
+            }
+        }
+    }
+
+    fn kept(&self) -> String {
+        match ask(&self.host, personal_of(SIDEBAR)).unwrap() {
+            Reply::PersonalFolder(Some(state)) => state.folder,
+            other => panic!("the account keeps a folder: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_personal_folder_no_device_opens_stays_whole_beside_the_one_started_in_its_place() {
+    const NEXT: &str = "/shared/ada/private-2";
+    const THIRD: &str = "/shared/ada/private-3";
+    let devices = Devices::new();
+    devices.run(LAPTOP, devices.write(0)).unwrap();
+    devices.laptop.set(false);
+    devices.departures.set(1);
+
+    let stranger = MockHost::env(PROGRAM).signed(b"stranger".to_vec(), Some(2));
+    let refused = refused(&devices.host, stranger, beside(PATH, 1, NEXT, 2));
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    let another = devices.run(PHONE, beside(PATH, 9, NEXT, 2)).unwrap_err();
+    assert_eq!(another.code, code::WRONG_STATE, "another folder key");
+    devices.run(PHONE, beside(PATH, 1, NEXT, 2)).unwrap();
+    assert_eq!(devices.kept(), NEXT);
+    assert_eq!(devices.before(), [PATH]);
+    let second = devices.run(PHONE, beside(PATH, 1, THIRD, 3)).unwrap_err();
+    assert_eq!(
+        second.code,
+        code::WRONG_STATE,
+        "one press starts one folder"
+    );
+    assert_eq!(devices.kept(), NEXT);
+
+    devices.run(PHONE, beside(NEXT, 2, THIRD, 3)).unwrap();
+    assert_eq!(devices.kept(), THIRD);
+    assert_eq!(devices.before(), [PATH, NEXT]);
+
+    devices.laptop.set(true);
+    devices.run(LAPTOP, rotate(1)).unwrap();
+    let delete = Op::SealedCommit {
+        folder: PATH.into(),
+        epoch: 1,
+        base: head(&devices.host),
+        message: String::new(),
+        changes: vec![Change::Remove {
+            path: format!("{PATH}/{ID}"),
+        }],
+    };
+    devices
+        .run(LAPTOP, delete)
+        .expect("the file the lost device wrote is there as it comes back");
+    assert_eq!(devices.kept(), THIRD, "coming back moves nothing");
+
+    devices.run(LAPTOP, close(2)).unwrap();
+    assert_eq!(devices.before(), [NEXT]);
 }

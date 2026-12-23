@@ -522,6 +522,29 @@
       }
     ],
     [
+      "Limits",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "fuel",
+                "u64"
+              ],
+              [
+                "memory_bytes",
+                "u64"
+              ],
+              [
+                "block_fuel",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Member",
       {
         "struct": {
@@ -626,6 +649,11 @@
               9,
               "Web",
               "Motion__Web"
+            ],
+            [
+              10,
+              "Setting",
+              "Motion__Setting"
             ]
           ]
         }
@@ -750,6 +778,18 @@
       }
     ],
     [
+      "Motion__Setting",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Setting"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Motion__Upgrade",
       {
         "struct": {
@@ -770,6 +810,25 @@
               [
                 "archive",
                 "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NextLimits",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limits",
+                "Option<Limits>"
+              ],
+              [
+                "from",
+                "u64"
               ]
             ]
           }
@@ -1081,6 +1140,26 @@
       }
     ],
     [
+      "Option<Limits>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Limits"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Membership>",
       {
         "enum": {
@@ -1095,6 +1174,26 @@
               1,
               "Some",
               "Membership"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<NextLimits>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "NextLimits"
             ]
           ]
         }
@@ -1503,6 +1602,11 @@
               16,
               "Waiting",
               "Query__Waiting"
+            ],
+            [
+              17,
+              "Limits",
+              "Query__Limits"
             ]
           ]
         }
@@ -1591,6 +1695,14 @@
     ],
     [
       "Query__HaloCleared",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Limits",
       {
         "struct": {
           "fields": "empty"
@@ -1842,6 +1954,11 @@
               15,
               "Waiting",
               "Reply__Waiting"
+            ],
+            [
+              16,
+              "Limits",
+              "Reply__Limits"
             ]
           ]
         }
@@ -1878,6 +1995,25 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Vec<u8>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Limits",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "now",
+                "Option<Limits>"
+              ],
+              [
+                "next",
+                "Option<NextLimits>"
+              ]
             ]
           }
         }
@@ -2109,6 +2245,52 @@
       }
     ],
     [
+      "Setting",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Limits",
+              "Setting__Limits"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Setting__Limits",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Limits>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Spending",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "now",
+                "Option<Limits>"
+              ],
+              [
+                "next",
+                "Option<NextLimits>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Start",
       {
         "enum": {
@@ -2272,6 +2454,10 @@
               [
                 "decided/",
                 "Decision"
+              ],
+              [
+                "limits",
+                "Spending"
               ]
             ]
           }

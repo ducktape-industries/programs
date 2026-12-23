@@ -1,7 +1,8 @@
 //! What the phone's chat screens share (Expo `src/chat/parts.tsx`, and the
 //! kit pieces the SDK does not draw yet: `Notice`, `Quiet`, a small
-//! `Button` with an icon): a person's face, the room's notice and a copy's confirmation. Reads
-//! the open room's notice; writes only what their actions do (dismiss the notice).
+//! `Button` with an icon): a person's face, the room's notice, a copy's confirmation and the
+//! note about chat's settings. Reads the open room; writes only what their actions do (dismiss).
+use files_sealed::settings::Shared;
 use view::Rems;
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -185,19 +186,61 @@ pub(super) fn confirmation(
         ladder,
         dismiss,
     );
-    Some(
-        notice(
-            "chat-room-confirmation",
-            NoticeKind::Quiet,
-            None,
-            chat.confirmation.clone(),
-            Some(dismiss),
-            theme,
-            ladder,
-        )
-        .role(Role::Status)
-        .aria_live(view::accesskit::Live::Polite)
-        .motion(view::design::appears())
-        .into_any_element(),
+    let said = chat.confirmation.clone();
+    Some(dismissed(
+        "chat-room-confirmation",
+        said,
+        dismiss,
+        theme,
+        ladder,
+    ))
+}
+
+pub(super) fn settings_started_again(
+    chat: &Chat,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    if !chat.shared.started_again() {
+        return None;
+    }
+    let dismiss = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+        Shared::heard_started_again(chat, cx);
+    });
+    let dismiss = notice_action(
+        "chat-settings-started-again-dismiss",
+        words::DISMISS,
+        ladder,
+        dismiss,
+    );
+    Some(dismissed(
+        "chat-settings-started-again",
+        words::SETTINGS_STARTED_AGAIN,
+        dismiss,
+        theme,
+        ladder,
+    ))
+}
+
+fn dismissed(
+    id: &'static str,
+    said: impl Into<SharedString>,
+    dismiss: AnyElement,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    notice(
+        id,
+        NoticeKind::Quiet,
+        None,
+        said,
+        Some(dismiss),
+        theme,
+        ladder,
     )
+    .role(Role::Status)
+    .aria_live(view::accesskit::Live::Polite)
+    .motion(view::design::appears())
+    .into_any_element()
 }

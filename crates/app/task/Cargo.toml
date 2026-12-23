@@ -22,7 +22,7 @@ subscriptions-contract = { path = "../subscriptions/contract" }
 compute = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
 hierarchy-contract = { path = "../hierarchy/contract" }
 # a link's network, program and tail, to ask the program it names which resource it names
-ducklink = { path = "../../sdk/ducklink" }
+ducklink = { workspace = true }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }

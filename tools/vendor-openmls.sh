@@ -1,11 +1,12 @@
 #!/bin/sh
 # crates/vendor/openmls: the crate crates.io publishes with the delta below, which lets a view host
-# without JavaScript build it and tell it the time (crates/vendor/openmls/README.ducktape.md).
+# without JavaScript build it and lets no step depend on a date (crates/vendor/openmls/README.ducktape.md).
 #   tools/vendor-openmls.sh write    writes the folder anew; a bump edits VERSION and PACKAGE here
 #   tools/vendor-openmls.sh check    holds the folder to what `write` writes, then runs openmls's tests
 # The published crate leaves out its license, which the folder keeps beside its README.ducktape.md, and
 # test_vectors/, so its known-answer tests are skipped; the rest run one at a time, because one of them
-# turns a check off for the whole process (src/skip_validation.rs) while another asserts that check.
+# turns a check off for the whole process (src/skip_validation.rs) while another asserts that check. The
+# last of the skipped assert what the delta ends: a leaf refused past its date, secrets deleted by age.
 set -eu
 VERSION=0.9.2
 PACKAGE=ce4173f914cbc2dd28d9499f19e92f3e1bfebd9eea1607889924a77ca63d3ffc
@@ -44,33 +45,22 @@ def edited(path, *edits):
 edited(
     crate / "src/lib.rs",
     (r'#\[cfg\(all\(target_arch = "wasm32", not\(feature = "js"\)\)\)\]\ncompile_error!\([^;]*\);\n', ""),
-    (r"\n// === Testing ===", "\npub mod clock;\n\n// === Testing ===\n#[cfg(test)]\nextern crate self as openmls;"),
+    (r"\n// === Testing ===", "\n// === Testing ===\n#[cfg(test)]\nextern crate self as openmls;"),
+)
+edited(
+    crate / "src/key_packages/lifetime.rs",
+    (r"self\.validate_with_time\(SystemTime::now\(\)\)", "Ok(())"),
+    (r"Lifetime::new\(DEFAULT_KEY_PACKAGE_LIFETIME_SECONDS\)", "Lifetime::init(0, u64::MAX)"),
+)
+edited(
+    crate / "src/group/mls_group/past_secrets.rs",
+    (r"\.with_timestamp\(SystemTime::now\(\)\)", ".with_timestamp(None)"),
 )
 for source in (crate / "src").rglob("*.rs"):
     text = source.read_text()
     timed = text.replace("use web_time::", "use std::time::")
-    timed = re.sub(r"(?:(?:std|web_time)::time::|web_time::|std::time::)?\bSystemTime::now\(\)", "crate::clock::now()", timed)
     if timed != text:
         source.write_text(timed)
-(crate / "src/clock.rs").write_text('''\
-//! The time openmls reads: what the embedding last set with `set_now`, else the system clock. A
-//! wasm32 host without a system clock sets it before each step.
-use std::cell::Cell;
-use std::time::SystemTime;
-
-thread_local! {
-    static NOW: Cell<Option<SystemTime>> = const { Cell::new(None) };
-}
-
-/// Sets the time openmls reads on this thread until the next call.
-pub fn set_now(now: SystemTime) {
-    NOW.with(|held| held.set(Some(now)));
-}
-
-pub(crate) fn now() -> SystemTime {
-    NOW.with(|held| held.get()).unwrap_or_else(SystemTime::now)
-}
-''')
 left = [str(p) for p in (crate / "src").rglob("*.rs") if "web_time" in p.read_text()]
 if left:
     sys.exit(f"web_time is left in {left}")
@@ -88,7 +78,10 @@ case "${1:-}" in
         mkdir test_vectors
         grep -rhoE 'test_vectors/[A-Za-z0-9_-]+\.json' src | sort -u | while read -r vectors; do echo '[]' > "$vectors"; done
         $CARGO test --locked --features test-utils --lib --tests --target-dir "${CARGO_TARGET_DIR:-$OLDPWD/target}/openmls" \
-            -- --test-threads=1 --skip ::kats:: --skip ::kat_ --skip ::kat::
+            -- --test-threads=1 --skip ::kats:: --skip ::kat_ --skip ::kat:: \
+            --skip join_tree_with_outdated_leafnodes --skip migration_next_epoch \
+            --skip max_epochs_with_duration --skip max_epochs_policy_with_timestamp \
+            --skip keep_all_policy_with_duration --skip keep_all_policy_with_timestamp
         ;;
     *) echo "usage: tools/vendor-openmls.sh write | check" >&2; exit 2 ;;
 esac

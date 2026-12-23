@@ -5,8 +5,8 @@ use ::program::{Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx};
 use abi::{carrier, kernel};
 
 use crate::rules::{
-    MEMBERS, account_of, answered, decision, execute, halo_cleared, memberships, query_policy,
-    speaking, speaks, validators, voices, waiting,
+    MEMBERS, Spending, account_of, answered, decision, execute, halo_cleared, memberships,
+    query_policy, settings, speaking, speaks, spending, validators, voices, waiting,
 };
 use crate::{Membership, Op, PROGRAM, Query, Reply};
 
@@ -96,6 +96,9 @@ impl Program for Valset {
                     memberships(ctx)?.iter().map(Membership::member).collect(),
                 )
             }
+            kernel::Read::Validators(kernel::validators::Read::Settings) => {
+                kernel::validators::Reply::Settings(settings(ctx)?)
+            }
             other => return Err(::program::kernel_unasked(&other)),
         };
         Ok(abi::encode(&reply))
@@ -140,6 +143,10 @@ impl Program for Valset {
                 Reply::ProtocolAt(crate::schedule::in_force(ctx, height)?)
             }
             Query::Decision { motion } => Reply::Decision(decision(ctx, &motion)?),
+            Query::Limits => {
+                let Spending { now, next } = spending(ctx)?;
+                Reply::Limits { now, next }
+            }
             Query::Core { version } => Reply::Core(crate::protocol::CORES.get(ctx, &version)?),
             Query::Web => Reply::Web(crate::web::WEB.get(ctx)?),
         })

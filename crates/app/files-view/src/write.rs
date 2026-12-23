@@ -590,7 +590,7 @@ impl Files {
         cx.notify();
     }
 
-    fn follow(&mut self, change: &Change) {
+    pub(crate) fn follow(&mut self, change: &Change) {
         match (self.page().clone(), change) {
             (Route::File(shown), Change::Move { from, to }) if shown == *from => {
                 self.pages.replace(Route::File(to.clone()))

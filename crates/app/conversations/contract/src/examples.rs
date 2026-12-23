@@ -208,6 +208,13 @@ pub(crate) fn seal_group() -> Op {
     }
 }
 
+pub(crate) fn restart_group() -> Op {
+    Op::RestartGroup {
+        resource: sealed_room(),
+        generation: 1,
+    }
+}
+
 pub(crate) fn commit() -> Op {
     Op::Commit {
         resource: sealed_room(),
@@ -907,6 +914,17 @@ pub(crate) fn archive() -> Op {
     }
 }
 
+pub(crate) fn archive_at() -> Op {
+    Op::ArchiveAt {
+        resource: sealed_room(),
+        room: 1,
+        epoch: 3,
+        generation: 0,
+        devices_epoch: 1,
+        sealed: vec![0; 4096],
+    }
+}
+
 pub(crate) fn account_key() -> Op {
     Op::AccountKey {
         program: "ducktape-industries/chat".into(),
@@ -1006,6 +1024,48 @@ pub(crate) fn archive_chain() -> Query {
         program: "ducktape-industries/chat".into(),
         account: 15,
         generation: 0,
+        from: 1,
+        limit: 10,
+    }
+}
+
+pub(crate) fn group_at() -> Query {
+    Query::GroupAt {
+        resource: sealed_room(),
+        generation: 1,
+    }
+}
+
+pub(crate) fn commits_at() -> Query {
+    Query::CommitsAt {
+        resource: sealed_room(),
+        generation: 1,
+        from: 0,
+        limit: 10,
+    }
+}
+
+pub(crate) fn welcome_at() -> Query {
+    Query::WelcomeAt {
+        resource: sealed_room(),
+        generation: 1,
+        epoch: 0,
+    }
+}
+
+pub(crate) fn archived_at() -> Query {
+    Query::ArchivedAt {
+        resource: sealed_room(),
+        room: 1,
+        account: 15,
+        from: 0,
+        limit: 10,
+    }
+}
+
+pub(crate) fn restarts() -> Query {
+    Query::Restarts {
+        resource: sealed_room(),
         from: 1,
         limit: 10,
     }

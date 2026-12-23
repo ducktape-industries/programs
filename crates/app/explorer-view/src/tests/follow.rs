@@ -115,13 +115,14 @@ fn programs_swapping(program: &str, at: u64) -> (program::MockHost, BlobId, Blob
     let running = BlobId::Sha256([0xab; 32]);
     let genesis = programs::Genesis {
         programs: vec![entry(running)],
-        views: Vec::new(),
+        blobs: Vec::new(),
         hooks: Vec::new(),
         roles: abi::role::REQUIRED
             .iter()
             .map(|role| (*role, program))
             .collect(),
-        namespaces: Vec::new(),
+        founder: None,
+        params: Vec::new(),
     };
     Programs::init(
         &store.exec(programs_env(0, Origin::Root)),

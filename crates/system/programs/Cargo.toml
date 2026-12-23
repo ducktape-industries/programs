@@ -29,8 +29,6 @@ chat = { path = "../../app/chat" }
 files = { path = "../../app/files" }
 harness = { path = "../../app/harness" }
 egress = { path = "../../app/egress" }
-node = { workspace = true }
 forge = { path = "../../app/forge" }
 valset = { path = "../valset" }
-host = { workspace = true }
 blobs = { path = "../blobs" }

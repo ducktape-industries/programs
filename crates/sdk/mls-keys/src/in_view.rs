@@ -1,11 +1,9 @@
-//! A view's host as the store of the member it keeps (its clock the tip block's time, its view
-//! store the member and its secrets, `store.turn` its turn across instances), and `Hosted`, the
-//! member the app host holds for a program, asked over `key.mls` in place of keeping one.
+//! A view's host as the store of the member it keeps (its view store the member and its secrets,
+//! `store.turn` its turn across instances), and `Hosted`, the member the app host holds for a
+//! program, asked over `key.mls` in place of keeping one.
 use error::Error;
 use futures::StreamExt as _;
-use view::methods::{
-    self, ChainFacts, FactsAsk, HostRandom, KeyMls, KeyMlsTurn, KeysAsk, StoreSet, StoreTurn,
-};
+use view::methods::{self, HostRandom, KeyMls, KeyMlsTurn, KeysAsk, StoreSet, StoreTurn};
 use view::prelude::*;
 
 use crate::kept::fault;
@@ -61,17 +59,6 @@ impl Transport for Hosted {
 impl Store for Host {
     type Turn = std::pin::Pin<Box<dyn futures::Stream<Item = Result<(), Error>>>>;
 
-    async fn time(&self) -> Result<u64, Error> {
-        let tip_only = FactsAsk {
-            before: None,
-            limit: 1,
-        };
-        let page = self.ask::<ChainFacts>(tip_only).await?;
-        let tip = (page.blocks.into_iter().next())
-            .ok_or_else(|| fault("the node lists no block facts at its tip"))?;
-        Ok(tip.time)
-    }
-
     async fn random32(&self) -> Result<[u8; 32], Error> {
         let drawn = self.ask::<HostRandom>(32).await?;
         drawn
@@ -95,6 +82,10 @@ impl Store for Host {
     async fn keep(&self, name: &str, value: Vec<u8>) -> Result<(), Error> {
         let set = (name.to_owned(), Some(methods::encode(&value)));
         self.ask::<StoreSet>(set).await
+    }
+
+    async fn remove(&self, name: &str) -> Result<(), Error> {
+        self.ask::<StoreSet>((name.to_owned(), None)).await
     }
 
     async fn shares_turns(&self) -> bool {

@@ -6,7 +6,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
-ducklink = { path = "../../sdk/ducklink" }
+ducklink = { workspace = true }
 identity-contract = { path = "../../system/identity/contract" }
 abi = { workspace = true }
 borsh = { workspace = true }

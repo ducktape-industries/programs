@@ -77,7 +77,7 @@ impl MessageSecretsStore {
         Self {
             max_epochs,
             past_epoch_trees: VecDeque::new(),
-            message_secrets: message_secrets.with_timestamp(crate::clock::now()),
+            message_secrets: message_secrets.with_timestamp(None),
         }
     }
 
@@ -102,7 +102,7 @@ impl MessageSecretsStore {
         &mut self,
         message_secrets: MessageSecrets,
     ) -> MessageSecrets {
-        let mut message_secrets = message_secrets.with_timestamp(crate::clock::now());
+        let mut message_secrets = message_secrets.with_timestamp(None);
         std::mem::swap(&mut self.message_secrets, &mut message_secrets);
 
         message_secrets
@@ -231,7 +231,7 @@ impl MessageSecretsStore {
     fn delete_past_epoch_secrets_older_than_duration(&mut self, duration: std::time::Duration) {
         // first, compare to the timestamp of the current message secrets
         if let Some(added_at) = self.message_secrets.timestamp() {
-            if let Ok(elapsed) = crate::clock::now().duration_since(added_at) {
+            if let Ok(elapsed) = SystemTime::now().duration_since(added_at) {
                 if elapsed > duration {
                     // delete all
                     self.past_epoch_trees.clear();
@@ -251,7 +251,7 @@ impl MessageSecretsStore {
                     return false;
                 };
 
-                let Ok(elapsed) = crate::clock::now().duration_since(added_at) else {
+                let Ok(elapsed) = SystemTime::now().duration_since(added_at) else {
                     return false;
                 };
 

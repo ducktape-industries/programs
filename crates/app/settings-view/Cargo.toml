@@ -16,7 +16,7 @@ policy-view = { path = "../../sdk/policy-view" }
 identity-contract = { path = "../../system/identity/contract" }
 valset-contract = { path = "../../system/valset/contract" }
 # mints the `duck://<chain>/harness/...` links an agent's row opens
-ducklink = { path = "../../sdk/ducklink" }
+ducklink = { workspace = true }
 serde.workspace = true
 # the picked picture decoded, cut and saved as the avatar's JPEG: the one
 # view-gpui (RenderImage) already links into every view

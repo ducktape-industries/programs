@@ -1,10 +1,11 @@
 //! Custody of one program's personal folder key on this device: found the folder, ask for its key
 //! once Files lets this registration, adopt a delivered key, hand it to the account's other
-//! registrations and replace it after a departure. Each step answers what it did.
+//! registrations, replace it after a departure, and close a folder whose key no registration is left
+//! to hand over, or start another in its place. Each step answers what it did.
 use std::collections::BTreeMap;
 
 use error::Error;
-use files_contract::delivery::{Admission, Grant, Kem, State};
+use files_contract::delivery::{Admission, FolderKey, Grant, Kem, State};
 use files_contract::{Op, ask};
 use mls_view::mls_keys::Store as _;
 use rand_chacha::ChaCha20Rng;
@@ -60,8 +61,21 @@ pub(super) async fn turn(
 pub enum Custody {
     Founded,
     Asked(State),
+    Lost(State),
     Rotated(State),
-    Held(Keys),
+    Held(Keys, Vec<PassedOver>),
+}
+
+pub struct PassedOver {
+    pub what: String,
+    pub why: Error,
+}
+
+enum Answer {
+    Key(Secret),
+    Moved(Secret),
+    Pending,
+    Lost,
 }
 
 struct Slot(String);
@@ -135,6 +149,43 @@ pub async fn seal_rows(
     keys.seal_rows(host.random32().await?, names_and_contents)
 }
 
+async fn kept(host: &Host, device: &Device, state: &State) -> Result<Option<Secret>, Error> {
+    let slot = Slot::new(device, &state.folder, state.personal.epoch)?;
+    slot.holds(host, device, state).await
+}
+
+async fn kept_or_asked(host: &Host, device: &Device, state: &State) -> Result<Answer, Error> {
+    let mut page = files_contract::PageRequest::default();
+    let mut asked_of = false;
+    loop {
+        let asked = ask::FolderHolders {
+            path: state.folder.clone(),
+            page: page.clone(),
+        };
+        let holders = host.query(asked).await?;
+        for holder in holders.items {
+            let Some(holder) = holder.read() else {
+                asked_of = true;
+                continue;
+            };
+            let earlier = Device {
+                admission: holder.device,
+                ..device.clone()
+            };
+            if let Some(secret) = kept(host, &earlier, state).await? {
+                return Ok(Answer::Moved(secret));
+            }
+            let another = earlier.admission.signer != device.admission.signer;
+            asked_of |= holder.acts && another;
+        }
+        match holders.next {
+            Some(after) => page.after = Some(after),
+            None if asked_of => return Ok(Answer::Pending),
+            None => return Ok(Answer::Lost),
+        }
+    }
+}
+
 async fn random(host: &Host) -> Result<ChaCha20Rng, Error> {
     Ok(ChaCha20Rng::from_seed(host.random32().await?))
 }
@@ -145,42 +196,52 @@ async fn free(host: &Host, device: &Device, program: &str) -> Result<String, Err
     let Some(home) = homes.into_iter().next().flatten() else {
         return Err(fault("this account has no home to found its folder in"));
     };
-    let mut path = match program {
+    let first = match program {
         super::FILES => format!("{home}/Personal"),
         program => format!("{home}/Personal-{program}"),
     };
-    let (_, taken) = host
-        .query(ask::Stat {
-            path: path.clone(),
-            at: None,
-        })
+    crate::next_free(host, &first).await
+}
+
+async fn first_key(host: &Host, device: &Device, path: &str) -> Result<FolderKey, Error> {
+    let folder = Folder {
+        network: &device.network,
+        path,
+    };
+    let key = Key::generate(folder, &mut random(host).await?);
+    let first = key.establish(device.account, &device.admission)?;
+    Slot::new(device, path, 0)?
+        .adopt(host, &first.verifier, key.secret())
         .await?;
-    if taken.is_some() {
-        let salt = host.random32().await?;
-        path.push('-');
-        path.push_str(&crypt::hex(&salt[..8]));
-    }
-    Ok(path)
+    Ok(first)
 }
 
 async fn found(host: &Host, device: &Device, program: &str) -> Result<(), Error> {
     let path = free(host, device, program).await?;
-    let folder = Folder {
-        network: &device.network,
-        path: &path,
-    };
-    let key = Key::generate(folder, &mut random(host).await?);
-    let first = key.establish(device.account, &device.admission)?;
-    Slot::new(device, &path, 0)?
-        .adopt(host, &first.verifier, key.secret())
-        .await?;
+    let key = first_key(host, device, &path).await?;
     let op = Op::SealProgramPersonal {
-        path: path.clone(),
+        path,
         program: program.to_owned(),
-        key: first,
+        key,
     };
-    host.submit_files(op).await?;
-    Ok(())
+    host.submit_files(op).await.map(|_| ())
+}
+
+pub async fn beside(
+    host: &Host,
+    device: &Device,
+    program: &str,
+    state: State,
+) -> Result<(), Error> {
+    let to = free(host, device, program).await?;
+    let first = first_key(host, device, &to).await?;
+    let op = Op::SealPersonalBeside {
+        path: state.folder,
+        key: state.personal.verifier,
+        to,
+        first,
+    };
+    host.submit_files(op).await.map(|_| ())
 }
 
 async fn adopt_delivered(
@@ -217,7 +278,7 @@ async fn adopt_delivered(
     Ok(Some(secret))
 }
 
-async fn request(host: &Host, device: &Device, state: &State) -> Result<Option<Secret>, Error> {
+async fn request(host: &Host, device: &Device, state: &State) -> Result<Answer, Error> {
     let path = state.folder.clone();
     let epoch = state.personal.epoch;
     let slot = Slot::new(device, &path, epoch)?;
@@ -231,10 +292,14 @@ async fn request(host: &Host, device: &Device, state: &State) -> Result<Option<S
         }
     };
     if let Some(secret) = adopt_delivered(host, device, state, &slot, &receiving).await? {
-        return Ok(Some(secret));
+        return Ok(Answer::Key(secret));
     }
     let recipient = receiving.recipient();
     let signer = device.admission.signer.clone();
+    let standing = kept_or_asked(host, device, state).await?;
+    if !matches!(standing, Answer::Pending) {
+        return Ok(standing);
+    }
     let pending = host
         .query(ask::FolderRequest {
             path: path.clone(),
@@ -252,7 +317,7 @@ async fn request(host: &Host, device: &Device, state: &State) -> Result<Option<S
         };
         host.submit_files(op).await?;
     }
-    Ok(None)
+    Ok(Answer::Pending)
 }
 
 async fn hand_over(
@@ -260,10 +325,11 @@ async fn hand_over(
     device: &Device,
     state: &State,
     secret: &Secret,
-) -> Result<(), Error> {
+) -> Result<Vec<PassedOver>, Error> {
     let path = &state.folder;
     let epoch = state.personal.epoch;
     let mut page = files_contract::PageRequest::default();
+    let mut passed = Vec::new();
     loop {
         let asked = ask::FolderRequests {
             path: path.clone(),
@@ -274,8 +340,13 @@ async fn hand_over(
         let mut random = random(host).await?;
         let mut answers = Vec::new();
         for request in pending.items {
-            let envelope = deliver(&device.network, &request, secret, &mut random)?;
-            answers.push(Grant { request, envelope });
+            match deliver(&device.network, &request, secret, &mut random) {
+                Ok(envelope) => answers.push(Grant { request, envelope }),
+                Err(why) => passed.push(PassedOver {
+                    what: format!("the request of {}", crypt::hex(&request.device.signer)),
+                    why,
+                }),
+            }
         }
         if !answers.is_empty() {
             let op = Op::DeliverFolderKeys {
@@ -286,7 +357,7 @@ async fn hand_over(
             host.submit_files(op).await?;
         }
         let Some(after) = pending.next else {
-            return Ok(());
+            return Ok(passed);
         };
         page.after = Some(after);
     }
@@ -341,6 +412,10 @@ pub async fn folder(host: &Host, device: &Device, program: &str) -> Result<Optio
     host.query(asked).await
 }
 
+pub async fn close(host: &Host, state: State) -> Result<(), Error> {
+    crate::close(host, &state.folder, state.personal.verifier).await
+}
+
 pub async fn held(
     host: &Host,
     device: &Device,
@@ -363,29 +438,31 @@ pub async fn held(
 }
 
 pub async fn hold(host: &Host, device: &Device, program: &str) -> Result<Custody, Error> {
-    let state = match folder(host, device, program).await? {
-        Some(state) => state,
-        None => {
-            found(host, device, program).await?;
-            match folder(host, device, program).await? {
-                Some(state) => state,
-                None => return Ok(Custody::Founded),
-            }
-        }
-    };
+    if let Some(state) = folder(host, device, program).await? {
+        return hold_folder(host, device, state).await;
+    }
+    found(host, device, program).await?;
+    match folder(host, device, program).await? {
+        Some(state) => hold_folder(host, device, state).await,
+        None => Ok(Custody::Founded),
+    }
+}
+
+pub async fn hold_folder(host: &Host, device: &Device, state: State) -> Result<Custody, Error> {
     if state.personal.account != device.account {
         return Err(fault("not this account's personal folder"));
     }
     let epoch = state.personal.epoch;
-    let slot = Slot::new(device, &state.folder, epoch)?;
-    let secret = match slot.holds(host, device, &state).await? {
-        Some(secret) => secret,
+    let (secret, moved) = match kept(host, device, &state).await? {
+        Some(secret) => (secret, false),
         None => match request(host, device, &state).await? {
-            Some(secret) => secret,
-            None => return Ok(Custody::Asked(state)),
+            Answer::Key(secret) => (secret, false),
+            Answer::Moved(secret) => (secret, true),
+            Answer::Pending => return Ok(Custody::Asked(state)),
+            Answer::Lost => return Ok(Custody::Lost(state)),
         },
     };
-    if state.rotation_needed {
+    if state.rotation_needed || moved {
         let old = Key::restore(&device.network, &state, secret)?;
         let (next, change) =
             old.rotate(&state.personal, &device.admission, &mut random(host).await?)?;
@@ -399,6 +476,7 @@ pub async fn hold(host: &Host, device: &Device, program: &str) -> Result<Custody
         host.submit_files(op).await?;
         return Ok(Custody::Rotated(state));
     }
-    hand_over(host, device, &state, &secret).await?;
-    Ok(Custody::Held(preceding(host, device, state, secret).await?))
+    let passed = hand_over(host, device, &state, &secret).await?;
+    let keys = preceding(host, device, state, secret).await?;
+    Ok(Custody::Held(keys, passed))
 }
