@@ -5,9 +5,11 @@ use view::design::{Kind, Ladder};
 use view::prelude::*;
 use view::{Div, FontWeight};
 
-use crate::{Hosted, Mine, Press};
+use crate::{Hosted, Mine, Press, Row};
 
 const SHOWN: usize = 3;
+pub const ON_A_NODE: &str =
+    "Part of an app runs on a node, one of the computers that hold this network.";
 const LEAD: &str = "Part of this app runs on a node, one of the computers that hold this network. There it asks to:";
 const NOWHERE: &str = "No node yet, so this part of it is not running.";
 const NOT_ALLOWED: &str = "The validators' vote has not allowed it on a node here yet.";
@@ -32,10 +34,35 @@ pub fn asks_to(grant: Capability) -> &'static str {
         Capability::Process => "Run commands in a sandbox there",
         Capability::Workdir => "Keep a folder of its own",
         Capability::Submit => "Write to the network, signed as that node",
-        Capability::Lane => "Answer what calls that node over the network",
+        Capability::Lane => "Take connections from other computers",
         Capability::Shell => "Run any command as the person who opened the app there",
         Capability::Screen => "See the screen",
         Capability::Input => "Move the mouse and type",
+    }
+}
+
+fn if_allowed(grant: Capability) -> String {
+    format!("{}, only where its owner also allows it", asks_to(grant))
+}
+
+fn beyond<T: PartialEq>(held: &[T], whole: Vec<T>) -> impl Iterator<Item = T> {
+    whole.into_iter().filter(move |each| !held.contains(each))
+}
+
+impl Row {
+    pub fn asks(&self) -> Vec<String> {
+        let kept = self.kept.clone().unwrap_or_default();
+        let whole = self.completed();
+        let rows = whole.kept.unwrap_or_default();
+        let grants = beyond(&kept.grants, rows.grants).map(|grant| asks_to(grant).to_owned());
+        let targets = beyond(&kept.targets, rows.targets)
+            .map(|target| format!("Write to {target}, signed as that node"));
+        let optional = beyond(&self.optional, whole.optional).map(if_allowed);
+        let asks: Vec<String> = grants.chain(targets).chain(optional).collect();
+        match asks.is_empty() && !self.lacks.is_empty() {
+            true => vec!["Run there".to_owned()],
+            false => asks,
+        }
     }
 }
 
@@ -81,7 +108,7 @@ fn unstarted(hosted: &Hosted) -> Option<&'static str> {
     }
 }
 
-fn line(words: String, ladder: &Ladder) -> Div {
+pub fn asked(words: String, ladder: &Ladder) -> Div {
     div()
         .flex()
         .gap(design::space::SM)
@@ -113,12 +140,11 @@ pub fn section<V: 'static>(
         div(),
     );
     let asks = hosted.asks.iter().map(|grant| asks_to(*grant).to_owned());
-    let optional = (hosted.optional.iter())
-        .map(|grant| format!("{}, only where its owner also allows it", asks_to(*grant)));
+    let optional = hosted.optional.iter().map(|grant| if_allowed(*grant));
     let section = design::section(theme)
         .child(head)
         .child(design::quiet(LEAD, theme))
-        .children(asks.chain(optional).map(|words| line(words, ladder)));
+        .children(asks.chain(optional).map(|words| asked(words, ladder)));
     if !shown.running {
         let later = match startable(hosted) {
             true => format!(

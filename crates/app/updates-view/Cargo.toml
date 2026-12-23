@@ -19,6 +19,10 @@ view = { path = "../../sdk/view" }
 schedule-view = { path = "../../sdk/schedule-view" }
 # whether new code may replace live code (schema::judge), as release judges its arrivals
 program = { path = "../../sdk/program" }
+# what an app's code asks for on a node that halo's rows do not allow it, and the votes that do
+hosting-view = { path = "../../sdk/hosting-view" }
+halo-contract = { path = "../../system/halo/contract" }
+futures.workspace = true
 programs-contract = { path = "../../system/programs/contract" }
 valset-contract = { path = "../../system/valset/contract" }
 release-contract = { path = "../release/contract" }
@@ -27,6 +31,7 @@ serde.workspace = true
 
 [dev-dependencies]
 programs = { path = "../../system/programs" }
+halo = { path = "../../system/halo" }
 valset = { path = "../../system/valset" }
 release = { path = "../release" }
 updates = { path = "../updates" }

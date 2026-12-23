@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::BlobId;
+use hosting_view::Row;
 use program::requires;
 use program::schema::{CALLS_SECTION, SECTION, judge};
 use programs_contract::{Change, NOTICE, Op, Scheduled};
@@ -14,7 +15,7 @@ use view::methods::catalog::{CatalogCode, CatalogPut, Offered};
 use view::methods::{BlobSection, OpCatalogPut, SectionAsk};
 use view::prelude::*;
 
-use crate::web_app;
+use crate::{nodes, web_app};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Runs {
@@ -77,6 +78,7 @@ pub struct Checked {
     pub after_programs: Vec<String>,
     pub breaks: Vec<String>,
     pub over: BTreeMap<String, String>,
+    pub allows: BTreeMap<String, Row>,
 }
 
 impl Checked {
@@ -128,7 +130,7 @@ fn all_by_the_vote_one_needs(changes: Vec<&mut Whose>) {
     }
 }
 
-fn app_of(op: &Op) -> Option<&str> {
+pub fn app_of(op: &Op) -> Option<&str> {
     match op {
         Op::ScheduleOver { scheduled, .. } => Some(scheduled.change.program()),
         Op::Cancel { program, .. } => Some(program),
@@ -143,6 +145,10 @@ fn overruled(landing: &Landing, whose: Whose) -> bool {
 impl Pack {
     pub fn offer(&self, id: &str) -> Option<&Offered> {
         self.offered.iter().find(|app| app.id == id)
+    }
+
+    fn title<'a>(&'a self, id: &'a str) -> &'a str {
+        self.offer(id).map_or(id, |offer| offer.title.as_str())
     }
 
     fn offers(&self, app: &str, code: &str) -> bool {
@@ -459,6 +465,12 @@ impl Pack {
         Next::Send { steps, at, web }
     }
 
+    pub fn asks_with<'a>(&self, checked: &'a Checked) -> Option<&'a BTreeMap<String, Row>> {
+        let fits = checked.breaks.is_empty() && !checked.allows.is_empty();
+        let sends_changes = fits && matches!(self.next(checked), Next::Send { .. });
+        sends_changes.then_some(&checked.allows)
+    }
+
     pub fn whole(&self, steps: &[(Op, Way)]) -> updates_contract::Op {
         let changes = steps.iter().filter_map(|(op, _)| match op {
             Op::ScheduleOver { scheduled, .. } => Some(updates_contract::Named {
@@ -483,12 +495,20 @@ impl Pack {
         }
     }
 
-    pub fn why_undone(&self, steps: &[(Op, Way)], undone: Undone) -> Vec<String> {
-        let named = |(at, why): (usize, String)| {
-            let id = steps.get(at).and_then(|(op, _)| app_of(op))?;
-            let title = self.offer(id).map_or(id, |offer| offer.title.as_str());
-            Some(format!("{title}: {why}"))
-        };
+    pub fn new_codes(&self, apps: &[(String, Whose)]) -> Vec<(String, String)> {
+        apps.iter()
+            .filter_map(|(id, _)| self.offer(id))
+            .filter(|offer| !offer.view)
+            .map(|offer| (offer.id.clone(), offer.code.clone()))
+            .collect()
+    }
+
+    pub fn why(&self, app: &str, why: &str) -> String {
+        format!("{}: {why}", self.title(app))
+    }
+
+    pub fn why_undone(&self, steps: &[&str], undone: Undone) -> Vec<String> {
+        let named = |(at, why): (usize, String)| Some(self.why(steps.get(at)?, &why));
         let untaken = undone.untaken.into_iter().filter_map(named);
         [undone.why].into_iter().chain(untaken).collect()
     }
@@ -639,6 +659,7 @@ pub async fn check(
     Ok(Checked {
         asked: asked.to_vec(),
         over: pack.beside(&apps),
+        allows: nodes::lacking(host, pack.new_codes(&apps)).await?,
         apps,
         after_programs,
         breaks: goes.found.into_iter().map(|found| found.why).collect(),
@@ -870,24 +891,35 @@ struct Votes {
 }
 
 async fn votes(host: &Host, web: Option<BlobId>) -> Result<Votes, Error> {
-    let mut votes = Votes::default();
-    let mut after = None;
+    let (needed, motions) = motions(host, web.is_some()).await?;
+    let mut votes = Votes {
+        needed,
+        ..Votes::default()
+    };
+    for pending in motions {
+        votes.add(pending, web);
+    }
+    Ok(votes)
+}
+
+pub async fn motions(
+    host: &Host,
+    with_the_web_app: bool,
+) -> Result<(u64, Vec<valset_contract::Pending>), Error> {
+    let (mut motions, mut after) = (Vec::new(), None);
     loop {
         let page = valset_contract::PageRequest {
             after,
             ..valset_contract::PageRequest::every()
         };
-        let (needed, page) = match web {
-            Some(_) => host.query(valset_contract::ask::Ballots { page }).await?,
-            None => host.query(valset_contract::ask::Motions { page }).await?,
+        let (needed, page) = match with_the_web_app {
+            true => host.query(valset_contract::ask::Ballots { page }).await?,
+            false => host.query(valset_contract::ask::Motions { page }).await?,
         };
-        votes.needed = needed;
-        for pending in page.items {
-            votes.add(pending, web);
-        }
+        motions.extend(page.items);
         match page.next {
             Some(next) => after = Some(next),
-            None => return Ok(votes),
+            None => return Ok((needed, motions)),
         }
     }
 }

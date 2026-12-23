@@ -28,12 +28,14 @@ the computer to everyone. The section says so in place of the button; stopping i
 A node that does not take a grant the app needs gets no button: the section names what it does not
 take, which its owner's `Allow` changes.
 
-`rows` are the votes an app needs before its code can run on a node of this network: halo `Grants`
-and `Optional`, each only where halo's row lacks something the code states, with what is missing
-added to what the row held. So a network founded without the row gets it whole, one whose row is
-from before the code needed a grant gets that grant, and one voted while the other still waited is
-sent on the next try. An app whose code states nothing needs none. apps-view sends them before the
-change that adds the app; a view that updates one sends them before the update. No Set completes a
-row, so a view that shows what a running program's grants let a person do reads `row` (what halo
-keeps, and what the code states and halo lacks) and votes the missing part from there, as Nodes does
-for egress's `http`.
+`lacks` answers the row of a program whose code asks for more on a node than this network allows it
+there, and nothing where none is missing: `Row::asks` says what is missing in plain words, and
+`Row::lacks` holds the votes that add it, halo `Grants` and `Optional`, each only where halo's row
+lacks something the code states, with what is missing added to what the row held. So a network
+founded without the row gets it whole, one whose row is from before the code needed a grant gets that
+grant, and one voted while the other still waited is sent on the next try. A halo older than
+`Optional` keeps no such grants, so none is missing there. apps-view sends the votes before the
+change that adds the app. updates-view sends them in the frame of the update, and asks the same of
+the code that runs already, since no Set completes a row. A view that shows what a running program's
+grants let a person do reads `row` (what halo keeps, and what the code states and halo lacks) and
+votes the missing part from there, as Nodes does for egress's `http`.

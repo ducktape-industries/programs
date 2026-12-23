@@ -12,7 +12,7 @@ use vote_view::RoleVote;
 mod tests;
 mod ui;
 
-pub use ui::{Shown, asks_to, section, short};
+pub use ui::{ON_A_NODE, Shown, asked, asks_to, section, short};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hosted {
@@ -181,35 +181,49 @@ async fn stated(host: &Host, code: &str) -> Result<Option<StatedHalo>, Error> {
     Ok(requires::read(&section)?.halo)
 }
 
-pub async fn rows(host: &Host, program: &str, code: &str) -> Result<Vec<halo_contract::Op>, Error> {
-    Ok(row(host, program, code).await?.lacks)
+pub async fn lacks(host: &Host, program: &str, code: &str) -> Result<Option<Row>, Error> {
+    let Some(stated) = stated(host, code).await? else {
+        return Ok(None);
+    };
+    let row = beside(host, program, Some(stated)).await?;
+    Ok((!row.lacks.is_empty()).then_some(row))
 }
 
 pub async fn row(host: &Host, program: &str, code: &str) -> Result<Row, Error> {
+    let stated = stated(host, code).await?;
+    beside(host, program, stated).await
+}
+
+async fn beside(host: &Host, program: &str, stated: Option<StatedHalo>) -> Result<Row, Error> {
     let kept = halo_contract::ask::Grants {
         program: program.to_owned(),
     };
     let kept = host.query(kept).await?;
-    let optional = halo_contract::ask::Optional {
-        program: program.to_owned(),
-    };
-    let optional = host.query(optional).await?;
-    let lacks = match stated(host, code).await? {
-        Some(stated) => lacking(program, stated, kept.clone(), optional.clone()),
-        None => Vec::new(),
-    };
+    let optional = optional(host, program).await?;
+    let lacks = stated.map(|stated| lacking(program, stated, kept.clone(), optional.clone()));
     Ok(Row {
         kept,
-        optional,
-        lacks,
+        optional: optional.unwrap_or_default(),
+        lacks: lacks.unwrap_or_default(),
     })
+}
+
+async fn optional(host: &Host, program: &str) -> Result<Option<Vec<Capability>>, Error> {
+    let asked = halo_contract::ask::Optional {
+        program: program.to_owned(),
+    };
+    match host.query(asked).await {
+        Ok(optional) => Ok(Some(optional)),
+        Err(refused) if refused.code == abi::reason::INVALID_INPUT => Ok(None),
+        Err(refused) => Err(refused),
+    }
 }
 
 fn lacking(
     program: &str,
     stated: StatedHalo,
     row: Option<Grants>,
-    mut optional: Vec<Capability>,
+    optional: Option<Vec<Capability>>,
 ) -> Vec<halo_contract::Op> {
     let unlisted = row.is_none();
     let mut row = row.unwrap_or_default();
@@ -218,9 +232,11 @@ fn lacking(
     let offered = (stated.optional.into_iter())
         .filter(|grant| !row.grants.contains(grant))
         .collect();
-    let optional = joined(&mut optional, offered).then(|| halo_contract::Op::Optional {
-        program: program.to_owned(),
-        grants: optional,
+    let optional = optional.and_then(|mut optional| {
+        joined(&mut optional, offered).then(|| halo_contract::Op::Optional {
+            program: program.to_owned(),
+            grants: optional,
+        })
     });
     let changed = [unlisted, more_grants, more_targets].contains(&true);
     let grants = changed.then(|| halo_contract::Op::Grants {

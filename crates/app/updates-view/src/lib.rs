@@ -2,6 +2,7 @@
 //! network that runs no release, else from the channels release follows (README).
 use std::collections::BTreeMap;
 
+use hosting_view::Row;
 use programs_contract::Op;
 use schedule_view::{Reader, Way};
 use serde::{Deserialize, Serialize};
@@ -10,6 +11,7 @@ use view::methods::{BulkStep, ChainHeads, HostSession, Session, Submit};
 use view::prelude::*;
 
 pub mod channel;
+pub mod nodes;
 pub mod pack;
 mod ui;
 mod web_app;
@@ -18,6 +20,7 @@ mod web_app;
 mod tests;
 
 use channel::Channels;
+use nodes::Nodes;
 use pack::{Checked, Next, Pack, Runs, Stands};
 
 const CHANGED: &str = "What this network runs changed since the check. Check again.";
@@ -76,6 +79,7 @@ enum Busy {
     Checking,
     Updating,
     TakingBack,
+    Allowing,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -84,6 +88,8 @@ pub struct Updates {
     selected: Option<String>,
     opened: bool,
     #[serde(skip)]
+    nodes: Reread<Nodes>,
+    #[serde(skip)]
     reader: Reader,
     #[serde(skip)]
     checked: Option<Checked>,
@@ -91,6 +97,8 @@ pub struct Updates {
     busy: Option<Busy>,
     #[serde(skip)]
     problem: Vec<String>,
+    #[serde(skip)]
+    not_allowed: Vec<String>,
 }
 
 impl View for Updates {
@@ -120,11 +128,29 @@ impl View for Updates {
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
         })
         .detach();
-        self.reread(cx);
+        self.read_again(cx);
     }
 }
 
 impl Updates {
+    fn read_again(&mut self, cx: &mut Context<Self>) {
+        self.reread(cx);
+        self.reread_nodes(cx);
+    }
+
+    fn reread_nodes(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |view| &mut view.nodes,
+            |view, cx| nodes::read(cx.host(), view.reader.clone()),
+            Self::reread_nodes,
+        );
+    }
+
+    fn lacks(&self, app: &str) -> Option<&Row> {
+        self.nodes.ready()?.lacks.get(app)
+    }
+
     fn reread(&mut self, cx: &mut Context<Self>) {
         cx.reread_then(
             self,
@@ -143,7 +169,7 @@ impl Updates {
         let has_passed = next.is_some_and(|at| height >= at);
         if has_passed {
             self.shelf.ask_anew();
-            self.reread(cx);
+            self.read_again(cx);
         }
     }
 
@@ -152,7 +178,7 @@ impl Updates {
         if reader != self.reader {
             self.reader = reader;
             self.checked = None;
-            self.reread(cx);
+            self.read_again(cx);
         }
     }
 
@@ -177,6 +203,7 @@ impl Updates {
     fn select(&mut self, id: String, cx: &mut Context<Self>) {
         self.opened = true;
         self.problem.clear();
+        self.not_allowed.clear();
         self.selected = Some(id);
         cx.notify();
     }
@@ -236,15 +263,34 @@ impl Updates {
             if !pack.still_judged(&checked) {
                 return Ok(vec![CHANGED.to_owned()]);
             }
-            match pack.next(&checked) {
-                Next::Send { steps, web, .. } => Ok(send(&host, &pack, steps, web).await),
-                Next::VoteWebApp(archive) => {
-                    Ok(send(&host, &pack, Vec::new(), Some(archive)).await)
-                }
-                _ => Ok(Vec::new()),
-            }
+            let (steps, web) = match pack.next(&checked) {
+                Next::Send { steps, web, .. } => (steps, web),
+                Next::VoteWebApp(archive) => (Vec::new(), Some(archive)),
+                _ => return Ok(Vec::new()),
+            };
+            let votes = !pack.voices.is_empty() && !steps.is_empty();
+            let allows = match votes {
+                true => allows(&host, &pack, &checked).await?,
+                false => Vec::new(),
+            };
+            Ok(send(&host, &pack, steps, allows, web).await)
         };
         self.act(Busy::Updating, work, cx);
+    }
+
+    fn allow(&mut self, app: &str, cx: &mut Context<Self>) {
+        let Some(votes) = self.lacks(app).map(|row| row.lacks.clone()) else {
+            return;
+        };
+        let host = cx.host();
+        let work = async move {
+            let mut refused = Vec::new();
+            for op in &votes {
+                refused.extend(hosting_view::vote(&host, op).await.err());
+            }
+            Ok(refused)
+        };
+        self.act(Busy::Allowing, work, cx);
     }
 
     fn take_back(&mut self, cx: &mut Context<Self>) {
@@ -256,7 +302,7 @@ impl Updates {
         let work = async move {
             let pack = read_pack(&host, &reader, offered).await?;
             let steps = pack.take_back(&reader);
-            Ok(send(&host, &pack, steps, None).await)
+            Ok(send(&host, &pack, steps, Vec::new(), None).await)
         };
         self.act(Busy::TakingBack, work, cx);
     }
@@ -281,25 +327,49 @@ impl Updates {
         }
         self.busy = Some(busy);
         self.problem.clear();
-        cx.land(work, |view, answer: Result<Vec<String>, Error>, cx| {
+        self.not_allowed.clear();
+        cx.land(work, move |view, answer: Result<Vec<String>, Error>, cx| {
             view.busy = None;
-            view.problem = answer.unwrap_or_else(|refusal| vec![design::sentence(&refusal)]);
+            let said = answer.unwrap_or_else(|refusal| vec![design::sentence(&refusal)]);
+            match busy {
+                Busy::Allowing => view.not_allowed = said,
+                _ => view.problem = said,
+            }
             cx.notify();
-            view.reread(cx);
+            view.read_again(cx);
         })
         .detach();
         cx.notify();
     }
 }
 
+async fn allows(
+    host: &Host,
+    pack: &Pack,
+    checked: &Checked,
+) -> Result<Vec<(String, halo_contract::Op)>, Error> {
+    let lacks = nodes::lacking(host, pack.new_codes(&checked.apps)).await?;
+    let was_shown = |(app, row): &(String, Row)| {
+        let shown = checked.allows.get(app).map(Row::asks).unwrap_or_default();
+        row.asks().iter().all(|asked| shown.contains(asked))
+    };
+    let votes = lacks.into_iter().filter(was_shown).flat_map(|(app, row)| {
+        let votes = row.lacks.into_iter();
+        votes.map(move |op| (app.clone(), op))
+    });
+    Ok(votes.collect())
+}
+
 async fn send(
     host: &Host,
     pack: &Pack,
-    mut steps: Vec<(Op, Way)>,
+    steps: Vec<(Op, Way)>,
+    allows: Vec<(String, halo_contract::Op)>,
     web: Option<abi::BlobId>,
 ) -> Vec<String> {
     let web = web.map(web_app::vote);
-    let go_as_one = steps.len() + usize::from(web.is_some()) > 1;
+    let several = steps.len() + allows.len() + usize::from(web.is_some()) > 1;
+    let go_as_one = pack.bulks && several;
     if go_as_one {
         let step = |target: &str, body: Vec<u8>| BulkStep {
             target: target.to_owned(),
@@ -308,21 +378,30 @@ async fn send(
         };
         let web = web.map(|vote| step(valset_contract::PROGRAM, abi::encode(&vote)));
         let whole = step(updates_contract::PROGRAM, abi::encode(&pack.whole(&steps)));
+        let votes = allows.iter().map(|(_, op)| hosting_view::motion(op));
         let beside = web.into_iter().chain([whole]).collect();
-        return match schedule_view::send_as_one(host, &steps, beside).await {
-            Ok(()) => Vec::new(),
-            Err(undone) => pack.why_undone(&steps, undone),
+        let sent = schedule_view::send_as_one(host, &steps, votes.collect(), beside).await;
+        let Err(undone) = sent else {
+            return Vec::new();
         };
+        let changed = steps.iter().filter_map(|(op, _)| pack::app_of(op));
+        let allowed = allows.iter().map(|(app, _)| app.as_str());
+        let apps: Vec<&str> = changed.chain(allowed).collect();
+        return pack.why_undone(&apps, undone);
+    }
+    let mut problem = Vec::new();
+    for (app, op) in &allows {
+        let refused = hosting_view::vote(host, op).await.err();
+        problem.extend(refused.map(|why| pack.why(app, &why)));
     }
     if let Some(vote) = web {
         let sent = host.ask::<Submit<valset_contract::Contract>>(vote).await;
-        return design::failure(&sent).into_iter().collect();
+        problem.extend(design::failure(&sent));
     }
-    let Some((op, way)) = steps.pop() else {
-        return Vec::new();
-    };
-    let sent = schedule_view::send(host, op, way).await;
-    sent.err().into_iter().collect()
+    for (op, way) in steps {
+        problem.extend(schedule_view::send(host, op, way).await.err());
+    }
+    problem
 }
 
 async fn roster(host: &Host) -> Result<(u64, BTreeMap<String, Runs>), Error> {

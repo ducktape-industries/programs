@@ -4,7 +4,8 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use borsh::schema::BorshSchemaContainer;
-use program::requires;
+use halo::{Capability, Contract as Halo, Grants};
+use program::requires::{self, Stated, StatedHalo};
 use program::schema::{CALLS_SECTION, Callee, Calls, Interface};
 use programs::{Change, Holder, NOTICE, Op, PageResponse, Pending, Programs, Scheduled};
 use release::Release;
@@ -89,13 +90,19 @@ fn offered(id: &str, title: &str, byte: u8) -> Offered {
     }
 }
 
-fn section(code_asked: &str, name: &str) -> Vec<u8> {
+fn section(code_asked: &str, name: &str, takes_connections: &[u8]) -> Vec<u8> {
     let runs_the_old = code_asked == code(LIVE);
     if name == requires::SECTION {
         let needy = code_asked == code(NEEDS_RANK);
-        return requires::write(&requires::Stated {
+        let mut takes = takes_connections.iter();
+        let takes = takes.any(|byte| code_asked == code(*byte));
+        return requires::write(&Stated {
             programs: needy.then(|| RANK.to_owned()).into_iter().collect(),
-            halo: None,
+            halo: takes.then(|| StatedHalo {
+                grants: vec![Capability::Submit, Capability::Lane],
+                targets: Vec::new(),
+                optional: Vec::new(),
+            }),
         });
     }
     if name != CALLS_SECTION {
@@ -116,6 +123,13 @@ fn section(code_asked: &str, name: &str) -> Vec<u8> {
         .map(|(_, callee)| (Callee::Program(callee.to_owned()), interface::<new::Op>()))
         .collect();
     borsh::to_vec(&calls).unwrap()
+}
+
+fn row(grants: &[Capability]) -> Grants {
+    Grants {
+        grants: grants.to_vec(),
+        targets: Vec::new(),
+    }
 }
 
 fn receipt(program: &str, outcome: Outcome, nested: Vec<Receipt>) -> Receipt {
@@ -152,6 +166,7 @@ fn landed(receipt: Receipt) -> Located {
 }
 
 type Rule = fn(&Chain, &Change) -> Result<(), Error>;
+type Rows = Vec<(&'static str, Grants)>;
 
 struct Network {
     height: Rc<Cell<u64>>,
@@ -167,6 +182,9 @@ struct Network {
     packs_web: bool,
     serves: Serves,
     touch: bool,
+    takes_connections: Vec<u8>,
+    rows: Rows,
+    node_refuses: bool,
 }
 
 /// What the network's valset says of its web app.
@@ -194,6 +212,9 @@ impl Default for Network {
             packs_web: false,
             serves: Serves::default(),
             touch: false,
+            takes_connections: Vec::new(),
+            rows: Vec::new(),
+            node_refuses: false,
         }
     }
 }
@@ -205,6 +226,7 @@ struct Chain {
     before_the_frame: Vec<Pending>,
     steps: Vec<Receipt>,
     serves: Serves,
+    rows: Rows,
 }
 
 type Held = Rc<RefCell<Chain>>;
@@ -256,6 +278,31 @@ impl Chain {
             Outcome::Applied { output },
             vec![],
         ));
+    }
+
+    fn allows(&mut self, op: halo::Op, node_refuses: bool) {
+        let halo::Op::Grants {
+            program,
+            grants: Some(grants),
+        } = op
+        else {
+            panic!("unexpected op: {op:?}");
+        };
+        let became = match node_refuses {
+            true => Outcome::Rejected(Error::new("invalid_input", "node 3f9a takes no lane")),
+            false => {
+                let held = self.rows.iter_mut().find(|(id, _)| *id == program);
+                held.expect("a row the test gave").1 = grants;
+                done()
+            }
+        };
+        self.steps.push(enacted(became));
+    }
+
+    fn row(&self, program: &str) -> Option<Grants> {
+        let mut rows = self.rows.iter();
+        rows.find(|(id, _)| *id == program)
+            .map(|(_, row)| row.clone())
     }
 
     fn ends_whole(&mut self, changes: Vec<::updates::Named>) -> Result<(), Error> {
@@ -439,6 +486,24 @@ fn valset_answers(
     });
 }
 
+fn halo_answers(cx: &TestAppContext, chain: Held, takes_connections: Vec<u8>) {
+    cx.host().handle::<BlobSection>(move |ask| {
+        Ok(Some(Sectioned {
+            section: Some(section(&ask.id, &ask.name, &takes_connections)),
+        }))
+    });
+    cx.host().handle::<Asked<Halo>>(move |query| {
+        Ok(match query {
+            halo::Query::Grants { program } => halo::Reply::Grants(chain.borrow().row(&program)),
+            halo::Query::Optional { .. } => {
+                let why = "halo: Query did not decode";
+                return Err(Error::new(abi::reason::INVALID_INPUT, why));
+            }
+            other => panic!("unexpected query: {other:?}"),
+        })
+    });
+}
+
 fn opened(cx: &mut TestAppContext, touch: bool) {
     let session = cx.host().stream::<HostSession>();
     cx.open::<Updates>();
@@ -472,20 +537,21 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
         chain.clone(),
     );
     cx.host().handle::<OpCatalogPut>(|_| Ok(()));
-    cx.host().handle::<BlobSection>(|ask| {
-        Ok(Some(Sectioned {
-            section: Some(section(&ask.id, &ask.name)),
-        }))
-    });
+    chain.borrow_mut().rows = network.rows;
+    halo_answers(&cx, chain.clone(), network.takes_connections);
     let held = chain.clone();
     cx.host().handle::<Submit<Programs>>(move |op| {
         held.borrow_mut().takes(op, Some(21));
         Ok(view::testing::applied(Vec::new()))
     });
     let (voted, rule) = (chain.clone(), network.programs_rule);
+    let node_refuses = network.node_refuses;
     cx.host().handle::<Submit<Valset>>(move |op| {
         let mut voted = voted.borrow_mut();
         match op {
+            valset::Op::Vote(Motion::Role { role, op }) if role == abi::role::HALO => {
+                voted.allows(abi::decode(&op).unwrap(), node_refuses);
+            }
             valset::Op::Vote(Motion::Role { op, .. }) => {
                 voted.votes(abi::decode(&op).unwrap(), rule);
             }
@@ -536,6 +602,16 @@ fn voted(op: &Op) -> valset::Op {
     valset::Op::Vote(Motion::Role {
         role: abi::role::PROGRAMS.into(),
         op: abi::encode(op),
+    })
+}
+
+fn allowed(program: &str, grants: &[Capability]) -> valset::Op {
+    valset::Op::Vote(Motion::Role {
+        role: abi::role::HALO.into(),
+        op: abi::encode(&halo::Op::Grants {
+            program: program.into(),
+            grants: Some(row(grants)),
+        }),
     })
 }
 
@@ -1017,6 +1093,308 @@ fn a_phone_opens_an_app_on_its_own_page_and_checks_it_there() {
     reads(&cx, &["Update Crosspond"]);
 }
 
+const BEFORE: &[Capability] = &[Capability::Http, Capability::Submit];
+const AFTER: &[Capability] = &[Capability::Http, Capability::Submit, Capability::Lane];
+
+fn new_accounts_takes_connections() -> Network {
+    Network {
+        takes_connections: vec![IDENTITY],
+        rows: vec![("identity", row(BEFORE))],
+        ..Network::default()
+    }
+}
+
+#[test]
+fn an_update_that_does_more_on_a_node_says_so_and_votes_to_allow_it_in_the_same_frame() {
+    let (mut cx, chain) = on_chain(new_accounts_takes_connections());
+    assert!(cx.find("updates-allow").is_none(), "{:?}", cx.texts());
+    press(&mut cx, "updates-check");
+    reads(
+        &cx,
+        &[
+            "Newly allowed on a node",
+            "Part of an app runs on a node, one of the computers that hold this network. The new code does more there. Updating also votes to allow it:",
+            "Take connections from other computers",
+        ],
+    );
+    let at = HEIGHT + 2 * NOTICE;
+    press(&mut cx, "updates-update");
+    assert_eq!(
+        cx.host().requests::<Submit<Valset>>(),
+        vec![
+            voted(&over("identity", IDENTITY, 5, at)),
+            voted(&over(CROSSPOND, NEW_CROSSPOND, 6, at)),
+            allowed("identity", AFTER),
+        ]
+    );
+    assert_eq!(
+        cx.host().requests::<Submit<::updates::Updates>>(),
+        vec![whole(at)]
+    );
+    assert_eq!(chain.borrow().waiting.len(), 2, "{:?}", cx.texts());
+    assert_eq!(chain.borrow().row("identity"), Some(row(AFTER)));
+}
+
+#[test]
+fn who_updates_while_others_vote_or_an_app_lands_is_shown_what_it_allows() {
+    let at = HEIGHT + 3 * NOTICE;
+    let crosspond = over(CROSSPOND, NEW_CROSSPOND, 6, at);
+    let joins_a_vote = Network {
+        needed: 3,
+        motions: vec![
+            pending(&over("identity", IDENTITY, 5, at), 2),
+            pending(&crosspond, 2),
+        ],
+        ..new_accounts_takes_connections()
+    };
+    let Op::ScheduleOver { scheduled, .. } = crosspond else {
+        panic!("a change over the live code");
+    };
+    let beside_a_landing = Network {
+        waiting: vec![Pending {
+            height: at,
+            change: scheduled.change,
+            by: None,
+        }],
+        ..new_accounts_takes_connections()
+    };
+    for moving in [joins_a_vote, beside_a_landing] {
+        let mut cx = network(moving);
+        press(&mut cx, "updates-check");
+        reads(
+            &cx,
+            &[
+                "Stands",
+                "Newly allowed on a node",
+                "Take connections from other computers",
+            ],
+        );
+        press(&mut cx, "updates-update");
+        let votes = cx.host().requests::<Submit<Valset>>();
+        assert_eq!(votes.last(), Some(&allowed("identity", AFTER)));
+    }
+}
+
+#[test]
+fn an_update_votes_for_nothing_the_check_did_not_show() {
+    let (mut cx, chain) = on_chain(Network {
+        rows: vec![("identity", row(AFTER))],
+        ..new_accounts_takes_connections()
+    });
+    press(&mut cx, "updates-check");
+    assert!(!cx.has_text("Newly allowed on a node"), "{:?}", cx.texts());
+    chain.borrow_mut().rows = vec![("identity", row(BEFORE))];
+    press(&mut cx, "updates-update");
+    let at = HEIGHT + 2 * NOTICE;
+    assert_eq!(
+        cx.host().requests::<Submit<Valset>>(),
+        vec![
+            voted(&over("identity", IDENTITY, 5, at)),
+            voted(&over(CROSSPOND, NEW_CROSSPOND, 6, at)),
+        ]
+    );
+}
+
+#[test]
+fn a_running_app_still_waits_where_its_update_asks_for_nothing_more() {
+    let mut cx = network(Network {
+        takes_connections: vec![LIVE],
+        rows: vec![
+            ("identity", row(AFTER)),
+            (CROSSPOND, row(BEFORE)),
+            ("files", row(AFTER)),
+        ],
+        ..Network::default()
+    });
+    press(&mut cx, "update-ducktape-industries/crosspond");
+    assert!(cx.find("updates-allow").is_some(), "{:?}", cx.texts());
+    press(&mut cx, "updates-check");
+    reads(&cx, &["Update Crosspond", "Not allowed on a node yet"]);
+    assert!(cx.find("updates-allow").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn an_update_stays_scheduled_where_a_node_refuses_what_it_newly_does_there() {
+    let (mut cx, chain) = on_chain(Network {
+        node_refuses: true,
+        ..new_accounts_takes_connections()
+    });
+    press(&mut cx, "updates-check");
+    press(&mut cx, "updates-update");
+    reads(
+        &cx,
+        &["Accounts: Vote passed, change refused: invalid_input: node 3f9a takes no lane"],
+    );
+    assert_eq!(chain.borrow().waiting.len(), 2, "{:?}", cx.texts());
+}
+
+#[test]
+fn an_app_updated_alone_without_bulks_is_allowed_by_a_vote_of_its_own() {
+    let mut cx = network(Network {
+        protocol: 2,
+        takes_connections: vec![NEW_CROSSPOND],
+        rows: vec![(CROSSPOND, row(BEFORE))],
+        ..Network::default()
+    });
+    press(&mut cx, "update-ducktape-industries/crosspond");
+    press(&mut cx, "updates-check");
+    press(&mut cx, "updates-update");
+    assert_eq!(
+        cx.host().requests::<Submit<Valset>>(),
+        vec![allowed(CROSSPOND, AFTER)]
+    );
+    let at = HEIGHT + 2 * NOTICE;
+    assert_eq!(
+        cx.host().requests::<Submit<Programs>>(),
+        vec![over(CROSSPOND, NEW_CROSSPOND, 6, at)]
+    );
+    assert!(
+        cx.host()
+            .requests::<Submit<::updates::Updates>>()
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_holder_with_no_vote_updates_and_reads_what_the_vote_has_yet_to_allow() {
+    let mut cx = network(Network {
+        voice: false,
+        takes_connections: vec![NEW_CROSSPOND],
+        rows: vec![(CROSSPOND, row(BEFORE))],
+        ..Network::default()
+    });
+    press(&mut cx, "update-ducktape-industries/crosspond");
+    press(&mut cx, "updates-check");
+    reads(
+        &cx,
+        &[
+            "Not allowed on a node yet",
+            "Part of an app runs on a node, one of the computers that hold this network. The new code does more there. Only the validators' vote allows that, and until it does, this does not work:",
+        ],
+    );
+    press(&mut cx, "updates-update");
+    assert_eq!(cx.host().requests::<Submit<Programs>>().len(), 1);
+    assert!(cx.host().requests::<Submit<Valset>>().is_empty());
+}
+
+fn running_files_waits() -> Network {
+    Network {
+        takes_connections: vec![LIVE],
+        rows: vec![
+            ("identity", row(AFTER)),
+            (CROSSPOND, row(AFTER)),
+            ("files", row(BEFORE)),
+        ],
+        ..Network::default()
+    }
+}
+
+#[test]
+fn a_running_app_the_network_has_not_allowed_on_a_node_yet_is_allowed_by_one_press() {
+    for touch in [false, true] {
+        let (mut cx, chain) = on_chain(Network {
+            touch,
+            ..running_files_waits()
+        });
+        reads(
+            &cx,
+            &["2 differ from this node's pack · 1 not allowed yet · you hold a validator vote"],
+        );
+        press(&mut cx, "update-files");
+        reads(
+            &cx,
+            &[
+                "Not allowed yet",
+                "Not allowed on a node yet",
+                "Take connections from other computers",
+            ],
+        );
+        press(&mut cx, "updates-allow");
+        assert_eq!(
+            cx.host().requests::<Submit<Valset>>(),
+            vec![allowed("files", AFTER)]
+        );
+        assert_eq!(chain.borrow().row("files"), Some(row(AFTER)));
+        assert!(cx.find("updates-allow").is_none(), "{:?}", cx.texts());
+        reads(&cx, &["It runs the code this node's pack carries."]);
+    }
+}
+
+#[test]
+fn a_vote_a_node_refuses_leaves_the_app_waiting_and_says_why() {
+    let mut cx = network(Network {
+        node_refuses: true,
+        ..running_files_waits()
+    });
+    press(&mut cx, "update-files");
+    press(&mut cx, "updates-allow");
+    reads(
+        &cx,
+        &["Vote passed, change refused: invalid_input: node 3f9a takes no lane"],
+    );
+    assert!(cx.find("updates-allow").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_vote_to_allow_shows_how_it_stands_to_who_voted_who_has_not_and_who_cannot() {
+    let valset::Op::Vote(motion) = allowed("files", AFTER) else {
+        panic!("a vote");
+    };
+    let gathering = |voter: u8, voice| Network {
+        needed: 3,
+        voice,
+        motions: vec![valset::Pending {
+            motion: motion.clone(),
+            voters: vec![vec![voter; 32]],
+        }],
+        ..running_files_waits()
+    };
+    let mut voted = network(gathering(9, true));
+    press(&mut voted, "update-files");
+    reads(
+        &voted,
+        &[
+            "1 of 3 votes, more needed",
+            "Your vote is in. Other validators allow it on this page too.",
+        ],
+    );
+    assert!(voted.find("updates-allow").is_none(), "{:?}", voted.texts());
+    let mut has_not = network(gathering(2, true));
+    press(&mut has_not, "update-files");
+    reads(&has_not, &["1 of 3 votes, more needed"]);
+    let button = has_not.find("updates-allow");
+    assert!(button.is_some(), "{:?}", has_not.texts());
+    let mut cannot = network(gathering(2, false));
+    press(&mut cannot, "update-files");
+    reads(
+        &cannot,
+        &["This does not work until the validators' vote allows it, and you hold no vote."],
+    );
+    let button = cannot.find("updates-allow");
+    assert!(button.is_none(), "{:?}", cannot.texts());
+}
+
+#[test]
+fn the_votes_to_allow_go_beside_the_web_apps_in_one_frame() {
+    let mut cx = network(Network {
+        packs_web: true,
+        serves: Serves::Archive(blob(LIVE)),
+        ..new_accounts_takes_connections()
+    });
+    press(&mut cx, "updates-check-all");
+    press(&mut cx, "updates-update");
+    let at = HEIGHT + 2 * NOTICE;
+    assert_eq!(
+        cx.host().requests::<Submit<Valset>>(),
+        vec![
+            voted(&over("identity", IDENTITY, 5, at)),
+            voted(&over(CROSSPOND, NEW_CROSSPOND, 6, at)),
+            allowed("identity", AFTER),
+            voted_web(),
+        ]
+    );
+}
+
 fn released(n: u64, app: &str, state: release::State) -> release::Arrival {
     release::Arrival {
         n,
@@ -1064,7 +1442,12 @@ fn channels(ring: u64, follows: bool, touch: bool) -> TestAppContext {
         (release::PROGRAM, 8),
     ];
     let height = Rc::new(Cell::new(HEIGHT));
-    programs_answer(&cx, height, Chain::running(&runs, Vec::new()));
+    let chain = Chain::running(&runs, Vec::new());
+    programs_answer(&cx, height, chain.clone());
+    let taken = ["identity", CROSSPOND, release::PROGRAM].map(|id| (id, row(AFTER)));
+    chain.borrow_mut().rows = taken.into_iter().chain([("files", row(BEFORE))]).collect();
+    halo_answers(&cx, chain.clone(), vec![LIVE]);
+    valset_answers(&cx, abi::bulk::VERSION, true, 1, Vec::new(), chain);
     cx.host().handle::<Asked<Release>>(move |query| {
         Ok(match query {
             release::Query::Latest { asker, .. } => {
@@ -1119,7 +1502,7 @@ fn update_all_says_go_page_by_page_and_leaves_the_update_in_review_to_its_agent(
         reads(
             &cx,
             &[
-                "2 updates from stable",
+                "2 updates from stable · 1 not allowed yet",
                 "Update",
                 "In review",
                 "Update all · 1",
@@ -1174,7 +1557,7 @@ fn a_network_that_follows_no_channel_says_nothing_arrives_until_it_does() {
     reads(
         &cx,
         &[
-            "No release channel followed",
+            "No release channel followed · 1 not allowed yet",
             "This network follows no release channel, so nothing arrives until it does.",
         ],
     );

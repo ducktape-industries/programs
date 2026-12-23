@@ -1,5 +1,8 @@
 //! How Updates reads on screen: on a desktop the shelf (check or update all, the apps that differ,
 //! the rest) beside the picked app; on a phone the shelf on its page and each app on one of its own.
+use std::collections::BTreeMap;
+
+use hosting_view::{ON_A_NODE, Row};
 use schedule_view::{Way, Whose};
 use view::design::{Kind, Ladder, Nav, Tone};
 use view::prelude::*;
@@ -12,6 +15,11 @@ use crate::{Busy, Shelf, Updates, web_app};
 const BEFORE_THE_CHECK: &str = "Checking brings the new code onto the network and reads whether it fits what runs. Nothing changes until you update.";
 const NOT_YOURS: &str = "Updates are applied by the account the release channel tells, or by whoever holds release's name.";
 const WEB_APP_GOES_UP: &str = "The web app goes up as soon as the vote passes.";
+const NOT_ALLOWED: &str = "Not allowed yet";
+const NOT_ON_A_NODE: &str = "Not allowed on a node yet";
+const UNTIL_ALLOWED: &str = "This does not work until the validators' vote allows it. The vote is refused while the owner of a node it runs on does not allow it there.";
+const UNTIL_OTHERS_ALLOW: &str =
+    "This does not work until the validators' vote allows it, and you hold no vote.";
 const FOLLOWS_NOTHING: &str =
     "This network follows no release channel, so nothing arrives until it does.";
 
@@ -78,8 +86,8 @@ fn update<'a>(channels: &'a Channels, app: &str) -> Option<&'a Update> {
     channels.updates.iter().find(|update| update.app == app)
 }
 
-fn state(shelf: &Shelf, app: &str) -> (&'static str, Tone) {
-    match shelf {
+fn state(view: &Updates, shelf: &Shelf, app: &str) -> (&'static str, Tone) {
+    let (word, tone) = match shelf {
         Shelf::Pack(pack) => match pack.stands(app) {
             Stands::Same => ("Up to date", Tone::Good),
             Stands::NotOffered => ("Not in the pack", Tone::Quiet),
@@ -91,27 +99,45 @@ fn state(shelf: &Shelf, app: &str) -> (&'static str, Tone) {
             Some(update) => arrival_state(&update.stands),
             None => ("Up to date", Tone::Good),
         },
+    };
+    let has_no_update = matches!(tone, Tone::Good | Tone::Quiet);
+    match has_no_update && view.lacks(app).is_some() {
+        true => (NOT_ALLOWED, Tone::Warning),
+        false => (word, tone),
     }
 }
 
-fn caption(shelf: &Shelf) -> String {
-    match shelf {
-        Shelf::Pack(pack) => {
-            let differs = match shelf.updates().len() {
-                0 => "Every app runs this node's pack".to_owned(),
-                1 => "1 differs from this node's pack".to_owned(),
-                more => format!(
-                    "{} differ from this node's pack",
-                    design::grouped(more as u64)
-                ),
-            };
-            match pack.voices.is_empty() {
-                true => differs,
-                false => format!("{differs} · you hold a validator vote"),
-            }
-        }
-        Shelf::Channels(channels) if !channels.follows => "No release channel followed".to_owned(),
-        Shelf::Channels(channels) => {
+fn caption(view: &Updates, shelf: &Shelf) -> String {
+    let waits = waits(view, shelf).len();
+    let differs = match (shelf, shelf.updates().len()) {
+        (Shelf::Channels(channels), _) => Some(channels_caption(channels)),
+        (Shelf::Pack(_), 0) if waits > 0 => None,
+        (Shelf::Pack(_), 0) => Some("Every app runs this node's pack".to_owned()),
+        (Shelf::Pack(_), 1) => Some("1 differs from this node's pack".to_owned()),
+        (Shelf::Pack(_), more) => Some(format!(
+            "{} differ from this node's pack",
+            design::grouped(more as u64)
+        )),
+    };
+    let waits = (waits > 0).then(|| format!("{} not allowed yet", design::grouped(waits as u64)));
+    let votes = match shelf {
+        Shelf::Pack(pack) => !pack.voices.is_empty(),
+        Shelf::Channels(_) => false,
+    };
+    let votes = votes.then(|| "you hold a validator vote".to_owned());
+    let said: Vec<String> = [differs, waits, votes].into_iter().flatten().collect();
+    said.join(" · ")
+}
+
+fn waits<'a>(view: &Updates, shelf: &'a Shelf) -> Vec<&'a str> {
+    let same = shelf.same().into_iter();
+    same.filter(|app| view.lacks(app).is_some()).collect()
+}
+
+fn channels_caption(channels: &Channels) -> String {
+    match channels.follows {
+        false => "No release channel followed".to_owned(),
+        true => {
             let count = many(channels.updates.len(), "update", "updates");
             let mut from: Vec<&str> = channels
                 .updates
@@ -239,6 +265,7 @@ fn channels_head(
 }
 
 fn app_row(
+    view: &Updates,
     app: &str,
     shelf: &Shelf,
     is_picked: bool,
@@ -253,7 +280,7 @@ fn app_row(
         .iter()
         .find(|offered| offered.id == app)
         .map_or_else(|| app.to_owned(), |offered| offered.summary.clone());
-    let (word, tone) = state(shelf, app);
+    let (word, tone) = state(view, shelf, app);
     let words = design::row_words(design::row_title(name.clone(), ladder, theme))
         .child(design::row_caption(summary, ladder, theme));
     let row = design::row(id("update"), ladder, theme)
@@ -295,11 +322,29 @@ fn shelf_side(
         .flex_col()
         .overflow_y_scroll()
         .child(shelf_head(view, shelf, ladder, theme, cx));
+    if let Loadable::Failed(refusal) = &*view.nodes {
+        let unread = format!(
+            "What apps may do on a node could not be read: {}",
+            design::sentence(refusal)
+        );
+        side = side.child(
+            danger(unread, ladder, theme)
+                .px(design::space::BLOCK)
+                .py(design::space::SM),
+        );
+    }
     let (differs, same) = match shelf {
         Shelf::Pack(_) => ("Differs from the pack", "Same as the pack"),
         Shelf::Channels(_) => ("Updates", "Up to date"),
     };
-    for (name, listed) in [(differs, shelf.updates()), (same, shelf.same())] {
+    let waits = waits(view, shelf);
+    let settled = shelf.same().into_iter().filter(|app| !waits.contains(app));
+    let groups = [
+        (differs, shelf.updates()),
+        (NOT_ALLOWED, waits.clone()),
+        (same, settled.collect()),
+    ];
+    for (name, listed) in groups {
         if listed.is_empty() {
             continue;
         }
@@ -317,7 +362,7 @@ fn shelf_side(
         );
         for app in listed {
             let is_picked = chosen == Some(app);
-            side = side.child(app_row(app, shelf, is_picked, ladder, theme, cx));
+            side = side.child(app_row(view, app, shelf, is_picked, ladder, theme, cx));
         }
     }
     side
@@ -366,11 +411,13 @@ fn who(pack: &Pack, shelf: &Shelf, checked: &Checked) -> Vec<(&'static str, Stri
     .collect()
 }
 
+fn counted(votes: u64, needed: u64) -> String {
+    let needed = many(needed as usize, "vote", "votes");
+    format!("{} of {needed}, more needed", design::grouped(votes))
+}
+
 fn stands_words(pack: &Pack, app: &str, next: &Next) -> String {
-    let counted = |votes: u64| {
-        let needed = many(pack.needed as usize, "vote", "votes");
-        format!("{} of {needed}, more needed", design::grouped(votes))
-    };
+    let counted = |votes: u64| counted(votes, pack.needed);
     let goes_next = next.sends().contains(&app);
     if goes_next {
         let votes = match next {
@@ -406,6 +453,9 @@ fn pack_section(on: On, pack: &Pack, app: &str, cx: &mut Context<Updates>) -> Ve
     } = on;
     let stands = pack.stands(app);
     if stands == Stands::Same {
+        if view.lacks(app).is_some() {
+            return Vec::new();
+        }
         return vec![design::section(theme).child(design::quiet(
             "It runs the code this node's pack carries.",
             theme,
@@ -454,8 +504,70 @@ fn pack_section(on: On, pack: &Pack, app: &str, cx: &mut Context<Updates>) -> Ve
         }
         sections.push(list);
     }
+    let asks = checked.and_then(|checked| pack.asks_with(checked));
+    sections.extend(asks.map(|asks| allows_section(on, pack, asks)));
     sections.push(acts(on, pack, app, started, &next, cx));
     sections
+}
+
+fn allows_section(on: On, pack: &Pack, asks: &BTreeMap<String, Row>) -> Div {
+    let (ladder, theme) = (on.ladder, on.theme);
+    let (title_words, does) = match pack.voices.is_empty() {
+        true => (
+            NOT_ON_A_NODE,
+            "Only the validators' vote allows that, and until it does, this does not work:",
+        ),
+        false => (
+            "Newly allowed on a node",
+            "Updating also votes to allow it:",
+        ),
+    };
+    let lead = format!("{ON_A_NODE} The new code does more there. {does}");
+    let each = asks.iter().map(|(app, row)| {
+        let asks = div().flex().flex_col().children(row.asks());
+        design::fact(title(on.shelf, app).to_owned(), asks, ladder, theme)
+    });
+    design::section(theme)
+        .child(heading(title_words, ladder))
+        .child(design::quiet(lead, theme))
+        .children(each)
+}
+
+fn waits_section(on: On, app: &str, cx: &mut Context<Updates>) -> Option<Div> {
+    let (view, ladder, theme) = (on.view, on.ladder, on.theme);
+    let nodes = view.nodes.ready()?;
+    let row = nodes.lacks.get(app)?;
+    let asks = row.asks().into_iter();
+    let lead = format!("{ON_A_NODE} The code this one runs now also asks to:");
+    let section = design::section(theme)
+        .child(heading(NOT_ON_A_NODE, ladder))
+        .child(design::quiet(lead, theme))
+        .children(asks.map(|words| hosting_view::asked(words, ladder)));
+    if nodes.voices.is_empty() {
+        return Some(section.child(design::quiet(UNTIL_OTHERS_ALLOW, theme)));
+    }
+    let votes = nodes.votes(row);
+    let stands = (votes.cast > 0).then(|| counted(votes.cast, nodes.needed));
+    let section =
+        section.children(stands.map(|words| design::fact("Stands", words, ladder, theme)));
+    if votes.mine_are_in {
+        let others = "Your vote is in. Other validators allow it on this page too.";
+        return Some(section.child(warning(others, ladder, theme)));
+    }
+    let chosen = app.to_owned();
+    let pressed = cx.listener(move |view: &mut Updates, _: &ClickEvent, _, cx| {
+        view.allow(&chosen, cx);
+    });
+    let verb = design::button("updates-allow", "Allow", ladder, theme, pressed)
+        .kind(Kind::Primary)
+        .enabled(view.busy.is_none())
+        .busy(view.busy == Some(Busy::Allowing));
+    let refused = view.not_allowed.iter();
+    let section = section
+        .child(design::quiet(UNTIL_ALLOWED, theme))
+        .children(refused.map(|why| danger(why.clone(), ladder, theme)))
+        .child(div().flex().child(verb));
+    Some(section)
 }
 
 fn refused_section(on: On, checked: &Checked, cx: &mut Context<Updates>) -> Div {
@@ -670,7 +782,7 @@ fn detail(
         .is_some_and(|checked| checked.covers(app) && !checked.breaks.is_empty());
     let (word, tone) = match refused {
         true => ("Not updated", Tone::Danger),
-        false => state(shelf, app),
+        false => state(view, shelf, app),
     };
     let line = design::status_line(
         design::row_title(title(shelf, app).to_owned(), ladder, theme)
@@ -690,6 +802,15 @@ fn detail(
         ladder,
         theme,
     };
+    let checked = view.checked.as_ref().filter(|checked| checked.covers(app));
+    let asks = match shelf {
+        Shelf::Pack(pack) => checked.and_then(|checked| pack.asks_with(checked)),
+        Shelf::Channels(_) => None,
+    };
+    let waits = match asks.is_some_and(|asks| asks.contains_key(app)) {
+        true => None,
+        false => waits_section(on, app, cx),
+    };
     let sections = match shelf {
         Shelf::Pack(pack) => pack_section(on, pack, app, cx),
         Shelf::Channels(_) => Vec::new(),
@@ -702,6 +823,7 @@ fn detail(
         .min_w(px(0.))
         .overflow_y_scroll()
         .child(top)
+        .children(waits)
         .children(sections)
 }
 
@@ -711,9 +833,9 @@ fn picked(view: &Updates, shelf: &Shelf) -> Option<String> {
         .clone()
         .filter(|id| shelf.runs().contains_key(id));
     selected.or_else(|| {
-        let (updates, same) = (shelf.updates(), shelf.same());
-        let first = updates.first().or_else(|| same.first());
-        first.map(|id| (*id).to_owned())
+        let listed = [shelf.updates(), waits(view, shelf), shelf.same()];
+        let first = listed.into_iter().flatten().next();
+        first.map(str::to_owned)
     })
 }
 
@@ -755,7 +877,7 @@ fn shown(
     }
     if touch {
         return page()
-            .caption(caption(shelf))
+            .caption(caption(view, shelf))
             .child(shelf_side(view, shelf, None, ladder, theme, cx).flex_1())
             .into_any_element();
     }
@@ -771,7 +893,7 @@ fn shown(
         .child(side)
         .child(detail(view, shelf, &app, ladder, theme, cx));
     page()
-        .caption(caption(shelf))
+        .caption(caption(view, shelf))
         .child(body)
         .into_any_element()
 }

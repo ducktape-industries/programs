@@ -10705,6 +10705,10 @@ version = "0.1.0"
 dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=b36d35b946c6d3b2b6dc0d4828b4e59d4d7b25be)",
  "borsh",
+ "futures",
+ "halo",
+ "halo-contract",
+ "hosting-view",
  "program 0.1.0",
  "programs",
  "programs-contract",

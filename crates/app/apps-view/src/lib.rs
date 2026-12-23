@@ -210,8 +210,10 @@ impl Apps {
         let work = async move {
             host.ask::<OpCatalogPut>(CatalogPut { codes }).await?;
             for (program, code) in voted {
-                let rows = hosting_view::rows(&host, &program, &code).await?;
-                if let Some(why) = hosting_view::allow(&host, &rows).await {
+                let Some(row) = hosting_view::lacks(&host, &program, &code).await? else {
+                    continue;
+                };
+                if let Some(why) = hosting_view::allow(&host, &row.lacks).await {
                     return Ok(Some(why));
                 }
             }

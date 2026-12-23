@@ -211,27 +211,29 @@ pub async fn send(host: &Host, op: programs_contract::Op, way: Way) -> Result<Ro
 pub async fn send_as_one(
     host: &Host,
     changes: &[(programs_contract::Op, Way)],
+    votes: Vec<Motion>,
     beside: Vec<BulkStep>,
 ) -> Result<(), Undone> {
+    let told = changes.len() + votes.len();
+    let step = |target: &str, body| BulkStep {
+        target: target.to_owned(),
+        body,
+        fills: Vec::new(),
+    };
+    let voted = |motion| {
+        let op = valset_contract::Op::Vote(motion);
+        step(valset_contract::PROGRAM, abi::encode(&op))
+    };
     let steps: Vec<BulkStep> = changes
         .iter()
-        .map(|(op, way)| {
-            let (target, body) = match way {
-                Way::Held => (programs_contract::PROGRAM, abi::encode(op)),
-                Way::Vote => (
-                    valset_contract::PROGRAM,
-                    abi::encode(&valset_contract::Op::Vote(vote(op))),
-                ),
-            };
-            BulkStep {
-                target: target.to_owned(),
-                body,
-                fills: Vec::new(),
-            }
+        .map(|(op, way)| match way {
+            Way::Held => step(programs_contract::PROGRAM, abi::encode(op)),
+            Way::Vote => voted(vote(op)),
         })
+        .chain(votes.into_iter().map(voted))
         .chain(beside)
         .collect();
     let sent = steps.len();
     let answer = host.ask::<OpBulk>(steps).await;
-    vote_view::bulked(host, answer, changes.len(), sent).await
+    vote_view::bulked(host, answer, told, sent).await
 }

@@ -97,6 +97,10 @@ One press takes back what goes together: first the reader's own, which go at onc
 this vote is only counted for; then those it passes. Unlike an update, a cancel names a block that is
 already set, so uneven votes cannot start again elsewhere, and the last two may be two presses.
 
+Take back cancels changes of code alone. What the update's votes allowed on a node stays allowed to
+the app, on the code it keeps, and such a vote still being counted can still pass, since valset
+withdraws none. The next update needs it anyway; the validators' vote can narrow halo's row before.
+
 Votes for a block that has passed count for nothing, so the page reads the network again as each
 block it waits on passes (`chain.heads`) and offers those apps again.
 
@@ -119,6 +123,30 @@ every vote starts level.
 An app or a node too old to say what a pack holds, and a valset too old to know this vote, list no
 web app, and the rest updates as it did. On such a network the first update brings the new valset, and
 the web app is the next one waiting.
+
+## What an app may do on a node
+
+Part of an app may run on a node, and halo keeps what the network allows it there: its grants row,
+which only the validators' vote changes. An app's code states what that part needs
+(`Program::REQUIRES`), and changing the code leaves the row as it was. So new code that needs more
+would land with that part of it not working, as Models did where no account could sign in. The page
+asks `hosting_view::lacks` of both codes (`nodes.rs`):
+
+- **the code an update brings.** Wherever Update sends the votes that allow what it newly asks for,
+  the page shows it above the button (`Pack::asks_with`), also to a validator who joins a vote
+  others began. It votes for nothing the check did not show, so where halo's row lost something
+  since, the app stands under "Not allowed yet" once it lands. The votes go in the frame of the
+  update, so one approval does both. They stand after the changes and `Whole` does not count them:
+  halo refuses such a vote while a node the app runs on does not take the grant, and that node's
+  owner must not hold up the update. The page then says which vote was refused and why. Where the
+  network runs no bulk they go first, one by one. A reader with no vote updates what they hold and
+  reads that the validators' vote has yet to allow the rest.
+- **the code that runs.** An app that lacks something stands under "Not allowed yet" with one button,
+  Allow, which sends the votes. It is there for a network that updated before its page knew this, for
+  one whose release channel set the code, and for votes still being counted when the code landed.
+
+The lanes that part of an app answers on need no vote: its code opens them itself once a node runs it
+(`halo_contract::placed_opens`).
 
 ## From release's channels
 
