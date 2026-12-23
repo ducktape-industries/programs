@@ -185,7 +185,7 @@ impl Described for Ops {
             ),
             op(
                 "Hears",
-                "A program names, for itself, the op of its own it hears by when a node takes less of its work, as that op's tag: its place among the program's ops. The op's fields are the node's key and a limit, a u64. Each time a node stops running the program, because its slot was taken away or its computer no longer offers a grant the program needs, and each time a slot it keeps loses a grant it ran with or has its terms changed, the scheduler runs that op on the program in the next block with the node's key and a page's limit, so the program gives back what it handed that node and refuses what no node takes any more. The op reads halo to tell the two apart: a node that still holds the slot has lost none of its calls. It comes from halo, not from the program itself, so the op must take halo as its sender. The last name stands.",
+                "A program names, for itself, the op of its own it hears by when a node takes less of its work, as that op's tag: its place among the program's ops. The op's fields are the node's key and a limit, a u64. Each time a node stops running the program, because its slot was taken away, its computer no longer offers a grant the program needs or the node told it cannot run the program's code, and each time a slot it keeps loses a grant it ran with or has its terms changed, the scheduler runs that op on the program in the next block with the node's key and a page's limit, so the program gives back what it handed that node and refuses what no node takes any more. The op reads halo to tell the two apart: a node that still holds the slot has lost none of its calls. It comes from halo, not from the program itself, so the op must take halo as its sender. The last name stands.",
                 Op::Hears { lost: 13 },
             ),
             op(
@@ -323,6 +323,15 @@ impl Described for Queries {
                 "Writes",
                 "Whether a listed node can write to the chain: the account its key acts as, or why it acts as none, such as identity's refusal of the last Claim or an account that stopped; both null until its owner claims it, and null for an unlisted key.",
                 Query::Writes { key: node_key() },
+            ),
+            query(
+                "Unrunnable",
+                "The slots on one node whose program's live code the node told it cannot run, each with its id, program, code and why, in id order after an id, at most limit (100 if omitted), with next to read on. No other listing answers such a slot and no work is handed there until the program's code changes or the node is started again: read this when a slot placed on a node is missing from Placements.",
+                Query::Unrunnable {
+                    node: node_key(),
+                    after: None,
+                    limit: Some(20),
+                },
             ),
         ]
     }

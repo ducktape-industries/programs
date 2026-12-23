@@ -17,7 +17,8 @@ use store::{Item, Map};
 
 use crate::{
     Capability, Grants, HEARS, Hosting, MAX_PAGE, Migrated, Moved, NODES, Node, PLACED_FOR,
-    Placement, PlacementId, ProgramGrants, ProgramPlacers, Removed, Slot, TERMS, Terms, Writes,
+    Placement, PlacementId, ProgramGrants, ProgramPlacers, Removed, Slot, TERMS, Terms, Unrunnable,
+    Writes,
 };
 
 pub(crate) const SLOTS: Map<(Vec<u8>, PlacementId), Slot> = Map::new(abi::role::halo::SLOTS);
@@ -31,9 +32,12 @@ pub(crate) const GRANTS: Map<String, Grants> = Map::new(abi::role::halo::GRANTS)
 pub(crate) const GRANTS_COPIED_KEY: &str = "rc";
 pub(crate) const ACCEPTS: Map<Vec<u8>, Vec<Capability>> = Map::new("m/");
 pub(crate) const LACKS: Map<Vec<u8>, Vec<(Capability, String)>> = Map::new("lacks/");
+pub(crate) const UNRUNNABLE: Map<(Vec<u8>, PlacementId), (BlobId, String)> =
+    Map::new("unrunnable/");
 pub(crate) const ACCEPTS_MIGRATED: Item<Vec<u8>> = Item::new("ma");
 pub(crate) const PLACERS_OF: Map<String, u64> = Map::new("y/");
-pub(crate) const OWNER_GRANTS: Map<Vec<u8>, Vec<Capability>> = Map::new("w/");
+pub(crate) const OWNER_GRANTS: Map<Vec<u8>, Vec<Capability>> =
+    Map::new(abi::role::halo::OWNER_GRANTS);
 pub(crate) const CHAIN_PLACES: Map<Vec<u8>, bool> = Map::new("h/");
 pub(crate) const NODES_SEEDED: Item<Vec<u8>> = Item::new("mo");
 pub(crate) const NEXT_PLACEMENT: Item<PlacementId> = Item::new("np");
@@ -165,6 +169,11 @@ fn granted_at(ctx: &QueryCtx, slot: Slot, code: BlobId) -> Result<Option<Placeme
     let taken = takes(ctx, &slot.node)?;
     let idle = !runs(&row.grants, &taken);
     if idle {
+        return Ok(None);
+    }
+    let told = UNRUNNABLE.get(ctx, &(slot.node.clone(), slot.id))?;
+    let unrunnable = told.is_some_and(|(told, _)| told == code);
+    if unrunnable {
         return Ok(None);
     }
     let offered = optional(ctx, &slot.program)?;
@@ -519,6 +528,9 @@ pub(crate) fn describe(ctx: &ExecCtx, mut accepted: Vec<Capability>) -> Result<(
     let before = takes(ctx, &key)?;
     ACCEPTS.put(ctx, &key, &accepted);
     LACKS.remove(ctx, &key);
+    for (told, _) in UNRUNNABLE.scan(ctx, UNRUNNABLE.prefix_of(&key))? {
+        UNRUNNABLE.remove(ctx, &told);
+    }
     let now = takes(ctx, &key)?;
     for (_, program, _) in needs_on(ctx, &key)? {
         let had = runs_with(ctx, &program, &before)?;
@@ -558,6 +570,57 @@ fn why_lacking(ctx: &QueryCtx, node: &Vec<u8>, missing: &[Capability]) -> Result
         .filter(|(grant, _)| missing.contains(grant))
         .map(|(grant, why)| format!("; its computer says of {}: {why}", grant.as_str()));
     Ok(why.collect())
+}
+
+pub(crate) fn tell_unrunnable(
+    ctx: &ExecCtx,
+    id: PlacementId,
+    code: BlobId,
+    why: String,
+) -> Result<(), Error> {
+    let key = ctx.env().signer()?;
+    let (node, program) = seated(ctx, id)?.ok_or_else(|| unplaced(id))?;
+    if node != key {
+        return Err(unauthorized(format!(
+            "only the node placement {id} is on tells that it cannot run it"
+        )));
+    }
+    let live = rostered(ctx, &program)? == Some(code);
+    if !live {
+        return Ok(());
+    }
+    UNRUNNABLE.put(ctx, &(key.clone(), id), &(code, why));
+    tell(ctx, &key, &program)
+}
+
+pub(crate) fn unrunnable(
+    ctx: &QueryCtx,
+    node: Vec<u8>,
+    after: Option<PlacementId>,
+    limit: Option<u32>,
+) -> Result<(Vec<Unrunnable>, Option<PlacementId>), Error> {
+    let mut range = UNRUNNABLE.prefix_of(&node);
+    if let Some(after) = after {
+        range = range.after(UNRUNNABLE.key(&(node, after)));
+    }
+    let mut rows = UNRUNNABLE.scan(ctx, range.limit(u64::from(page_size(limit)) + 1))?;
+    let next = cut_page(&mut rows, page_size(limit)).map(|((_, id), _)| *id);
+    let mut slots = Vec::with_capacity(rows.len());
+    for ((_, id), (code, why)) in rows {
+        let Some((_, program)) = seated(ctx, id)? else {
+            continue;
+        };
+        let live = rostered(ctx, &program)? == Some(code);
+        if live {
+            slots.push(Unrunnable {
+                id,
+                program,
+                code,
+                why,
+            });
+        }
+    }
+    Ok((slots, next))
 }
 
 pub(crate) fn allow(
@@ -888,6 +951,7 @@ fn remove(ctx: &ExecCtx, node: &[u8], id: PlacementId, program: &str) -> Result<
     TERMS.remove(ctx, &id);
     NODE_OF.remove(ctx, &id);
     SLOTS.remove(ctx, &(node.to_vec(), id));
+    UNRUNNABLE.remove(ctx, &(node.to_vec(), id));
     tell(ctx, node, program)
 }
 

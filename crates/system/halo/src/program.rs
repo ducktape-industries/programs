@@ -9,7 +9,8 @@ use crate::placements::{
     allow, answered, attach, claim, describe, grants, grants_of, hears, held_slots, hosting, lacks,
     leave, machine, migrate, node, nodes, nodes_of, optional, place_on, placement, placements,
     placers, register, renamed, retired_placers, set_grants, set_optional, set_placers_of,
-    set_terms, slot_of, slots, slots_of, terms, unlist, unplace, writes,
+    set_terms, slot_of, slots, slots_of, tell_unrunnable, terms, unlist, unplace, unrunnable,
+    writes,
 };
 use crate::rules::{admit_lane_writer, close, init, lane, lanes, open, set};
 use crate::{Coordinators, Genesis, Op, PROGRAM, Query, Reply};
@@ -96,6 +97,9 @@ impl Program for Halo {
             carrier::Act::Halo(carrier::halo::Act::Register { owner }) => register(ctx, owner),
             carrier::Act::Halo(carrier::halo::Act::Unplace { id }) => unplace(ctx, id),
             carrier::Act::Halo(carrier::halo::Act::Describe { accepts }) => describe(ctx, accepts),
+            carrier::Act::Halo(carrier::halo::Act::Unrunnable { id, code, why }) => {
+                tell_unrunnable(ctx, id, code, why)
+            }
             other => Err(::program::carrier_unasked(&other)),
         }
     }
@@ -205,6 +209,14 @@ impl Program for Halo {
             Query::SlotOf { program, node } => Reply::SlotOf(slot_of(ctx, program, node)?),
             Query::Coordinators => Reply::Coordinators(coordinators(ctx)?),
             Query::Writes { key } => Reply::Writes(writes(ctx, &key)?),
+            Query::Unrunnable { node, after, limit } => {
+                let (slots, next) = unrunnable(ctx, node, after, limit)?;
+                Reply::Unrunnable {
+                    height: ctx.env().height,
+                    slots,
+                    next,
+                }
+            }
         })
     }
 }

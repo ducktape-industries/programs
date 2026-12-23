@@ -1,7 +1,7 @@
 //! The program on a `MockChain`, with a real valset bound to the validators role: what the
 //! validators' vote opens, sets and closes, and what the table refuses.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use ::program::{Error, MockChain, Origin, code};
 use valset::{Member, Motion, Valset, Voted};
@@ -77,6 +77,10 @@ thread_local! {
     static ROSTER_ASKED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
+thread_local! {
+    static COMPUTE_CODE: Cell<[u8; 32]> = const { Cell::new([9; 32]) };
+}
+
 struct Roster;
 
 impl ::program::Program for Roster {
@@ -93,7 +97,7 @@ impl ::program::Program for Roster {
             programs_contract::Query::Program(program) => {
                 ROSTER_ASKED.with_borrow_mut(|asked| asked.push(program.clone()));
                 let digest = match program.as_str() {
-                    "compute" => Some([9; 32]),
+                    "compute" => Some(COMPUTE_CODE.get()),
                     UNROSTERED => None,
                     _ => Some([5; 32]),
                 };

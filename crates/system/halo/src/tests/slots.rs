@@ -5,12 +5,13 @@ use ::program::{Env, Error, MockChain, MockHost, Origin, Program as _, code};
 use abi::carrier::{self, halo};
 
 use super::{
-    BOOKED, PLACER, ROSTER_ASKED, STRANGER, Scheduler, UNROSTERED, as_key, asking, chain, claimed,
-    enacted, founded_code, founded_grants, key, listed, owned_by, placements_on, registered,
+    BOOKED, COMPUTE_CODE, PLACER, ROSTER_ASKED, STRANGER, Scheduler, UNROSTERED, as_key, asking,
+    chain, claimed, enacted, founded_code, founded_grants, key, listed, owned_by, placements_on,
+    registered,
 };
 use crate::{
     Capability, Grants, Halo, Hosting, Migrated, Moved, Op, PROGRAM, Placement, PlacementId,
-    ProgramPlacers, Query, Removed, Reply, Terms,
+    ProgramPlacers, Query, Removed, Reply, Terms, Unrunnable,
 };
 
 const DEPLOYER: u8 = 30;
@@ -1247,6 +1248,80 @@ fn a_slot_going_idle_is_told_once_however_often_its_computer_says_the_same() {
     describe(&chain, 20, founded_grants()).unwrap();
     assert!(told(&chain).is_empty());
     describe(&chain, 20, narrow).unwrap();
+    assert_eq!(told(&chain), [once]);
+}
+
+fn unrunnable(chain: &MockChain, node: u8) -> Vec<Unrunnable> {
+    let asked = Query::Unrunnable {
+        node: key(node),
+        after: None,
+        limit: None,
+    };
+    match chain.query(PROGRAM, &asked).unwrap() {
+        Reply::Unrunnable { slots, .. } => slots,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_slot_whose_live_code_its_node_cannot_run_is_idle_with_the_reason_until_the_node_starts_again()
+{
+    let (chain, once) = hosting_a_hearer();
+    let why = "it asks a call this halo does not have";
+    let tell = |code| halo::Act::Unrunnable {
+        id: 0,
+        code,
+        why: why.into(),
+    };
+    hosted(&chain, 21);
+    let by_another = as_node(&chain, 21, tell(founded_code())).unwrap_err();
+    assert_eq!(by_another.code, code::UNAUTHORIZED);
+    as_node(&chain, 20, tell(abi::BlobId::Sha256([1; 32]))).unwrap();
+    assert!(placement(&chain, 0).is_some());
+    assert!(unrunnable(&chain, 20).is_empty());
+    assert!(told(&chain).is_empty());
+    as_node(&chain, 20, tell(founded_code())).unwrap();
+    assert_eq!(placement(&chain, 0), None);
+    assert_eq!(told(&chain), [once]);
+    as_node(&chain, 20, tell(abi::BlobId::Sha256([1; 32]))).unwrap();
+    assert_eq!(placement(&chain, 0), None);
+    assert!(told(&chain).is_empty());
+    let row = Unrunnable {
+        id: 0,
+        program: "compute".into(),
+        code: founded_code(),
+        why: why.into(),
+    };
+    assert_eq!(unrunnable(&chain, 20), [row]);
+    describe(&chain, 20, Capability::ALL.to_vec()).unwrap();
+    assert!(placement(&chain, 0).is_some());
+    assert!(unrunnable(&chain, 20).is_empty());
+    as_node(&chain, 20, tell(founded_code())).unwrap();
+    as_node(&chain, 20, halo::Act::Unplace { id: 0 }).unwrap();
+    assert!(unrunnable(&chain, 20).is_empty());
+}
+
+#[test]
+fn a_refused_code_that_is_live_again_is_idle_and_the_program_hears_each_word_about_it() {
+    let (chain, once) = hosting_a_hearer();
+    let refuse = || {
+        let act = halo::Act::Unrunnable {
+            id: 0,
+            code: founded_code(),
+            why: "it asks a call this halo does not have".into(),
+        };
+        as_node(&chain, 20, act).unwrap();
+    };
+    refuse();
+    assert_eq!(told(&chain), std::slice::from_ref(&once));
+    COMPUTE_CODE.set([1; 32]);
+    assert!(placement(&chain, 0).is_some());
+    refuse();
+    assert!(placement(&chain, 0).is_some());
+    assert!(told(&chain).is_empty());
+    COMPUTE_CODE.set([9; 32]);
+    assert_eq!(placement(&chain, 0), None);
+    refuse();
     assert_eq!(told(&chain), [once]);
 }
 

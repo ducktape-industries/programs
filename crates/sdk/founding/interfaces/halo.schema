@@ -8,6 +8,17 @@
       }
     ],
     [
+      "(BlobId, String)",
+      {
+        "tuple": {
+          "elements": [
+            "BlobId",
+            "String"
+          ]
+        }
+      }
+    ],
+    [
       "(Capability, String)",
       {
         "tuple": {
@@ -1393,6 +1404,11 @@
               19,
               "Writes",
               "Query__Writes"
+            ],
+            [
+              20,
+              "Unrunnable",
+              "Query__Unrunnable"
             ]
           ]
         }
@@ -1680,6 +1696,29 @@
       }
     ],
     [
+      "Query__Unrunnable",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "after",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Writes",
       {
         "struct": {
@@ -1827,6 +1866,11 @@
               18,
               "Writes",
               "Reply__Writes"
+            ],
+            [
+              19,
+              "Unrunnable",
+              "Reply__Unrunnable"
             ]
           ]
         }
@@ -2080,6 +2124,29 @@
       }
     ],
     [
+      "Reply__Unrunnable",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "slots",
+                "Vec<Unrunnable>"
+              ],
+              [
+                "next",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Writes",
       {
         "struct": {
@@ -2272,6 +2339,10 @@
                 "Vec<(Capability, String)>"
               ],
               [
+                "unrunnable/",
+                "(BlobId, String)"
+              ],
+              [
                 "y/",
                 "u64"
               ],
@@ -2329,6 +2400,33 @@
               [
                 "callers",
                 "Option<Vec<u64>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Unrunnable",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "code",
+                "BlobId"
+              ],
+              [
+                "why",
+                "String"
               ]
             ]
           }
@@ -2457,6 +2555,19 @@
       {
         "sequence": {
           "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Unrunnable>",
+      {
+        "sequence": {
+          "elements": "Unrunnable",
           "length_range": {
             "end": 4294967295,
             "start": 0

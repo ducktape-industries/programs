@@ -4,7 +4,7 @@ use crate::coordinators::COORDINATORS;
 use crate::placements::{
     ACCEPTS, ACCEPTS_MIGRATED, CHAIN_PLACES, CLAIMED, CODES, GRANTS, LACKS, NEXT_PLACEMENT,
     NO_ACCOUNT, NODE_OF, NODES_SEEDED, OPTIONAL, OWNED, OWNER_GRANTS, PLACED, PLACED_AS,
-    PLACERS_OF, SLOTS,
+    PLACERS_OF, SLOTS, UNRUNNABLE,
 };
 use crate::rules::{LANES, NEXT};
 use ::program::schema::Table;
@@ -27,6 +27,7 @@ pub(crate) const TABLES: &[Table] = &[
     ACCEPTS.table(),
     ACCEPTS_MIGRATED.table(),
     LACKS.table(),
+    UNRUNNABLE.table(),
     PLACERS_OF.table(),
     OWNER_GRANTS.table(),
     CHAIN_PLACES.table(),

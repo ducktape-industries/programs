@@ -222,6 +222,15 @@ pub struct ProgramGrants {
     pub grants: Grants,
 }
 
+/// A slot its node cannot run and why, as the node told it of the program's live code.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Unrunnable {
+    pub id: PlacementId,
+    pub program: String,
+    pub code: BlobId,
+    pub why: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Migrated {
     pub id: PlacementId,
@@ -311,6 +320,13 @@ pub enum Query {
     /// The account `key` writes as, or why it has none; none for an unlisted key.
     #[ask(Reply::Writes(Option<Writes>))]
     Writes { key: Vec<u8> },
+    /// The slots `node` told it cannot run, in id order after `after`, at most `limit` (MAX_PAGE).
+    #[ask(Reply::Unrunnable { height: u64, slots: Vec<Unrunnable>, next: Option<PlacementId> })]
+    Unrunnable {
+        node: Vec<u8>,
+        after: Option<PlacementId>,
+        limit: Option<u32>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -354,6 +370,11 @@ pub enum Reply {
     SlotOf(Option<Placement>),
     Coordinators(Coordinators),
     Writes(Option<Writes>),
+    Unrunnable {
+        height: u64,
+        slots: Vec<Unrunnable>,
+        next: Option<PlacementId>,
+    },
 }
 
 /// The halo program as its callers speak to it.
