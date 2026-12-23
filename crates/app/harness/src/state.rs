@@ -37,6 +37,7 @@ pub const PROVIDER_WINDOWS: Map<(String, String), Window> = Map::new("provider-w
 pub const PROVIDER_MODELS: Map<(String, String), ProviderModel> = Map::new("provider-model/");
 pub const GATEWAYS: Map<String, Gateway> = Map::new("gateway/");
 pub const EXTENSIONS: Item<Vec<Extension>> = Item::new("extensions");
+pub const OWNERS: Item<ownership_contract::GroupId> = Item::new("owners");
 pub const SEALED_ANSWERS: Map<u64, SealedAnswer> = Map::new("sealed-answer/");
 pub const LAST: Map<AccountNumber, (Source, u64)> = Map::new("last/");
 pub const THREADS: Map<u64, ThreadRow> = Map::new("thread/");
@@ -305,6 +306,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     PROVIDER_WINDOWS.table(),
     PROVIDER_MODELS.table(),
     GATEWAYS.table(),
+    OWNERS.table(),
     EXTENSIONS.table(),
     SEALED_ANSWERS.table(),
     LAST.table(),

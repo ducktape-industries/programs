@@ -3,6 +3,7 @@
 //! a reply.
 use super::rooms::{dm_on, open_on, seat_on};
 use super::{at, room};
+use crate::state::TAKING_PART;
 use crate::{Op, Query};
 use ::program::{MockChain, MockHost, Origin, code};
 use attribution::{
@@ -1533,4 +1534,39 @@ fn a_messages_words_are_told_to_the_notifications_role_alone() {
     };
     let refused = chain.query_as::<_, crate::Reply>(signed(CY), crate::PROGRAM, &asked);
     assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
+}
+
+#[test]
+fn an_upgrade_notes_who_takes_part_in_the_discussions_kept_before_it_was_noted() {
+    let chain = chain();
+    open_general(&chain);
+    post(&chain, ADA, "general", "root", "a question");
+    post(&chain, ADA, "general", "alone", "no one answered this");
+    post_in(&chain, CY, "general", "reply", "an answer", Some(1));
+    let run = || chain.host(crate::PROGRAM).exec(chain.env(crate::PROGRAM));
+    let noted = TAKING_PART.all(&run()).unwrap();
+    assert!(!noted.is_empty());
+    for (key, _) in &noted {
+        TAKING_PART.remove(&run(), key);
+    }
+    post_in(&chain, ADA, "general", "again", "still asking", Some(1));
+    let noted_live = TAKING_PART.all(&run()).unwrap();
+    assert!(
+        noted_live
+            .iter()
+            .any(|(key, seq)| *key == noted[0].0 && *seq > noted[0].1),
+        "posting on notes the first author again, later, before the walk has read a message"
+    );
+    for gone in ["participant/", "mentioned/", "hearing-top-level/"] {
+        run().set(format!("{gone}a row an earlier build kept"), b"1".to_vec());
+    }
+    moves::walked(run, crate::upgrade::MOVES);
+    assert_eq!(TAKING_PART.all(&run()).unwrap(), noted);
+    for gone in ["participant/", "mentioned/", "hearing-top-level/"] {
+        let left = run().scan(::program::Range::prefix(gone));
+        assert!(left.is_empty(), "{gone}");
+    }
+    post_in(&chain, BO, "general", "follow", "and then?", Some(1));
+    let follow = held(&chain, chat_source("follow"));
+    assert!(follow.contains(&(1, in_thread())) && follow.contains(&(3, in_thread())));
 }

@@ -411,6 +411,73 @@
       }
     ],
     [
+      "MoveReached",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Cursor",
+              "MoveReached__Cursor"
+            ],
+            [
+              1,
+              "End",
+              "MoveReached__End"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "MoveReached__Cursor",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MoveReached__End",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Offered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "url",
+                "String"
+              ],
+              [
+                "model",
+                "String"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -470,6 +537,11 @@
               15,
               "AddRanker",
               "Op__AddRanker"
+            ],
+            [
+              16,
+              "CarryOn",
+              "Op__CarryOn"
             ]
           ]
         }
@@ -514,6 +586,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__CarryOn",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -837,6 +917,25 @@
               "u64"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "OwnersOffer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "u64"
+              ],
+              [
+                "rankers",
+                "Vec<Offered>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1404,6 +1503,10 @@
                 "AskedBy"
               ],
               [
+                "offers/",
+                "OwnersOffer"
+              ],
+              [
                 "queue/request/",
                 "Stored"
               ],
@@ -1438,9 +1541,30 @@
               [
                 "queue/call/",
                 "HeldCall"
+              ],
+              [
+                "moves/",
+                "MoveReached"
+              ],
+              [
+                "moves_booked",
+                "u64"
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Vec<Offered>",
+      {
+        "sequence": {
+          "elements": "Offered",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],

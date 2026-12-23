@@ -1,12 +1,15 @@
-//! What profile keeps: each entry by its name, how many times the logo changed, the logo each
-//! linked network told, and the one of this network's each of them was told.
+//! What profile keeps: each entry by its name, the owners group the vote named here before ownership
+//! kept it, how many times the logo changed, the logo each linked network told, and the one of this
+//! network's each of them was told.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use ownership_contract::GroupId;
 use store::{Item, Map};
 
 use crate::{BlobId, Entry, LinkId, LinkedLogo};
 
 pub const ENTRIES: Map<String, Entry> = Map::new("e/");
 
+pub const OWNERS: Item<GroupId> = Item::new("owners");
 pub const LOGO_REVISION: Item<u64> = Item::new("logo_revision");
 pub const LINKED: Map<LinkId, LinkedLogo> = Map::new("linked/");
 pub const TOLD: Map<LinkId, Told> = Map::new("told/");
@@ -22,6 +25,7 @@ pub struct Told {
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     ENTRIES.table(),
+    OWNERS.table(),
     LOGO_REVISION.table(),
     LINKED.table(),
     TOLD.table(),

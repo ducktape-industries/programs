@@ -10,6 +10,7 @@ use store::Item as Cell;
 use ::identity;
 use identity_contract::AccountNumber;
 
+use crate::upgrade::{OFFERS, Offered, OwnersOffer};
 use crate::*;
 
 const NODE: [u8; 32] = [7; 32];
@@ -741,6 +742,7 @@ fn op_variants_only_append_and_the_retired_tags_are_refused() {
             "Withdraw",
             "Find",
             "AddRanker",
+            "CarryOn",
         ]
     );
     let tags = ["Pending", "Request", "-", "-", "-", "-", "Rankers"];
@@ -1027,4 +1029,53 @@ fn the_pool_says_a_ranker_failed_while_its_node_does_not_run_rank_and_ready_once
 
     placed_by_the_vote(&chain, &NODE);
     assert_eq!(pool(&chain)[0].state, State::Ready);
+}
+
+fn offered_before(
+    chain: &MockChain,
+    node: [u8; 32],
+    owner: AccountNumber,
+    rankers: &[(&str, &str)],
+) {
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let offered = |(name, url): &(&str, &str)| Offered {
+        name: (*name).into(),
+        url: (*url).into(),
+        model: "jev-1".into(),
+        sealed: vec![4; 80],
+    };
+    let made = OwnersOffer {
+        owner,
+        rankers: rankers.iter().map(offered).collect(),
+    };
+    OFFERS.put(&ctx, &node.to_vec(), &made);
+}
+
+#[test]
+fn an_upgrade_moves_the_offers_kept_before_the_pool_into_it_ready_as_their_nodes_owners() {
+    let chain = world();
+    let owner = owner_account(&chain, OWNER_KEY);
+    let other = owner_account(&chain, OTHER_KEY);
+    add(&chain, OTHER_KEY, NODE, "taken").unwrap();
+    let elsewhere = "https://nowhere.example/v1/systemone";
+    offered_before(&chain, UNPLACED, other, &[("left", JEV)]);
+    let kept_before = [("jev", JEV), ("lost", elsewhere), ("taken", JEV)];
+    offered_before(&chain, NODE, owner, &kept_before);
+    let run = || chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    moves::walked(run, crate::upgrade::MOVES);
+    let moved: Vec<_> = (pool(&chain).into_iter())
+        .map(|pooled| (pooled.name, pooled.node, pooled.owner, pooled.state))
+        .collect();
+    assert_eq!(
+        moved,
+        [
+            ("jev".to_owned(), NODE.to_vec(), owner, State::Ready),
+            ("taken".to_owned(), NODE.to_vec(), other, State::Waiting),
+        ],
+        "an offer whose node changed owner, whose url no param names or whose name is taken goes"
+    );
+    assert!(OFFERS.all(&run()).unwrap().is_empty());
+    assert!(asked(&chain, ask(None, vec![item(1)])).is_none());
+    let [row] = pending(&chain).try_into().unwrap();
+    assert_eq!(row.node, NODE.to_vec(), "a moved ranker is asked");
 }

@@ -1,0 +1,6 @@
+# What became of the rows of each table a program stopped declaring, one a line:
+#   <program> <table> <what became of its rows>
+# A network that passed over versions still holds a table's rows when it takes the newest code, and
+# nothing reads them once the table is gone. So a table goes with its reason here: the walk that
+# moves or clears its rows (crates/sdk/moves), or why no network can hold any. Writing interfaces/
+# again fails until it is said.

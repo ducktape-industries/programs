@@ -14,6 +14,8 @@ borsh = { workspace = true }
 contract = { package = "halo-extension-rank-contract", path = "../contract" }
 describe = { path = "../../sdk/describe" }
 halo-queue = { path = "../../lib/halo-queue" }
+# an upgrade brings the rows earlier builds kept to what this one reads
+moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
 programs-contract = { path = "../../system/programs/contract" }
 store = { path = "../../sdk/store" }

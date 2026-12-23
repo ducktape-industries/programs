@@ -3,6 +3,7 @@
 //! goes to a ready one on the node whose slot takes it that holds the fewest asks.
 #[cfg(test)]
 mod tests;
+mod upgrade;
 
 use ::program::kernel::error_from;
 use ::program::requires::{Halo, Requires};
@@ -56,6 +57,7 @@ const OWN: &[Table] = &[
     READY.table(),
     READY_ON.table(),
     ASKED_BY.table(),
+    upgrade::OFFERS.table(),
 ];
 
 impl Program for Rank {
@@ -74,8 +76,9 @@ impl Program for Rank {
         }),
     };
 
-    const TABLES: &'static [Table] =
-        &joined::<{ OWN.len() + halo_queue::TABLES.len() }>(&[OWN, halo_queue::TABLES]);
+    const TABLES: &'static [Table] = &joined::<
+        { OWN.len() + halo_queue::TABLES.len() + moves::TABLES.len() },
+    >(&[OWN, halo_queue::TABLES, moves::TABLES]);
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -83,6 +86,15 @@ impl Program for Rank {
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
+    }
+
+    fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        moves::founded(ctx, upgrade::MOVES);
+        Ok(())
+    }
+
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+        upgrade::carry_on(ctx)
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
@@ -144,6 +156,7 @@ impl Awaiting for Rank {
             Op::Refused { id, why } => refused(&ctx, id, why).await,
             Op::Lost { node, limit } => lost(&ctx, node, limit).await,
             Op::Hear => hear(&ctx),
+            Op::CarryOn => upgrade::carry_on(&ctx),
         }
     }
 }
@@ -552,6 +565,7 @@ pub fn describe(op: &Op) -> describe::Description {
         }),
         Op::Withdraw { .. } => named("End the ask asked under a name".to_owned()),
         Op::Serving => named("A retired word of serving again".to_owned()),
+        Op::CarryOn => named("Move the next page of rank's older rows".to_owned()),
         Op::Hear => named("Hear from halo each node that stops running rank".to_owned()),
         Op::Lost { node, limit } => (
             "Hand on the asks a node left".to_owned(),

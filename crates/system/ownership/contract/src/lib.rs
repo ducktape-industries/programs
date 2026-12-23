@@ -324,6 +324,16 @@ pub fn network_owners(ctx: &QueryCtx) -> Result<Option<GroupId>, Error> {
     }
 }
 
+pub fn network_owners_or(
+    ctx: &QueryCtx,
+    named_before: &store::Item<GroupId>,
+) -> Result<Option<GroupId>, Error> {
+    match network_owners(ctx)? {
+        None => named_before.get(ctx),
+        named => Ok(named),
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Adopted {
     pub key: Vec<u8>,

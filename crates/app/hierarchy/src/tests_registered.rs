@@ -323,7 +323,7 @@ const TASK: &str = "ducktape-industries/task";
 const FILES: &str = "ducktape-industries/files";
 
 #[test]
-fn a_registration_said_again_as_it_stands_moves_and_files_nothing() {
+fn a_registration_said_again_as_it_stands_moves_nothing_and_files_only_what_is_filed_nowhere() {
     let host = host();
     register(&host, CHAT, DM, &[15, 18]).unwrap();
     register(&host, CHAT, OTHER_DM, &[15, 21]).unwrap();
@@ -334,10 +334,19 @@ fn a_registration_said_again_as_it_stands_moves_and_files_nothing() {
     file(&host, PAGE, Parent::Top).unwrap();
     register_under(&host, TASK, task, Parent::Entry(PAGE.into())).unwrap();
     assert_eq!(filed(&host, task), Some(Parent::Entry(PAGE.into())));
+    file(&host, task, Parent::Top).unwrap();
+    register_under(&host, TASK, task, Parent::Entry(PAGE.into())).unwrap();
+    assert_eq!(filed(&host, task), Some(Parent::Top), "filed where it is");
     let addresses = vec![task.into()];
     by_account(&host, Op::Unfile { addresses }).unwrap();
+    register(&host, TASK, task, &[]).unwrap();
+    assert_eq!(
+        filed(&host, task),
+        None,
+        "said with no parent, filed nowhere"
+    );
     register_under(&host, TASK, task, Parent::Entry(PAGE.into())).unwrap();
-    assert_eq!(filed(&host, task), None);
+    assert_eq!(filed(&host, task), Some(Parent::Entry(PAGE.into())));
 }
 
 #[test]

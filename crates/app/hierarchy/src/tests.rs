@@ -27,7 +27,7 @@ fn host() -> MockHost {
     host
 }
 
-fn renamed(host: &MockHost, renames: &[(&str, &str)]) {
+pub(crate) fn renamed(host: &MockHost, renames: &[(&str, &str)]) {
     let renamer = MockHost::default();
     host.sibling::<Renamer>(MockHost::role(abi::role::PROGRAMS), &renamer);
     let renames = renames
@@ -650,7 +650,7 @@ fn a_programs_rename_keeps_each_entrys_arrival_under_its_new_address() {
 }
 
 #[test]
-fn migrate_order_is_refused_now_that_every_level_is_in_one_order() {
+fn migrate_order_is_refused_now_that_an_upgrade_puts_every_level_in_one_order() {
     let host = host();
     assert!(send(&host, TECH, Op::MigrateOrder).is_err());
 }

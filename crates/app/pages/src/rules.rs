@@ -53,23 +53,20 @@ pub(crate) fn removed(ctx: &QueryCtx, page: &Page) -> Result<bool, Error> {
     Ok(REMOVED.has(ctx, &page.id) || removal_above(ctx, page)?.is_some())
 }
 
-pub(crate) fn let_parents_go(
-    ctx: &ExecCtx,
-    after: Option<Vec<u8>>,
-) -> Result<Option<Vec<u8>>, Error> {
-    let walked = PAGES.range(ctx, &PageRequest { after, limit: None })?;
-    for (page, mut row) in walked.items {
-        if row.parent.is_none() {
-            continue;
-        }
-        let hidden_by = removal_above(ctx, &row)?;
-        if let Some(removal) = hidden_by.filter(|_| !REMOVED.has(ctx, &page)) {
-            REMOVED.put(ctx, &page, &removal);
-        }
-        row.parent = None;
-        PAGES.put(ctx, &page, &row);
+pub(crate) fn let_parent_go(ctx: &ExecCtx, row: &Page) -> Result<(), Error> {
+    if row.parent.is_none() {
+        return Ok(());
     }
-    Ok(walked.next)
+    let hidden_by = removal_above(ctx, row)?;
+    if let Some(removal) = hidden_by.filter(|_| !REMOVED.has(ctx, &row.id)) {
+        REMOVED.put(ctx, &row.id, &removal);
+    }
+    let alone = Page {
+        parent: None,
+        ..row.clone()
+    };
+    PAGES.put(ctx, &row.id, &alone);
+    Ok(())
 }
 
 fn removal_above(ctx: &QueryCtx, page: &Page) -> Result<Option<Removed>, Error> {

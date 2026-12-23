@@ -80,7 +80,10 @@ impl Program for Profile {
             Query::Entries { names } => Reply::Entries(entries(ctx, names)?),
             Query::Names { page } => Reply::Names(named(ctx, &page)?),
             Query::LinkedLogos { links } => Reply::LinkedLogos(linked::logos(ctx, links)?),
-            Query::Owners => Reply::Owners(ownership_contract::network_owners(ctx)?),
+            Query::Owners => Reply::Owners(ownership_contract::network_owners_or(
+                ctx,
+                &crate::state::OWNERS,
+            )?),
             Query::Kinds => Reply::Kinds(
                 kinds()
                     .into_iter()

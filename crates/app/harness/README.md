@@ -680,8 +680,9 @@ and so do a member's of the owners group on a program agent's keys other than a 
 (`threads/<n>/kept`), whatever a list says. That group is the network's owners (ownership's `Owners`, which the
 validators' vote names with `NameOwners`): harness keeps none of its own and asks ownership's
 `InGroup` whether the sender (for `BindFor`, its `account`) is in it at each op.
-`SetOwners` is refused. While ownership names none, none passes, and the refusal says which vote is
-missing. `Owners` reads the group for anyone. Its manager may also claim its
+`SetOwners` is refused. While ownership names none, the group the vote named to harness before
+ownership kept that fact (`owners`) still passes; where it named none, none does, and the refusal
+says which vote is missing. `Owners` reads the group for anyone. Its manager may also claim its
 conversations (`ClaimConversations { agent }`): the ownership role then records the row
 as theirs (kind `harness.agent-conversation`), and its policy decides each later
 `ForkThread`, and each `NewThread`, `OpenExternal`, `Close`, `CloseBound`, `CloseQuiet`, `Renew`,

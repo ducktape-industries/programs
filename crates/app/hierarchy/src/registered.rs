@@ -5,12 +5,12 @@ use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid, unauthorized, 
 
 use crate::address::{self, Address};
 use crate::keep::{begins_again, kept};
+use crate::levels;
 use crate::rules::{
     file_as_it_is_made, file_where_it_may, filed_under, holder, move_entries, take_out,
 };
 use crate::state::{
-    ENDED_KEPT, ENTRIES, LAST_REGISTERED, ORDER, PERSONAL, REGISTERED, REGISTERS, UNGROUPED,
-    beneath,
+    ENDED_KEPT, ENTRIES, LAST_REGISTERED, PERSONAL, REGISTERED, REGISTERS, UNGROUPED, beneath,
 };
 use crate::{Child, Filing, PageRequest, PageResponse, Parent, Registered, Registration, Spot};
 
@@ -51,22 +51,9 @@ pub(crate) fn register(ctx: &ExecCtx, resources: &[Registration]) -> Result<(), 
         members.dedup();
         let kept = REGISTERED.get(ctx, &key)?;
         let stands = kept.is_some_and(|kept| kept.members == members);
-        if stands {
-            continue;
+        if !stands {
+            write_registration(ctx, &key, address, members)?;
         }
-        forget(ctx, &key, address)?;
-        let number = LAST_REGISTERED.get(ctx)?.unwrap_or(0) + 1;
-        LAST_REGISTERED.put(ctx, &number);
-        for member in &members {
-            PERSONAL.insert(ctx, &personal_row(*member, number, address));
-        }
-        let for_everyone = members.is_empty();
-        match for_everyone {
-            true if filed_under(ctx, address)?.is_none() => UNGROUPED.insert(ctx, &key),
-            true => {}
-            false => take_out(ctx, address)?,
-        }
-        REGISTERED.put(ctx, &key, &Registered { members, number });
         let unfiled = UNGROUPED.has(ctx, &key);
         if let (true, Some(parent)) = (unfiled, &registration.under) {
             let filing = Filing {
@@ -77,6 +64,28 @@ pub(crate) fn register(ctx: &ExecCtx, resources: &[Registration]) -> Result<(), 
             file_where_it_may(ctx, &filing)?;
         }
     }
+    Ok(())
+}
+
+fn write_registration(
+    ctx: &ExecCtx,
+    key: &(String, String),
+    address: &str,
+    members: Vec<AccountNumber>,
+) -> Result<(), Error> {
+    forget(ctx, key, address)?;
+    let number = LAST_REGISTERED.get(ctx)?.unwrap_or(0) + 1;
+    LAST_REGISTERED.put(ctx, &number);
+    for member in &members {
+        PERSONAL.insert(ctx, &personal_row(*member, number, address));
+    }
+    let for_everyone = members.is_empty();
+    match for_everyone {
+        true if filed_under(ctx, address)?.is_none() => UNGROUPED.insert(ctx, key),
+        true => {}
+        false => take_out(ctx, address)?,
+    }
+    REGISTERED.put(ctx, key, &Registered { members, number });
     Ok(())
 }
 
@@ -101,7 +110,7 @@ pub(crate) fn register_made(
 
 fn release_what_it_holds(ctx: &ExecCtx, address: &str) -> Result<(), Error> {
     let held = holder(&Parent::Entry(address.to_owned()))?;
-    for (_, _, child) in ORDER.scan(ctx, ORDER.prefix_of(&held))? {
+    for (_, _, child) in levels::held(ctx, &held)? {
         if let Child::Entry(child) = child {
             take_out(ctx, &child)?;
         }

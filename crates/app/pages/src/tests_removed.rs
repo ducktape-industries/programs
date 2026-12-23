@@ -3,7 +3,7 @@
 //! that lets them go gives each hidden page a removal of its own.
 use ::program::{Env, Error, MockHost, Program, QueryCtx};
 
-use crate::state::{ALONE, PAGES, REMOVED};
+use crate::state::{ALONE, PAGES, REMOVED, SPOT, TREE};
 use crate::*;
 
 const ADA: u64 = 1;
@@ -96,9 +96,19 @@ fn a_removal_from_before_hides_every_page_under_it_and_no_answer_names_a_parent(
     assert!(unread.items.iter().all(|row| row.page.parent.is_none()));
 
     let ctx = host.exec(env(BO));
-    ctx.set(b"tree/a place's order".to_vec(), b"40".to_vec());
-    ctx.set(b"spot/a page's place in it".to_vec(), b"40".to_vec());
-    moves::walked(|| host.exec(env(BO)), crate::upgrade::MOVES);
+    for (page, parent) in [(10, None), (40, Some(10)), (50, Some(40)), (60, Some(30))] {
+        let position = vec![page as u8];
+        TREE.put(&ctx, &(None, parent, position.clone()), &page);
+        SPOT.put(&ctx, &page, &position);
+    }
+    let mut beside_a_workspace = env(BO);
+    let roles = &mut beside_a_workspace.roles;
+    *roles = (roles.iter())
+        .map(|(role, program)| (role.to_owned(), program.clone()))
+        .chain([(hierarchy::ROLE.to_owned(), "workspace-tree".to_owned())])
+        .collect();
+    let run = || host.exec(beside_a_workspace.clone());
+    moves::walked(run, crate::upgrade::MOVES);
     assert_eq!(
         live(&host, &every),
         [20, 30, 60],

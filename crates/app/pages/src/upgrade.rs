@@ -5,7 +5,6 @@ use moves::Move;
 
 use crate::history::index_history_page;
 use crate::kept::{index_writers_page, retell_kept_page};
-use crate::rules::let_parents_go;
 use crate::search::index_words_until;
 use crate::workspace::register_existing_page;
 use crate::{Op, PageRequest};
@@ -39,18 +38,6 @@ pub(crate) const MOVES: &[Move] = &[
     Move {
         name: "pages in the workspace",
         page: |ctx, after| register_existing_page(ctx, page(after, 50)),
-    },
-    Move {
-        name: "parents let go",
-        page: let_parents_go,
-    },
-    Move {
-        name: "order by place let go",
-        page: |ctx, _| Ok(moves::clear(ctx, "tree/", 200)),
-    },
-    Move {
-        name: "spots let go",
-        page: |ctx, _| Ok(moves::clear(ctx, "spot/", 200)),
     },
     Move {
         name: "comments handed to conversations",

@@ -362,7 +362,8 @@ impl Owners {
             Some(Kind::Program { .. }) => {}
             _ => return Ok(Self::MayNot),
         }
-        Ok(ownership_contract::network_owners(ctx)?.map_or(Self::Unnamed, Self::Group))
+        let named = ownership_contract::network_owners_or(ctx, &crate::state::OWNERS)?;
+        Ok(named.map_or(Self::Unnamed, Self::Group))
     }
 
     fn hold(&self, ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {

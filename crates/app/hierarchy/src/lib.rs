@@ -3,6 +3,7 @@
 //! top, a folder or another entry, in its place among its siblings (README.md).
 mod address;
 mod keep;
+mod levels;
 mod now;
 mod order;
 mod program;
@@ -14,7 +15,10 @@ mod tests;
 #[cfg(test)]
 mod tests_kept;
 #[cfg(test)]
+mod tests_levels;
+#[cfg(test)]
 mod tests_registered;
+mod upgrade;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use hierarchy_contract::*;
@@ -65,6 +69,10 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::MigrateOrder => (
             "Move the workspace's order into one list per level".to_owned(),
+            vec![],
+        ),
+        Op::CarryOn => (
+            "Move the next page of the workspace's older rows".to_owned(),
             vec![],
         ),
         Op::Register { resources } => (

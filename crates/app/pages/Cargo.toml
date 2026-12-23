@@ -28,6 +28,8 @@ words = { path = "../../lib/words" }
 [dev-dependencies]
 conversations = { path = "../conversations" }
 hierarchy = { path = "../hierarchy" }
+# books the next page of an upgrade's walk
+scheduler = { path = "../../system/scheduler" }
 # the program the tests seat at the notifications role
 attribution = { path = "../attribution" }
 # `conformance::labels`: link_previews read as a view reads it

@@ -374,6 +374,17 @@ fn a_member_of_the_owners_group_the_vote_names_closes_binds_or_starts_an_agents_
         .unwrap_err();
     assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
 
+    let kept = crate::state::OWNERS;
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    kept.put(&ctx, &group);
+    let Reply::Owners(named_before) = chain.query(PROGRAM, &Query::Owners).unwrap() else {
+        panic!("Owners answers as Owners")
+    };
+    assert_eq!(named_before, Some(group), "until ownership names one");
+    let by_a_member = chain.submit(signed(BO), PROGRAM, &Op::NewThread { agent });
+    assert!(by_a_member.is_ok(), "{by_a_member:?}");
+    kept.remove(&chain.host(PROGRAM).exec(chain.env(PROGRAM)));
+
     let set = Op::SetOwners { group };
     let retired = chain.submit(vote(), PROGRAM, &set).unwrap_err();
     assert_eq!(retired.code, code::UNSUPPORTED, "{}", retired.message);

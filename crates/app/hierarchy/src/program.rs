@@ -34,8 +34,13 @@ impl Program for Hierarchy {
         Tools::of::<Op, Query>()
     }
 
-    fn init(_ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+    fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        moves::founded(ctx, crate::upgrade::MOVES);
         Ok(())
+    }
+
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+        crate::upgrade::carry_on(ctx)
     }
 
     fn reply(_ctx: &ExecCtx, _id: &MessageId, _outcome: &Outcome) -> Result<(), Error> {
@@ -86,6 +91,7 @@ impl Program for Hierarchy {
                 spot,
             } => create_kept(ctx, &name, &description, &spot).map(|_| ()),
             Op::Keep { hooks } => keep(ctx, hooks),
+            Op::CarryOn => crate::upgrade::carry_on(ctx),
         }
     }
 

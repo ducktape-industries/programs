@@ -164,6 +164,20 @@ fn the_networks_owners_write_a_profile_no_one_was_named_for() {
 }
 
 #[test]
+fn the_group_the_vote_named_here_before_writes_until_it_names_the_networks_owners() {
+    let host = host();
+    crate::state::OWNERS.put(&host.exec(env()), &OWNERS_GROUP);
+    assert_eq!(ask(&host, Query::Owners), Reply::Owners(Some(OWNERS_GROUP)));
+    set(&host, EDDY, "bio", text("A pond of ducks")).unwrap();
+    let refusal = set(&host, TECH, "bio", text("A pond")).unwrap_err();
+    assert_eq!(refusal.code, code::UNAUTHORIZED);
+
+    let host = host_of(Some(OWNERS_GROUP));
+    crate::state::OWNERS.put(&host.exec(env()), &(OWNERS_GROUP + 1));
+    assert_eq!(ask(&host, Query::Owners), Reply::Owners(Some(OWNERS_GROUP)));
+}
+
+#[test]
 fn a_member_of_the_owners_sets_and_clears_an_entry_and_no_one_else_does() {
     let host = host_of(Some(OWNERS_GROUP));
     let refusal = set(&host, TECH, "bio", text("A pond")).unwrap_err();

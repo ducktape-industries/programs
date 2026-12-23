@@ -11,6 +11,8 @@ borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 # an entry's address is the chain-less duck:// path, read and written in its one spelling
 ducklink = { workspace = true }
+# an upgrade brings the rows earlier builds kept to what this one reads
+moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 # the renames the programs role holds, to read each address under its program's id now

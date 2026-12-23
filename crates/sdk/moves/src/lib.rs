@@ -71,8 +71,29 @@ pub fn carry_on<Op: BorshSerialize>(
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+const WALKS: &str = include_str!("../walks.txt");
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn listed(program: &str, moves: &[Move]) {
+    let program = program.rsplit('/').next().unwrap_or(program);
+    let walks: Vec<&str> = (WALKS.lines())
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| line.split_once(": "))
+        .filter(|(of, _)| *of == program)
+        .map(|(_, walk)| walk)
+        .collect();
+    let built: Vec<&str> = moves.iter().map(|each| each.name).collect();
+    assert_eq!(
+        built, walks,
+        "{program}'s moves are not the walks crates/sdk/moves/walks.txt lists: \
+         its first lines say when one may go"
+    );
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 pub fn walked(mut run: impl FnMut() -> ExecCtx, moves: &[Move]) {
     let ctx = run();
+    listed(&ctx.env().program, moves);
     for (at, each) in moves.iter().enumerate() {
         let taken = moves[..at].iter().any(|other| other.name == each.name);
         assert!(!taken, "two moves are named {}", each.name);

@@ -1,9 +1,9 @@
 //! What each op checks, then writes: the members of the group that owns the network set and clear
 //! entries of the names and kinds the profile takes, and each blob entry holds its blob on its line.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, unexpected_reply};
-use ownership_contract::{Query as OwnershipQuery, Reply as OwnershipReply, network_owners};
+use ownership_contract::{Query as OwnershipQuery, Reply as OwnershipReply, network_owners_or};
 
-use crate::state::ENTRIES;
+use crate::state::{ENTRIES, OWNERS};
 use crate::{AccountNumber, Entry, Kind, LOGO, PageRequest, PageResponse, Value, kind_of, kinds};
 
 pub(crate) fn blob_line(name: &str) -> Vec<u8> {
@@ -79,7 +79,7 @@ fn taken(name: &str) -> Result<Kind, Error> {
 
 fn a_member_of_the_owners(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
     let account = ctx.sender_account()?;
-    let Some(group) = network_owners(ctx)? else {
+    let Some(group) = network_owners_or(ctx, &OWNERS)? else {
         return Err(unauthorized(
             "this network has no owners group yet: the validators' vote names it with ownership's NameOwners",
         ));

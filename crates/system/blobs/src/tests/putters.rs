@@ -130,6 +130,11 @@ fn an_upgrade_indexes_the_bundles_recorded_before_the_index() {
     assert!(ctx.get(putter_key(2, second)).is_some());
 }
 
+#[test]
+fn every_walk_blobs_makes_is_listed() {
+    moves::listed(PROGRAM, crate::upgrade::MOVES);
+}
+
 fn blobs_own_run(host: &MockHost) -> Result<(), Error> {
     let own = at(20).from_program(PROGRAM, None);
     host.attempt(|| Blobs::execute(&host.exec(own), Op::Index { limit: 1 }))

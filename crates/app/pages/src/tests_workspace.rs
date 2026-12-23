@@ -79,6 +79,49 @@ fn registered(addresses: &[&str]) -> hierarchy::Op {
     hierarchy::Op::Register { resources }
 }
 
+#[test]
+fn a_page_an_earlier_build_kept_a_parent_for_is_registered_under_it_before_its_parent_is_let_go() {
+    let host = host();
+    for page in [7, 8, 9] {
+        send(&host, make(page)).unwrap();
+    }
+    let mut row = crate::state::PAGES
+        .get(&host.exec(env()), &9)
+        .unwrap()
+        .unwrap();
+    row.parent = Some(7);
+    crate::state::PAGES.put(&host.exec(env()), &9, &row);
+    told(&host);
+    moves::walked(|| host.exec(env()), crate::upgrade::MOVES);
+    let mut expected = registered(&[
+        "@ducktape-industries/pages/7",
+        "@ducktape-industries/pages/8",
+        "@ducktape-industries/pages/9",
+    ]);
+    if let hierarchy::Op::Register { resources } = &mut expected {
+        let parent = "@ducktape-industries/pages/7".into();
+        resources[2].under = Some(hierarchy::Parent::Entry(parent));
+    }
+    let registered: Vec<_> = (told(&host).into_iter())
+        .filter(|op| matches!(op, hierarchy::Op::Register { .. }))
+        .collect();
+    assert_eq!(registered, [expected]);
+    let kept = || {
+        let row = crate::state::PAGES.get(&host.exec(env()), &9).unwrap();
+        row.unwrap().parent
+    };
+    assert_eq!(kept(), None);
+
+    row.parent = Some(7);
+    crate::state::PAGES.put(&host.exec(env()), &9, &row);
+    let with_no_workspace = MockHost::env(PROGRAM);
+    moves::walked(
+        || host.exec(with_no_workspace.clone()),
+        crate::upgrade::MOVES,
+    );
+    assert_eq!(kept(), Some(7), "a parent no workspace was told of stays");
+}
+
 fn walk(host: &MockHost, after: Option<Vec<u8>>) -> Option<Vec<u8>> {
     let list = PageRequest {
         after,

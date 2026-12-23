@@ -4,6 +4,7 @@
 use ::program::{Error, MockChain, MockHost, Origin};
 use hierarchy::{Child, Filing, Hierarchy, Parent, Spot};
 
+use crate::state::{PAGES, SPOT, TREE};
 use crate::*;
 
 const ORTHORY: u64 = 15;
@@ -20,6 +21,7 @@ fn chain() -> MockChain {
     chain.seat::<Pages>(PROGRAM);
     chain.seat::<Hierarchy>(hierarchy::PROGRAM);
     chain.seat::<conversations::Conversations>(conversations::PROGRAM);
+    chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
     let seated = [PROGRAM, hierarchy::PROGRAM, conversations::PROGRAM];
     for (program, number) in seated.into_iter().zip(900..) {
         chain.register(program, number);
@@ -171,4 +173,133 @@ fn a_page_made_under_a_shared_page_is_filed_there_and_read_by_everyone() {
         panic!("{filed:?}");
     };
     assert_eq!(filed[0].1, Some(Parent::Entry(address(7))));
+}
+
+#[test]
+fn an_upgrade_files_each_page_filed_nowhere_where_an_earlier_build_kept_it() {
+    let chain = chain();
+    let run = || chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    for page in 6..=12 {
+        make(&chain, ORTHORY, page, None).unwrap();
+    }
+    chain
+        .submit(signed(ORTHORY), PROGRAM, &Op::RemovePage { page: 6 })
+        .unwrap();
+    let by_hand = Filing {
+        address: address(9),
+        parent: Parent::Top,
+        spot: Spot::Last,
+    };
+    let filings = vec![by_hand];
+    let file = hierarchy::Op::File { filings };
+    chain
+        .submit(signed(ORTHORY), hierarchy::PROGRAM, &file)
+        .unwrap();
+    let in_the_tree = [
+        (None, 0x80, 7),
+        (Some(7), 0x40, 10),
+        (Some(7), 0x80, 8),
+        (Some(7), 0xc0, 9),
+        (Some(6), 0x80, 12),
+    ];
+    for (parent, pos, page) in in_the_tree {
+        TREE.put(&run(), &(None, parent, vec![pos]), &page);
+        SPOT.put(&run(), &page, &vec![pos]);
+    }
+    let mut in_its_row_alone = PAGES.get(&run(), &11).unwrap().unwrap();
+    in_its_row_alone.parent = Some(7);
+    PAGES.put(&run(), &11, &in_its_row_alone);
+
+    let old_rows_left = || {
+        let left = |prefix| !run().scan(::program::Range::prefix(prefix)).is_empty();
+        left(TREE.prefix()) || left(SPOT.prefix())
+    };
+    for sent in 0..100 {
+        chain.submit(signed(TECH), PROGRAM, &Op::CarryOn).unwrap();
+        if !old_rows_left() {
+            break;
+        }
+        assert!(sent < 99, "the walks end");
+    }
+    let asked = hierarchy::Query::Where {
+        addresses: (7..=12).map(address).collect(),
+    };
+    let answered = chain.query(hierarchy::PROGRAM, &asked).unwrap();
+    let hierarchy::Reply::Where(filed) = answered else {
+        panic!("Where answers Where")
+    };
+    let filed: Vec<_> = filed.into_iter().map(|(_, parent)| parent).collect();
+    let under_seven = || Some(Parent::Entry(address(7)));
+    assert_eq!(
+        filed,
+        [
+            None,
+            under_seven(),
+            Some(Parent::Top),
+            under_seven(),
+            under_seven(),
+            None
+        ]
+    );
+    let level = hierarchy::Query::Level {
+        parent: Parent::Entry(address(7)),
+        page: PageRequest {
+            after: None,
+            limit: Some(20),
+        },
+    };
+    let hierarchy::Reply::Level(level) = chain.query(hierarchy::PROGRAM, &level).unwrap() else {
+        panic!("Level answers Level")
+    };
+    let in_order: Vec<_> = (level.items.into_iter())
+        .map(|placed| match placed {
+            hierarchy::Placed::Entry(entry) => entry.address,
+            hierarchy::Placed::Folder(folder) => folder.name,
+        })
+        .collect();
+    assert_eq!(in_order, [address(10), address(8), address(11)]);
+}
+
+#[test]
+fn a_page_taken_out_after_the_workspace_was_told_where_it_sat_stays_out() {
+    let chain = chain();
+    let run = || chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    for page in [7, 8, 9] {
+        make(&chain, ORTHORY, page, None).unwrap();
+    }
+    TREE.put(&run(), &(None, Some(7), vec![0x80]), &8);
+    SPOT.put(&run(), &8, &vec![0x80]);
+    let mut in_its_row_alone = PAGES.get(&run(), &9).unwrap().unwrap();
+    in_its_row_alone.parent = Some(7);
+    PAGES.put(&run(), &9, &in_its_row_alone);
+    let tell = || {
+        let list = PageRequest {
+            after: None,
+            limit: None,
+        };
+        let registered = Op::RegisterExisting { list };
+        chain.submit(signed(TECH), PROGRAM, &registered).unwrap();
+    };
+    let filed = || {
+        let asked = hierarchy::Query::Where {
+            addresses: vec![address(8), address(9)],
+        };
+        let answered = chain.query(hierarchy::PROGRAM, &asked).unwrap();
+        let hierarchy::Reply::Where(filed) = answered else {
+            panic!("Where answers Where")
+        };
+        let parents: Vec<_> = filed.into_iter().map(|(_, parent)| parent).collect();
+        parents
+    };
+    tell();
+    let under_seven = || Some(Parent::Entry(address(7)));
+    assert_eq!(filed(), [under_seven(), under_seven()]);
+    let taken_out = hierarchy::Op::Unfile {
+        addresses: vec![address(8), address(9)],
+    };
+    chain
+        .submit(signed(ORTHORY), hierarchy::PROGRAM, &taken_out)
+        .unwrap();
+    tell();
+    assert_eq!(filed(), [None, None]);
 }

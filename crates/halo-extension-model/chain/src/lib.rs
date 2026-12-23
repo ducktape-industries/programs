@@ -106,6 +106,7 @@ const COUNTS: Map<Key, Counts> = Map::new("counts/");
 pub const USAGE_ASKED: Item<u64> = Item::new("usage-asked");
 pub const OPENERS: Map<Vec<u8>, SealedOpener> = Map::new("opener/");
 pub const OPENER: Item<[u8; 32]> = Item::new("opener-key");
+const OWNERS: Item<ownership_contract::GroupId> = Item::new("owners");
 const ORDER: Map<String, Vec<String>> = Map::new("order/");
 pub const ARRIVED: Set<(String, u64)> = Set::new("arrived/");
 pub const RETURNED: Set<(String, String, u64)> = Set::new("returned/");
@@ -195,6 +196,7 @@ const OWN: &[Table] = &[
     RETURNED_FOR.table(),
     REQUIREMENTS.table(),
     OPENER.table(),
+    OWNERS.table(),
     RENEWALS.table(),
     LAPSES.table(),
     ACCESS.table(),
@@ -280,7 +282,7 @@ impl Program for Model {
     Answerers(ctx, request) => answerers(ctx, &request.page),
     Opener(ctx, _) => opener_key(ctx),
     Order(ctx, request) => Ok(names(&ordered(ctx, &request.provider)?)),
-    Owners(ctx, _) => ownership_contract::network_owners(ctx),
+    Owners(ctx, _) => ownership_contract::network_owners_or(ctx, &OWNERS),
     Calls(ctx, request) => halo_queue::pending_calls(ctx, &request.node, &request.page),
     Queued(ctx, request) => halo_queue::queued(ctx, &request.page),
     Ways(ctx, request) => ways::ways(ctx, &[], &request.page),
@@ -735,7 +737,7 @@ fn reorder(ctx: &ExecCtx, key: Key, at: u64) -> Result<(), Error> {
     if ACCOUNTS.get(ctx, &key)?.is_none() {
         return Err(not_found(format!("no {} account {}", key.0, key.1)));
     }
-    let Some(group) = ownership_contract::network_owners(ctx)? else {
+    let Some(group) = ownership_contract::network_owners_or(ctx, &OWNERS)? else {
         return Err(wrong_state(
             "no owners group is named: ownership's NameOwners names the network's, whose members order model's accounts",
         ));

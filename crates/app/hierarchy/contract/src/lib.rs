@@ -175,7 +175,7 @@ pub enum Op {
         address: String,
         folders: Vec<String>,
     },
-    #[tool_op(description = "Retired, and refused: it once moved each level's rows, kept with the folders apart from the entries, into the one order of folders and entries; its place is kept so its number is never reused.", example = crate::examples::migrate_order)]
+    #[tool_op(description = "Retired, and refused: it once moved each level's rows, kept with the folders apart from the entries, into the one order of folders and entries, which an upgrade now does itself (carry_on); its place is kept so its number is never reused.", example = crate::examples::migrate_order)]
     MigrateOrder,
     #[tool_op(description = "Register resources of the sending program's own as it makes them: each address names that program, and members are the accounts a resource is for alone (none: it is everyone's). One for everyone and filed nowhere is Ungrouped; one for its members alone is never placed in the shared hierarchy, is taken out if it was, and is listed by personal for each member. Registering again replaces the members. under, when given, files a resource for everyone that is filed nowhere last under that parent where File would take it; where File would refuse (a deleted folder, a parent for its members alone, of a program that registers every resource a parent no registration covers, an account of a linked network), it stays Ungrouped and the registration still stands. An under entry not in its one spelling refuses the whole. Only the program each address names.", example = crate::examples::register)]
     Register { resources: Vec<Registration> },
@@ -201,6 +201,10 @@ pub enum Op {
         by: AccountNumber,
         parent: Parent,
     },
+    #[tool_op(
+        description = "The next page of what the workspace's rows from earlier builds need. An upgrade starts it and hierarchy books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+    )]
+    CarryOn,
 }
 
 #[derive(
@@ -289,7 +293,8 @@ fn op_variants_only_append() {
             "Moved",
             "CreateKept",
             "Keep",
-            "RegisterMade"
+            "RegisterMade",
+            "CarryOn"
         ]
     );
 }

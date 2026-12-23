@@ -64,7 +64,7 @@ Every op but `keep` is for any account of this network, and within a kept folder
 - `register {resources}`: each `{address, members, under}`, sent by the program the address names
   and no one else, as it makes the resource. Registering again replaces the members, and
   changes nothing where the same members stand already: neither its place in their lists nor where
-  it is filed. With `under`, a resource for everyone that is filed nowhere is filed last under that parent where `file` would
+  it is filed. With `under`, on a first registration or a later one, a resource for everyone that is filed nowhere is filed last under that parent where `file` would
   take it; where `file` would refuse (a deleted folder, a parent for its members alone, a parent no
   registration covers, an account of a linked network) it stays Ungrouped and the registration
   still stands, so the program's own op never fails on where the workspace places it. An `under`
@@ -91,7 +91,10 @@ Every op but `keep` is for any account of this network, and within a kept folder
   all that no registration covers (left by a removal made before its program ended what it
   removes) and takes out each left in a deleted folder. Answers the next cursor, null at the end.
 - `migrate_order`: retired, and refused. It once moved each level's rows, kept with the folders
-  apart from the entries, into the one order; its place is kept so its number is never reused.
+  apart from the entries, into the one order, which an upgrade now does itself; its place is kept
+  so its number is never reused.
+- `carry_on`: anyone: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to
+  send it.
 - `create_kept {name, description, spot}`: a kept folder at the top, at `spot` among what sits
   there (Kept folders, below). Returns its number.
 - `keep {hooks}`: from a program, as itself: the hooks by which its resources go into kept folders.
@@ -199,10 +202,19 @@ holder entry by program and rest of path, so one prefix scan finds them all. Eac
 its arrival number under its new address. Its registrations move the same way, and a program that
 registered all still does under its new name. Its keep hooks move to its new name too.
 
+## Levels kept before the one order
+
+An earlier build kept each level's folders apart from its entries. An upgrade's walk moves those
+rows into the one order, 100 a run, every level's folders first and then its entries. Until it ends
+every op and query reads a row still kept apart where the walk will put it (`levels.rs`), so a level
+reads the same before the walk, during it and after.
+
 ## Tables
 
 `next` (the next folder's number), `f/` folders, `e/` entries by program and rest of path, `o/` each
-level's rows in one order (holder, position, child), `n/` folders by parent and name, `arrived` the last
+level's rows in one order (holder, position, child), `l/` the rows a build before that order kept
+with a level's folders apart from its entries (holder, 0 for a folder or 1 for an entry, position,
+child), `n/` folders by parent and name, `arrived` the last
 arrival number taken, `a/` each arrival's address by number, `r/` each filed entry's arrival
 number by program and rest of path, `g/` registrations by program and rest of path, `registered`
 the last registration number, `u/` Ungrouped by program and rest of path, `p/` each member's

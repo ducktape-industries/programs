@@ -1,15 +1,48 @@
 use std::path::Path;
 
 use borsh::schema::{BorshSchemaContainer, Definition};
-use program::schema::{Roots, roots};
+use program::schema::{Roots, returned, roots};
 
 const QUERY_IN_CORE: &str = "blobs";
+const RETIRED_TABLES: &str = include_str!("../retired-tables.txt");
 
 fn programs() -> impl Iterator<Item = &'static str> {
     founding::PROGRAMS
         .iter()
         .map(|(program, _)| *program)
         .chain(founding::UNVIEWED.iter().copied())
+}
+
+fn tables(schema: &BorshSchemaContainer) -> Vec<String> {
+    let declared = roots(schema).and_then(|roots| returned(schema, roots.tables?));
+    (declared.unwrap_or_default().into_iter())
+        .map(|(table, _)| table.to_owned())
+        .collect()
+}
+
+fn unexplained(program: &str, was: &[String], is: &[String], retired: &str) -> Vec<String> {
+    let explained = |table: &str| {
+        (retired.lines().filter(|line| !line.starts_with('#'))).any(|line| {
+            let mut words = line.splitn(3, ' ');
+            let names_it = words.next() == Some(program) && words.next() == Some(table);
+            names_it && words.next().is_some_and(|why| !why.trim().is_empty())
+        })
+    };
+    (was.iter())
+        .filter(|table| !is.contains(table) && !explained(table))
+        .map(|table| format!("{program} {table}"))
+        .collect()
+}
+
+#[test]
+fn a_table_goes_only_with_what_became_of_its_rows() {
+    let was = ["l/".to_owned(), "o/".to_owned()];
+    let is = ["o/".to_owned()];
+    let left = |retired: &str| unexplained("hierarchy", &was, &is, retired);
+    assert_eq!(left("# hierarchy l/ in a comment"), ["hierarchy l/"]);
+    assert_eq!(left("hierarchy l/"), ["hierarchy l/"], "a reason is said");
+    assert_eq!(left("chat l/ moved by a walk"), ["hierarchy l/"]);
+    assert!(left("hierarchy l/ moved by a walk").is_empty());
 }
 
 #[test]
@@ -20,6 +53,22 @@ fn the_committed_interfaces_are_the_built_ones() {
         .chain(founding::UNFOUNDED.iter().copied())
         .collect();
     let mut stale = Vec::new();
+    if write {
+        let mut lost = Vec::new();
+        for program in &every {
+            let Ok(kept) = std::fs::read(dir.join(format!("{program}.schema"))) else {
+                continue;
+            };
+            let was = tables(&pack::interface(&kept).unwrap().schema);
+            let is = tables(&founding::schema(program).unwrap());
+            lost.extend(unexplained(program, &was, &is, RETIRED_TABLES));
+        }
+        assert!(
+            lost.is_empty(),
+            "these tables are declared no longer, and a network that passed over versions may hold \
+             their rows: {lost:?}. Say in crates/sdk/founding/retired-tables.txt what becomes of them"
+        );
+    }
     for program in &every {
         let built = protocol::baseline(&founding::schema(program).unwrap()).unwrap();
         let path = dir.join(format!("{program}.schema"));

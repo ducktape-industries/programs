@@ -25,6 +25,8 @@ and the word index by place first).
 - `log/` — the splices that made each block revision, for carrying an older edit over them.
 - `feed/` — each op's changes as they landed, by seq, with the op's `tag`: what a follower applies.
 - `placed/` — each place's pages, listed in one paged read.
+- `tree/`, `spot/` — which pages an earlier build kept under each page, by position, and each page's
+  position: let go as each is told to the workspace (`RegisterExisting`). No op writes them.
 - `shape/` — block shapes by hash, each written once and shared by every run and version.
 - `run/` — each run by number: its author, the seq and height it opened at, whether it is open,
   and each block's shape before and after it.
@@ -163,8 +165,10 @@ this one.
 - `RemovePage { page }` — a `Shared` page's maker; a `Home(a)` page, only `a`. It writes one
   `removed` row and its `alone/` row (a removal that takes the page alone) and nothing else. A
   removal from before removals took their page alone also hid each page under it, by the `parent`
-  those pages' rows were left with, which no answer names. An upgrade gives each page hidden so a
-  `removed` row of its own and lets the parents go, and until that walk ends both hide it. The page alone leaves `Placed` and `Behind` (the pages the
+  those pages' rows were left with, which no answer names. As the workspace is told where a page
+  sat (`RegisterExisting`, which an upgrade runs), its parent is let go and a page hidden so gets a
+  `removed` row of its own; until then its parent hides it. The page alone leaves `Placed` and
+  `Behind` (the pages the
   workspace files under it stay), `Page` answers null for it, `Edit` and `Freeze` on it are
   refused, conversations is told to read the page's access again,
   which closes its conversation to posts, and the program filling the hierarchy role is told it
@@ -184,7 +188,15 @@ this one.
   made before the index. Answers the cursor for `list.after`, null once the walk is done.
 - `CarryOn` — anyone: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it.
 - `RegisterExisting { list }` — anyone. Walks `page/` in id order, `list.limit` a call, and
-  registers each live page for everyone with the program filling the hierarchy role; the call that
+  registers each live page for everyone with the program filling the hierarchy role, each with
+  the pages an earlier build kept under it in `tree/`, in their order (or under the parent its row
+  names, where `tree/` never held it), so a page filed nowhere is filed there and one filed anywhere
+  stays. The same call lets go of what it told (the parent, `tree/`, `spot/`), so a later call never
+  puts back a page someone has taken out since; where no program fills the role nothing is told and
+  all of it stays for a call made once one does. The hierarchy that fills it has to be one that
+  files a page registered before (its `register`, task 1352): **set hierarchy before pages**, since
+  an older one passes the parents over and they are gone. A call also ends with the page that brings
+  it to 50 registrations; the call that
   reaches the end also sends `RegistersAll`, so the workspace may sweep the entries of pages
   removed before. Answers the cursor for `list.after`, null once the walk is done.
 - `IndexWriters { limit }` — anyone. A pass over `page/` in id order, `limit` rows a call (each

@@ -8,6 +8,22 @@ use crate::state::{PLACE_WATCHERS, POST_WATCHERS};
 
 pub(crate) const MOVES: &[Move] = &[
     Move {
+        name: "who takes part",
+        page: |ctx, after| crate::discussion::fill_until(ctx, after, 200),
+    },
+    Move {
+        name: "who replied let go",
+        page: |ctx, _| Ok(moves::clear(ctx, "participant/", 200)),
+    },
+    Move {
+        name: "who was mentioned let go",
+        page: |ctx, _| Ok(moves::clear(ctx, "mentioned/", 200)),
+    },
+    Move {
+        name: "top levels heard let go",
+        page: |ctx, _| Ok(moves::clear(ctx, "hearing-top-level/", 200)),
+    },
+    Move {
         name: "turns retired",
         page: |ctx, _| Ok(moves::more(crate::retired::retire_page(ctx, 20)?)),
     },

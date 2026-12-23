@@ -1,6 +1,8 @@
-//! Every table the workspace keeps: folders, entries and each level's order, folders by name, each
+//! Every table the workspace keeps: folders, entries and each level's order (LEVELS holds what
+//! earlier builds kept of it, read by levels.rs until its walk has moved it), folders by name, each
 //! filed entry's arrival, what programs register (by address, Ungrouped, per member, which register
 //! every resource), each kept folder's owner, whom what ended in one is kept for, and keep hooks.
+use ::program::schema::{Table, joined};
 use ::program::{AccountNumber, Range};
 
 use store::{Item, KeyCodec, Map, Set};
@@ -15,6 +17,7 @@ pub const LAST_ARRIVAL: Item<u64> = Item::new("arrived");
 pub const ARRIVED: Map<u64, String> = Map::new("a/");
 pub const ARRIVAL: Map<(String, String), u64> = Map::new("r/");
 pub const ORDER: Set<(Holder, Vec<u8>, Child)> = Set::new("o/");
+pub const LEVELS: Set<(Holder, u8, Vec<u8>, Child)> = Set::new("l/");
 pub const REGISTERED: Map<(String, String), Registered> = Map::new("g/");
 pub const LAST_REGISTERED: Item<u64> = Item::new("registered");
 pub const UNGROUPED: Set<(String, String)> = Set::new("u/");
@@ -28,7 +31,7 @@ const TOP: u8 = 0;
 const FOLDER: u8 = 1;
 const ENTRY: u8 = 2;
 
-pub(crate) const TABLES: &[::program::schema::Table] = &[
+const OWN: &[Table] = &[
     NEXT.table(),
     FOLDERS.table(),
     ENTRIES.table(),
@@ -37,6 +40,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     ARRIVED.table(),
     ARRIVAL.table(),
     ORDER.table(),
+    LEVELS.table(),
     REGISTERED.table(),
     LAST_REGISTERED.table(),
     UNGROUPED.table(),
@@ -46,6 +50,9 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     KEEPING.table(),
     ENDED_KEPT.table(),
 ];
+
+pub(crate) const TABLES: &[Table] =
+    &joined::<{ OWN.len() + moves::TABLES.len() }>(&[OWN, moves::TABLES]);
 
 /// What a level's rows sit under, as their key: an entry by its program and the rest of its address.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -58,8 +65,9 @@ pub enum Holder {
     Entry(String, String),
 }
 
-pub(crate) fn held_by_entries_of(program: &str) -> Range {
-    ORDER.prefix_of(&(ENTRY, program.to_owned()))
+pub(crate) fn held_by_entries_of(program: &str) -> (Range, Range) {
+    let entries = (ENTRY, program.to_owned());
+    (ORDER.prefix_of(&entries), LEVELS.prefix_of(&entries))
 }
 
 pub(crate) fn beneath(mut key: Vec<u8>) -> Range {

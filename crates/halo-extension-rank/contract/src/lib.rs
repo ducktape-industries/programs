@@ -151,6 +151,10 @@ pub enum Op {
         name: String,
         service: Open<Service>,
     },
+    #[tool_op(
+        description = "The next page of what rank's rows from earlier builds need. An upgrade starts it and rank books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+    )]
+    CarryOn,
 }
 
 #[derive(

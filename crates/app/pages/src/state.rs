@@ -77,6 +77,8 @@ pub const ORDER: Map<(PageId, Option<BlockId>, Vec<u8>), BlockId> = Map::new("or
 pub const LOG: Map<(PageId, BlockId, u64), Logged> = Map::new("log/");
 pub const FEED: Map<(PageId, u64), Event> = Map::new("feed/");
 pub const PLACED: Set<(Place, PageId)> = Set::new("placed/");
+pub const TREE: Map<(Place, Option<PageId>, Vec<u8>), PageId> = Map::new("tree/");
+pub const SPOT: Map<PageId, Vec<u8>> = Map::new("spot/");
 pub const SHAPES: Map<Hash, Shape> = Map::new("shape/");
 pub const RUNS: Map<(PageId, u64), RunRow> = Map::new("run/");
 pub const LATEST: Set<(PageId, u64, u64)> = Set::new("latest/");
@@ -117,6 +119,8 @@ pub const TABLES: &[::program::schema::Table] = &[
     LOG.table(),
     FEED.table(),
     PLACED.table(),
+    TREE.table(),
+    SPOT.table(),
     SHAPES.table(),
     RUNS.table(),
     LATEST.table(),

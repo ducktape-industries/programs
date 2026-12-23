@@ -2270,3 +2270,35 @@ fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
     assert!(USED.all(&ctx).unwrap().is_empty());
 }
+
+#[test]
+fn the_group_the_vote_named_here_before_orders_until_it_names_the_networks_owners() {
+    let mut chain = chain();
+    let group = owners_group(&mut chain);
+    say(&chain, OWNER_KEY, NODE, "b");
+    say(&chain, OTHER_KEY, RIVAL, "a");
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    OWNERS.put(&ctx, &group);
+    let owners = || {
+        chain
+            .query::<Query, Reply>(PROGRAM, &Query::Owners)
+            .unwrap()
+    };
+    assert_eq!(owners(), Reply::Owners(Some(group)));
+    move_as(&chain, OWNER_KEY, "a", 0).unwrap();
+    assert_eq!(order(&chain), ["a", "b"]);
+    let others = ownership::Op::CreateGroup {
+        name: "others".into(),
+        manager: ownership::Party::Account(account_of(&chain, OTHER_KEY)),
+        members: vec![account_of(&chain, OTHER_KEY)],
+    };
+    let other = Origin::Signed(OTHER_KEY.to_vec());
+    let made = chain.submit(other, ownership::PROGRAM, &others).unwrap();
+    let group: u64 = abi::decode(&made).unwrap();
+    let named = ownership::Op::NameOwners { group };
+    let vote = Origin::Program("valset".into());
+    chain.submit(vote, ownership::PROGRAM, &named).unwrap();
+    assert_eq!(owners(), Reply::Owners(Some(group)));
+    assert!(move_as(&chain, OWNER_KEY, "b", 0).is_err());
+    move_as(&chain, OTHER_KEY, "b", 0).unwrap();
+}

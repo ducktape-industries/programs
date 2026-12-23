@@ -1,0 +1,79 @@
+# Every walk a program's upgrade makes over older rows, by program, in the order it runs them.
+# A walk stays until no network needs it: a network that passed over versions meets only the newest
+# code, so a line goes only with proof that no network can still hold the rows its walk moves.
+access: lists by program named
+activity: counts by program
+activity: frames by day
+approvals: answers by account
+attribution: relations by account
+attribution: notices
+blobs: bundles by putter
+chat: rooms in the workspace
+chat: rooms not archived
+chat: history handed to conversations
+compute: offers and runs
+compute: cancelled runs that waited for their node
+conversations: who takes part
+conversations: who replied let go
+conversations: who was mentioned let go
+conversations: top levels heard let go
+conversations: turns retired
+conversations: account seats
+conversations: links by thread
+conversations: place watches let go
+conversations: post watches let go
+egress: nodes that said they serve let go
+egress: who serves a service let go
+egress: when a node last served let go
+files: files by extension
+files: watches let go
+files: the head on its lines
+forge: reviews asked, told
+forge: repositories listed
+forge: watches let go
+halo: placements before slots
+halo: nodes their owners switch
+halo: codes the vote approved
+harness: transcripts in blobs
+harness: watches of compute runs
+harness: pictures by source
+harness: place keys
+harness: sealed parts on lines
+harness: conversations by channel
+harness: open conversations by place
+harness: waits not over
+harness: tallies
+harness: usage
+harness: usage by hour
+harness: usage stats
+harness: promises retired
+harness: routes retired
+harness: notice queue retired
+harness: waits that no longer read
+harness: resumed lines withdrawn
+hierarchy: folders and entries in one order
+identity: accounts by program named
+identity: pictures held
+model: accounts into the pool
+model: switches
+model: last picks
+model: nodes passed over
+ownership: records by program named
+pages: history by block
+pages: words
+pages: writers
+pages: who reads a kept page
+pages: pages in the workspace
+pages: comments handed to conversations
+rank: offers into the pool
+scheduler: entries by program named
+secrets: asks as choices
+task: listed by status
+task: old link rows let go
+task: links heard
+task: places no link names left
+task: in the workspace
+task: open tasks reported
+task: notices of posts withdrawn
+wake: wakes subscribed
+workspace: reaches by who set them

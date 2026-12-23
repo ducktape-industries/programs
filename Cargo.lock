@@ -4947,6 +4947,7 @@ dependencies = [
  "ducklink",
  "hierarchy-contract",
  "identity-contract",
+ "moves",
  "program",
  "programs-contract",
  "store",
@@ -7226,6 +7227,7 @@ dependencies = [
  "ownership-contract",
  "pages-contract",
  "program",
+ "scheduler",
  "store",
  "words",
 ]
@@ -8348,6 +8350,7 @@ dependencies = [
  "halo-queue",
  "identity",
  "identity-contract",
+ "moves",
  "ownership",
  "program",
  "programs",

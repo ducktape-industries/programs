@@ -7,11 +7,12 @@ use ::program::{
 
 use crate::address::{self, Address};
 use crate::keep::{self, Reader, begins_again, keeper, kept, taking_out, tell, writes_in};
+use crate::levels;
 use crate::order::between;
 use crate::registered::{self, moved_rest, unplaceable};
 use crate::state::{
-    ARRIVAL, ARRIVED, ENDED_KEPT, ENTRIES, FOLDERS, Holder, KEPT_FOLDERS, LAST_ARRIVAL, NAMED,
-    NEXT, ORDER, REGISTERED, UNGROUPED, beneath, held_by_entries_of,
+    ARRIVAL, ARRIVED, ENDED_KEPT, ENTRIES, FOLDERS, Holder, KEPT_FOLDERS, LAST_ARRIVAL, LEVELS,
+    NAMED, NEXT, ORDER, REGISTERED, UNGROUPED, beneath, held_by_entries_of,
 };
 use crate::{
     Arrival, Arrivals, Child, Entry, Filing, Folder, FolderId, PageRequest, PageResponse, Parent,
@@ -50,7 +51,27 @@ fn named(name: &str) -> Result<String, Error> {
 fn stored_folder(ctx: &QueryCtx, folder: FolderId) -> Result<Folder, Error> {
     FOLDERS
         .get(ctx, &folder)?
+        .map(|row| as_it_stands(ctx, row))
+        .transpose()?
         .ok_or_else(|| not_found(format!("there is no workspace folder {folder}")))
+}
+
+fn as_it_stands(ctx: &QueryCtx, row: Folder) -> Result<Folder, Error> {
+    let held_by = holder(&under(row.parent))?;
+    let position = levels::standing(ctx, held_by, row.position, Child::Folder(row.id));
+    Ok(Folder { position, ..row })
+}
+
+fn stored_entry(ctx: &QueryCtx, key: &(String, String)) -> Result<Option<Entry>, Error> {
+    let row = ENTRIES.get(ctx, key)?;
+    row.map(|row| filed_as_it_stands(ctx, row)).transpose()
+}
+
+fn filed_as_it_stands(ctx: &QueryCtx, row: Entry) -> Result<Entry, Error> {
+    let held_by = holder(&row.parent)?;
+    let child = Child::Entry(row.address.clone());
+    let position = levels::standing(ctx, held_by, row.position, child);
+    Ok(Entry { position, ..row })
 }
 
 pub(crate) fn under(parent: Option<FolderId>) -> Parent {
@@ -78,16 +99,15 @@ fn placed_at(ctx: &QueryCtx, child: &Child) -> Result<(Parent, Vec<u8>), Error> 
             Ok((under(row.parent), row.position))
         }
         Child::Entry(address) => {
-            let row = ENTRIES
-                .get(ctx, &address::read(address)?.key())?
+            let row = stored_entry(ctx, &address::read(address)?.key())?
                 .ok_or_else(|| not_found(format!("{address} is not filed")))?;
             Ok((row.parent, row.position))
         }
     }
 }
 
-fn first_key(ctx: &QueryCtx, range: Range) -> Result<Option<Vec<u8>>, Error> {
-    let rows = ORDER.scan(ctx, range.limit(1))?;
+fn first_key(ctx: &QueryCtx, held_by: &Holder, range: Range) -> Result<Option<Vec<u8>>, Error> {
+    let rows = levels::scan(ctx, range.limit(1), LEVELS.prefix_of(held_by))?;
     Ok(rows.into_iter().next().map(|(_, position, _)| position))
 }
 
@@ -107,26 +127,28 @@ fn position(ctx: &QueryCtx, parent: &Parent, spot: &Spot) -> Result<Vec<u8>, Err
     let siblings = ORDER.prefix_of(&held_by);
     match spot {
         Spot::First => {
-            let first = first_key(ctx, siblings)?;
+            let first = first_key(ctx, &held_by, siblings)?;
             Ok(between(&[], first.as_deref()))
         }
         Spot::Last => {
-            let last = first_key(ctx, siblings.reverse())?;
+            let last = first_key(ctx, &held_by, siblings.reverse())?;
             Ok(between(last.as_deref().unwrap_or(&[]), None))
         }
         Spot::After(sibling) => {
             let sibling_position = sibling_here(ctx, parent, sibling)?;
             let mut after_sibling =
-                ORDER.key(&(held_by, sibling_position.clone(), sibling.clone()));
+                ORDER.key(&(held_by.clone(), sibling_position.clone(), sibling.clone()));
             after_sibling.push(0);
-            let next = first_key(ctx, Range::new(after_sibling, siblings.end.clone()))?;
+            let after_it = Range::new(after_sibling, siblings.end.clone());
+            let next = first_key(ctx, &held_by, after_it)?;
             Ok(between(&sibling_position, next.as_deref()))
         }
         Spot::Before(sibling) => {
             let sibling_position = sibling_here(ctx, parent, sibling)?;
-            let at_sibling = ORDER.key(&(held_by, sibling_position.clone(), sibling.clone()));
+            let at_sibling =
+                ORDER.key(&(held_by.clone(), sibling_position.clone(), sibling.clone()));
             let before_sibling = Range::new(siblings.start.clone(), Some(at_sibling));
-            let previous = first_key(ctx, before_sibling.reverse())?;
+            let previous = first_key(ctx, &held_by, before_sibling.reverse())?;
             Ok(between(
                 previous.as_deref().unwrap_or(&[]),
                 Some(&sibling_position),
@@ -137,12 +159,12 @@ fn position(ctx: &QueryCtx, parent: &Parent, spot: &Spot) -> Result<Vec<u8>, Err
 
 fn place(ctx: &ExecCtx, parent: &Parent, spot: &Spot, child: &Child) -> Result<Vec<u8>, Error> {
     let position = position(ctx, parent, spot)?;
-    ORDER.insert(ctx, &(holder(parent)?, position.clone(), child.clone()));
+    levels::insert(ctx, &(holder(parent)?, position.clone(), child.clone()));
     Ok(position)
 }
 
 fn lift(ctx: &ExecCtx, parent: &Parent, position: &[u8], child: &Child) -> Result<(), Error> {
-    ORDER.remove(ctx, &(holder(parent)?, position.to_vec(), child.clone()));
+    levels::remove(ctx, &(holder(parent)?, position.to_vec(), child.clone()));
     Ok(())
 }
 
@@ -321,7 +343,9 @@ pub(crate) fn delete_folder(ctx: &ExecCtx, folder: FolderId) -> Result<(), Error
     let row = stored_folder(ctx, folder)?;
     let kept = keeper(ctx, &Parent::Folder(folder))?;
     writes_in(by, kept)?;
-    let holds_anything = first_key(ctx, ORDER.prefix_of(&Holder::Folder(folder)))?.is_some();
+    let held_by_it = Holder::Folder(folder);
+    let in_order = ORDER.prefix_of(&held_by_it);
+    let holds_anything = first_key(ctx, &held_by_it, in_order)?.is_some();
     let would_show_what_it_holds = kept.is_some() && holds_anything;
     if would_show_what_it_holds {
         return Err(wrong_state(format!(
@@ -335,7 +359,7 @@ pub(crate) fn delete_folder(ctx: &ExecCtx, folder: FolderId) -> Result<(), Error
             "workspace folder {folder} holds folders: move or delete them first"
         )));
     }
-    for (_, _, child) in ORDER.scan(ctx, ORDER.prefix_of(&Holder::Folder(folder)))? {
+    for (_, _, child) in levels::held(ctx, &held_by_it)? {
         if let Child::Entry(held) = child {
             take_out(ctx, &held)?;
         }
@@ -422,7 +446,7 @@ pub(crate) fn file_where_it_may(ctx: &ExecCtx, filing: &Filing) -> Result<(), Er
 fn put_in_place(ctx: &ExecCtx, by: AccountNumber, filing: &Filing) -> Result<(), Error> {
     let key = address::read(&filing.address)?.key();
     let child = Child::Entry(filing.address.clone());
-    let was = ENTRIES.get(ctx, &key)?;
+    let was = stored_entry(ctx, &key)?;
     let crosses = kept(ctx, &child)? != keeper(ctx, &filing.parent)?;
     if let Some(was) = &was {
         lift(ctx, &was.parent, &was.position, &child)?;
@@ -463,7 +487,7 @@ pub(crate) fn unfile(ctx: &ExecCtx, addresses: &[String]) -> Result<(), Error> {
 
 pub(crate) fn take_out(ctx: &ExecCtx, filed: &str) -> Result<(), Error> {
     let key = address::read(filed)?.key();
-    let Some(was) = ENTRIES.get(ctx, &key)? else {
+    let Some(was) = stored_entry(ctx, &key)? else {
         return Ok(());
     };
     let child = Child::Entry(was.address.clone());
@@ -489,7 +513,7 @@ pub(crate) fn take_out(ctx: &ExecCtx, filed: &str) -> Result<(), Error> {
 fn leave_what_it_holds_in_its_place(ctx: &ExecCtx, going: &Entry) -> Result<(), Error> {
     let held_by_it = holder(&Parent::Entry(going.address.clone()))?;
     let its_place = Spot::Before(Child::Entry(going.address.clone()));
-    for (_, position, child) in ORDER.scan(ctx, ORDER.prefix_of(&held_by_it))? {
+    for (_, position, child) in levels::held(ctx, &held_by_it)? {
         let Child::Entry(held) = &child else {
             continue;
         };
@@ -563,14 +587,14 @@ pub(crate) fn file_by_path(ctx: &ExecCtx, filed: &str, folders: &[String]) -> Re
 
 pub(crate) fn migrate_order() -> Result<(), Error> {
     Err(wrong_state(
-        "each level's folders and entries are in one order already: nothing is left to move",
+        "an upgrade puts each level's folders and entries in one order itself: nobody moves them",
     ))
 }
 
 fn rename_entries(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
     for ((_, rest), _) in ENTRIES.scan(ctx, ENTRIES.prefix_of(&from.to_owned()))? {
         let named_before = (from.to_owned(), rest.clone());
-        let Some(row) = ENTRIES.get(ctx, &named_before)? else {
+        let Some(row) = stored_entry(ctx, &named_before)? else {
             continue;
         };
         let Some(moved) = address::spelled(to, &rest) else {
@@ -588,7 +612,7 @@ fn rename_entries(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
             row.position.clone(),
             Child::Entry(moved.clone()),
         );
-        ORDER.insert(ctx, &in_order);
+        levels::insert(ctx, &in_order);
         let row = Entry {
             address: moved,
             ..row
@@ -604,7 +628,8 @@ fn rename_entries(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
 }
 
 fn rehome_what_entries_hold(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-    for (held_by, position, child) in ORDER.scan(ctx, held_by_entries_of(from))? {
+    let (in_order, apart) = held_by_entries_of(from);
+    for (held_by, position, child) in levels::scan(ctx, in_order, apart)? {
         let Holder::Entry(_, rest) = &held_by else {
             continue;
         };
@@ -612,8 +637,8 @@ fn rehome_what_entries_hold(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), E
             continue;
         };
         let moved_holder = Holder::Entry(to.to_owned(), rest.clone());
-        ORDER.remove(ctx, &(held_by.clone(), position.clone(), child.clone()));
-        ORDER.insert(ctx, &(moved_holder, position, child.clone()));
+        levels::remove(ctx, &(held_by.clone(), position.clone(), child.clone()));
+        levels::insert(ctx, &(moved_holder, position.clone(), child.clone()));
         let Child::Entry(held) = child else {
             continue;
         };
@@ -622,6 +647,7 @@ fn rehome_what_entries_hold(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), E
             continue;
         };
         row.parent = Parent::Entry(holder_now);
+        row.position = position;
         ENTRIES.put(ctx, &key, &row);
     }
     Ok(())
@@ -646,6 +672,7 @@ pub(crate) fn move_entries(
         let Some(now) = address::spelled(program, &rest) else {
             continue;
         };
+        let row = filed_as_it_stands(ctx, row)?;
         let after = (program.to_owned(), rest);
         lift(
             ctx,
@@ -658,7 +685,7 @@ pub(crate) fn move_entries(
             row.position.clone(),
             Child::Entry(now.clone()),
         );
-        ORDER.insert(ctx, &in_order);
+        levels::insert(ctx, &in_order);
         if let Some(number) = ARRIVAL.get(ctx, &before)? {
             ARRIVAL.remove(ctx, &before);
             ARRIVAL.put(ctx, &after, &number);
@@ -674,8 +701,12 @@ pub(crate) fn move_entries(
     }
     let held_by_it = Holder::Entry(program.to_owned(), from.to_owned());
     let held_below = Holder::Entry(program.to_owned(), format!("{from}/"));
-    let mut held = ORDER.scan(ctx, ORDER.prefix_of(&held_by_it))?;
-    held.extend(ORDER.scan(ctx, beneath(ORDER.key(&held_below)))?);
+    let mut held = levels::held(ctx, &held_by_it)?;
+    held.extend(levels::scan(
+        ctx,
+        beneath(ORDER.key(&held_below)),
+        beneath(LEVELS.key(&held_below)),
+    )?);
     for (held_by, position, child) in held {
         let Holder::Entry(_, rest) = &held_by else {
             continue;
@@ -686,9 +717,9 @@ pub(crate) fn move_entries(
         let Some(holder_now) = address::spelled(program, &rest) else {
             continue;
         };
-        ORDER.remove(ctx, &(held_by.clone(), position.clone(), child.clone()));
+        levels::remove(ctx, &(held_by.clone(), position.clone(), child.clone()));
         let moved_holder = Holder::Entry(program.to_owned(), rest);
-        ORDER.insert(ctx, &(moved_holder, position, child.clone()));
+        levels::insert(ctx, &(moved_holder, position.clone(), child.clone()));
         let Child::Entry(held) = child else {
             continue;
         };
@@ -697,6 +728,7 @@ pub(crate) fn move_entries(
             continue;
         };
         row.parent = Parent::Entry(holder_now);
+        row.position = position;
         ENTRIES.put(ctx, &key, &row);
     }
     Ok(())
@@ -710,7 +742,10 @@ pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> 
 
 pub(crate) fn folder(ctx: &QueryCtx, folder: FolderId) -> Result<Option<Folder>, Error> {
     match Reader::of(ctx).sees_child(&Child::Folder(folder))? {
-        true => FOLDERS.get(ctx, &folder),
+        true => FOLDERS
+            .get(ctx, &folder)?
+            .map(|row| as_it_stands(ctx, row))
+            .transpose(),
         false => Ok(None),
     }
 }
@@ -718,8 +753,7 @@ pub(crate) fn folder(ctx: &QueryCtx, folder: FolderId) -> Result<Option<Folder>,
 fn placed(ctx: &QueryCtx, child: Child) -> Result<Placed, Error> {
     match child {
         Child::Folder(folder) => stored_folder(ctx, folder).map(Placed::Folder),
-        Child::Entry(address) => ENTRIES
-            .get(ctx, &address::read(&address)?.key())?
+        Child::Entry(address) => stored_entry(ctx, &address::read(&address)?.key())?
             .map(Placed::Entry)
             .ok_or_else(|| not_found(format!("{address} is not filed"))),
     }
@@ -739,7 +773,11 @@ pub(crate) fn level(
             "what sits in a Personal Workspace is read by its owner alone",
         ));
     }
-    let mut rows = ORDER.range_of(ctx, &holder(parent)?, page)?;
+    let held_by = holder(parent)?;
+    let listing = page.listing(ctx, ORDER.key(&held_by))?;
+    let in_order = listing.scan_ahead(&ORDER.key(&held_by));
+    let held = levels::scan(ctx, in_order, LEVELS.prefix_of(&held_by))?;
+    let mut rows = listing.reply(held.into_iter().map(|row| (ORDER.key(&row), row)));
     let mut shown = Vec::new();
     for row in rows.items {
         let kept_for = match &row.2 {
@@ -825,11 +863,7 @@ pub(crate) fn holds_entries(ctx: &QueryCtx, address: &str) -> Result<bool, Error
     let Ok(held) = holder(&Parent::Entry(address.to_owned())) else {
         return Ok(false);
     };
-    let first = PageRequest {
-        after: None,
-        limit: Some(1),
-    };
-    Ok(!ORDER.range_of(ctx, &held, &first)?.items.is_empty())
+    Ok(first_key(ctx, &held, ORDER.prefix_of(&held))?.is_some())
 }
 
 pub(crate) fn holding(ctx: &QueryCtx, addresses: &[String]) -> Result<Vec<(String, bool)>, Error> {

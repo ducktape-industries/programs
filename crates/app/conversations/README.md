@@ -580,8 +580,10 @@ thread's from it. A relation addresses its recipient only as a mention, a direct
 counterpart (`direct`), `@channel`/`@here`, or one a notice concerns (`notice`)
 (`attributed::addressed`); a call reaches a person who already took part as a call too. A thread's people,
 listeners, watchers and the agents a post calls are related without being addressed, and a
-reader tells a person of an addressed relation alone. `FillDiscussions` (op 45) filled these facts in once for the messages kept
-before them and is refused now, kept as a variant so its tag stays taken.
+reader tells a person of an addressed relation alone. The upgrade fills these facts in
+for the messages kept before them (the move `who takes part`, which reads every message kept) and
+lets the rows it once kept them in go. `FillDiscussions` (op 45)
+did the same by hand and is refused now, kept as a variant so its tag stays taken.
 
 ## Notices
 

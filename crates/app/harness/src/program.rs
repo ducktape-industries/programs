@@ -170,7 +170,10 @@ impl Program for Harness {
                 Ok(Reply::FinalErrors(crate::failures::every(ctx, &page)?))
             }
             Query::Extensions => Ok(Reply::Extensions(crate::extensions::extensions(ctx)?)),
-            Query::Owners => Ok(Reply::Owners(::ownership_contract::network_owners(ctx)?)),
+            Query::Owners => Ok(Reply::Owners(::ownership_contract::network_owners_or(
+                ctx,
+                &crate::state::OWNERS,
+            )?)),
             Query::Inherited { thread } => Ok(Reply::Inherited(
                 crate::state::INHERITED_THROUGH
                     .get(ctx, &thread)?

@@ -2,9 +2,10 @@
 //! a thread, or the top level of a place that uses no threads. Attribution, `involved` and the
 //! readers of who follows a thread read it from here.
 use ::program::{Error, ExecCtx, QueryCtx, invalid};
+use store::PageRequest;
 
 use crate::attributed::mentioned;
-use crate::state::TAKING_PART;
+use crate::state::{MESSAGES, TAKING_PART};
 use crate::{AccountNumber, Address, MsgRow, Principal, Resource, Switch};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -46,12 +47,42 @@ pub(crate) fn of(ctx: &QueryCtx, row: &MsgRow) -> Result<Discussion, Error> {
 
 pub(crate) fn note(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
     let discussion = of(ctx, row)?;
-    let mentions = mentioned(&row.blocks).map(Principal::Account);
-    for who in std::iter::once(row.author.clone()).chain(mentions) {
-        take_part(ctx, &discussion, who, row.seq)?;
-    }
+    take_parts(ctx, &discussion, row)?;
     let taking_part_by_now = participants_before(ctx, &discussion, row.seq.saturating_add(1))?;
     crate::involved::noted(ctx, &discussion, row, &taking_part_by_now)
+}
+
+fn take_parts(ctx: &ExecCtx, discussion: &Discussion, row: &MsgRow) -> Result<usize, Error> {
+    let mentions = mentioned(&row.blocks).map(Principal::Account);
+    let mut noted = 0;
+    for who in std::iter::once(row.author.clone()).chain(mentions) {
+        take_part(ctx, discussion, who, row.seq)?;
+        noted += 1;
+    }
+    Ok(noted)
+}
+
+pub(crate) fn fill_until(
+    ctx: &ExecCtx,
+    mut after: Option<Vec<u8>>,
+    rows: usize,
+) -> Result<Option<Vec<u8>>, Error> {
+    let mut noted = 0;
+    loop {
+        let one = PageRequest {
+            after,
+            limit: Some(1),
+        };
+        let walked = MESSAGES.range(ctx, &one)?;
+        for (_, kept) in walked.items {
+            let row = kept.row();
+            noted += take_parts(ctx, &of(ctx, &row)?, &row)?;
+        }
+        if walked.next.is_none() || noted >= rows {
+            return Ok(walked.next);
+        }
+        after = walked.next;
+    }
 }
 
 pub(crate) fn take_part(

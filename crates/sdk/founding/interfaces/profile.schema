@@ -1007,6 +1007,10 @@
                 "Entry"
               ],
               [
+                "owners",
+                "u64"
+              ],
+              [
                 "logo_revision",
                 "u64"
               ],

@@ -79,12 +79,13 @@ rows link to the group's own policies (`Relink` keeps an item on its owner's pol
 `NameOwners { group }`, the validators' vote alone, names the group whose members own this
 network, and `Owners` answers it (null until one is named). It is the one fact a program its
 owners manage starts from: harness, model and profile ask it at each op
-(`ownership_contract::network_owners`) and keep no group of their own, and speech asks it where its
+(`ownership_contract::network_owners_or`) and keep no group of their own, and speech asks it where its
 params name no account, so a program added years after the founding has its owners with no op sent
 to it. A founding names the founder's group. The vote alone changes which group it is; who is in it
 is its manager's to change (`SetMembers`). On a network founded before
-`NameOwners`, the vote names it once before those programs' newer code is Set, or their owners are
-refused until it does, each refusal naming the vote.
+`NameOwners`, harness, model and profile each go on with the group the vote had named to it, until
+the vote names one here. Where it had named none, their owners are refused until it does, each
+refusal naming the vote.
 
 ## Revisions
 

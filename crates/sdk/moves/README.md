@@ -22,10 +22,19 @@ rest goes on from the place kept at each `CarryOn` or upgrade.
 has come is kept under its name in `moves/`, so an upgrade runs only the walks a network hasn't
 finished, however many versions it passed over.
 
+**A walk stays until no network needs it.** A network may pass over any number of versions and meet
+only the newest code, and it runs only the walks that code still carries. A walk deleted because the
+networks its builder can see have run it leaves every other network's rows where nothing reads them,
+and nothing says so there. So `walks.txt` lists every walk by program. `walked` fails where a
+program's `MOVES` are not the ones listed, and a line goes only once no network can still hold the
+rows, which the change that takes it out has to show. In the same way
+`crates/sdk/founding/retired-tables.txt` says what became of the rows of each table a program stops
+declaring: writing the interfaces again fails until it does.
+
 Adding a walk:
 
-1. Append a `Move` under a name the program never used. A name is a stored key: renaming one walks
-   again.
+1. Append a `Move` under a name the program never used, and its line to `walks.txt`. A name is a
+   stored key: renaming one walks again.
 2. Until its walk ends, the program is asked over rows it hasn't reached yet, so what reads them
    answers for both.
 3. A table no code reads any more is let go by a `Move` whose page is `clear`. A page that keeps its

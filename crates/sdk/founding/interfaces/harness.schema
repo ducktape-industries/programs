@@ -15411,6 +15411,10 @@
                 "Gateway"
               ],
               [
+                "owners",
+                "u64"
+              ],
+              [
                 "extensions",
                 "Vec<Extension>"
               ],
