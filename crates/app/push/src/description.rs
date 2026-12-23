@@ -39,6 +39,10 @@ pub fn describe(op: &Op) -> Description {
             "Drop cards nothing can be sent to",
             vec![field("cards", Value::count(cards.len() as u64))],
         ),
+        Op::DropDevices { devices } => (
+            "Drop devices whose enrollment does not read",
+            vec![field("devices", Value::count(devices.len() as u64))],
+        ),
         Op::Send { wakes, .. } => (
             "Hand the push relay a batch",
             vec![field("wakes", Value::count(wakes.len() as u64))],

@@ -60,7 +60,10 @@ pub(super) async fn moved(ctx: &Ctx, writes: Vec<Row>) -> Result<(), Error> {
             if sent.is_empty() {
                 break;
             }
-            let addressed = vec![Addressed { sent, mark: None }];
+            let addressed = vec![Addressed {
+                sent,
+                ..Addressed::default()
+            }];
             let through = place.through;
             build(ctx, &route, &grant, &mut place, through, addressed).await?;
             hand(ctx, &route, &grant, &mut place).await?;

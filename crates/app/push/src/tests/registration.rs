@@ -148,6 +148,22 @@ fn a_registered_devices_letters_are_sealed_for_the_row_it_holds() {
 }
 
 #[test]
+fn a_device_that_does_not_read_goes_by_its_senders_word_alone_unless_it_enrolled_again() {
+    use crate::devices::dropped;
+    let host = world();
+    let device = host.exec(env().signed(vec![9; 32], Some(OWNER)));
+    let sender = host.exec(env().signed(KEY.to_vec(), None));
+    register(&device, KEY, vec![1]).unwrap();
+    let old = [page(&host, None).items[0].retired(&device, OWNER)];
+    assert!(dropped(&device, &old).is_err());
+    register(&device, KEY, vec![2]).unwrap();
+    dropped(&sender, &old).unwrap();
+    let now = page(&host, None).items[0].retired(&device, OWNER);
+    dropped(&sender, &[now]).unwrap();
+    assert!(page(&host, None).items.is_empty());
+}
+
+#[test]
 fn only_the_sender_hands_a_batch_and_a_gone_wake_never_retires_a_newer_registration() {
     use crate::devices::retire_gone;
     let host = world();

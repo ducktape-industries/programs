@@ -47,7 +47,8 @@ sequence if one was sent: a peer still holds a revoked key until the revocation 
   nothing would move the card. `LowerCard { address }` is the device's too: it took the card down.
 - `Announced`: the program at the `subscriptions` role alone hands push what happened at an address a
   card shows. `DropCards { cards }` is the sending key's alone: the cards it can send nothing to, each
-  dropped while its row still holds that ciphertext.
+  dropped while its row still holds that ciphertext. `DropDevices { devices }` is the sending key's too:
+  the devices whose enrollment it cannot read, dropped the same way.
 - `Send`: signed by the route's sending key: a batch's signed header, a blob of its body and, in the
   body's order, the registration each wake was built from. Push posts the body to the relay at
   `/v1/batch` through egress, with the header in `push-batch`, and reads the relay's `Receipt`. Each
@@ -57,8 +58,9 @@ sequence if one was sent: a peer still holds a revoked key until the revocation 
 - `SetSender` and `Register` are refused, and `Route` answers null: an app that knows only them reads
   no letter of today's, so it finds no route and enrolls nowhere. A route `SetSender` set before is no
   route any more: the network runs `SetRoute` once, which revokes the key at that route's link if it
-  names another, and until then no notice reaches a phone. A device registered then is passed over
-  until its app enrolls it. The sender's batches count on from the ones it built for that route,
+  names another, and until then no notice reaches a phone. A device registered then stays unread,
+  so the sender drops it when it next looks for a phone of that account, and it is woken again once its
+  app enrolls it. The sender's batches count on from the ones it built for that route,
   because a relay sends no batch of a key whose number it took already.
 
 ## Queries
@@ -169,7 +171,9 @@ failure hands the same batch over again, under its own number, at the sender's n
 later one. The relay answers a number it has already taken with that batch's first receipt and sends
 nothing, so a device is woken once unless the relay lost its own record. A placement that starts again
 is handed every enrollment, and takes those past the ones it had read through as if just written. A
-device whose key nothing seals to is passed over, as one whose enrollment does not open.
+device whose key nothing seals to is passed over. One whose enrollment does not read (an older app's
+shape, a seal to another key) is passed over too and named in `DropDevices`: its row goes, so nobody
+takes it for a phone that is reached, and an app that sees its row gone enrolls again.
 
 The sender follows the role's own row too (`tables::ROLES` of `programs-contract`), so when another
 program takes the `notifications` role it goes on with that one's record at once, from its newest

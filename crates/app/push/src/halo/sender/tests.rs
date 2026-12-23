@@ -162,6 +162,12 @@ impl Node {
                 self.dropped.extend(cards.into_iter().map(|card| card.key));
                 return Vec::new();
             }
+            Op::DropDevices { devices } => {
+                let named: Vec<_> = devices.into_iter().map(|device| device.key).collect();
+                self.devices.retain(|device| !named.contains(&device.key));
+                self.dropped.extend(named);
+                return Vec::new();
+            }
             other => panic!("the sender landed {other:?}"),
         };
         self.numbers.push(signed.header.sequence);
@@ -520,9 +526,8 @@ fn a_sender_that_built_batches_for_an_older_route_counts_on_from_them() {
     assert_eq!(ON.with_borrow(|node| node.numbers.clone()), [8]);
 }
 
-#[test]
-fn a_phone_an_older_app_registered_is_passed_over() {
-    let chain = started();
+/// A phone as an app from before `Open` registered it, last of all.
+fn older_phone() {
     let older = (b"net".to_vec(), ADA, vec![9u8], 0u64, NODE);
     let registration = Registration {
         generation: 0,
@@ -535,7 +540,30 @@ fn a_phone_an_older_app_registered_is_passed_over() {
         registration,
     };
     ON.with_borrow_mut(|node| node.devices.push(device));
+}
+
+fn dropped() -> Vec<Vec<u8>> {
+    ON.with_borrow(|node| node.dropped.clone())
+}
+
+#[test]
+fn a_phone_an_older_app_registered_is_passed_over_and_dropped() {
+    let chain = started();
+    older_phone();
     notified_on_the_first_phone(&chain);
+    assert_eq!(dropped(), [[9]]);
+}
+
+#[test]
+fn a_notice_to_an_account_no_phone_of_which_reads_drops_them_and_wakes_nobody() {
+    let chain = started();
+    older_phone();
+    alerts(RECORD, 1, None);
+    hears(&chain, changed(FOLLOWED, Vec::new())).unwrap();
+    alerts(RECORD, 2, None);
+    hears(&chain, changed(FOLLOWED, Vec::new())).unwrap();
+    assert!(sent().is_empty());
+    assert_eq!(dropped(), [[9]]);
 }
 
 #[test]

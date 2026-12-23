@@ -10,6 +10,7 @@ use program::{
 
 use store::{Item, Map, PageRequest, PageResponse};
 
+use crate::send::sending;
 use crate::{Key, ROUTED};
 
 pub(crate) const DEVICES: Map<(AccountNumber, Vec<u8>), Registration> = Map::new("devices/");
@@ -91,15 +92,30 @@ pub(crate) fn retire_gone(ctx: &ExecCtx, wakes: &[Retired], gone: &[u32]) -> Res
         let Some(device) = wakes.get(*position as usize) else {
             continue;
         };
-        let at = (device.account, device.key.clone());
-        let row = DEVICES.get(ctx, &at)?;
-        if row.is_some_and(|row| ctx.sha256(row.sealed.as_slice()) == device.sealed) {
-            DEVICES.remove(ctx, &at);
-            continue;
+        if !drop_sealed(ctx, device)? {
+            let at = (device.account, device.key.clone());
+            crate::cards::drop_sealed(ctx, &at, &device.sealed)?;
         }
-        crate::cards::drop_sealed(ctx, &at, &device.sealed)?;
     }
     Ok(())
+}
+
+pub(crate) fn dropped(ctx: &ExecCtx, devices: &[Retired]) -> Result<(), Error> {
+    sending(ctx)?;
+    for device in devices {
+        drop_sealed(ctx, device)?;
+    }
+    Ok(())
+}
+
+fn drop_sealed(ctx: &ExecCtx, device: &Retired) -> Result<bool, Error> {
+    let at = (device.account, device.key.clone());
+    let row = DEVICES.get(ctx, &at)?;
+    let stands = row.is_some_and(|row| ctx.sha256(row.sealed.as_slice()) == device.sealed);
+    if stands {
+        DEVICES.remove(ctx, &at);
+    }
+    Ok(stands)
 }
 
 /// Whom a sealed registration still stands for: an account that acts, under the route's sender.

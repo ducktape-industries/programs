@@ -559,6 +559,11 @@
               10,
               "DropCards",
               "Op__DropCards"
+            ],
+            [
+              11,
+              "DropDevices",
+              "Op__DropDevices"
             ]
           ]
         }
@@ -599,6 +604,21 @@
             "named_fields": [
               [
                 "cards",
+                "Vec<Retired>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__DropDevices",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "devices",
                 "Vec<Retired>"
               ]
             ]

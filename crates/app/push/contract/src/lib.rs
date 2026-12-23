@@ -242,6 +242,8 @@ pub enum Op {
     Announced(Announcement),
     #[tool_op(description = "The sending node names the cards it can send nothing to: raised to another sender or by a key whose membership moved since, or under a seal that does not open or a key nothing seals to. Each is dropped, unless it was raised again since, and its device raises it anew when it sees it gone. Only a frame signed by the route's sending key.", example = drop_example)]
     DropCards { cards: Vec<Retired> },
+    #[tool_op(description = "The sending node names the devices whose enrollment it cannot read: sealed in a shape an older app wrote, to another key, or as another device's. Each is dropped, unless it enrolled again since, and its app enrolls it anew when it sees it gone. Only a frame signed by the route's sending key.", example = drop_devices_example)]
+    DropDevices { devices: Vec<Retired> },
 }
 
 #[derive(
@@ -431,6 +433,16 @@ fn send_example() -> Op {
         },
         body: BlobId::Sha256([0; 32]),
         wakes: vec![],
+    }
+}
+
+fn drop_devices_example() -> Op {
+    Op::DropDevices {
+        devices: vec![Retired {
+            account: 15,
+            key: vec![1; 32],
+            sealed: [0; 32],
+        }],
     }
 }
 

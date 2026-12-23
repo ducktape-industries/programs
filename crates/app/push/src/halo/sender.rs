@@ -248,7 +248,11 @@ async fn enrolled(ctx: &Ctx, account: u64, device: &Device) -> Result<Option<Enr
     ))
 }
 
-async fn first(ctx: &Ctx, account: u64) -> Result<Option<(Device, Enrolled)>, Error> {
+/// The account's device enrolled last of those whose enrollment reads, and the later ones that do not.
+async fn first(
+    ctx: &Ctx,
+    account: u64,
+) -> Result<(Option<(Device, Enrolled)>, Vec<Retired>), Error> {
     let mut devices = Vec::new();
     let mut page = PageRequest::default();
     loop {
@@ -266,12 +270,14 @@ async fn first(ctx: &Ctx, account: u64) -> Result<Option<(Device, Enrolled)>, Er
         }
     }
     devices.sort_by_key(|device| Reverse(device.registration.order));
+    let mut unread = Vec::new();
     for device in devices {
         if let Some(enrolled) = enrolled(ctx, account, &device).await? {
-            return Ok(Some((device, enrolled)));
+            return Ok((Some((device, enrolled)), unread));
         }
+        unread.push(device.retired(ctx, account));
     }
-    Ok(None)
+    Ok((None, unread))
 }
 
 async fn name_of(ctx: &Ctx, actor: &Actor) -> Result<Option<String>, Error> {
@@ -334,11 +340,12 @@ fn unreceived(before: &Handed, order: u64, received: u64) -> Option<(u64, u64)> 
     (before.order != order && received < before.through).then_some((received, before.through))
 }
 
-/// What one account is sent, and the mark that it was handed it.
+/// What one account is sent, the mark that it was handed it, and its devices whose enrollment does not read.
 #[derive(Default)]
 pub(super) struct Addressed {
     pub(super) sent: Vec<Sent>,
     pub(super) mark: Option<(u64, Handed)>,
+    pub(super) unread: Vec<Retired>,
 }
 
 async fn addressed(
@@ -347,8 +354,12 @@ async fn addressed(
     account: u64,
     fresh: Vec<(u64, Due)>,
 ) -> Result<Addressed, Error> {
-    let Some((device, enrolled)) = first(ctx, account).await? else {
-        return Ok(Addressed::default());
+    let (first, unread) = first(ctx, account).await?;
+    let Some((device, enrolled)) = first else {
+        return Ok(Addressed {
+            unread,
+            ..Addressed::default()
+        });
     };
     let order = device.registration.order;
     let before: Option<Handed> = kept(ctx, &handed(account)).await?;
@@ -374,7 +385,7 @@ async fn addressed(
         };
         (account, handed)
     });
-    Ok(Addressed { sent, mark })
+    Ok(Addressed { sent, mark, unread })
 }
 
 /// The place moved past `through`, with what `addressed` holds as its unanswered batch and its
@@ -446,6 +457,16 @@ pub(super) async fn hand(
     release(ctx, built.bundle, BODY).await
 }
 
+async fn drop_unread(ctx: &Ctx, devices: Vec<Retired>) -> Result<(), Error> {
+    if devices.is_empty() {
+        return Ok(());
+    }
+    let op = Op::DropDevices { devices };
+    land(ctx, &ctx.env().program, abi::encode(&op))
+        .await
+        .map(drop)
+}
+
 pub(super) async fn send(ctx: &Ctx) -> Result<(), Error> {
     ctx.call_raw(HOLD, []).await?;
     let mut place = placed(ctx).await?;
@@ -461,9 +482,14 @@ pub(super) async fn send(ctx: &Ctx) -> Result<(), Error> {
         let page = Page::after(place.through, noted)?;
         let requests = (page.recipients.into_iter())
             .map(|(account, due)| addressed(ctx, &source, account, due));
-        let addressed = all(requests).await.into_iter().collect::<Result<_, _>>()?;
+        let mut addressed: Vec<Addressed> =
+            all(requests).await.into_iter().collect::<Result<_, _>>()?;
+        let unread = (addressed.iter_mut())
+            .flat_map(|one| std::mem::take(&mut one.unread))
+            .collect();
         build(ctx, &route, &grant, &mut place, page.through, addressed).await?;
         hand(ctx, &route, &grant, &mut place).await?;
+        drop_unread(ctx, unread).await?;
     }
     Ok(())
 }
@@ -504,10 +530,12 @@ pub(super) async fn moved(ctx: &Ctx, writes: Vec<Row>) -> Result<(), Error> {
         .map(|(account, _)| account)
         .collect();
     for account in accounts {
-        let owed = addressed(ctx, &source, account, Vec::new()).await?;
+        let mut owed = addressed(ctx, &source, account, Vec::new()).await?;
+        let unread = std::mem::take(&mut owed.unread);
         let through = place.through;
         build(ctx, &route, &grant, &mut place, through, vec![owed]).await?;
         hand(ctx, &route, &grant, &mut place).await?;
+        drop_unread(ctx, unread).await?;
     }
     let newest = writes.iter().filter_map(order_of).max();
     place.enrolled = place.enrolled.max(newest.unwrap_or_default());

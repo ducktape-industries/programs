@@ -116,6 +116,7 @@ impl Awaiting for Push {
             Op::LowerCard { address } => cards::lower(&ctx, &address),
             Op::Announced(activity) => cards::announced(&ctx, activity),
             Op::DropCards { cards } => cards::dropped(&ctx, &cards),
+            Op::DropDevices { devices } => devices::dropped(&ctx, &devices),
         }
     }
 }
