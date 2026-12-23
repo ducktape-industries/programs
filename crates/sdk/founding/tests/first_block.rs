@@ -212,9 +212,13 @@ fn stands(chain: &MockChain, picked: &[&Offer]) {
         let halo::Reply::Grants(granted) = chain.query(halo::PROGRAM, &granted).unwrap() else {
             panic!("Grants answers grants")
         };
-        let asked = asked.map(|halo| halo::Grants {
-            grants: halo.grants,
-            targets: halo.targets,
+        let asked = asked.map(|mut halo| {
+            halo.grants.sort();
+            halo.targets.sort();
+            halo::Grants {
+                grants: halo.grants,
+                targets: halo.targets,
+            }
         });
         assert_eq!(
             granted, asked,

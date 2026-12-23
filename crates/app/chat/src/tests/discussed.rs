@@ -230,7 +230,7 @@ fn chat_registers_its_hooks_with_conversations_as_it_is_founded() {
     let ctx = chat.next(&Principal::Root);
     <crate::Chat as ::program::Program>::init(&ctx, &[]).unwrap();
     let register = conversations::Op::Register {
-        hooks: crate::discussed::hooks(true),
+        hooks: crate::discussed::hooks(false),
     };
     let hearing = conversations::Op::RegisterHearing {
         hearing: crate::discussed::hearing_tags(),
@@ -249,7 +249,7 @@ fn discuss_tells_conversations_the_hooks_chat_answers() {
     let mut chat = Chat::default();
     chat.ok(&ADA, Op::Discuss);
     let register = conversations::Op::Register {
-        hooks: crate::discussed::hooks(true),
+        hooks: crate::discussed::hooks(false),
     };
     let hearing = conversations::Op::RegisterHearing {
         hearing: crate::discussed::hearing_tags(),

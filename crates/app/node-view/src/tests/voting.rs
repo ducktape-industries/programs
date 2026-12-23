@@ -692,7 +692,14 @@ fn every_motion_reads_in_words() {
                 role: abi::role::EGRESS.into(),
                 op: vec![1, 2],
             },
-            "An op for the egress role",
+            "A change to the services agents reach outside the network",
+        ),
+        (
+            Motion::Role {
+                role: abi::role::OWNERSHIP.into(),
+                op: vec![1, 2],
+            },
+            "An op for the ownership role",
         ),
     ];
     for (motion, said) in cases {

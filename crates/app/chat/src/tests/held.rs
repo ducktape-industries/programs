@@ -56,7 +56,18 @@ fn seeded(chain: &MockChain) {
     seed::listener(&ctx, "general", 2);
     seed::notices(&ctx, "general", 2, Notices::Off);
     seed::open_ask(&ctx, "general", 2);
+    registered_before_conversations_kept_messages(chain);
     open(chain);
+}
+
+fn registered_before_conversations_kept_messages(chain: &MockChain) {
+    let register = conversations::Op::Register {
+        hooks: crate::discussed::hooks(true),
+    };
+    let chat = Origin::Program(crate::PROGRAM.into());
+    chain
+        .submit(chat, conversations::PROGRAM, &register)
+        .unwrap();
 }
 
 fn owned_by(chain: &MockChain, key: Vec<u8>, author: u64, kind: &str) {

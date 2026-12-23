@@ -225,6 +225,7 @@ fn hosting(cx: &TestAppContext, hosting: Hosting) {
             other => panic!("unexpected query: {other:?}"),
         })
     });
+    cx.host().stand::<halo::Contract>().moved();
 }
 
 fn chat_on_a_node(voices: bool, on: Hosting, touch: bool) -> TestAppContext {

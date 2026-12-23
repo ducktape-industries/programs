@@ -925,6 +925,7 @@ fn a_pack_that_names_a_network_prepares_its_introduction_for_the_founder_to_appr
         running: Some(vec![crosspond::PROGRAM, "ducktape-industries/approvals"]),
         ..Fake::default()
     };
+    fake.chain.borrow_mut().voter_keyed = true;
     let to = ([10; 32], "https://node.example.org");
     let model = starting_team::Model {
         provider: "anthropic".into(),
