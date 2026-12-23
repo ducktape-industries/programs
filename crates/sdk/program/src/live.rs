@@ -16,6 +16,13 @@
 //! for an account as the node does, so a program tests what its rows let
 //! through.
 //!
+//! A person's app proves itself to the node it connects to, and that node
+//! speaks and hears for them on every other. [`through`] names the nodes
+//! that may, in one room: a node the person signed in at elsewhere then does
+//! neither for them there. A program that lets people into a private room
+//! names none for one asked in, and the node their app names, in the op they
+//! sign, as they enter.
+//!
 //! ```ignore
 //! // a program that keeps members, in the op that seats one: the
 //! // members of a channel talk live in it
@@ -28,9 +35,9 @@
 //! };
 //! program::live::grant(ctx, "lobby", None, open);
 //! ```
-pub use abi::live::{Grant, MAX_NAMESPACE, MAX_TRACK_NAME, TABLE, key};
+pub use abi::live::{Grant, MAX_NAMESPACE, MAX_TRACK_NAME, NODES, TABLE, key, nodes_key};
 
-use crate::{AccountNumber, ExecCtx};
+use crate::{AccountNumber, Error, ExecCtx, QueryCtx};
 
 /// Lets `who` (one account, or with `None` every account that acts on the
 /// chain) do what `grant` says in `room`; replaces the row it had. An
@@ -45,6 +52,28 @@ pub fn grant(ctx: &ExecCtx, room: &str, who: Option<AccountNumber>, grant: Grant
 /// block, unless a `*` row covers it.
 pub fn revoke(ctx: &ExecCtx, room: &str, who: Option<AccountNumber>) {
     ctx.delete(key(room, who));
+}
+
+/// `account`'s apps speak and hear in `room` through `nodes` (each a node's
+/// key) alone, from the next block: through none with an empty list.
+/// Replaces what it named before; what the account may do is its grant's.
+pub fn through(ctx: &ExecCtx, room: &str, account: AccountNumber, nodes: &[Vec<u8>]) {
+    ctx.put(nodes_key(room, account), &nodes.to_vec());
+}
+
+/// `account`'s apps speak and hear in `room` through any node they prove
+/// themselves to, as with no [`through`] ever sent.
+pub fn through_any(ctx: &ExecCtx, room: &str, account: AccountNumber) {
+    ctx.delete(nodes_key(room, account));
+}
+
+/// The nodes [`through`] named; `None` for any.
+pub fn nodes(
+    ctx: &QueryCtx,
+    room: &str,
+    account: AccountNumber,
+) -> Result<Option<Vec<Vec<u8>>>, Error> {
+    ctx.record(nodes_key(room, account))
 }
 
 #[cfg(test)]
@@ -64,5 +93,19 @@ mod tests {
         assert_eq!(open, Some(Grant::default()));
         revoke(&ctx, "lobby", Some(42));
         assert_eq!(ctx.record::<Grant>(b"live/lobby/42").unwrap(), None);
+    }
+
+    #[test]
+    fn the_nodes_named_are_the_row_the_node_reads_and_any_takes_it_away() {
+        let host = MockHost::default();
+        let ctx = host.exec(MockHost::env("echo"));
+        assert_eq!(nodes(&ctx, "lobby", 42).unwrap(), None);
+        through(&ctx, "lobby", 42, &[vec![7; 32]]);
+        let row: Option<Vec<Vec<u8>>> = ctx.record(b"live-nodes/lobby/42").unwrap();
+        assert_eq!(row, Some(vec![vec![7; 32]]));
+        through(&ctx, "lobby", 42, &[]);
+        assert_eq!(nodes(&ctx, "lobby", 42).unwrap(), Some(Vec::new()));
+        through_any(&ctx, "lobby", 42);
+        assert_eq!(nodes(&ctx, "lobby", 42).unwrap(), None);
     }
 }

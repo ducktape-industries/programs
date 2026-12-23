@@ -218,6 +218,12 @@ impl Line {
             .expect("a row decodes")
     }
 
+    /// The nodes `who` speaks and hears through in the call; `None` for any.
+    fn through(&self, who: u64) -> Option<Vec<Vec<u8>>> {
+        let ctx = self.store.exec(self.env());
+        ::program::live::nodes(&ctx, CALL, who).expect("a row decodes")
+    }
+
     fn state(&self) -> std::collections::BTreeMap<Vec<u8>, Vec<u8>> {
         self.run_due();
         self.store.borrow().state.clone()
@@ -323,6 +329,41 @@ fn join_is_idempotent_and_only_for_one_asked_in() {
     line.ok(ADA, Op::End { call: CALL.into() });
     assert_eq!(line.refused(BO, join()), code::WRONG_STATE);
     assert_eq!(line.refused(ADA, join()), code::WRONG_STATE);
+}
+
+#[test]
+fn a_person_is_carried_in_a_call_by_the_nodes_they_named_since_they_entered_it() {
+    let mut line = Line::default();
+    let through = |node: u8| Op::JoinThrough {
+        call: CALL.into(),
+        node: [node; 32],
+    };
+    line.start(ADA, &[BO, CY]);
+    assert_eq!(line.through(BO), Some(vec![]), "asked in, not in it yet");
+    line.ok(ADA, through(1));
+    assert_eq!(line.through(ADA), Some(vec![vec![1; 32]]));
+    line.ok(BO, through(2));
+    line.ok(BO, through(3));
+    line.ok(BO, through(2));
+    let both = vec![vec![2; 32], vec![3; 32]];
+    assert_eq!(line.through(BO), Some(both.clone()), "one app on each");
+    line.ok(BO, Op::Join { call: CALL.into() });
+    assert_eq!(line.through(BO), Some(both), "in it already: nothing new");
+    assert_eq!(line.call().joined, [ADA, BO]);
+    assert_eq!(line.refused(DEE, through(4)), code::UNAUTHORIZED);
+
+    line.ok(BO, Op::Leave { call: CALL.into() });
+    assert_eq!(line.through(BO), None, "the row goes with the seat");
+    line.ok(BO, through(4));
+    assert_eq!(line.through(BO), Some(vec![vec![4; 32]]));
+    line.ok(CY, Op::Join { call: CALL.into() });
+    assert_eq!(line.through(CY), None, "named no node: any carries them");
+    line.ok(CY, through(5));
+    assert_eq!(line.through(CY), Some(vec![vec![5; 32]]), "in it already");
+    line.ok(ADA, Op::End { call: CALL.into() });
+    for who in [ADA, BO, CY] {
+        assert_eq!(line.through(who), None);
+    }
 }
 
 #[test]

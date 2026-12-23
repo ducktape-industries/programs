@@ -38,6 +38,30 @@ what is live where; LinkPreviews labels `call/<id>` links for chat. Each
 seat also publishes `voice/{account}`, the voice its holder called in, and
 `words/{account}`, that voice's transcript, which everyone seated reads.
 
+## Through which node
+
+A person's app is connected to one node, which carries their voice to the
+others and hears for them. Any node they signed in at before could claim the
+same, so a call names the nodes that may (`live-nodes/<call>/<account>`):
+none for one asked in, until they join; with JoinThrough the one their app is
+connected to, and each other one they send it from while in the call. An app
+that moves to another node mid-call sends it from there, and neither speaks
+nor hears across nodes until that op is in a block. Leave,
+Decline and End take the row away.
+
+Join names no node: one who enters by it, or who was in the call before this
+program named nodes, is carried by any node that shows their sign in, and by
+no node older than that proof (core change 1108). The view sends JoinThrough
+each time a person enters a call, one they were in already included. A view
+replaced while a person is in a call puts them on its first screen, where
+Return takes them back in. A node key the view cannot read is a join that did
+not go through, and the screen says so.
+
+A linked network's guest is not covered: the word that carries them is their
+own network's validator's, not a sign in. Where that validator's node is older
+than the proof, a guest in a call that names nodes is heard at the node that
+took them and at no other.
+
 ## What is asked, and how it runs out
 
 A ring (Start, StartIn, Invite), a knock (Knock) and a let in (Admit) each

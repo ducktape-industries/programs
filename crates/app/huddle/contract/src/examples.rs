@@ -40,6 +40,13 @@ pub(crate) fn join() -> Op {
     Op::Join { call: call() }
 }
 
+pub(crate) fn join_through() -> Op {
+    Op::JoinThrough {
+        call: call(),
+        node: [7; 32],
+    }
+}
+
 pub(crate) fn leave() -> Op {
     Op::Leave { call: call() }
 }

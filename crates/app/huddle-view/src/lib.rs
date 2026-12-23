@@ -257,6 +257,7 @@ impl View for Huddle {
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Camera,
         Capability::Microphone,
+        Capability::Chain,
         Capability::Clock,
         Capability::Host,
         Capability::Program,

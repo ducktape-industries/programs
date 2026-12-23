@@ -5,9 +5,9 @@
 //! desktop's tree is driven here, under a pointer; the phone's, under a
 //! finger, in `phone.rs`.
 use view::methods::{
-    AudioDevice, AudioDevices, AudioKind, CameraDevice, CameraDevices, ClockTicks, Facing, Float,
-    HostFloat, HostPlacement, HostShow, HostTitle, HostUnfloat, MicrophoneChime, MicrophoneDevices,
-    Place, Placement,
+    AudioDevice, AudioDevices, AudioKind, CameraDevice, CameraDevices, ChainStatus, ClockTicks,
+    Facing, Float, HostFloat, HostPlacement, HostShow, HostTitle, HostUnfloat, MicrophoneChime,
+    MicrophoneDevices, NodeStatus, Place, Placement,
 };
 use view::testing::{StreamSender, TestAppContext};
 use view::wire::list::UniformListScrollStrategy;
@@ -74,9 +74,20 @@ fn hosted() -> (TestAppContext, StreamSender<ClockTicks>) {
             on_top: float.on_top,
         })
     });
+    on_node(&cx, 7);
     let ticks = cx.host().stream::<ClockTicks>();
     cx.simulate_resize(768., 500.);
     (cx, ticks)
+}
+
+/// The app is connected to the node whose key is all `node`.
+fn on_node(cx: &TestAppContext, node: u8) {
+    cx.host().handle::<ChainStatus>(move |()| {
+        Ok(NodeStatus {
+            identity: vec![node; 32],
+            ..NodeStatus::default()
+        })
+    });
 }
 
 /// The view open on [`hosted`]'s host.

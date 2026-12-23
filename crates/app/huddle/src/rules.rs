@@ -1,6 +1,6 @@
 //! Call membership and per-account live seats.
 //! Private invitations and explicit public rooms share lifecycle cleanup.
-use ::program::live::{grant, revoke};
+use ::program::live::{grant, nodes, revoke, through, through_any};
 use ::program::{
     Cause, Error, ExecCtx, QueryCtx, already_exists, capacity, invalid, not_found, unauthorized,
     unexpected_reply, wrong_state,
@@ -106,7 +106,12 @@ pub(crate) fn invite(
     Ok(())
 }
 
-pub(crate) fn join(ctx: &ExecCtx, me: u64, id: String) -> Result<(), Error> {
+pub(crate) fn join(
+    ctx: &ExecCtx,
+    me: u64,
+    id: String,
+    node: Option<[u8; 32]>,
+) -> Result<(), Error> {
     let mut call = open(ctx, &id)?;
     let known = call.asked(me) || call.joined.contains(&me) || PUBLIC.has(ctx, &id);
     let allowed = match known {
@@ -123,12 +128,14 @@ pub(crate) fn join(ctx: &ExecCtx, me: u64, id: String) -> Result<(), Error> {
             "a call holds at most {MAX_PEOPLE} people"
         )));
     }
-    if !call.joined.contains(&me) {
+    let entering = !call.joined.contains(&me);
+    if entering {
         call.joined.push(me);
     }
     call.declined.retain(|account| *account != me);
     CALLS.put(ctx, &id, &call);
     sit(ctx, &id, &call, me);
+    speak_through(ctx, &id, me, node, entering)?;
     ask_ends(ctx, &id, me);
     tell_door(ctx, &id, &call)?;
     // in: the knock that let them in has done its work
@@ -440,15 +447,48 @@ fn close(ctx: &ExecCtx, id: &str, call: &mut Call, now: u64) -> Result<(), Error
     Ok(())
 }
 
-/// `account` has a row in `call`'s room and the call among theirs.
+/// `account` has a row in `call`'s room and the call among theirs. No node
+/// speaks or hears for one asked in until they join.
 fn sit(ctx: &ExecCtx, id: &str, call: &Call, account: u64) {
     grant(ctx, id, Some(account), seat());
     MINE.insert(ctx, &(account, call.started, id.to_owned()));
+    if !call.joined.contains(&account) {
+        through(ctx, id, account, &[]);
+    }
+}
+
+/// `me` speaks and hears in the call through `node`, beside the nodes they
+/// named since they entered it: one app of theirs may be on each. One who
+/// enters naming none does so through any.
+fn speak_through(
+    ctx: &ExecCtx,
+    id: &str,
+    me: u64,
+    node: Option<[u8; 32]>,
+    entering: bool,
+) -> Result<(), Error> {
+    let Some(node) = node else {
+        if entering {
+            through_any(ctx, id, me);
+        }
+        return Ok(());
+    };
+    let node = node.to_vec();
+    let mut named = match entering {
+        true => Vec::new(),
+        false => nodes(ctx, id, me)?.unwrap_or_default(),
+    };
+    if !named.contains(&node) {
+        named.push(node);
+        through(ctx, id, me, &named);
+    }
+    Ok(())
 }
 
 /// `account`'s row in `call`'s room taken back, and the call off theirs.
 fn stand(ctx: &ExecCtx, id: &str, call: &Call, account: u64) {
     revoke(ctx, id, Some(account));
+    through_any(ctx, id, account);
     MINE.remove(ctx, &(account, call.started, id.to_owned()));
 }
 

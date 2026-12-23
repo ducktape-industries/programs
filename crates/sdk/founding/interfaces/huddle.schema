@@ -415,6 +415,11 @@
               13,
               "Discuss",
               "Op__Discuss"
+            ],
+            [
+              14,
+              "JoinThrough",
+              "Op__JoinThrough"
             ]
           ]
         }
@@ -505,6 +510,25 @@
               [
                 "call",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__JoinThrough",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ],
+              [
+                "node",
+                "[u8; 32]"
               ]
             ]
           }
@@ -1923,6 +1947,19 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "[u8; 32]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 32,
+            "start": 32
+          },
+          "length_width": 0
         }
       }
     ],

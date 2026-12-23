@@ -15,7 +15,7 @@ use view::methods::{
 use view::testing::{Relay, Standings, StreamSender, TestAppContext};
 use view::wire::{MediaState, MediaStatus, Node, RemoteMedia, TrackState};
 
-use super::{hosted, is_camera, is_microphone, path_to, walk};
+use super::{hosted, is_camera, is_microphone, on_node, path_to, walk};
 use crate::Huddle;
 
 /// The reader, and the people who call them.
@@ -59,6 +59,14 @@ fn run(chain: &MockHost, now: u64, who: u64, op: Op) -> Result<(), view::host::E
     chain
         .attempt(|| Calls::execute(&ctx, op))
         .map_err(|refusal| view::host::Error::new(refusal.code, refusal.message))
+}
+
+/// How the view joins `call` on the node [`hosted`] is connected to.
+fn joined(call: &str) -> Op {
+    Op::JoinThrough {
+        call: call.into(),
+        node: [7; 32],
+    }
 }
 
 /// The view open in the desk's pane, the reader seated, over a chain with
@@ -282,7 +290,7 @@ impl Line {
     fn joins(&self) -> usize {
         let sent = self.sent.borrow();
         sent.iter()
-            .filter(|op| matches!(op, Op::Join { .. }))
+            .filter(|op| matches!(op, Op::Join { .. } | Op::JoinThrough { .. }))
             .count()
     }
 
@@ -562,9 +570,10 @@ fn an_end_link_leaves_its_call_and_no_other() {
 }
 
 /// Invite in a room with no call starts one, ringing whoever was picked,
-/// under the id the host mints; the pieces then publish into it. The
-/// tracks' `Waiting` sends one Join, however many say it; one more once a
-/// track was up and waits again.
+/// under the id the host mints, and joins it through the app's node; the
+/// pieces then publish into it. The tracks' `Waiting` sends no Join beside
+/// that one, however many say it; one more once a track was up and waits
+/// again.
 #[test]
 fn invite_starts_a_call_and_a_waiting_track_sends_one_join() {
     let mut line = line(false);
@@ -580,14 +589,17 @@ fn invite_starts_a_call_and_a_waiting_track_sends_one_join() {
     line.cx.run_until_parked();
     assert_eq!(
         line.sent.borrow().as_slice(),
-        [Op::StartIn {
-            call: MINTED.into(),
-            place: huddle::Place {
-                channel: "dm-1-3".into(),
-                thread: None,
+        [
+            Op::StartIn {
+                call: MINTED.into(),
+                place: huddle::Place {
+                    channel: "dm-1-3".into(),
+                    thread: None,
+                },
+                invited: vec![BO],
             },
-            invited: vec![BO],
-        }]
+            joined(MINTED),
+        ]
     );
     assert_eq!(
         line.pieces().microphone,
@@ -1067,7 +1079,11 @@ fn two_views_call_each_other_over_the_relay() {
     assert_eq!(ada.pieces().voices, ["mic/1"]);
     assert!(me.tiles().contains(&"huddle-tile-2".to_owned()));
     assert!(ada.tiles().contains(&"huddle-tile-1".to_owned()));
-    assert_eq!((me.joins(), ada.joins()), (1, 0), "the rows were up");
+    assert_eq!(
+        (me.joins(), ada.joins()),
+        (1, 1),
+        "each named its node once"
+    );
 
     ada.cx.simulate_click("huddle-leave");
     relay.revoke(MINTED, Some(ADA));
@@ -1117,10 +1133,7 @@ fn on_a_phone_the_room_says_why_a_call_did_not_go_on() {
     line.route.send(format!("call/{ADAS}"));
     line.cx.run_until_parked();
     assert!(line.cx.find("huddle-leave").is_some(), "in the room");
-    assert_eq!(
-        line.sent.borrow().as_slice(),
-        [Op::Join { call: ADAS.into() }]
-    );
+    assert_eq!(line.sent.borrow().as_slice(), [joined(ADAS)]);
     assert!(
         line.cx
             .has_text("The call did not go through: call call-ada has ended"),
@@ -1513,13 +1526,11 @@ fn start_a_call_alone_and_answer_the_knocks_at_its_door() {
     assert!(!line.cx.has_text("Copy link"), "no call to link yet");
     line.cx.simulate_click("huddle-start");
     line.cx.run_until_parked();
-    assert_eq!(
-        line.sent.borrow().as_slice(),
-        [Op::Start {
-            call: MINTED.into(),
-            invited: vec![],
-        }]
-    );
+    let start = Op::Start {
+        call: MINTED.into(),
+        invited: vec![],
+    };
+    assert_eq!(line.sent.borrow().as_slice(), [start, joined(MINTED)]);
     assert!(line.cx.has_text("Copy link"));
     assert!(!line.cx.has_text("Start a call"));
     assert!(
@@ -1664,9 +1675,7 @@ fn answering_a_call_from_a_door_withdraws_its_knock() {
         [
             Op::Knock { call: ADAS.into() },
             Op::Leave { call: ADAS.into() },
-            Op::Join {
-                call: "call-bo".into()
-            },
+            joined("call-bo"),
         ]
     );
     assert!(line.cx.find("huddle-bar").is_some(), "in Bo's call");
@@ -1771,13 +1780,11 @@ fn on_a_phone_the_door_is_the_whole_screen_and_knocks_a_strip() {
     );
     line.cx.simulate_click("huddle-start");
     line.cx.run_until_parked();
-    assert_eq!(
-        line.sent.borrow().last(),
-        Some(&Op::Start {
-            call: MINTED.into(),
-            invited: vec![],
-        })
-    );
+    let start = Op::Start {
+        call: MINTED.into(),
+        invited: vec![],
+    };
+    assert!(line.sent.borrow().ends_with(&[start, joined(MINTED)]));
 }
 
 #[test]
@@ -2154,6 +2161,93 @@ fn a_place_with_no_call_starts_one_there_and_posts_its_link() {
 }
 
 #[test]
+fn a_call_names_the_node_the_app_is_on_and_the_next_one_once_it_moves() {
+    let mut line = line(false);
+    line.block(
+        ADA,
+        Op::Start {
+            call: ADAS.into(),
+            invited: vec![ME],
+        },
+    );
+    line.cx.simulate_click(&format!("huddle-answer-{ADAS}"));
+    line.cx.run_until_parked();
+    assert_eq!(line.sent.borrow().as_slice(), [joined(ADAS)]);
+    on_node(&line.cx, 8);
+    let sessions = line.cx.host().stream::<HostSession>();
+    sessions.send(Session {
+        connected: true,
+        chain_id: "lab-0a1b2c3d".into(),
+        signer: "0102".into(),
+        account: Some(ME),
+        endpoint: "https://second.example".into(),
+    });
+    line.cx.run_until_parked();
+    let moved = Op::JoinThrough {
+        call: ADAS.into(),
+        node: [8; 32],
+    };
+    assert_eq!(line.sent.borrow().as_slice(), [joined(ADAS), moved]);
+}
+
+#[test]
+fn an_app_that_cannot_read_its_nodes_key_says_the_call_did_not_go_on() {
+    let mut line = line(false);
+    line.block(
+        ADA,
+        Op::Start {
+            call: ADAS.into(),
+            invited: vec![ME],
+        },
+    );
+    line.cx
+        .host()
+        .refuse::<view::methods::ChainStatus>("unavailable", "the node is away");
+    line.cx.simulate_click(&format!("huddle-answer-{ADAS}"));
+    line.cx.run_until_parked();
+    let told = crate::words::call_trouble("the node is away");
+    assert!(line.cx.has_text(&told), "{:?}", line.cx.texts());
+    assert_eq!(line.joins(), 0, "no node to name");
+    on_node(&line.cx, 7);
+    let key = mic(&line);
+    line.tell(&key, waiting());
+    assert_eq!(
+        line.sent.borrow().as_slice(),
+        [joined(ADAS)],
+        "the next Waiting asks again"
+    );
+}
+
+#[test]
+fn one_in_a_call_as_the_view_is_replaced_names_their_node_as_they_return() {
+    let mut line = line(false);
+    line.block(
+        ADA,
+        Op::Start {
+            call: ADAS.into(),
+            invited: vec![ME],
+        },
+    );
+    line.block(ME, Op::Join { call: ADAS.into() });
+    let saved = line.cx.snapshot().expect("a snapshot");
+    line.view = line.cx.restore::<Huddle>(&saved).expect("restored");
+    let sessions = line.cx.host().stream::<HostSession>();
+    sessions.send(Session {
+        connected: true,
+        chain_id: "lab-0a1b2c3d".into(),
+        signer: "0102".into(),
+        account: Some(ME),
+        endpoint: String::new(),
+    });
+    line.cx.run_until_parked();
+    line.cx.simulate_click(&format!("huddle-return-{ADAS}"));
+    line.cx.run_until_parked();
+    line.cx.simulate_click("huddle-join");
+    line.cx.run_until_parked();
+    assert_eq!(line.sent.borrow().as_slice(), [joined(ADAS)]);
+}
+
+#[test]
 fn a_place_with_a_live_call_joins_it_unasked() {
     let mut line = line(false);
     line.block(
@@ -2169,7 +2263,7 @@ fn a_place_with_a_live_call_joins_it_unasked() {
     line.cx.simulate_click("huddle-join");
     line.cx.run_until_parked();
     assert!(
-        line.sent.borrow().contains(&Op::Join { call: ADAS.into() }),
+        line.sent.borrow().contains(&joined(ADAS)),
         "{:?}",
         line.sent.borrow()
     );
@@ -2371,7 +2465,7 @@ fn a_place_someone_else_started_a_call_at_first_is_joined_there() {
     line.cx.simulate_click("huddle-join");
     line.cx.run_until_parked();
     assert!(
-        line.sent.borrow().contains(&Op::Join { call: ADAS.into() }),
+        line.sent.borrow().contains(&joined(ADAS)),
         "{:?}",
         line.sent.borrow()
     );

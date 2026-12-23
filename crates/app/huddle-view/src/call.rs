@@ -6,8 +6,8 @@ use identity_contract::{Contract as Identity, Kind as Account, Profile};
 use speech_contract::words::Fragment;
 use view::live::{Received, subscribe};
 use view::methods::{
-    ClipboardWrite, LinkPane, LiveAnnounce, LiveStart, LiveSubscribe, LiveTrack, Submitted,
-    VoiceLend, VoiceLendRoom, VoiceLent, Watching,
+    ChainStatus, ClipboardWrite, LinkPane, LiveAnnounce, LiveStart, LiveSubscribe, LiveTrack,
+    NodeStatus, Submitted, VoiceLend, VoiceLendRoom, VoiceLent, Watching,
 };
 use view::prelude::*;
 
@@ -706,6 +706,7 @@ impl Huddle {
         let principal_changed = self.session.account != prev.account
             || self.session.chain_id != prev.chain_id
             || self.session.signer != prev.signer;
+        let elsewhere = !prev.connected || self.session.endpoint != prev.endpoint;
         if principal_changed {
             let owned_activity = self.call.is_some()
                 || self.door.is_some()
@@ -733,11 +734,12 @@ impl Huddle {
             self.ringing = Reread::default();
             self.invitable = Loadable::Idle;
             self.read_calls(cx);
-        } else if self.session.connected && !prev.connected {
-            // a reconnect hears `Waiting` again, and Joins again on it
+        } else if self.session.connected && elsewhere {
+            // the call is to name the node the app is on now
             if let Some(call) = &mut self.call {
                 call.row_asked = false;
             }
+            self.join_row(cx);
             self.read_calls(cx);
         }
         self.follow_entry(cx);
@@ -1035,6 +1037,7 @@ impl Huddle {
         match refused(started) {
             None if current => {
                 self.enter_call(id.clone(), request.place.clone(), cx);
+                self.join_row(cx);
                 if let Some(place) = request.place.clone() {
                     self.post_start(&id, place, cx);
                 }
@@ -1213,27 +1216,56 @@ impl Huddle {
         cx.notify();
     }
 
-    /// The program has not granted a track of the call yet: Join, unless
-    /// one is out for this `Waiting`.
+    /// Joins the call through the node this app is connected to, unless one
+    /// is out: entering it, on the `Waiting` of a track the program has not
+    /// granted yet, and once the app is on another node.
     pub(crate) fn join_row(&mut self, cx: &mut Context<Self>) {
         let Some(call) = &mut self.call else { return };
         if std::mem::replace(&mut call.row_asked, true) {
             return;
         }
         let id = call.id.clone();
-        let joined = cx
-            .host()
-            .ask::<Submit<huddle_contract::Contract>>(Op::Join { call: id.clone() });
-        cx.land(joined, move |view, joined, cx| {
-            let Some(why) = refused(joined) else { return };
-            let Some(call) = view.call.as_mut().filter(|call| call.id == id) else {
-                return;
-            };
-            // the next `Waiting` asks again
-            call.row_asked = false;
-            view.failed(&why, About::Joining, cx);
+        let status = cx.host().ask::<ChainStatus>(());
+        cx.land(status, move |view, status, cx| {
+            let still = view.call.as_ref().is_some_and(|call| call.id == id);
+            if still {
+                view.join_through(id, status, cx);
+            }
         })
         .detach();
+    }
+
+    /// Names the node of `status` in the call `id`. One that does not read is
+    /// a join that failed: the call would go on naming the node before it.
+    fn join_through(
+        &mut self,
+        id: String,
+        status: Result<NodeStatus, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        let node = match node_key(status) {
+            Ok(node) => node,
+            Err(why) => return self.join_failed(&id, &why, cx),
+        };
+        let call = id.clone();
+        let joined = cx
+            .host()
+            .ask::<Submit<huddle_contract::Contract>>(Op::JoinThrough { call, node });
+        cx.land(joined, move |view, joined, cx| {
+            if let Some(why) = refused(joined) {
+                view.join_failed(&id, &why, cx);
+            }
+        })
+        .detach();
+    }
+
+    fn join_failed(&mut self, id: &str, why: &str, cx: &mut Context<Self>) {
+        let Some(call) = self.call.as_mut().filter(|call| call.id == id) else {
+            return;
+        };
+        // the next `Waiting` asks again
+        call.row_asked = false;
+        self.failed(why, About::Joining, cx);
     }
 
     /// A track of the call came up or went down: a microphone's brings its
@@ -1499,6 +1531,12 @@ fn follow_door(id: String, me: u64, cx: &mut Context<Huddle>) -> Task<()> {
 
 fn start_post(call: &str) -> String {
     format!("huddle-{call}")
+}
+
+/// The key of the node this app is connected to, or why it does not read.
+fn node_key(status: Result<NodeStatus, Error>) -> Result<[u8; 32], String> {
+    let status = status.map_err(|refusal| refusal.message)?;
+    <[u8; 32]>::try_from(status.identity).map_err(|_| words::NO_ANSWER.into())
 }
 
 /// Why an op did not go through, or `None` when it did.

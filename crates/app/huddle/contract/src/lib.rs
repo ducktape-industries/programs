@@ -224,6 +224,8 @@ pub enum Op {
     Migrate { limit: u64 },
     #[tool_op(description = "Register with conversations the name huddle answers for what it asks of a person (kind ask, id <call>:<account>), which a reader of that person's notices shows, as huddle's init does on a new network. Anyone may; sending it again changes nothing.", example = examples::discuss)]
     Discuss,
+    #[tool_op(description = "The sender is in the call as Join puts them, and speaks and hears in it through `node` alone: the key of the node their app is connected to. A node they signed in at some other time then does neither for them in this call. Sent again from another node, that one is named too; Leave forgets them all.", example = examples::join_through)]
+    JoinThrough { call: String, node: [u8; 32] },
 }
 
 /// A read. Each variant names the reply that answers it, so a view asks it
@@ -328,7 +330,8 @@ fn op_variants_only_append() {
             "StartIn",
             "RunOut",
             "Migrate",
-            "Discuss"
+            "Discuss",
+            "JoinThrough"
         ]
     );
 }
